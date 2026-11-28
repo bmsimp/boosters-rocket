@@ -37,7 +37,7 @@ export function MarkManyPaid({ rows, noun, amount, today, act }: {
   rows: { id: string; name: string }[]; noun: { one: string; many: string }; amount: string; today: string;
   act: (ids: string[], values: MarkValues) => Promise<BulkAnswer>;
 }) {
-  const shown = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}: marked paid` }]));
+  const shown = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}: to be marked paid` }]));
   const fields: BulkField[] = [
     { name: "amount", label: "Amount received from each", initial: amount, maxLength: 20, inputMode: "decimal" },
     { name: "paidOn", label: "Date paid", kind: "date", initial: today, maxLength: 10 },

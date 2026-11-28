@@ -82,7 +82,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                   : <OneButton label="Tick" pendingLabel="Ticking…" act={setTicksAction.bind(null, r.id, rosterTag, [String(row.id)], true)} />)}
                 {r.kind === "payment" && (row.paid
                   ? <UndoPayment name={row.name} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
-                  : byHand && !row.metAt && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} variant="tonal" size="sm"
+                  : byHand && !row.metAt && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
                       description={`${r.title}${r.owedCents ? `, ${formatMoney(r.owedCents)} owed` : ""}. The family sees it as paid at once.`}>
                       <MarkPaidForm amount={owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
                     </Drawer>)}
