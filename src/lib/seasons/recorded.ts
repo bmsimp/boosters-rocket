@@ -29,16 +29,19 @@ export function toRequirement(row: RequirementRow, coveredIds: readonly SubjectI
     dueOn: row.dueOn, covers: row.covers, coveredIds };
 }
 
-/** How each kind's rule says these requirements stand: keyed by pairKey(). */
-async function ruleStandings(requirements: readonly Requirement[], asked: SubjectsAsked | null, recorded: readonly Recorded[], viewing: Viewing): Promise<Map<string, Standing>> {
-  const standings = new Map<string, Standing>();
+type NothingYet = (r: Requirement) => Standing;
+/** How each kind's rule says these requirements stand, keyed by pairKey(), and how each kind reads with nothing yet. */
+async function ruleStandings(requirements: readonly Requirement[], asked: SubjectsAsked | null, recorded: readonly Recorded[], viewing: Viewing,
+  ): Promise<{ standings: Map<string, Standing>; nothingYet: Map<string, NothingYet> }> {
+  const standings = new Map<string, Standing>(), nothingYet = new Map<string, NothingYet>();
   for (const kind of new Set(requirements.map((r) => r.kind))) {
     const rule = KIND_RULES[kind];
     if (!rule) continue;
     const ofKind = requirements.filter((r) => r.kind === kind), ids = new Set(ofKind.map((r) => r.id));
     for (const [key, standing] of await rule.standings({ requirements: ofKind, asked, recorded: recorded.filter((r) => ids.has(r.requirementId)), viewing })) standings.set(key, standing);
+    if (rule.nothingYetNow) nothingYet.set(kind, await rule.nothingYetNow());
   }
-  return standings;
+  return { standings, nothingYet };
 }
 
 /**
@@ -48,12 +51,13 @@ async function ruleStandings(requirements: readonly Requirement[], asked: Subjec
  * (./kinds.ts): a parent's pages say a payment's amount only from current figures, staff only with Finance.Balance.Read.
  */
 export async function factsFrom(requirements: readonly Requirement[], asked: SubjectsAsked | null, recorded: Recorded[], viewing: Viewing): Promise<{ facts: Facts; recorded: Recorded[] }> {
-  const standings = requirements.length > 0 && (asked === null || !asksNobody(asked)) ? await ruleStandings(requirements, asked, recorded, viewing) : new Map<string, Standing>();
+  const { standings, nothingYet } = requirements.length > 0 && (asked === null || !asksNobody(asked)) ? await ruleStandings(requirements, asked, recorded, viewing)
+    : { standings: new Map<string, Standing>(), nothingYet: new Map<string, NothingYet>() };
   const waived = new Set(recorded.filter((r) => r.waivedAt !== null).map((r) => pairKey(r.requirementId, r.subjectId)));
   return {
     recorded,
     facts: {
-      standing: (r, subject) => standings.get(pairKey(r.id, subject)) ?? KIND_RULES[r.kind]?.nothingYet(r) ?? NO_RULE_YET,
+      standing: (r, subject) => standings.get(pairKey(r.id, subject)) ?? (nothingYet.get(r.kind) ?? KIND_RULES[r.kind]?.nothingYet)?.(r) ?? NO_RULE_YET,
       waived: (id, subject) => waived.has(pairKey(id, subject)),
     },
   };

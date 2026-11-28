@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { setBuyout } from "@/lib/buyouts/setup";
 import { isUuid } from "@/lib/seasons/ids";
+import { accountingOn } from "@/plugins";
 
 // The buy-out part of a volunteer requirement's page (v1 spec §11.5): its price per unit and the QuickBooks product or
 // service it is billed with. Setting a season up is Season.Steps.ReadWrite, as for the rest of a requirement.
@@ -17,6 +18,8 @@ const short = (v: unknown, max: number): v is string => typeof v === "string" &&
  */
 export const setBuyoutAction = staffAction(SETUP, async (ctx: StaffCtx, requirementId: string, rosterTag: string, price: string | null, itemQboId: string | null): Promise<Done> => {
   if (!isUuid(requirementId) || !short(rosterTag, 64) || (price !== null && !short(price, 20)) || (itemQboId !== null && (!short(itemQboId, 32) || !/^\d+$/.test(itemQboId)))) return NOT_FROM_PAGE;
+  // A buy-out is billed in the books: with no accounting system on, none is offered (stage 5's slice P5).
+  if (!(await accountingOn())) return NOT_FROM_PAGE;
   const r = await setBuyout(requirementId, rosterTag, { price, itemQboId }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: SETUP });
   // Parents see the choice on the Volunteer page.
   if (r.ok) revalidatePath("/", "layout");

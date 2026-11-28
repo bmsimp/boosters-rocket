@@ -5,14 +5,12 @@
  * A kind whose entry is null can't be created by staff.
  */
 import type { RequirementKind } from "@/lib/db/schema";
-import { NO_INVOICE_YET } from "@/lib/money/payment-rule";
-import { paymentStandings, type AmountsShown } from "@/lib/money/payment-standings";
 import { volunteerStanding } from "@/lib/volunteer/rules";
 import { signedUpAmounts } from "@/lib/volunteer/signed-up";
 import { confirmedAmounts } from "@/lib/volunteer/credit";
-import { buyoutsByRecord } from "@/lib/volunteer/bought";
+import { outsideCredit, withOutside } from "@/lib/volunteer/bought";
 import { formRule } from "@/lib/forms/kind";
-import { withBuyout } from "@/lib/buyouts/rules";
+import { accountingOn } from "@/plugins";
 import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked } from "./progress";
 
 /** What `requirement_progress` holds for one requirement and one family or student, by the app's own id. */
@@ -26,6 +24,12 @@ export type Recorded = {
 export const pairKey = (requirementId: string, subject: SubjectId) => `${requirementId}|${String(subject)}`;
 
 /**
+ * Whether a payment's words may say how much is left to pay from the books' figures: "fresh" on a parent's page (only
+ * from figures within freshSeconds), "all" or "none" on a staff page (src/lib/money/payment-standings.ts).
+ */
+export type AmountsShown = "fresh" | "all" | "none";
+
+/**
  * Who is looking, as far as the words depend on it. `amounts`: whether a payment's words say how much is left to pay
  * (src/lib/money/payment-standings.ts). `parentId`: the signed-in guardian on a parent's page, so a form a guardian
  * still has to sign reads "Not signed yet" to them while it waits for nobody else; null for staff.
@@ -35,6 +39,8 @@ export type Viewing = { amounts: AmountsShown; parentId: string | null };
 type RuleBase = {
   /** How a requirement stands for a family or student with nothing to show for it yet. */
   nothingYet(requirement: RequirementFields): Standing;
+  /** For a kind whose "nothing yet" depends on what is on now (a payment: the books): read once per judging, in place of `nothingYet`. */
+  nothingYetNow?(): Promise<(requirement: RequirementFields) => Standing>;
   /** True when staff meet it by hand, with a tick (requirement_progress.met_at). */
   ticked: boolean;
 };
@@ -62,12 +68,17 @@ const checklist: AppKindRule = {
   ticked: true,
 };
 
+/** Payments (stage 5's slice P5): met by the books of the accounting plugin that is on (`seasons.paymentSource`). */
 const payment: AppKindRule = {
-  // Met when invoices carrying its QuickBooks product or service exist for the family or student and none of them is
-  // still open (src/lib/money/payment-rule.ts), judged from the figures QuickBooks last gave the family.
-  standings: async ({ requirements, asked, viewing }) =>
-    new Map((await paymentStandings(requirements, asked, viewing.amounts)).map((s) => [pairKey(s.requirementId, s.subjectId), s.standing])),
-  nothingYet: () => NO_INVOICE_YET,
+  standings: async ({ requirements, asked, viewing }) => {
+    const source = (await accountingOn())?.slots["seasons.paymentSource"];
+    return source ? source.standings({ requirements, asked, viewing }) : new Map();
+  },
+  nothingYet: () => ({ met: false, words: "Not paid yet" }),
+  nothingYetNow: async () => {
+    const source = (await accountingOn())?.slots["seasons.paymentSource"];
+    return source ? source.nothingYet() : () => ({ met: false, words: "Not paid yet" });
+  },
   ticked: false,
 };
 
@@ -83,11 +94,11 @@ const payment: AppKindRule = {
 const volunteer: AppKindRule = {
   standings: async ({ requirements, asked }) => {
     const [signedUp, confirmed, bought] = await Promise.all([signedUpAmounts(requirements, asked, pairKey), confirmedAmounts(requirements, asked, pairKey),
-      buyoutsByRecord(requirements, asked, pairKey)]);
+      outsideCredit(requirements, asked, pairKey)]);
     const standings = new Map<string, Standing>();
     for (const key of new Set([...signedUp.keys(), ...confirmed.keys(), ...bought.keys()])) {
       const r = requirements.find((x) => key.startsWith(`${x.id}|`));
-      if (r) standings.set(key, withBuyout(volunteerStanding(r, { confirmed: confirmed.get(key) ?? 0, signedUp: signedUp.get(key) ?? 0 }), bought.get(key) ?? null));
+      if (r) standings.set(key, withOutside(volunteerStanding(r, { confirmed: confirmed.get(key) ?? 0, signedUp: signedUp.get(key) ?? 0 }), bought.get(key) ?? null));
     }
     return standings;
   },

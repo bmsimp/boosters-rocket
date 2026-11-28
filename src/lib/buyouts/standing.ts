@@ -11,7 +11,8 @@ import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import type { SubjectId, SubjectsAsked } from "@/lib/seasons/progress";
 import { moneyRows } from "@/lib/money/stored";
 import { getRosterSource } from "@/lib/roster/source";
-import { LIVE_STATES, paidIn, type BuyoutFact } from "./rules";
+import type { OutsideCredit } from "@/plugins/types";
+import { buyoutPaid, LIVE_STATES, paidIn, withBuyout, type BuyoutFact } from "./rules";
 
 type Row = typeof buyout.$inferSelect;
 /** Whom a buy-out is for: its student for a per-student requirement, its family for a per-family one. */
@@ -53,6 +54,23 @@ export async function buyoutFacts(requirementIds: readonly string[], asked: Subj
     // Figures from another company than the buy-out's, or than the roster's, say nothing about its invoice.
     const figures = row && row.realmId === r.realmId && row.realmId === source ? row.invoices : null;
     out.set(key(r.requirementId, subjectOfBuyout(r)), { state: r.state, invoicePaid: paidIn(figures, r.invoiceQboId) });
+  }
+  return out;
+}
+
+/**
+ * What QuickBooks' buy-outs say of volunteer requirements, as volunteering counts them (the manifest's
+ * `volunteer.creditSources`, stage 5's slice P5): each live buy-out's words while credit hasn't met the requirement
+ * (withBuyout(), ./rules.ts), and whether it needs no credit. With QuickBooks off (`on` false), only a buy-out already
+ * paid, read from the stored figures with no call to QuickBooks (section 5 of the accounting plugin spec): one being
+ * set up or invoiced and not paid is shown nowhere then.
+ */
+export async function buyoutCredit(requirementIds: readonly string[], asked: SubjectsAsked | null, key: (requirementId: string, subject: SubjectId) => string,
+  o: { on: boolean; tx?: Tx }): Promise<Map<string, OutsideCredit>> {
+  const out = new Map<string, OutsideCredit>();
+  for (const [k, fact] of await buyoutFacts(requirementIds, asked, key, o.tx)) {
+    if (!o.on && !buyoutPaid(fact)) continue;
+    out.set(k, { standing: withBuyout({ met: false, words: "" }, fact), settled: fact.state === "paid" || fact.invoicePaid });
   }
   return out;
 }

@@ -13,7 +13,7 @@ import { sessionFamily } from "@/lib/families/session-family";
 import { isCovered, type Requirement, type RequirementFields, type SubjectId, type SubjectsAsked } from "@/lib/seasons/progress";
 import { loadCovers, loadRecorded } from "@/lib/seasons/season-rows";
 import { allocateCredit, slotKey, type Allocation, type Credit, type CreditRequirement, type Slot } from "./allocation";
-import { buyoutsByRecord } from "./bought";
+import { outsideCredit } from "./bought";
 import { clockOf, dateWords, shiftTimeWords } from "./clock";
 import type { Filler } from "./rules";
 
@@ -81,8 +81,8 @@ export async function allocateFamilies(familyIds: readonly AppFamilyId[] | null,
   // taken flows on to the others. Only when it was waived is read, never why. So does one whose buy-out is paid
   // (v1 spec §11.4: never beyond the amount needed; allocation.ts), read by the same records (./bought.ts).
   const waived = new Set((await loadRecorded(requirements.map((r) => r.id), asked, tx)).filter((w) => w.waivedAt !== null).map((w) => slotKey(w.requirementId, w.subjectId)));
-  const bought = await buyoutsByRecord(requirements, asked, slotKey, tx);
-  const paidFor = (key: string) => { const f = bought.get(key); return Boolean(f && (f.state === "paid" || f.invoicePaid)); };
+  const bought = await outsideCredit(requirements, asked, slotKey, tx);
+  const paidFor = (key: string) => bought.get(key)?.settled === true;
   const askedOf = (r: CreditRequirementRow, subject: SubjectId) => isCovered(r, subject) && !waived.has(slotKey(r.id, subject)) && !paidFor(slotKey(r.id, subject));
   for (const family of families) {
     const theirs = students.filter((s) => s.familyId === family).map((s) => s.id);

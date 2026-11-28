@@ -1,6 +1,6 @@
 import { requireParentPage } from "@/lib/guards";
-import { loadMyBuyouts } from "@/lib/buyouts/my-buyouts";
-import { formatMoney } from "@/lib/money/cents";
+import { accountingOn } from "@/plugins";
+import { formatMoney } from "@/lib/cents";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { loadMySeason, type MySeason } from "@/lib/seasons/my-season";
 import type { Line } from "@/lib/seasons/progress";
@@ -41,10 +41,11 @@ export default async function VolunteerPage() {
   if (!family) {
     return <main className="wrap single"><PageHeader title="Volunteer" /><NotSetUpBox treasurerEmail={club.treasurerEmail} /></main>;
   }
-  const [mine, season, credit, buyouts] = await Promise.all([loadMyVolunteering(ctx), loadMySeason(ctx), loadMyCredit(ctx), loadMyBuyouts(ctx)]);
+  // Paying instead: an accounting plugin's offer (`volunteer.requirementOffers`), on what isn't met yet, and wherever a
+  // buy-out stands; none while no accounting system is on. Handed the session's family alone.
+  const offers = (await accountingOn())?.slots["volunteer.requirementOffers"];
+  const [mine, season, credit, payInstead] = await Promise.all([loadMyVolunteering(ctx), loadMySeason(ctx), loadMyCredit(ctx), offers?.mine(ctx) ?? []]);
   const asked = volunteerLines(season);
-  // Paying instead: offered on what isn't met yet, and shown wherever a buy-out stands (src/lib/buyouts/my-buyouts.ts).
-  const payInstead = buyouts.filter((b) => b.buyout !== null || (b.may === "choose" && b.quote.ok));
   return (
     <main className="wrap single volunteer-page">
       <PageHeader title="Volunteer" lede={<>Shifts the club needs help with, for {family.name}. Pick one with a free place, then say who will do it.</>} />
@@ -69,8 +70,8 @@ export default async function VolunteerPage() {
           <List>
             {payInstead.map((b) => (
               <ListRow key={`${b.requirementId}-${b.key}`} title={b.title} meta={[b.who, b.standing]}
-                detail={b.buyout === null && b.quote.ok
-                  ? <LinkButton size="sm" variant="tonal" className="pay" href={`/volunteer/pay-instead/${b.requirementId}/${b.key}`}>Pay instead of volunteering ({formatMoney(b.quote.amountCents)})<span className="visually-hidden">: {b.title}, {b.who}</span></LinkButton>
+                detail={b.amountCents !== null
+                  ? <LinkButton size="sm" variant="tonal" className="pay" href={`/volunteer/pay-instead/${b.requirementId}/${b.key}`}>Pay instead of volunteering ({formatMoney(b.amountCents)})<span className="visually-hidden">: {b.title}, {b.who}</span></LinkButton>
                   : <LinkButton size="sm" variant="tonal" className="pay" href={`/volunteer/pay-instead/${b.requirementId}/${b.key}`}>See your buy-out<span className="visually-hidden">: {b.title}, {b.who}</span></LinkButton>} />
             ))}
           </List>
