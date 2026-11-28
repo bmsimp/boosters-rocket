@@ -9,11 +9,14 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 
 import SetupPage from "@/app/setup/page";
 import { saveSetupMailAction, sendSetupTestMailAction, goToStepAction } from "@/app/setup/actions";
-import { getSetupState } from "@/lib/setup/state";
+import { getSetupState, updateSetupState } from "@/lib/setup/state";
 import { mailWorking } from "@/lib/mail/settings";
 import { SETUP_SESSION_ENDED } from "@/lib/setup/guard";
 import { resetDb, seedProvider } from "../helpers/db";
 import { saveClubSettings } from "@/lib/settings/club";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { setting } from "@/lib/db/schema";
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const smtp = { method: "smtp", host: "smtp.example.org", port: "587", security: "starttls", username: "u", from: "club@example.org", password: "p" };
@@ -22,6 +25,8 @@ const redirectOf = async (p: Promise<unknown>) => ((await p.catch((e: { url?: st
 describe("the Outgoing mail setup step", () => {
   beforeEach(async () => {
     await resetDb(); state.setup = true; state.sent = 0;
+    // A new installation: nothing stored for plugins, so the books are asked (tests/integration/setup-books.test.ts).
+    await db.delete(setting).where(eq(setting.key, "plugins.on"));
     await seedProvider("staff-google", { clientId: "x.apps.googleusercontent.com" });
     // The club step comes first on a new installation (tests/integration/setup-club.test.ts).
     await saveClubSettings({ name: "Lakeside Band", shortName: "LB", color: "#225588", treasurerEmail: "", timeZone: "UTC" }, { door: "system", id: null, label: "setup" }, null);
@@ -56,6 +61,9 @@ describe("the Outgoing mail setup step", () => {
     expect(await redirectOf(goToStepAction("admin"))).toBe("/setup?step=mail&error=mail_first");
     await saveSetupMailAction(form(smtp));
     await sendSetupTestMailAction(form({ to: "admin@example.org" }));
+    // On a new installation the books come first (tests/integration/setup-books.test.ts).
+    expect(await redirectOf(goToStepAction("books"))).toBe("/setup?step=books");
+    await updateSetupState({ books: "quickbooks" });
     expect(await redirectOf(goToStepAction("admin"))).toBe("/setup?step=admin");
     expect((await getSetupState()).step).toBe("admin");
   });
@@ -71,6 +79,8 @@ describe("the Outgoing mail setup step", () => {
     expect(await page("admin")).toBe("/setup?step=mail&error=mail_first");
     await saveSetupMailAction(form(smtp));
     await sendSetupTestMailAction(form({ to: "admin@example.org" }));
+    expect(await page("admin")).toBe("/setup?step=books&error=books_first");
+    await updateSetupState({ books: "none" });
     expect(await page("admin")).toBeUndefined();
   });
 });

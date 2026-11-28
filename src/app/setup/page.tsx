@@ -5,7 +5,9 @@ import { hasSetupSession } from "@/lib/setup/session";
 import { providerSummaries, pendingOnlySummaries, type ProviderKey, type ProviderSummary } from "@/lib/auth/providers";
 import { UnlockForm } from "./unlock-form";
 import { mailSummary, mailWorking } from "@/lib/mail/settings";
-import { StaffStep, MailStep, AdminStep, ClubStep } from "./steps";
+import { StaffStep, MailStep, AdminStep, ClubStep, BooksStep } from "./steps";
+import { booksShown, booksStepOwed, setupAsksForBooks, BOOKS_FIRST_URL } from "@/lib/setup/books";
+import { paymentsByHand } from "@/lib/settings/payments";
 import { PortalAddress } from "../components/portal-address";
 import { clubStepOwed, setupAsksForClub, CLUB_FIRST_URL } from "@/lib/setup/club-step";
 import { getClubSettings, timeZoneChoices } from "@/lib/settings/club";
@@ -14,7 +16,7 @@ import { ProductMark } from "./product-mark";
 export const metadata = { title: "Set up Boosters Rocket" };
 export const dynamic = "force-dynamic";
 
-const NAMES: Record<SetupStep, string> = { club: "Your club", staff: "Staff sign-in", mail: "Outgoing mail", admin: "First Admin" };
+const NAMES: Record<SetupStep, string> = { club: "Your club", staff: "Staff sign-in", mail: "Outgoing mail", books: "Your books", admin: "First Admin" };
 
 /** The address is part of setting the portal up: it is shown at every step, and checked against the one this browser used. */
 function AddressBox() {
@@ -43,14 +45,17 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const one = (k: string) => { const v = sp[k]; return typeof v === "string" ? v : Array.isArray(v) ? v[0] : undefined; };
   const asked = one("step");
-  // The club step is asked only on a new installation; a setup reopened on an existing one starts at staff sign-in.
+  // The club and the books are asked only on a new installation (the books: while nothing says which are on); a setup
+  // reopened on an existing one starts at staff sign-in and goes from mail to the first Admin.
   const withClub = await setupAsksForClub();
-  const steps = SETUP_STEPS.filter((s) => withClub || s !== "club");
+  const withBooks = await setupAsksForBooks();
+  const steps = SETUP_STEPS.filter((s) => (s !== "club" || withClub) && (s !== "books" || withBooks));
   const wanted: SetupStep = isSetupStep(asked) ? asked : state.step;
   const step: SetupStep = steps.includes(wanted) ? wanted : "staff";
   const n = (s: SetupStep) => steps.indexOf(s) + 1;
   if (step === "admin" && (await clubStepOwed())) redirect(CLUB_FIRST_URL);
-  if (step === "admin" && !(await mailWorking())) redirect(MAIL_FIRST_URL);
+  if ((step === "books" || step === "admin") && !(await mailWorking())) redirect(MAIL_FIRST_URL);
+  if (step === "admin" && (await booksStepOwed())) redirect(BOOKS_FIRST_URL);
   const saved = await providerSummaries();
   const byKey = Object.fromEntries([...saved, ...(await pendingOnlySummaries(saved.map((s) => s.key)))].map((s) => [s.key, s])) as Partial<Record<ProviderKey, ProviderSummary>>;
   const appUrl = env.APP_URL.replace(/\/+$/, "");
@@ -60,8 +65,10 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       <ol className="setup-progress">{steps.map((s) => <li key={s} aria-current={s === step ? "step" : undefined}>{`${n(s)}. ${NAMES[s]}`}</li>)}</ol>
       {step === "club" && <ClubStep initial={await clubValues()} timeZones={timeZoneChoices((await getClubSettings()).timeZone)} saved={!(await clubStepOwed())} error={one("error")} />}
       {step === "staff" && <StaffStep n={n("staff")} appUrl={appUrl} byKey={byKey} error={one("error")} />}
-      {step === "mail" && <MailStep n={n("mail")} summary={await mailSummary()} error={one("error")} />}
-      {step === "admin" && <AdminStep n={n("admin")} adminEmail={state.adminEmail} adminName={state.adminName} byKey={byKey} error={one("error")} signinFailed={one("signin") === "failed"} />}
+      {step === "mail" && <MailStep n={n("mail")} summary={await mailSummary()} error={one("error")} next={withBooks ? "books" : "admin"} />}
+      {step === "books" && <BooksStep n={n("books")} books={await booksShown()} byHand={await paymentsByHand()} error={one("error")} />}
+      {step === "admin" && <AdminStep n={n("admin")} adminEmail={state.adminEmail} adminName={state.adminName} byKey={byKey} error={one("error")}
+        signinFailed={one("signin") === "failed"} back={withBooks ? "books" : "mail"} />}
       <AddressBox />
     </main>
   );

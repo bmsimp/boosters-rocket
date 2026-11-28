@@ -17,7 +17,7 @@ const section = (text: string, heading: string) => {
 
 /** The setup page's steps, in order (src/lib/setup/state.ts), and the words the runbooks give each. */
 const STEPS = [.../SETUP_STEPS = \[([^\]]+)\]/.exec(read("src/lib/setup/state.ts"))![1]!.matchAll(/"(\w+)"/g)].map((m) => m[1]!);
-const WORDS: Record<string, string> = { club: "the club", staff: "staff sign-in", mail: "outgoing mail", admin: "first Admin" };
+const WORDS: Record<string, string> = { club: "the club", staff: "staff sign-in", mail: "outgoing mail", books: "your books", admin: "first Admin" };
 
 describe("the first installation's setup section", () => {
   it("names the setup page's steps by their numbers, in the page's order", () => {
