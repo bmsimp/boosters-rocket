@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { requireStaffAlso, requireStaffPage } from "@/lib/guards";
+import { requirePluginPage, requireStaffAlso } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { filterLinkRows, filtersOf, givenUpCustomersOf, loadAccountingLinks, REVIEW_LEFT_WORDS, SEND_ALL_MAX, statusCounts, type ConfirmStep, type GuardianSendOffer, type GuardianShown, type InactiveRow, type KeptOffer, KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, type LinkMade, type LinkOffer, type LinkRow, type LinkStatus, type LinksState, type LinksView, type OwnLink, type SendAllOffer, type SendOffer, type TakeOffer } from "@/lib/accounting/mapping";
 import { differenceWords, guardianDifferenceNext, noteSentence, type Difference } from "@/lib/accounting/differences";
@@ -513,7 +513,7 @@ function Connected({ view, w }: { view: LinksView; w: AccountingWords }) {
  * presses are bound actions in small client components given only their words.
  */
 export default async function AccountingLinksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const ctx = await requireStaffPage("Accounting.Link.ReadWrite");
+  const ctx = await requirePluginPage("quickbooks", "Accounting.Link.ReadWrite");
   await requireStaffAlso(ctx, "Roster.Read");
   // Send the portal's value (slice M5a) needs the permission that changes families too: the offers are worked out for
   // every reader, and its press is drawn only for one who holds it.

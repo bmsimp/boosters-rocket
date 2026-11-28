@@ -1,4 +1,4 @@
-import { queueCounts } from "@/lib/roster/queue";
+import type { HomeLine } from "@/plugins/types";
 import { formsToChase, shiftsToFill, SOON_DAYS } from "@/lib/staff-home/today";
 import { Card, List, ListRow, LinkButton, StateWords, type Tone } from "@/app/components/ui";
 
@@ -11,22 +11,15 @@ type Item = { key: string; words: string; detail: string; href: string; link: st
  * What needs doing today on the staff home: one line for each thing waiting, as a count in words
  * with the way to it: a row of a List each, its due ring, its count as the title, what it means under it, and its link
  * as the row's compact action. Each kind is read only for staff who hold its permission, and only counts are read. With nothing
- * waiting the box says so in one calm line.
+ * waiting the box says so in one calm line. `plugin`: the lines the plugins that are on add (the `staff.homeLines` slot,
+ * stage 5's slice P3: QuickBooks' changes on their way), first, as they were before the slot.
  */
-export async function TodayBox({ writes, forms, shifts }: { writes: boolean; forms: boolean; shifts: boolean }) {
-  const [queue, chase, fill] = await Promise.all([
-    writes ? queueCounts() : null,
+export async function TodayBox({ plugin, forms, shifts }: { plugin: HomeLine[]; forms: boolean; shifts: boolean }) {
+  const [chase, fill] = await Promise.all([
     forms ? formsToChase() : null,
     shifts ? shiftsToFill() : null,
   ]);
-  const items: Item[] = [];
-  if (queue && queue.stuck > 0) items.push({ key: "stuck", words: count(queue.stuck, "change stuck on its way to QuickBooks", "changes stuck on their way to QuickBooks"),
-    detail: "It won't be tried again by itself. Try again, or give it up and make the change in QuickBooks.", href: "/staff/reconciliation", link: "Open Reconciliation", tone: "late" });
-  // A change saved in the portal first that didn't go through (stage 3's slice 9e): kept, never tried again by itself.
-  if (queue && queue.refused > 0) items.push({ key: "refused", words: count(queue.refused, "change kept in the portal that QuickBooks didn't take", "changes kept in the portal that QuickBooks didn't take"),
-    detail: "Send the portal's value again, or give it up.", href: "/staff/reconciliation", link: "Open Reconciliation" });
-  if (queue && queue.waiting > 0) items.push({ key: "waiting", words: count(queue.waiting, "change waiting to reach QuickBooks", "changes waiting to reach QuickBooks"),
-    detail: "The worker tries again by itself, at longer and longer gaps.", href: "/staff/reconciliation", link: "Open Reconciliation" });
+  const items: Item[] = plugin.map(({ late, ...l }) => ({ ...l, ...(late ? { tone: "late" as const } : {}) }));
   if (chase && chase.dueSoon.forms > 0) items.push({ key: "due", words: `${count(chase.dueSoon.unsigned, "form", "forms")} still to sign, due within ${SOON_DAYS} days or already due`,
     detail: `${chase.dueSoon.forms === 1 ? "One of this season's forms" : `${chase.dueSoon.forms} of this season's forms`}. "Remind now" emails the guardians who haven't signed.`, href: "/staff/forms", link: "Open Signed forms" });
   if (chase && chase.sealingLate > 0) items.push({ key: "sealing", words: `${count(chase.sealingLate, "form", "forms")} signed but not yet finished by Documenso`,

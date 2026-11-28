@@ -11,13 +11,12 @@ vi.mock("@/lib/quickbooks/endpoints", async (original) => {
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
 
-import { renderToStaticMarkup } from "react-dom/server";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, jobRun, qboCustomer, qboCustomerType } from "@/lib/db/schema";
 import HealthPage from "@/app/staff/(app)/settings/health/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
-import { QuickBooksWarning } from "@/app/staff/(app)/quickbooks-warning";
+import StaffHome from "@/app/staff/(app)/page";
 import { NO_CUSTOMER_TYPES_WORDS, refreshRoster, ROSTER_JOB } from "@/lib/roster/refresh";
 import { getShape, saveShape } from "@/lib/roster/shape";
 import { quickbooksProblems } from "@/lib/quickbooks/health";
@@ -101,7 +100,7 @@ describe("a company whose plan doesn't offer customer types", () => {
     const pages = {
       settings: await renderPage(QuickBooksSettingsPage),
       health: await renderPage(HealthPage),
-      home: renderToStaticMarkup((await QuickBooksWarning())!),
+      home: await renderPage(StaffHome),
     };
     for (const [name, html] of Object.entries(pages)) {
       expect(html, name).toContain("QuickBooks no longer offers customer types on this company&#x27;s plan");

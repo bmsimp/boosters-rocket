@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { isPermission } from "@/lib/permissions/registry";
+import { INSTALLED } from "@/plugins";
 
 /**
  * Every page and route handler is guarded, found from disk: nobody registers a new page here. A page guards itself.
@@ -71,8 +72,49 @@ function parentPageProblem(file: string, source = read(file)): string | null {
   return `${file}: requireParentPage(${argument}) must be given this page's own address, written out, so a parent who signs in is brought back here and not somewhere else: ${own}`;
 }
 
-/** The same for a staff page: the guard, with a permission from src/lib/permissions/registry.ts on every page but the staff home. */
+/**
+ * The staff pages a plugin brings (its manifest's `pages`, src/plugins/<key>/plugin.ts), by file: each is guarded by
+ * requirePluginPage() with the plugin's key and the manifest's permission, so it answers Not found while the plugin is
+ * off (stage 5's slice P3). "/staff/links" is src/app/staff/(app)/links/page.tsx.
+ */
+const PLUGIN_PAGES = new Map(INSTALLED.flatMap((p) => p.pages.filter((g) => g.door === "staff").map((g) => {
+  const file = `${STAFF_PAGES}${g.path.slice("/staff/".length)}/page.tsx`;
+  return [file, { key: p.key, permission: g.permission }] as const;
+})));
+
+/** The arguments of a guard's call written out as strings, or null for one the scan can't read. */
+const literals = (argument: string): string[] | null => {
+  const parts = argument.split(",").map((a) => a.trim()).filter((a) => a !== "");
+  const out = parts.map((a) => /^(["'])([^"'`]+)\1$/.exec(a)?.[2]);
+  return out.every((a) => a !== undefined) ? (out as string[]) : null;
+};
+
+/** A plugin's page: requirePluginPage(key, permission) itself, with the manifest's key and permission written out. */
+function pluginPageProblem(file: string, source: string, plugin: { key: string; permission: string | null }): string | null {
+  const want = [plugin.key, ...(plugin.permission === null ? [] : [plugin.permission])];
+  const written = want.map((w) => `"${w}"`).join(", ");
+  const call = /\brequirePluginPage\(\s*([^)]*?)\s*\)/.exec(pageBody(source));
+  if (!importsFromGuards(source, "requirePluginPage") || !call) {
+    return `${file}: a page the ${plugin.key} plugin brings must call requirePluginPage(${written}) itself, so it answers Not found while the plugin is off. `
+      + `Add \`import { requirePluginPage } from "@/lib/guards";\` and make \`const ctx = await requirePluginPage(${written});\` the first line of the page's default export.`;
+  }
+  const args = literals(call[1]!);
+  if (!args || args.join("\u0000") !== want.join("\u0000")) {
+    return `${file}: requirePluginPage(${call[1]}) must be given the plugin's key and the permission its manifest names for this page, written out: requirePluginPage(${written}).`;
+  }
+  return null;
+}
+
+/**
+ * The same for a staff page: the guard, with a permission from src/lib/permissions/registry.ts on every page but the
+ * staff home; a plugin's page, requirePluginPage() as its manifest says.
+ */
 function staffPageProblem(file: string, source = read(file)): string | null {
+  const plugin = PLUGIN_PAGES.get(file);
+  if (plugin) return pluginPageProblem(file, source, plugin);
+  if (/\brequirePluginPage\(/.test(pageBody(source))) {
+    return `${file}: requirePluginPage() guards a plugin's own pages, the ones its manifest names (src/plugins/<key>/plugin.ts). Add this page to the manifest's \`pages\`, or guard it with requireStaffPage(...).`;
+  }
   const call = /\brequireStaffPage\(\s*([^)]*?)\s*\)/.exec(pageBody(source));
   if (!importsFromGuards(source, "requireStaffPage") || !call) {
     return `${file}: a staff page must call requireStaffPage(...) itself; the guard in the layout does not run on client navigation. `
@@ -211,9 +253,16 @@ describe("every page guards itself", () => {
     if (problem) expect.fail(problem);
   });
 
-  it.each(staffPages)("%s calls requireStaffPage() in the page, with a permission", (file) => {
+  it.each(staffPages)("%s calls requireStaffPage() in the page, with a permission (requirePluginPage() for a plugin's)", (file) => {
     const problem = staffPageProblem(file);
     if (problem) expect.fail(problem);
+  });
+
+  it("finds every staff page a plugin's manifest names, and only those are guarded as a plugin's", () => {
+    expect(PLUGIN_PAGES.size).toBeGreaterThan(5);
+    for (const file of PLUGIN_PAGES.keys()) expect(existsSync(path.join(root, file)), file).toBe(true);
+    expect(PLUGIN_PAGES.get("src/app/staff/(app)/balances/page.tsx")).toEqual({ key: "quickbooks", permission: "Finance.Balance.Read" });
+    expect(PLUGIN_PAGES.get("src/app/staff/(app)/money/page.tsx")).toEqual({ key: "quickbooks", permission: null });
   });
 
   // The scan itself, on sources written here: what it accepts and what it catches.
@@ -283,6 +332,21 @@ describe("every page guards itself", () => {
   ])("catches a staff page that %s", (_what, source, problem) => {
     expect(staffPageProblem(NEW_STAFF, source)).toContain(`${NEW_STAFF}: `);
     expect(staffPageProblem(NEW_STAFF, source)).toContain(problem);
+  });
+
+  it("accepts a plugin's page guarded as its manifest says, and catches one guarded any other way", () => {
+    const BALANCES = "src/app/staff/(app)/balances/page.tsx", MONEY = "src/app/staff/(app)/money/page.tsx";
+    const PLUGIN_IMPORT = `import { requirePluginPage } from "@/lib/guards";\n`;
+    expect(staffPageProblem(BALANCES, `${PLUGIN_IMPORT}export default async function P() { const ctx = await requirePluginPage("quickbooks", "Finance.Balance.Read"); return null; }`)).toBeNull();
+    expect(staffPageProblem(MONEY, `${PLUGIN_IMPORT}export default async function P() { const ctx = await requirePluginPage('quickbooks'); return null; }`)).toBeNull();
+    // The core's guard alone, though the permission is right: the page would be there while the plugin is off.
+    expect(staffPageProblem(BALANCES, `${STAFF_IMPORT}export default async function P() { const ctx = await requireStaffPage("Finance.Balance.Read"); return null; }`))
+      .toContain(`must call requirePluginPage("quickbooks", "Finance.Balance.Read") itself`);
+    for (const call of [`requirePluginPage("quickbooks")`, `requirePluginPage("quickbooks", "Roster.Read")`, `requirePluginPage("other", "Finance.Balance.Read")`, `requirePluginPage(KEY, "Finance.Balance.Read")`]) {
+      expect(staffPageProblem(BALANCES, `${PLUGIN_IMPORT}export default async function P() { await ${call}; return null; }`), call).toContain("must be given the plugin's key and the permission its manifest names");
+    }
+    // A page of the core can't borrow a plugin's guard.
+    expect(staffPageProblem(NEW_STAFF, `${PLUGIN_IMPORT}export default async function P() { await requirePluginPage("quickbooks", "Roster.Read"); return null; }`)).toContain("guards a plugin's own pages");
   });
 
   it("has no page outside the two guarded trees that isn't listed here with how it is protected", () => {

@@ -1,5 +1,5 @@
 import { Card, KeyValue, LinkButton, Notice } from "@/app/components/ui";
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { connectionView } from "@/lib/quickbooks/connection";
 import { quickbooksProblems, type QboProblem } from "@/lib/quickbooks/health";
@@ -80,7 +80,7 @@ const FROM_QUICKBOOKS: Record<string, string> = {
 };
 
 export default async function QuickBooksSettingsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
-  const ctx = await requireStaffPage("Settings.QuickBooks.ReadWrite");
+  const ctx = await requirePluginPage("quickbooks", "Settings.QuickBooks.ReadWrite");
   const intuit = (await searchParams)?.intuit;
   const fromQuickBooks = typeof intuit === "string" && Object.hasOwn(FROM_QUICKBOOKS, intuit) ? FROM_QUICKBOOKS[intuit] : undefined;
   const [conn, page, wake, problems, settings, people, checked, source, row, lines] = await Promise.all([connectionView(), loadRosterPage(), lastWake(), quickbooksProblems(),

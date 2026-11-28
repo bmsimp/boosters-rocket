@@ -1,21 +1,23 @@
 import { can, type Effective } from "@/lib/permissions/effective";
 import type { Permission } from "@/lib/permissions/registry";
+import type { PluginMenuEntry, StaffMenuGroup } from "@/plugins/types";
 import { SETTINGS_ROOT, settingsHome } from "./settings/sections";
 
 /** `section`: the address whose pages all mark this entry current, where it differs from `href` (Settings). */
 export type MenuLink = { href: string; label: string; section?: string };
+/** What the menu offers from the plugins that are on (the `staff.menu` slot, stage 5's slice P3): pluginMenu() in src/plugins. */
+export type PluginEntries = readonly PluginMenuEntry[];
 export type MenuGroup = { label: string; links: MenuLink[] };
 /** An entry of the staff menu: a link of its own, or a group of links behind a button. */
 export type MenuEntry = ({ kind: "link" } & MenuLink) | ({ kind: "group" } & MenuGroup);
 
 type Rule = MenuLink & { when: (e: Effective) => boolean };
 const holds = (p: Permission) => (e: Effective) => can(e, p);
-const groups: { label: string; links: Rule[] }[] = [
+/** The core's groups and their pages. The Money group is a plugin's alone (QuickBooks': Balances, Reconciliation). */
+const groups: { label: StaffMenuGroup; links: Rule[] }[] = [
   { label: "Families", links: [
     { href: "/staff/roster", label: "Roster", when: holds("Roster.Read") },
     { href: "/staff/parents", label: "Parents", when: holds("Parents.ReadWrite") },
-    // The page is the linking permission's, and checks Roster.Read itself: a role written with patterns may hold one alone.
-    { href: "/staff/links", label: "Accounting links", when: (e) => can(e, "Accounting.Link.ReadWrite") && can(e, "Roster.Read") },
     { href: "/staff/messages", label: "Messages", when: holds("Messages.Post.ReadWrite") },
   ] },
   { label: "Season", links: [
@@ -26,23 +28,33 @@ const groups: { label: string; links: Rule[] }[] = [
     { href: "/staff/volunteer", label: "Volunteering", when: holds("Volunteer.Event.Read") },
     { href: "/staff/volunteer/credit", label: "Volunteer credit", when: holds("Volunteer.Credit.ReadWrite") },
   ] },
-  { label: "Money", links: [
-    { href: "/staff/balances", label: "Balances", when: holds("Finance.Balance.Read") },
-    { href: "/staff/reconciliation", label: "Reconciliation", when: holds("Roster.Read") },
-  ] },
+  { label: "Money", links: [] },
 ];
+
+/** A group's pages with the plugins' joined in: each after the entry it names, or at the group's end. */
+function withPlugins(label: StaffMenuGroup, core: readonly Rule[], plugin: PluginEntries): Rule[] {
+  const out = [...core];
+  for (const p of plugin.filter((x) => x.group === label)) {
+    const rule: Rule = { href: p.href, label: p.label, when: (e) => p.needs.every((n) => can(e, n)) };
+    const at = p.after === undefined ? -1 : out.findIndex((r) => r.href === p.after);
+    if (at < 0) out.push(rule); else out.splice(at + 1, 0, rule);
+  }
+  return out;
+}
 
 /**
  * The staff menu for one person: Home, the groups that hold an entry for them, and Settings as one entry when they may
  * see any part of it (Staff, Roles, the audit log, Health and the design system are under Settings too). Each entry is
  * there only for someone who may open the page it leads to; a group with none is left out. Settings leads to the
  * Overview, or straight to someone's one item when they may not open the Overview (settingsHome()), and is current on
- * every page under /staff/settings. Pure, so the layout and the tests read the same menu.
+ * every page under /staff/settings. `plugin`: the entries of the plugins that are on (pluginMenu()); with none, no
+ * plugin's page is offered, and the Money group, all QuickBooks', is left out. Pure, so the layout and the tests read
+ * the same menu.
  */
-export function staffMenu(e: Effective): MenuEntry[] {
-  const group = (label: string): MenuEntry[] => {
+export function staffMenu(e: Effective, plugin: PluginEntries): MenuEntry[] {
+  const group = (label: StaffMenuGroup): MenuEntry[] => {
     const g = groups.find((x) => x.label === label)!;
-    const links = g.links.filter((l) => l.when(e)).map(({ href, label: l }) => ({ href, label: l }));
+    const links = withPlugins(label, g.links, plugin).filter((l) => l.when(e)).map(({ href, label: l }) => ({ href, label: l }));
     return links.length ? [{ kind: "group", label, links }] : [];
   };
   const settings = settingsHome(e);
@@ -67,8 +79,8 @@ export const GROUP_HUBS: Record<string, string> = { Families: "/staff/families",
 export type StaffTab = { key: "home" | "families" | "season" | "money" | "settings"; href: string; label: string; owns: string[]; exact?: boolean };
 
 /** The staff tab bar for one person, read from the same menu as the bar at 760px and wider: one permission logic. */
-export function staffTabs(e: Effective): StaffTab[] {
-  return staffMenu(e).map((m): StaffTab => {
+export function staffTabs(e: Effective, plugin: PluginEntries): StaffTab[] {
+  return staffMenu(e, plugin).map((m): StaffTab => {
     if (m.kind === "link") {
       return m.label === "Home" ? { key: "home", href: m.href, label: "Home", owns: ["/staff"], exact: true }
         : { key: "settings", href: m.href, label: m.label, owns: [m.section ?? m.href] };
@@ -79,7 +91,10 @@ export function staffTabs(e: Effective): StaffTab[] {
 }
 
 /** A group's pages for one person, for its hub: empty when they may open none of them. */
-export function groupLinks(e: Effective, label: string): MenuLink[] {
-  const g = staffMenu(e).find((m) => m.kind === "group" && m.label === label);
+export function groupLinks(e: Effective, label: string, plugin: PluginEntries): MenuLink[] {
+  const g = staffMenu(e, plugin).find((m) => m.kind === "group" && m.label === label);
   return g && g.kind === "group" ? g.links : [];
 }
+
+/** The one line under each plugin page's name on its group's hub, by address. */
+export const pluginAbout = (plugin: PluginEntries): Record<string, string> => Object.fromEntries(plugin.map((p) => [p.href, p.about]));

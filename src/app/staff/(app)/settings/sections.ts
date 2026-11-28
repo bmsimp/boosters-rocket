@@ -70,16 +70,19 @@ export type SettingsKey = SettingsItem["key"];
 export type PageKey = Extract<SettingsItem, { kind: "page" }>["key"];
 export type IntegrationKey = Extract<SettingsItem, { kind: "integration" }>["key"];
 
-/** The items a person may see, pages and integrations both, in the list's order. */
-export function settingsItems(e: Effective): SettingsItem[] {
-  return SETTINGS_ITEMS.filter((s) => can(e, s.see));
+/**
+ * The items a person may see, pages and integrations both, in the list's order. `off`: the items of plugins installed
+ * but off (settingsOff() in src/plugins, stage 5's slice P3), left out as their pages answer Not found.
+ */
+export function settingsItems(e: Effective, off: readonly string[]): SettingsItem[] {
+  return SETTINGS_ITEMS.filter((s) => can(e, s.see) && !off.includes(s.key));
 }
 
-/** The rail's entries a person may see. */
-export const railItems = (e: Effective) => settingsItems(e).filter((s): s is Extract<SettingsItem, { kind: "page" }> => s.kind === "page");
+/** The rail's entries a person may see. A plugin's item is an integration, never a rail entry. */
+export const railItems = (e: Effective) => settingsItems(e, []).filter((s): s is Extract<SettingsItem, { kind: "page" }> => s.kind === "page");
 
-/** The integrations a person may see, each a row (or two) of the Integrations page. */
-export const integrationItems = (e: Effective) => settingsItems(e).filter((s): s is Extract<SettingsItem, { kind: "integration" }> => s.kind === "integration");
+/** The integrations a person may see, each a row (or two) of the Integrations page; `off` as for settingsItems(). */
+export const integrationItems = (e: Effective, off: readonly string[]) => settingsItems(e, off).filter((s): s is Extract<SettingsItem, { kind: "integration" }> => s.kind === "integration");
 
 /** Every page under Settings is Settings in the staff menu. */
 export const SETTINGS_ROOT = "/staff/settings";
