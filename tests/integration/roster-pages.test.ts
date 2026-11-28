@@ -133,6 +133,18 @@ describe("the roster pages", () => {
     expect(html).toContain(`href="/staff/roster/${await idOf("20")}"`); // a family flagged links to its page, by its record
   });
 
+  // The owner's decision of 2026-11-28 (stage 5's slice P2): in books with no student type, a linked family's page
+  // offers adding a student in the portal only.
+  it("offers adding a student in the portal only to a linked family when the books keep no students", async () => {
+    await seedConnected(stub);
+    await saveShape({ ...FZN_SHAPE, studentTypeId: null }, { actor: worker.actor, ip: null });
+    await refreshRoster(worker);
+    await syncAppRecords();
+    const html = (await entry("10")).replaceAll("&#x27;", "'");
+    expect(html).toContain("QuickBooks keeps no students for this club, so students are added and changed here only.");
+    expect(html).toContain("Add a student");
+  });
+
   it("renders hostile names as text", async () => {
     stub.customers.push(
       { Id: "90", DisplayName: "<img src=x onerror=alert(1)>", Active: true, SyncToken: "0", CustomerTypeRef: { value: "1" } },

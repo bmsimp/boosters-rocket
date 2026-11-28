@@ -195,7 +195,7 @@ manifest's abilities and nouns are the line a second package would follow.
 | Area | Today | Behind the boundary |
 |---|---|---|
 | Connection, relay, discovery, client | `src/lib/quickbooks/` | The plugin's `connection/`. Unchanged. |
-| Customer list, types, shape, refresh | `src/lib/roster/` (cache, `shape.ts`, `refresh.ts`) | The plugin's `books/`. The shape decides links only, never whether a family has students. |
+| Customer list, types, shape, refresh | `src/lib/roster/` (cache, `shape.ts`, `refresh.ts`) | The plugin's `books/`. The shape decides links only, never whether a family has students: in books with no student type, staff add a student in the portal only, to any family, linked or not, and nothing about them is sent to QuickBooks (the owner's decision of 2026-11-28, built in P2). |
 | Records lock | `ROSTER_LOCK` in `src/lib/roster/shape.ts` | `RECORDS_LOCK` in `src/lib/families/`, core. The plugin takes it as today. |
 | Roster writes and queue | `src/lib/roster/writes.ts`, `queue.ts` | The plugin's `writes/`, reached by `records.events` and `families.howToAdd`. |
 | Contact queue (parent code) | `src/lib/parents/contact-queue.ts` | The plugin's `parent/`, an event handler. Still parent code: in `PARENT_FACING_LIB`. |

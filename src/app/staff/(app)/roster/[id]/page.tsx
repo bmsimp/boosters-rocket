@@ -23,6 +23,7 @@ import { DisconnectedNotice, Freshness } from "../freshness";
 import { CreateInQuickBooks, FamilyChanges, MemberChanges, MoveStudents, PortalChanges, Waiting, type MovableStudent } from "../changes";
 import { moveAction, saveFamilyDetailsAction } from "../write-actions";
 import { offers } from "@/lib/roster/operations";
+import { booksKeepNoStudents } from "@/lib/roster/writes";
 import { placeWords } from "@/lib/roster/place";
 import type { Cust, Family } from "@/lib/roster/model";
 import { Card, DataTable, EmptyState, KeyValue, LocalTime, Notice, PageHeader, StatusBadge, type Column, type Tone } from "@/app/components/ui";
@@ -272,6 +273,7 @@ export default async function RosterEntryPage({ params }: { params: Promise<{ id
       {moves && <MoveStudents students={movable} families={moveTo.families} refusedHere={moveTo.refusedHere} rosterTag={rosterTag} act={moveAction} />}
       {edit && inQuickBooks && entry.kind === "member" && page.shape && <MemberChanges member={inQuickBooks.customer} edit={edit} shape={page.shape} />}
       {changesHere && page.shape && <PortalChanges familyId={String(familyId)} name={fam.name} noun={entry.kind} unlinked={!fam.linked}
+        addHere={entry.kind === "family" && booksKeepNoStudents(page.shape)}
         addStudents={offers(page.shape, "add_student")} students={hereStudents.map((s) => ({ id: String(s.id), name: s.name }))} rosterTag={rosterTag} />}
       {changesHere && toMake && <CreateInQuickBooks familyId={String(familyId)} name={fam.name} noun={entry.kind} unlinked={!fam.linked}
         students={studentType ? toCreate.map((s) => s.name) : []} notOffered={studentType ? notOffered : []} rosterTag={rosterTag} ready={page.connected && page.roster !== null}

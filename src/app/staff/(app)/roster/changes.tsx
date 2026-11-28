@@ -128,15 +128,18 @@ export type HereStudent = { id: string; name: string };
  * club keeps no books (stage 5's slice P2), so there is nothing to link and nothing is said about it: the family is
  * renamed, made inactive and given students here, and every active student changed.
  */
-export function PortalChanges({ familyId, name, noun, unlinked, addStudents, students, rosterTag, byHand = false }: {
+export function PortalChanges({ familyId, name, noun, unlinked, addStudents, students, rosterTag, byHand = false, addHere = false }: {
   familyId: string; name: string; noun: "family" | "member"; unlinked: boolean; addStudents: boolean; students: HereStudent[]; rosterTag: string; byHand?: boolean;
+  /** The books keep no students (a shape with no student type): students are added here, to a linked family too, and never sent (slice P2). */
+  addHere?: boolean;
 }) {
-  if (!unlinked && students.length === 0) return null;
+  if (!unlinked && students.length === 0 && !addHere) return null;
   const only = byHand ? undefined : "Saved in the portal only.";
   const mainButton = byHand ? "filled" as const : "outlined" as const;
   return (
     <Card title={byHand ? "Change the family" : "Change in the portal"} titleId="portal-changes-h">
       {!byHand && <p>{unlinked ? `This ${noun} isn't linked to QuickBooks, so changes are saved here only.`
+        : addHere ? "QuickBooks keeps no students for this club, so students are added and changed here only."
         : "These students aren't linked to QuickBooks, so changes to them are saved here only."}</p>}
       {unlinked && (
         <Drawer param="change-here" label={byHand ? `Rename or make ${name} inactive` : `Change the ${noun} ${name}`} description={only}>
@@ -147,7 +150,7 @@ export function PortalChanges({ familyId, name, noun, unlinked, addStudents, stu
             act={deactivateHereAction.bind(null, rosterTag, "family", familyId)} />
         </Drawer>
       )}
-      {unlinked && (addStudents || byHand) && (
+      {((unlinked && (addStudents || byHand)) || addHere) && (
         <Drawer param="add-student-here" label="Add a student" description={only}>
           <NameForm field="The student's name" label="Add the student" pendingLabel="Adding…" variant={mainButton} act={addStudentHereAction.bind(null, rosterTag, familyId)} />
         </Drawer>
