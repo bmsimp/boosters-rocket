@@ -6,12 +6,9 @@ import { getClubSettings } from "@/lib/settings/club";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import { Fragment } from "react";
 import { DetailsBox, NotSetUpBox } from "./family-boxes";
-import { loadFamilyMoney } from "@/lib/money/family-money";
-import { loadMyBuyoutInvoices } from "@/lib/money/my-buyout-invoices";
-import { HomeTotal } from "./money-box";
+import { accountingOn } from "@/plugins";
 import { HomeStudents, HomeToDo } from "./home-parts";
 import { SeasonRuler, currentStep } from "./season-parts";
-import { LocalTime } from "../components/local-time";
 import { passkeyOfferFor } from "@/lib/parents/passkey-offer";
 import { PasskeyOffer } from "./passkey-offer";
 import { PageHeader } from "../components/ui/page-header";
@@ -23,9 +20,10 @@ export const metadata = { title: "Home" };
 
 /**
  * Home. The season ruler for the club's current season, then the family's name with one quiet line (the season's step
- * and when the money figures are from), then, in the order a phone shows them: To do (the open invoices with their
- * Pay, and what the current step still asks), the students with where each stands, the total owed once, and the
- * parent's own details. At 760px and wider the styles for `.home` put the lists on the left and the total and details
+ * and, while the club keeps its books in the portal, when the money figures are from), then, in the order a phone shows
+ * them: To do (the open invoices with their Pay, and what the current step still asks), the students with where each
+ * stands, the total owed once, and the parent's own details. The money is the accounting plugin's, its slot
+ * `parent.homeCards` (stage 5's slice P4): with none on there is no money box, no invoice and no "as of" line. At 760px and wider the styles for `.home` put the lists on the left and the total and details
  * on the right. A family the portal may not show gets the greeting and the not-set-up box alone.
  *
  * Home is where everyone lands after signing in, so its guard carries no return address. That is why the passkey offer
@@ -39,11 +37,11 @@ export const metadata = { title: "Home" };
 export default async function ParentHome() {
   const ctx = await requireParentPage();
   const [family, club, ownEmail, offer] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), passkeyOfferFor(ctx)]);
-  // The family's money first: a read that brings stale figures up to date is made before the season's payment lines
-  // are worked out from the same row, so the money and those lines never disagree on one page.
-  const money = family ? await loadFamilyMoney(ctx.familyId) : null;
-  // A buy-out's invoice is named as such, from the family's own buy-outs only, as on Payments.
-  const buyouts = money ? await loadMyBuyoutInvoices(ctx.familyId) : undefined;
+  // The family's money first, from the accounting plugin that is on, handed the session's family alone: a read that
+  // brings stale figures up to date is made before the season's payment lines are worked out from the same row, so the
+  // money and those lines never disagree on one page.
+  const cards = family ? (await accountingOn())?.slots["parent.homeCards"] : undefined;
+  const money = cards ? await cards(ctx.familyId) : null;
   // The club's current season as it stands for this family: only for a family the portal may show, and null when no
   // season is current. With none there is no ruler, and nothing in its place.
   const season = family ? await loadMySeason(ctx) : null;
@@ -60,10 +58,9 @@ export default async function ParentHome() {
       </main>
     );
   }
-  const asOf = money?.figures?.asOf;
   const meta = [
     season && (step ? `${season.name} · ${step.name}` : season.name),
-    asOf && <>Payments as of <LocalTime iso={asOf} /></>,
+    money?.lede,
   ].filter(Boolean);
   return (
     <>
@@ -74,11 +71,11 @@ export default async function ParentHome() {
         {offer.offered && <PasskeyOffer portalOrigin={offer.portalOrigin} />}
         {messages && <HomeMessages summary={messages} />}
         <div className="home-lists">
-          <HomeToDo money={money} buyouts={buyouts} season={season} students={family.students} paymentsByHand={(await paymentTracking()).kind === "byHand"} />
+          <HomeToDo money={money} season={season} students={family.students} paymentsByHand={(await paymentTracking()).kind === "byHand"} />
           <HomeStudents students={family.students} season={season} />
         </div>
         <div className="home-side">
-          {money && <HomeTotal money={money} buyouts={buyouts} />}
+          {money?.side}
           <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} ownEmail={ownEmail && "family"} />
         </div>
       </main>

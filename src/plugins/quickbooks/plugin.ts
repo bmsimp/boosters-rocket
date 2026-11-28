@@ -107,5 +107,13 @@ export const quickbooks = {
     "volunteer.requirementOffers": {
       mine: async (ctx) => (await import("@/lib/buyouts/my-buyouts")).myOffers(ctx),
     },
+    // The parent's money (slice P4): the Payments tab after Forms, Home's money box with its open invoices and its
+    // "Payments as of" line, and today's words for saved details, which are sent on to the books.
+    "parent.tabs": [{ href: "/payments", label: "Payments", after: "/forms" }],
+    "parent.homeCards": async (familyId) => (await import("@/app/(parent)/payments/home-cards")).quickBooksHomeCards(familyId),
+    "parent.contactSaved": async (_familyId, whose) => {
+      const { CONTACT_COPY } = await import("@/lib/parents/contact-edits");
+      return whose === "family" ? CONTACT_COPY.savedFamily : CONTACT_COPY.saved;
+    },
   },
 } as const satisfies Plugin;

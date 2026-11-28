@@ -1,4 +1,6 @@
+import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
+import { pluginOn } from "@/plugins";
 import { loadFamilyMoney } from "@/lib/money/family-money";
 import { loadMyBuyoutInvoices } from "@/lib/money/my-buyout-invoices";
 import { loadMyFamily } from "@/lib/parents/my-family";
@@ -11,6 +13,8 @@ export const metadata = { title: "Payments" };
 
 export default async function PaymentsPage() {
   const ctx = await requireParentPage("/payments");
+  // QuickBooks' page (its manifest's parent tab, stage 5's slice P4): while it is off there are no payments here to show.
+  if (!(await pluginOn("quickbooks"))) notFound();
   // Money is shown only for a family the portal may show, the rule Home goes by (loadMyFamily): not for a family whose
   // own record is inactive. Whose figures may show, from which company and under which shape, is loadFamilyMoney()'s.
   const [family, club] = await Promise.all([loadMyFamily(ctx), getClubSettings()]);

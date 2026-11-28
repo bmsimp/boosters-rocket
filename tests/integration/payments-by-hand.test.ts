@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { asParent, asStaff, renderPage, revalidatedPaths } from "../helpers/signed-in";
+import { asParent, asStaff, pageOutcome, renderPage, revalidatedPaths } from "../helpers/signed-in";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, requirement, requirementProgress, seasonStep } from "@/lib/db/schema";
@@ -13,6 +13,8 @@ import { markManyPaidAction, markPaidAction, unmarkPaidAction } from "@/app/staf
 import { setPaymentsAction } from "@/app/staff/(app)/settings/integrations/actions";
 import { myOffers } from "@/lib/buyouts/my-buyouts";
 import Home from "@/app/(parent)/page";
+import VolunteerPage from "@/app/(parent)/volunteer/page";
+import PayInsteadPage from "@/app/(parent)/volunteer/pay-instead/[requirementId]/[choice]/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { BAND_CAMP } from "../helpers/season";
@@ -210,6 +212,15 @@ describe("buy-outs while QuickBooks is off", () => {
     expect((await volunteerLines(a)).find((l) => l.requirementId === a.buyout!.requirementId)).toMatchObject({ state: "todo" });
     expect((await volunteerLines(a)).map((l) => l.words)).not.toContain("Buy-out invoiced");
     expect((await volunteerLines(b)).find((l) => l.requirementId === b.buyout!.requirementId)).toMatchObject({ state: "done", words: "Paid instead" });
+    // No page sends a parent to Payments, which isn't there: the Volunteer page offers nothing, and a buy-out's own page answers 404.
+    for (const who of [a, b]) {
+      asParent(who.identity);
+      const volunteer = await pageOutcome(VolunteerPage, {});
+      if (!("html" in volunteer)) expect.fail("/volunteer must render with QuickBooks off");
+      expect(volunteer.html).not.toContain('href="/payments"');
+      expect(volunteer.html).not.toContain("Pay instead of volunteering");
+      expect(await pageOutcome(PayInsteadPage, { params: { requirementId: who.buyout!.requirementId, choice: who.buyout!.key } })).toEqual({ notFound: true });
+    }
   });
 });
 

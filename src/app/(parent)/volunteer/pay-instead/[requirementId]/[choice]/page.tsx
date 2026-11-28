@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
+import { pluginOn } from "@/plugins";
 import { findMyBuyout } from "@/lib/buyouts/my-buyouts";
 import { BUYOUT_WORDS, perUnitWords, unitsWords } from "@/lib/buyouts/rules";
 import { formatMoney } from "@/lib/money/cents";
@@ -25,6 +26,9 @@ export const dynamic = "force-dynamic";
 export default async function PayInsteadPage({ params }: { params: Promise<{ requirementId: string; choice: string }> }) {
   const { requirementId, choice } = await params;
   const ctx = await requireParentPage(`/volunteer/pay-instead/${encodeURIComponent(requirementId)}/${encodeURIComponent(choice)}`);
+  // A buy-out is QuickBooks' (stage 5's slice P5): while it is off there is no offer, no invoice and no Payments page to
+  // point to, so the page answers 404 before anything else.
+  if (!(await pluginOn("quickbooks"))) notFound();
   // While the membership shape can't say whose customers are the family's, nothing can be billed: the page says the
   // family isn't set up, as it did when loadMyFamily() went by the shape (shapeHolds(), the buy-out's and money's rule).
   const [family, club, holds] = await Promise.all([loadMyFamily(ctx), getClubSettings(), shapeHolds()]);
