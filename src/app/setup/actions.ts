@@ -6,6 +6,7 @@ import { verifySetupCode } from "@/lib/setup/code";
 import { startSetupSession } from "@/lib/setup/session";
 import { getSetupState, updateSetupState, MAIL_FIRST_URL, saveFirstAdmin, isSetupStep, type SetupStep } from "@/lib/setup/state";
 import { clubStepOwed, CLUB_FIRST_URL } from "@/lib/setup/club-step";
+import { booksStepOwed, parseBooksForm, saveSetupBooks, setupAsksForBooks, BOOKS_FIRST_URL } from "@/lib/setup/books";
 import { getClubSettings, saveClubSettings } from "@/lib/settings/club";
 import { isProviderKey, parseProviderForm, saveProvider, providerSummaries, type SaveOutcome } from "@/lib/auth/providers";
 import { checkFor } from "@/lib/auth/provider-checks";
@@ -97,9 +98,26 @@ export const goToStepAction = setupAction(async (step: SetupStep): Promise<void>
     const staffReady = (await providerSummaries()).some((s) => s.readable);
     if (!staffReady) redirect("/setup?step=staff&error=staff_first");
   }
-  if (step === "admin" && !(await mailWorking())) redirect(MAIL_FIRST_URL);
+  if ((step === "books" || step === "admin") && !(await mailWorking())) redirect(MAIL_FIRST_URL);
+  if (step === "books" && !(await setupAsksForBooks())) redirect("/setup?step=admin");
+  if (step === "admin" && (await booksStepOwed())) redirect(BOOKS_FIRST_URL);
   await updateSetupState({ step });
   redirect(`/setup?step=${step}`);
+});
+
+/**
+ * "Your books": QuickBooks Online, or no accounting system with the payments choice (src/lib/setup/books.ts). The form
+ * sends the two choices' words; anything else is refused back to the step. Then on to the first Admin.
+ */
+export const saveSetupBooksAction = setupAction(async (form: FormData): Promise<void> => {
+  if (!(await setupAsksForBooks())) redirect("/setup?step=admin");
+  if (await clubStepOwed()) redirect(CLUB_FIRST_URL);
+  if (!(await mailWorking())) redirect(MAIL_FIRST_URL);
+  const answer = parseBooksForm(form.get("books"), form.get("payments"));
+  if (!answer) redirect("/setup?step=books&error=books_choice");
+  if (!(await saveSetupBooks(answer, await requestIp()))) redirect("/setup?step=admin");
+  revalidatePath("/setup");
+  redirect("/setup?step=admin");
 });
 
 /** What the first Admin's form says after a save: what went wrong, or that it was saved and what comes next. */
@@ -109,6 +127,7 @@ const ADMIN_SAVED = "Saved. Now sign in below as the Admin.";
 /** The first Admin's name and email. Not before the club has a name, so the portal never finishes with the default one. */
 export const saveFirstAdminAction = setupAction(async (_prev: FirstAdminState, form: FormData): Promise<FirstAdminState> => {
   if (await clubStepOwed()) return { error: "Give the club its name first (step 1)." };
+  if (await booksStepOwed()) return { error: "Choose where the club keeps its books first." };
   const r = await saveFirstAdmin(String(form.get("name") ?? ""), String(form.get("email") ?? ""), await requestIp());
   if (!r.ok) return { error: r.error };
   revalidatePath("/setup");

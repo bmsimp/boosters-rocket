@@ -80,6 +80,7 @@ describe("the payments choice", () => {
     expect(await setPaymentsAction("maybe")).toMatchObject({ ok: false });
     expect(await setPaymentsAction("none")).toMatchObject({ ok: true });
     expect(await paymentsByHand()).toBe(false);
+    expect((await audits("settings.payments.save")).at(-1)).toMatchObject({ actorId: admin.id, permission: "Settings.Integrations.ReadWrite" });
     expect(revalidatedPaths()).toContain("/");
   });
 });
@@ -99,7 +100,8 @@ describe("turning an accounting system on", () => {
     expect(await turnOnAccountingAction("xero")).toMatchObject({ ok: false });
     expect(await turnOnAccountingAction("quickbooks")).toEqual({ ok: true, message: "QuickBooks Online is on. Connect it next.", next: "/staff/settings/quickbooks/setup" });
     expect((await accountingOnNow())?.key).toBe("quickbooks");
-    expect(await audits("plugins.accounting.on")).toEqual([expect.objectContaining({ actorId: admin.id, before: { on: [] }, after: { on: ["quickbooks"] } })]);
+    // Under the Integrations page's own permission (slice P8), not QuickBooks'.
+    expect(await audits("plugins.accounting.on")).toEqual([expect.objectContaining({ actorId: admin.id, permission: "Settings.Integrations.ReadWrite", before: { on: [] }, after: { on: ["quickbooks"] } })]);
     // The payments choice is kept for when it is off again, and a second press changes nothing.
     expect(await paymentsByHand()).toBe(false);
     expect(await turnOnAccountingAction("quickbooks")).toMatchObject({ ok: false, errors: ["QuickBooks Online is on already."] });

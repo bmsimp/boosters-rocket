@@ -244,6 +244,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "settings.quickbooks.relay.key_made": "Portal's key for Boosters Rocket made",
   "settings.quickbooks.relay.portal_id": "Portal id from Boosters Rocket saved",
   "setup.admin_email.save": "Setup: first Admin's name and email saved",
+  "setup.books.save": "Setup: the club's books chosen",
   "setup.code.issue": "Setup code issued",
   "setup.finish": "Setup finished",
   "setup.finish.refused": "Setup: finishing refused",

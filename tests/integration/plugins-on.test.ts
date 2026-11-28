@@ -18,7 +18,7 @@ vi.mock("@/lib/request", () => ({ requestIp: async () => null }));
 import { db } from "@/lib/db/client";
 import { auditLog, setting } from "@/lib/db/schema";
 import { accountingOn, pluginOn, pluginsOn, PLUGINS_ON_KEY } from "@/plugins";
-import { finishSetup } from "@/lib/setup/state";
+import { finishSetup, updateSetupState } from "@/lib/setup/state";
 import * as guards from "@/lib/guards";
 import { resetDb, seedStaff } from "../helpers/db";
 
@@ -94,19 +94,24 @@ describe("migration 0062", () => {
 });
 
 describe("finishing setup", () => {
-  it("turns QuickBooks on, as setup has no step for the books yet, and says so in its audit row", async () => {
+  // Setup's "Your books" step stores the choice (slice P8, tests/integration/setup-books.test.ts); finishing turns nothing on.
+  it("turns nothing on, and says nothing of plugins in its audit row", async () => {
     const s = await seedStaff({ email: "a@club.org", admin: true });
     await finishSetup({ staffUserId: s.id, email: "a@club.org", ip: null });
-    expect(await stored()).toEqual(["quickbooks"]);
+    expect(await stored()).toBeUndefined();
     const [row] = await db.select().from(auditLog).where(eq(auditLog.action, "setup.finish"));
-    expect(row!.after).toMatchObject({ pluginsOn: ["quickbooks"] });
+    expect(row!.after).toEqual({ adminEmail: "a@club.org" });
   });
 
-  it("keeps what is stored already", async () => {
-    await store([]);
-    const s = await seedStaff({ email: "a@club.org", admin: true });
-    await finishSetup({ staffUserId: s.id, email: "a@club.org", ip: null });
-    expect(await stored()).toEqual([]);
+  it("keeps what is stored already, on or off", async () => {
+    for (const value of [[], ["quickbooks"]]) {
+      await db.delete(setting).where(eq(setting.key, PLUGINS_ON_KEY));
+      await updateSetupState({ status: "open" });
+      await store(value);
+      const s = await seedStaff({ email: `a${value.length}@club.org`, admin: true });
+      await finishSetup({ staffUserId: s.id, email: `a${value.length}@club.org`, ip: null });
+      expect(await stored()).toEqual(value);
+    }
   });
 });
 

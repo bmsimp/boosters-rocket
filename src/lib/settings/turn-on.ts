@@ -13,7 +13,7 @@ import { PLUGINS_ON_KEY } from "@/plugins/types";
  * at a time), or for a key that isn't an installed accounting plugin. It touches no core record, and the payments choice
  * stays stored for when it is off again. Turning one off is slice P9's.
  */
-export const TURN_ON_PERMISSION = "Settings.QuickBooks.ReadWrite" as const;
+export const TURN_ON_PERMISSION = "Settings.Integrations.ReadWrite" as const;
 
 export async function turnOnAccounting(key: string, o: { actor: Actor; ip: string | null }): Promise<{ ok: true } | { ok: false; errors: string[] }> {
   const plugin = INSTALLED.find((p) => p.key === key && p.kind === "accounting");
