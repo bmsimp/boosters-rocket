@@ -12,8 +12,8 @@ import { db } from "@/lib/db/client";
 import { jobRun, qboConnection, qboCustomerType } from "@/lib/db/schema";
 import { quickbooksProblems } from "@/plugins/quickbooks/health";
 import { disconnect } from "@/plugins/quickbooks/connection/connection";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { saveShape } from "@/lib/roster/shape";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { saveShape } from "@/plugins/quickbooks/books/shape";
 import { resetDb } from "../helpers/db";
 import { startQboStub, seedConnected, fznCompany, FZN_SHAPE, type QboStub } from "../helpers/qbo-stub";
 

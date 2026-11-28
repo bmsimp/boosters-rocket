@@ -5,9 +5,9 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, family, guardian, parent, qboCustomer, qboCustomerType, setting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
-import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, type MembershipShape } from "@/lib/roster/shape";
+import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, type MembershipShape } from "@/plugins/quickbooks/books/shape";
 import { TAKE_IN_KEY } from "@/lib/parents/take-in-setting";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { connectedToAnotherCompany, linksOf } from "@/plugins/quickbooks/links/links";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { asShown, detailKey, type AddressValues } from "@/lib/parents/contact-fields";
@@ -56,7 +56,7 @@ function agreed<T extends string | AddressValues>(values: (T | null)[]): T | nul
 }
 
 /**
- * Notes, in the savepoint that saves a successful roster read (refreshRoster(), src/lib/roster/refresh.ts), that the
+ * Notes, in the savepoint that saves a successful roster read (refreshRoster(), src/plugins/quickbooks/books/refresh.ts), that the
  * cache now holds the billing addresses this build keeps, at the read's start: the take-in waits for it, and, once it
  * has run, so does every send of a parent's change of their details (contactSendsMayGo(), stage 3's slice 11b). A successful
  * read is not enough by itself: the build before migration 0044 answers the roster read the migration asks for too,

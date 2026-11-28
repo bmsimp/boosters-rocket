@@ -1,6 +1,6 @@
 import { connectionView } from "./connection/connection";
-import { loadRosterPage } from "@/lib/roster/queries";
-import { NO_CUSTOMER_TYPES, NO_CUSTOMER_TYPES_WORDS } from "@/lib/roster/refresh";
+import { loadRosterPage } from "@/plugins/quickbooks/books/queries";
+import { NO_CUSTOMER_TYPES, NO_CUSTOMER_TYPES_WORDS } from "@/plugins/quickbooks/books/refresh";
 
 /** `fix`: where the problem is put right, when that is one page (each place that shows the problem links it). */
 export type QboProblem = { kind: "token_failed" | "expiring" | "roster_failed" | "no_customer_types" | "roster_old" | "shape_broken"; text: string; fix?: { href: string; label: string } };

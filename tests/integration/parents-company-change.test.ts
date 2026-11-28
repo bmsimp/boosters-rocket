@@ -11,8 +11,8 @@ import { asParent, renderPage } from "../helpers/signed-in";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, guardian, parent, parentAuthAccount, parentAuthSession, parentAuthUser, parentDevice, parentEmailChange, parentSigninToken, qboCustomer, setting, signinCode } from "@/lib/db/schema";
-import { clearRosterOfOtherCompany, setRosterSource } from "@/lib/roster/source";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { beginSwitchConnect, completeConnect, disconnect } from "@/plugins/quickbooks/connection/connection";
 import { PARENTS_KEY } from "@/lib/parents/settings";
 import { familySignins } from "@/lib/parents/directory";
@@ -32,7 +32,7 @@ import { authenticatorRows, backupCodeRows, seedAuthenticator, seedBackupCodes }
 
 /**
  * What a change of company does to sign-ins (section 3 of the app-owned families spec, Appendix B, open question 16):
- * nothing. Since stage 4's slice M7a the clear (clearRosterOfOtherCompanyLocked(), src/lib/roster/source.ts) keeps every
+ * nothing. Since stage 4's slice M7a the clear (clearRosterOfOtherCompanyLocked(), src/plugins/quickbooks/books/source.ts) keeps every
  * membership open in its family, every session, device, code and set-up or reset link, every welcome, the sign-in
  * switches and every change of sign-in address, and every second factor (passkey, authenticator app, backup codes). Until
  * then it closed every link, signed everyone out and switched sign-ins off, and this file proved that; it now proves the

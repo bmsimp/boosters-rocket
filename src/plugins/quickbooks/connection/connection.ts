@@ -9,7 +9,7 @@ import { errorNeedsAdmin, QboError, QBO_SCOPE } from "./endpoints";
 import { oauthEndpoints } from "./discovery";
 import { environmentOf, ownAppOf, QBO_AAD, qboGet, sealTokens, tokenRequest, type QboApp, type TokenSet } from "./client";
 import { relayForget, relayRedeem, relayRevoke, relayStart, type SignedAs } from "./relay";
-import { clearRosterOfOtherCompany, dropSwitchAsk, getRosterSource, getSwitchRecord, setSwitchRecord, storedSwitchOf, SWITCH_KEY, type SwitchRecord } from "@/lib/roster/source";
+import { clearRosterOfOtherCompany, dropSwitchAsk, getRosterSource, getSwitchRecord, setSwitchRecord, storedSwitchOf, SWITCH_KEY, type SwitchRecord } from "@/plugins/quickbooks/books/source";
 
 export type QboOp = { actor: Actor; ip: string | null; permission?: string };
 export type QboAppDraft = { clientId: string; clientSecret: string | null; environment: QboEnvironment };

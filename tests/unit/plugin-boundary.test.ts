@@ -1,22 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { CROSSINGS } from "./plugin-crossings";
 
 // The plugin boundary (docs/superpowers/specs/2026-11-28-accounting-plugin-design.md, section 3, "How the core finds
-// plugins"): the core imports nothing under src/plugins/ but index.ts and types.ts. Until slice P7 moves it, QuickBooks'
-// code still lives in src/lib (PLUGIN_CODE_TODAY): every place the core reaches into it today is a crossing, listed in
-// ./plugin-crossings.ts. A new one fails here; one that is gone fails too, so each slice shortens the list, which ends
-// empty.
+// plugins"): the core imports nothing under src/plugins/ but index.ts and types.ts. Slice P7 moved QuickBooks' code there
+// and emptied the list of crossings this test began with: what the core needs from a plugin is a slot it fills.
 
 const ROOT = path.resolve(__dirname, "../..");
 const SRC_DIRS = ["src/lib", "src/app"];
 
-/** The plugin's code: its own folder, and the paths of src/lib it moves from in slice P7 (section 4's table). */
-const PLUGIN_CODE_TODAY = [
-  "src/plugins/",
-  "src/lib/roster/",
-];
+/** The plugins' code. */
+const PLUGIN_CODE = ["src/plugins/"];
 /** The two files under src/plugins/ the core may import. */
 const CORE_MAY_IMPORT = ["src/plugins/index.ts", "src/plugins/types.ts"];
 
@@ -71,15 +65,15 @@ function fileOf(module: string, importer: string): string | null {
   return plain;
 }
 
-/** Every crossing of the boundary today: a core file, and the plugin files it imports. */
-function crossings(): Record<string, string[]> {
+/** Every module a core file reaches under src/plugins/, by file (the plugin's own pages and routes left out). */
+function reachedFrom(files: readonly string[], allowed: readonly string[] = CORE_MAY_IMPORT): Record<string, string[]> {
   const found: Record<string, string[]> = {};
-  for (const file of SRC_DIRS.flatMap(filesIn)) {
-    if (under(file, PLUGIN_CODE_TODAY) || under(file, PLUGIN_ROUTES)) continue;
+  for (const file of files) {
+    if (under(file, PLUGIN_CODE) || under(file, PLUGIN_ROUTES)) continue;
     const reached = new Set<string>();
     for (const m of modulesOf(readFileSync(path.join(ROOT, file), "utf8"))) {
       const target = fileOf(m, file);
-      if (target !== null && under(target, PLUGIN_CODE_TODAY) && !CORE_MAY_IMPORT.includes(target)) reached.add(target);
+      if (target !== null && under(target, PLUGIN_CODE) && !allowed.includes(target)) reached.add(target);
     }
     if (reached.size) found[file] = [...reached].sort();
   }
@@ -87,30 +81,18 @@ function crossings(): Record<string, string[]> {
 }
 
 describe("the plugin boundary", () => {
-  const now = crossings();
+  const core = SRC_DIRS.flatMap(filesIn);
 
-  it("finds the files it scans", () => {
+  it("finds the files it scans, and reads their imports", () => {
     expect(known.has("src/plugins/index.ts")).toBe(true);
-    expect(known.has("src/lib/roster/writes.ts")).toBe(true);
-    // A crossing it can read: the scan does see imports.
-    expect(Object.keys(now).length).toBeGreaterThan(0);
+    expect(known.has("src/plugins/quickbooks/writes/writes.ts")).toBe(true);
+    // The scan does see imports: a core page that reads the plugins through index.ts is found reaching it when index.ts isn't allowed.
+    expect(reachedFrom(["src/app/staff/(app)/roster/page.tsx"], [])["src/app/staff/(app)/roster/page.tsx"]).toEqual(["src/plugins/index.ts"]);
   });
 
   it("has the core reach under src/plugins/ only through index.ts and types.ts", () => {
-    // Until P7's last part, a crossing still listed in ./plugin-crossings.ts may name the file at its new place.
-    const into = Object.entries(now).flatMap(([file, targets]) => targets.filter((t) => t.startsWith("src/plugins/") && !(CROSSINGS[file] ?? []).includes(t)).map((t) => `${file} imports ${t}`));
-    expect(into, "The core imports a plugin's own files. Read the plugin through src/plugins/index.ts (pluginOn(), accountingOn()) "
-      + "and its types through src/plugins/types.ts; what the core needs from a plugin is a slot it fills.").toEqual([]);
-  });
-
-  it("adds no crossing to the list of today's", () => {
-    const added = Object.entries(now).flatMap(([file, targets]) => targets.filter((t) => !(CROSSINGS[file] ?? []).includes(t)).map((t) => `${file} imports ${t}`));
-    expect(added, "A core file reaches into QuickBooks' code (still in src/lib until slice P7). Put what the core needs in the core, "
-      + "or reach the plugin through a slot of src/plugins/types.ts; a crossing is never added to tests/unit/plugin-crossings.ts.").toEqual([]);
-  });
-
-  it("lists no crossing that is gone: the list only shortens", () => {
-    const gone = Object.entries(CROSSINGS).flatMap(([file, targets]) => targets.filter((t) => !(now[file] ?? []).includes(t)).map((t) => `${file} imports ${t}`));
-    expect(gone, "These crossings are gone: take them out of tests/unit/plugin-crossings.ts.").toEqual([]);
+    const into = Object.entries(reachedFrom(core)).flatMap(([file, targets]) => targets.map((t) => `${file} imports ${t}`));
+    expect(into, "The core imports a plugin's own files. Read the plugin through src/plugins/index.ts (pluginOn(), accountingOn(), recordLinks(), "
+      + "recordSends()) and its types through src/plugins/types.ts; what the core needs from a plugin is a slot it fills.").toEqual([]);
   });
 });

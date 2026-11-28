@@ -41,7 +41,7 @@ import { db } from "@/lib/db/client";
 import { auditLog, guardian, jobRun, parent, parentSigninToken, qboConnection, role, roleAssignment, roleRule, setting, student } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
 import { getParentSettings, PARENTS_KEY } from "@/lib/parents/settings";
-import { ROSTER_JOB, setRosterSource } from "@/lib/roster/source";
+import { ROSTER_JOB, setRosterSource } from "@/plugins/quickbooks/books/source";
 import ParentSettingsPage from "@/app/staff/(app)/settings/parents/page";
 import ParentSetupPage from "@/app/staff/(app)/settings/parents/setup/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";

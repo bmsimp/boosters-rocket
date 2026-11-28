@@ -40,7 +40,7 @@ describe("the core's saves reach the books through their events", () => {
     const manifest = code(read("src/plugins/quickbooks/plugin.ts"));
     expect(manifest).toContain('contact: async (tx, e, o) => (await import("@/plugins/quickbooks/parent/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.contact(tx, e, o),');
     expect(manifest).toContain('email: async (tx, e, o) => (await import("@/plugins/quickbooks/parent/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.email(tx, e, o),');
-    expect(manifest).toContain('guardian: async (tx, e, o) => (await import("@/lib/roster/writes")).QUICKBOOKS_GUARDIAN_EVENTS.guardian(tx, e, o),');
+    expect(manifest).toContain('guardian: async (tx, e, o) => (await import("@/plugins/quickbooks/writes/writes")).QUICKBOOKS_GUARDIAN_EVENTS.guardian(tx, e, o),');
     for (const t of [details, guardians]) expect(t).not.toMatch(/\.(insert|update|delete|select|execute)\(|quickbooks\/connection\/client|advisory/);
   });
 
@@ -49,7 +49,7 @@ describe("the core's saves reach the books through their events", () => {
     const handler = queue.slice(queue.indexOf("export const QUICKBOOKS_DETAILS_EVENTS"));
     expect(handler).toContain("contact: (tx, e, o) => queueContactChange(tx, e.of, { change: e.change, was: e.was, now: e.now }, o),");
     expect(handler).toContain("email: (tx, e, o) => queueEmailChange(tx, e.parentId, { from: e.from, to: e.to }, o),");
-    const writes = code(read("src/lib/roster/writes.ts"));
+    const writes = code(read("src/plugins/quickbooks/writes/writes.ts"));
     const g = writes.slice(writes.indexOf("export const QUICKBOOKS_GUARDIAN_EVENTS"), writes.indexOf("export async function queueForGuardian("));
     expect([...g.matchAll(/\bqueueForGuardian\(/g)]).toHaveLength(1);
     for (const ask of ['{ op: "grant", guardianId: e.guardianId, familyId: e.familyId, name: e.name, email: e.email }',

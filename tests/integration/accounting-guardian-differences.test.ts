@@ -17,9 +17,9 @@ import { loadAccountingLinks, queueFactOf, sendGuardianNameTakenNote, type LinkR
 import { guardianDifferenceNext, type Difference } from "@/plugins/quickbooks/links/differences";
 import { removeGuardian } from "@/lib/parents/guardians";
 import { renamePerson } from "@/lib/parents/people";
-import { giveUp, loadOpenWrites } from "@/lib/roster/queue";
-import { refreshRoster } from "@/lib/roster/refresh";
-import type { MembershipShape } from "@/lib/roster/shape";
+import { giveUp, loadOpenWrites } from "@/plugins/quickbooks/writes/queue";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
 import { resetDb, seedParent, seedStaff } from "../helpers/db";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
@@ -241,7 +241,7 @@ describe("a removed guardian's Parent customer left active", () => {
     expect(await removeGuardian(row.id, "Moved away.", op)).toMatchObject({ ok: true });
     const [item] = await db.select().from(writeQueue);
     expect(item).toMatchObject({ request: expect.objectContaining({ op: "deactivate", qboId: "11", guardianId: row.id }) });
-    // Stuck, as a later try held back by the balance leaves it (src/lib/roster/queue.ts), then given up.
+    // Stuck, as a later try held back by the balance leaves it (src/plugins/quickbooks/writes/queue.ts), then given up.
     await db.update(writeQueue).set({ state: "stuck", nextTryAt: null }).where(eq(writeQueue.id, item!.id));
     expect(await giveUp(item!.id, "Settled by hand.", asGiver())).toEqual({ ok: true, message: `${DEACTIVATE_GIVEN_UP}${MAY_HAVE_GONE}` });
     expect(rowOf(await view(), "Rivera Family").differences).toEqual([{ kind: "guardian_active", guardianId: row.id, who: "Ana Rivera", portalOpen: false, queue: null }]);

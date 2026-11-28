@@ -9,7 +9,7 @@ import { Select, TextInput } from "@/app/components/ui/field";
 // resets a form after one, and what was typed would vanish on a refusal. Each is given only what it shows, and the
 // action it calls has the ids and the version bound in on the server.
 
-/** What a roster write answers (src/lib/roster/writes.ts): a free name to offer when the one asked for is taken, or the record as QuickBooks has it now. */
+/** What a roster write answers (src/plugins/quickbooks/writes/writes.ts): a free name to offer when the one asked for is taken, or the record as QuickBooks has it now. */
 export type WriteResult =
   | { ok: true; message: string; queued?: true; unlinked?: true; status?: "waiting" | "attention" }
   | { ok: false; errors: string[]; offer?: string; current?: { name: string; active: boolean; familyName: string | null } };

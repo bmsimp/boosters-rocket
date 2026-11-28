@@ -11,7 +11,7 @@ import { inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { qboCustomer, requirement, type StoredInvoice } from "@/lib/db/schema";
 import { linksOf, linksOfCustomers, type LinkMaps } from "@/plugins/quickbooks/links/links";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import type { RequirementFields, Standing, SubjectId, SubjectsAsked } from "@/lib/seasons/progress";
 import { invoicesFor, paymentStanding, type Whose } from "./payment-rule";
 import { getMoneySettings } from "./settings";

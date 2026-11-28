@@ -13,7 +13,7 @@ import { auditLog, familyMoney, guardian, parent, qboConnection, requirement, re
 import { runDueJobs } from "@/lib/jobs/runner";
 import { formatMoney } from "@/lib/cents";
 import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
-import { clearRosterOfOtherCompany } from "@/lib/roster/source";
+import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { DUE_REMINDERS_JOB, DUE_REMINDERS_KEY, lastDueReminders, noteLook, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { FIGURES_TELL_MS } from "@/lib/seasons/due-reminder-rules";
 import { resetDb, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
@@ -21,7 +21,7 @@ import { ageMoney } from "../helpers/money";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { TRIP_DEPOSIT_ITEM } from "../helpers/season";
 import { P_SHAPE } from "../helpers/roster-cache";
-import { SHAPE_KEY } from "@/lib/roster/shape";
+import { SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
 import { recordOfCustomer, subjectColumns } from "../helpers/app-records";
 
 /**

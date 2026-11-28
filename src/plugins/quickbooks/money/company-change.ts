@@ -5,7 +5,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { MONEY_JOB, RUN_KEY } from "./run-keys";
 
 /**
- * Called inside clearRosterOfOtherCompanyLocked (src/lib/roster/source.ts), in its transaction, when a different
+ * Called inside clearRosterOfOtherCompanyLocked (src/plugins/quickbooks/books/source.ts), in its transaction, when a different
  * QuickBooks company is connected (family_money itself is deleted there). An item id means another product in another
  * company, and a family id another customer: the stored list of products and services goes, every payment requirement
  * is left with no product or service (staff choose again from the new company's list, and until then it reads "No

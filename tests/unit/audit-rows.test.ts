@@ -52,7 +52,7 @@ const NOT_AUDITED: Record<string, string> = {
   // Setup's and the connection's own progress, before the thing they lead to is done (and audited).
   "src/lib/setup/state.ts#updateSetupState": "which step of the first-run setup is showing; what the steps save (the first Admin, the keys) is audited",
   // The import of the app's records from the roster cache (src/plugins/quickbooks/links/roster-import.ts#importInto) left this list
-  // in stage 3's slice 10: its one caller under src/, "Create a family from this" (src/lib/roster/no-family.ts), writes
+  // in stage 3's slice 10: its one caller under src/, "Create a family from this" (src/plugins/quickbooks/books/no-family.ts), writes
   // its audit row (accounting.family.from_customer) in the same transaction, so the scan covers it.
 };
 

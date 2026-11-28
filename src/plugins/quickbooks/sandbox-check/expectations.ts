@@ -190,7 +190,7 @@ export const EXPECTATIONS = [
     expects: "The portal doesn't know yet whether QuickBooks takes a second customer with the same name under a different family, or refuses it as a name already in use (code 6240). Today the portal takes the stricter answer as its own: a person has one name, so when a guardian of two families already has their own Parent customer of that name under one, nothing is sent for the other, and that family's page says QuickBooks has their record under the first family. A refusal for any other customer of that name is kept on the Reconciliation page in the words for a name already in use: a rename of the person makes it under the new name only where no customer the portal knows of has that name, and giving it up leaves the guardian with no record of their own in QuickBooks. Either answer is fine for the portal as it is. If QuickBooks takes a name twice, a later change to the portal could make each family's guardian a Parent customer of their own.",
     learned: (l) => (l.code === "accepted" ? "QuickBooks made a second customer with the same name under the other family." : `QuickBooks answered with ${codeWords(l.code)}.`),
     ifNot: "Nothing in the portal is wrong either way: this tells the portal which of the two answers this company's QuickBooks gives.", codeChange: false,
-    where: "the guardian's Parent customer create in src/lib/roster/writes.ts",
+    where: "the guardian's Parent customer create in src/plugins/quickbooks/writes/writes.ts",
   },
   {
     key: "contact_stale", group: "writes", title: "A phone change from an old version of the record",
@@ -295,7 +295,7 @@ export const EXPECTATIONS = [
     key: "inactive_with_balance", group: "writes", title: "Making a customer with an open balance inactive",
     expects: "QuickBooks refuses it with code 6220 and changes nothing. The portal reads what is owed before it sends this, and says the same words if QuickBooks refuses it anyway.",
     learned: (l) => (l.code === "accepted" ? "QuickBooks took it: a customer with an open balance can be made inactive. The check made it active again to go on." : `QuickBooks refused it with ${codeWords(l.code)}.`),
-    ifNot: "Staff would be told the wrong thing when someone with a balance can't be made inactive.", codeChange: true, where: "CUSTOMER_WRITES.faults.openBalance in src/plugins/quickbooks/connection/client.ts and refusalWords() in src/lib/roster/writes.ts",
+    ifNot: "Staff would be told the wrong thing when someone with a balance can't be made inactive.", codeChange: true, where: "CUSTOMER_WRITES.faults.openBalance in src/plugins/quickbooks/connection/client.ts and refusalWords() in src/plugins/quickbooks/writes/writes.ts",
   },
   {
     key: "void_stale", group: "writes", title: "Voiding an invoice from an old version of it",
@@ -313,13 +313,13 @@ export const EXPECTATIONS = [
     key: "family_inactive_while_under", group: "writes", title: "Making a family inactive while a customer under it is active",
     expects: "QuickBooks refuses it with code 800 and changes nothing: that is why the portal makes everyone under a family inactive first.",
     learned: (l) => (l.code === "accepted" ? `QuickBooks took it. The customer under it was ${yes(l.childrenInactive) ? "made inactive too" : "left active"}.` : `QuickBooks answered with ${codeWords(l.code)}.`),
-    ifNot: "The portal's way of making a family inactive, everyone under it first, would need looking at again.", codeChange: true, where: "CUSTOMER_WRITES.faults.activeUnder in src/plugins/quickbooks/connection/client.ts and askFamilyInactive() in src/lib/roster/writes.ts",
+    ifNot: "The portal's way of making a family inactive, everyone under it first, would need looking at again.", codeChange: true, where: "CUSTOMER_WRITES.faults.activeUnder in src/plugins/quickbooks/connection/client.ts and askFamilyInactive() in src/plugins/quickbooks/writes/writes.ts",
   },
   {
     key: "family_inactive_after", group: "writes", title: "Making a family inactive once everyone under it is inactive",
     expects: "With the customer under it made inactive first, QuickBooks makes the family inactive.",
     learned: (l) => `${l.code === "accepted" ? "QuickBooks made the family inactive." : `QuickBooks answered with ${codeWords(l.code)}.`} Making the customer under it inactive ${yes(l.familyVersionRose) ? "raised the family's own version" : "left the family's own version as it was"}.`,
-    ifNot: "Staff couldn't make a family inactive from the roster pages.", codeChange: true, where: "askFamilyInactive() in src/lib/roster/writes.ts and CUSTOMER_WRITES.active in src/plugins/quickbooks/connection/client.ts",
+    ifNot: "Staff couldn't make a family inactive from the roster pages.", codeChange: true, where: "askFamilyInactive() in src/plugins/quickbooks/writes/writes.ts and CUSTOMER_WRITES.active in src/plugins/quickbooks/connection/client.ts",
   },
   {
     key: "all_inactive", group: "writes", title: "Making every record the check made inactive",

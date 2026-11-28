@@ -119,7 +119,7 @@ export const parent = pgTable("parent", {
  * A family and a student with the portal's own ids, and the links that tie each to its QuickBooks customer. Migration
  * 0023 made them from the roster cache, and until stage 3's slice 9c every change of the cache brought them into step
  * with it; since then they stand alone: a staff roster write changes its own record (changeOwnRecord(),
- * src/lib/roster/writes.ts), and nothing QuickBooks holds changes one (the import that made them,
+ * src/plugins/quickbooks/writes/writes.ts), and nothing QuickBooks holds changes one (the import that made them,
  * src/plugins/quickbooks/links/roster-import.ts, has no caller in the portal). Every link belongs to the company the cache came
  * from. Nothing deletes a record. A link is removed only by an unlink or a change of company, each of which moves it
  * into `accounting_link_ended` (src/plugins/quickbooks/links/link-writes.ts, src/lib/families/company-change.ts).
@@ -217,7 +217,7 @@ export const guardian = pgTable("guardian", {
  * only. `origin` says how the link came to be: every link stage 1 makes is `carried_over` from the roster cache on
  * `linked_at`, with nobody named; one the portal makes for a customer it has just created in QuickBooks (a staff
  * member's new family, member or student, stage 3's slice 9c) is `created`, with `linked_by` the staff member who asked;
- * one "Create a family from this" makes (stage 3's slice 10, src/lib/roster/no-family.ts), for a customer no family
+ * one "Create a family from this" makes (stage 3's slice 10, src/plugins/quickbooks/books/no-family.ts), for a customer no family
  * was linked to and the students under it, is `confirmed`, with `linked_by` the staff member with the linking
  * permission (Accounting.Link.ReadWrite, not Admin-only) who pressed it, and since stage 4's slice M3c so is a guardian
  * row's link made by Link this guardian on the accounting links screen (src/plugins/quickbooks/links/guardian-links.ts). Since
@@ -629,7 +629,7 @@ export const jobRun = pgTable("job_run", {
 /** Who a roster write is about, in the membership shape's words: a family (layered), a student or parent under one, or a member (flat). */
 export type RosterRole = "family" | "student" | "parent" | "member";
 /**
- * One staff change to the roster, as it is sent to QuickBooks (src/lib/roster/writes.ts), kept in `write_queue.request`.
+ * One staff change to the roster, as it is sent to QuickBooks (src/plugins/quickbooks/writes/writes.ts), kept in `write_queue.request`.
  * Every id is a QuickBooks id of the company the queue row names, because each is what is sent or what the roster
  * cache is compared with (a move's families feed its follow-ups, a create's family is looked for after a refresh); a
  * create holds the customer type it was given. The app's records the item is filed under are the row's own columns.
@@ -650,7 +650,7 @@ export type RosterWrite =
    * student link's own version (empty when it has none, and then nothing is sent before a live read);
    * `fromFamilyQboId`, the move's before-value, the customer of the family left (or, for a move that takes the place
    * of a refused one, that one's), which a stale answer's live read is compared with (empty when there is none;
-   * `top`, TOP_OF_TREE in src/lib/roster/writes.ts, for a student QuickBooks has under no customer, set by "Send the
+   * `top`, TOP_OF_TREE in src/plugins/quickbooks/writes/writes.ts, for a student QuickBooks has under no customer, set by "Send the
    * portal's value" when its row showed them so);
    * `toFamilyQboId`, the customer of the family joined (empty while that family has no link: the item is kept refused
    * until it has one). `fromFamilyId` and `toFamilyId` are the app's own families left and joined (none on a move
@@ -727,7 +727,7 @@ export type QueuedWrite = RosterWrite | BuyoutWrite;
 /**
  * Staff roster writes and buy-out invoice writes that QuickBooks didn't take at the time and may take later (v1 spec §4,
  * §8.4): it was busy, it throttled, or it couldn't be reached or didn't answer. `sent` says whether QuickBooks may have
- * acted on the last try: such an item is never simply sent again (src/lib/roster/queue.ts looks in a fresh roster
+ * acted on the last try: such an item is never simply sent again (src/plugins/quickbooks/writes/queue.ts looks in a fresh roster
  * first). What is sent, and the customer it changes (`target_qbo_id`, the key of "one change waiting on a record"),
  * stay QuickBooks'. Since stage 3 of the app-owned families spec (migrations 0034 and 0035) the item names the app's
  * own records it is filed under, each a `restrict` foreign key: `family_id`, the family it is under or about (a new

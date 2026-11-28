@@ -8,9 +8,18 @@
 import "server-only";
 import type { Tx } from "@/lib/db/client";
 import type { AppFamilyId } from "./ids";
-import type { GuardianOp, GuardianQueued } from "@/lib/roster/writes";
+import type { Actor } from "@/lib/audit/log";
 // The handler is the slot `records.events` of the accounting plugin that is on (its manifest), read at each event.
 import { accountingOn } from "@/plugins";
+
+/** A guardian's change, as the guardian functions (src/lib/parents/guardians.ts, people.ts) are given it. */
+export type GuardianOp = { actor: Actor; ip: string | null; permission?: string };
+/**
+ * What the books' plugin queued for one guardian row at a save: its own record of it, which the core hands back to it
+ * (to try it at once after the commit, and to say what became of it), reading only the queue item's id, for the save's
+ * audit row. The plugin's record holds more.
+ */
+export type GuardianQueued = { guardianId: string; item?: { id: string } };
 
 export type GuardianEvent =
   /** A row just opened (added, reused at a second press, or reinstated), for the person's name and sign-in email. */

@@ -11,8 +11,8 @@ import { getPerson } from "@/lib/parents/directory";
 import { parseContactForm, type ContactForm } from "@/lib/parents/contact-fields";
 import { saveDetails } from "@/lib/parents/contact-edits";
 import { whoseDetails } from "@/lib/parents/my-family";
-import { contactSavedWords, SAVED_LEASE_MS, sendContactSaved, STAFF_DETAILS_COPY } from "@/lib/roster/writes";
-import { recordLinks } from "@/plugins";
+import { SAVED_LEASE_MS, STAFF_DETAILS_COPY } from "@/lib/parents/staff-details";
+import { recordLinks, recordSends } from "@/plugins";
 
 // Seeing parents, their names, blocking and the welcome are Parents.ReadWrite's. Giving an address a family's sign-in,
 // or ending one, is Roster.Family.ReadWrite's (with the Roster.Read it brings): the permission that changes a family
@@ -255,7 +255,7 @@ export const savePersonDetailsAction = staffAction(P, async (ctx, parentId: stri
   if (r.is === "stale") return r.current ? { ok: false, errors: [STAFF_DETAILS_COPY.changed], current: r.current } : NOT_FROM_PAGE;
   if (r.is === "unchanged") return { ok: true, message: STAFF_DETAILS_COPY.unchanged, current: r.current, compare: [] };
   refresh();
-  const said = contactSavedWords(await sendContactSaved(of, r.queueIds, { ...op(ctx), staffUserId: ctx.staffUserId }), "person",
+  const said = await recordSends().contactSaved(of, r.queueIds, { ...op(ctx), staffUserId: ctx.staffUserId }, "person",
     { mayCompare: can(ctx.effective, "Roster.Read"), whoCompares: "someone who may see the Reconciliation page can compare the two there." });
   return { ok: true, message: [STAFF_DETAILS_COPY.savedPerson, ...said.sentences].join(" "), ...(said.status ? { status: said.status } : {}), current: r.current, compare: said.compare };
 });

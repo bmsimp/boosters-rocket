@@ -21,8 +21,8 @@ import { AccessDenied } from "@/lib/guards";
 import { loadAccountingLinks, QUEUE_IN_THE_WAY, type InactiveRow, type LinkRow, type LinksView, type TakeOffer } from "@/plugins/quickbooks/links/mapping";
 import { takeStamp } from "@/plugins/quickbooks/links/stamp";
 import { auditPage, parseAuditFilters } from "@/lib/audit/query";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { FAMILY_BEING_CHANGED, heldWords, KEPT_OFF_STAYS, MOVE_PENDING, SENDING_LOCK, STUDENT_BEING_CHANGED, TAKE_CHANGED, takeFromBooks, WRITE_COPY } from "@/lib/roster/writes";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { FAMILY_BEING_CHANGED, heldWords, KEPT_OFF_STAYS, MOVE_PENDING, SENDING_LOCK, STUDENT_BEING_CHANGED, TAKE_CHANGED, takeFromBooks, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
 import { enterableGuardianRows } from "@/lib/parents/sessions";
 import { releaseSigninHold, signinHeldOfGuardian } from "@/lib/parents/guardians";
 import { addGuardianAction, releaseSigninHoldAction } from "@/app/staff/(app)/parents/actions";
@@ -38,7 +38,7 @@ import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 /**
  * Take the books' value, making a record active again (stage 4's slice M4b of the app-owned families spec;
  * section 5, "Differences"; open question 12: the only way a record becomes active again; takeFromBooks() with `active`
- * in src/lib/roster/writes.ts): an inactive student record of an active family whose customer the books have active
+ * in src/plugins/quickbooks/writes/writes.ts): an inactive student record of an active family whose customer the books have active
  * under the family's, on the family's row, and an inactive linked family the books have active, in the screen's own
  * list after the families. Nothing is sent to QuickBooks. Nobody is let in by it: the family's sign-ins are held until
  * someone who may change families releases them on its page (releaseSigninHold(), the lead's decision 2 on the owner's

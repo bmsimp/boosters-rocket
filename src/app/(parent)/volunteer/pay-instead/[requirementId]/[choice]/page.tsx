@@ -6,7 +6,7 @@ import { findMyBuyout } from "@/plugins/quickbooks/buyouts/my-buyouts";
 import { BUYOUT_WORDS, perUnitWords, unitsWords } from "@/plugins/quickbooks/buyouts/rules";
 import { formatMoney } from "@/lib/cents";
 import { loadMyFamily } from "@/lib/parents/my-family";
-import { shapeHolds } from "@/lib/roster/shape";
+import { shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { getClubSettings } from "@/lib/settings/club";
 import { NotSetUpBox } from "../../../../family-boxes";
 import { confirmBuyoutAction, switchBackAction } from "../../actions";

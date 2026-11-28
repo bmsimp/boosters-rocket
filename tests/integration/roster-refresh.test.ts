@@ -10,8 +10,8 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { sql, eq, desc } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, jobRun, qboCustomer, qboCustomerType, setting } from "@/lib/db/schema";
-import { refreshRoster, ROSTER_JOB, ROSTER_LOCK } from "@/lib/roster/refresh";
-import { saveShape, getShape, SHAPE_KEY } from "@/lib/roster/shape";
+import { refreshRoster, ROSTER_JOB, ROSTER_LOCK } from "@/plugins/quickbooks/books/refresh";
+import { saveShape, getShape, SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
 import { TAKE_IN_KEY } from "@/plugins/quickbooks/books/contact-take-in";
 import { resetDb, untilALockIsAwaited } from "../helpers/db";
 import { startQboStub, seedConnected, fznCompany, FZN_SHAPE, type QboStub } from "../helpers/qbo-stub";
@@ -303,7 +303,7 @@ describe("the roster refresh", () => {
   it("anything unexpected between the read and the save is a recorded failure that keeps the old cache", async () => {
     await refreshRoster(worker);
     stub.customers = [{ Id: "900", DisplayName: "New Customer", Active: true, SyncToken: "0" }];
-    const shapeModule = await import("@/lib/roster/shape");
+    const shapeModule = await import("@/plugins/quickbooks/books/shape");
     const spy = vi.spyOn(shapeModule, "getShape").mockRejectedValueOnce(new TypeError("Cannot read properties of null"));
     const r = await refreshRoster(worker);
     spy.mockRestore();

@@ -21,9 +21,9 @@ import { loadAccountingLinks, QUEUE_IN_THE_WAY_OF_SEND, SEND_NOT_CONNECTED, send
 import { LINK_COPY } from "@/plugins/quickbooks/links/link-writes";
 import { sendStamp } from "@/plugins/quickbooks/links/stamp";
 import { auditPage, parseAuditFilters } from "@/lib/audit/query";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { clearRosterOfOtherCompany } from "@/lib/roster/source";
-import { FAMILY_BEING_CHANGED, FAMILY_BUSY, familySendStudentsWords, MOVE_PENDING, SEND_CHANGED, SEND_FAMILY_NOT_LINKED, SENDING_LOCK, sendNameQueuedWords, sendNameTakenWords, sendToBooks, STALE_TWICE, WRITE_COPY } from "@/lib/roster/writes";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
+import { FAMILY_BEING_CHANGED, FAMILY_BUSY, familySendStudentsWords, MOVE_PENDING, SEND_CHANGED, SEND_FAMILY_NOT_LINKED, SENDING_LOCK, sendNameQueuedWords, sendNameTakenWords, sendToBooks, STALE_TWICE, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
 import { sendDifferenceAction } from "@/app/staff/(app)/links/actions";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
 import { resetDb, seedWorkingMail } from "../helpers/db";
@@ -38,7 +38,7 @@ import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 
 /**
  * Send the app's to QuickBooks (stage 4's slice M5a of the app-owned families spec; section 5, "Differences"; open
- * questions 1, 10, 11, 12 and 14; sendToBooks() in src/lib/roster/writes.ts, the press sendDifferenceAction()): on
+ * questions 1, 10, 11, 12 and 14; sendToBooks() in src/plugins/quickbooks/writes/writes.ts, the press sendDifferenceAction()): on
  * Accounting links, a record's name, the family a student is under, or a student or member inactive in the portal whose
  * customer the books have active is sent to QuickBooks over the books' value the row showed, through today's writes: a
  * rename and a move saved first and tried at once, a make-inactive QuickBooks first by the balance rule. The company is

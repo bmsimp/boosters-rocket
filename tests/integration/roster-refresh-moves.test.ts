@@ -17,9 +17,9 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password",
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { buyout, formWithdrawal, jobRun, parent, qboCustomer, setting, signatureConsent, signedFormEvidence, student, volunteerCredit, volunteerSignup, writeQueue } from "@/lib/db/schema";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { applyWritten, moveStudent, REFRESH_ASK_KEY } from "@/lib/roster/writes";
-import { runWriteQueue } from "@/lib/roster/queue";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { applyWritten, moveStudent, REFRESH_ASK_KEY } from "@/plugins/quickbooks/writes/writes";
+import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { checkBuyoutInvoices } from "@/plugins/quickbooks/buyouts/daily-check";
 import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
@@ -39,7 +39,7 @@ import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";
 import { asOp, auditsOf, connectRoster, queueItem, REALM, seedQueued, staffWith, WORKER } from "../helpers/roster-writes";
 
 /**
- * A move is followed only when staff make it in the portal (afterStudentMoved(), src/lib/roster/writes.ts): the
+ * A move is followed only when staff make it in the portal (afterStudentMoved(), src/plugins/quickbooks/writes/writes.ts): the
  * student's forms, volunteer places and buy-outs, once, in the transaction moveStudent() saves the move in (stage 3's
  * slice 9f), the guardians told after the commit; neither QuickBooks' answer nor the queue finding the move made runs
  * them again. Since stage 3's slice 9c a roster

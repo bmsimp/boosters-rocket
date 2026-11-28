@@ -1,4 +1,4 @@
-import type { Roster } from "@/lib/roster/model";
+import type { Roster } from "@/plugins/quickbooks/books/model";
 
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 

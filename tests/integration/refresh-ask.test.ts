@@ -13,7 +13,7 @@ import { db } from "@/lib/db/client";
 import { jobRun } from "@/lib/db/schema";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { askForRosterRefresh, rosterRefreshAsked } from "@/plugins/quickbooks/books/refresh-ask";
-import { ROSTER_JOB } from "@/lib/roster/refresh";
+import { ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
 import { resetDb } from "../helpers/db";
 import { fznCompany, seedConnected, startQboStub, type QboStub } from "../helpers/qbo-stub";
 

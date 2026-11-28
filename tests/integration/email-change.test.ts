@@ -63,7 +63,7 @@ import { addToCache, seedParentSettings, seedShape, stu } from "../helpers/roste
 import { NO_CHANGES, appRecordsByCustomer, recordOfCustomer, syncAppRecords, whatAFreshRunWouldChange } from "../helpers/app-records";
 import { credentialRows, holdLink, linkRows, mintLink, seedDevice, seedPassword } from "../helpers/signin-links";
 import { appCode, seedAuthenticator } from "../helpers/authenticator";
-import { ROSTER_LOCK } from "@/lib/roster/shape";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 
 let stub: QboStub;
 beforeAll(async () => { stub = await startQboStub(); stubBase.url = stub.base; });

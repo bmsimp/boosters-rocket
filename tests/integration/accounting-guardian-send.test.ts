@@ -24,10 +24,10 @@ import { auditPage, parseAuditFilters } from "@/lib/audit/query";
 import { removeGuardian } from "@/lib/parents/guardians";
 import { renamePerson } from "@/lib/parents/people";
 import { ROSTER_ASK_KEY, rosterRefreshAsked } from "@/plugins/quickbooks/books/refresh-ask";
-import { ROSTER_LOCK } from "@/lib/roster/shape";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { GUARDIAN_BEING_CHANGED, SEND_CHANGED, SEND_GUARDIAN_ROSTER_BUSY, SENDING_LOCK, sendGuardianNameQueuedWords, sendGuardianNameTakenWords, sendToBooks, STALE_TWICE, WRITE_COPY } from "@/lib/roster/writes";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { GUARDIAN_BEING_CHANGED, SEND_CHANGED, SEND_GUARDIAN_ROSTER_BUSY, SENDING_LOCK, sendGuardianNameQueuedWords, sendGuardianNameTakenWords, sendToBooks, STALE_TWICE, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
 import { resetDb, seedParent } from "../helpers/db";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { asOp, auditsOf, connectRoster, REALM, seedAnaRivera, seedQueued, staffWith, WORKER } from "../helpers/roster-writes";
@@ -36,7 +36,7 @@ import { recordOfCustomer } from "../helpers/app-records";
 /**
  * Send the app's to QuickBooks for a guardian's difference (stage 4's slice M3c4 of the app-owned families spec,
  * section 5, "Differences"; section 6; open questions 11 and 12; sendToBooks()'s sendGuardianName() and
- * sendGuardianInactive() in src/lib/roster/writes.ts): a guardian's own Parent customer named otherwise than the person
+ * sendGuardianInactive() in src/plugins/quickbooks/writes/writes.ts): a guardian's own Parent customer named otherwise than the person
  * is sent the person's name, as a rename saved first over the books' name the row showed; a removed guardian's own
  * Parent customer still active in the books is made inactive by the balance rule. Nothing is taken from the books and
  * nothing is made active. The company is fznCompany()'s (tests/helpers/qbo-stub.ts): the Rivera Family 10 with Ana

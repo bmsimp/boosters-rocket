@@ -2,7 +2,7 @@
  * The portal's own rules for a family's or a student's name, books or none. Pure. A name is composed (NFC), trimmed,
  * each run of spaces one space, 1 to 100 characters, on one line; two active families are never called the same
  * (compared as nameKey() does), and one that is taken is answered by offering the first free "Name (2)". An accounting
- * plugin adds its books' own rules on top (QuickBooks' colon: src/lib/roster/names.ts).
+ * plugin adds its books' own rules on top (QuickBooks' colon: src/plugins/quickbooks/books/names.ts).
  */
 export const NAME_MAX = 100;
 

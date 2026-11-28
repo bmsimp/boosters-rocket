@@ -180,7 +180,7 @@ type Period = { realmId: string; from: Instant | null; to: Instant | null; until
 
 /**
  * Each company's times as the roster's, oldest first, from the change of company's own records: every clear writes one
- * `roster.cleared` row (src/lib/roster/source.ts), `before.realmId` the company it ended and `after.realmId` the one it
+ * `roster.cleared` row (src/plugins/quickbooks/books/source.ts), `before.realmId` the company it ended and `after.realmId` the one it
  * started, `after.reason` `different_company`, in its transaction, and the audit log is append-only. Each row, in id
  * order, ends the period of its `before.realmId` and starts one of its `after.realmId` at its boundary: the later of
  * the row's `at` (the clear's transaction start, the instant its own audit rows carry, so they fall in the earlier

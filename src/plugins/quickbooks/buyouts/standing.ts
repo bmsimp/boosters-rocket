@@ -10,7 +10,7 @@ import { buyout, student } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import type { SubjectId, SubjectsAsked } from "@/lib/seasons/progress";
 import { moneyRows } from "@/plugins/quickbooks/money/stored";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import type { OutsideCredit } from "@/plugins/types";
 import { buyoutPaid, LIVE_STATES, paidIn, withBuyout, type BuyoutFact } from "./rules";
 

@@ -1,5 +1,5 @@
 // The stamp a link press carries (stage 4's slice M3a): what the accounting links screen showed for the press, sealed
-// with the portal's secret in the manner of coverStamp() and portalValueStamp() (src/lib/roster/writes.ts), so nothing
+// with the portal's secret in the manner of coverStamp() and portalValueStamp() (src/plugins/quickbooks/writes/writes.ts), so nothing
 // about the students it would link is taken from the browser: the confirm works the proposals out again under the
 // roster lock (src/plugins/quickbooks/links/link-writes.ts) and they must seal to the same stamp.
 import "server-only";

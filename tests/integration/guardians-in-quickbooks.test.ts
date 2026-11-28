@@ -15,14 +15,14 @@ import { accountingLink, family, guardian, parent, qboCustomer, writeQueue } fro
 import { addGuardian, reinstateGuardian, removeGuardian } from "@/lib/parents/guardians";
 import { renamePerson } from "@/lib/parents/people";
 import { askFamilyInactive, askRosterWrite, coverStamp, CREDIT_BALANCE, CUSTOMER_HAS_GUARDIAN, EMAIL_TOO_LONG, familyCover, GUARDIAN_FAMILY_CHANGING, GUARDIAN_HERE, GUARDIAN_PENDING, guardianCustomers,
-  guardianSentWords, guardianStandings, keptRefusalWords, portalValueStamp, queueForGuardian, SENDING_LOCK, sendGuardianSaved, sendPortalValue, whileGuardiansHeld, whoStopped } from "@/lib/roster/writes";
-import { giveUp, loadOpenWrites, runWriteQueue, waitingWords } from "@/lib/roster/queue";
-import { refreshRoster } from "@/lib/roster/refresh";
+  guardianSentWords, guardianStandings, keptRefusalWords, portalValueStamp, queueForGuardian, SENDING_LOCK, sendGuardianSaved, sendPortalValue, whileGuardiansHeld, whoStopped } from "@/plugins/quickbooks/writes/writes";
+import { giveUp, loadOpenWrites, runWriteQueue, waitingWords } from "@/plugins/quickbooks/writes/queue";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { resetDb, seedGuardian, seedParent } from "../helpers/db";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { asOp, auditsOf, connectRoster, queueItem, seedAnaRivera, seedQueued, staffWith, WORKER } from "../helpers/roster-writes";
-import { saveShape } from "@/lib/roster/shape";
+import { saveShape } from "@/plugins/quickbooks/books/shape";
 import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 import { holdTheRosterLock } from "../helpers/reconcile";
 

@@ -14,8 +14,8 @@ import { auditLog, familyMoney, jobRun, qboConnection, qboCustomer, qboItem, set
 import { runDueJobs } from "@/lib/jobs/runner";
 import { runMoneyAndItems } from "@/plugins/quickbooks/money-job";
 import { askForMoneyRun, MONEY_JOB, moneyRunView, RUN_KEY, runMoneyJob, STOPS_AT_ONE_FAMILY } from "@/plugins/quickbooks/money/sweep";
-import { clearRosterOfOtherCompany, setRosterSource } from "@/lib/roster/source";
-import { familyFromCustomer } from "@/lib/roster/no-family";
+import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
+import { familyFromCustomer } from "@/plugins/quickbooks/books/no-family";
 import { customerAimedAt } from "@/plugins/quickbooks/links/link-writes";
 import { resetDb, seedStaff } from "../helpers/db";
 import { connectCompany, familyRecordOf, invoiceQueries, moneyRow, stubInvoice as inv } from "../helpers/money";

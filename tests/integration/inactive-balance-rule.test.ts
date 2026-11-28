@@ -11,9 +11,9 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, family, student, writeQueue } from "@/lib/db/schema";
-import { askFamilyInactive, CREDIT_BALANCE, deactivateLinked, FAMILY_BEING_CHANGED, renameLinked, SENDING_LOCK, STALE_TWICE, STUDENT_BEING_CHANGED, WRITE_COPY } from "@/lib/roster/writes";
-import { runWriteQueue } from "@/lib/roster/queue";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { askFamilyInactive, CREDIT_BALANCE, deactivateLinked, FAMILY_BEING_CHANGED, renameLinked, SENDING_LOCK, STALE_TWICE, STUDENT_BEING_CHANGED, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
+import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import type { AppStudentId } from "@/lib/families/ids";
 import { resetDb } from "../helpers/db";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";

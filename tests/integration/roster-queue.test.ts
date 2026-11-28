@@ -12,8 +12,8 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: as
 // row (customerRow(), which applyWritten() calls first in its transaction) throws while it is on. The roster refresh
 // reads its rows through its own reference, so a refresh still works.
 const cacheFails = vi.hoisted(() => ({ on: false }));
-vi.mock("@/lib/roster/refresh", async (original) => {
-  const m = await original<typeof import("@/lib/roster/refresh")>();
+vi.mock("@/plugins/quickbooks/books/refresh", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/books/refresh")>();
   return { ...m, customerRow: (...args: Parameters<typeof m.customerRow>) => { if (cacheFails.on) throw new Error("deadlock detected"); return m.customerRow(...args); } };
 });
 
@@ -40,10 +40,10 @@ vi.mock("@/plugins/quickbooks/links/links", async (original) => {
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, buyout, family, formWithdrawal, jobRun, qboConnection, qboCustomer, setting, student, writeQueue } from "@/lib/db/schema";
-import { giveUp, loadOpenWrites, queueCounts, runWriteQueue, tryAgainNow, TRY_AGAIN_NEEDS_LINKING, waitingWords, WRITE_QUEUE_JOB } from "@/lib/roster/queue";
-import { addFamily, applyWritten, askRosterWrite, moveStudent, REFRESH_ASK_KEY } from "@/lib/roster/writes";
-import { clearRosterOfOtherCompany, GIVEN_UP_FOR_COMPANY_NOTE, ROSTER_JOB } from "@/lib/roster/source";
-import { ROSTER_LOCK } from "@/lib/roster/shape";
+import { giveUp, loadOpenWrites, queueCounts, runWriteQueue, tryAgainNow, TRY_AGAIN_NEEDS_LINKING, waitingWords, WRITE_QUEUE_JOB } from "@/plugins/quickbooks/writes/queue";
+import { addFamily, applyWritten, askRosterWrite, moveStudent, REFRESH_ASK_KEY } from "@/plugins/quickbooks/writes/writes";
+import { clearRosterOfOtherCompany, GIVEN_UP_FOR_COMPANY_NOTE, ROSTER_JOB } from "@/plugins/quickbooks/books/source";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { resetDb } from "../helpers/db";
 import { requestByCustomer, seedFormRequirement, seedRequest } from "../helpers/forms";

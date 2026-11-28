@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { requireStaffActionAlso, staffAction, type StaffCtx } from "@/lib/guards";
 import { customerAimedAt, leaveUnlinked, LINK_COPY, linkFamilyToCustomer, linkSuggestedEach, reviewCarriedOver, sendAllDifferences, undoLeaveUnlinked, unlinkFamily, type LinkDone } from "@/plugins/quickbooks/links/link-writes";
-import { familiesFromCustomers, familyFromCustomer, NO_FAMILY_COPY } from "@/lib/roster/no-family";
+import { familiesFromCustomers, familyFromCustomer, NO_FAMILY_COPY } from "@/plugins/quickbooks/books/no-family";
 import { ASK_MAX, bulkWords, idsFrom, type BulkDone } from "@/lib/bulk";
 import { IMPORT_MAX } from "@/plugins/quickbooks/links/mapping";
 import { IMPORT_COPY, saveImport } from "@/plugins/quickbooks/links/import-writes";
@@ -13,7 +13,7 @@ import { DETAILS_GONE, loadLinkDetails, type LinkDetails } from "@/plugins/quick
 import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { familyPage } from "@/app/staff/(app)/family-pages";
-import { sendToBooks, takeFromBooks, type SendAsk } from "@/lib/roster/writes";
+import { sendToBooks, takeFromBooks, type SendAsk } from "@/plugins/quickbooks/writes/writes";
 
 // The accounting links screen's presses (stage 4's slice M3a; src/plugins/quickbooks/links/link-writes.ts): Confirm (a Suggested
 // row's customer, a Several possible row's candidate, or one picked from the customers no family is linked to), Leave
@@ -179,7 +179,7 @@ export const sendDifferenceAction = staffAction(P, async (ctx: StaffCtx, field: 
 
 /**
  * "Create a family from this", in the screen's part for the customers no family is linked to (since slice M6; stage 3's
- * slice 10 put it on Reconciliation): src/lib/roster/no-family.ts. It needs the linking permission and also Roster.Read,
+ * slice 10 put it on Reconciliation): src/plugins/quickbooks/books/no-family.ts. It needs the linking permission and also Roster.Read,
  * the page's own, and takes one value, the customer's QuickBooks id, checked here for its type and size and in the
  * library for its digits; everything about the customer is checked again there, under the roster lock. It refuses a
  * customer this screen aims at a family the portal has (customerAimedAt(), passed in: no-family.ts may not import this

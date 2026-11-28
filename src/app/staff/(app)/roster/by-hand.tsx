@@ -6,7 +6,7 @@ import { familyHere, listFamilies, moveTargetsHere, type FamilyRow } from "@/lib
 import { familySignins } from "@/lib/parents/directory";
 import { Button, Card, DataTable, Drawer, EmptyState, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import { familyPage } from "@/app/staff/(app)/family-pages";
-import { PortalChanges } from "./changes";
+import { PortalChanges } from "./portal-changes";
 import { DeactivateForm, MoveForm, NameForm } from "./write-forms";
 import { createAction, deactivateHereAction, moveAction, renameHereAction } from "./write-actions";
 import { Elsewhere, SignIns } from "./[id]/family-parts";

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildRoster, type Cust } from "@/lib/roster/model";
-import type { MembershipShape } from "@/lib/roster/shape";
+import { buildRoster, type Cust } from "@/plugins/quickbooks/books/model";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 import { suggestCustomers, type Suggestion } from "@/plugins/quickbooks/links/match";
 
 /**

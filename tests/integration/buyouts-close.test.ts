@@ -21,7 +21,7 @@ import { closeTag, loadBuyoutsToLook } from "@/plugins/quickbooks/buyouts/staff"
 import { loadMyBuyouts } from "@/plugins/quickbooks/buyouts/my-buyouts";
 import { BUYOUT_COPY } from "@/plugins/quickbooks/buyouts/writes";
 import { currentRosterTag, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
-import { clearRosterOfOtherCompany } from "@/lib/roster/source";
+import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { closeBuyoutAction } from "@/app/staff/(app)/reconciliation/buyout-actions";
 import { confirmBuyoutAction } from "@/app/(parent)/volunteer/pay-instead/actions";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";

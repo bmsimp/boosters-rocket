@@ -18,7 +18,7 @@ import { passkeyRows, seedPasskey } from "../helpers/passkey";
 import { sendOwedWelcomes } from "@/lib/parents/welcome";
 import { resetDb, seedGuardian, seedGuardianInFamily, seedParent, seedParentSession, seedWorkingMail } from "../helpers/db";
 import { seedParentSettings, storeShape } from "../helpers/roster-cache";
-import { saveShape } from "@/lib/roster/shape";
+import { saveShape } from "@/plugins/quickbooks/books/shape";
 import { studentsRuleInForce } from "@/lib/parents/sessions";
 import { hashLinkToken } from "@/lib/parents/signin-links";
 import { parentDevice, parentSigninToken } from "@/lib/db/schema";

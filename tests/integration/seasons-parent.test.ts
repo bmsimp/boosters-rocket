@@ -5,7 +5,7 @@ import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, qboCustomer, requirement, requirementProgress, season, setting } from "@/lib/db/schema";
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import type { ParentCtx } from "@/lib/guards";
-import type { MembershipShape } from "@/lib/roster/shape";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import { calendarDayIn } from "@/lib/settings/club";
 import ParentHome from "@/app/(parent)/page";

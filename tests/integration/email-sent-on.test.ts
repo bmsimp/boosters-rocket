@@ -19,10 +19,10 @@ import { EMAIL_ASKED_BY, queueEmailChange } from "@/plugins/quickbooks/parent/co
 import { removeGuardian } from "@/lib/parents/guardians";
 import { blockPerson, renamePerson } from "@/lib/parents/people";
 import { addStudentToLinked, askFamilyInactive, coverStamp, EMAIL_ALREADY_THERE, EMAIL_DIFFERS, EMAIL_NOT_OFFERED, EMAIL_SUPERSEDED_AT_PRESS, EMAIL_TOO_LONG, emailShown, emailShownUnder,
-  familyCover, INACTIVE_THERE_CODE, keptEmailWords, keptWordsFor, moveStudent, portalValueStamp, renameLinked, SENDING_LOCK, sendPortalValue, whoStopped } from "@/lib/roster/writes";
-import { compareEmail, giveUp, loadOpenWrites, runWriteQueue } from "@/lib/roster/queue";
+  familyCover, INACTIVE_THERE_CODE, keptEmailWords, keptWordsFor, moveStudent, portalValueStamp, renameLinked, SENDING_LOCK, sendPortalValue, whoStopped } from "@/plugins/quickbooks/writes/writes";
+import { compareEmail, giveUp, loadOpenWrites, runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { env } from "@/env";
-import { ROSTER_LOCK } from "@/lib/roster/shape";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
 import { inQuickBooks } from "../helpers/contact";

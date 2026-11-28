@@ -13,14 +13,14 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, family, guardian, qboConnection, setting, student, writeQueue, type RosterWrite } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { loadOpenWrites, queueCounts } from "@/lib/roster/queue";
-import { SOURCE_KEY } from "@/lib/roster/source";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { loadOpenWrites, queueCounts } from "@/plugins/quickbooks/writes/queue";
+import { SOURCE_KEY } from "@/plugins/quickbooks/books/source";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { askFamilyInactive, askRosterWrite, closeEarlierContacts, coverStamp, createInQuickBooksAndLink, deactivateLinked, familiesBeingMade, familyCover, familyCreateWaiting,
   FAMILY_WAITING, GUARDIAN_PENDING, guardianChangeWaiting, guardianMaySend, guardianStandings, KEPT_OFF_STAYS, keptContactsOf, MOVE_PENDING, moveTargets, NO_FAMILY_CUSTOMER, replaceRefusedCreates,
-  sendToBooks, studentsBeingMade, takeFromBooks, WRITE_COPY, addFamily, changeInPortal } from "@/lib/roster/writes";
-import { familyCreatesFiled } from "@/lib/roster/no-family";
+  sendToBooks, studentsBeingMade, takeFromBooks, WRITE_COPY, addFamily, changeInPortal } from "@/plugins/quickbooks/writes/writes";
+import { familyCreatesFiled } from "@/plugins/quickbooks/books/no-family";
 import { loadAccountingLinks, QUEUE_IN_THE_WAY, QUEUE_IN_THE_WAY_OF_SEND, type GuardianShown, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
 import { GUARDIAN_LINK_COPY, guardianUnlinkedWords, linkGuardian, unlinkGuardian } from "@/plugins/quickbooks/links/guardian-links";
 import { LINK_COPY, linkFamilyToCustomer, unlinkFamily } from "@/plugins/quickbooks/links/link-writes";
@@ -39,7 +39,7 @@ import { recordOfCustomer } from "../helpers/app-records";
 /**
  * Every reader of the write queue's open items reads only the roster's company's (stage 4's slice M7a3 of the app-owned
  * families spec; open question 16, "Queued requests for the old company are given up"; ofRosterCompany(),
- * src/lib/roster/source.ts). A change of company's clear gives up every item still to go, but a parent's change saved
+ * src/plugins/quickbooks/books/source.ts). A change of company's clear gives up every item still to go, but a parent's change saved
  * after reading the old company, as the clear ran, goes in after it and is open until the worker's next wake gives it
  * up (stage 4's slice M7a2). Until then it holds nothing back, takes no name, lists and counts nowhere, and is never
  * closed as replaced by the new company's change. Each case seeds the earlier company's items itself (`old()`), as a

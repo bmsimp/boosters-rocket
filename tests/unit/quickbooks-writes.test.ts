@@ -25,7 +25,7 @@ const CONTACT_EDITS = "src/lib/parents/contact-edits.ts";
 /** The parent-facing module that queues a parent's change of their details in the save's transaction (stage 3's slice 11b). */
 const CONTACT_QUEUE = "src/plugins/quickbooks/parent/contact-queue.ts";
 /** The roster's write module (ROSTER_WRITER below), named early for MAY_SEND_THE_WRITE. */
-const ROSTER_WRITER_OF_CONTACT = "src/lib/roster/writes.ts";
+const ROSTER_WRITER_OF_CONTACT = "src/plugins/quickbooks/writes/writes.ts";
 /**
  * The check of the portal's own requests (roadmap step 7, src/plugins/quickbooks/sandbox-check/): a deliberate caller of
  * every write, added to each MAY_SEND list below on purpose. It sends them only to an Intuit sandbox company, only for
@@ -88,18 +88,18 @@ const EMAIL_CHANGE_EXPORTS = ["EMAIL_CHANGE_TTL_MS", "EMAIL_COPY", "EmailResult"
  * may name them; only the staff roster actions and the write queue's job reach that module's send.
  */
 const ROSTER_WRITES = ["qboCreateCustomer", "qboRenameCustomer", "qboMoveCustomer", "qboSetCustomerActive"];
-const ROSTER_WRITER = "src/lib/roster/writes.ts";
+const ROSTER_WRITER = "src/plugins/quickbooks/writes/writes.ts";
 const MAY_SEND_ROSTER_WRITES = [CLIENT, ROSTER_WRITER, CHECK_WRITER];
 /** The write module's way to QuickBooks: its send (used by the module itself and the queue's job) and the staff ask. */
 const ROSTER_SEND = "sendWrite", ROSTER_ASK = "askRosterWrite";
-const MAY_ROSTER_SEND = [ROSTER_WRITER, "src/lib/roster/queue.ts"];
-const MAY_ROSTER_ASK = [ROSTER_WRITER, "src/app/staff/(app)/roster/write-actions.ts"];
+const MAY_ROSTER_SEND = [ROSTER_WRITER, "src/plugins/quickbooks/writes/queue.ts"];
+const MAY_ROSTER_ASK = [ROSTER_WRITER, "src/plugins/quickbooks/families/write-actions.ts"];
 /**
  * "Create in QuickBooks and link" (stage 3's slice 9d): it sends the creates of a family made in the portal and of its
  * unlinked students, through the module's own send. Started only by the module itself and the one staff action.
  */
 const ROSTER_LINK = "createInQuickBooksAndLink";
-const MAY_ROSTER_LINK = [ROSTER_WRITER, "src/app/staff/(app)/roster/write-actions.ts"];
+const MAY_ROSTER_LINK = [ROSTER_WRITER, "src/plugins/quickbooks/families/write-actions.ts"];
 /**
  * Adding a family or member (stage 3's slice 9d): the portal's own record first, then, for a staff member who may link
  * families to accounting, its create sent through the module's own ask. Started only by the module itself and
@@ -119,7 +119,9 @@ const MAY_SAVED_FIRST_ADD = [ROSTER_WRITER, "src/plugins/quickbooks/plugin.ts"];
  * settles its queue item (at once, on a press or by the worker), is the module's and the queue's.
  */
 const SAVED_FIRST = ["renameLinked", "moveStudent", "sendPortalValue"];
-const MAY_SAVED_FIRST = [ROSTER_WRITER, "src/app/staff/(app)/roster/write-actions.ts"];
+const MAY_SAVED_FIRST = [ROSTER_WRITER, "src/plugins/quickbooks/families/write-actions.ts"];
+/** A student's move is the Families pages' own (the core's moveAction), reaching the module through the manifest's `families.howToChange` since slice P7. */
+const MAY_SAVED_FIRST_MOVE = [ROSTER_WRITER, "src/plugins/quickbooks/plugin.ts"];
 const RENAME_TRY = "tryRename";
 const MAY_RENAME_TRY = [ROSTER_WRITER];
 /**
@@ -127,7 +129,7 @@ const MAY_RENAME_TRY = [ROSTER_WRITER];
  * through the module's own send without the staff ask. Started only by the module itself and the one staff action.
  */
 const ROSTER_DEACTIVATE = "deactivateLinked";
-const MAY_ROSTER_DEACTIVATE = [ROSTER_WRITER, "src/app/staff/(app)/roster/write-actions.ts"];
+const MAY_ROSTER_DEACTIVATE = [ROSTER_WRITER, "src/plugins/quickbooks/families/write-actions.ts"];
 /**
  * Take QuickBooks' into the app (stage 4's slice M4a): a name, an inactive customer or a student's family taken from
  * the books into the portal's own record, sending nothing to QuickBooks. Started only by the module itself and the
@@ -141,7 +143,9 @@ const MAY_TAKE = [ROSTER_WRITER, "src/app/staff/(app)/links/actions.ts"];
  * first. Each named only by the module itself and the two guardian modules, since guardians and people now cause sends.
  */
 const GUARDIAN_SENDS = ["queueForGuardian", "sendGuardianSaved"];
-const MAY_GUARDIAN_SEND = [ROSTER_WRITER, "src/lib/parents/guardians.ts", "src/lib/parents/people.ts"];
+// Since slice P7 the core's guardian saves reach the module's at-once try through the slot `records.sends`: its type
+// (src/plugins/types.ts), the manifest that fills it, and the core's fallback with no books (src/plugins/index.ts), which sends nothing.
+const MAY_GUARDIAN_SEND = [ROSTER_WRITER, "src/lib/parents/guardians.ts", "src/lib/parents/people.ts", "src/plugins/quickbooks/plugin.ts", "src/plugins/index.ts", "src/plugins/types.ts"];
 /**
  * Since slice P6 of the accounting plugin spec the two guardian modules queue only through the save's event
  * (guardianSaved(), src/lib/families/guardian-events.ts: `records.events`), whose QuickBooks handler is in the module
@@ -159,10 +163,10 @@ const MAY_DETAILS_EVENT = ["src/lib/families/events.ts", CONTACT_EDITS, EMAIL_CH
  * only by the module itself and the two staff actions that save details: a person's page's and a family's page's.
  */
 const CONTACT_SEND = "sendContactSaved";
-const MAY_CONTACT_SEND = [ROSTER_WRITER, "src/app/staff/(app)/parents/actions.ts", "src/app/staff/(app)/roster/write-actions.ts"];
+const MAY_CONTACT_SEND = [ROSTER_WRITER, "src/plugins/quickbooks/families/write-actions.ts", "src/plugins/quickbooks/plugin.ts"];
 /** One try of a change saved first, whoever makes it (at once, the press, the queue's worker), settling its own queue item. */
 const SAVED_TRY = "trySavedItem";
-const MAY_SAVED_TRY = [ROSTER_WRITER, "src/lib/roster/queue.ts"];
+const MAY_SAVED_TRY = [ROSTER_WRITER, "src/plugins/quickbooks/writes/queue.ts"];
 /**
  * Send the app's to QuickBooks (stage 4's slice M5a): a name, a student's family or a student or member made inactive,
  * sent from a difference on the accounting links screen over the books' value. It reaches QuickBooks only through the
@@ -198,7 +202,7 @@ const INVOICE_WRITE_FUNCTIONS = ["qboCreateInvoice", "qboVoidInvoice"];
 const BUYOUT_WRITER = "src/plugins/quickbooks/buyouts/writes.ts";
 const MAY_SEND_INVOICE_WRITES = [CLIENT, BUYOUT_WRITER, CHECK_WRITER];
 const BUYOUT_SEND = "sendBuyoutWrite";
-const MAY_BUYOUT_SEND = [BUYOUT_WRITER, "src/lib/roster/queue.ts"];
+const MAY_BUYOUT_SEND = [BUYOUT_WRITER, "src/plugins/quickbooks/writes/queue.ts"];
 const BUYOUT_ASKS = ["confirmMyBuyout", "switchMyBuyoutBack"];
 const MAY_BUYOUT_ASK = [BUYOUT_WRITER, "src/app/(parent)/volunteer/pay-instead/actions.ts"];
 /** Where the queued create's type is written: it carries the bill-to address from the confirm to every try. */
@@ -539,7 +543,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
   // scanned with the rest, on purpose. src/plugins/quickbooks/links (stage 4's slice M3a: the link presses take the client's own
   // isQboId(), and send nothing) is scanned too, so nothing there ever names a write. A new folder that calls QuickBooks
   // is found by the test below.
-  const sources = [...read("src/plugins/quickbooks"), ...read("src/lib/roster"), ...read("src/lib/jobs"),
+  const sources = [...read("src/plugins/quickbooks"), ...read("src/lib/jobs"),
     ...everything.filter((s) => s.file === CONTACT_EDITS || s.file === CONTACT_QUEUE || s.file === EMAIL_CHANGE)];
   const clientSource = sources.find((s) => s.file === CLIENT)!.text;
   const client = code(clientSource);
@@ -560,7 +564,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
   it("scans every module that calls the QuickBooks client", () => {
     const callsClient = (text: string, file: string) => /from\s*["'][^"']*connection\/client["']/.test(text) || (file.startsWith("src/plugins/quickbooks/connection/") && /from\s*["']\.\/client["']/.test(text));
     const callers = everything.filter((s) => callsClient(code(s.text), s.file));
-    expect(callers.map((s) => s.file)).toEqual(expect.arrayContaining(["src/lib/roster/refresh.ts", "src/plugins/quickbooks/connection/connection.ts"]));
+    expect(callers.map((s) => s.file)).toEqual(expect.arrayContaining(["src/plugins/quickbooks/books/refresh.ts", "src/plugins/quickbooks/connection/connection.ts"]));
     const unscanned = callers.map((s) => s.file).filter((f) => !sources.some((s) => s.file === f));
     expect(unscanned, `These modules call the QuickBooks client and are not scanned here: ${unscanned.join(", ")}. Add their folder to \`sources\` in tests/unit/quickbooks-writes.test.ts.`).toEqual([]);
   });
@@ -570,6 +574,9 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       expect(s.text, s.file).not.toMatch(/["']?method["']?\s*:\s*["'](PUT|PATCH|DELETE)["']/i);
       // Every request is a fetch call with `method: "GET"` or `method: "POST"` written in it: a method that is a
       // variable, a shorthand, a computed key or part of an options object built elsewhere could be anything.
+      // A page's own HTML form (`<form method="get">`, the Families list's search, slice P7 moved it here from src/app)
+      // is no request of the portal's: a component that makes no fetch call is passed over, and none makes one.
+      if (s.file.endsWith(".tsx") && fetchCalls(s.text).length === 0) continue;
       expect(requestProblems(s.text), s.file).toEqual([]);
     }
   });
@@ -699,7 +706,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       expect(naming(ROSTER_ASK)).toEqual([...MAY_ROSTER_ASK].sort());
       expect(naming(ROSTER_LINK), `${ROSTER_LINK} sends creates to QuickBooks. A new caller is a decision for a slice brief.`).toEqual([...MAY_ROSTER_LINK].sort());
       expect(naming(ROSTER_ADD), `${ROSTER_ADD} sends a family's create to QuickBooks. A new caller is a decision for a slice brief.`).toEqual([...MAY_ROSTER_ADD].sort());
-      for (const name of SAVED_FIRST) expect(naming(name), `${name} sends a change saved in the portal first. A new caller is a decision for a slice brief.`).toEqual([...MAY_SAVED_FIRST].sort());
+      for (const name of SAVED_FIRST) expect(naming(name), `${name} sends a change saved in the portal first. A new caller is a decision for a slice brief.`).toEqual([...(name === "moveStudent" ? MAY_SAVED_FIRST_MOVE : MAY_SAVED_FIRST)].sort());
       expect(naming(SAVED_FIRST_ADD), `${SAVED_FIRST_ADD} sends a change saved in the portal first. A new caller is a decision for a slice brief.`).toEqual([...MAY_SAVED_FIRST_ADD].sort());
       expect(naming(RENAME_TRY), `${RENAME_TRY} sends a rename, and resends it once after a live read. A new caller is a decision for a slice brief.`).toEqual([...MAY_RENAME_TRY].sort());
       expect(naming(ROSTER_DEACTIVATE), `${ROSTER_DEACTIVATE} makes a linked record inactive in QuickBooks. A new caller is a decision for a slice brief.`).toEqual([...MAY_ROSTER_DEACTIVATE].sort());
@@ -998,7 +1005,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       const naming = (sources: { file: string; text: string }[]) => sources.filter((s) => new RegExp(`\\b${SEND}\\b`).test(code(s.text))).map((s) => s.file).sort();
       const why = `${SEND} sends a difference's portal value to QuickBooks, only through the saved-first try and the make-inactive's try. A new caller is a decision for a slice brief.`;
       expect(naming(everything), why).toEqual([...MAY_SEND].sort());
-      const another = [...everything, { file: "src/app/staff/(app)/roster/send-actions.ts", text: `import { ${SEND} } from "@/lib/roster/writes";\nexport const go = () => ${SEND};\n` }];
+      const another = [...everything, { file: "src/app/staff/(app)/roster/send-actions.ts", text: `import { ${SEND} } from "@/plugins/quickbooks/writes/writes";\nexport const go = () => ${SEND};\n` }];
       expect(naming(another)).not.toEqual([...MAY_SEND].sort());
       // The send itself names no client write: it goes through the module's own tries.
       const writerSource = everything.find((s) => s.file === ROSTER_WRITER)!.text;
@@ -1030,7 +1037,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       const naming = (sources: { file: string; text: string }[], name: string) => sources.filter((s) => new RegExp(`\\b${name}\\b`).test(code(s.text))).map((s) => s.file).sort();
       for (const name of GUARDIAN_DIFFERENCE_SENDS) {
         expect(naming(everything, name), `${name} sends a guardian's difference to QuickBooks. A new caller is a decision for a slice brief.`).toEqual([...MAY_GUARDIAN_DIFFERENCE_SEND].sort());
-        const another = [...everything, { file: "src/plugins/quickbooks/links/guardian-send.ts", text: `import { ${name} } from "@/lib/roster/writes";\nexport const go = () => ${name};\n` }];
+        const another = [...everything, { file: "src/plugins/quickbooks/links/guardian-send.ts", text: `import { ${name} } from "@/plugins/quickbooks/writes/writes";\nexport const go = () => ${name};\n` }];
         expect(naming(another, name)).not.toEqual([...MAY_GUARDIAN_DIFFERENCE_SEND].sort());
       }
       const writerSource = everything.find((s) => s.file === ROSTER_WRITER)!.text;

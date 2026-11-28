@@ -3,7 +3,7 @@
 // app's own active students of that family (sessionFamily(), src/lib/families/session-family.ts). Progress and chosen
 // lists are then read only for that family and those students, and a requirement that covers none of them is dropped,
 // title and all (loadFamilyStanding in ./recorded.ts). No link to the accounting system is needed. It never imports the
-// staff-only modules (./setup.ts, ./subjects.ts, ./staff-progress.ts, src/lib/roster/queries.ts,
+// staff-only modules (./setup.ts, ./subjects.ts, ./staff-progress.ts, src/plugins/quickbooks/books/queries.ts,
 // src/plugins/quickbooks/links/roster-import.ts): tests/integration/page-guards.test.ts scans this file.
 import "server-only";
 import { eq } from "drizzle-orm";

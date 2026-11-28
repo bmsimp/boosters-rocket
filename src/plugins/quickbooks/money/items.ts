@@ -8,8 +8,8 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { isQboId, qboItems } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
-import { getRosterSource } from "@/lib/roster/source";
-import { ROSTER_LOCK } from "@/lib/roster/shape";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 
 export type ItemOp = { actor: Actor; ip: string | null; permission?: string };

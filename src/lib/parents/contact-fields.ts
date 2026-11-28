@@ -84,7 +84,7 @@ const normalPart = (v: string | null | undefined) => asShown(v ?? "").replace(/\
  * A phone (a string) or a mailing address, in the one normal form every comparison of a phone or an address with
  * QuickBooks' uses (stage 3's slices 11a and 11b): the take-in, deciding whether a person's records agree
  * (./contact-take-in.ts), and a parent's change sent on, deciding whether QuickBooks still holds what the portal
- * last knew it held (src/lib/roster/writes.ts). Each part as the form shows it (asShown()), runs of white space as one
+ * last knew it held (src/plugins/quickbooks/writes/writes.ts). Each part as the form shows it (asShown()), runs of white space as one
  * space, letter case ignored. Null for none: an empty phone, or an address whose parts are all empty. Two details are
  * the same when their keys are. Pure.
  */
@@ -106,7 +106,7 @@ const shownPart = (v: unknown): string => (typeof v === "string" ? asShown(v).sl
 /**
  * The billing address on a customer QuickBooks sent (`BillAddr`), as the form shows an address: `Line1`; `Line2` to
  * `Line5` joined with ", " on the second line; `City`; `CountrySubDivisionCode`; `PostalCode`; `Country`; each the one
- * line asShown() makes. The roster cache keeps it so (src/lib/roster/refresh.ts), and the take-in gives it to the
+ * line asShown() makes. The roster cache keeps it so (src/plugins/quickbooks/books/refresh.ts), and the take-in gives it to the
  * person whose record it is (src/plugins/quickbooks/books/contact-take-in.ts).
  */
 export function billingAddressOf(customer: Record<string, unknown>): AddressValues {

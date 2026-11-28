@@ -28,8 +28,8 @@ import { isCovered, type Requirement, type SubjectId, type SubjectsAsked } from 
 import { loadFacts, toRequirement } from "@/lib/seasons/recorded";
 import { loadCovers } from "@/lib/seasons/season-rows";
 import { confirmedAmounts } from "@/lib/volunteer/credit";
-import { getRosterSource } from "@/lib/roster/source";
-import { shapeHolds } from "@/lib/roster/shape";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
+import { shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { pluginOn } from "@/plugins";
 import type { VolunteerOffer } from "@/plugins/types";
 import { guardianMay, LIVE_STATES, quoteBuyout, buyoutOffered, type Quote } from "./rules";

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildRoster, type Cust } from "@/lib/roster/model";
-import { needsAttention, type SignIn } from "@/lib/roster/attention";
+import { buildRoster, type Cust } from "@/plugins/quickbooks/books/model";
+import { needsAttention, type SignIn } from "@/plugins/quickbooks/books/attention";
 import { asAppFamilyId } from "@/lib/families/ids";
 
 const c = (qboId: string, displayName: string, typeQboId: string | null, parentQboId: string | null = null, extra: Partial<Cust> = {}): Cust =>

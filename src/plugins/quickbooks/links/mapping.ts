@@ -18,17 +18,17 @@ import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/
 import { otherCompany } from "@/plugins/quickbooks/links/links";
 import { recordNameWords } from "@/lib/families/words";
 import { parseEmailField } from "@/lib/parents/emails";
-import { buildRoster, type Cust } from "@/lib/roster/model";
-import { checkName, nameKey, normalName } from "@/lib/roster/names";
-import { familyCreatesFiled, noFamilyPool, type NoFamilyCustomer } from "@/lib/roster/no-family";
-import { isBalanceHold, loadOpenWrites, waitingWords, type QueueView } from "@/lib/roster/queue";
-import { blocksOthers, coverUnder, familySendSeal, familySendStudentsWords, guardianOf, heldWords, KEPT_OFF_STAYS, keptWordsFor, madeAfterGivingUp, type MadeAfterGivingUp } from "@/lib/roster/writes";
-import { deactivateOf, offers, renameOf } from "@/lib/roster/operations";
+import { buildRoster, type Cust } from "@/plugins/quickbooks/books/model";
+import { checkName, nameKey, normalName } from "@/plugins/quickbooks/books/names";
+import { familyCreatesFiled, noFamilyPool, type NoFamilyCustomer } from "@/plugins/quickbooks/books/no-family";
+import { isBalanceHold, loadOpenWrites, waitingWords, type QueueView } from "@/plugins/quickbooks/writes/queue";
+import { blocksOthers, coverUnder, familySendSeal, familySendStudentsWords, guardianOf, heldWords, KEPT_OFF_STAYS, keptWordsFor, madeAfterGivingUp, type MadeAfterGivingUp } from "@/plugins/quickbooks/writes/writes";
+import { deactivateOf, offers, renameOf } from "@/plugins/quickbooks/books/operations";
 import { getParentSettings } from "@/lib/parents/settings";
 import { studentsRuleApplies } from "@/lib/parents/sessions";
-import { byRosterOrder, rosterShown } from "@/lib/roster/queries";
-import { getShape, missingTypes } from "@/lib/roster/shape";
-import { getRosterSource, ofRosterCompany, ROSTER_JOB } from "@/lib/roster/source";
+import { byRosterOrder, rosterShown } from "@/plugins/quickbooks/books/queries";
+import { getShape, missingTypes } from "@/plugins/quickbooks/books/shape";
+import { getRosterSource, ofRosterCompany, ROSTER_JOB } from "@/plugins/quickbooks/books/source";
 import { differencesOf, type Difference, type GuardianToCompare, type LinkedStudent, type QueueFact } from "./differences";
 import { suggestCustomers, type Holder, type Suggestion } from "./match";
 import { pairKeys, proposeGuardians, proposeStudents, type Proposals } from "./proposals";
@@ -124,7 +124,7 @@ export type UnlinkOffer = {
 /**
  * How a guardian row's own link stands (slice M3c), for an open row with a guardian link of the records' company, in the
  * `listed` state: `own`, to a customer the cache holds as of the parent type directly under the family's customer, and
- * no other open row is linked to it (ownParentCustomer()'s rule, src/lib/roster/writes.ts: what is sent for the row);
+ * no other open row is linked to it (ownParentCustomer()'s rule, src/plugins/quickbooks/writes/writes.ts: what is sent for the row);
  * `shared`, such a customer another open row is linked to too (`sharedWith`: the other families of those rows, by
  * name, none when every one is this family's); `elsewhere`, the cache holds it, but not of the parent type or not
  * directly under the family's customer (or the family has no link, or the books no parent type), shared or not;
@@ -636,7 +636,7 @@ export async function readLinkBasics(tx?: Tx) {
     const candidates = under.filter((c) => c.active && c.typeQboId === books.parentTypeId && c.parentQboId === books.familyCustomer
       && !guardianLinked.has(c.qboId) && !studentLinked.has(c.qboId) && !familyOfCustomer.has(c.qboId)).map((c): GuardianCandidate => ({ qboId: c.qboId, name: c.displayName, email: c.email }));
     if (candidates.length === 0) {
-      // ownNamedElsewhere()'s rule (src/lib/roster/writes.ts): another open row of the person's, linked to an active
+      // ownNamedElsewhere()'s rule (src/plugins/quickbooks/writes/writes.ts): another open row of the person's, linked to an active
       // Parent customer of their name, the first by the row's id.
       const key = nameKey(g.name);
       const there = everyGuardian.filter((o) => o.parentId === g.parentId && o.id !== g.id && o.status !== "disabled").sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
@@ -775,7 +775,7 @@ export async function loadAccountingLinks(reader: { mayChange?: boolean } = {}):
   const b = await readLinkBasics();
   const { state, shape, roster, customerById, links, pool, leftOf } = b;
   // The queue's open items only where differences are worked out: only the roster's company's (ofRosterCompany,
-  // src/lib/roster/source.ts, stage 4's slice M7a3), so a parent's change saved as a change of company's clear ran,
+  // src/plugins/quickbooks/books/source.ts, stage 4's slice M7a3), so a parent's change saved as a change of company's clear ran,
   // open until the worker's next wake gives it up, holds nothing back here.
   // Since slice M6, beside them, the creates given up after a try (madeAfterGivingUp()), for the aims of the customers no
   // family is linked to (customerAims()), which the screen's part for them shows: read once, never a second readLinkBasics().
@@ -1049,7 +1049,7 @@ const rowStands = (r: Pick<LinkRow, "status">) => r.status.key === "linked" || r
  * - a make-inactive of a linked student, on their record's family's row, or of a linked member or family, on its own
  *   row while it is active in the portal and on the inactive families' list while it is inactive there (that list
  *   lists it only while the books have its customer active);
- * and never a balance hold (isBalanceHold(), src/lib/roster/queue.ts: a balance owed, a credit, one unread, or
+ * and never a balance hold (isBalanceHold(), src/plugins/quickbooks/writes/queue.ts: a balance owed, a credit, one unread, or
  * QuickBooks' fault_6220), a name refused as taken (`notOffered` `taken`: renamed on the record's page), a create, a
  * phone, address or sign-in email change, or one whose family's row doesn't stand. On its row it sits beside the
  * difference whose note it gives (the first item of its kind, indexQueue()'s rule); a difference of its kind on that row
@@ -1177,7 +1177,7 @@ const inWords = (names: readonly string[]) => (names.length <= 1 ? names.join(""
 /**
  * Send the app's to QuickBooks for an inactive family of layered books (slice M5b), from the screen's reads alone (no
  * query of its own, so the view's count is unchanged): whom it covers is worked out by the family action's own walk
- * (coverUnder(), src/lib/roster/writes.ts) over the cache rows the view holds, and sealed as the press checks it
+ * (coverUnder(), src/plugins/quickbooks/writes/writes.ts) over the cache rows the view holds, and sealed as the press checks it
  * (familySendSeal(), sendStamp()'s `inactive`). Its words name, in the books' text, everyone QuickBooks will make
  * inactive, deepest first and the family last, say that each balance is read first and any balance on any of them, owed
  * or a credit, or one that can't be read, stops it with nothing sent, that a stop part way leaves whoever was made
@@ -1220,7 +1220,7 @@ function familySendOf(b: LinkBasics, queue: readonly QueueView[], f: { key: stri
 /**
  * Take QuickBooks' into the app (slice M4a): which of a row's differences a press settles, from the screen's reads
  * alone (no query of its own, so the view's count above is unchanged), each with what it does in words and the stamp
- * sealing what the row showed; the press (takeFromBooks(), src/lib/roster/writes.ts) works each value out again under
+ * sealing what the row showed; the press (takeFromBooks(), src/plugins/quickbooks/writes/writes.ts) works each value out again under
  * the roster lock. Only for a link that stands, in the `listed` state (its caller's), and only where the difference has
  * no change on the queue explaining it or only a kept one: a change waiting or stuck is on its way, and its words stand
  * alone. Offered:
@@ -1243,7 +1243,7 @@ function familySendOf(b: LinkBasics, queue: readonly QueueView[], f: { key: stri
  * family's of a move), a family's or a student's create waiting, or a move waiting, stuck or kept that the take refuses
  * on (the student's, for a student's inactive or active; one into or out of the family, for a family's or member's). The queue's
  * sentence stands in its place (QUEUE_IN_THE_WAY). The "being made" and "being sent" locks, held for the seconds of a
- * send, are left to the press, as the move form's list leaves them (moveRefusals(), src/lib/roster/writes.ts).
+ * send, are left to the press, as the move form's list leaves them (moveRefusals(), src/plugins/quickbooks/writes/writes.ts).
  */
 function takeOffersOf(b: LinkBasics, f: { id: AppFamilyId; name: string | null }, familyCustomer: string, differences: readonly Difference[], queue: readonly QueueView[],
   studentsRule: boolean): { takes: TakeOffer[]; takeNotes: { at: number; words: string }[] } {
@@ -1396,12 +1396,12 @@ const KEPT_OFF_SENT = "The make-inactive kept on the Reconciliation page is clos
  * What the screen's sends are worked out from, once for the view (slice M5a), from its reads and the queue's open items
  * (no query of its own, so the view's count is unchanged): the student customers the roster lists directly under a
  * family (a rename and a make-inactive of a student need one), each cached customer's name by nameKey(), and the names
- * of the creates and renames waiting or stuck on the queue (namesTaken()'s rule, src/lib/roster/writes.ts).
+ * of the creates and renames waiting or stuck on the queue (namesTaken()'s rule, src/plugins/quickbooks/writes/writes.ts).
  */
 type SendFacts = { studentListed: Set<string>; holders: Map<string, string[]>; queuedNames: Set<string>; connected: boolean };
 /**
  * Whether a send could go through now, by the connection the view read: QuickBooks connected, with a live refresh token,
- * to the roster's company (readyToSend()'s rule, src/lib/roster/writes.ts). Not so, no press is drawn, and one sentence
+ * to the roster's company (readyToSend()'s rule, src/plugins/quickbooks/writes/writes.ts). Not so, no press is drawn, and one sentence
  * stands in its place (SEND_NOT_CONNECTED).
  */
 const sendConnected = (b: LinkBasics) => Boolean(b.connection?.realmId && b.connection.refreshTokenCiphertext) && b.source !== null && b.source === b.connection?.realmId;
@@ -1419,7 +1419,7 @@ function sendFactsOf(b: LinkBasics, queue: readonly QueueView[]): SendFacts {
 /**
  * Send the app's to QuickBooks (slice M5a): which of a row's differences a press sends the portal's value of, from the
  * screen's reads alone (no query of its own, so the view's count is unchanged), each with what QuickBooks will hold and
- * what it held, and the stamp sealing what the row showed; the press (sendToBooks(), src/lib/roster/writes.ts) works each
+ * what it held, and the stamp sealing what the row showed; the press (sendToBooks(), src/plugins/quickbooks/writes/writes.ts) works each
  * value out again under the roster lock, with a live connection. Only for a link that stands, in the `listed` state (its
  * caller's), and only where the difference has no change on the queue explaining it or only a kept one, which the press
  * takes the place of (said beside it). Offered:

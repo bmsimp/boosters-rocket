@@ -13,7 +13,7 @@ import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, familyMoney, qboItem, requirement, role, roleAssignment, roleRule, season } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
 import { runMoneyJob } from "@/plugins/quickbooks/money/sweep";
-import { clearRosterOfOtherCompany, setRosterSource } from "@/lib/roster/source";
+import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
 import { currentRosterTag, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import { loadFacts, toRequirement } from "@/lib/seasons/recorded";

@@ -2,16 +2,16 @@
 // docs/superpowers/specs/2026-11-18-app-owned-families-design.md: after an unlink, no press makes a second customer in
 // the books for a family or student whose customer is still there, nor a second Parent customer for a guardian under
 // the same family customer). One read, endedLinksHeld(), for
-// "Create in QuickBooks and link" and the family create prepare() sends (src/lib/roster/writes.ts), a guardian's
+// "Create in QuickBooks and link" and the family create prepare() sends (src/plugins/quickbooks/writes/writes.ts), a guardian's
 // Parent customer create there, a family's page and the Families list. It reads any family's history and any
 // customer of the roster cache, so it is staff code only, never imported by a parent page (STAFF_ONLY_IMPORTS in
-// tests/integration/page-guards.test.ts). It imports nothing of src/lib/roster/writes.ts or ./mapping.ts, so the
+// tests/integration/page-guards.test.ts). It imports nothing of src/plugins/quickbooks/writes/writes.ts or ./mapping.ts, so the
 // roster's writes may import it with no cycle.
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, qboCustomer } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 
 /**
  * A record's ended link whose customer the books still hold: the customer's id, and from the roster cache its display

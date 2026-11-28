@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, family } from "@/lib/db/schema";
-import { setRosterSource } from "@/lib/roster/source";
+import { setRosterSource } from "@/plugins/quickbooks/books/source";
 import { recordNameWords } from "@/lib/families/words";
 import { myFamilyNames, numberedWhereRepeated } from "@/lib/parents/my-family-names";
 import { enterableGuardianRows } from "@/lib/parents/sessions";

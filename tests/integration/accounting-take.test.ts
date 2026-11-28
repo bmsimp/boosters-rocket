@@ -22,9 +22,9 @@ import { loadAccountingLinks, QUEUE_IN_THE_WAY, type LinkRow, type LinksView, ty
 import { LINK_COPY } from "@/plugins/quickbooks/links/link-writes";
 import { takeStamp } from "@/plugins/quickbooks/links/stamp";
 import { auditPage, parseAuditFilters } from "@/lib/audit/query";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
-import { FAMILY_BEING_CHANGED, FAMILY_WAITING, MOVE_PENDING, SENDING_LOCK, STUDENT_BEING_CHANGED, TAKE_CHANGED, takeFromBooks, WRITE_COPY } from "@/lib/roster/writes";
+import { FAMILY_BEING_CHANGED, FAMILY_WAITING, MOVE_PENDING, SENDING_LOCK, STUDENT_BEING_CHANGED, TAKE_CHANGED, takeFromBooks, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
 import { enterableGuardianRows } from "@/lib/parents/sessions";
 import { takeDifferenceAction } from "@/app/staff/(app)/links/actions";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
@@ -40,7 +40,7 @@ import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 
 /**
  * Take the books' value (stage 4's slice M4a of the app-owned families spec; section 5, "Differences"; open
- * questions 1, 12 and 14; takeFromBooks() in src/lib/roster/writes.ts, the press takeDifferenceAction()): on Accounting
+ * questions 1, 12 and 14; takeFromBooks() in src/plugins/quickbooks/writes/writes.ts, the press takeDifferenceAction()): on Accounting
  * links, a name, a record the books have inactive and the family a student is under are taken into the portal's own
  * record, sending nothing to QuickBooks, each audited `accounting.difference.take`. The company is fznCompany()'s
  * (tests/helpers/qbo-stub.ts): Rivera Family 10 with Ana Rivera 11 (Parent) and Leo Rivera 12 (Student), Chen Family 20

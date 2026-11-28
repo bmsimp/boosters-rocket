@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { staffAction } from "@/lib/guards";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 
 const P = "Roster.Read" as const;
 

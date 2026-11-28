@@ -9,8 +9,8 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, guardian, parent, parentAuthUser, qboCustomer, student } from "@/lib/db/schema";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { saveShape } from "@/lib/roster/shape";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { saveShape } from "@/plugins/quickbooks/books/shape";
 import { resetDb, seedGuardian, seedParent } from "../helpers/db";
 import { startQboStub, seedConnected, fznCompany, FZN_SHAPE, type QboStub } from "../helpers/qbo-stub";
 import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";

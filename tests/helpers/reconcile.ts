@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { ROSTER_LOCK } from "@/lib/roster/shape";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 
 /** Holds the roster lock, as a running refresh does, from when it resolves until release() is called. */
 export async function holdTheRosterLock(): Promise<{ release: () => Promise<void> }> {

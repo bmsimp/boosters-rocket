@@ -12,7 +12,7 @@ import { linksOf } from "@/plugins/quickbooks/links/links";
 import { WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
 import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
 import { moneyRows } from "@/plugins/quickbooks/money/stored";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { checksOwnFlag } from "./closing";
 import { judgeInvoice } from "./rules";
 import { buyoutRecords } from "./standing";

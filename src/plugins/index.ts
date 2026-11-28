@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
-import { PLUGINS_ON_KEY, type Plugin, type PluginMenuEntry, type RecordLinks } from "./types";
+import { PLUGINS_ON_KEY, type Plugin, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
 import { quickbooks } from "./quickbooks/plugin";
 
 /** Every plugin in this release, one line each. */
@@ -73,3 +73,18 @@ const NO_LINKS: RecordLinks = {
  * whether it is on or not, as the core read them before the move (turning a plugin off keeps its links, section 5).
  */
 export const recordLinks = (): RecordLinks => INSTALLED.find((p) => p.slots["records.links"])?.slots["records.links"] ?? NO_LINKS;
+
+/** With no books installed: nothing could be sent, and a hold is a transaction of its own. */
+const NO_SENDS: RecordSends = {
+  guardianMaySend: async () => false, whileGuardiansHeld: (_ids, send) => db.transaction((hold) => send(hold)),
+  guardianChangeWaiting: async () => false, familyCreateWaiting: async () => null, familySendingFree: async () => true,
+  sendGuardianSaved: async (queued) => [...queued], guardianSentWords: async () => [], linkImported: async () => false,
+  guardianStandings: async () => new Map(), keptContactsOf: async () => new Map(), familyPagesStand: async () => true,
+  contactSaved: async () => ({ sentences: [], compare: [] }),
+};
+
+/**
+ * The books' side of a saved guardian and of a person's details (the slot `records.sends`, slice P7): the installed
+ * plugin's that fills it, whether it is on or not, as before the move.
+ */
+export const recordSends = (): RecordSends => INSTALLED.find((p) => p.slots["records.sends"])?.slots["records.sends"] ?? NO_SENDS;

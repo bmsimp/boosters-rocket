@@ -8,7 +8,7 @@ import { db } from "@/lib/db/client";
 import { family as familyTable, type CustomerCheck, type StoredInvoice } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { customerOfFamily, linksOfCustomers, recordsCompany } from "@/plugins/quickbooks/links/links";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { openInvoices, paidInvoices } from "./invoices";
 import { safePayLink } from "./pay-link";
 import { familiesCustomers, mayShow, moneyRows, type FamilyCustomers, type MoneyRow } from "./stored";

@@ -5,7 +5,6 @@ import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { getPerson, personContact, type PersonFamily } from "@/lib/parents/directory";
 import { whoseDetails } from "@/lib/parents/my-family";
-import { familyPagesStand } from "@/lib/roster/queries";
 import { getParentSettings, parentDoorClosed } from "@/lib/parents/settings";
 import { Card, DataTable, EmptyState, KeyValue, List, ListRow, LocalTime, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
 import { DetailsForm, NameForm, NoteAction, OneButton, ResetSigninForm } from "../forms";
@@ -15,9 +14,8 @@ import { accessTone } from "../access-state";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { lifeWords } from "@/lib/parents/link-delivery";
 import { LINK_LIFE_MS } from "@/lib/parents/signin-links";
-import { guardianStandings, keptContactsOf } from "@/lib/roster/writes";
 import { signinHeld } from "@/lib/parents/signin-reset";
-import { recordLinks } from "@/plugins";
+import { recordLinks, recordSends } from "@/plugins";
 
 export const metadata = { title: "Parent" };
 
@@ -35,19 +33,19 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   // Removing and reinstating give or end the person's sign-in for a family: Roster.Family.ReadWrite's, beside this page's own.
   const changesGuardians = can(ctx.effective, "Roster.Family.ReadWrite");
   // Where QuickBooks stands for each membership's own Parent customer (stage 3's slice 9h), in words; QuickBooks text as text.
-  const inQuickBooks = await guardianStandings(p.families.filter((f) => !f.previousCompany).map((f) => ({ guardianId: f.guardianId, familyId: f.familyId, name: p.name, open: f.open })));
+  const inQuickBooks = await recordSends().guardianStandings(p.families.filter((f) => !f.previousCompany).map((f) => ({ guardianId: f.guardianId, familyId: f.familyId, name: p.name, open: f.open })));
   // A guardian's phone and mailing address are the portal's own (stage 3's slices 11a to 11c): each person's in books with
   // parents of their own, shown and changed here; otherwise each family's, on each family's page. What QuickBooks holds
   // for a kept difference is shown only in Reconciliation's compare view, audited there, which is linked for a reader
   // who may open that page (its own guard, Roster.Read).
   const whose = whoseDetails(await recordLinks().shape());
   const contact = whose === "person" ? await personContact(p.parentId) : null;
-  const kept = await keptContactsOf(p.families.filter((f) => !f.previousCompany && f.open).map((f) => f.guardianId));
+  const kept = await recordSends().keptContactsOf(p.families.filter((f) => !f.previousCompany && f.open).map((f) => f.guardianId));
   const mayCompare = can(ctx.effective, "Roster.Read");
   // Only the families they are a guardian of now: a removed membership's family details are no longer theirs.
   // A family's page answers Not found while the membership shape is missing or names a customer type QuickBooks no
   // longer has, or the roster cache is another company's: then none is linked for the details, and the page says why.
-  const pagesStand = whose === "family" ? await familyPagesStand() : true;
+  const pagesStand = whose === "family" ? await recordSends().familyPagesStand() : true;
   // An Admin's reset of their sign-in (the sign-in release, slice SI-9a): Admin-only, beside this page's own permission.
   // What they sign in with now is read only for a reader who may reset it, counts only.
   const mayReset = can(ctx.effective, "Parents.SignInReset.ReadWrite");

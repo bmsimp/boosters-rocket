@@ -9,17 +9,17 @@
 // settles nothing either: no difference here is sent, taken or promised to be.
 import type { AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
-import type { Cust, Family, Roster } from "@/lib/roster/model";
-import { normalName } from "@/lib/roster/names";
-import { placesOf, placeWords, type StudentPlace } from "@/lib/roster/place";
-import type { MembershipShape } from "@/lib/roster/shape";
+import type { Cust, Family, Roster } from "@/plugins/quickbooks/books/model";
+import { normalName } from "@/plugins/quickbooks/books/names";
+import { placesOf, placeWords, type StudentPlace } from "@/plugins/quickbooks/books/place";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 
 /** A change on the write queue that explains a difference, in the queue's own words (worded by the reader: queueNoteOf() in ./mapping.ts). */
 export type QueueNote = { state: "waiting" | "stuck" | "refused"; words: string };
 /**
  * A queue item as this module needs it: what it changes, by the ids it names, and its words. Every item the queue
  * gives is of the roster's company: a change of company's clear gives up every item still to go, a different company
- * is refused, and loadOpenWrites() reads only the roster's company's (ofRosterCompany, src/lib/roster/source.ts: stage
+ * is refused, and loadOpenWrites() reads only the roster's company's (ofRosterCompany, src/plugins/quickbooks/books/source.ts: stage
  * 4's slice M7a3), so a parent's change saved as the clear ran, open until the worker's next wake, is never among them.
  */
 export type QueueFact = QueueNote & { op: string; role: string | null; qboId: string | null; studentId: string | null; guardianId: string | null };
@@ -95,7 +95,7 @@ export type FamilyToCompare = {
  * A guardian row of the family with a link of the records' company, as differencesOf() compares it with its own Parent
  * customer (slice M3c3): the person's name (`who`), whether the row is open (`open`: a guardian of the family) or closed
  * (removed from it, but not by a change of company), its link's customer, whether no other open row is linked to that
- * customer (`alone`), and, for an open row, ownNamedElsewhere()'s rule (src/lib/roster/writes.ts): another open row of
+ * customer (`alone`), and, for an open row, ownNamedElsewhere()'s rule (src/plugins/quickbooks/writes/writes.ts): another open row of
  * the person's is linked to an active customer of the parent type with their name by nameKey() (`namedElsewhere`).
  */
 export type GuardianToCompare = { guardianId: string; who: string; open: boolean; customerId: string; alone: boolean; namedElsewhere: boolean };
@@ -143,7 +143,7 @@ export function indexQueue(items: readonly QueueFact[]) {
  *
  * A guardian with their own Parent customer (slice M3c3, `ownParents`): a customer the cache holds, of the parent type,
  * directly under the family's customer, that no other open row is linked to (ownParentCustomer()'s rule in
- * src/lib/roster/writes.ts, M3c's `own` standing). An open row's: inactive in the books, `guardian_active` (no name is
+ * src/plugins/quickbooks/writes/writes.ts, M3c's `own` standing). An open row's: inactive in the books, `guardian_active` (no name is
  * compared, as nothing is renamed there); active, `guardian_name` where its name isn't the person's by the same name
  * rule, but not while another open row of the person's holds their name (`namedElsewhere`: QuickBooks takes a name once,
  * so this customer could never have it). A closed row's, active in the books: `guardian_active`, removed in the portal,

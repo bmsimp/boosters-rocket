@@ -2,7 +2,7 @@
 // may name the client's two invoice writes (tests/unit/quickbooks-writes.test.ts). A guardian's choice reaches
 // QuickBooks through confirmMyBuyout() and switchMyBuyoutBack(), called only from the parent's own actions
 // (src/app/(parent)/volunteer/pay-instead/actions.ts); every write goes on the write queue first and is tried once at
-// once, then by the worker's queue job (src/lib/roster/queue.ts), through sendBuyoutWrite(). The family is the
+// once, then by the worker's queue job (src/plugins/quickbooks/writes/queue.ts), through sendBuyoutWrite(). The family is the
 // session's (ctx.familyId): the requirement and the subject are found within it (./my-buyouts.ts), the customer billed
 // is the family's own linked customer or its student's, under it in the roster cache, and nothing the browser sends names a customer, an item or an amount. It imports
 // no staff-only module (tests/integration/page-guards.test.ts scans this file).
@@ -21,9 +21,9 @@ import { parentActor } from "@/lib/parents/sessions";
 import { INVOICE_WRITES, isQboId, qboCreateInvoice, qboInvoices, qboVoidInvoice, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
 import { errorNeedsAdmin, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
-import { afterFailedTry, classify } from "@/lib/roster/write-rules";
-import { ROSTER_LOCK, shapeHolds } from "@/lib/roster/shape";
-import { getRosterSource } from "@/lib/roster/source";
+import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rules";
+import { ROSTER_LOCK, shapeHolds } from "@/plugins/quickbooks/books/shape";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { isUuid } from "@/lib/seasons/ids";
 import { ROSTER_BUSY, takePlace } from "@/lib/volunteer/my-volunteer";
 import { AFTER_ENDING } from "./closing";
@@ -138,7 +138,7 @@ export async function markBuyoutMoneyStale(tx: Tx, b: Pick<Row, "familyId" | "st
  * The first statements of every transaction that finishes a try (stage 4's slice M7a2): the roster lock taken shared,
  * waiting at most 10 seconds for it (as the confirm and a staff close take it), then the item FOR UPDATE, then, in the
  * finish, its buy-out (and the family's figures after it). A change of company holds the roster lock alone, so no finish
- * runs beside its clear; "Give up" (src/lib/roster/queue.ts) and a staff close (./close.ts) take the same lock, and the
+ * runs beside its clear; "Give up" (src/plugins/quickbooks/writes/queue.ts) and a staff close (./close.ts) take the same lock, and the
  * item before the buy-out, so none of them crosses another. A lock not had in time fails the finish (Postgres'
  * lock_not_available), as any failed finish does (a create's worker finish waits again, longer: created()). Whether
  * the item is still waiting: one given up meanwhile, by staff or by a change of company's clear, stays given up,

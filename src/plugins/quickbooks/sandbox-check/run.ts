@@ -10,7 +10,7 @@ import {
   CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, INVOICE_INCLUDE, INVOICE_QUERIES, INVOICE_WRITES, isQboId,
   qboCustomerById, qboCustomerTypes, qboGet, qboInvoices, qboItems, qboQueryAll, type CustomerAddress,
 } from "@/plugins/quickbooks/connection/client";
-import { getShape, ROSTER_LOCK } from "@/lib/roster/shape";
+import { getShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { clubToday } from "@/lib/settings/club";
 import { CONTACT_FIELDS } from "@/lib/parents/contact-fields";
 import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
@@ -528,7 +528,7 @@ class Check {
       this.set("invoice_void", zero ? "as_expected" : "not_as_expected", { zero, stillListed: after !== null });
     });
     // Making a family inactive: refused with 800 while its parent is active (as the sandbox answered on 2026-11-17),
-    // then taken once the parent is inactive. The portal relies on both (askFamilyInactive in src/lib/roster/writes.ts).
+    // then taken once the parent is inactive. The portal relies on both (askFamilyInactive in src/plugins/quickbooks/writes/writes.ts).
     await this.step("family_inactive_while_under", [m.famA, m.parent], async () => {
       const code = await this.answerTo(async () => checkSetActive(run, target("family", m.famA!), tokenOf(await this.read(m.famA!.id)), false));
       const fam = await this.read(m.famA!.id), p = await this.read(m.parent!.id);

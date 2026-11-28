@@ -1,6 +1,6 @@
 // The import of the app's families and students from the roster cache, with their links: staff code only, never
 // imported by a parent page (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts). It touches no guardian row.
-// Its callers under src/ are "Create a family from this" (src/lib/roster/no-family.ts) and, since stage 4's slice M6,
+// Its callers under src/ are "Create a family from this" (src/plugins/quickbooks/books/no-family.ts) and, since stage 4's slice M6,
 // the reviewed import's press (src/plugins/quickbooks/links/import-writes.ts), once per family it makes, each narrowed to one
 // family customer (`one`); nothing under src/ runs it whole. The tests' helpers run it whole after they write the cache
 // (syncAppRecords(), tests/helpers/app-records.ts), and a whole run makes the records migration 0023's fill made
@@ -9,8 +9,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import { accountingLink, family, qboCustomer, student } from "@/lib/db/schema";
-import { getShape } from "@/lib/roster/shape";
-import { getRosterSource } from "@/lib/roster/source";
+import { getShape } from "@/plugins/quickbooks/books/shape";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { asAppFamilyId, asAppStudentId, QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { EMPTY_PLAN, planAppRecords, planForOneFamily, type PlanInput } from "./plan";
 import { noAppRecordChanges, type AppRecordChanges } from "@/lib/families/changes";

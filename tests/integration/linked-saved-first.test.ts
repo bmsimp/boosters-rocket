@@ -13,12 +13,12 @@ import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, family, qboConnection, qboCustomer, student, writeQueue } from "@/lib/db/schema";
 import { addStudentToLinked, askRosterWrite, BEING_SENT_NOW, changeInPortal, createInQuickBooksAndLink, FAMILY_SENDING, INACTIVE_THERE_CODE, MAKING_LOCK, moveStudent, NAME_DIFFERS,
-  portalValueStamp, renameLinked, sendPortalValue, SENDING_LOCK, STUDENT_BEING_CHANGED, TAKEN_NAME_KEPT, WRITE_COPY } from "@/lib/roster/writes";
-import { giveUp, loadOpenWrites, queueCounts, REFUSED_NOT_AGAIN, runWriteQueue, tryAgainNow } from "@/lib/roster/queue";
-import { refreshRoster } from "@/lib/roster/refresh";
+  portalValueStamp, renameLinked, sendPortalValue, SENDING_LOCK, STUDENT_BEING_CHANGED, TAKEN_NAME_KEPT, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
+import { giveUp, loadOpenWrites, queueCounts, REFUSED_NOT_AGAIN, runWriteQueue, tryAgainNow } from "@/plugins/quickbooks/writes/queue";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { cleanUp } from "@/lib/jobs/cleanup";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { saveShape } from "@/lib/roster/shape";
+import { saveShape } from "@/plugins/quickbooks/books/shape";
 import { resetDb } from "../helpers/db";
 import { FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { asOp, auditsOf, connectRoster, queueItem, seedQueued, staffWith, WORKER } from "../helpers/roster-writes";

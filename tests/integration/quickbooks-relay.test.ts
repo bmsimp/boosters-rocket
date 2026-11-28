@@ -37,7 +37,7 @@ import { beginConnect, beginSwitchConnect, completeConnect, completeRelayConnect
 import { accessToken } from "@/plugins/quickbooks/connection/client";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { readRelayMark } from "@/plugins/quickbooks/connection/relay";
-import { setRosterSource, SWITCH_KEY } from "@/lib/roster/source";
+import { setRosterSource, SWITCH_KEY } from "@/plugins/quickbooks/books/source";
 import { resetDb, seedStaff } from "../helpers/db";
 import { seedConnected, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { seedRelayRegistration, startRelayStub, TEST_PORTAL_ID, type RelayStub } from "../helpers/relay-stub";

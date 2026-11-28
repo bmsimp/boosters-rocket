@@ -15,14 +15,14 @@ import { accountingLink, auditLog, family, guardian, jobRun, parent, qboConnecti
 import type { AppFamilyId } from "@/lib/families/ids";
 import { filterLinkRows, loadAccountingLinks, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
 import { parseLinksFilter } from "@/plugins/quickbooks/links/status";
-import { placeWords } from "@/lib/roster/place";
+import { placeWords } from "@/plugins/quickbooks/books/place";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
-import { familyFromCustomer } from "@/lib/roster/no-family";
+import { familyFromCustomer } from "@/plugins/quickbooks/books/no-family";
 import { customerAimedAt } from "@/plugins/quickbooks/links/link-writes";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { addFamily, keptMoveWords, NO_FAMILY_CUSTOMER } from "@/lib/roster/writes";
-import { SHAPE_KEY } from "@/lib/roster/shape";
-import { SOURCE_KEY } from "@/lib/roster/source";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { addFamily, keptMoveWords, NO_FAMILY_CUSTOMER } from "@/plugins/quickbooks/writes/writes";
+import { SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
+import { SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import { resetDb, seedParent, seedStaff } from "../helpers/db";
@@ -315,7 +315,7 @@ describe("suggestions for families with no link", () => {
 
 describe("the books' shape", () => {
   // In both shapes here no type names Parent customer 81's type (2), so the roster read keeps no email for it
-  // (customerRow() in src/lib/roster/refresh.ts): The Okafors read No match whatever the matcher does with a customer
+  // (customerRow() in src/plugins/quickbooks/books/refresh.ts): The Okafors read No match whatever the matcher does with a customer
   // under the family. That rule, that only a Parent customer of the shape's parent type counts, is carried by
   // tests/unit/accounting-match.test.ts; these prove the whole read in each shape.
   it("in flat books suggests the member by its own field, never by a customer under it", async () => {

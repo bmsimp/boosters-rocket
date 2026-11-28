@@ -9,8 +9,8 @@ import { MONEY_OLD_MS, type HealthLine } from "@/lib/health/report";
 import { buyoutCheckLine } from "./buyouts/check-line";
 import { takeInWaitingFor, takeInWaitWords } from "@/plugins/quickbooks/books/contact-take-in";
 import { moneyRunView } from "@/plugins/quickbooks/money/sweep";
-import { loadRosterPage } from "@/lib/roster/queries";
-import { queueCounts } from "@/lib/roster/queue";
+import { loadRosterPage } from "@/plugins/quickbooks/books/queries";
+import { queueCounts } from "@/plugins/quickbooks/writes/queue";
 import { connectionView, type QboConnectionView } from "./connection/connection";
 import { quickbooksProblems } from "./health";
 import { readRelayMark, type RelayFailWord, type RelayMark } from "./connection/relay";
@@ -73,7 +73,7 @@ export async function quickbooksHealthLines(now: Date): Promise<HealthLine[]> {
   // What the portal reads and what it changes, in the words the QuickBooks settings page uses.
   const use = QUICKBOOKS_USE_TEXT;
   const qboFix = { href: "/staff/settings/quickbooks", label: "Open QuickBooks settings" };
-  // Changes QuickBooks hasn't taken yet (src/lib/roster/queue.ts), staff's and parents': a stuck one waits for a person.
+  // Changes QuickBooks hasn't taken yet (src/plugins/quickbooks/writes/queue.ts), staff's and parents': a stuck one waits for a person.
   const queueNote: string[] = writes.waiting + writes.stuck === 0 ? [] : [`Changes waiting for QuickBooks (staff roster changes, parents' phones and mailing addresses, and volunteer buy-out invoices): ${writes.waiting} waiting to reach QuickBooks, ${writes.stuck} stuck${writes.stuck ? " and waiting for someone to try them again or give them up on the Reconciliation page" : ""}.`];
   // Changes saved in the portal first that didn't go through (stage 3's slice 9e: QuickBooks refused them, the portal held
   // them back, or they couldn't be sent): the portal keeps its value, and a person decides. The staff home's Today box says the same.

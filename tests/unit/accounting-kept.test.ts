@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { keptPlacesOf, type KeptBasics, type LinkRow } from "@/plugins/quickbooks/links/mapping";
 import type { Difference } from "@/plugins/quickbooks/links/differences";
 import { asAppFamilyId, asAppStudentId, type AppFamilyId } from "@/lib/families/ids";
-import type { QueueView } from "@/lib/roster/queue";
+import type { QueueView } from "@/plugins/quickbooks/writes/queue";
 import type { QueuedWrite } from "@/lib/db/schema";
-import type { Cust } from "@/lib/roster/model";
+import type { Cust } from "@/plugins/quickbooks/books/model";
 
 /**
  * Where the accounting links screen shows a change kept in the portal (stage 4's slice M5c; keptPlacesOf(), the rule

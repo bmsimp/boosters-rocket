@@ -15,8 +15,8 @@ import { customerOfFamily, familyLinkState } from "@/plugins/quickbooks/links/li
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { isQboId, qboCustomerById, qboInvoices, type QboGetOptions } from "@/plugins/quickbooks/connection/client";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
-import { shapeHolds } from "@/lib/roster/shape";
-import { getRosterSource } from "@/lib/roster/source";
+import { shapeHolds } from "@/plugins/quickbooks/books/shape";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { clubToday } from "@/lib/settings/club";
 import { currencyOf, toCents } from "@/lib/cents";
 import { openInvoices, paidInvoices, shownInvoices, utcDay } from "./invoices";

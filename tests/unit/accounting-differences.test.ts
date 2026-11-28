@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { differenceKinds, differencesOf, differenceWords, guardianDifferenceNext, indexQueue, noteSentence, type Difference, type FamilyToCompare, type GuardianToCompare, type LinkedStudent, type QueueFact } from "@/plugins/quickbooks/links/differences";
 import { asAppStudentId, type AppStudentId } from "@/lib/families/ids";
-import { buildRoster, type Cust } from "@/lib/roster/model";
-import type { MembershipShape } from "@/lib/roster/shape";
+import { buildRoster, type Cust } from "@/plugins/quickbooks/books/model";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 
 /**
  * The accounting links screen's differences (stage 4's slice M2; src/plugins/quickbooks/links/differences.ts): pure, over one

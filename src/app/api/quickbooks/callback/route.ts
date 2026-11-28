@@ -5,7 +5,7 @@ import { effectivePermissions, can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { clientIpFrom } from "@/lib/request";
 import { completeConnect } from "@/plugins/quickbooks/connection/connection";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 
 export const dynamic = "force-dynamic";
 

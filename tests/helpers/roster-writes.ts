@@ -1,12 +1,12 @@
-// Staff roster writes in tests (src/lib/roster/writes.ts, queue.ts): a company connected through the QuickBooks stub,
+// Staff roster writes in tests (src/plugins/quickbooks/writes/writes.ts, queue.ts): a company connected through the QuickBooks stub,
 // its roster read and its shape chosen, and staff members holding exactly the permissions a test names.
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, qboCustomer, role, roleAssignment, roleRule, writeQueue, type RosterWrite } from "@/lib/db/schema";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { saveShape, type MembershipShape } from "@/lib/roster/shape";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { saveShape, type MembershipShape } from "@/plugins/quickbooks/books/shape";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { customerOfFamily } from "@/plugins/quickbooks/links/links";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { familyRecord, studentRecord } from "./volunteer";
@@ -63,7 +63,7 @@ export const asOp = (staff: { id: string; email: string }) => ({ actor: { door: 
 
 /**
  * A queue item put straight into the table, as a staff write that QuickBooks didn't take would leave it. The family it
- * is filed under is given by customer (`familyQboId`; by default as prepare() in src/lib/roster/writes.ts files it: a
+ * is filed under is given by customer (`familyQboId`; by default as prepare() in src/plugins/quickbooks/writes/writes.ts files it: a
  * create's family, the family or member itself, the family a student is moved from, and for any other change of a
  * student or parent the family the cache holds it under, none for one under no family), and a student's change names its student: each stored as the app's record of
  * that kind (familyRecord(), studentRecord()), as the writer stores it. An item of a company other than the roster's

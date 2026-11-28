@@ -5,7 +5,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { errorNeedsAdmin } from "@/plugins/quickbooks/connection/endpoints";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { environmentOf } from "@/plugins/quickbooks/connection/client";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { untriedChanges } from "./expectations";
 
 /**

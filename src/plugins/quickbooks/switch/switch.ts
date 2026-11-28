@@ -6,7 +6,7 @@ import { and, count, eq, inArray, isNotNull, notExists, sql } from "drizzle-orm"
 import { db } from "@/lib/db/client";
 import { accountingLink, buyout, family, guardian, student, writeQueue, type QboEnvironment, type QboMode } from "@/lib/db/schema";
 import { LIVE_STATES } from "@/plugins/quickbooks/buyouts/rules";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { connectionView } from "../connection/connection";
 
 export type SwitchPreview = {

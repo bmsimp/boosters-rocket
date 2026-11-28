@@ -6,7 +6,7 @@ import { familyNames, familySignins, getPerson, listPeople } from "@/lib/parents
 import { resetDb, seedGuardian, seedInactiveFamily, seedParent } from "../helpers/db";
 import { seedCache, seedShape, seedParentSettings, SIGNINS_ON, fam, par } from "../helpers/roster-cache";
 import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
-import { setRosterSource } from "@/lib/roster/source";
+import { setRosterSource } from "@/plugins/quickbooks/books/source";
 
 // The roster is read from a company first (withCompany()), so each family of the cache has its record and its link, and
 // each guardian row stands on its family record and its own link, as seedGuardian() writes them (stage 3's slice 12b1):

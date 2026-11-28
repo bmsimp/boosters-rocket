@@ -45,7 +45,7 @@ describe("planAppRecords", () => {
 });
 
 describe("planForOneFamily", () => {
-  // "Create a family from this" (src/lib/roster/no-family.ts): the import's own plan, narrowed to one family customer.
+  // "Create a family from this" (src/plugins/quickbooks/books/no-family.ts): the import's own plan, narrowed to one family customer.
   const whole = planAppRecords(input({
     customers: [c("10", "Rivera Family", "F"), c("11", "Ana Rivera", "P", "10"), c("12", "Leo Rivera", "S", "10"), c("13", "Mia Rivera", "S", "10", false),
       c("20", "Chen Family", "F"), c("22", "Mei Chen", "S", "20"), c("30", "Lincoln High", "M")],

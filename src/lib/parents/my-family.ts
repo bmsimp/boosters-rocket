@@ -4,7 +4,7 @@
 // details a parent sees (`me`: the person's own, or the family's in books with no parent type; stage 3's slice 11a).
 // Nothing here reads the roster cache or QuickBooks for a page (since stage 3's slice 11d not even the change of
 // sign-in email); ownRecordIn(), below, is the pure rule the take-in of contact details reads the cache by. It never
-// imports the staff-only modules (src/lib/roster/queries.ts, the staff functions of ./directory.ts):
+// imports the staff-only modules (src/plugins/quickbooks/books/queries.ts, the staff functions of ./directory.ts):
 // tests/integration/page-guards.test.ts scans this file.
 import "server-only";
 import { and, eq } from "drizzle-orm";
