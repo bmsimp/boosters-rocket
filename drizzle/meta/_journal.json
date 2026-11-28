@@ -432,22 +432,29 @@
     {
       "idx": 61,
       "version": "7",
-      "when": 1795845497116,
-      "tag": "0061_plugins_on",
+      "when": 1795847754450,
+      "tag": "0061_email_templates",
       "breakpoints": true
     },
     {
       "idx": 62,
       "version": "7",
-      "when": 1795845974179,
-      "tag": "0062_students_rule_kept",
+      "when": 1795885081307,
+      "tag": "0062_plugins_on",
       "breakpoints": true
     },
     {
       "idx": 63,
       "version": "7",
-      "when": 1795885458207,
-      "tag": "0063_payments_by_hand",
+      "when": 1795885096377,
+      "tag": "0063_students_rule_kept",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795887400037,
+      "tag": "0064_payments_by_hand",
       "breakpoints": true
     }
   ]

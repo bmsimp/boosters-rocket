@@ -30,7 +30,7 @@ const store = (value: unknown) => db.insert(setting).values({ key: PLUGINS_ON_KE
   .onConflictDoUpdate({ target: setting.key, set: { value } });
 const stored = async () => (await db.select().from(setting).where(eq(setting.key, PLUGINS_ON_KEY)))[0]?.value;
 
-/** Migration 0061's statement, found by its tag, run as the migrator would run it. */
+/** migration 0062's statement, found by its tag, run as the migrator would run it. */
 const migration = () => {
   const file = readdirSync("drizzle").find((f) => f.endsWith("_plugins_on.sql"));
   if (!file) throw new Error("no plugins_on migration");
@@ -66,7 +66,7 @@ describe("plugins.on", () => {
   });
 });
 
-describe("migration 0061", () => {
+describe("migration 0062", () => {
   const setup = (status: "open" | "finished") => db.insert(setting).values({ key: "setup.state", value: { status, step: "admin", adminEmail: null, finishedAt: null } })
     .onConflictDoUpdate({ target: setting.key, set: { value: { status, step: "admin", adminEmail: null, finishedAt: null } } });
 

@@ -8,7 +8,7 @@ import { getParentSettings, PARENTS_KEY } from "@/lib/parents/settings";
 import { studentsRuleInForce } from "@/lib/parents/sessions";
 import { resetDb } from "../helpers/db";
 
-// Migration 0062 (stage 5's slice P2): "Families with no active student" no longer waits for a membership shape that
+// migration 0063 (stage 5's slice P2): "Families with no active student" no longer waits for a membership shape that
 // names a student type, so a value stored on beside a shape with none, which was not in force, is switched off and
 // audited: nobody who could sign in the day before is kept out the day after.
 
@@ -21,7 +21,7 @@ const store = (key: string, value: unknown) => db.insert(setting).values({ key, 
 const saved = async () => (await db.select().from(auditLog)).filter((r) => r.action === "settings.parents.save");
 const parents = (requireActiveStudents: boolean) => ({ signin: true, welcome: false, requireActiveStudents, level: "standard" });
 
-describe("migration 0062: the students rule kept as it was in force", () => {
+describe("migration 0063: the students rule kept as it was in force", () => {
   beforeEach(async () => { await resetDb(); });
 
   for (const [what, shape] of [
@@ -39,7 +39,7 @@ describe("migration 0062: the students rule kept as it was in force", () => {
       expect(await studentsRuleInForce()).toBe(false);
       const [row] = await saved();
       expect(row).toMatchObject({ door: "system", actorLabel: "migration", targetType: "setting", targetId: PARENTS_KEY,
-        before: parents(true), after: { ...parents(false), cause: "migration 0062_students_rule_kept" } });
+        before: parents(true), after: { ...parents(false), cause: "migration 0063_students_rule_kept" } });
     });
   }
 
