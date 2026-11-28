@@ -15,11 +15,10 @@ import { db } from "@/lib/db/client";
 import { family, parent, type ContactDetails } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { ParentCtx } from "@/lib/guards";
-import { getShape } from "@/lib/roster/shape";
 import { fieldErrors, formVersion, parseContactForm, sameAddress, samePhone, type ContactForm, type ContactValues } from "./contact-fields";
-import type { DetailsOf, QueueAs } from "./contact-queue";
+import type { DetailsOf, QueueAs } from "@/lib/families/events";
 import { detailsSaved } from "@/lib/families/events";
-import { accountingOn } from "@/plugins";
+import { accountingOn, recordLinks } from "@/plugins";
 import { readMyDetails, type MyContact, type MyDetails } from "./my-family";
 import { takeRateLimit } from "./rate-limit";
 import { parentActor } from "./sessions";
@@ -57,7 +56,7 @@ export type ContactView =
  * takes no rate limit; a parent reading their own details is not audited.
  */
 export async function loadMyContact(ctx: ParentCtx): Promise<ContactView> {
-  const details = await readMyDetails(ctx, await getShape());
+  const details = await readMyDetails(ctx, await recordLinks().shape());
   if (!details) return { state: "none" };
   return { state: "ok", me: { name: details.name, email: details.email, phone: details.values.phone || null, edits: details.whose === "family" ? "family" : "own" },
     form: formOf(details) };
@@ -196,7 +195,7 @@ export async function saveMyContact(ctx: ParentCtx, input: unknown): Promise<Sav
   if (!parsed.ok) return refuse("invalid", parsed.errors); // not this form at all
 
   // The session's own details (the person's, or the family's while its record is active): nothing else is saved from here.
-  const shown = await readMyDetails(ctx, await getShape());
+  const shown = await readMyDetails(ctx, await recordLinks().shape());
   if (!shown) return refuse("no_record", [CONTACT_COPY.askTheClub]);
   const r = await saveDetails(whoseOf(ctx, shown.whose), parsed.form, { actor: actorOf(ctx), ip: ctx.ip });
   switch (r.is) {

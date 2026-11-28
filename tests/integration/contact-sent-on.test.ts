@@ -26,7 +26,7 @@ import { compareContact, giveUp, loadOpenWrites, runWriteQueue, tryAgainNow } fr
 import { env } from "@/env";
 import { ROSTER_LOCK, saveShape, type MembershipShape } from "@/lib/roster/shape";
 import { refreshRoster } from "@/lib/roster/refresh";
-import { takeInContactDetails } from "@/lib/parents/contact-take-in";
+import { takeInContactDetails } from "@/plugins/quickbooks/books/contact-take-in";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
 import { NO_DETAILS, inQuickBooks, personDetails, setPersonDetails, takeInDone, takeInNotRun } from "../helpers/contact";
@@ -182,7 +182,7 @@ describe("a parent's save queues the change for each record it goes to (items 1 
     expect(result).toMatchObject({ ok: true, message: CONTACT_COPY.saved });
     expect(await items()).toEqual([expect.objectContaining({ state: "waiting", targetQboId: "11" })]);
     // Nor does it take one by trying: the modules a parent's save runs name no advisory lock and none of the roster's.
-    for (const file of ["src/lib/parents/contact-edits.ts", "src/lib/parents/contact-queue.ts"]) {
+    for (const file of ["src/lib/parents/contact-edits.ts", "src/plugins/quickbooks/parent/contact-queue.ts"]) {
       const source = readFileSync(file, "utf8");
       for (const lock of ["advisory", "ROSTER_LOCK", "SENDING_LOCK", "lockRosterAs", "whileSending", "whileMaking"]) expect(source, `${file} ${lock}`).not.toContain(lock);
     }

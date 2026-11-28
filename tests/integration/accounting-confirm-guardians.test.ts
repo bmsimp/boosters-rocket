@@ -14,10 +14,10 @@ import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, auditLog, family, guardian, parent, student, writeQueue } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { loadAccountingLinks, type LinkRow, type LinksView } from "@/lib/accounting/mapping";
-import { confirmedWords, LINK_COPY, leaveUnlinked, linkFamilyToCustomer, linkSuggestedEach } from "@/lib/accounting/link-writes";
-import { pairKeys } from "@/lib/accounting/proposals";
-import { linkStamp } from "@/lib/accounting/stamp";
+import { loadAccountingLinks, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
+import { confirmedWords, LINK_COPY, leaveUnlinked, linkFamilyToCustomer, linkSuggestedEach } from "@/plugins/quickbooks/links/link-writes";
+import { pairKeys } from "@/plugins/quickbooks/links/proposals";
+import { linkStamp } from "@/plugins/quickbooks/links/stamp";
 import { renamePerson } from "@/lib/parents/people";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { addFamily, changeInPortal, guardianStandings, SENDING_LOCK } from "@/lib/roster/writes";
@@ -33,7 +33,7 @@ import { rowNamed } from "../helpers/table";
  * The Parent customer a match was on, linked with the family (stage 4's slice M3c2 of the app-owned families spec;
  * section 4, "A match on a parent record suggests the family above it, and the parent record is linked under it"; open
  * question 3, "Each student and parent link proposed under the family is shown in the row and confirmed with it";
- * src/lib/accounting/proposals.ts, proposeGuardians(), and link-writes.ts, linkIn()): a family's Confirm, alone or as a
+ * src/plugins/quickbooks/links/proposals.ts, proposeGuardians(), and link-writes.ts, linkIn()): a family's Confirm, alone or as a
  * row of Link to their suggested families, links each guardian row paired by its sign-in address alone, one to one, with the Parent customer
  * under the chosen customer whose email field holds it, send nothing and queue nothing. The company is fznCompany()'s
  * (Family 1, Parent 2, Student 3; the Rivera 10 and Chen 20 families carried over), with each test's customers read

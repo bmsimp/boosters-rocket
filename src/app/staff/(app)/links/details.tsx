@@ -3,7 +3,7 @@ import { createContext, useContext, useState, useTransition, type ReactNode } fr
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { DrawerLink } from "@/app/components/ui/sheet";
-import type { DetailMark, LinkDetails } from "@/lib/accounting/link-details";
+import type { DetailMark, LinkDetails } from "@/plugins/quickbooks/links/link-details";
 
 /**
  * Show details on Accounting links (the owner's one exception to "no fold-outs", approved 2026-11-27): a button in the

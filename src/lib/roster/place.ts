@@ -1,6 +1,6 @@
 // Where the books have a student's linked customer, against the family the portal has the student in, and its words:
 // one place for both pages that say it (a family's page, studentStanding() in src/app/staff/(app)/roster/[id]/page.tsx,
-// and the accounting links screen's differences, src/lib/accounting/differences.ts), so the two never say a move
+// and the accounting links screen's differences, src/plugins/quickbooks/links/differences.ts), so the two never say a move
 // differently. Since stage 3's slice 9c the portal and QuickBooks can disagree where a student is: a move made in
 // QuickBooks alone, or a move saved in the portal first that QuickBooks hasn't taken (app-owned families spec,
 // section 5). Pure: it reads nothing, and every input is passed in.

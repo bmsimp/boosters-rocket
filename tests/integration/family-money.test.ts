@@ -10,8 +10,8 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 // The family's link, passed through as it is, with a hook a test may set to run once, just after a lookup of a family's
 // customer has answered (stage 4's slice M3b: a link that changes between a read's first look and its lock).
 const linkHook = vi.hoisted(() => ({ after: null as null | (() => Promise<void>) }));
-vi.mock("@/lib/families/links", async (original) => {
-  const m = await original<typeof import("@/lib/families/links")>();
+vi.mock("@/plugins/quickbooks/links/links", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/links/links")>();
   return { ...m, customerOfFamily: async (...args: Parameters<typeof m.customerOfFamily>) => {
     const r = await m.customerOfFamily(...args);
     const hook = linkHook.after;
@@ -27,8 +27,8 @@ import { accountingLink, auditLog, family, familyMoney, qboConnection, qboCustom
 import { asAppFamilyId, type AppFamilyId } from "@/lib/families/ids";
 import { loadFamilyMoney, MAX_LIVE_READS, readFamilyForRun, RELINKED, RETRY_AFTER_FAILURE_MS } from "@/plugins/quickbooks/money/family-money";
 import { saveShape } from "@/lib/roster/shape";
-import { linkFamilyToCustomer, unlinkFamily } from "@/lib/accounting/link-writes";
-import { loadAccountingLinks } from "@/lib/accounting/mapping";
+import { linkFamilyToCustomer, unlinkFamily } from "@/plugins/quickbooks/links/link-writes";
+import { loadAccountingLinks } from "@/plugins/quickbooks/links/mapping";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { clearRosterOfOtherCompany, getRosterSource, setRosterSource } from "@/lib/roster/source";
 import { mayShow } from "@/plugins/quickbooks/money/stored";

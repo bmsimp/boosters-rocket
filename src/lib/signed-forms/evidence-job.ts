@@ -18,14 +18,13 @@ import {
   auditLogEntries, cancelEnvelope, deleteEnvelope, documensoCode, downloadAuditLogPdf, downloadCertificate, downloadItem, getEnvelope, isEnvelopeItemId,
   type DocumensoConfig,
 } from "@/lib/documenso/client";
-import { getRosterSource } from "@/lib/roster/source";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { FORMS_WORKER, requestRecords, type FormsFailure } from "@/lib/forms/requests";
-import { customerOfFamily, customerOfStudent, recordsCompany } from "@/lib/families/links";
 import { readDocument } from "@/lib/forms/states";
 import { getFormsConfig, noteApiFailure, noteApiOk } from "@/lib/forms/settings";
 import { sendOwedCopies } from "./copies";
 import { EVIDENCE_LATE_MS, nextEvidenceTry } from "./rules";
+import { recordLinks } from "@/plugins";
 
 export const EVIDENCE_JOB = "forms.evidence";
 /** One wake fetches the evidence of this many forms at most, the longest waiting first. */
@@ -74,7 +73,7 @@ async function fetchEvidence(config: DocumensoConfig, row: RequestRow): Promise<
  * to wait.
  */
 async function linksReadable(tx?: Tx): Promise<{ readable: false } | { readable: true; realmId: string | null }> {
-  const [source, company] = await Promise.all([getRosterSource(tx), recordsCompany(tx)]);
+  const [source, company] = await Promise.all([recordLinks().rosterSource(tx), recordLinks().recordsCompany(tx)]);
   if (source !== null && company !== source) return { readable: false };
   return { readable: true, realmId: source };
 }
@@ -99,8 +98,8 @@ async function namesOf(tx: Tx, row: RequestRow): Promise<Names> {
   const [r] = await tx.select({ title: requirement.title, seasonName: season.name }).from(requirement)
     .innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId)).where(eq(requirement.id, row.requirementId));
   const [mine] = await tx.select({ name: family.name }).from(family).where(eq(family.id, row.familyId));
-  const familyQboId = links.realmId === null ? null : await customerOfFamily(row.familyId, tx);
-  const subjectQboId = familyQboId === null ? null : row.studentId === null ? familyQboId : await customerOfStudent(row.studentId, tx);
+  const familyQboId = links.realmId === null ? null : await recordLinks().customerOfFamily(row.familyId, tx);
+  const subjectQboId = familyQboId === null ? null : row.studentId === null ? familyQboId : await recordLinks().customerOfStudent(row.studentId, tx);
   return { formTitle: r?.title ?? "Form", seasonName: r?.seasonName ?? null, familyName: mine?.name ?? null, subjectKind: row.studentId === null ? "family" : "student",
     realmId: familyQboId === null ? null : links.realmId, familyQboId, subjectQboId };
 }

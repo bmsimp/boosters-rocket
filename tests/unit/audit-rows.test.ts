@@ -48,10 +48,10 @@ const NOT_AUDITED: Record<string, string> = {
   "src/lib/forms/requests.ts#release": "a claim: lets go of the hold above",
   "src/plugins/quickbooks/sandbox-check/writes.ts#closeUnmade": "a claim: the check of the portal's requests marks a record it listed and never made; the run is audited at its start and end",
   "src/plugins/quickbooks/sandbox-check/writes.ts#noteCloseFailed": "a claim: the same check notes a record it couldn't make inactive, to try again at its next run",
-  "src/lib/parents/contact-take-in.ts#takeInAsksForARead": "a claim: when the take-in of contact details last asked the worker for a roster read, so it asks at most once an hour; the read is audited (roster.refresh), and so is the take-in (parent.details.taken_in)",
+  "src/plugins/quickbooks/books/contact-take-in.ts#takeInAsksForARead": "a claim: when the take-in of contact details last asked the worker for a roster read, so it asks at most once an hour; the read is audited (roster.refresh), and so is the take-in (parent.details.taken_in)",
   // Setup's and the connection's own progress, before the thing they lead to is done (and audited).
   "src/lib/setup/state.ts#updateSetupState": "which step of the first-run setup is showing; what the steps save (the first Admin, the keys) is audited",
-  // The import of the app's records from the roster cache (src/lib/families/roster-import.ts#importInto) left this list
+  // The import of the app's records from the roster cache (src/plugins/quickbooks/links/roster-import.ts#importInto) left this list
   // in stage 3's slice 10: its one caller under src/, "Create a family from this" (src/lib/roster/no-family.ts), writes
   // its audit row (accounting.family.from_customer) in the same transaction, so the scan covers it.
 };

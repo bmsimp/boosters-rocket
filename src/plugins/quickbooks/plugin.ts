@@ -1,7 +1,7 @@
 // The QuickBooks Online plugin's manifest (docs/superpowers/specs/2026-11-28-accounting-plugin-design.md, section 3).
 // Slice P1 declared what existed; slice P7 moves its code here, beside this file (connection/, money/, buyouts/,
-// seasons/, sandbox-check/, switch/), with the rest still under src/lib (roster/, accounting/) until P7's later pull
-// requests. Plain data, and functions that load QuickBooks' code only when called: it imports none, so the core reading
+// seasons/, sandbox-check/, switch/, links/, parent/, books/), with the roster still under src/lib until P7's last pull
+// request. Plain data, and functions that load QuickBooks' code only when called: it imports none, so the core reading
 // the plugin list (src/plugins/index.ts) pulls none in.
 import { ACTION_NAMES } from "@/lib/audit/actions";
 import { ACCOUNTING_ABILITIES, type Plugin } from "../types";
@@ -84,10 +84,21 @@ export const quickbooks = {
         return o.asLinked ? writes.addStudentToLinked(familyId, name, rosterTag, o) : writes.changeInPortal({ op: "add_student", familyId, name }, rosterTag, o);
       },
     },
+    // What its links say of the core's records (slice P7): the roster's company, each record's customer, the shape.
+    "records.links": {
+      rosterSource: async (tx) => (await import("@/lib/roster/source")).getRosterSource(tx),
+      recordsCompany: async (tx) => (await import("@/plugins/quickbooks/links/links")).recordsCompany(tx),
+      connectedToAnotherCompany: async (tx) => (await import("@/plugins/quickbooks/links/links")).connectedToAnotherCompany(tx),
+      linksOf: async (records, tx) => (await import("@/plugins/quickbooks/links/links")).linksOf(records, tx),
+      customerOfFamily: async (id, tx) => (await import("@/plugins/quickbooks/links/links")).customerOfFamily(id, tx),
+      customerOfStudent: async (id, tx) => (await import("@/plugins/quickbooks/links/links")).customerOfStudent(id, tx),
+      familyLinkState: async (id, tx) => (await import("@/plugins/quickbooks/links/links")).familyLinkState(id, tx),
+      shape: async (tx) => (await import("@/lib/roster/shape")).getShape(tx),
+    },
     // Today's queueing of what a save sends on (slice P6): the contact queue's and the roster write module's handlers.
     "records.events": {
-      contact: async (tx, e, o) => (await import("@/lib/parents/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.contact(tx, e, o),
-      email: async (tx, e, o) => (await import("@/lib/parents/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.email(tx, e, o),
+      contact: async (tx, e, o) => (await import("@/plugins/quickbooks/parent/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.contact(tx, e, o),
+      email: async (tx, e, o) => (await import("@/plugins/quickbooks/parent/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.email(tx, e, o),
       guardian: async (tx, e, o) => (await import("@/lib/roster/writes")).QUICKBOOKS_GUARDIAN_EVENTS.guardian(tx, e, o),
     },
     // The payment kind (slice P5): met when invoices carrying the requirement's QuickBooks product or service exist for

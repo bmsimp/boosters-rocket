@@ -12,7 +12,7 @@ import "server-only";
 import { and, asc, desc, gt, inArray, isNotNull, isNull, ne, or, eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { buyout, family, qboCustomer, requirement, seasonStep, student, writeQueue } from "@/lib/db/schema";
-import { customerOfFamily, linksOf } from "@/lib/families/links";
+import { customerOfFamily, linksOf } from "@/plugins/quickbooks/links/links";
 import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { moneyRows } from "@/plugins/quickbooks/money/stored";

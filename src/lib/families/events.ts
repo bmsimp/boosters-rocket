@@ -9,9 +9,18 @@ import "server-only";
 import type { Tx } from "@/lib/db/client";
 import type { Actor } from "@/lib/audit/log";
 import type { ContactDetails } from "@/lib/db/schema";
-import type { DetailsOf, QueueAs } from "@/lib/parents/contact-queue";
+import type { AppFamilyId } from "./ids";
 // The handler is the slot `records.events` of the accounting plugin that is on (its manifest), read at each event.
 import { accountingOn } from "@/plugins";
+
+/** Whose details a save changes: a person's own (books with a parent type), or an app family's (books with none). */
+export type DetailsOf = { kind: "person"; parentId: string } | { kind: "family"; familyId: AppFamilyId };
+/**
+ * How a staff member's save queues its changes (stage 3's slice 11c): as a change saved first is held for its at-once
+ * try (queueSaved() in src/lib/roster/writes.ts), due only once its lease has run out (`nextTryAt`), asked by the staff
+ * member (`askedBy`). A parent's save gives none: its items are due at once, asked by nobody on staff.
+ */
+export type QueueAs = { askedBy: string; nextTryAt: Date };
 
 /** A person's or a family's phone and mailing address saved: `change` the fields that changed, `was` them before, `now` all of them as saved. */
 export type ContactSaved = { record: "contact"; of: DetailsOf; change: ContactDetails; was: ContactDetails; now: Required<ContactDetails> };

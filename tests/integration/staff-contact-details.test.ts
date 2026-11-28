@@ -16,7 +16,7 @@ import { AccessDenied, type ParentCtx } from "@/lib/guards";
 import type { AppFamilyId } from "@/lib/families/ids";
 import type { ContactValues } from "@/lib/parents/contact-fields";
 import { CONTACT_COPY, loadMyContact, saveDetails, saveMyContact } from "@/lib/parents/contact-edits";
-import { CONTACT_REPLACED_NOTE } from "@/lib/parents/contact-queue";
+import { CONTACT_REPLACED_NOTE } from "@/plugins/quickbooks/parent/contact-queue";
 import { contactSavedWords, CONTACT_DIFFERS, keptContactWords, RosterBusyAtTry, SAVED_LEASE_MS, SENDING_LOCK, sendContactSaved, STAFF_DETAILS_COPY, trySavedItem } from "@/lib/roster/writes";
 import { giveUpIn, runWriteQueue } from "@/lib/roster/queue";
 import type { MembershipShape } from "@/lib/roster/shape";

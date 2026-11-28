@@ -15,7 +15,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, family, guardian, jobRun, parent, qboCustomer, qboCustomerType, staffUser, student, writeQueue } from "@/lib/db/schema";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
-import { otherCompany } from "@/lib/families/links";
+import { otherCompany } from "@/plugins/quickbooks/links/links";
 import { recordNameWords } from "@/lib/families/words";
 import { parseEmailField } from "@/lib/parents/emails";
 import { buildRoster, type Cust } from "@/lib/roster/model";
@@ -56,7 +56,7 @@ export type CustomerShown = { name: string; email: string | null };
  * - `not_a_family`: the linked customer is there, but isn't a family at the top of the tree now (another type, no type,
  *   or under another customer), for `reasons`, with `inactive` among them when that is so too; a customer that is only
  *   inactive, otherwise a family, isn't this: its link stands, and being inactive is a difference (slice M2);
- * - `suggested`, `several`, `no_match`: a family with no link, by its guardians' sign-in addresses (src/lib/accounting/match.ts);
+ * - `suggested`, `several`, `no_match`: a family with no link, by its guardians' sign-in addresses (src/plugins/quickbooks/links/match.ts);
  * - `left_unlinked` (slice M3a): a family with no link that staff left unlinked, by `by` (null when not found) on `at`,
  *   in every state: it is given to no matcher, so it suggests nothing and takes no part in another family's suggestion;
  * - `not_checked`: the books can't be checked now (any state but `listed`, for a family with no link; or no link read).
@@ -422,7 +422,7 @@ const group = <T>(items: readonly T[], keyOf: (t: T) => string) => {
  * confirmed change of sign-in email (parent.email, which waits for the roster lock only to write the cache, and commits
  * without it past its wait), giving up a queue item (write_queue.state, read by familyCreatesFiled() and since slice
  * M3c2 by the guardian holds) and, since slice M3c2, a parent's save of their details or sign-in email, which queues an
- * item naming their row without it (src/lib/parents/contact-queue.ts). None of
+ * item naming their row without it (src/plugins/quickbooks/parent/contact-queue.ts). None of
  * them can make a press link anything but the customer and the student and guardian pairs its page sealed (linkStampHolds()); they
  * only change which suggestion the press works out again, and a press whose row now reads otherwise is refused as one
  * that changed. A reader that needs these to hold still has to lock them itself.

@@ -13,12 +13,12 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, guardian, jobRun, parent, qboConnection, qboCustomerType, setting, student, writeQueue } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { filterLinkRows, loadAccountingLinks, type LinkRow, type LinksView } from "@/lib/accounting/mapping";
-import { parseLinksFilter } from "@/lib/accounting/status";
+import { filterLinkRows, loadAccountingLinks, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
+import { parseLinksFilter } from "@/plugins/quickbooks/links/status";
 import { placeWords } from "@/lib/roster/place";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
 import { familyFromCustomer } from "@/lib/roster/no-family";
-import { customerAimedAt } from "@/lib/accounting/link-writes";
+import { customerAimedAt } from "@/plugins/quickbooks/links/link-writes";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { addFamily, keptMoveWords, NO_FAMILY_CUSTOMER } from "@/lib/roster/writes";
 import { SHAPE_KEY } from "@/lib/roster/shape";
@@ -34,7 +34,7 @@ import { moveInQuickBooksOnly } from "../helpers/roster-cache";
 
 /**
  * The accounting links screen (stage 4's slice M1 of the app-owned families spec, section 4, "The mapping screen";
- * src/lib/accounting/mapping.ts and /staff/links): every active family with a status worked out at each view, a
+ * src/plugins/quickbooks/links/mapping.ts and /staff/links): every active family with a status worked out at each view, a
  * suggestion only by an exact sign-in address, and nothing written. The company is fznCompany()'s
  * (tests/helpers/qbo-stub.ts): Family 1, Parent 2, Student 3, School 4; the Rivera (10) and Chen (20) families have
  * their records, carried over. Customers added after it are read by a roster read, which makes no record, as in the

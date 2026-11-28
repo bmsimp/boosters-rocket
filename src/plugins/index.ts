@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
-import { PLUGINS_ON_KEY, type Plugin, type PluginMenuEntry } from "./types";
+import { PLUGINS_ON_KEY, type Plugin, type PluginMenuEntry, type RecordLinks } from "./types";
 import { quickbooks } from "./quickbooks/plugin";
 
 /** Every plugin in this release, one line each. */
@@ -60,3 +60,16 @@ export async function settingsOff(tx?: Tx): Promise<string[]> {
   const on = await pluginsOn(tx);
   return INSTALLED.filter((p) => !on.includes(p)).map((p) => p.settings);
 }
+
+/** With no books installed: no company, no link and no shape. */
+const NO_LINKS: RecordLinks = {
+  rosterSource: async () => null, recordsCompany: async () => null, connectedToAnotherCompany: async () => false,
+  linksOf: async () => ({ customerOfFamily: new Map(), familyOfCustomer: new Map(), customerOfStudent: new Map(), studentOfCustomer: new Map() }),
+  customerOfFamily: async () => null, customerOfStudent: async () => null, familyLinkState: async () => ({ state: "none" }), shape: async () => null,
+};
+
+/**
+ * What the books say of the core's records (the slot `records.links`, slice P7): the installed plugin's that fills it,
+ * whether it is on or not, as the core read them before the move (turning a plugin off keeps its links, section 5).
+ */
+export const recordLinks = (): RecordLinks => INSTALLED.find((p) => p.slots["records.links"])?.slots["records.links"] ?? NO_LINKS;

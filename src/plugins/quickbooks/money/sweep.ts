@@ -11,7 +11,7 @@ import { WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
 import { getShape } from "@/lib/roster/shape";
 import { getRosterSource } from "@/lib/roster/source";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { linksOfCustomers } from "@/lib/families/links";
+import { linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { readFamilyForRun, RELINKED } from "./family-money";
 import { familiesCustomers } from "./stored";
 

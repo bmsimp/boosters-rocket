@@ -17,7 +17,7 @@ import { db } from "@/lib/db/client";
 import { qboCustomer } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { importRecordsFromRoster } from "@/lib/families/roster-import";
+import { importRecordsFromRoster } from "@/plugins/quickbooks/links/roster-import";
 import { importGuardian, type ImportGuardianResult, type Waits } from "@/lib/parents/guardians";
 import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { handful, isSecondFamilyLink, NO_FAMILY_COPY } from "@/lib/roster/no-family";

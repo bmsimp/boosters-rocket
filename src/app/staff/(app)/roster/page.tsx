@@ -1,7 +1,7 @@
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { loadRosterPage, rosterFamilies } from "@/lib/roster/queries";
-import { connectedToAnotherCompany, linksOfCustomers } from "@/lib/families/links";
+import { connectedToAnotherCompany, linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { rosterCounts } from "../settings/quickbooks/roster-counts";
 import { Button, Card, DataTable, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column, type Tone } from "@/app/components/ui";
@@ -10,7 +10,7 @@ import { CreateBox, WhatChanges } from "./changes";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { familiesBeingMade } from "@/lib/roster/writes";
-import { endedLinksHeld } from "@/lib/accounting/ended-links";
+import { endedLinksHeld } from "@/plugins/quickbooks/links/ended-links";
 import { accountingOn } from "@/plugins";
 import { FamiliesByHand } from "./by-hand";
 

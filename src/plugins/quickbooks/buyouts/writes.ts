@@ -12,7 +12,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { buyout, familyMoney, qboCustomer, requirement, writeQueue, type BuyoutState, type BuyoutWrite, type QueuedWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { customerOfFamily, customerOfStudent, familyLinkedTo } from "@/lib/families/links";
+import { customerOfFamily, customerOfStudent, familyLinkedTo } from "@/plugins/quickbooks/links/links";
 import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import type { ParentCtx } from "@/lib/guards";
 import { formatMoney, toCents } from "@/lib/cents";

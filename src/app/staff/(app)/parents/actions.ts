@@ -11,8 +11,8 @@ import { getPerson } from "@/lib/parents/directory";
 import { parseContactForm, type ContactForm } from "@/lib/parents/contact-fields";
 import { saveDetails } from "@/lib/parents/contact-edits";
 import { whoseDetails } from "@/lib/parents/my-family";
-import { getShape } from "@/lib/roster/shape";
 import { contactSavedWords, SAVED_LEASE_MS, sendContactSaved, STAFF_DETAILS_COPY } from "@/lib/roster/writes";
+import { recordLinks } from "@/plugins";
 
 // Seeing parents, their names, blocking and the welcome are Parents.ReadWrite's. Giving an address a family's sign-in,
 // or ending one, is Roster.Family.ReadWrite's (with the Roster.Read it brings): the permission that changes a family
@@ -247,7 +247,7 @@ export const savePersonDetailsAction = staffAction(P, async (ctx, parentId: stri
   if (!person) return NOT_FROM_PAGE;
   // Whose details these are, read before the save as a parent's save reads it: a form drawn for the person's details that
   // comes back after a shape save made them each family's is answered as changed, and nothing is saved on either row.
-  if (whoseDetails(await getShape()) !== "person") return { ok: false, errors: [STAFF_DETAILS_COPY.whoseChanged] };
+  if (whoseDetails(await recordLinks().shape()) !== "person") return { ok: false, errors: [STAFF_DETAILS_COPY.whoseChanged] };
   const of = { kind: "person" as const, parentId: person.parentId };
   const r = await saveDetails(of, parsed.form, { ...op(ctx), queueAs: { askedBy: ctx.staffUserId, nextTryAt: new Date(Date.now() + SAVED_LEASE_MS) } });
   if (r.is === "none") return NOT_FROM_PAGE;

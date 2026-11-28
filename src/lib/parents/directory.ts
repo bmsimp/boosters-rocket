@@ -3,7 +3,7 @@
 // `personContact` and `familyContact` return a person's or a family's phone and mailing address (stage 3's slice 11c):
 // only for a person's page, or a family's page to a reader holding Roster.Family.ReadWrite or Parents.ReadWrite, each
 // audited before it shows anything; never on a list page.
-// Beside them, the accounting links screen (/staff/links, src/lib/accounting/mapping.ts) lists every family's open
+// Beside them, the accounting links screen (/staff/links, src/plugins/quickbooks/links/mapping.ts) lists every family's open
 // guardians' names and sign-in addresses in one list, behind the linking permission with Roster.Read; never a block
 // reason. Of the sign-in state it says only that a blocked person can't sign in (as a family's own page, behind
 // Roster.Read, shows them blocked), and it never matches a blocked person's address to a customer.
@@ -13,9 +13,9 @@ import { auditLog, family, guardian, parent, parentAuthAccount, parentAuthUser, 
 import { GUARDIAN_COLS, hasActiveStudent, studentsRuleInForce } from "./sessions";
 import { familyLabel } from "@/app/components/family-label";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { linksOf } from "@/lib/families/links";
 import { recordNameWords } from "@/lib/families/words";
 import { formVersion, type ContactForm } from "./contact-fields";
+import { recordLinks } from "@/plugins";
 
 export type AccessKind = "can" | "cannot" | "blocked";
 /**
@@ -151,7 +151,7 @@ async function people(where?: ReturnType<typeof eq>): Promise<PersonDetail[]> {
   const recordIds = [...new Set(current.flatMap((l) => (l.familyId === null ? [] : [l.familyId])))];
   const [records, standing, linked] = await Promise.all([
     recordIds.length ? db.select({ id: family.id, name: family.name }).from(family).where(inArray(family.id, recordIds)) : Promise.resolve([]),
-    familyStandings(links.map((l) => l.familyId)), linksOf({ families: recordIds, students: [] })]);
+    familyStandings(links.map((l) => l.familyId)), recordLinks().linksOf({ families: recordIds, students: [] })]);
   // The family's page stands for an active record, linked or not, and for an inactive one through its link (as the
   // queue's links to it are offered, loadOpenWrites()): an inactive family with no link has none to open.
   const pageStands = (id: AppFamilyId | null) => id !== null && (!["inactive", "no_record"].includes(standing(id)) || linked.customerOfFamily.has(id));

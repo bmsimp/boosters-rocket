@@ -4,7 +4,7 @@
 // portal's own uniqueness rule (nameKey(), src/lib/roster/names.ts: case and composed accents ignored); anything that
 // could be paired the wrong way round is left, shown, and reads after the press as the accounting links screen's
 // differences. Pure: it reads nothing. The screen draws the proposals with it and the confirm works them out again
-// with it under the roster lock (src/lib/accounting/link-writes.ts), so the two never differ. Since slice M3c2 the
+// with it under the roster lock (src/plugins/quickbooks/links/link-writes.ts), so the two never differ. Since slice M3c2 the
 // guardians too ("A match on a parent record suggests the family above it, and the parent record is linked under it",
 // section 4): by a sign-in address alone, one to one, the match's rule (proposeGuardians()), never by a name.
 import type { AppStudentId } from "@/lib/families/ids";

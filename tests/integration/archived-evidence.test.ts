@@ -15,7 +15,7 @@ import { syncAppRecords } from "../helpers/app-records";
 /**
  * Signed-form evidence of an earlier company (`earlier_company_at` set) is the club's record, kept for staff alone. Its
  * QuickBooks ids are that company's: a number there may be a different family's number now. So it gets no app family
- * (stage 1 of the app-owned families spec, src/lib/families/roster-import.ts), and no parent of the family that has that
+ * (stage 1 of the app-owned families spec, src/plugins/quickbooks/links/roster-import.ts), and no parent of the family that has that
  * number now sees anything of it, on any page or in the download. Run again after every later stage: each moves
  * something closer to the app's own ids, and this must stay true.
  */

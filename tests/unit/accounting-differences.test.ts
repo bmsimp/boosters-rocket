@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { differenceKinds, differencesOf, differenceWords, guardianDifferenceNext, indexQueue, noteSentence, type Difference, type FamilyToCompare, type GuardianToCompare, type LinkedStudent, type QueueFact } from "@/lib/accounting/differences";
+import { differenceKinds, differencesOf, differenceWords, guardianDifferenceNext, indexQueue, noteSentence, type Difference, type FamilyToCompare, type GuardianToCompare, type LinkedStudent, type QueueFact } from "@/plugins/quickbooks/links/differences";
 import { asAppStudentId, type AppStudentId } from "@/lib/families/ids";
 import { buildRoster, type Cust } from "@/lib/roster/model";
 import type { MembershipShape } from "@/lib/roster/shape";
 
 /**
- * The accounting links screen's differences (stage 4's slice M2; src/lib/accounting/differences.ts): pure, over one
+ * The accounting links screen's differences (stage 4's slice M2; src/plugins/quickbooks/links/differences.ts): pure, over one
  * roster and the cache's customers. Family 1, Parent 2, Student 3, School 4.
  */
 const c = (qboId: string, displayName: string, typeQboId: string | null, parentQboId: string | null = null, extra: Partial<Cust> = {}): Cust =>

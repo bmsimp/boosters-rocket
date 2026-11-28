@@ -1,7 +1,7 @@
 // Customers with no family (stage 3's slice 10 of the app-owned families spec, open question 19): the QuickBooks
 // customers the membership shape calls a family that no family record of the portal is linked to, and "Create a family
 // from this", the way in for one such customer at a time. Since stage 4's slice M6 both are on the accounting links
-// screen, beside its reviewed import of many (src/lib/accounting/import-writes.ts), which runs the same narrowed import
+// screen, beside its reviewed import of many (src/plugins/quickbooks/links/import-writes.ts), which runs the same narrowed import
 // once per family it makes.
 // The list reads every customer of the roster cache, so this module is staff code only, never imported by a parent page
 // (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts).
@@ -10,8 +10,8 @@ import { db, type Tx } from "@/lib/db/client";
 import { qboCustomer, writeQueue, type RosterWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { eachRow, type RowDone } from "@/lib/bulk";
-import { connectedToAnotherCompany, familyLinkedTo, linksOfCustomers } from "@/lib/families/links";
-import { importRecordsFromRoster } from "@/lib/families/roster-import";
+import { connectedToAnotherCompany, familyLinkedTo, linksOfCustomers } from "@/plugins/quickbooks/links/links";
+import { importRecordsFromRoster } from "@/plugins/quickbooks/links/roster-import";
 import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { buildRoster, type Cust, type Roster } from "./model";
 import { getShape, ROSTER_LOCK, shapeHolds } from "./shape";
@@ -39,7 +39,7 @@ export type NoFamilyList = { state: "listed"; customers: NoFamilyCustomer[] } | 
  * books, a member in flat books, as the roster lists them: buildRoster()), active in QuickBooks, not under another
  * customer, of the roster's own company (the cache holds no other), that have no family link in that company; by name,
  * as the roster lists them. The students under each are those the roster lists under it, active or not, which are the
- * ones the import makes records of (src/lib/families/plan.ts). A customer a waiting or stuck family's create would be
+ * ones the import makes records of (src/plugins/quickbooks/links/plan.ts). A customer a waiting or stuck family's create would be
  * found as (beforeResend(): the same name, under nobody, of the same type) is left out too (stage 3's slice 9d): a
  * waiting one is about to be linked to the family the portal saved first, so nobody makes a second family of it; a
  * stuck one is tried only when staff ask, so its customer stays off the list until they try it again or give it up.
@@ -93,7 +93,7 @@ export function noFamilyCandidates(roster: Roster, customers: readonly Cust[], c
  * The customers no family is linked to, from what the list is read from: the roster (buildRoster() of the shape and the
  * cache), the cache's customers, the family creates on the queue and which customers have a family link and a student
  * link in the roster's company. Pure: the one rule, for the list (customersWithNoFamily(), Reconciliation's count) and
- * the accounting links screen's own part, chooser and suggestions (src/lib/accounting/mapping.ts) alike.
+ * the accounting links screen's own part, chooser and suggestions (src/plugins/quickbooks/links/mapping.ts) alike.
  */
 export function noFamilyPool(roster: Roster, customers: readonly Cust[], creates: readonly RosterWrite[],
   links: { familyLinked: ReadonlySet<string>; studentLinked: ReadonlySet<string> }): NoFamilyCustomer[] {
@@ -124,7 +124,7 @@ export type AimedAt = { why: "suggested" | "several"; families: string[] } | { w
 /**
  * How familyFromCustomer() asks whether a customer is meant for a family the portal has: given the press's own
  * transaction, after its exclusive roster lock. Its one implementation is the accounting links screen's rule
- * (customerAimedAt(), src/lib/accounting/link-writes.ts), passed in by the press's action, since that screen's modules
+ * (customerAimedAt(), src/plugins/quickbooks/links/link-writes.ts), passed in by the press's action, since that screen's modules
  * import this one and this one may not import them back.
  */
 export type AimedAtFinder = (tx: Tx, customerId: string) => Promise<AimedAt | null>;
@@ -174,7 +174,7 @@ export const isSecondFamilyLink = (e: unknown): boolean => {
  * as the customer and active, with its family link to that customer, and a student record in that family for each
  * customer directly under it that the shape calls a student, named and active as its customer is, each with its
  * student link; every link `confirmed` by the staff member who asked. It runs the import of the app's records
- * (importRecordsFromRoster(), src/lib/families/roster-import.ts) narrowed to the one family, so the rules for which
+ * (importRecordsFromRoster(), src/plugins/quickbooks/links/roster-import.ts) narrowed to the one family, so the rules for which
  * customers are a family's students and what each record is named are the import's own. It makes no guardian and gives
  * nobody a sign-in, and sends nothing to QuickBooks.
  *

@@ -1,25 +1,25 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requireStaffActionAlso, staffAction, type StaffCtx } from "@/lib/guards";
-import { customerAimedAt, leaveUnlinked, LINK_COPY, linkFamilyToCustomer, linkSuggestedEach, reviewCarriedOver, sendAllDifferences, undoLeaveUnlinked, unlinkFamily, type LinkDone } from "@/lib/accounting/link-writes";
+import { customerAimedAt, leaveUnlinked, LINK_COPY, linkFamilyToCustomer, linkSuggestedEach, reviewCarriedOver, sendAllDifferences, undoLeaveUnlinked, unlinkFamily, type LinkDone } from "@/plugins/quickbooks/links/link-writes";
 import { familiesFromCustomers, familyFromCustomer, NO_FAMILY_COPY } from "@/lib/roster/no-family";
 import { ASK_MAX, bulkWords, idsFrom, type BulkDone } from "@/lib/bulk";
-import { IMPORT_MAX } from "@/lib/accounting/mapping";
-import { IMPORT_COPY, saveImport } from "@/lib/accounting/import-writes";
-import { isStatusKey, SEARCH_MAX } from "@/lib/accounting/status";
-import { isChosen, isGuardianChosen } from "@/lib/accounting/stamp";
-import { linkGuardian, unlinkGuardian, type GuardianLinkDone } from "@/lib/accounting/guardian-links";
-import { DETAILS_GONE, loadLinkDetails, type LinkDetails } from "@/lib/accounting/link-details";
+import { IMPORT_MAX } from "@/plugins/quickbooks/links/mapping";
+import { IMPORT_COPY, saveImport } from "@/plugins/quickbooks/links/import-writes";
+import { isStatusKey, SEARCH_MAX } from "@/plugins/quickbooks/links/status";
+import { isChosen, isGuardianChosen } from "@/plugins/quickbooks/links/stamp";
+import { linkGuardian, unlinkGuardian, type GuardianLinkDone } from "@/plugins/quickbooks/links/guardian-links";
+import { DETAILS_GONE, loadLinkDetails, type LinkDetails } from "@/plugins/quickbooks/links/link-details";
 import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { sendToBooks, takeFromBooks, type SendAsk } from "@/lib/roster/writes";
 
-// The accounting links screen's presses (stage 4's slice M3a; src/lib/accounting/link-writes.ts): Confirm (a Suggested
+// The accounting links screen's presses (stage 4's slice M3a; src/plugins/quickbooks/links/link-writes.ts): Confirm (a Suggested
 // row's customer, a Several possible row's candidate, or one picked from the customers no family is linked to), Leave
 // unlinked and Undo; since slice M3a2, Confirm this link (a carried-over link
 // confirmed as reviewed); since slice M3b, Unlink from the books; since slice M3c, Link this guardian and Unlink this
-// guardian (src/lib/accounting/guardian-links.ts); since slice M4a, Take QuickBooks' into the app; since slice M6,
+// guardian (src/plugins/quickbooks/links/guardian-links.ts); since slice M4a, Take QuickBooks' into the app; since slice M6,
 // "Create a family from this" (moved here from Reconciliation) and Make these families, the reviewed import. Each needs the
 // linking permission, Accounting.Link.ReadWrite (not Admin-only), and also
 // Roster.Read, the page's own, checked here first and refused as the guard refuses (requireStaffActionAlso()). A server
@@ -196,7 +196,7 @@ export const familyFromCustomerAction = staffAction(P, async (ctx: StaffCtx, cus
 });
 
 /**
- * Make these families, the reviewed import's press (slice M6; src/lib/accounting/import-writes.ts): the roster tag and the
+ * Make these families, the reviewed import's press (slice M6; src/plugins/quickbooks/links/import-writes.ts): the roster tag and the
  * stamp sealing the whole list the review showed (bound by the page), then the customer ids the review left ticked and
  * how many (sent by its form). It gives each
  * guardian a family's sign-in, so it needs the permission that changes families too (the lead's decision 3), with the

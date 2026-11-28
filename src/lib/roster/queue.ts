@@ -22,7 +22,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/parents/take-in-setting";
 import { isBuyoutWrite, sendBuyoutWrite } from "@/plugins/quickbooks/buyouts/writes";
 import { formatMoney } from "@/lib/cents";
-import { customerOfFamily, familyLinkedTo, linksOf, linksOfCustomers } from "@/lib/families/links";
+import { customerOfFamily, familyLinkedTo, linksOf, linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { asAppStudentId, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
 
@@ -508,7 +508,7 @@ const FINISHING_CODES = new Set(["cache_failed", "answer_other", "finish_failed"
  * portal read (`open_balance`, CREDIT_BALANCE), and QuickBooks' own refusal for a balance (`fault_6220`); with them a
  * balance the portal couldn't read (balanceUnread()). Not a field difference: nothing in QuickBooks differs from what the
  * portal asked but the balance, so such a change is shown on the Reconciliation page alone, never beside a difference on
- * Accounting links (keptOnLinksOf(), src/lib/accounting/mapping.ts), and waitingWords() says it is held back without
+ * Accounting links (keptOnLinksOf(), src/plugins/quickbooks/links/mapping.ts), and waitingWords() says it is held back without
  * saying QuickBooks has something else.
  */
 export const BALANCE_HOLD_CODES: readonly string[] = ["open_balance", CREDIT_BALANCE, "fault_6220"];

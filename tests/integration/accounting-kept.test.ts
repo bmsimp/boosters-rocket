@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { family, setting, student, writeQueue } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, keptOnLinksOf, loadAccountingLinks, readLinkBasics, type KeptOffer, type LinkRow, type LinksView } from "@/lib/accounting/mapping";
+import { KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, keptOnLinksOf, loadAccountingLinks, readLinkBasics, type KeptOffer, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
 import { DEACTIVATE_GIVEN_UP, loadOpenWrites } from "@/lib/roster/queue";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { SHAPE_KEY } from "@/lib/roster/shape";
@@ -31,7 +31,7 @@ import { rowNamed } from "../helpers/table";
 /**
  * A change saved in the portal first that didn't go through and is kept (a `refused` item of the write queue), of a
  * field the accounting links screen compares, shown beside its difference there (stage 4's slice M5c; keptOnLinksOf(),
- * src/lib/accounting/mapping.ts) and, by the owner's decision of 2026-11-21, still on Reconciliation's kept list with
+ * src/plugins/quickbooks/links/mapping.ts) and, by the owner's decision of 2026-11-21, still on Reconciliation's kept list with
  * its own presses: settled from either page, it reads settled on the other. The company is fznCompany()'s
  * (tests/helpers/qbo-stub.ts): Rivera Family 10 with Ana Rivera 11 (Parent) and Leo Rivera 12 (Student), Chen Family 20
  * with Mei Chen 21 (Parent). The books change only through the stub (changeInBooks(), with a roster read, readAgain()).

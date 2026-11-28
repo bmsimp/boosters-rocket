@@ -14,9 +14,9 @@ import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, qboConnection, setting, student } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { AccessDenied } from "@/lib/guards";
-import { filterLinkRows, loadAccountingLinks, type LinkRow, type LinksView } from "@/lib/accounting/mapping";
-import { LINK_COPY, reviewCarriedOver } from "@/lib/accounting/link-writes";
-import { reviewStamp } from "@/lib/accounting/stamp";
+import { filterLinkRows, loadAccountingLinks, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
+import { LINK_COPY, reviewCarriedOver } from "@/plugins/quickbooks/links/link-writes";
+import { reviewStamp } from "@/plugins/quickbooks/links/stamp";
 import { auditPage, parseAuditFilters } from "@/lib/audit/query";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { addFamily } from "@/lib/roster/writes";
@@ -35,7 +35,7 @@ import { rowNamed } from "../helpers/table";
 /**
  * Confirm this link, for a link carried over from the roster (stage 4's slice M3a2 of the app-owned families spec; open
  * question 2, carried-over links "with their own status and filter so an admin can review them"; the lead's choice 7;
- * src/lib/accounting/link-writes.ts, reviewCarriedOver()). The family's link, and its carried-over student links of
+ * src/plugins/quickbooks/links/link-writes.ts, reviewCarriedOver()). The family's link, and its carried-over student links of
  * active records whose customers the books hold directly under the family's customer, become `confirmed` by the staff
  * member at the press's time, aligned with nothing new; the audit row keeps that they were carried over. The company is
  * fznCompany()'s (tests/helpers/qbo-stub.ts): Family 1, Parent 2, Student 3, School 4; the families a test adds to the

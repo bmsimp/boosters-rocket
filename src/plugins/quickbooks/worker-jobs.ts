@@ -8,8 +8,8 @@ import { jobRun } from "@/lib/db/schema";
 import { jobDue as due } from "@/lib/jobs/due";
 import { BUYOUT_CHECK_MARK, markJob } from "@/lib/jobs/marks";
 import { runMoneyAndItems } from "@/plugins/quickbooks/money-job";
-import { rosterRefreshAsked } from "@/lib/parents/refresh-ask";
-import { TAKE_IN_JOB, takeInAsksForARead, takeInContactDetails } from "@/lib/parents/contact-take-in";
+import { rosterRefreshAsked } from "@/plugins/quickbooks/books/refresh-ask";
+import { TAKE_IN_JOB, takeInAsksForARead, takeInContactDetails } from "@/plugins/quickbooks/books/contact-take-in";
 import { MONEY_JOB } from "@/plugins/quickbooks/money/sweep";
 import { refreshRoster, ROSTER_JOB } from "@/lib/roster/refresh";
 import { WRITE_QUEUE_JOB, runWriteQueue } from "@/lib/roster/queue";
@@ -25,7 +25,7 @@ export const TOKEN_JOB = "quickbooks.token_refresh";
 export async function runQuickBooksJobs(now: Date): Promise<JobRan[]> {
   const ran: JobRan[] = [];
   // A guardian's phone and mailing address taken into the portal, once, after the first successful roster read by this
-  // build since migration 0044 (src/lib/parents/contact-take-in.ts). It reads the roster cache and asks QuickBooks nothing, so it
+  // build since migration 0044 (src/plugins/quickbooks/books/contact-take-in.ts). It reads the roster cache and asks QuickBooks nothing, so it
   // goes before the connection check, at the wake after that read. Guarded like the steps above; in this wake's answer
   // only on the wake it ran.
   try {

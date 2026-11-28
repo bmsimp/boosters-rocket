@@ -16,11 +16,6 @@ const SRC_DIRS = ["src/lib", "src/app"];
 const PLUGIN_CODE_TODAY = [
   "src/plugins/",
   "src/lib/roster/",
-  "src/lib/accounting/",
-  "src/lib/families/links.ts",
-  "src/lib/families/roster-import.ts",
-  "src/lib/parents/contact-queue.ts",
-  "src/lib/parents/contact-take-in.ts",
 ];
 /** The two files under src/plugins/ the core may import. */
 const CORE_MAY_IMPORT = ["src/plugins/index.ts", "src/plugins/types.ts"];
@@ -102,7 +97,8 @@ describe("the plugin boundary", () => {
   });
 
   it("has the core reach under src/plugins/ only through index.ts and types.ts", () => {
-    const into = Object.entries(now).flatMap(([file, targets]) => targets.filter((t) => t.startsWith("src/plugins/")).map((t) => `${file} imports ${t}`));
+    // Until P7's last part, a crossing still listed in ./plugin-crossings.ts may name the file at its new place.
+    const into = Object.entries(now).flatMap(([file, targets]) => targets.filter((t) => t.startsWith("src/plugins/") && !(CROSSINGS[file] ?? []).includes(t)).map((t) => `${file} imports ${t}`));
     expect(into, "The core imports a plugin's own files. Read the plugin through src/plugins/index.ts (pluginOn(), accountingOn()) "
       + "and its types through src/plugins/types.ts; what the core needs from a plugin is a slot it fills.").toEqual([]);
   });

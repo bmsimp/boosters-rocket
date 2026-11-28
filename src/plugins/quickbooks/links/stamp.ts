@@ -1,7 +1,7 @@
 // The stamp a link press carries (stage 4's slice M3a): what the accounting links screen showed for the press, sealed
 // with the portal's secret in the manner of coverStamp() and portalValueStamp() (src/lib/roster/writes.ts), so nothing
 // about the students it would link is taken from the browser: the confirm works the proposals out again under the
-// roster lock (src/lib/accounting/link-writes.ts) and they must seal to the same stamp.
+// roster lock (src/plugins/quickbooks/links/link-writes.ts) and they must seal to the same stamp.
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "@/env";
@@ -102,7 +102,7 @@ export const sendStampHolds = (field: string, recordId: string, customerId: stri
 
 /**
  * Send the app's for all (slice M5b): the filter as the page parsed it (its status key or none, and its search text),
- * how many sends it showed, and each send's own sendStamp() inputs (sendAllKeys(), src/lib/accounting/mapping.ts),
+ * how many sends it showed, and each send's own sendStamp() inputs (sendAllKeys(), src/plugins/quickbooks/links/mapping.ts),
  * sorted, sealed in a domain of its own, so neither a row's send stamp nor the bulk confirm's is ever this one. The press
  * works the sends out again under the roster lock and they must seal to the same stamp.
  */
@@ -115,7 +115,7 @@ export const sendAllStampHolds = (filter: { status: string | null; q: string }, 
 /**
  * The reviewed import (slice M6): the whole list the review showed, not the ticks: for each family in its order, its
  * customer and name, its student customers made (with their names and active flags) and left alone (with their names),
- * and each guardian's name, address, Parent customer and person (importKeys(), src/lib/accounting/import-proposals.ts), in that order (never sorted: the order is what is made first),
+ * and each guardian's name, address, Parent customer and person (importKeys(), src/plugins/quickbooks/links/import-proposals.ts), in that order (never sorted: the order is what is made first),
  * sealed in a domain of its own, so no other press's stamp is ever the import's. The press works the proposal out again
  * under the roster lock and it must seal to the same stamp.
  */

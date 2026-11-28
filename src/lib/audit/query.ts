@@ -2,8 +2,8 @@ import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, max, or, sql, typ
 import { db } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, auditLog, requirement } from "@/lib/db/schema";
 import { QUICKBOOKS } from "@/lib/families/ids";
-import { getRosterSource } from "@/lib/roster/source";
 import { isUuid } from "@/lib/seasons/ids";
+import { recordLinks } from "@/plugins";
 
 /**
  * Reading the audit log for the staff page and its export (Audit.Log.Read, Admin only: the rows hold notes staff write
@@ -116,7 +116,7 @@ async function customersOfRecord(record: AuditFilters["record"]): Promise<Record
   if (!record) return null;
   const [type, id] = "either" in record ? [null, record.either] : [record.type, record.id];
   if (!isUuid(id) || (type !== null && type !== "family" && type !== "student")) return null;
-  const realmId = await getRosterSource();
+  const realmId = await recordLinks().rosterSource();
   if (realmId === null) return { id, kind: type, families: [], students: [] };
   const ofRecord = (t: typeof accountingLink | typeof accountingLinkEnded) => (type === "family" ? sql`${t.familyId}::text = ${id}` : type === "student" ? sql`${t.studentId}::text = ${id}`
     : sql`(${t.familyId}::text = ${id} or ${t.studentId}::text = ${id})`);

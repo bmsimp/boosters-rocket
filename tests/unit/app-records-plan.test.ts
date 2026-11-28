@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { planAppRecords, planForOneFamily, type PlanCustomer, type PlanInput } from "@/lib/families/plan";
+import { planAppRecords, planForOneFamily, type PlanCustomer, type PlanInput } from "@/plugins/quickbooks/links/plan";
 import { recordNameWords } from "@/lib/families/words";
 
-/** The rules of the app's own records (src/lib/families/plan.ts), with no database. */
+/** The rules of the app's own records (src/plugins/quickbooks/links/plan.ts), with no database. */
 const LAYERED = { kind: "layered", familyTypeId: "F", studentTypeId: "S", parentTypeId: "P" } as const;
 const c = (qboId: string, displayName: string, typeQboId: string | null, parentQboId: string | null = null, active = true): PlanCustomer =>
   ({ qboId, displayName, typeQboId, parentQboId, active });

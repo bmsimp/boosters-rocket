@@ -2,7 +2,7 @@
 // section 4: "Import, once, if the club wants it. The app reads the customers and proposes families with their students
 // and guardians, using the customer types as today. An admin reviews the list before anything is saved. Families made
 // this way are linked from the start", and open question 4). Pure: the accounting links screen feeds it its own reads
-// (importInputOf(), src/lib/accounting/mapping.ts) and the persons who hold the addresses it proposes, for the review
+// (importInputOf(), src/plugins/quickbooks/links/mapping.ts) and the persons who hold the addresses it proposes, for the review
 // and, again in the save's transaction under the roster lock, for the save (./import-writes.ts), so the two never differ.
 //
 // It proposes only for the customers no family is linked to (the pool, noFamilyPool()'s rule), leaving out every one
@@ -10,7 +10,7 @@
 // link that exists: a family and its students are what "Create a family from this" makes of the customer (the plan
 // narrowed to it, planForOneFamily(), one definition), and a guardian's person is an address nobody holds (a new
 // person) or the person who holds it, unchanged.
-import { planAppRecords, planForOneFamily } from "@/lib/families/plan";
+import { planAppRecords, planForOneFamily } from "@/plugins/quickbooks/links/plan";
 import { recordNameWords } from "@/lib/families/words";
 import { parseEmailField } from "@/lib/parents/emails";
 import { guardianEmail, personName } from "@/lib/parents/guardian-input";

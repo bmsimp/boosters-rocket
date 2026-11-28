@@ -2,7 +2,7 @@
 // payment entry of src/lib/seasons/kinds.ts. The rule is asked by the app's own families and students, as the season
 // keeps them, and the figures are kept by the app's family; but whose invoices are a family's, and which are a
 // student's own, is still the roster cache's tree of customers, so figuresBySubject() below is the one place the
-// records asked about become customers, through their own links (src/lib/families/links.ts), and back. A parent's season passes its own family and students only, so
+// records asked about become customers, through their own links (src/plugins/quickbooks/links/links.ts), and back. A parent's season passes its own family and students only, so
 // only that family's figures are read; staff pass null, for everyone. What may be shown follows the parent pages' own
 // rule (mayShow in ./stored.ts): never figures from another company, nor a row holding an invoice of a customer who is
 // no longer the family's, nor a row stored before the portal read which items its invoices carry. This folder is
@@ -10,7 +10,7 @@
 import { inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { qboCustomer, requirement, type StoredInvoice } from "@/lib/db/schema";
-import { linksOf, linksOfCustomers, type LinkMaps } from "@/lib/families/links";
+import { linksOf, linksOfCustomers, type LinkMaps } from "@/plugins/quickbooks/links/links";
 import { getRosterSource } from "@/lib/roster/source";
 import type { RequirementFields, Standing, SubjectId, SubjectsAsked } from "@/lib/seasons/progress";
 import { invoicesFor, paymentStanding, type Whose } from "./payment-rule";

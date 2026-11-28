@@ -16,7 +16,7 @@ import { runMoneyAndItems } from "@/plugins/quickbooks/money-job";
 import { askForMoneyRun, MONEY_JOB, moneyRunView, RUN_KEY, runMoneyJob, STOPS_AT_ONE_FAMILY } from "@/plugins/quickbooks/money/sweep";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/lib/roster/source";
 import { familyFromCustomer } from "@/lib/roster/no-family";
-import { customerAimedAt } from "@/lib/accounting/link-writes";
+import { customerAimedAt } from "@/plugins/quickbooks/links/link-writes";
 import { resetDb, seedStaff } from "../helpers/db";
 import { connectCompany, familyRecordOf, invoiceQueries, moneyRow, stubInvoice as inv } from "../helpers/money";
 import { MONEY_REALM } from "../helpers/parent";

@@ -38,14 +38,14 @@ describe("the core's saves reach the books through their events", () => {
     expect(imports(details)).toEqual(["{ accountingOn } @/plugins"]);
     expect(imports(guardians)).toEqual(["{ accountingOn } @/plugins"]);
     const manifest = code(read("src/plugins/quickbooks/plugin.ts"));
-    expect(manifest).toContain('contact: async (tx, e, o) => (await import("@/lib/parents/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.contact(tx, e, o),');
-    expect(manifest).toContain('email: async (tx, e, o) => (await import("@/lib/parents/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.email(tx, e, o),');
+    expect(manifest).toContain('contact: async (tx, e, o) => (await import("@/plugins/quickbooks/parent/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.contact(tx, e, o),');
+    expect(manifest).toContain('email: async (tx, e, o) => (await import("@/plugins/quickbooks/parent/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.email(tx, e, o),');
     expect(manifest).toContain('guardian: async (tx, e, o) => (await import("@/lib/roster/writes")).QUICKBOOKS_GUARDIAN_EVENTS.guardian(tx, e, o),');
     for (const t of [details, guardians]) expect(t).not.toMatch(/\.(insert|update|delete|select|execute)\(|quickbooks\/connection\/client|advisory/);
   });
 
   it("QuickBooks' handlers call today's queueing functions, each once, with the event's own values", () => {
-    const queue = code(read("src/lib/parents/contact-queue.ts"));
+    const queue = code(read("src/plugins/quickbooks/parent/contact-queue.ts"));
     const handler = queue.slice(queue.indexOf("export const QUICKBOOKS_DETAILS_EVENTS"));
     expect(handler).toContain("contact: (tx, e, o) => queueContactChange(tx, e.of, { change: e.change, was: e.was, now: e.now }, o),");
     expect(handler).toContain("email: (tx, e, o) => queueEmailChange(tx, e.parentId, { from: e.from, to: e.to }, o),");

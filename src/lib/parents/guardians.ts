@@ -35,18 +35,17 @@ import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, family, guardian, parent, parentAuthUser, qboCustomer, staffUser, writeQueue } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { guardianEmail, personName } from "./guardian-input";
-import { familyLinkState } from "@/lib/families/links";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
-import { getShape } from "@/lib/roster/shape";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
-import { getRosterSource, ofRosterCompany } from "@/lib/roster/source";
+import { ofRosterCompany } from "@/lib/roster/source";
 import { blocksOthers, familyCreateWaiting, familySendingFree, guardianChangeWaiting, guardianCustomerLinked, guardianSentWords, recordSendingFree, sendGuardianSaved, whileGuardiansHeld, type GuardianQueued } from "@/lib/roster/writes";
 import { guardianSaved } from "@/lib/families/guardian-events";
 import { closeMembership } from "./membership";
 import type { StaffOp } from "./people";
 import { GUARDIAN_COLS, guardianRowCounts, lockEmail, studentsRuleInForce, type GuardianRow } from "./sessions";
 import { getParentSettings, PARENTS_KEY } from "./settings";
+import { recordLinks } from "@/plugins";
 
 // The name and address rules, pure since stage 4's slice M6 (./guardian-input.ts), so the import's proposer shares them.
 export { guardianEmail, PERSON_NAME_MAX, personName } from "./guardian-input";
@@ -117,7 +116,7 @@ async function familyRefusal(tx: Tx, familyId: AppFamilyId | null): Promise<{ re
   if (!f.active) return { refusal: "inactive" };
   const making = await familyCreateWaiting(tx, familyId);
   if (making) return { refusal: making === "sending" ? "making" : "waiting" };
-  const link = await familyLinkState(familyId, tx);
+  const link = await recordLinks().familyLinkState(familyId, tx);
   if (link.state === "unknown") return { refusal: "other_company" };
   // A linked family being changed in QuickBooks at this moment (its "being sent" lock held: the family action making
   // everyone under it inactive, or its rename on its way): no guardian is added or brought back meanwhile, whose Parent
@@ -308,7 +307,7 @@ const LINKING = "Accounting.Link.ReadWrite";
  * owed by oweWelcome()'s rule (only while welcomes are on; the worker's welcome holds the set-up link when it sends), and
  * `parent.access.granted` with `addedBy: "import"`, the press's id, the family's customer and whether a welcome is owed,
  * under `o.permission` (Roster.Family.ReadWrite). And, where one is sealed, the row's link to its Parent customer by
- * Link this guardian's rules (linkGuardian(), src/lib/accounting/guardian-links.ts): the customer in the cache, active,
+ * Link this guardian's rules (linkGuardian(), src/plugins/quickbooks/links/guardian-links.ts): the customer in the cache, active,
  * of the parent type, directly under the family's linked customer, named by no link of the company, and neither the
  * row nor a blocking change of the customer on the queue; `confirmed` by `linkedBy` with the cache's version, audited
  * `accounting.link.guardian` with the press's id. Nothing is queued and nothing is sent, in any books: unlike an add,
@@ -360,7 +359,7 @@ export async function importGuardian(familyId: AppFamilyId, g: ImportGuardian, o
  * or nothing (false) when any fails now.
  */
 async function linkImported(tx: Tx, l: { guardianId: string; familyId: AppFamilyId; familyCustomer: string | null; customerId: string; linkedBy: string; pressId: string }, o: StaffOp): Promise<boolean> {
-  const [realmId, shape] = await Promise.all([getRosterSource(tx), getShape(tx)]);
+  const [realmId, shape] = await Promise.all([recordLinks().rosterSource(tx), recordLinks().shape(tx)]);
   if (realmId === null || l.familyCustomer === null || shape === null || shape.kind !== "layered" || shape.parentTypeId === null) return false;
   const [c] = await tx.select({ active: qboCustomer.active, typeQboId: qboCustomer.typeQboId, parentQboId: qboCustomer.parentQboId, syncToken: qboCustomer.syncToken })
     .from(qboCustomer).where(eq(qboCustomer.qboId, l.customerId));

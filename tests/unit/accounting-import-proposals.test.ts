@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { IMPORT_MAX, importAddresses, importKeys, proposeImport, type ImportInput, type ImportPerson, type ProposedFamily } from "@/lib/accounting/import-proposals";
-import { importStamp, importStampHolds, sendAllStamp } from "@/lib/accounting/stamp";
+import { IMPORT_MAX, importAddresses, importKeys, proposeImport, type ImportInput, type ImportPerson, type ProposedFamily } from "@/plugins/quickbooks/links/import-proposals";
+import { importStamp, importStampHolds, sendAllStamp } from "@/plugins/quickbooks/links/stamp";
 import { buildRoster, type Cust } from "@/lib/roster/model";
 import type { MembershipShape } from "@/lib/roster/shape";
 
 /**
- * The reviewed import's proposer (stage 4's slice M6; src/lib/accounting/import-proposals.ts): for each customer no
+ * The reviewed import's proposer (stage 4's slice M6; src/plugins/quickbooks/links/import-proposals.ts): for each customer no
  * family is linked to that the screen doesn't aim at a family the portal has, in the roster's order and at most
  * IMPORT_MAX, the family "Create a family from this" would make, its students, and its guardians by open question 4's
  * rules for each shape of the books. Pure: the screen feeds it its own reads.

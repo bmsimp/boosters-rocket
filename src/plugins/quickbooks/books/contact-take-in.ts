@@ -6,12 +6,12 @@ import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, family, guardian, parent, qboCustomer, qboCustomerType, setting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, type MembershipShape } from "@/lib/roster/shape";
-import { TAKE_IN_KEY } from "./take-in-setting";
+import { TAKE_IN_KEY } from "@/lib/parents/take-in-setting";
 import { getRosterSource } from "@/lib/roster/source";
-import { connectedToAnotherCompany, linksOf } from "@/lib/families/links";
+import { connectedToAnotherCompany, linksOf } from "@/plugins/quickbooks/links/links";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
-import { asShown, detailKey, type AddressValues } from "./contact-fields";
-import { ownRecordIn, whoseDetails, type CachedRecord } from "./my-family";
+import { asShown, detailKey, type AddressValues } from "@/lib/parents/contact-fields";
+import { ownRecordIn, whoseDetails, type CachedRecord } from "@/lib/parents/my-family";
 
 /**
  * The take-in of a guardian's phone and mailing address (stage 3's slice 11a of the app-owned families spec): once,

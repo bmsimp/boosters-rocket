@@ -18,8 +18,8 @@ import { BUYOUT_COPY, confirmMyBuyout } from "@/plugins/quickbooks/buyouts/write
 import { loadMyBuyouts } from "@/plugins/quickbooks/buyouts/my-buyouts";
 import { loadBuyoutsToLook } from "@/plugins/quickbooks/buyouts/staff";
 import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
-import { LINK_COPY, unlinkFamily } from "@/lib/accounting/link-writes";
-import { loadAccountingLinks } from "@/lib/accounting/mapping";
+import { LINK_COPY, unlinkFamily } from "@/plugins/quickbooks/links/link-writes";
+import { loadAccountingLinks } from "@/plugins/quickbooks/links/mapping";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { runWriteQueue } from "@/lib/roster/queue";
 import { clearRosterOfOtherCompany } from "@/lib/roster/source";

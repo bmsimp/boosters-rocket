@@ -14,10 +14,10 @@ import { db } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, auditLog, family, guardian, student, writeQueue, type RosterWrite } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { AccessDenied } from "@/lib/guards";
-import { loadAccountingLinks, type GuardianShown, type LinksView } from "@/lib/accounting/mapping";
-import { GUARDIAN_LINK_COPY, guardianLinkedWords, guardianUnlinkedWords, linkGuardian, unlinkGuardian } from "@/lib/accounting/guardian-links";
-import { LINK_COPY } from "@/lib/accounting/link-writes";
-import { guardianLinkStamp } from "@/lib/accounting/stamp";
+import { loadAccountingLinks, type GuardianShown, type LinksView } from "@/plugins/quickbooks/links/mapping";
+import { GUARDIAN_LINK_COPY, guardianLinkedWords, guardianUnlinkedWords, linkGuardian, unlinkGuardian } from "@/plugins/quickbooks/links/guardian-links";
+import { LINK_COPY } from "@/plugins/quickbooks/links/link-writes";
+import { guardianLinkStamp } from "@/plugins/quickbooks/links/stamp";
 import { addGuardian, reinstateGuardian, removeGuardian } from "@/lib/parents/guardians";
 import { renamePerson } from "@/lib/parents/people";
 import { guardianStandings, SENDING_LOCK } from "@/lib/roster/writes";
@@ -36,7 +36,7 @@ import { recordOfCustomer } from "../helpers/app-records";
  * Link this guardian and Unlink this guardian (stage 4's slice M3c of the app-owned families spec; section 3, "each
  * student and parent to their own record under it. Each link records ... who confirmed it and when"; section 4, "It
  * opens to show the students and guardians and their own links", "Every link, unlink, import and alignment is audited";
- * src/lib/accounting/guardian-links.ts): an open guardian row of a linked family is tied to an existing Parent customer
+ * src/plugins/quickbooks/links/guardian-links.ts): an open guardian row of a linked family is tied to an existing Parent customer
  * directly under the family's customer, one no guardian row is linked to, and one row's link is ended alone, each
  * sending nothing and queueing nothing. The company is fznCompany()'s (tests/helpers/qbo-stub.ts) with four more
  * customers: May Chen 22 (Parent, under the Chen Family 20, with an address), Old Chen 23 (Parent, under 20, inactive),

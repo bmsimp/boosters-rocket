@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Card, LinkButton, Notice } from "@/app/components/ui";
-import { GUARDIAN_NAMED, IMPORT_MAX, type ImportProposal, type NotProposedGuardian, type ProposedFamily, type ProposedGuardian } from "@/lib/accounting/import-proposals";
-import { importKeys } from "@/lib/accounting/import-proposals";
-import { importStamp } from "@/lib/accounting/stamp";
+import { GUARDIAN_NAMED, IMPORT_MAX, type ImportProposal, type NotProposedGuardian, type ProposedFamily, type ProposedGuardian } from "@/plugins/quickbooks/links/import-proposals";
+import { importKeys } from "@/plugins/quickbooks/links/import-proposals";
+import { importStamp } from "@/plugins/quickbooks/links/stamp";
 import { saveImportAction } from "./actions";
 import { ImportForm, ImportTick } from "./import-form";
 
@@ -16,7 +16,7 @@ export const IMPORT_STEP = `/staff/links?import=1#${IMPORT_H}`;
 /**
  * The reviewed import's words on the page (stage 4's slice M6; the lead's decision 4: every sentence the owner may
  * change, in one place). The press's own words are IMPORT_PRESS (./import-form.tsx); its answers and refusal are
- * IMPORT_COPY (src/lib/accounting/import-writes.ts).
+ * IMPORT_COPY (src/plugins/quickbooks/links/import-writes.ts).
  */
 export const IMPORT_WORDS = {
   offer: "Propose families from the books",

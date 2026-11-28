@@ -4,15 +4,14 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { family, student } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { connectedToAnotherCompany, linksOf } from "@/lib/families/links";
 import { recordNameWords } from "@/lib/families/words";
-import { getShape } from "@/lib/roster/shape";
 import { isCovered, type Requirement } from "./progress";
+import { recordLinks } from "@/plugins";
 
 /**
  * A family as the season keeps it: the app's own record of the family and its students (stage 3 of the app-owned
  * families spec), named as a page shows them. No QuickBooks id: a caller that needs a customer for something that is
- * QuickBooks' own asks src/lib/families/links.ts at that point. A family's staff pages are addressed by `id`
+ * QuickBooks' own asks src/plugins/quickbooks/links/links.ts at that point. A family's staff pages are addressed by `id`
  * (seasonFamilyAt()).
  */
 export type SeasonFamily = { id: AppFamilyId; name: string; students: { id: AppStudentId; name: string }[] };
@@ -44,7 +43,7 @@ async function activeFamilies(only?: AppFamilyId): Promise<SeasonFamily[]> {
   // The one exception to reading the app's tables alone, kept on purpose: while QuickBooks is connected to a company
   // other than the roster's (since stage 4's slice M8, the moment between a switch's store and its clear, or a
   // connection stored by hand), the records are that other company's customers' and nobody is listed, as before stage 3 when this went through loadRosterPage(), so no page acts on them and no job mails them.
-  if (await connectedToAnotherCompany()) return [];
+  if (await recordLinks().connectedToAnotherCompany()) return [];
   const [families, students] = await Promise.all([
     db.select({ id: family.id, name: family.name }).from(family).where(only === undefined ? eq(family.active, true) : and(eq(family.active, true), eq(family.id, only))),
     // An active student is always in a family (student_active_in_family); only those of an active family are kept below.
@@ -61,7 +60,7 @@ async function activeFamilies(only?: AppFamilyId): Promise<SeasonFamily[]> {
   // Links are read only for the records whose names tie (none, mostly), and carry nothing out of here.
   const tiedFamilies = tied(named).map((f) => f.id);
   const tiedStudents = [...under.values()].flatMap((list) => tied(list).map((s) => s.id));
-  const links = tiedFamilies.length + tiedStudents.length === 0 ? null : await linksOf({ families: tiedFamilies, students: tiedStudents });
+  const links = tiedFamilies.length + tiedStudents.length === 0 ? null : await recordLinks().linksOf({ families: tiedFamilies, students: tiedStudents });
   const familyOrder = byRecord((id) => links?.customerOfFamily.get(id as AppFamilyId) ?? "");
   const studentOrder = byRecord((id) => links?.customerOfStudent.get(id as AppStudentId) ?? "");
   return named.sort(familyOrder).map((f) => ({ ...f, students: (under.get(String(f.id)) ?? []).sort(studentOrder) }));
@@ -109,6 +108,6 @@ export function coveredBy(requirement: Requirement, families: readonly SeasonFam
  * shape yet, so a season can be set up before the roster is.
  */
 export async function rosterListsNoStudents(): Promise<boolean> {
-  const shape = await getShape();
+  const shape = await recordLinks().shape();
   return shape !== null && (shape.kind === "flat" || shape.studentTypeId === null);
 }

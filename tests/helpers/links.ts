@@ -1,8 +1,8 @@
 import { db } from "@/lib/db/client";
 import { accountingLink, qboCustomer } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
-import { unlinkFamily } from "@/lib/accounting/link-writes";
-import { loadAccountingLinks } from "@/lib/accounting/mapping";
+import { unlinkFamily } from "@/plugins/quickbooks/links/link-writes";
+import { loadAccountingLinks } from "@/plugins/quickbooks/links/mapping";
 import { getRosterSource } from "@/lib/roster/source";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { staffWith } from "./roster-writes";
@@ -23,7 +23,7 @@ export async function unlinkThroughThePress(familyId: AppFamilyId, staff: { id: 
 }
 
 /**
- * A family's link to a customer written as linkIn() (src/lib/accounting/link-writes.ts) writes it: `confirmed`, by the
+ * A family's link to a customer written as linkIn() (src/plugins/quickbooks/links/link-writes.ts) writes it: `confirmed`, by the
  * staff member, aligned with the cache row's version. For a customer whose id isn't digits (seedTwoFamilies()' are
  * not), which linkFamilyToCustomer() refuses before anything else (isQboId()); students are paired by nothing here.
  */

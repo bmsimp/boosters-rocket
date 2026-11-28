@@ -15,8 +15,8 @@ import { refreshRoster } from "@/lib/roster/refresh";
 import { askRosterWrite, deactivateLinked, moveStudent, WRITE_COPY } from "@/lib/roster/writes";
 import { saveShape, ROSTER_LOCK } from "@/lib/roster/shape";
 import { clearRosterOfOtherCompany } from "@/lib/roster/source";
-import { importRecordsFromRoster } from "@/lib/families/roster-import";
-import { customerOfFamily, customerOfStudent, familyLinkedTo, studentLinkedTo } from "@/lib/families/links";
+import { importRecordsFromRoster } from "@/plugins/quickbooks/links/roster-import";
+import { customerOfFamily, customerOfStudent, familyLinkedTo, studentLinkedTo } from "@/plugins/quickbooks/links/links";
 import { resetDb, seedGuardian, seedParent } from "../helpers/db";
 import { FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";
@@ -27,7 +27,7 @@ import { NO_CHANGES, appRecordRows, appRecordsByCustomer, recordIds, syncAppReco
 /**
  * The app's own families, students and links (stage 1 of docs/superpowers/specs/2026-11-18-app-owned-families-design.md).
  * Migration 0023 made them from the roster cache, by the rules of the import (importRecordsFromRoster(),
- * src/lib/families/roster-import.ts), which a mirror ran after every change of the cache until stage 3's slice 9c. Since
+ * src/plugins/quickbooks/links/roster-import.ts), which a mirror ran after every change of the cache until stage 3's slice 9c. Since
  * then they stand alone: no roster read, read-again or shape save changes one, and a staff write changes its own record
  * (changeOwnRecord(), src/lib/roster/writes.ts), the way the import would have, so after each a fresh import still finds
  * nothing to change (whatAFreshRunWouldChange()). The test helpers run the import after writing the cache

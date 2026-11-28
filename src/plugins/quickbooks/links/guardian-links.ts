@@ -16,7 +16,7 @@
 // tried, shared, never waited for (recordSendingFree(), familySendingFree()): a send holds the row's lock and then waits
 // for the roster lock (whileGuardiansHeld(), then applyWritten()), so waiting for it here, under the roster lock, would
 // make a cycle. A parent's save of their phone, address or sign-in email takes no roster lock: it reads the row's link
-// as it stands when it saves (guardianLinksOf(), src/lib/parents/contact-queue.ts), before or after a press commits.
+// as it stands when it saves (guardianLinksOf(), src/plugins/quickbooks/parent/contact-queue.ts), before or after a press commits.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, writeQueue } from "@/lib/db/schema";

@@ -15,7 +15,7 @@ import { accountingLink, family, guardian, parent, qboCustomer, writeQueue } fro
 import type { ParentCtx } from "@/lib/guards";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { EMAIL_COPY, confirmMyEmailChange } from "@/lib/parents/email-change";
-import { EMAIL_ASKED_BY, queueEmailChange } from "@/lib/parents/contact-queue";
+import { EMAIL_ASKED_BY, queueEmailChange } from "@/plugins/quickbooks/parent/contact-queue";
 import { removeGuardian } from "@/lib/parents/guardians";
 import { blockPerson, renamePerson } from "@/lib/parents/people";
 import { addStudentToLinked, askFamilyInactive, coverStamp, EMAIL_ALREADY_THERE, EMAIL_DIFFERS, EMAIL_NOT_OFFERED, EMAIL_SUPERSEDED_AT_PRESS, EMAIL_TOO_LONG, emailShown, emailShownUnder,

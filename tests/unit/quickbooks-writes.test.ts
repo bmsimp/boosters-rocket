@@ -23,7 +23,7 @@ const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace
 const CLIENT = "src/plugins/quickbooks/connection/client.ts";
 const CONTACT_EDITS = "src/lib/parents/contact-edits.ts";
 /** The parent-facing module that queues a parent's change of their details in the save's transaction (stage 3's slice 11b). */
-const CONTACT_QUEUE = "src/lib/parents/contact-queue.ts";
+const CONTACT_QUEUE = "src/plugins/quickbooks/parent/contact-queue.ts";
 /** The roster's write module (ROSTER_WRITER below), named early for MAY_SEND_THE_WRITE. */
 const ROSTER_WRITER_OF_CONTACT = "src/lib/roster/writes.ts";
 /**
@@ -536,10 +536,10 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
   const everything = read("src");
   // QuickBooks' plugin (src/plugins/quickbooks: its money reads invoices for parents), and src/lib/parents/contact-edits.ts, which changed a parent's own record
   // until stage 3's slice 11a and names none of the client's writes since (contactEditsProblems()), and email-change.ts:
-  // scanned with the rest, on purpose. src/lib/accounting (stage 4's slice M3a: the link presses take the client's own
+  // scanned with the rest, on purpose. src/plugins/quickbooks/links (stage 4's slice M3a: the link presses take the client's own
   // isQboId(), and send nothing) is scanned too, so nothing there ever names a write. A new folder that calls QuickBooks
   // is found by the test below.
-  const sources = [...read("src/plugins/quickbooks"), ...read("src/lib/roster"), ...read("src/lib/jobs"), ...read("src/lib/accounting"),
+  const sources = [...read("src/plugins/quickbooks"), ...read("src/lib/roster"), ...read("src/lib/jobs"),
     ...everything.filter((s) => s.file === CONTACT_EDITS || s.file === CONTACT_QUEUE || s.file === EMAIL_CHANGE)];
   const clientSource = sources.find((s) => s.file === CLIENT)!.text;
   const client = code(clientSource);
@@ -1030,7 +1030,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       const naming = (sources: { file: string; text: string }[], name: string) => sources.filter((s) => new RegExp(`\\b${name}\\b`).test(code(s.text))).map((s) => s.file).sort();
       for (const name of GUARDIAN_DIFFERENCE_SENDS) {
         expect(naming(everything, name), `${name} sends a guardian's difference to QuickBooks. A new caller is a decision for a slice brief.`).toEqual([...MAY_GUARDIAN_DIFFERENCE_SEND].sort());
-        const another = [...everything, { file: "src/lib/accounting/guardian-send.ts", text: `import { ${name} } from "@/lib/roster/writes";\nexport const go = () => ${name};\n` }];
+        const another = [...everything, { file: "src/plugins/quickbooks/links/guardian-send.ts", text: `import { ${name} } from "@/lib/roster/writes";\nexport const go = () => ${name};\n` }];
         expect(naming(another, name)).not.toEqual([...MAY_GUARDIAN_DIFFERENCE_SEND].sort());
       }
       const writerSource = everything.find((s) => s.file === ROSTER_WRITER)!.text;
@@ -1059,7 +1059,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
         withWriter(writerSource.replace(ACTIVE_FLAG_CALL, "qboSetCustomerActive(w.qboId, w.syncToken, false, opts).then((a) => a)")),
         withWriter(`${writerSource}\nasync function wake(qboId: string) { return qboSetCustomerActive(qboId, "0", true, {} as never); }\n`),
         withWriter(writerSource.replace(`${ACTIVE_FLAG},`, `${ACTIVE_FLAG} as setActive, ${ACTIVE_FLAG},`)),
-        [...everything, { file: "src/lib/accounting/send.ts", text: `import { ${ACTIVE_FLAG} } from "@/plugins/quickbooks/connection/client";\nexport const wake = (id: string) => ${ACTIVE_FLAG}(id, "0", true, {} as never);\n` }],
+        [...everything, { file: "src/plugins/quickbooks/links/send.ts", text: `import { ${ACTIVE_FLAG} } from "@/plugins/quickbooks/connection/client";\nexport const wake = (id: string) => ${ACTIVE_FLAG}(id, "0", true, {} as never);\n` }],
       ];
       for (const sources of cases) {
         expect(sources, "the case didn't change the sources").not.toEqual(everything);
@@ -1074,15 +1074,15 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
  * shows, queued as changes saved first in one transaction and sent by the queue's worker, never at the press. Its
  * per-difference work is the in-transaction half of a single send, moved out of sendName() and sendPlace() into
  * queueSendIn() (which those two call too), named only by the roster's write module and the bulk's home; the bulk
- * itself (sendAllDifferences(), src/lib/accounting/link-writes.ts) is named only there and by the screen's action. Neither
+ * itself (sendAllDifferences(), src/plugins/quickbooks/links/link-writes.ts) is named only there and by the screen's action. Neither
  * body names a try, the family action, sendWrite() or a client write: the bulk queues and never sends, and never
  * makes anything inactive. MAY_SAVED_TRY, MAY_ROSTER_DEACTIVATE and the active flag's rule are unchanged.
  */
 const SEND_QUEUE = "queueSendIn";
-const MAY_SEND_QUEUE = [ROSTER_WRITER, "src/lib/accounting/link-writes.ts"];
+const MAY_SEND_QUEUE = [ROSTER_WRITER, "src/plugins/quickbooks/links/link-writes.ts"];
 const SEND_ALL = "sendAllDifferences";
-const MAY_SEND_ALL = ["src/lib/accounting/link-writes.ts", "src/app/staff/(app)/links/actions.ts"];
-const LINK_WRITES = "src/lib/accounting/link-writes.ts";
+const MAY_SEND_ALL = ["src/plugins/quickbooks/links/link-writes.ts", "src/app/staff/(app)/links/actions.ts"];
+const LINK_WRITES = "src/plugins/quickbooks/links/link-writes.ts";
 /** What a queue-only body must never name: a try, the family action, the one send, or a client write. */
 const NOT_IN_A_QUEUE_ONLY_BODY = [...CLIENT_WRITES, ROSTER_SEND, SAVED_TRY, "tryDeactivate", SEND_FAMILY];
 
@@ -1114,7 +1114,7 @@ describe("and Send the app's for all, which queues and never sends at the press 
   it("is reached only from the screen's press, and its per-difference work only from the module and the bulk, and a new caller is found", () => {
     expect(naming(everything, SEND_QUEUE), `${SEND_QUEUE} queues a difference's send in the caller's transaction. A new caller is a decision for a slice brief.`).toEqual([...MAY_SEND_QUEUE].sort());
     expect(naming(everything, SEND_ALL), `${SEND_ALL} queues every name and student's family the list shows. A new caller is a decision for a slice brief.`).toEqual([...MAY_SEND_ALL].sort());
-    const another = (name: string) => [...everything, { file: "src/app/staff/(app)/roster/send-all-actions.ts", text: `import { ${name} } from "@/lib/accounting/link-writes";\nexport const go = () => ${name};\n` }];
+    const another = (name: string) => [...everything, { file: "src/app/staff/(app)/roster/send-all-actions.ts", text: `import { ${name} } from "@/plugins/quickbooks/links/link-writes";\nexport const go = () => ${name};\n` }];
     expect(naming(another(SEND_QUEUE), SEND_QUEUE)).not.toEqual([...MAY_SEND_QUEUE].sort());
     expect(naming(another(SEND_ALL), SEND_ALL)).not.toEqual([...MAY_SEND_ALL].sort());
   });

@@ -6,6 +6,7 @@ import { writeAudit } from "@/lib/audit/log";
 import type { QboOp } from "@/plugins/quickbooks/connection/connection";
 import { withdrawAddressesNote } from "@/lib/parents/take-in-setting";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
+import type { MembershipShape } from "@/plugins/types";
 
 export const SHAPE_KEY = "membership.shape";
 /**
@@ -19,9 +20,7 @@ export const NO_ADDRESS_COLUMNS = {
 } as const;
 
 /** How the club's membership is laid out in QuickBooks, by customer type ID (spec §1). */
-export type MembershipShape =
-  | { kind: "flat"; memberTypeIds: string[] }
-  | { kind: "layered"; familyTypeId: string; studentTypeId: string | null; parentTypeId: string | null };
+export type { MembershipShape };
 export type TypeRow = { qboId: string; name: string; active: boolean };
 export type ShapeForm = { kind?: string; family?: string; student?: string; parent?: string; members?: string[] };
 
@@ -131,7 +130,7 @@ export async function saveShape(input: MembershipShape, o: QboOp): Promise<void>
     await tx.update(qboCustomer).set({ email: null, phone: null, ...NO_ADDRESS_COLUMNS })
       .where(named.length ? or(isNull(qboCustomer.typeQboId), notInArray(qboCustomer.typeQboId, named)) : undefined);
     // The cache holds no contact details yet for a type the shape names now and didn't before: the take-in of a
-    // guardian's phone and address waits for a roster read made under this shape (src/lib/parents/contact-take-in.ts).
+    // guardian's phone and address waits for a roster read made under this shape (src/plugins/quickbooks/books/contact-take-in.ts).
     await withdrawAddressesNote(tx);
     // The shape decides whose invoices are a family's, so what each family was last seen to owe was added up under the
     // old one. It goes, and each family's figures are read from QuickBooks again when its parent next looks.

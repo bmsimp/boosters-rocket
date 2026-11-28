@@ -7,7 +7,7 @@ import { buildRoster, type Cust, type Roster } from "./model";
 import { placesOf, type StudentPlace } from "./place";
 import { needsAttention, type AttentionItem, type SignIn } from "./attention";
 import { ROSTER_JOB, getRosterSource } from "./source";
-import { linksOf } from "@/lib/families/links";
+import { linksOf } from "@/plugins/quickbooks/links/links";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
 
@@ -51,7 +51,7 @@ export const brokenShapeTypes = (shape: MembershipShape | null, readOnce: boolea
 /**
  * Whether loadRosterPage() has a roster to show, from what it reads: so whether a family's page stands for an active
  * family record (familyEntry() finds every active one then, and none otherwise). Pure, for a page that reads the same
- * tables itself (the accounting links screen, src/lib/accounting/mapping.ts).
+ * tables itself (the accounting links screen, src/plugins/quickbooks/links/mapping.ts).
  */
 export const rosterShown = (o: { connected: boolean; connectedRealmId: string | null; source: string | null; hasCache: boolean;
   shape: MembershipShape | null; readOnce: boolean; typeRows: TypeRow[] }): boolean =>
@@ -138,7 +138,7 @@ const numeric = (a: string, b: string) => a.localeCompare(b, "en", { numeric: tr
 /**
  * By name, as the roster has always listed them (case and accents ignored), then by the customer's QuickBooks ID as
  * numbers (none first), then by the record's own id. Pure, so a page that lists the same records in its own reader (the
- * accounting links screen, src/lib/accounting/mapping.ts) lists them in the same order.
+ * accounting links screen, src/plugins/quickbooks/links/mapping.ts) lists them in the same order.
  */
 export const byRosterOrder = (a: { id: unknown; name: string; customerId: string | null }, b: { id: unknown; name: string; customerId: string | null }) =>
   COLLATOR.compare(a.name, b.name) || numeric(a.customerId ?? "", b.customerId ?? "") || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
