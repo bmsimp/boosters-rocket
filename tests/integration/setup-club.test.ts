@@ -21,7 +21,7 @@ import { getClubSettings } from "@/lib/settings/club";
 import { claimBootstrapAdmin } from "@/lib/auth/bootstrap";
 import { SETUP_SESSION_ENDED } from "@/lib/setup/guard";
 import { db } from "@/lib/db/client";
-import { auditLog, staffUser } from "@/lib/db/schema";
+import { auditLog, setting, staffUser } from "@/lib/db/schema";
 import { resetDb, seedProvider, seedStaff, seedWorkingMail } from "../helpers/db";
 
 const CLUB = { name: "Lakeside Marching Band", shortName: "LMB", color: "#f2c200", timeZone: "America/Chicago" };
@@ -34,7 +34,8 @@ async function page(step?: string): Promise<string> {
 const progress = (html: string) => [.../<ol class="setup-progress">(.*?)<\/ol>/.exec(html)![1]!.matchAll(/<li[^>]*>([^<]*)<\/li>/g)].map((m) => m[1]);
 
 describe("setup asks for the club first on a new installation", () => {
-  beforeEach(async () => { await resetDb(); state.setup = true; });
+  // A new installation: nothing stored for plugins (resetDb gives the test club QuickBooks on), so the books are asked.
+  beforeEach(async () => { await resetDb(); await db.delete(setting).where(eq(setting.key, "plugins.on")); state.setup = true; });
 
   it("opens on the club step, from an empty database, with five steps", async () => {
     expect((await getSetupState()).step).toBe("club");
@@ -106,6 +107,7 @@ describe("setup asks for the club first on a new installation", () => {
   });
 
   it("doesn't ask an existing installation again: a reopened setup starts at staff sign-in, with three steps", async () => {
+    await db.insert(setting).values({ key: "plugins.on", value: ["quickbooks"] });
     await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true });
     await updateSetupState({ status: "open", step: "staff" });
     const html = await page();

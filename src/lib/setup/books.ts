@@ -1,4 +1,5 @@
-import { db } from "@/lib/db/client";
+import { eq, sql } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { PAYMENTS_SETTING } from "@/lib/settings/payments";
@@ -26,26 +27,47 @@ export function parseBooksForm(books: unknown, payments: unknown): BooksAnswer |
   return null;
 }
 
-/**
- * Whether setup asks for the books: on a new installation only, as it asks for the club. A setup reopened on an existing
- * installation keeps the accounting system it has (turning it off is Settings' own step).
- */
-export const setupAsksForBooks = setupAsksForClub;
+/** Whether `plugins.on` is stored at all: every installation that finished setup has it (migration 0062, or this step). */
+async function pluginsStored(tx: Tx | typeof db = db): Promise<boolean> {
+  const [row] = await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY));
+  return row !== undefined;
+}
 
-/** Whether the First Admin step must wait for the books: a new installation where they haven't been chosen yet. */
+/**
+ * Whether setup asks for the books: when nothing says which are on yet (a new installation), and once asked, for the
+ * rest of that setup. A setup reopened on an existing installation has `plugins.on` stored and keeps the accounting
+ * system it has, whoever its Admins are (turning it off is Settings' own step). Not by the count of Admins: the first
+ * Admin is made at sign-in, before the finish, and the books must still be owed then.
+ */
+export async function setupAsksForBooks(tx: Tx | typeof db = db): Promise<boolean> {
+  return (await getSetupState(tx as Tx)).books !== null || !(await pluginsStored(tx));
+}
+
+/** Whether the First Admin step, and the finish, must wait for the books: asked, and not chosen yet. */
 export async function booksStepOwed(): Promise<boolean> {
-  return (await setupAsksForBooks()) && (await getSetupState()).books === null;
+  return (await getSetupState()).books === null && (await setupAsksForBooks());
+}
+
+/**
+ * What the step's form starts from: the answer given, or on an installation that has no `plugins.on` but has Admins
+ * already (one reopened before it was stored), QuickBooks, as every such club is; else No accounting system.
+ */
+export async function booksShown(): Promise<SetupBooks> {
+  return (await getSetupState()).books ?? ((await setupAsksForClub()) ? "none" : "quickbooks");
 }
 
 /**
  * Records the answer, in one transaction with its audit row (`setup.books.save`): `plugins.on` is QuickBooks alone, or
  * empty; with none, the payments choice is stored too (with QuickBooks, the stored choice is left as it is: its books
- * meet payments). The step moves on to the first Admin. Saving again replaces the answer.
+ * meet payments). The step moves on to the first Admin. Saving again replaces the answer. Taken under the lock the
+ * finish takes, and refused (false) unless setup is still open and asks for the books.
  */
-export async function saveSetupBooks(answer: BooksAnswer, ip: string | null): Promise<void> {
+export async function saveSetupBooks(answer: BooksAnswer, ip: string | null): Promise<boolean> {
   const on = answer.books === "quickbooks" ? ["quickbooks"] : [];
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.setup'))`);
     const before = await getSetupState(tx);
+    if (before.status !== "open" || !(await setupAsksForBooks(tx))) return false;
     await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: on })
       .onConflictDoUpdate({ target: setting.key, set: { value: on, updatedAt: new Date() } });
     if (answer.books === "none") {
@@ -57,5 +79,6 @@ export async function saveSetupBooks(answer: BooksAnswer, ip: string | null): Pr
     await updateSetupState({ books, step: "admin" }, tx);
     await writeAudit({ actor: { door: "system", id: null, label: "setup" }, action: "setup.books.save", targetType: "setting", targetId: SETUP_STATE_KEY,
       before: { books: before.books }, after: { books, pluginsOn: on, ...(answer.books === "none" ? { paymentsByHand: answer.byHand } : {}) }, ip }, tx);
+    return true;
   });
 }

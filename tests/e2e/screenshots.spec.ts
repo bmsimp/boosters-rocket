@@ -171,8 +171,8 @@ test("the staff menu and Integrations with no books, for the owner to look at", 
 /**
  * Setup's "Your books" step (stage 5's slice P8; mock, screen 1), with No accounting system chosen (the payments choice
  * under it) and with QuickBooks Online chosen, and Settings › Integrations' Accounting kind with QuickBooks on (screen
- * 2a), at each project's width. The step is asked only on a new installation, so the seed's active staff are made
- * invited and setup reopened for the pictures; nothing is pressed but a radio, and all of it is put back.
+ * 2a), at each project's width. The step is asked only while nothing says which plugins are on, so the seed's
+ * `plugins.on` is taken away and setup reopened for the pictures; nothing is pressed but a radio, and all of it is put back.
  */
 test("setup's Your books step and Integrations' Accounting kind, for the owner to look at", async ({ page }, info) => {
   await page.goto("/staff/settings/integrations");
@@ -182,10 +182,9 @@ test("setup's Your books step and Integrations' Accounting kind, for the owner t
   await page.screenshot(shot("integrations-accounting", info.project.name));
 
   const [held] = await sql`SELECT value FROM setting WHERE key = 'setup.state'`;
-  const active = await sql`SELECT id FROM staff_user WHERE status = 'active'`;
-  const ids = active.map((r) => r.id as string);
+  const [on] = await sql`SELECT value FROM setting WHERE key = 'plugins.on'`;
   try {
-    await sql`UPDATE staff_user SET status = 'invited' WHERE id = ANY(${ids})`;
+    await sql`DELETE FROM setting WHERE key = 'plugins.on'`;
     const out = execFileSync("node", ["scripts/setup-code.mjs", "--reopen"], { encoding: "utf8", env: process.env });
     const code = /Setup code: (\S+)/.exec(out)![1]!;
     await page.goto("/setup");
@@ -193,8 +192,8 @@ test("setup's Your books step and Integrations' Accounting kind, for the owner t
     await page.getByRole("button", { name: "Unlock" }).click();
     await expect(page.getByRole("heading", { level: 2, name: /^Step \d: / })).toBeVisible();
     await page.goto("/setup?step=books");
-    await expect(page.getByRole("heading", { name: "Step 4: Your books" })).toBeVisible();
-    await expect(page.getByRole("radio", { name: /^No accounting system/ })).toBeChecked();
+    await expect(page.getByRole("heading", { name: /^Step \d: Your books$/ })).toBeVisible();
+    await page.getByRole("radio", { name: /^No accounting system/ }).check();
     await expect(page.getByRole("radio", { name: /^Track payments by hand/ })).toBeVisible();
     await settle(page);
     await page.screenshot(shot("setup-books-none", info.project.name));
@@ -205,7 +204,8 @@ test("setup's Your books step and Integrations' Accounting kind, for the owner t
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(held!.value as Record<string, unknown>)} WHERE key = 'setup.state'`;
     await sql`DELETE FROM setting WHERE key = 'setup.code'`;
-    await sql`UPDATE staff_user SET status = 'active' WHERE id = ANY(${ids})`;
+    await sql`INSERT INTO setting (key, value) VALUES ('plugins.on', ${sql.json(on!.value as string[])})
+              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   }
 });
 

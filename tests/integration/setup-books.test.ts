@@ -82,6 +82,25 @@ describe("setup's Your books step", () => {
     expect(textOf(await page("books", "books_first"))).toContain("Choose where the club keeps its books first.");
   });
 
+  it("holds the first Admin's save and the finish until the books are chosen, though the Admin is made at sign-in", async () => {
+    const { saveFirstAdminAction } = await import("@/app/setup/actions");
+    const { booksStepOwed } = await import("@/lib/setup/books");
+    const fd = new FormData(); fd.set("name", "Ana Rivera"); fd.set("email", "ana@club.org");
+    expect(await saveFirstAdminAction(null, fd)).toEqual({ error: "Choose where the club keeps its books first." });
+    // An Admin already made (a state saved before this step existed, at step admin): the books are still owed.
+    await updateSetupState({ step: "admin", adminEmail: "ana@club.org", adminName: "Ana Rivera" });
+    await seedStaff({ email: "ana@club.org", name: "Ana Rivera", admin: true });
+    expect(await booksStepOwed()).toBe(true);
+    expect(await redirectOf(page("admin"))).toBe("/setup?step=books&error=books_first");
+    // Whose installation has Admins but nothing stored is shown QuickBooks, as every such club is.
+    expect(await page("books")).toMatch(/name="books" checked="" value="quickbooks"/);
+    await saveSetupBooksAction(form({ books: "quickbooks" })).catch(() => undefined);
+    expect(await booksStepOwed()).toBe(false);
+    expect(await storedOn()).toEqual(["quickbooks"]);
+    // Once chosen it stays a step of this setup, so it can be changed.
+    expect(progress(await page("books"))).toEqual(["1. Staff sign-in", "2. Outgoing mail", "3. Your books", "4. First Admin"]);
+  });
+
   it("with No accounting system, records none on and the payments choice, audited, and goes on to the first Admin", async () => {
     expect(await redirectOf(saveSetupBooksAction(form({ books: "none", payments: "none" })))).toBe("/setup?step=admin");
     expect(await storedOn()).toEqual([]);

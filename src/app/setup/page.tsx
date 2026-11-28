@@ -6,7 +6,7 @@ import { providerSummaries, pendingOnlySummaries, type ProviderKey, type Provide
 import { UnlockForm } from "./unlock-form";
 import { mailSummary, mailWorking } from "@/lib/mail/settings";
 import { StaffStep, MailStep, AdminStep, ClubStep, BooksStep } from "./steps";
-import { booksStepOwed, BOOKS_FIRST_URL } from "@/lib/setup/books";
+import { booksShown, booksStepOwed, setupAsksForBooks, BOOKS_FIRST_URL } from "@/lib/setup/books";
 import { paymentsByHand } from "@/lib/settings/payments";
 import { PortalAddress } from "../components/portal-address";
 import { clubStepOwed, setupAsksForClub, CLUB_FIRST_URL } from "@/lib/setup/club-step";
@@ -45,10 +45,11 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const one = (k: string) => { const v = sp[k]; return typeof v === "string" ? v : Array.isArray(v) ? v[0] : undefined; };
   const asked = one("step");
-  // The club and the books are asked only on a new installation; a setup reopened on an existing one starts at staff
-  // sign-in and goes from mail to the first Admin.
+  // The club and the books are asked only on a new installation (the books: while nothing says which are on); a setup
+  // reopened on an existing one starts at staff sign-in and goes from mail to the first Admin.
   const withClub = await setupAsksForClub();
-  const steps = SETUP_STEPS.filter((s) => withClub || (s !== "club" && s !== "books"));
+  const withBooks = await setupAsksForBooks();
+  const steps = SETUP_STEPS.filter((s) => (s !== "club" || withClub) && (s !== "books" || withBooks));
   const wanted: SetupStep = isSetupStep(asked) ? asked : state.step;
   const step: SetupStep = steps.includes(wanted) ? wanted : "staff";
   const n = (s: SetupStep) => steps.indexOf(s) + 1;
@@ -64,10 +65,10 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       <ol className="setup-progress">{steps.map((s) => <li key={s} aria-current={s === step ? "step" : undefined}>{`${n(s)}. ${NAMES[s]}`}</li>)}</ol>
       {step === "club" && <ClubStep initial={await clubValues()} timeZones={timeZoneChoices((await getClubSettings()).timeZone)} saved={!(await clubStepOwed())} error={one("error")} />}
       {step === "staff" && <StaffStep n={n("staff")} appUrl={appUrl} byKey={byKey} error={one("error")} />}
-      {step === "mail" && <MailStep n={n("mail")} summary={await mailSummary()} error={one("error")} next={withClub ? "books" : "admin"} />}
-      {step === "books" && <BooksStep n={n("books")} books={state.books ?? "none"} byHand={await paymentsByHand()} error={one("error")} />}
+      {step === "mail" && <MailStep n={n("mail")} summary={await mailSummary()} error={one("error")} next={withBooks ? "books" : "admin"} />}
+      {step === "books" && <BooksStep n={n("books")} books={await booksShown()} byHand={await paymentsByHand()} error={one("error")} />}
       {step === "admin" && <AdminStep n={n("admin")} adminEmail={state.adminEmail} adminName={state.adminName} byKey={byKey} error={one("error")}
-        signinFailed={one("signin") === "failed"} back={withClub ? "books" : "mail"} />}
+        signinFailed={one("signin") === "failed"} back={withBooks ? "books" : "mail"} />}
       <AddressBox />
     </main>
   );

@@ -63,7 +63,7 @@ test("the Integrations page groups the systems by kind, and each row opens its p
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Integrations");
   for (const kind of ["Accounting", "Forms and signing", "Outgoing mail", "Staff sign-in"]) await expect(page.getByRole("region", { name: kind, exact: true })).toBeVisible();
   const accounting = page.getByRole("region", { name: "Accounting", exact: true });
-  await expect(accounting).toContainText("One QuickBooks company is connected at a time.");
+  await expect(accounting).toContainText("One accounting system is on at a time, with one company in it.");
   // The seed keeps a change QuickBooks refused, so its Health line, and with it the row, says it needs attention.
   await expect(accounting.getByRole("link", { name: /^QuickBooks Online/ })).toContainText("Needs attention");
   await noSidewaysScroll(page);
