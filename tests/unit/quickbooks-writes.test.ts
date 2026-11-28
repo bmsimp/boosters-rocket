@@ -164,6 +164,14 @@ const MAY_DETAILS_EVENT = ["src/lib/families/events.ts", CONTACT_EDITS, EMAIL_CH
  */
 const CONTACT_SEND = "sendContactSaved";
 const MAY_CONTACT_SEND = [ROSTER_WRITER, "src/plugins/quickbooks/families/write-actions.ts", "src/plugins/quickbooks/plugin.ts"];
+/**
+ * Since slice P7 a staff member's save of a person's details reaches that send through the slot `records.sends`
+ * (`contactSaved`): its type, the manifest that fills it, the core's fallback, and the person page's one action.
+ */
+// The parents' contact edits name another slot of the same word, `parent.contactSaved` (a parent's "Saved." words, slice P4).
+const MAY_CONTACT_SAVED = ["src/plugins/types.ts", "src/plugins/quickbooks/plugin.ts", "src/plugins/index.ts", "src/app/staff/(app)/parents/actions.ts", CONTACT_EDITS];
+/** And the Families pages' own changes reach changeInPortal() and moveStudent() through `families.howToChange`: its type, the manifest, and the core's actions alone. */
+const MAY_HOW_TO_CHANGE = ["src/plugins/types.ts", "src/plugins/quickbooks/plugin.ts", "src/app/staff/(app)/roster/write-actions.ts"];
 /** One try of a change saved first, whoever makes it (at once, the press, the queue's worker), settling its own queue item. */
 const SAVED_TRY = "trySavedItem";
 const MAY_SAVED_TRY = [ROSTER_WRITER, "src/plugins/quickbooks/writes/queue.ts"];
@@ -248,7 +256,9 @@ const INVOICE_BODY_FIELDS = ["CustomerRef", "Line", "DetailType", "Amount", "Sal
  */
 function methodsIn(source: string): { is: "GET" | "POST" | null; where: string }[] {
   const text = code(source);
-  return [...text.matchAll(/\bmethod\b/g)].map((m) => {
+  // A page's own HTML form (`<form method="get">`, the Families list's search, which slice P7 moved under
+  // src/plugins/quickbooks) is no request of the portal's: a JSX attribute written straight after the name is passed over.
+  return [...text.matchAll(/\bmethod\b/g)].filter((m) => !/^="(get|post)"/.test(text.slice(m.index + m[0].length))).map((m) => {
     const at = m.index, before = text.slice(Math.max(0, at - 1), at);
     const written = /^\s*:\s*"(GET|POST)"\s*[,}]/.exec(text.slice(at + m[0].length));
     const plainKey = !/["'`[.$]/.test(before);
@@ -574,9 +584,6 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       expect(s.text, s.file).not.toMatch(/["']?method["']?\s*:\s*["'](PUT|PATCH|DELETE)["']/i);
       // Every request is a fetch call with `method: "GET"` or `method: "POST"` written in it: a method that is a
       // variable, a shorthand, a computed key or part of an options object built elsewhere could be anything.
-      // A page's own HTML form (`<form method="get">`, the Families list's search, slice P7 moved it here from src/app)
-      // is no request of the portal's: a component that makes no fetch call is passed over, and none makes one.
-      if (s.file.endsWith(".tsx") && fetchCalls(s.text).length === 0) continue;
       expect(requestProblems(s.text), s.file).toEqual([]);
     }
   });
@@ -716,6 +723,8 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       expect(naming(GUARDIAN_EVENT), `${GUARDIAN_EVENT} queues a guardian's Parent customer change through QuickBooks' handler. A new caller is a decision for a slice brief.`).toEqual([...MAY_GUARDIAN_EVENT].sort());
       expect(naming(DETAILS_EVENT), `${DETAILS_EVENT} queues a change of a person's or a family's details through QuickBooks' handler. A new caller is a decision for a slice brief.`).toEqual([...MAY_DETAILS_EVENT].sort());
       expect(naming(CONTACT_SEND), `${CONTACT_SEND} sends a staff member's change of a guardian's details at once. A new caller is a decision for a slice brief.`).toEqual([...MAY_CONTACT_SEND].sort());
+      expect(naming("contactSaved"), "contactSaved reaches that send through the slot records.sends. A new caller is a decision for a slice brief.").toEqual([...MAY_CONTACT_SAVED].sort());
+      expect(naming("howToChange"), "families.howToChange reaches changeInPortal() and moveStudent(). A new caller is a decision for a slice brief.").toEqual([...MAY_HOW_TO_CHANGE].sort());
     });
 
     it("refuse a body that could carry another field", () => {

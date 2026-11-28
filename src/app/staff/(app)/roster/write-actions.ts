@@ -11,10 +11,10 @@ import { changeByHand, moveByHand, type ByHandChange } from "@/lib/families/by-h
 // Staff changes to the portal's own families from the Families pages: an add, a rename or a make-inactive of a record
 // with no link, and a move, each the books' way while an accounting plugin is on (its `families.howToAdd` and
 // `families.howToChange`) and the core's by hand otherwise. The changes in QuickBooks are its plugin's
-// (src/plugins/quickbooks/families/write-actions.ts). Staff changes to the roster in QuickBooks (v1 spec §6.1). Each action needs Roster.Family.ReadWrite, and also
-// Roster.Read, the pages' own permission: the forms show only to staff who hold both. A server action can be called
-// with any values, not only the ones its page sends, so each argument is checked here, and every id again in the write
-// module, against the roster cache under the roster lock.
+// (src/plugins/quickbooks/families/write-actions.ts).
+// Each action needs Roster.Family.ReadWrite, and also Roster.Read, the pages' own permission: the forms show only to
+// staff who hold both. A server action can be called with any values, not only the ones its page sends, so each
+// argument is checked here, and every id again where the change is made: by hand, or by the books under their lock.
 const P = "Roster.Family.ReadWrite" as const;
 const NOT_FROM_PAGE = { ok: false as const, errors: ["That didn't go through. Reload the page and try again."] };
 const ID_MAX = 64, TAG_MAX = 64;

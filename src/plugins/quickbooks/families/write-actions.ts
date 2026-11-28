@@ -18,7 +18,8 @@ import { changeByHand, type ByHandChange } from "@/lib/families/by-hand";
 // QuickBooks' changes from the Families pages (stage 5's slice P7 moved them here): a linked record's rename, move
 // and make-inactive, a Parent customer's changes, "Create in QuickBooks and link", a family's details, and the
 // queue's try again and give up. The portal's own adds, renames and moves are the core's
-// (src/app/staff/(app)/roster/write-actions.ts). Staff changes to the roster in QuickBooks (v1 spec §6.1). Each action needs Roster.Family.ReadWrite, and also
+// (src/app/staff/(app)/roster/write-actions.ts).
+// Staff changes to the roster in QuickBooks (v1 spec §6.1). Each action needs Roster.Family.ReadWrite, and also
 // Roster.Read, the pages' own permission: the forms show only to staff who hold both. A server action can be called
 // with any values, not only the ones its page sends, so each argument is checked here, and every id again in the write
 // module, against the roster cache under the roster lock.
