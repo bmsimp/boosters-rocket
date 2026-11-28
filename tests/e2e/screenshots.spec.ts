@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import postgres from "postgres";
+import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { staffSessionCookie } from "./staff-session";
 import { parentSessionCookie } from "./parent-session";
@@ -164,6 +165,47 @@ test("the staff menu and Integrations with no books, for the owner to look at", 
     await page.screenshot(shot("no-books-integrations", info.project.name));
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+  }
+});
+
+/**
+ * Setup's "Your books" step (stage 5's slice P8; mock, screen 1), with No accounting system chosen (the payments choice
+ * under it) and with QuickBooks Online chosen, and Settings › Integrations' Accounting kind with QuickBooks on (screen
+ * 2a), at each project's width. The step is asked only while nothing says which plugins are on, so the seed's
+ * `plugins.on` is taken away and setup reopened for the pictures; nothing is pressed but a radio, and all of it is put back.
+ */
+test("setup's Your books step and Integrations' Accounting kind, for the owner to look at", async ({ page }, info) => {
+  await page.goto("/staff/settings/integrations");
+  await expect(page.getByRole("heading", { name: "Accounting", level: 2 })).toBeVisible();
+  await expect(page.getByText("One accounting system is on at a time, with one company in it.")).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("integrations-accounting", info.project.name));
+
+  const [held] = await sql`SELECT value FROM setting WHERE key = 'setup.state'`;
+  const [on] = await sql`SELECT value FROM setting WHERE key = 'plugins.on'`;
+  try {
+    await sql`DELETE FROM setting WHERE key = 'plugins.on'`;
+    const out = execFileSync("node", ["scripts/setup-code.mjs", "--reopen"], { encoding: "utf8", env: process.env });
+    const code = /Setup code: (\S+)/.exec(out)![1]!;
+    await page.goto("/setup");
+    await page.getByLabel("Setup code").fill(code);
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: /^Step \d: / })).toBeVisible();
+    await page.goto("/setup?step=books");
+    await expect(page.getByRole("heading", { name: /^Step \d: Your books$/ })).toBeVisible();
+    await page.getByRole("radio", { name: /^No accounting system/ }).check();
+    await expect(page.getByRole("radio", { name: /^Track payments by hand/ })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("setup-books-none", info.project.name));
+    await page.getByRole("radio", { name: /^QuickBooks Online/ }).check();
+    await expect(page.getByRole("radio", { name: /^Track payments by hand/ })).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("setup-books-quickbooks", info.project.name));
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(held!.value as Record<string, unknown>)} WHERE key = 'setup.state'`;
+    await sql`DELETE FROM setting WHERE key = 'setup.code'`;
+    await sql`INSERT INTO setting (key, value) VALUES ('plugins.on', ${sql.json(on!.value as string[])})
+              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   }
 });
 

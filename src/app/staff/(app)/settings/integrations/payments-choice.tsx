@@ -21,7 +21,7 @@ export function PaymentsChoice({ chosen, save }: { chosen: Choice; save: (choice
   const [state, run, pending] = useActionState(async () => safely(() => save(choice), failed), null);
   return (
     <form onSubmit={(e) => e.preventDefault()} className="stack">
-      <ChoiceGroup name="payments" legend="Payments" hint="How the club keeps track of what families pay, without an accounting system." value={choice}
+      <ChoiceGroup name="payments" legend="Payments" hint="How the club keeps track of what families pay, when no accounting system is connected." value={choice}
         onChange={(v) => setChoice(v === "none" ? "none" : "byHand")} options={PAYMENTS_OPTIONS} cols={1} />
       {state && <ActionOutcome state={state} />}
       <Button busy={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving…" : "Save the payments choice"}</Button>
