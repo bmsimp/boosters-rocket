@@ -29,7 +29,7 @@ const CORE_TABLES = [
   "volunteer_event", "volunteer_shift", "volunteer_shift_requirement", "volunteer_signup", "volunteer_credit", "volunteer_reminder",
   "signature_request", "signature_consent", "signed_form_evidence", "signed_form_file", "signed_form_copy", "form_reminder_claim", "form_reminder_round", "form_withdrawal",
   "message", "message_version", "message_file", "message_version_file", "message_read", "message_mail",
-  "backup_request", "backup_file",
+  "backup_request", "backup_file", "email_template_version",
 ];
 
 const tables: PgTable[] = (Object.values(schema) as unknown[]).filter((t): t is PgTable => is(t, PgTable));
