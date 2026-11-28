@@ -6,6 +6,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { clientIpFrom } from "@/lib/request";
 import { completeRelayConnect } from "@/plugins/quickbooks/connection/connection";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { pluginOn } from "@/plugins";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,8 @@ export async function GET(req: Request): Promise<Response> {
     res.headers.set("cache-control", "no-store");
     return res;
   };
+  // While QuickBooks is off (stage 5's slice P9) this address isn't there, as its pages aren't: nothing is read or stored.
+  if (!(await pluginOn("quickbooks"))) return new NextResponse(null, { status: 404, headers: { "cache-control": "no-store" } });
   const id = await getStaffIdentity();
   // Signed in but not resolvable (disabled) goes where the pages send them; only no session at all goes to sign-in.
   if (!id) return to((await hasStaffSession()) ? "/refused" : "/staff/sign-in");

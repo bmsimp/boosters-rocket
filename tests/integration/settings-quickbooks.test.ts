@@ -410,7 +410,9 @@ describe("QuickBooks settings", () => {
     expect(html).toContain("Layered: families are Family, students are Student, parents are Parent.");
     expect(html).toContain("3 families, 1 student, 2 parents; 2 customers outside the portal");
     for (const hidden of ["at-seed", "rt-seed", "stub-secret", "9130000000000001"]) expect(html).not.toContain(hidden);
-    expect(html).not.toMatch(/<input(?![^>]*type="hidden")/);
+    // What is set is shown plainly: the one form is the turn-off dialog's payments choice (stage 5's slice P9), drawn
+    // closed until its button is pressed.
+    expect(html.replace(/<dialog[\s\S]*?<\/dialog>/g, "")).not.toMatch(/<input(?![^>]*type="hidden")/);
   });
 
   it("offers the move to Boosters Rocket, linked to step 1, only while connected with the club's own Intuit app", async () => {

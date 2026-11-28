@@ -17,12 +17,21 @@ export { PLUGINS_ON_KEY };
 const stored = z.array(z.string().max(64)).max(32);
 
 /**
+ * `hold`, in a transaction: the setting's row is read `FOR SHARE`, so a turn-off (src/lib/settings/turn-off.ts, which
+ * locks it `FOR UPDATE`) waits for this transaction, and this one, begun after, reads what the turn-off left. A save that
+ * queues a send to the books holds it (src/lib/families/events.ts and guardian-events.ts), so nothing is queued for
+ * books turned off under it.
+ */
+type Hold = { hold?: boolean };
+
+/**
  * The plugins that are on, as stored in `plugins.on`, in the list's order: keys of plugins not installed are passed
  * over, and of kind "accounting" only the first counts (one accounting system is on at a time). Nothing stored, or a
  * value that isn't a list, is none on: a new installation starts with none (section 6).
  */
-export async function pluginsOn(tx?: Tx): Promise<Plugin[]> {
-  const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY));
+export async function pluginsOn(tx?: Tx, o: Hold = {}): Promise<Plugin[]> {
+  const read = (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY));
+  const [row] = tx && o.hold ? await read.for("share") : await read;
   const keys = stored.safeParse(row?.value);
   if (!keys.success) return [];
   const on: Plugin[] = [];
@@ -40,8 +49,8 @@ export async function pluginOn(key: string, tx?: Tx): Promise<boolean> {
 }
 
 /** The accounting plugin that is on, or null when the club keeps no books in the portal. */
-export async function accountingOn(tx?: Tx): Promise<Plugin | null> {
-  return (await pluginsOn(tx)).find((p) => p.kind === "accounting") ?? null;
+export async function accountingOn(tx?: Tx, o: Hold = {}): Promise<Plugin | null> {
+  return (await pluginsOn(tx, o)).find((p) => p.kind === "accounting") ?? null;
 }
 
 /** An installed plugin by its key, on or not (its words and actions read the same either way), or null. */

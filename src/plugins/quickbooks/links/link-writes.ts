@@ -34,7 +34,8 @@ import { loadOpenWrites } from "@/plugins/quickbooks/writes/queue";
 import { ofRosterCompany } from "@/plugins/quickbooks/books/source";
 import { nameKey } from "@/plugins/quickbooks/books/names";
 import { isUuid } from "@/lib/seasons/ids";
-import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 import { readCustomerAims, readLinkBasics, REVIEW_LEFT_WORDS, SEND_ALL_MAX, sendAllKeys, sendAllShown, type LinkBasics, type LinksState, type ReviewLeftWhy, type SendOffer } from "./mapping";
 import { pairKeys, type Proposals } from "./proposals";
 import { isStatusKey, linkStanding, SEARCH_MAX, type StatusKey } from "./status";
@@ -196,7 +197,7 @@ export async function linkFamilyToCustomer(raw: { familyId: unknown; customerId:
   const familyId = asAppFamilyId(familyKey);
   try {
     return await db.transaction(async (tx): Promise<LinkDone> => {
-      if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+      if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
       const f = await familyToLink(tx, familyId);
       if (!f.ok) return no(f.error);
       const b = await readLinkBasics(tx);
@@ -309,7 +310,7 @@ export async function leaveUnlinked(rawFamily: unknown, rosterTag: string, o: Li
   const familyKey = rawFamily.toLowerCase();
   const familyId = asAppFamilyId(familyKey);
   return db.transaction(async (tx): Promise<LinkDone> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     const f = await familyToLink(tx, familyId);
     if (!f.ok) return no(f.error);
     if (f.leftAt !== null) return no(LINK_COPY.alreadyLeft);
@@ -327,7 +328,7 @@ export async function undoLeaveUnlinked(rawFamily: unknown, rosterTag: string, o
   const familyKey = rawFamily.toLowerCase();
   const familyId = asAppFamilyId(familyKey);
   return db.transaction(async (tx): Promise<LinkDone> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     const [f] = await tx.select({ name: family.name, leftAt: family.accountingLeftUnlinkedAt, leftBy: family.accountingLeftUnlinkedBy }).from(family).where(eq(family.id, familyId)).for("update");
     if (!f) return no(LINK_COPY.familyGone);
     if (f.leftAt === null) return no(LINK_COPY.notLeft);
@@ -358,7 +359,7 @@ export async function reviewCarriedOver(raw: { familyId: unknown; linkId: unknow
   const familyKey = rawFamily.toLowerCase(), linkKey = rawLink.toLowerCase();
   const familyId = asAppFamilyId(familyKey);
   return db.transaction(async (tx): Promise<LinkDone> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     const [f] = await tx.select({ name: family.name, active: family.active }).from(family).where(eq(family.id, familyId)).for("update");
     if (!f || !f.active) return no(LINK_COPY.familyGone);
     const b = await readLinkBasics(tx);
@@ -433,7 +434,7 @@ export async function unlinkFamily(raw: { familyId: unknown; linkId: unknown; st
   const familyKey = rawFamily.toLowerCase(), linkKey = rawLink.toLowerCase();
   const familyId = asAppFamilyId(familyKey);
   return db.transaction(async (tx): Promise<LinkDone> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     // `no key update`, not `update`: it still keeps out every change of the record, but not the key share a money read's
     // write of the family's money row takes on it (its foreign key). That read holds the family's money lock, which this
     // waits for further on (forgetFamilyMoney()): with `update` the two waited for each other, a deadlock.

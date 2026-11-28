@@ -10,7 +10,8 @@ import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
-import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 
 export type ItemOp = { actor: Actor; ip: string | null; permission?: string };
 export type Item = { qboId: string; name: string; type: string | null; active: boolean };
@@ -99,7 +100,7 @@ export async function requirementItem(requirementId: string): Promise<{ qboId: s
  */
 export async function chooseItem(requirementId: string, rosterTag: string, itemQboId: string | null, o: ItemOp): Promise<Done> {
   return db.transaction(async (tx): Promise<Done> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
     if (r.kind !== "payment") return refuse("Only a payment requirement is met by a product or service.");

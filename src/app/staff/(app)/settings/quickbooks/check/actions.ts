@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { staffAction } from "@/lib/guards";
+import { pluginAction } from "@/lib/guards";
 import { runSandboxCheck } from "@/plugins/quickbooks/sandbox-check/run";
 import { checkReadiness, NOT_READY_WORDS } from "@/plugins/quickbooks/sandbox-check/view";
 
@@ -13,7 +13,7 @@ type Result = { ok: true; message: string; attention?: true } | { ok: false; err
  * takes nothing from the browser. The writes are asked for only when the connection is an Intuit sandbox now; for the
  * club's real books it reads, and changes nothing. The module that sends the writes checks that again before each one.
  */
-export const runCheckAction = staffAction(P, async (ctx): Promise<Result> => {
+export const runCheckAction = pluginAction("quickbooks", P, async (ctx): Promise<Result> => {
   const ready = await checkReadiness();
   if (!ready.ok) return { ok: false, errors: [NOT_READY_WORDS[ready.reason]] };
   const writes = ready.environment === "sandbox";

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db/client";
 import { qboCustomerType, type QboEnvironment } from "@/lib/db/schema";
-import { staffAction, type StaffCtx } from "@/lib/guards";
+import { pluginAction, type StaffCtx } from "@/lib/guards";
 import { getConnection, parseQboAppForm, saveQboApp, beginConnect, beginSwitchConnect, disconnect, DISCONNECT_ACK_NEEDED, DISCONNECT_PAGE_STALE, parseConnectMode, saveConnectMode, type StartRefusal } from "@/plugins/quickbooks/connection/connection";
 import { checkRegistration, makeRelayKey, parsePortalId, savePortalId } from "@/plugins/quickbooks/connection/relay-registration";
 import type { RelayCheck } from "@/plugins/quickbooks/connection/relay";
@@ -31,7 +31,7 @@ const shapeOf = async (f: FormData) => {
   return parseShapeForm({ kind: text(f, "kind"), family: text(f, "family"), student: text(f, "student"), parent: text(f, "parent"), members: f.getAll("members").map(String) }, types);
 };
 
-export const saveQboAppAction = staffAction(P, async (ctx, form: FormData): Promise<{ ok: true } | { ok: false; errors: string[] }> => {
+export const saveQboAppAction = pluginAction("quickbooks", P, async (ctx, form: FormData): Promise<{ ok: true } | { ok: false; errors: string[] }> => {
   const parsed = parseQboAppForm({ clientId: text(form, "clientId"), clientSecret: text(form, "clientSecret"), environment: text(form, "environment") }, Boolean((await getConnection())?.clientSecretCiphertext));
   if (!parsed.ok) return parsed;
   const r = await saveQboApp(parsed.draft, { actor: actor(ctx), ip: ctx.ip, permission: P });
@@ -40,7 +40,7 @@ export const saveQboAppAction = staffAction(P, async (ctx, form: FormData): Prom
 });
 
 /** Step 1, "How to connect": through Boosters Rocket, or with the club's own Intuit app (saveConnectMode()). */
-export const saveConnectModeAction = staffAction(P, async (ctx, form: unknown): Promise<Done> => {
+export const saveConnectModeAction = pluginAction("quickbooks", P, async (ctx, form: unknown): Promise<Done> => {
   const mode = parseConnectMode(only(form, "mode", 20));
   if (!mode) return NOT_FROM_PAGE;
   const r = await saveConnectMode(mode, op(ctx));
@@ -52,7 +52,7 @@ export const saveConnectModeAction = staffAction(P, async (ctx, form: unknown): 
  * Registration: "Make this portal's key", or with `replace` = "yes", "Make a new key" (makeRelayKey()). The form sends
  * no other field.
  */
-export const makeRelayKeyAction = staffAction(P, async (ctx, form: unknown): Promise<Done> => {
+export const makeRelayKeyAction = pluginAction("quickbooks", P, async (ctx, form: unknown): Promise<Done> => {
   if (!(form instanceof FormData)) return NOT_FROM_PAGE;
   const asked = form.getAll("replace");
   if (asked.length > 1 || (asked.length === 1 && asked[0] !== "yes")) return NOT_FROM_PAGE;
@@ -67,7 +67,7 @@ export type PortalIdSaved = { ok: true; message: string; check: RelayCheck | nul
  * Registration: saves the portal id Boosters Rocket sent back, then, after the save's transaction, asks the relay
  * whether it knows the portal by it (checkRegistration()). The id stays saved whatever the check answers.
  */
-export const savePortalIdAction = staffAction(P, async (ctx, form: unknown): Promise<PortalIdSaved> => {
+export const savePortalIdAction = pluginAction("quickbooks", P, async (ctx, form: unknown): Promise<PortalIdSaved> => {
   const raw = only(form, "portalId", 200);
   if (raw === null) return NOT_FROM_PAGE;
   const parsed = parsePortalId(raw);
@@ -79,7 +79,7 @@ export const savePortalIdAction = staffAction(P, async (ctx, form: unknown): Pro
 });
 
 /** "Check again": the relay's answer for the saved id and key. Writes nothing but the relay's mark, so no audit row. */
-export const checkRegistrationAction = staffAction(P, async (): Promise<{ ok: true; check: RelayCheck | null }> => {
+export const checkRegistrationAction = pluginAction("quickbooks", P, async (): Promise<{ ok: true; check: RelayCheck | null }> => {
   return { ok: true, check: await checkRegistration() };
 });
 
@@ -103,7 +103,7 @@ const notStarted = (reason: StartRefusal) => (reason === "not_configured" ? `${S
  * - anything else isn't from the page: back to step 2 (`error=company`), nothing changed.
  * With no `company` (no question was asked: a first connect, or a renewal while connected) it is a plain connect.
  */
-export const beginConnectAction = staffAction(P, async (ctx, form?: unknown): Promise<void> => {
+export const beginConnectAction = pluginAction("quickbooks", P, async (ctx, form?: unknown): Promise<void> => {
   const c = await getConnection();
   const relay = (c?.connectMode ?? "relay") === "relay";
   let environment: QboEnvironment | undefined;
@@ -141,7 +141,7 @@ export const beginConnectAction = staffAction(P, async (ctx, form?: unknown): Pr
  * environment goes with the app's keys. Then a connect starts with an ask recorded (beginSwitchConnect()), so the
  * company chosen at Intuit may be another.
  */
-export const switchConnectAction = staffAction(P, async (ctx, form: unknown): Promise<void> => {
+export const switchConnectAction = pluginAction("quickbooks", P, async (ctx, form: unknown): Promise<void> => {
   const confirmed = form instanceof FormData && form.getAll("confirm").length === 1 && form.get("confirm") === "yes";
   if (!confirmed) redirect(`${SWITCH_PAGE}?error=confirm`);
   let environment: QboEnvironment | undefined;
@@ -159,7 +159,7 @@ export const switchConnectAction = staffAction(P, async (ctx, form: unknown): Pr
  * through it may be disconnected too: one field, `ack`, sent once as "yes"; anything else changes nothing and sends
  * nothing (disconnect() decides, from the tokens held). With the club's own app it reads no field.
  */
-export const disconnectAction = staffAction(P, async (ctx, form?: unknown): Promise<{ ok: true; revoked: boolean } | { ok: false; error: string }> => {
+export const disconnectAction = pluginAction("quickbooks", P, async (ctx, form?: unknown): Promise<{ ok: true; revoked: boolean } | { ok: false; error: string }> => {
   const acknowledged = only(form, "ack", 3) === "yes";
   // Which app the page was drawn for: through the relay, a page drawn for another never showed the box.
   const drawnFor = only(form, "drawnFor", 10);
@@ -171,12 +171,12 @@ export const disconnectAction = staffAction(P, async (ctx, form?: unknown): Prom
   return r.ok ? { ok: true, revoked: r.revoked } : { ok: false, error: "QuickBooks isn't connected." };
 });
 
-export const previewShapeAction = staffAction(P, async (_ctx, form: FormData): Promise<{ ok: true; preview: ShapePreview } | { ok: false; errors: string[] }> => {
+export const previewShapeAction = pluginAction("quickbooks", P, async (_ctx, form: FormData): Promise<{ ok: true; preview: ShapePreview } | { ok: false; errors: string[] }> => {
   const parsed = await shapeOf(form);
   return parsed.ok ? { ok: true, preview: await previewShape(parsed.shape) } : parsed;
 });
 
-export const saveShapeAction = staffAction(P, async (ctx, form: FormData): Promise<{ ok: true; refreshed: boolean } | { ok: false; errors: string[] }> => {
+export const saveShapeAction = pluginAction("quickbooks", P, async (ctx, form: FormData): Promise<{ ok: true; refreshed: boolean } | { ok: false; errors: string[] }> => {
   const parsed = await shapeOf(form);
   if (!parsed.ok) return parsed;
   await saveShape(parsed.shape, { actor: actor(ctx), ip: ctx.ip, permission: P });

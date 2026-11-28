@@ -22,7 +22,8 @@ import { importGuardian, type ImportGuardianResult, type Waits } from "@/lib/par
 import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { handful, isSecondFamilyLink, NO_FAMILY_COPY } from "@/plugins/quickbooks/books/no-family";
 import { madeAfterGivingUp } from "@/plugins/quickbooks/writes/writes";
-import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 import { IMPORT_MAX, importKeys, type ProposedFamily, type ProposedGuardian } from "./import-proposals";
 import type { LinkDone, LinkOp } from "./link-writes";
 import { customerAims, importProposalOf, readLinkBasics } from "./mapping";
@@ -124,7 +125,7 @@ export async function saveImport(raw: { customerIds: unknown; count: unknown; st
   let counts: { studentsMade: number; studentsLeftAlone: number };
   try {
     ({ made, counts } = await db.transaction(async (tx) => {
-      if (!(await lockRosterAs(tx, rosterTag))) throw new Refused(ROSTER_MOVED);
+      if (!(await lockBooksAs(tx, rosterTag))) throw new Refused(ROSTER_MOVED);
       const b = await readLinkBasics(tx);
       if (b.state !== "listed") throw new Refused(NO_FAMILY_COPY[b.state]);
       const proposal = await importProposalOf(b, customerAims(b, await madeAfterGivingUp(tx)), tx);

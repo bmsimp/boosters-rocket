@@ -42,7 +42,7 @@ export type DetailsEvents = { [E in DetailsEvent as E["record"]]: (tx: Tx, event
 const NO_BOOKS: DetailsEvents = { contact: async () => [], email: async () => [] };
 
 /** The handler of the accounting system that is on, read in the save's transaction at each event. */
-const books = async (tx: Tx): Promise<DetailsEvents> => (await accountingOn(tx))?.slots["records.events"] ?? NO_BOOKS;
+const books = async (tx: Tx): Promise<DetailsEvents> => (await accountingOn(tx, { hold: true }))?.slots["records.events"] ?? NO_BOOKS;
 
 /** A person's or a family's details saved, inside the save's own transaction: the ids of what was queued to be sent on. */
 export async function detailsSaved<E extends DetailsEvent>(tx: Tx, event: E, o: DetailsEventOp<E>): Promise<string[]> {

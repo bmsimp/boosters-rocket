@@ -16,7 +16,9 @@ export class AccessDenied extends Error {
 export type StaffCtx = StaffIdentity & { effective: Effective; ip: string | null };
 export type ParentCtx = ParentIdentity & { ip: string | null };
 
-export type GuardInfo = { door: "staff" | "parent" | "setup" | "setup-unlock" | "before-sign-in" | "enrolment"; permission?: Permission; self?: true };
+export type GuardInfo = { door: "staff" | "parent" | "setup" | "setup-unlock" | "before-sign-in" | "enrolment"; permission?: Permission; self?: true;
+  /** A plugin's action (pluginAction(), pluginParentAction()): refused while that plugin is off. */
+  plugin?: string };
 const registry = new WeakMap<object, GuardInfo>();
 export function registerGuard(fn: object, info: GuardInfo): void { registry.set(fn, info); }
 export function guardOf(fn: unknown): GuardInfo | undefined {
@@ -61,6 +63,34 @@ export function staffSelfAction<A extends unknown[], R>(fn: (ctx: StaffCtx, ...a
     return fn(ctx, ...args);
   };
   registry.set(wrapped, { door: "staff", self: true });
+  return wrapped;
+}
+
+/**
+ * A server action a plugin brings (stage 5's slice P9; docs/superpowers/specs/2026-11-28-accounting-plugin-design.md,
+ * section 3: "while a plugin is off ... its guards refuse"): refused while the plugin `key` is off, as every guard
+ * refuses, before anything about the caller is read; then staffAction()'s check of the session and the permission.
+ */
+export function pluginAction<A extends unknown[], R>(key: string, permission: Permission, fn: (ctx: StaffCtx, ...args: A) => Promise<R>) {
+  const wrapped = async (...args: A): Promise<R> => {
+    if (!(await pluginOn(key))) throw new AccessDenied();
+    const ctx = await staffCtx(permission);
+    if (!ctx) throw new AccessDenied();
+    return fn(ctx, ...args);
+  };
+  registry.set(wrapped, { door: "staff", permission, plugin: key });
+  return wrapped;
+}
+
+/** A parent's server action a plugin brings (a buy-out's press): refused while the plugin is off, then parentAction()'s check. */
+export function pluginParentAction<A extends unknown[], R>(key: string, fn: (ctx: ParentCtx, ...args: A) => Promise<R>) {
+  const wrapped = async (...args: A): Promise<R> => {
+    if (!(await pluginOn(key))) throw new AccessDenied();
+    const ctx = await parentCtx();
+    if (!ctx) throw new AccessDenied();
+    return fn(ctx, ...args);
+  };
+  registry.set(wrapped, { door: "parent", plugin: key });
   return wrapped;
 }
 

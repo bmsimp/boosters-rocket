@@ -36,7 +36,7 @@ export type GuardianEvents = { guardian: (tx: Tx, event: GuardianEvent, o: Guard
 const NO_BOOKS: GuardianEvents = { guardian: async () => [] };
 
 /** The handler of the accounting system that is on, read in the save's transaction at each event. */
-const books = async (tx: Tx): Promise<GuardianEvents> => (await accountingOn(tx))?.slots["records.events"] ?? NO_BOOKS;
+const books = async (tx: Tx): Promise<GuardianEvents> => (await accountingOn(tx, { hold: true }))?.slots["records.events"] ?? NO_BOOKS;
 
 /** A guardian saved, inside the save's own transaction: what was queued for each row, for the try after the commit. */
 export async function guardianSaved(tx: Tx, event: GuardianEvent, o: GuardianOp): Promise<GuardianQueued[]> {

@@ -26,7 +26,7 @@ import { familiesCustomers, knowsItems, mayShow, moneyRows } from "./stored";
 export type AmountsShown = "fresh" | "all" | "none";
 
 /** One family or student record with figures that may be shown: whose invoices of them are its own, and when they were read. */
-type Subject = { subjectId: SubjectId; whose: Whose; invoices: StoredInvoice[]; readAt: Date };
+export type Subject = { subjectId: SubjectId; whose: Whose; invoices: StoredInvoice[]; readAt: Date };
 
 /**
  * Each of these family and student records (null: everyone) that has figures that may be shown. A family record is
@@ -37,7 +37,7 @@ type Subject = { subjectId: SubjectId; whose: Whose; invoices: StoredInvoice[]; 
  * Asked about everyone, the links are read for the customers the cache puts in a family, in one query: a fixed few
  * queries whatever the number of families.
  */
-async function figuresBySubject(asked: SubjectsAsked | null): Promise<Subject[]> {
+export async function figuresBySubject(asked: SubjectsAsked | null): Promise<Subject[]> {
   let links: LinkMaps | null = null, familyQboIds: string[] | null = null;
   if (asked !== null) {
     if (asked.families.length === 0 && asked.students.length === 0) return [];

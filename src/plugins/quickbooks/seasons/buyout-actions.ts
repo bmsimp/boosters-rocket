@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { staffAction, type StaffCtx } from "@/lib/guards";
+import { pluginAction, type StaffCtx } from "@/lib/guards";
 import { setBuyout } from "@/plugins/quickbooks/buyouts/setup";
 import { isUuid } from "@/lib/seasons/ids";
 import { accountingOn } from "@/plugins";
@@ -16,7 +16,7 @@ const short = (v: unknown, max: number): v is string => typeof v === "string" &&
  * Offers a buy-out at `price` (the dollars and cents staff typed) billed with `itemQboId`, or with `price` null switches
  * it off for new choices. Every argument came from a browser: the id is checked against the stored list there.
  */
-export const setBuyoutAction = staffAction(SETUP, async (ctx: StaffCtx, requirementId: string, rosterTag: string, price: string | null, itemQboId: string | null): Promise<Done> => {
+export const setBuyoutAction = pluginAction("quickbooks", SETUP, async (ctx: StaffCtx, requirementId: string, rosterTag: string, price: string | null, itemQboId: string | null): Promise<Done> => {
   if (!isUuid(requirementId) || !short(rosterTag, 64) || (price !== null && !short(price, 20)) || (itemQboId !== null && (!short(itemQboId, 32) || !/^\d+$/.test(itemQboId)))) return NOT_FROM_PAGE;
   // A buy-out is billed in the books: with no accounting system on, none is offered (stage 5's slice P5).
   if (!(await accountingOn())) return NOT_FROM_PAGE;

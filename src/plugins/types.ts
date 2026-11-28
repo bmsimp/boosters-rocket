@@ -361,4 +361,28 @@ export type Plugin = {
   /** Its lines on the Health page (slice P3), after the core's clean-up line, only while it is on. */
   health(now: Date): Promise<HealthLine[]>;
   slots: Partial<Slots>;
+  /** Turning it off (slice P9): accounting only. The core's turn-off (src/lib/settings/turn-off.ts) calls these. */
+  on?: TurnOff;
+};
+
+/** Something half done that keeps an accounting system from being turned off, in words, with where to settle it. */
+export type TurnOffBlocker = { key: string; words: string; fix: { href: string; label: string } };
+
+/** A payment the books last showed as paid, for the carry-over: the amount from the figures (null when it has no one amount) and when they were read. */
+export type PaidAsRead = { requirementId: string; subjectId: SubjectId; cents: number | null; readAt: Date };
+
+/** What a plugin's turn-off asks of the person: through Boosters Rocket, the acknowledgement Disconnect asks for, and the app the page was drawn for. */
+export type TurnOffAsk = { acknowledged: boolean; drawnFor: string | null };
+
+/**
+ * An accounting plugin's part in being turned off (section 5). `canTurnOff`: what is half done now (none: it may go).
+ * `paidAsLastRead`: each payment the books showed as paid, as last read, for these requirements, with no call to the
+ * books. `turnOff`: in the core's transaction, the plugin's own disconnect, keeping its links and figures; `after` is
+ * what must wait until that transaction has committed (an outside call), and `company` what the audit row names.
+ */
+export type TurnOff = {
+  canTurnOff(tx?: Tx): Promise<TurnOffBlocker[]>;
+  paidAsLastRead(requirements: readonly RequirementFields[]): Promise<PaidAsRead[]>;
+  turnOff(tx: Tx, ask: TurnOffAsk, o: { actor: { door: "staff"; id: string; label: string }; ip: string | null; permission: string }):
+    Promise<{ ok: true; company: Record<string, unknown> | null; after: () => Promise<void> } | { ok: false; errors: string[] }>;
 };

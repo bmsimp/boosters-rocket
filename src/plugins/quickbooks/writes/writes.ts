@@ -20,6 +20,7 @@ import { CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, NO_TOKEN, qboCreateCust
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { currencyOf, formatMoney, toCents } from "@/lib/cents";
 import { lockRosterAs, rosterTagOf, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 import { connectedToAnotherCompany, customerOfFamily, customerOfGuardian, customerOfStudent, familyLinkState, familyLinkedTo, linksOf, linksOfCustomers, recordsCompany, studentLinkedTo } from "@/plugins/quickbooks/links/links";
 import { asAppFamilyId, asAppStudentId, QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
@@ -339,7 +340,7 @@ async function recordsOf(tx: Tx, write: RosterWrite, familyQboId: string | null)
 async function prepare(ask: WriteAsk, rosterTag: string): Promise<Prepared> {
   const no = (error: string): Prepared => ({ ok: false, result: refuse(error) });
   return db.transaction(async (tx): Promise<Prepared> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     const [shape, source, conn, types] = await Promise.all([getShape(tx), getRosterSource(tx), getConnection(tx), tx.select().from(qboCustomerType)]);
     if (!conn?.realmId || !conn.refreshTokenCiphertext) return no(WRITE_COPY.notConnected);
     if (source === null || source !== conn.realmId) return no(WRITE_COPY.otherCompany);
@@ -685,7 +686,7 @@ type Filed = { familyId: AppFamilyId | null; studentId: AppStudentId | null };
 async function holdForTheQueue(tx: Tx, w: RosterWrite, code: string, o: { realmId: string; actor: Actor; ip: string | null; permission?: string; queueId?: string;
   linkedBy: string | null; filed?: Filed; resultQboId?: string | null }): Promise<HeldAs> {
   const resultQboId = o.resultQboId ?? null;
-  const ours = await lockRosterAs(tx, rosterTagOf(o.realmId));
+  const ours = await lockBooksAs(tx, rosterTagOf(o.realmId));
   if (ours) await askForRosterRefresh(tx);
   if (o.queueId) {
     // `request: w`: what this try sent (a rename resent with the version just read, stage 3's slice 9e, holds that one),
@@ -882,7 +883,7 @@ export async function alignAfterWrite(tx: Tx, w: RosterWrite, realmId: string, t
  */
 async function enqueue(p: { write: RosterWrite; realmId: string; familyId: AppFamilyId | null; studentId: AppStudentId | null }, code: string, sent: boolean, o: WriteOp & { staffUserId: string | null }): Promise<HeldAs> {
   return db.transaction(async (tx) => {
-    const ours = await lockRosterAs(tx, rosterTagOf(p.realmId));
+    const ours = await lockBooksAs(tx, rosterTagOf(p.realmId));
     const [item] = await tx.insert(writeQueue).values({
       realmId: p.realmId, request: p.write, targetQboId: p.write.op === "create" ? null : p.write.qboId, familyId: p.familyId, studentId: p.studentId,
       sent, lastCode: code.slice(0, 40), askedBy: o.staffUserId, askedByLabel: o.actor.label, ...queuedAs(ours),
@@ -1413,7 +1414,7 @@ const FAMILY_AGAIN: Record<FamilyFrom, { press: (name: string) => string; still:
 async function prepareFamily(familyId: AppFamilyId, stamp: string, rosterTag: string, from: FamilyFrom): Promise<PreparedFamily> {
   const no = (error: string): PreparedFamily => ({ ok: false, result: refuse(error) });
   return db.transaction(async (tx): Promise<PreparedFamily> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     const [shape, source, conn, types] = await Promise.all([getShape(tx), getRosterSource(tx), getConnection(tx), tx.select().from(qboCustomerType)]);
     if (!conn?.realmId || !conn.refreshTokenCiphertext) return no(WRITE_COPY.notConnected);
     if (source === null || source !== conn.realmId) return no(WRITE_COPY.otherCompany);
@@ -1921,7 +1922,7 @@ export async function linkStudentMadeAfterGivingUp(rawQueueId: string, rosterTag
   const no = (error: string): WriteResult => refuse(error);
   if (!isUuid(rawQueueId)) return no(WRITE_COPY.gone);
   return db.transaction(async (tx): Promise<WriteResult> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     const [shape, source] = await Promise.all([getShape(tx), getRosterSource(tx)]);
     if (!shape || source === null || (await connectedToAnotherCompany(tx))) return no(WRITE_COPY.noRoster);
     const [item] = await tx.select().from(writeQueue).where(eq(writeQueue.id, rawQueueId.toLowerCase())).for("update");
@@ -2002,7 +2003,7 @@ async function saveAndSend(id: AppFamilyId, ask: AddFamilyAsk, rosterTag: string
   type Saved = { ok: true; familyId: AppFamilyId; name: string; notSent: NotSent | null; typeQboId: string | null } | { ok: false; result: WriteResult };
   const saved = await db.transaction(async (tx): Promise<Saved> => {
     const no = (error: string): Saved => ({ ok: false, result: refuse(error) });
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     const [shape, source, conn, holds, other] = await Promise.all([getShape(tx), getRosterSource(tx), getConnection(tx), shapeHolds(tx), connectedToAnotherCompany(tx)]);
     if (!shape || !holds || source === null || other) return no(WRITE_COPY.noRoster);
     if ((shape.kind === "flat") !== (ask.role === "member") || !offers(shape, ask.role === "member" ? "create_member" : "create_family")) return no(WRITE_COPY.notOffered);
@@ -2083,7 +2084,7 @@ async function prepareLink(rawFamilyId: string, chosenType: string | null, roste
   const no = (error: string): LinkPlan => ({ ok: false, result: refuse(error) });
   if (!isUuid(rawFamilyId)) return no(WRITE_COPY.gone);
   return db.transaction(async (tx): Promise<LinkPlan> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     const [shape, source, conn, holds] = await Promise.all([getShape(tx), getRosterSource(tx), getConnection(tx), shapeHolds(tx)]);
     if (!conn?.realmId || !conn.refreshTokenCiphertext) return no(WRITE_COPY.notConnected);
     if (source === null || source !== conn.realmId) return no(WRITE_COPY.otherCompany);
@@ -2344,7 +2345,7 @@ export const booksKeepNoStudents = (shape: MembershipShape | null): boolean => s
  */
 export async function changeInPortal(ask: PortalChange, rosterTag: string, o: WriteOp): Promise<WriteResult> {
   return db.transaction(async (tx): Promise<WriteResult> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
     const [shape, source, holds, other] = await Promise.all([getShape(tx), getRosterSource(tx), shapeHolds(tx), connectedToAnotherCompany(tx)]);
     if (!shape || !holds || source === null || other) return refuse(WRITE_COPY.noRoster);
     const noun = shape.kind === "flat" ? "member" : "family";
@@ -3467,7 +3468,7 @@ async function waitingForCustomer(tx: Tx, qboId: string): Promise<boolean> {
 
 /** The checks every change saved first makes before anything is saved, under the roster lock with the page's tag: a roster of the company QuickBooks is connected to, and a shape that holds. */
 export async function readyToSend(tx: Tx, rosterTag: string): Promise<{ ok: true; shape: MembershipShape; source: string; cache: (Cust & { syncToken: string })[]; roster: Roster } | { ok: false; error: string }> {
-  if (!(await lockRosterAs(tx, rosterTag))) return { ok: false, error: ROSTER_MOVED };
+  if (!(await lockBooksAs(tx, rosterTag))) return { ok: false, error: ROSTER_MOVED };
   const [shape, source, conn, types] = await Promise.all([getShape(tx), getRosterSource(tx), getConnection(tx), tx.select().from(qboCustomerType)]);
   if (!conn?.realmId || !conn.refreshTokenCiphertext) return { ok: false, error: WRITE_COPY.notConnected };
   if (source === null || source !== conn.realmId) return { ok: false, error: WRITE_COPY.otherCompany };
@@ -4129,7 +4130,7 @@ async function moveHolding(studentId: AppStudentId, toFamilyId: AppFamilyId, ros
   try {
     saved = await db.transaction(async (tx): Promise<Saved> => {
       const no = (error: string): Saved => ({ ok: false, result: refuse(error) });
-      if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+      if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
       const [s] = await tx.select().from(student).where(eq(student.id, studentId)).for("update");
       if (!s || s.familyId === null) return no(WRITE_COPY.gone);
       const fromFamilyId = s.familyId;
@@ -4323,7 +4324,7 @@ export async function takeFromBooks(ask: TakeAsk, rosterTag: string, o: WriteOp 
  * another, the shape holding. No live connection: nothing is sent or read live. With the cache, for the customer.
  */
 async function takeReady(tx: Tx, rosterTag: string): Promise<{ ok: true; shape: MembershipShape; source: string; cache: (Cust & { syncToken: string })[] } | { ok: false; error: string }> {
-  if (!(await lockRosterAs(tx, rosterTag))) return { ok: false, error: ROSTER_MOVED };
+  if (!(await lockBooksAs(tx, rosterTag))) return { ok: false, error: ROSTER_MOVED };
   const [shape, source, holds, other] = await Promise.all([getShape(tx), getRosterSource(tx), shapeHolds(tx), connectedToAnotherCompany(tx)]);
   if (other) return { ok: false, error: WRITE_COPY.otherCompany };
   if (!shape || !holds || source === null) return { ok: false, error: WRITE_COPY.noRoster };
@@ -5326,7 +5327,7 @@ async function sendAgainHolding(itemId: string, shown: string, o: WriteOp & { st
   const plan = await db.transaction(async (tx): Promise<Plan> => {
     const no = (error: string): Plan => ({ ok: false, result: refuse(error) });
     const source = await getRosterSource(tx);
-    if (source === null || !(await lockRosterAs(tx, rosterTagOf(source)))) return no(WRITE_COPY.noRoster);
+    if (source === null || !(await lockBooksAs(tx, rosterTagOf(source)))) return no(WRITE_COPY.noRoster);
     const conn = await getConnection(tx);
     if (!conn?.realmId || !conn.refreshTokenCiphertext) return no(WRITE_COPY.notConnected);
     if (conn.realmId !== source) return no(WRITE_COPY.otherCompany);

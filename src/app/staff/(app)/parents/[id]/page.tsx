@@ -15,7 +15,7 @@ import { familyPage } from "@/app/staff/(app)/family-pages";
 import { lifeWords } from "@/lib/parents/link-delivery";
 import { LINK_LIFE_MS } from "@/lib/parents/signin-links";
 import { signinHeld } from "@/lib/parents/signin-reset";
-import { recordLinks, recordSends } from "@/plugins";
+import { accountingOn, recordLinks, recordSends } from "@/plugins";
 
 export const metadata = { title: "Parent" };
 
@@ -40,8 +40,10 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   // who may open that page (its own guard, Roster.Read).
   const whose = whoseDetails(await recordLinks().shape());
   const contact = whose === "person" ? await personContact(p.parentId) : null;
-  const kept = await recordSends().keptContactsOf(p.families.filter((f) => !f.previousCompany && f.open).map((f) => f.guardianId));
-  const mayCompare = can(ctx.effective, "Roster.Read");
+  // While no books are on (stage 5's slice P9) Reconciliation isn't there: nothing kept is offered to compare.
+  const booksOn = (await accountingOn()) !== null;
+  const kept = booksOn ? await recordSends().keptContactsOf(p.families.filter((f) => !f.previousCompany && f.open).map((f) => f.guardianId)) : new Map<string, string>();
+  const mayCompare = booksOn && can(ctx.effective, "Roster.Read");
   // Only the families they are a guardian of now: a removed membership's family details are no longer theirs.
   // A family's page answers Not found while the membership shape is missing or names a customer type QuickBooks no
   // longer has, or the roster cache is another company's: then none is linked for the details, and the page says why.

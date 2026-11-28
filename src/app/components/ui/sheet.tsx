@@ -253,7 +253,7 @@ export type Confirmed = { ok: true; message: string } | { ok: false; errors: str
  * one that didn't, in the dialog. `act` is the server action, called with no argument (or, with `reason`, the words
  * typed): the box gates the press here, and an action that needs it on the server too is wrapped by its caller.
  */
-export function ConfirmDialog({ label, context, title, consequence, check, reason, confirmLabel, busyLabel = "Working…", variant = "danger", size, answerHere = true, act, children }: {
+export function ConfirmDialog({ label, context, title, consequence, check, reason, confirmLabel, cancelLabel = "Cancel", busyLabel = "Working…", variant = "danger", size, answerHere = true, act, children }: {
   label: string;
   /** Words for a screen reader after the label, so a row's button names its row ("Give up on this change: Rivera Family"). */
   context?: string;
@@ -261,6 +261,8 @@ export function ConfirmDialog({ label, context, title, consequence, check, reaso
   /** A few words the press needs (a note for the audit log): one field, sent as `act`'s one argument. */
   reason?: { label: string; maxLength: number };
   confirmLabel?: string; busyLabel?: string;
+  /** The text button that closes it, in the words of what keeping things as they are means ("Keep it on"). */
+  cancelLabel?: string;
   variant?: ButtonVariant; size?: ButtonSize;
   /** False when the caller shows a press's answer itself (above a list the row leaves): this one then says nothing of a success. */
   answerHere?: boolean;
@@ -290,7 +292,7 @@ export function ConfirmDialog({ label, context, title, consequence, check, reaso
       {answerHere && answer?.ok && <ActionOutcome state={answer} />}
       <Sheet open={open} kind="confirm" title={title ?? `${label}?`} icon={variant === "danger" ? ALERT : undefined} onClose={() => { if (!pending) setOpen(false); }} footer={
         <>
-          <Button variant="text" data-autofocus onClick={() => { if (!pending) setOpen(false); }}>Cancel</Button>
+          <Button variant="text" data-autofocus onClick={() => { if (!pending) setOpen(false); }}>{cancelLabel}</Button>
           <Button variant={variant === "danger" ? "danger-filled" : "filled"} busy={pending} aria-disabled={unusable || undefined} onClick={press}>{pending ? busyLabel : (confirmLabel ?? label)}</Button>
         </>
       }>
