@@ -39,7 +39,8 @@ describe("setup finish route", () => {
     mocks.getStaffIdentity.mockResolvedValue(null);
     await mailWorks();
     await issueSetupCode();
-    await updateSetupState({ status: "open", step: "admin", adminEmail: "admin@club.org" });
+    // The books were chosen at their step (tests/integration/setup-books.test.ts).
+    await updateSetupState({ status: "open", step: "admin", adminEmail: "admin@club.org", books: "none" });
     await db.delete(auditLog); // issuing the code audited itself; each test looks only at what the route writes
   });
 

@@ -30,8 +30,9 @@ type Item = {
  * own permission. An item is shown only to someone who holds its `see` permission; the Settings menu entry is shown to
  * anyone who has at least one. Pure, so the menu, the rail, the pages and the tests read the same list.
  *
- * Integrations itself is guarded by the QuickBooks permission (the spec's decision 4): every integration permission is
- * Admin only, so holding one is holding all four (tests/unit/settings-sections.test.ts).
+ * Integrations itself has its own permission, Settings.Integrations.ReadWrite (stage 5's slice P8): it turns an accounting
+ * system on and holds the payments choice. It and every integration's permission are Admin only, so whoever sees an
+ * integration sees the page it is a row of (tests/unit/settings-sections.test.ts).
  */
 export const SETTINGS_ITEMS = [
   { key: "club", kind: "page", group: "Club", title: "Club", keywords: ["name", "short name", "color", "colour", "time zone", "treasurer"],
@@ -46,8 +47,8 @@ export const SETTINGS_ITEMS = [
     see: "Admin.Roles.ReadWrite", change: "Admin.Roles.ReadWrite", href: "/staff/settings/roles", owns: ["/staff/settings/roles"] },
   { key: "parents", kind: "page", group: "People and access", title: "Parent sign-ins", keywords: ["passwords", "codes", "welcome", "strict", "passkeys", "authenticator", "level"],
     see: "Settings.Parents.ReadWrite", change: "Settings.Parents.ReadWrite", href: "/staff/settings/parents", owns: ["/staff/settings/parents"] },
-  { key: "integrations", kind: "page", group: "Connections", title: "Integrations", keywords: ["connections", "services"],
-    see: "Settings.QuickBooks.ReadWrite", change: null, href: "/staff/settings/integrations",
+  { key: "integrations", kind: "page", group: "Connections", title: "Integrations", keywords: ["connections", "services", "accounting", "payments"],
+    see: "Settings.Integrations.ReadWrite", change: "Settings.Integrations.ReadWrite", href: "/staff/settings/integrations",
     owns: ["/staff/settings/integrations", "/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in"] },
   { key: "quickbooks", kind: "integration", under: "integrations", group: "Connections", title: "QuickBooks Online", keywords: ["QuickBooks", "Intuit", "books", "accounting", "sandbox", "roster", "Boosters Rocket", "connect", "relay", "register"],
     see: "Settings.QuickBooks.ReadWrite", change: "Settings.QuickBooks.ReadWrite", href: "/staff/settings/quickbooks", owns: ["/staff/settings/quickbooks"] },

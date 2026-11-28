@@ -6,6 +6,7 @@ import { getStaffIdentity, hasStaffSession } from "@/lib/auth/identity";
 import { effectivePermissions } from "@/lib/permissions/effective";
 import { clientIpFrom } from "@/lib/request";
 import { mailWorking } from "@/lib/mail/settings";
+import { booksStepOwed, BOOKS_FIRST_URL } from "@/lib/setup/books";
 import { writeAudit } from "@/lib/audit/log";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export async function GET(req: Request) {
   if (state.status !== "open") return to("/staff");
   if (!(await hasSetupSession())) return to("/setup");
   if (!(await mailWorking())) return to(MAIL_FIRST_URL);
+  if (await booksStepOwed()) return to(BOOKS_FIRST_URL);
   if (!state.adminEmail) return to("/setup?step=admin");
   const id = await getStaffIdentity();
   if (!id) return to(`/setup?step=admin&error=${(await hasStaffSession()) ? "not_matched" : "no_session"}`);

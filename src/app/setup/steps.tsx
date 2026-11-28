@@ -6,8 +6,9 @@ import type { MailSummary } from "@/lib/mail/settings";
 import { MailGuide } from "@/app/components/mail-settings/mail-guide";
 import {
   saveSetupProviderAction, goToStepAction, saveFirstAdminAction, startCertificateReplacementSetupAction, discardCertificateReplacementSetupAction,
-  saveSetupMailAction, sendSetupTestMailAction, saveSetupClubAction,
+  saveSetupMailAction, sendSetupTestMailAction, saveSetupClubAction, saveSetupBooksAction,
 } from "./actions";
+import { BooksForm } from "./books-form";
 import { ClubForm, type ClubValues } from "@/app/components/club-settings/club-form";
 import { MicrosoftAppSteps, GoogleStaffSteps } from "./instructions";
 import { SetupStaffSignIn, SetupStaffSignOut } from "./setup-buttons";
@@ -54,7 +55,11 @@ export function StaffStep({ n, appUrl, byKey, error }: { n: number; appUrl: stri
   );
 }
 
-export function MailStep({ n, summary, error }: { n: number; summary: MailSummary; error?: string }) {
+/** Where the mail step goes next: the club's books on a new installation, the first Admin on a reopened one. */
+type AfterMail = "books" | "admin";
+const AFTER_MAIL: Record<AfterMail, string> = { books: "Next: your books", admin: "Next: first Admin" };
+
+export function MailStep({ n, summary, error, next }: { n: number; summary: MailSummary; error?: string; next: AfterMail }) {
   return (
     <>
       <h2 className="page-title">Step {n}: Outgoing mail</h2>
@@ -62,9 +67,33 @@ export function MailStep({ n, summary, error }: { n: number; summary: MailSummar
       {error === "mail_first" && <Notice tone="problem">Save the mail settings and send a test email before going on.</Notice>}
       <MailGuide summary={summary} save={saveSetupMailAction} test={sendSetupTestMailAction} />
       <div className="stack">
-        <form action={goToStepAction.bind(null, "admin")}><button className="btn" disabled={!summary.working}>Next: first Admin</button></form>
+        <form action={goToStepAction.bind(null, next)}><button className="btn" disabled={!summary.working}>{AFTER_MAIL[next]}</button></form>
         <form action={goToStepAction.bind(null, "staff")}><button className="btn btn-outlined">Back to staff sign-in</button></form>
       </div>
+    </>
+  );
+}
+
+const BOOKS_ERRORS: Record<string, string> = {
+  books_first: "Choose where the club keeps its books first.",
+  books_choice: "That didn't go through. Choose again, then press Next.",
+};
+
+/**
+ * "Your books" (stage 5's slice P8; mock, screen 1), on a new installation: QuickBooks Online, or no accounting system
+ * with the payments choice. Choosing only records it; QuickBooks is connected after setup, from Settings.
+ */
+export function BooksStep({ n, books, byHand, error }: { n: number; books: "quickbooks" | "none"; byHand: boolean; error?: string }) {
+  const message = error ? BOOKS_ERRORS[error] : undefined;
+  return (
+    <>
+      <h2 className="page-title">Step {n}: Your books</h2>
+      <p className="lede">If the club keeps its books in an accounting system, families can see what they owe and pay from the portal. You can change this later under Settings.</p>
+      {message && <Notice tone="problem">{message}</Notice>}
+      <section className="box" aria-labelledby="books-h"><h2 id="books-h">Where the club keeps its books</h2>
+        <BooksForm books={books} payments={byHand ? "byHand" : "none"} save={saveSetupBooksAction} />
+      </section>
+      <form action={goToStepAction.bind(null, "mail")}><button className="btn btn-outlined">Back to outgoing mail</button></form>
     </>
   );
 }
@@ -78,8 +107,8 @@ const ADMIN_ERRORS: Record<string, string> = {
 
 const SIGNIN_FAILED = "The sign-in didn't complete. Check the staff sign-in values in the staff sign-in step, then try again.";
 
-export function AdminStep({ n, adminEmail, adminName, byKey, error, signinFailed }: {
-  n: number; adminEmail: string | null; adminName: string | null; byKey: ByKey; error?: string; signinFailed?: boolean;
+export function AdminStep({ n, adminEmail, adminName, byKey, error, signinFailed, back }: {
+  n: number; adminEmail: string | null; adminName: string | null; byKey: ByKey; error?: string; signinFailed?: boolean; back: "books" | "mail";
 }) {
   const message = signinFailed ? SIGNIN_FAILED : error ? ADMIN_ERRORS[error] : undefined;
   return (
@@ -94,7 +123,7 @@ export function AdminStep({ n, adminEmail, adminName, byKey, error, signinFailed
         </div>}
         {message && <><Notice tone="problem">{message}</Notice><SetupStaffSignOut /></>}
       </section>
-      <form action={goToStepAction.bind(null, "mail")}><button className="btn btn-outlined">Back to outgoing mail</button></form>
+      <form action={goToStepAction.bind(null, back)}><button className="btn btn-outlined">{back === "books" ? "Back to your books" : "Back to outgoing mail"}</button></form>
     </>
   );
 }

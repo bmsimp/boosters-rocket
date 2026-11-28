@@ -80,9 +80,11 @@ describe("the Settings items", () => {
     expect(qb.change).toBe("Settings.QuickBooks.ReadWrite");
   });
 
-  it("guards Integrations with the QuickBooks permission, the same as holding any integration's, since all four are Admin only", () => {
+  it("guards Integrations with its own permission, Admin only like every integration's", () => {
     const integrations = SETTINGS_ITEMS.find((s) => s.key === "integrations")!;
-    expect(integrations.see).toBe("Settings.QuickBooks.ReadWrite");
+    expect(integrations.see).toBe("Settings.Integrations.ReadWrite");
+    expect(integrations.change).toBe("Settings.Integrations.ReadWrite");
+    expect(ADMIN_ONLY).toContain("Settings.Integrations.ReadWrite");
     for (const s of integrationItems(ADMIN, [])) expect(ADMIN_ONLY, s.key).toContain(s.see);
   });
 

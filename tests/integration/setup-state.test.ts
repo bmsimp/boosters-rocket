@@ -12,18 +12,18 @@ describe("setup state", () => {
   beforeEach(async () => { await resetDb(); resetSetupCodeLimiter(); clearSetupStatusCache(); });
 
   it("starts open at the club step", async () => {
-    expect(await getSetupState()).toEqual({ status: "open", step: "club", adminEmail: null, adminName: null, finishedAt: null });
+    expect(await getSetupState()).toEqual({ status: "open", step: "club", adminEmail: null, adminName: null, finishedAt: null, books: null });
   });
 
   it("reads an old or unknown step as the first step, and a state saved before the name was asked as having none", async () => {
     await db.insert(setting).values({ key: "setup.state", value: { status: "open", step: "parent", adminEmail: null, finishedAt: null } })
       .onConflictDoUpdate({ target: setting.key, set: { value: { status: "open", step: "parent", adminEmail: null, finishedAt: null } } });
-    expect(await getSetupState()).toEqual({ status: "open", step: "club", adminEmail: null, adminName: null, finishedAt: null });
+    expect(await getSetupState()).toEqual({ status: "open", step: "club", adminEmail: null, adminName: null, finishedAt: null, books: null });
   });
 
-  it("has the club first, then the mail step between staff sign-in and the first Admin", async () => {
+  it("has the club first, then the mail step between staff sign-in and the books, then the first Admin", async () => {
     const { SETUP_STEPS } = await import("@/lib/setup/state");
-    expect(SETUP_STEPS).toEqual(["club", "staff", "mail", "admin"]);
+    expect(SETUP_STEPS).toEqual(["club", "staff", "mail", "books", "admin"]);
     await updateSetupState({ step: "mail" });
     expect((await getSetupState()).step).toBe("mail");
   });
