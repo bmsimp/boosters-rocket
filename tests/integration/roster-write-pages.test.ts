@@ -406,13 +406,15 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     expect(html).toContain("Add a student");
   });
 
-  it("a club with no student type says the portal can't tell a student, and offers no student", async () => {
+  // The owner's decision of 2026-11-28 (stage 5's slice P2): students are the portal's own even when the books keep none.
+  it("a club with no student type says students are kept in the portal only, and adds one there, never moving one", async () => {
     await resetDb(); stub.reset();
     tag = await connectRoster(stub, { shape: { kind: "layered", familyTypeId: "1", studentTypeId: null, parentTypeId: "2" } });
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
     const html = await renderPage(RosterEntryPage, { params: { id: await idOf("10") } });
     expect(html).toContain(NOT_HERE.noStudents.replaceAll("'", "&#x27;"));
-    expect(html).not.toContain("Add a student");
+    expect(html).toContain("QuickBooks keeps no students for this club, so students are added and changed here only.");
+    expect(html).toContain("Add a student");
     expect(html).not.toContain("Move to");
   });
 

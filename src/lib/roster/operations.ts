@@ -22,7 +22,7 @@ const LAYERED_ALL: RosterOperation[] = ["create_family", "add_student", "add_par
 export const NOT_HERE = {
   contact: "A guardian's phone and mailing address are the portal's own. Guardians change them on their Family page, and staff on the person's page; each change is sent on to QuickBooks, and Reconciliation lists any it can't send.",
   parentsInFamilyEmail: "This club's parents aren't customers of their own in QuickBooks: their addresses are in the family's email field, which is changed in QuickBooks; the roster shows it once it is read again.",
-  noStudents: "This club doesn't identify students in QuickBooks, so the portal can't tell a student and can't add or move one.",
+  noStudents: "This club doesn't identify students in QuickBooks, so students are kept in the portal only: add them under Change in the portal. They can't be moved.",
   flat: "Members aren't grouped into families, so there are no students or parents to add.",
 } as const;
 

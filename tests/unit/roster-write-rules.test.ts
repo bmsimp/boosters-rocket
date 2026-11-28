@@ -26,7 +26,7 @@ describe("what each membership shape lets staff change (v1 spec §6.1)", () => {
     expect(NOT_HERE.parentsInFamilyEmail).toMatch(/family's email field.*changed in QuickBooks/);
   });
 
-  it("layered with no student type: no student to add or move, and the page says the portal can't tell a student", () => {
+  it("layered with no student type: no student to add or move in QuickBooks, and the page says students are kept in the portal only", () => {
     const ops = shapeOperations(NO_STUDENT);
     expect(ops.offered.has("add_student")).toBe(false);
     expect(ops.offered.has("move_student")).toBe(false);
