@@ -171,7 +171,8 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   // The lines of the plugins that are on (stage 5's slice P3): QuickBooks' connection, Boosters Rocket Connect, the read
   // of every family's invoices and the buy-out check, while QuickBooks is on. With none on, none of them, and nothing
   // of theirs is read.
-  for (const p of await pluginsOn()) lines.push(...(await p.health(now)));
+  const on = await pluginsOn();
+  for (const p of on) lines.push(...(await p.health(now)));
 
   const mailTimes = [{ label: "Last sent", at: mail.status.lastSuccessAt }, { label: "Last failure", at: mail.status.lastFailureAt }];
   const mailFix = { href: "/staff/settings/mail", label: "Open mail settings" };
@@ -223,7 +224,9 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
     // Forms that can't be filed while QuickBooks is connected to another company are QuickBooks' connection to mend, not
     // Documenso's: the way to it is QuickBooks. A family with no link is no warning: its evidence is kept with no copy.
     const otherCompanyOnly = evidence.otherCompany > 0 && forms.origin !== null && forms.tokenReadable && !apiFailing;
-    lines.push({ key: "forms", title: "Forms (Documenso)", ...verdict, times: formsTimes, fix: verdict.state !== "attention" ? null : otherCompanyOnly ? { href: "/staff/settings/quickbooks", label: "Open QuickBooks settings" } : formsFix,
+    lines.push({ key: "forms", title: "Forms (Documenso)", ...verdict, times: formsTimes, fix: verdict.state !== "attention" ? null
+      // QuickBooks' settings, only while it is on: while it is off its page answers Not found (stage 5's slice P3).
+      : otherCompanyOnly && on.some((p) => p.key === "quickbooks") ? { href: "/staff/settings/quickbooks", label: "Open QuickBooks settings" } : formsFix,
       notes: [...(apiFailing && forms.status.lastApiError ? [`The failure: ${forms.status.lastApiError}.`] : []), ...notes] });
   }
 

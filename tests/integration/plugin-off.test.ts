@@ -9,15 +9,17 @@ vi.mock("@/lib/quickbooks/endpoints", async (original) => {
 
 import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { jobRun, qboConnection } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { jobRun, qboConnection, setting } from "@/lib/db/schema";
+import { BUYOUT_CHECK_MARK } from "@/lib/jobs/marks";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { healthReport } from "@/lib/health/report";
 import { TOKEN_JOB } from "@/lib/quickbooks/worker-jobs";
 import { ROSTER_JOB } from "@/lib/roster/refresh";
-import { INSTALLED } from "@/plugins";
+import { INSTALLED, settingsOff } from "@/plugins";
 import StaffHome from "@/app/staff/(app)/page";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
-import SettingsLayout from "@/app/staff/(app)/settings/layout";
+import { integrationItems } from "@/app/staff/(app)/settings/sections";
 import SettingsPage from "@/app/staff/(app)/settings/page";
 import BalancesPage from "@/app/staff/(app)/balances/page";
 import FamilyBalancePage from "@/app/staff/(app)/balances/[familyId]/page";
@@ -106,13 +108,16 @@ describe("Settings", () => {
     const on = await renderPage(IntegrationsPage);
     expect(on).toContain('data-integration="quickbooks"');
     expect(on).toContain('data-kind="accounting"');
+    expect(on).toContain("The accounting system, forms service, mail service");
     await accountingOff();
     const off = await renderPage(IntegrationsPage);
     expect(off).not.toContain('data-integration="quickbooks"');
     expect(off).not.toContain('data-kind="accounting"');
     expect(off).toContain('data-kind="forms"');
-    const layout = await renderPage(SettingsLayout as Page, { children: null });
-    expect(layout).not.toContain("/staff/settings/quickbooks");
+    expect(off).toContain("The forms service, mail service and staff sign-in providers");
+    // Find a setting is given the integrations the layout reads this way (the rail draws them only once something is typed).
+    expect(await settingsOff()).toEqual(["quickbooks"]);
+    expect(integrationItems({ isAdmin: true, permissions: new Set() }, await settingsOff()).map((i) => i.key)).toEqual(["forms", "mail", "sign-in"]);
     expect(await renderPage(SettingsPage)).not.toContain("QuickBooks");
   });
 });
@@ -138,9 +143,13 @@ describe("the worker", () => {
     await db.update(qboConnection).set({ lastError: null });
     await accountingOff();
     const ran = (await runDueJobs()).ran.map((r) => r.job);
-    for (const job of [TOKEN_JOB, ROSTER_JOB]) expect(ran).not.toContain(job);
-    expect(await ranOf()).not.toContain(TOKEN_JOB);
-    expect(await ranOf()).not.toContain(ROSTER_JOB);
+    const QUICKBOOKS_JOBS = INSTALLED.find((p) => p.key === "quickbooks")!.jobs.map((j) => j.name);
+    expect(QUICKBOOKS_JOBS).toContain(TOKEN_JOB);
+    for (const job of [...QUICKBOOKS_JOBS, "buyouts.check"]) {
+      expect(ran, job).not.toContain(job);
+      expect(await ranOf(), job).not.toContain(job);
+    }
+    expect(await db.select().from(setting).where(eq(setting.key, BUYOUT_CHECK_MARK))).toEqual([]);
     expect(stub.calls).toEqual([]);
     await resetDb(); // QuickBooks on again, as every test's club starts
     await seedConnected(stub);
