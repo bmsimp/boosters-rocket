@@ -112,7 +112,10 @@ describe("Settings", () => {
     await accountingOff();
     const off = await renderPage(IntegrationsPage);
     expect(off).not.toContain('data-integration="quickbooks"');
-    expect(off).not.toContain('data-kind="accounting"');
+    // Its kind holds only the payments choice then (slice P5b; the spec's section 2a, mock screen 2b).
+    expect(off).toContain("No accounting system is on.");
+    expect(off).toContain("Track payments by hand");
+    expect(on).not.toContain("Track payments by hand");
     expect(off).toContain('data-kind="forms"');
     expect(off).toContain("The forms service, mail service and staff sign-in providers");
     // Find a setting is given the integrations the layout reads this way (the rail draws them only once something is typed).
