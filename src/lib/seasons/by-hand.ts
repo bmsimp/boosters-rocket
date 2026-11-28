@@ -1,7 +1,7 @@
 // Payments by hand (stage 5's slice P5b, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md, section 2a):
 // how a payment requirement reads from the marks staff make, as pure functions. A mark is the season's own tick
 // (`requirement_progress.met_at`) with an amount and a date, and a note for staff that nothing here reads: a parent's
-// pages read only "Paid" or what is still owed. The writes are staff-only (./payments-by-hand.ts).
+// pages read only "Paid" or what is still owed. The writes are staff-only (markPaid() and unmarkPaid() in ./staff-progress.ts).
 import { formatMoney } from "@/lib/cents";
 import { pairKey, type Recorded } from "./kinds";
 import type { RequirementFields, Standing } from "./progress";

@@ -27,10 +27,13 @@ describe("the kinds of requirement", () => {
     expect(NO_RULE_YET.met).toBe(false);
   });
 
-  it("meets a payment requirement from QuickBooks' invoices, never by a tick", () => {
+  it("meets a payment requirement from the books or a mark by hand, never by a tick, reading what is owed until then", () => {
     const rule = KIND_RULES.payment!;
     expect(rule.ticked).toBe(false);
-    expect(rule.nothingYet({ ...item, kind: "payment" })).toEqual({ met: false, words: "No invoice yet" });
+    // What it reads with nothing yet depends on the club's settings (nothingYetNow(): the books' "No invoice yet", or by hand).
+    expect(rule.nothingYetNow).toBeTypeOf("function");
+    expect(rule.nothingYet({ ...item, kind: "payment" })).toEqual({ met: false, words: "Not paid yet" });
+    expect(rule.nothingYet({ ...item, kind: "payment", owedCents: 15000 })).toEqual({ met: false, words: "$150.00 owed" });
   });
 
   it("meets a form only by its signed document, never by a staff tick", () => {

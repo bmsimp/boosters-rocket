@@ -53,6 +53,7 @@ export async function setRequirementOwed(requirementId: string, raw: string, o: 
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
     if (r.kind !== "payment") return refuse("Only a payment has an amount owed.");
+    if ((await paymentTracking(tx)).kind !== "byHand") return refuse("An amount owed is set only while payments are tracked by hand. Reload the page.");
     if (r.owedCents === owedCents) return { ok: true as const };
     const [after] = await tx.update(requirement).set({ owedCents, updatedAt: new Date() }).where(eq(requirement.id, r.id)).returning();
     await writeAudit({ actor: o.actor, action: "season.requirement.update", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
@@ -147,9 +148,11 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
       buyoutUnitCents: requirement.buyoutUnitCents, owedCents: requirement.owedCents, form: requirement.form, formReminders: requirement.formReminders }).from(requirement)
       .where(inArray(requirement.id, sourceIds))).map(({ id, ...kept }) => [id, kept]));
     let copied = 0;
+    // While the club doesn't track payments, no payment requirement can be added, a copy's included.
+    const untracked = (await paymentTracking(tx)).kind === "none";
     for (const [i, source] of (from?.steps ?? []).entries()) {
       const target = steps.find((s) => s.position === i)!;
-      for (const [position, r] of source.requirements.entries()) {
+      for (const [position, r] of source.requirements.filter((x) => !untracked || x.kind !== "payment").entries()) {
         const [row] = await tx.insert(requirement).values({ stepId: target.id, kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo,
           amount: r.amount, amountUnit: r.amountUnit, dueOn: null, covers: r.covers, position,
           itemQboId: keptOf.get(r.id)?.itemQboId ?? null, buyoutUnitCents: keptOf.get(r.id)?.buyoutUnitCents ?? null, owedCents: keptOf.get(r.id)?.owedCents ?? null,
@@ -405,7 +408,9 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
     const recorded = await recordedFor([r.id], tx);
-    if (recorded > 0) return refuse(`${r.title} can't be removed: ${recorded === 1 ? "a tick or waiver is" : `${recorded} ticks and waivers are`} recorded against it. `
+    // A payment's rows are marks by hand, not ticks.
+    const what = r.kind === "payment" ? ["a payment mark or waiver is", "payment marks and waivers are"] : ["a tick or waiver is", "ticks and waivers are"];
+    if (recorded > 0) return refuse(`${r.title} can't be removed: ${recorded === 1 ? what[0] : `${recorded} ${what[1]}`} recorded against it. `
       + `Clear them first on its progress page, or make it optional so it no longer holds the step open.`);
     const held = await formsHolding([r.id], tx);
     if (held > 0) return refuse(formsHoldingWords(r.title, held));

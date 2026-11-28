@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { asStaff, revalidatedPaths } from "../helpers/signed-in";
+import { asParent, asStaff, renderPage, revalidatedPaths } from "../helpers/signed-in";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, requirement, requirementProgress, seasonStep } from "@/lib/db/schema";
@@ -12,6 +12,7 @@ import { NOT_TRACKED_WORDS, paymentTracking, paymentsByHand, setPaymentsByHand }
 import { markManyPaidAction, markPaidAction, unmarkPaidAction } from "@/app/staff/(app)/seasons/paid-actions";
 import { setPaymentsAction } from "@/app/staff/(app)/settings/integrations/actions";
 import { myOffers } from "@/lib/buyouts/my-buyouts";
+import Home from "@/app/(parent)/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { BAND_CAMP } from "../helpers/season";
@@ -106,6 +107,19 @@ describe("tracking payments by hand", () => {
     const progress = await loadRequirementProgress(campId, "none");
     expect(progress!.payments).toBe("byHand");
     expect(progress!.rows.find((r) => String(r.id) === family)!.paid).toMatchObject({ cents: 12050, on: "2026-09-01", note: "Check 101 at practice", by: marker.name });
+  });
+
+  it("closes its step once marked, and Home lists it as owed until then", async () => {
+    await setRequirementOwed(campId, "150", op(marker));
+    // In the step A is on (Sign-up), so Home's To do lists it.
+    const [signUp] = await db.select({ id: seasonStep.id }).from(seasonStep).where(eq(seasonStep.name, "Sign-up"));
+    await db.update(requirement).set({ stepId: signUp!.id }).where(eq(requirement.id, campId));
+    const wrapUp = async () => (await loadMySeason(a.identity))!.steps.find((s) => s.family.some((l) => l.title === BAND_CAMP))!;
+    expect((await wrapUp()).done).toBe(false);
+    asParent(a.identity);
+    expect(await renderPage(Home)).toContain("$150.00 owed");
+    await markPaid(campId, tag, String(await familyRecord(a.spec.family.qboId)), mark(), op(marker));
+    expect((await wrapUp()).family.find((l) => l.title === BAND_CAMP)!.state).toBe("done");
   });
 
   it("refuses an id the requirement isn't asked of, one already marked, a date to come, an amount that isn't one, and another kind", async () => {

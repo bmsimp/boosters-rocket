@@ -148,7 +148,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
       {canChange && (
         <section className="box" aria-labelledby="remove-h"><h2 id="remove-h">Remove</h2>
           {recorded > 0
-            ? <p>It has {recorded === 1 ? "a tick or waiver" : `${recorded} ticks and waivers`}, so it can&apos;t be removed. Clear them on its progress page first, or make it optional.</p>
+            ? <p>It has {r.kind === "payment" ? (recorded === 1 ? "a payment mark or waiver" : `${recorded} payment marks and waivers`) : recorded === 1 ? "a tick or waiver" : `${recorded} ticks and waivers`}, so it can&apos;t be removed. Clear them on its progress page first, or make it optional.</p>
             : <><p>Nothing is recorded against this requirement yet, so it can be removed.</p>
                 <OneButton label="Remove this requirement" pendingLabel="Removing…" act={removeRequirementAction.bind(null, r.id)} goTo={back} /></>}
         </section>

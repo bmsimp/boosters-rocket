@@ -17,6 +17,7 @@ import { PasskeyOffer } from "./passkey-offer";
 import { PageHeader } from "../components/ui/page-header";
 import { myMessagesSummary } from "@/lib/messages/parent";
 import { HomeMessages } from "./messages/message-parts";
+import { paymentTracking } from "@/lib/settings/payments";
 
 export const metadata = { title: "Home" };
 
@@ -73,7 +74,7 @@ export default async function ParentHome() {
         {offer.offered && <PasskeyOffer portalOrigin={offer.portalOrigin} />}
         {messages && <HomeMessages summary={messages} />}
         <div className="home-lists">
-          <HomeToDo money={money} buyouts={buyouts} season={season} students={family.students} />
+          <HomeToDo money={money} buyouts={buyouts} season={season} students={family.students} paymentsByHand={(await paymentTracking()).kind === "byHand"} />
           <HomeStudents students={family.students} season={season} />
         </div>
         <div className="home-side">

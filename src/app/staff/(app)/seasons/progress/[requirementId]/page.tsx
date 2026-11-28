@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
@@ -22,6 +23,9 @@ import { markManyPaidAction, markPaidAction, unmarkPaidAction } from "../../paid
 
 export const metadata = { title: "Requirement progress" };
 export const dynamic = "force-dynamic";
+
+/** The page in BulkResults while it offers Mark paid for many (its answers outlive the rows), else as it is. */
+const Wrapped = ({ bulk, children }: { bulk: boolean; children: ReactNode }) => (bulk ? <BulkResults>{children}</BulkResults> : <>{children}</>);
 
 /** A payment's mark made by hand, for staff: the amount, the date, who marked it, and the staff note. Text only. */
 function MarkWords({ mark }: { mark: NonNullable<ProgressRow["paid"]> }) {
@@ -64,7 +68,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   const byHand = canChange && payments === "byHand", untracked = payments === "none";
   const owed = r.owedCents ? (r.owedCents / 100).toFixed(2) : "";
   const unmarked = shown.filter((row) => !row.paid && !row.metAt);
-  const table = shown.length > 0 && !untracked && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
+  const table = shown.length > 0 && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
           className="progress-rows" rows={shown} rowKey={(row) => String(row.id)} select={byHand && unmarked.length > 0 ? { label: (row) => row.name, when: (row) => !row.paid && !row.metAt } : undefined} columns={[
             { key: "name", header: r.appliesTo === "family" ? "Family" : "Student", rowHeader: true, cell: (row) => row.name },
             ...(r.appliesTo === "student" ? [{ key: "family", header: "Family", cell: (row: ProgressRow) => row.familyName }] : []),
@@ -91,7 +95,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
               </div>) } satisfies Column<ProgressRow>] : []),
           ]} />;
   return (
-    <main className="wrap single"><BulkResults>
+    <main className="wrap single"><Wrapped bulk={byHand}>
       <h1 className="page-title">{r.title}</h1>
       <p className="lede">In {step.name}, {season.name}. {describeRequirement(r)}{r.dueOn ? <> · Due <CalendarDate iso={r.dueOn} /></> : null}. <Link href={`/staff/seasons/progress?season=${season.id}`}>Back to {season.name}</Link>
         {can(ctx.effective, "Season.Steps.Read") && <> · <Link href={`/staff/seasons/${season.id}/requirements/${r.id}`}>Settings</Link></>}</p>
@@ -137,6 +141,6 @@ export default async function RequirementProgressPage({ params, searchParams }: 
           ]} />
         </section>
       )}
-    </BulkResults></main>
+    </Wrapped></main>
   );
 }

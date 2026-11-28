@@ -240,11 +240,15 @@ describe("one family never sees another's data on a parent page", () => {
         expect(season.html).toContain("Paid");
       }
       await db.insert(setting).values({ key: PAYMENTS_SETTING, value: { byHand: false } }).onConflictDoUpdate({ target: setting.key, set: { value: { byHand: false } } });
-      asParent(a.identity);
-      const season = await pageOutcome(await load(`${PARENT_DIR}/season/page.tsx`), {});
-      if (!("html" in season)) expect.fail("/season must render with payments not tracked");
-      expect(season.html).not.toContain(BAND_CAMP);
-      expect(season.html).not.toContain(TRIP_DEPOSIT);
+      for (const [viewer, other] of [[a, b], [b, a]] as const) {
+        asParent(viewer.identity);
+        for (const { file, route } of pages) {
+          const outcome = await pageOutcome(await load(file), { params: paramsFor(route, viewer) });
+          if (!("html" in outcome)) continue;
+          expect(markersIn(outcome.html, other.markers), `${file} with payments not tracked, for ${viewer.spec.family.name}`).toEqual([]);
+          for (const words of [...a.season!.staffOnly, ...b.season!.staffOnly, BAND_CAMP, TRIP_DEPOSIT]) expect(outcome.html, `${file} with payments not tracked`).not.toContain(words);
+        }
+      }
     } finally {
       await db.delete(setting).where(eq(setting.key, PAYMENTS_SETTING));
       await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, PLUGINS_ON_KEY));
