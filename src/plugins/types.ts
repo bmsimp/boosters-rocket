@@ -6,6 +6,8 @@ import type { Effective } from "@/lib/permissions/effective";
 import type { HealthLine } from "@/lib/health/report";
 import type { DetailsEvents } from "@/lib/families/events";
 import type { GuardianEvents } from "@/lib/families/guardian-events";
+import type { AppFamilyId } from "@/lib/families/ids";
+import type { ReactNode } from "react";
 
 /** The setting that says which installed plugins are on: a list of their keys (read through ./index.ts). */
 export const PLUGINS_ON_KEY = "plugins.on";
@@ -53,6 +55,18 @@ export type AddResult =
   | { ok: true; message: string; unlinked?: true; queued?: true; status?: "waiting" | "attention" }
   | { ok: false; errors: string[]; offer?: string };
 
+/** A parent tab a plugin brings: drawn after the tab whose address is `after`, with its icon in parent-tabs.tsx. */
+export type PluginParentTab = { href: string; label: string; after: string };
+
+/**
+ * What a plugin adds to a family's Home (slot `parent.homeCards`), each part drawn by the core where it goes and nothing
+ * where it is null: `lede`, a quiet line under the family's name; `todoNote` over To do and `todoRows` at its top;
+ * `todoOpen`, how many rows those are, and `figures`, whether there are figures at all (To do's empty line says
+ * "Nothing to do right now" with them, "Nothing to sign or do right now" without); `side`, a card beside the lists.
+ * Server components, given only what they show.
+ */
+export type HomeCards = { lede: ReactNode; todoNote: ReactNode; todoRows: ReactNode; todoOpen: number; figures: boolean; side: ReactNode };
+
 /** A group of the staff menu (src/app/staff/(app)/staff-menu.ts) a plugin's page may join. */
 export type StaffMenuGroup = "Families" | "Season" | "Money";
 
@@ -95,6 +109,19 @@ export type Slots = {
    * writes to the books there and answers them; with no plugin on, nothing is queued.
    */
   "records.events": DetailsEvents & GuardianEvents;
+  /** The parent bar's tabs it brings (slice P4): Payments, after Forms. None while it is off. */
+  "parent.tabs": readonly PluginParentTab[];
+  /**
+   * What it adds to Home for the session's family (slice P4), handed `ctx.familyId` and nothing else, and only for a
+   * family the portal may show (loadMyFamily()). Read before the season, so a stale money row is brought up to date
+   * before the season's payment lines are worked out from it. Parent code.
+   */
+  "parent.homeCards": (familyId: AppFamilyId) => Promise<HomeCards>;
+  /**
+   * The words a parent reads when their phone or address is saved (slice P4): the books' plugin's, for a change sent on
+   * to the books. With none on, the core says "Saved." and nothing more. `whose`: the person's details, or the family's.
+   */
+  "parent.contactSaved": (familyId: AppFamilyId, whose: "person" | "family") => Promise<string>;
   /** The staff menu, its group hubs and the phone's tab bar (slice P3): the plugin's pages, each for whom may open it. */
   "staff.menu": readonly PluginMenuEntry[];
   /**

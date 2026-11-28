@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { StaffTab } from "@/app/staff/(app)/staff-menu";
-import { PARENT_NAV } from "./parent-nav";
+import type { ParentTab } from "./parent-nav";
 import { isCurrent } from "./top-nav";
 
 const ICONS: Record<string, ReactNode> = {
@@ -38,9 +38,10 @@ function TabBar({ tabs, className }: { tabs: { href: string; label: string; icon
   );
 }
 
-export function ParentTabs() {
+/** The parent's tabs, as the frame works them out on the server (the core's and the plugins' that are on). */
+export function ParentTabs({ tabs }: { tabs: ParentTab[] }) {
   const path = usePathname();
-  return <TabBar tabs={PARENT_NAV.map((t) => ({ href: t.href, label: t.label, icon: ICONS[t.href], current: isCurrent(path, t.href) }))} />;
+  return <TabBar tabs={tabs.map((t) => ({ href: t.href, label: t.label, icon: ICONS[t.href], current: isCurrent(path, t.href) }))} />;
 }
 
 /**

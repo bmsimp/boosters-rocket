@@ -24,7 +24,7 @@ import { saveDetailsAction } from "@/app/(parent)/family/details/actions";
 import FamilyPage from "@/app/(parent)/family/page";
 import FamilyDetailsPage from "@/app/(parent)/family/details/page";
 import { NO_DETAILS, contactForm, familyDetails, personDetails, seedContactFamilies, setFamilyDetails, setPersonDetails, shownTo } from "../helpers/contact";
-import { resetDb, seedGuardian, seedStaff } from "../helpers/db";
+import { accountingOff, resetDb, seedGuardian, seedStaff } from "../helpers/db";
 import { CHENOWETH, RIVERA } from "../helpers/money";
 import { identityNow, seedParentIn, seedTwoFamilies } from "../helpers/parent";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
@@ -77,6 +77,17 @@ describe("a parent saves their phone and address in the portal", () => {
     const page = await renderPage(FamilyPage);
     expect(page).toContain(`<dt>Phone</dt><dd class="num">${NEW_PHONE}</dd>`);
     expect(page).not.toContain(RIVERA.parent.phone);
+  });
+
+  it("with no accounting system on, the save says \"Saved.\" and nothing more, and queues nothing", async () => {
+    const { r } = await seedContactFamilies(stub);
+    await accountingOff();
+    asParent(r.identity);
+    expect(await save({ ...SHOWN, phone: NEW_PHONE })).toEqual({ ok: true, message: "Saved.", current: { values: { ...SHOWN, phone: NEW_PHONE }, version: "p:1" } });
+    expect(CONTACT_COPY.savedHere).toBe("Saved.");
+    expect(await personDetails(r.identity.parentId)).toEqual({ values: { ...SHOWN, phone: NEW_PHONE }, version: 1 });
+    expect(await db.select().from(writeQueue)).toEqual([]);
+    expect(stub.apiCalls()).toEqual([]);
   });
 
   it("the address is saved as one, and the audit row holds it before and after", async () => {

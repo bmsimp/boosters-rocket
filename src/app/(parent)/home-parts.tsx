@@ -1,8 +1,7 @@
 import type { MyStudent } from "@/lib/parents/my-family";
 import type { MySeason } from "@/lib/seasons/my-season";
 import type { Line } from "@/lib/seasons/progress";
-import type { FamilyMoney } from "@/lib/money/family-money";
-import type { MyBuyoutInvoices } from "@/lib/money/my-buyout-invoices";
+import type { HomeCards } from "@/plugins/types";
 import { dueState } from "@/lib/money/due";
 import { STATE_WORDS } from "@/lib/forms/states";
 import { firstName } from "@/lib/parents/first-name";
@@ -11,13 +10,12 @@ import { SectionLabel } from "../components/ui/section-label";
 import { LinkButton } from "../components/ui/button";
 import { StateWords } from "../components/state-words";
 import type { Tone } from "../components/ui/tone";
-import { InvoiceRows, NotCurrentNote } from "./money-box";
 import { RequirementDue, RequirementTitle, SeasonNotes, asksAnything, currentStep, doneCount, stepWords } from "./season-parts";
 
 /**
  * Home's lists (docs/agents/ui.md: SectionLabel over a List of ListRow rows). Server components. Everything here comes
- * from what the page read for the session's family alone (loadFamilyMoney(ctx.familyId), loadMySeason(ctx),
- * loadMyFamily(ctx)); step names, titles and names are the club's or QuickBooks' text, written as text only.
+ * from what the page read for the session's family alone (the books' plugin's Home cards for ctx.familyId,
+ * loadMySeason(ctx), loadMyFamily(ctx)); step names, titles and names are the club's or QuickBooks' text, written as text only.
  */
 
 const isLate = (line: Line, today: string) => line.dueOn !== null && dueState(line.dueOn, today).tone === "late";
@@ -49,27 +47,27 @@ function LineAction({ line, who }: { line: Line; who: string | null }) {
 }
 
 /**
- * To do: one bordered list of what is left for the family, the open invoices first (each with its Pay), then each
- * requirement of the current step still to do for the family or a student (a payment one is its invoice, so it is left
- * to the invoice's row). The note for figures that are not current stands over it, where the paused Pays are.
+ * To do: one bordered list of what is left for the family, the open invoices first (each with its Pay: the books'
+ * plugin's rows, `money`, while one is on), then each requirement of the current step still to do for the family or a
+ * student (a payment one is its invoice, so it is left to the invoice's row). The plugin's note for figures that are
+ * not current stands over it, where the paused Pays are.
  */
-export function HomeToDo({ money, buyouts, season, students }: { money: FamilyMoney | null; buyouts?: MyBuyoutInvoices; season: MySeason | null; students: MyStudent[] | null }) {
-  const f = money?.figures ?? null;
-  const today = season?.today ?? money?.today ?? "";
+export function HomeToDo({ money, season, students }: { money: HomeCards | null; season: MySeason | null; students: MyStudent[] | null }) {
+  const today = season?.today ?? "";
   const left = askedNow(season, students).filter(({ line }) => line.state === "todo" && line.kind !== "payment");
-  const empty = (!f || f.open.length === 0) && left.length === 0;
+  const empty = (money?.todoOpen ?? 0) === 0 && left.length === 0;
   return (
     <section className="home-todo" aria-labelledby="todo-h">
       <SectionLabel id="todo-h">To do</SectionLabel>
-      {f && !f.current && <NotCurrentNote />}
+      {money?.todoNote}
       <List>
-        {f && money && <InvoiceRows f={f} today={money.today} buyouts={buyouts} />}
+        {money?.todoRows}
         {left.map(({ key, line, who }) => (
           <ListRow key={key} status={{ tone: isLate(line, today) ? "late" : "due", words: line.words }} title={<RequirementTitle line={line} />}
             meta={[who && <span className="when">{firstName(who) ?? who}</span>, line.dueOn && <RequirementDue key="due" line={line} today={today} />]}
             action={<LineAction line={line} who={who} />} />
         ))}
-        {empty && <ListRow status={{ tone: "done" }} title={f ? "Nothing to do right now" : "Nothing to sign or do right now"} />}
+        {empty && <ListRow status={{ tone: "done" }} title={money?.figures ? "Nothing to do right now" : "Nothing to sign or do right now"} />}
       </List>
     </section>
   );

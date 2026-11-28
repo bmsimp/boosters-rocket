@@ -3,11 +3,14 @@ import { existsSync } from "node:fs";
 import { E2E_DETAILS } from "./details-seed";
 import { parentSessionCookie } from "./parent-session";
 import { PARENT_DIR } from "./parent-routes";
-import { PARENT_NAV } from "../../src/app/components/parent-nav";
+import { parentNav } from "../../src/app/components/parent-nav";
 
 // Signed in as the seeded parent (scripts/seed-e2e.ts): Zelda, with the Quetzalcoatl family chosen and a second family
 // she could switch to. Nothing here changes the session or the roster, so both passes of the run find them as seeded.
 // The run has a phone pass and a desktop pass (playwright.config.ts): the tabs lead on a phone, the top nav at 840px and wider.
+// The seeded club keeps its books in QuickBooks, so its parents have the core's tabs and QuickBooks' Payments after Forms
+// (its manifest's slot `parent.tabs`, stage 5's slice P4; tests/unit/parent-nav.test.ts holds the manifest to it).
+const PARENT_NAV = parentNav([{ href: "/payments", label: "Payments", after: "/forms" }]);
 const STUDENTS = ["Xochitl Quetzalcoatl", "Yaretzi Quetzalcoatl"];
 const NOT_FOUND = "We can't find that page";
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 840;
