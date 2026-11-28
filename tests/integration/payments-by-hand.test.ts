@@ -10,7 +10,9 @@ import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { clubToday } from "@/lib/settings/club";
 import { NOT_TRACKED_WORDS, paymentTracking, paymentsByHand, setPaymentsByHand } from "@/lib/settings/payments";
 import { markManyPaidAction, markPaidAction, unmarkPaidAction } from "@/app/staff/(app)/seasons/paid-actions";
-import { setPaymentsAction } from "@/app/staff/(app)/settings/integrations/actions";
+import { setPaymentsAction, turnOnAccountingAction } from "@/app/staff/(app)/settings/integrations/actions";
+import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
+import { accountingOn as accountingOnNow } from "@/plugins";
 import { myOffers } from "@/lib/buyouts/my-buyouts";
 import Home from "@/app/(parent)/page";
 import VolunteerPage from "@/app/(parent)/volunteer/page";
@@ -79,6 +81,36 @@ describe("the payments choice", () => {
     expect(await setPaymentsAction("none")).toMatchObject({ ok: true });
     expect(await paymentsByHand()).toBe(false);
     expect(revalidatedPaths()).toContain("/");
+  });
+});
+
+describe("turning an accounting system on", () => {
+  it("draws QuickBooks Online on Integrations with no accounting system on, and an Admin's press turns it on, audited, and sends them to connect", async () => {
+    const admin = await seedStaff({ email: "admin@club.org", admin: true });
+    asStaff(admin);
+    expect(await renderPage(IntegrationsPage)).not.toContain('data-turn-on="quickbooks"');
+    await accountingOff();
+    await setPaymentsByHand(false, op(marker));
+    const page = await renderPage(IntegrationsPage);
+    expect(page).toContain('data-turn-on="quickbooks"');
+    expect(page).toContain("Shows each family its invoices with a Pay button. You connect it next.");
+    expect(page).toContain("Turn on QuickBooks Online");
+    expect(page.indexOf("Turn on QuickBooks Online")).toBeLessThan(page.indexOf("Track payments by hand"));
+    expect(await turnOnAccountingAction("xero")).toMatchObject({ ok: false });
+    expect(await turnOnAccountingAction("quickbooks")).toEqual({ ok: true, message: "QuickBooks Online is on. Connect it next.", next: "/staff/settings/quickbooks/setup" });
+    expect((await accountingOnNow())?.key).toBe("quickbooks");
+    expect(await audits("plugins.accounting.on")).toEqual([expect.objectContaining({ actorId: admin.id, before: { on: [] }, after: { on: ["quickbooks"] } })]);
+    // The payments choice is kept for when it is off again, and a second press changes nothing.
+    expect(await paymentsByHand()).toBe(false);
+    expect(await turnOnAccountingAction("quickbooks")).toMatchObject({ ok: false, errors: ["QuickBooks Online is on already."] });
+    expect(await audits("plugins.accounting.on")).toHaveLength(1);
+  });
+
+  it("is refused to staff who aren't Admins", async () => {
+    await accountingOff();
+    asStaff(marker);
+    await expect(turnOnAccountingAction("quickbooks")).rejects.toThrow();
+    expect(await accountingOnNow()).toBeNull();
   });
 });
 

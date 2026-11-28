@@ -386,6 +386,9 @@ test("payments by hand, for the owner to look at", async ({ page, context }, inf
     await expect(page.getByRole("radio", { name: /^Track payments by hand/ })).toBeChecked();
     await settle(page);
     await page.screenshot(shot("payments-choice", info.project.name));
+    // The Accounting section alone: QuickBooks Online to turn on, and the payments choice under it.
+    await expect(page.getByRole("button", { name: "Turn on QuickBooks Online" })).toBeVisible();
+    await page.locator('[data-kind="accounting"]').screenshot({ path: `test-results/screenshots/accounting-turn-on-${info.project.name}.png` });
 
     await page.goto(`/staff/seasons/progress/${feeId}?mark=${familyId}`);
     const one = page.getByRole("dialog", { name: /^Mark .* paid$/ });

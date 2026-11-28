@@ -145,6 +145,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "parents.guardian_links.filled": "Each guardian's link to the QuickBooks record their sign-in came from made where the portal had none, with counts",
   "parents.guardian_columns.dropped": "The guardian rows' old copies of their QuickBooks customers removed, every row kept, with counts",
   "parents.retired_records.dropped": "The retired reviews' records removed: addresses held for staff to review, families matched across QuickBooks companies, the QuickBooks record an email change named, and the review's settings, with counts",
+  "plugins.accounting.on": "An accounting system turned on, to be connected next",
   "quickbooks.check.cut_off": "An unfinished check of the portal's QuickBooks requests was found cut off",
   "quickbooks.check.end": "Check of the portal's QuickBooks requests finished",
   "quickbooks.check.record.asked": "The request check asked QuickBooks to make one of its test records",
