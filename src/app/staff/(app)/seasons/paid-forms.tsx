@@ -16,7 +16,7 @@ const NOTE_LABEL = "Note for staff (optional)";
 const NOTE_HINT = "The family never sees it.";
 
 /** Mark paid for one family or student: the amount received (the amount owed to start with), the date paid (today), and a note. */
-export function MarkPaidForm({ amount, today, act }: { amount: string; today: string; act: (values: MarkValues) => Promise<Done> }) {
+export function MarkPaidForm({ name, amount, today, act }: { name: string; amount: string; today: string; act: (values: MarkValues) => Promise<Done> }) {
   const id = useId();
   const [values, setValues] = useState<MarkValues>({ amount, paidOn: today, note: "" });
   const set = (k: keyof MarkValues) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [k]: e.target.value }));
@@ -27,7 +27,7 @@ export function MarkPaidForm({ amount, today, act }: { amount: string; today: st
       <TextInput id={`${id}-date`} label="Date paid" type="date" max={today} value={values.paidOn} onChange={set("paidOn")} />
       <TextArea id={`${id}-note`} label={NOTE_LABEL} hint={NOTE_HINT} rows={2} maxLength={500} value={values.note} onChange={set("note")} />
       {state && <ActionOutcome state={state} />}
-      <Button busy={pending} onClick={() => startTransition(() => run())}>{pending ? "Marking…" : "Mark paid"}</Button>
+      <Button busy={pending} onClick={() => startTransition(() => run())}>{pending ? "Marking…" : `Mark ${name} paid`}</Button>
     </form>
   );
 }
@@ -46,7 +46,7 @@ export function MarkManyPaid({ rows, noun, amount, today, act }: {
   const words = (n: number) => `Mark ${n} ${n === 1 ? noun.one : noun.many} paid`;
   return (
     <BulkAction rows={shown} label={words} confirmLabel={words} busyLabel="Marking…" done="marked paid" fields={fields}
-      description="Each one sees it as paid at once. One already marked is skipped."
+      description="Their families see it as paid at once. Any already marked paid are skipped."
       act={(ids: string[], v: Record<string, string>) => act(ids, { amount: v.amount ?? "", paidOn: v.paidOn ?? "", note: v.note ?? "" })} />
   );
 }
@@ -66,8 +66,7 @@ export function OwedForm({ initial, each, save }: { initial: string; each: strin
   const [state, run, pending] = useActionState(async () => safely(() => save(amount), failed), null);
   return (
     <form onSubmit={noSubmit} className="stack">
-      <TextInput id={id} label={`Amount owed by ${each} (optional)`} hint="Leave it empty and families read “Not paid yet” until it is marked paid."
-        inputMode="decimal" maxLength={20} value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <TextInput id={id} label={`Amount owed by ${each} (optional)`} inputMode="decimal" maxLength={20} value={amount} onChange={(e) => setAmount(e.target.value)} />
       {state && <ActionOutcome state={state} />}
       <Button variant="outlined" busy={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving…" : "Save the amount owed"}</Button>
     </form>

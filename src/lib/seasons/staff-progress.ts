@@ -300,7 +300,7 @@ const NOT_BY_HAND = "Payments aren't tracked by hand now, so this can't be marke
 /** A mark's fields checked: the amount in cents, a date that has come, and the note trimmed (null when empty). */
 async function checkMark(input: MarkInput): Promise<{ ok: true; cents: number; paidOn: string; note: string | null } | Refused> {
   const cents = typedCents(input.amount);
-  if (cents === null || cents > MAX_PAID_CENTS) return refuse("Enter the amount received in dollars and cents, such as 150 or 150.00.");
+  if (cents === null || cents > MAX_PAID_CENTS) return refuse("Enter the amount received in dollars and cents, such as 150 or 150.00, up to $100,000.");
   if (!isCalendarDate(input.paidOn)) return refuse("Enter the date it was paid as a day on the calendar.");
   if (input.paidOn > (await clubToday())) return refuse("The date it was paid can't be in the future.");
   const note = input.note.trim();

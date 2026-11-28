@@ -84,9 +84,9 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                   ? <UndoPayment name={row.name} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
                   : byHand && !row.metAt && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
                       description={`${r.title}${r.owedCents ? `, ${formatMoney(r.owedCents)} owed` : ""}. The family sees it as paid at once.`}>
-                      <MarkPaidForm amount={owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
+                      <MarkPaidForm name={row.name} amount={owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
                     </Drawer>)}
-                {row.waivedAt
+                {untracked ? null : row.waivedAt
                   ? <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.id))} />
                   : <Drawer param="waive" value={String(row.id)} label={`Waive for ${row.name}`} size="sm"
                       description="The family reads only “Waived”, never your reason.">

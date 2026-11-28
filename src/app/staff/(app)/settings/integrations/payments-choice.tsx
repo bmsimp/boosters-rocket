@@ -24,7 +24,7 @@ export function PaymentsChoice({ chosen, save }: { chosen: Choice; save: (choice
       <ChoiceGroup name="payments" legend="Payments" hint="How the club keeps track of what families pay, without an accounting system." value={choice}
         onChange={(v) => setChoice(v === "none" ? "none" : "byHand")} options={PAYMENTS_OPTIONS} cols={1} />
       {state && <ActionOutcome state={state} />}
-      <Button variant="outlined" busy={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving…" : "Save the payments choice"}</Button>
+      <Button busy={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving…" : "Save the payments choice"}</Button>
     </form>
   );
 }
