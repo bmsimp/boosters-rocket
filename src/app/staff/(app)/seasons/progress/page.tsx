@@ -8,6 +8,7 @@ import { listSeasons } from "@/lib/seasons/setup";
 import { defaultProgressSeasonId, loadProgressOverview } from "@/lib/seasons/staff-progress";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
+import { NOT_TRACKED_WORDS } from "@/lib/settings/payments";
 
 export const metadata = { title: "Season progress" };
 export const dynamic = "force-dynamic";
@@ -49,7 +50,7 @@ export default async function ProgressPage({ searchParams }: { searchParams: Pro
                   { key: "title", header: "Requirement", rowHeader: true, cell: (r) => <Link href={`/staff/seasons/progress/${r.id}`}>{r.title}</Link> },
                   { key: "required", header: "Required", cell: (r) => (r.required ? "Required" : "Optional") },
                   { key: "asked", header: "Asked of", cell: (r) => (r.appliesTo === "family" ? "Each family" : "Each student") },
-                  { key: "done", header: "Done", numeric: true, cell: (r) => tally(r.counts) },
+                  { key: "done", header: "Done", numeric: true, cell: (r) => (r.notTracked ? NOT_TRACKED_WORDS : tally(r.counts)) },
                 ]} />
               )}
             </section>

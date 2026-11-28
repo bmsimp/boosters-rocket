@@ -100,7 +100,8 @@ export function StepForm({ initial, save }: { initial: { name: string; startsOn:
 }
 
 export type RequirementFields = { title: string; required: boolean; amount: number | null; amountUnit: "shifts" | "hours" | null; dueOn: string | null };
-export type KindChoice = { value: string; label: string; available: boolean };
+/** `why`: a few words for a kind that can't be chosen now ("coming later" when none is given). */
+export type KindChoice = { value: string; label: string; available: boolean; why?: string };
 
 /**
  * A requirement's settings (v1 spec §10.1). With `kinds` it is the form for a new one, which also asks the kind and
@@ -132,7 +133,7 @@ export function RequirementForm({ kinds, kind, initial, perStudent = true, add, 
       {kinds && (
         <label className="field"><span>Kind</span>
           <select value={chosenKind} onChange={(e) => setKind(e.target.value)}>
-            {kinds.map((k) => <option key={k.value} value={k.value} disabled={!k.available}>{k.label}{k.available ? "" : " (coming later)"}</option>)}
+            {kinds.map((k) => <option key={k.value} value={k.value} disabled={!k.available}>{k.label}{k.available ? "" : ` (${k.why ?? "coming later"})`}</option>)}
           </select></label>
       )}
       <label className="field"><span>What it is, in your club&apos;s words</span><input maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>

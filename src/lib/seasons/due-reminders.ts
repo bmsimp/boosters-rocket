@@ -18,6 +18,7 @@ import { moneyRows } from "@/lib/money/stored";
 import { getParentSettings } from "@/lib/parents/settings";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { getClubSettings } from "@/lib/settings/club";
+import { paymentTracking, type PaymentTracking } from "@/lib/settings/payments";
 import { dateWords } from "@/lib/volunteer/clock";
 import { checklistVerdict, dueToday, owedReminders, paymentVerdict, type DueKind, type Verdict } from "./due-reminder-rules";
 import type { SubjectId } from "./progress";
@@ -97,9 +98,11 @@ const emailKey = (e: Claim) => `${e.kind}|${String(e.familyId)}|${e.dueOn}|${e.p
  * What each family still has to do for the current season's required payments and checklist items due on these days,
  * judged as the parent's pages judge them. A checklist item by its tick; a payment by the figures QuickBooks last gave
  * the family, its amount only from figures within freshSeconds, and nothing at all when they can't tell (paymentVerdict).
- * A waiver, whatever its reason, sends nothing; the reason itself is never read into an email.
+ * A waiver, whatever its reason, sends nothing; the reason itself is never read into an email. With no accounting system
+ * on (stage 5's slice P5b), a payment tracked by hand is reminded while it isn't marked paid, in the words a parent reads
+ * ("$150.00 owed"), and one the club doesn't track sends nothing. A mark's staff note is never read here.
  */
-async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[]) {
+async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[], tracking: PaymentTracking["kind"]) {
   const rows = await db.select({ r: requirement }).from(requirement).innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId))
     .where(and(eq(season.isCurrent, true), inArray(requirement.kind, ["payment", "checklist"]), eq(requirement.required, true), inArray(requirement.dueOn, due.map((d) => d.dueOn))))
     .orderBy(asc(seasonStep.position), asc(requirement.position), asc(requirement.createdAt));
@@ -107,8 +110,8 @@ async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[]) 
   const families = await loadSeasonFamilies();
   if (families.length === 0) return [];
   const covers = await everyCover(rows.filter((x) => x.r.covers === "chosen").map((x) => x.r.id));
-  const requirements = rows.map((x) => toRequirement(x.r, covers.get(x.r.id) ?? []));
-  const payments = requirements.some((r) => r.kind === "payment");
+  const requirements = rows.filter((x) => x.r.kind !== "payment" || tracking !== "none").map((x) => toRequirement(x.r, covers.get(x.r.id) ?? []));
+  const payments = tracking === "books" && requirements.some((r) => r.kind === "payment");
   // As a parent's page sees it: a payment's amount only from figures read within freshSeconds. A payment with no figures
   // that may be shown has no standing of its own, and reads as "No invoice yet", which sends nothing (paymentVerdict).
   // The figures are kept by the app's family, so a family and each of its students read the family's row by its id.
@@ -123,7 +126,7 @@ async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[]) 
   };
   // The figures' age is judged by the real time, whatever day the wake is deciding for.
   const nowMs = Date.now();
-  const verdict = (r: (typeof requirements)[number], subject: SubjectId): Verdict => r.kind === "checklist"
+  const verdict = (r: (typeof requirements)[number], subject: SubjectId): Verdict => r.kind === "checklist" || tracking === "byHand"
     ? checklistVerdict(facts.standing(r, subject), facts.waived(r.id, subject))
     : paymentVerdict({ standing: facts.standing(r, subject), readAt: readAtOf(subject), waived: facts.waived(r.id, subject), nowMs });
   return owedReminders({ due, requirements, families, verdict });
@@ -141,7 +144,8 @@ export async function sendDueReminders(now: Date = new Date()): Promise<{ sent: 
   if (!settings.signin || !settings.welcome || !(await mailWorking())) return none;
   const day = dueToday((await getClubSettings()).timeZone, now);
   if (!day) return none;
-  const owed = await owedToday(day.due);
+  const tracking = (await paymentTracking()).kind;
+  const owed = await owedToday(day.due, tracking);
   // Each family's guardians by its membership rows (guardian.family_id, the app's own family), only those the gate
   // would let in: a reminder asks them to sign in.
   const people = owed.length === 0 ? [] : await db.select({ familyId: guardian.familyId, parentId: parent.id, email: parent.email }).from(guardian).innerJoin(parent, eq(parent.id, guardian.parentId))
@@ -158,7 +162,8 @@ export async function sendDueReminders(now: Date = new Date()): Promise<{ sent: 
     tried++;
     const message = requirementDueMessage(brand!, e.email, {
       dueWords: dateWords(e.dueOn), daysLeft: e.days, items: e.items.map((i) => ({ title: i.title, forName: i.forName, standing: i.words })),
-      season: `${base()}/season`, payments: e.items.some((i) => i.kind === "payment") ? `${base()}/payments` : null,
+      // The Payments page is the books': by hand, a payment is on the season page alone.
+      season: `${base()}/season`, payments: tracking === "books" && e.items.some((i) => i.kind === "payment") ? `${base()}/payments` : null,
     });
     const out = await sendMail(message, { purpose: "due_reminder", actor: ACTOR });
     await settle(id, out.ok);

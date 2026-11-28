@@ -4,6 +4,8 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { KIND_LABELS, KIND_RULES, REQUIREMENT_KINDS } from "@/lib/seasons/kinds";
+import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
+import { formatMoney } from "@/lib/cents";
 import { stepsOutOfOrder } from "@/lib/seasons/progress";
 import { describeRequirement, getSeasonSetup } from "@/lib/seasons/setup";
 import { rosterListsNoStudents } from "@/lib/seasons/subjects";
@@ -33,7 +35,11 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   const season = isUuid(id) ? await getSeasonSetup(id) : null;
   if (!season) notFound();
   const canChange = can(ctx.effective, "Season.Steps.ReadWrite"), seesProgress = can(ctx.effective, "Season.Progress.Read");
-  const kinds: KindChoice[] = REQUIREMENT_KINDS.map((k) => ({ value: k, label: KIND_LABELS[k], available: KIND_RULES[k] !== null }));
+  // While the club doesn't track payments, no payment requirement can be added (stage 5's slice P5b).
+  const payments = (await paymentTracking()).kind;
+  const kinds: KindChoice[] = REQUIREMENT_KINDS.map((k) => (k === "payment" && payments === "none"
+    ? { value: k, label: KIND_LABELS[k], available: false, why: "payments aren't tracked" }
+    : { value: k, label: KIND_LABELS[k], available: KIND_RULES[k] !== null }));
   const dated = season.steps.some((s) => s.startsOn !== null || s.endsOn !== null);
   // The current step follows the order of the steps, so one dated out of turn is passed over: staff are told which.
   const outOfOrder = stepsOutOfOrder(season.steps).map((i) => season.steps[i]!.name);
@@ -83,7 +89,9 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
 }</span>
                 {r.dueOn && <span className="when">Due <CalendarDate iso={r.dueOn} /></span>}
                 {/* A payment is met by invoices carrying its item: until one is chosen on its page, nothing can meet it. */}
-                {r.kind === "payment" && r.itemQboId === null && <span className="when"><StateWords state="todo" words="No QuickBooks product or service chosen yet" /></span>}
+                {r.kind === "payment" && payments === "books" && r.itemQboId === null && <span className="when"><StateWords state="todo" words="No QuickBooks product or service chosen yet" /></span>}
+                {r.kind === "payment" && payments === "none" && <span className="when">{NOT_TRACKED_WORDS}</span>}
+                {r.kind === "payment" && payments === "byHand" && r.owedCents ? <span className="when">{formatMoney(r.owedCents)} owed by {r.appliesTo === "family" ? "each family" : "each student"}</span> : null}
                 {seesProgress && <span className="when"><Link className="link-line" href={`/staff/seasons/progress/${r.id}`}>Who has done it</Link></span>}
               </div></li>))}</ul>
           )}

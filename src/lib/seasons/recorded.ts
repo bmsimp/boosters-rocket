@@ -12,7 +12,8 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { requirement, seasonStep } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
-import { KIND_RULES, NO_RULE_YET, pairKey, type Recorded, type Viewing } from "./kinds";
+import { paymentTracking } from "@/lib/settings/payments";
+import { KIND_RULES, NO_RULE_YET, pairKey, trackedOnly, type Recorded, type Viewing } from "./kinds";
 import {
   seasonStanding, subjectsOf, type Facts, type FamilyRoster, type Requirement, type SeasonStanding, type Standing, type Step, type SubjectId, type SubjectsAsked,
 } from "./progress";
@@ -26,7 +27,7 @@ export type RequirementRow = typeof requirement.$inferSelect;
 /** A requirement as the rules read it. `coveredIds` is whatever part of its list the caller was allowed to load. */
 export function toRequirement(row: RequirementRow, coveredIds: readonly SubjectId[]): Requirement {
   return { id: row.id, kind: row.kind, title: row.title, required: row.required, appliesTo: row.appliesTo, amount: row.amount, amountUnit: row.amountUnit,
-    dueOn: row.dueOn, covers: row.covers, coveredIds };
+    dueOn: row.dueOn, covers: row.covers, coveredIds, owedCents: row.owedCents };
 }
 
 type NothingYet = (r: Requirement) => Standing;
@@ -74,9 +75,12 @@ export async function loadFacts(requirements: readonly Requirement[], asked: Sub
  * page about one family are built from. Only that family's entries of each chosen list, and only what is recorded for
  * the family and the students given, are read; a requirement asked of none of them is dropped here, title and all.
  * The caller answers for `family`: a parent's query builds it from the session, a staff one from the roster.
- * `recorded` holds the waiver reasons, which are for staff: a parent's query does not pass it on.
+ * `recorded` holds the waiver reasons, which are for staff: a parent's query does not pass it on. While the club
+ * doesn't track payments (src/lib/settings/payments.ts), its payment requirements count toward nothing (trackedOnly()),
+ * and with `untracked: "hide"`, a parent's, they are dropped here, title and all.
  */
-export async function loadFamilyStanding(seasonId: string, family: FamilyRoster, viewing: Viewing): Promise<{ today: string; standing: SeasonStanding; recorded: Recorded[] }> {
+export async function loadFamilyStanding(seasonId: string, family: FamilyRoster, viewing: Viewing, o: { untracked?: "hide" | "show" } = {},
+  ): Promise<{ today: string; standing: SeasonStanding; recorded: Recorded[] }> {
   const asked: SubjectsAsked = { families: [family.familyId], students: family.students.map((s) => s.id) };
   const [steps, today] = await Promise.all([
     db.select().from(seasonStep).where(eq(seasonStep.seasonId, seasonId)).orderBy(asc(seasonStep.position), asc(seasonStep.createdAt)),
@@ -87,7 +91,10 @@ export async function loadFamilyStanding(seasonId: string, family: FamilyRoster,
   // Only this family's own entries of each chosen list are read.
   const covers = await loadCovers(rows.filter((r) => r.covers === "chosen").map((r) => r.id), asked);
   // A requirement that is asked of nobody in this family goes no further than this line.
-  const asksThem = rows.map((r) => ({ stepId: r.stepId, requirement: toRequirement(r, covers.get(r.id) ?? []) })).filter((r) => subjectsOf(r.requirement, family).length > 0);
+  const tracked = await trackedOnly(rows.map((r) => toRequirement(r, covers.get(r.id) ?? [])));
+  const hidden = o.untracked === "hide" && rows.some((r) => r.kind === "payment") && (await paymentTracking()).kind === "none";
+  const asksThem = rows.map((r, i) => ({ stepId: r.stepId, requirement: tracked[i]! }))
+    .filter((r) => subjectsOf(r.requirement, family).length > 0 && !(hidden && r.requirement.kind === "payment"));
   const { facts, recorded } = await loadFacts(asksThem.map((r) => r.requirement), asked, viewing);
   const ordered: Step[] = steps.map((s) => ({ id: s.id, name: s.name, startsOn: s.startsOn, endsOn: s.endsOn,
     requirements: asksThem.filter((r) => r.stepId === s.id).map((r) => r.requirement) }));

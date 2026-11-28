@@ -313,3 +313,65 @@ test("Settings › Backups, for the owner to look at", async ({ page, browser },
     await sql`DELETE FROM setting WHERE key IN ('backup.agent', 'backup.last_success')`;
   }
 });
+
+/**
+ * Payments by hand (stage 5's slice P5b): QuickBooks is turned off for the pictures and the band fee asks $150 of each
+ * family. Settings › Integrations with the payments choice; the band fee's progress page with Mark paid's Drawer open for
+ * the signed-in family, and with two rows ticked and the bulk Drawer open; and the parent's Season page, owed and then
+ * paid. Everything is put back after: the mark, the amount, the choice and QuickBooks.
+ */
+test("payments by hand, for the owner to look at", async ({ page, context }, info) => {
+  const [fee] = await sql`SELECT id FROM requirement WHERE title = 'Band fee'`;
+  const [family] = await sql`SELECT family_id FROM accounting_link WHERE customer_id = 'E2E-FAMILY' AND family_id IS NOT NULL`;
+  const feeId = fee!.id as string, familyId = family!.family_id as string;
+  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE requirement SET owed_cents = 15000 WHERE id = ${feeId}`;
+  try {
+    await page.goto("/staff/settings/integrations");
+    await expect(page.getByRole("radio", { name: /^Track payments by hand/ })).toBeChecked();
+    await settle(page);
+    await page.screenshot(shot("payments-choice", info.project.name));
+
+    await page.goto(`/staff/seasons/progress/${feeId}?mark=${familyId}`);
+    const one = page.getByRole("dialog", { name: /^Mark .* paid$/ });
+    await expect(one).toBeVisible();
+    await expect(one.getByLabel("Amount received")).toHaveValue("150.00");
+    await one.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/mark-paid-one-${info.project.name}.png` });
+
+    await page.goto(`/staff/seasons/progress/${feeId}`);
+    const boxes = page.locator("tbody").getByRole("checkbox");
+    await boxes.nth(0).check();
+    await boxes.nth(1).check();
+    await settle(page);
+    await page.screenshot(shot("mark-paid-ticked", info.project.name));
+    const label = "Mark 2 families paid";
+    if (info.project.name === "phone") {
+      await page.getByRole("button", { name: "2 selected · Actions" }).click();
+      await page.getByRole("dialog", { name: "2 families selected" }).getByRole("button", { name: label }).click();
+    } else {
+      await page.locator(".bulk-bar").getByRole("button", { name: label }).click();
+    }
+    const many = page.getByRole("dialog", { name: label });
+    await expect(many).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/mark-paid-many-${info.project.name}.png` });
+    await page.keyboard.press("Escape");
+
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto("/season");
+    await expect(page.getByText("$150.00 owed")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("parent-season-owed", info.project.name));
+    await sql`INSERT INTO requirement_progress (requirement_id, family_id, met_at, paid_cents, paid_on, paid_note) VALUES (${feeId}, ${familyId}, now(), 15000, CURRENT_DATE, 'Check 1201 at practice')`;
+    await page.reload();
+    await expect(page.getByText("Check 1201")).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("parent-season-paid", info.project.name));
+  } finally {
+    await sql`DELETE FROM requirement_progress WHERE requirement_id = ${feeId}`;
+    await sql`UPDATE requirement SET owed_cents = NULL WHERE id = ${feeId}`;
+    await sql`DELETE FROM setting WHERE key = 'payments.byHand'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+  }
+});

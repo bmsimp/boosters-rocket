@@ -5,6 +5,10 @@ import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
 import { integrationRows, type IntegrationRow } from "../statuses";
 import { IntegrationLogo } from "../integration-logo";
+import { accountingOn } from "@/plugins";
+import { paymentsByHand } from "@/lib/settings/payments";
+import { PaymentsChoice } from "./payments-choice";
+import { setPaymentsAction } from "./actions";
 
 export const metadata = { title: "Integrations" };
 export const dynamic = "force-dynamic";
@@ -36,6 +40,8 @@ function RowStatus({ row }: { row: IntegrationRow }): ReactNode {
 export default async function IntegrationsPage() {
   const ctx = await requireStaffPage("Settings.QuickBooks.ReadWrite");
   const rows = await integrationRows(integrationItems(ctx.effective));
+  // With no accounting system on, the payments choice (stage 5's slice P5b; the spec's section 2a, mock screen 2b).
+  const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
   return (
     <main className="wrap single integrations-page">
       <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it." />
@@ -52,6 +58,7 @@ export default async function IntegrationsPage() {
                   title={<>{r.name}{r.badge && <Badge>{r.badge}</Badge>}</>} meta={r.does} trail={<RowStatus row={r} />} />
               ))}
             </List>
+            {k.id === "accounting" && payments && <PaymentsChoice chosen={payments} save={setPaymentsAction} />}
           </section>
         );
       })}

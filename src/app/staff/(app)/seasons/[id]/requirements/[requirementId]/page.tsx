@@ -18,6 +18,12 @@ import { PaymentItemForm } from "../../../payment-item";
 import { chooseItemAction, readItemsAction } from "../../../payment-actions";
 import { FormTemplateBox } from "../../../form-template";
 import { BuyoutBox } from "../../../buyout";
+import { OwedForm } from "../../../paid-forms";
+import { setOwedAction } from "../../../payment-actions";
+import { Notice } from "@/app/components/notice";
+import { formatMoney } from "@/lib/cents";
+import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
+import { accountingOn } from "@/plugins";
 
 export const metadata = { title: "Requirement" };
 export const dynamic = "force-dynamic";
@@ -38,7 +44,13 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   const chosen = new Set(r.coveredIds.map(String));
   const onRoster = new Set(candidates.map((c) => String(c.id)));
   const noun = r.appliesTo === "family" ? "families" : "students";
-  const [item, items, itemsAt] = r.kind === "payment" ? await Promise.all([requirementItem(r.id), listItems(), itemsReadAt()]) : [null, [], null];
+  // How payments are met now (stage 5's slices P5 and P5b): the books' product or service while an accounting system is
+  // on, an amount owed while they are tracked by hand, or nothing while they aren't tracked. A buy-out is billed in the
+  // books, so it is offered only while one is on.
+  const payments = (await paymentTracking()).kind;
+  const [item, items, itemsAt] = r.kind === "payment" && payments === "books" ? await Promise.all([requirementItem(r.id), listItems(), itemsReadAt()]) : [null, [], null];
+  const each = r.appliesTo === "family" ? "each family" : "each student";
+  const offersBuyouts = Boolean((await accountingOn())?.slots["volunteer.requirementOffers"]);
   const seesVolunteer = can(ctx.effective, "Volunteer.Event.Read");
   const shifts = r.kind === "volunteer" ? await shiftsCountingToward(r.id) : [];
   const back = `/staff/seasons/${season.id}`;
@@ -58,7 +70,21 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
         )}
       </section>
 
-      {r.kind === "payment" && (
+      {r.kind === "payment" && payments === "byHand" && (
+        <section className="box" aria-labelledby="owed-h"><h2 id="owed-h">Amount owed</h2>
+          <p>{r.owedCents ? <>Families read &ldquo;{formatMoney(r.owedCents)} owed&rdquo; for {each} until staff mark it paid on its progress page.</>
+            : <>No amount is set, so families read &ldquo;Not paid yet&rdquo; until staff mark it paid on its progress page.</>}</p>
+          {canChange && <OwedForm initial={r.owedCents ? (r.owedCents / 100).toFixed(2) : ""} each={each} save={setOwedAction.bind(null, r.id)} />}
+        </section>
+      )}
+
+      {r.kind === "payment" && payments === "none" && (
+        <section className="box" aria-labelledby="owed-h"><h2 id="owed-h">Paid by</h2>
+          <Notice tone="info" live="none">{NOT_TRACKED_WORDS}. Families don&apos;t see it, and it counts toward no step.</Notice>
+        </section>
+      )}
+
+      {r.kind === "payment" && payments === "books" && (
         <section className="box" aria-labelledby="item-h"><h2 id="item-h">Paid by</h2>
           <p>{item
             ? <>Met for {r.appliesTo === "family" ? "a family when its invoices" : "a student when the invoices raised on that student"} carrying <b>{item.name ?? `the QuickBooks product or service numbered ${item.qboId}`}</b> are all paid. Parents read &ldquo;Paid&rdquo;, &ldquo;Not paid yet&rdquo; with what is left to pay, or &ldquo;No invoice yet&rdquo;.</>
@@ -107,7 +133,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
         </section>
       )}
 
-      {r.kind === "volunteer" && <BuyoutBox requirementId={r.id} unit={r.amountUnit} rosterTag={rosterTag} canChange={canChange} />}
+      {r.kind === "volunteer" && offersBuyouts && <BuyoutBox requirementId={r.id} unit={r.amountUnit} rosterTag={rosterTag} canChange={canChange} />}
 
       {canChange && place.of > 1 && (
         <section className="box" aria-labelledby="order-h"><h2 id="order-h">Order</h2>

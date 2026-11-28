@@ -37,6 +37,8 @@ export type RequirementFields = {
   /** A calendar date (YYYY-MM-DD) in the club's time zone. */
   dueOn: string | null;
   covers: "everyone" | "chosen";
+  /** Payment only, tracked by hand: what each family or student owes, in cents; null (or left out) for no amount. */
+  owedCents?: number | null;
 };
 
 export type Requirement = RequirementFields & {

@@ -17,6 +17,10 @@ export type SeedRequirement = {
   kind?: "checklist" | "payment";
   /** A payment requirement's QuickBooks product or service (requirement.item_qbo_id). */
   item?: string;
+  /** A payment tracked by hand: what each family or student owes, in cents (requirement.owed_cents). */
+  owedCents?: number;
+  /** A payment marked paid by hand, by QuickBooks ids: the amount, the club's date and the staff note (stage 5's slice P5b). */
+  marked?: { qboId: string; cents: number; on: string; note?: string }[];
   /** A chosen list, by QuickBooks ids; left out, the requirement is asked of everyone. */
   chosen?: string[];
   /** The families or students it is ticked off for, by QuickBooks ids. */
@@ -37,15 +41,16 @@ export async function seedSeason(o: { name: string; current?: boolean; steps: Se
     const [made] = await db.insert(seasonStep).values({ seasonId: s!.id, name: step.name, position, startsOn: step.startsOn ?? null, endsOn: step.endsOn ?? null }).returning();
     seeded.stepIds[step.name] = made!.id;
     for (const [at, r] of (step.requirements ?? []).entries()) {
-      const [row] = await db.insert(requirement).values({ stepId: made!.id, kind: r.kind ?? "checklist", itemQboId: r.item ?? null, title: r.title, required: r.required ?? true, appliesTo: r.appliesTo,
+      const [row] = await db.insert(requirement).values({ stepId: made!.id, kind: r.kind ?? "checklist", itemQboId: r.item ?? null, owedCents: r.owedCents ?? null, title: r.title, required: r.required ?? true, appliesTo: r.appliesTo,
         dueOn: r.dueOn ?? null, covers: r.chosen ? "chosen" : "everyone", position: at }).returning();
       seeded.requirementIds[r.title] = row!.id;
       for (const subjectQboId of r.chosen ?? []) await db.insert(requirementCover).values({ requirementId: row!.id, ...(await subjectColumns(subjectQboId, r.appliesTo)) });
-      const subjects = new Set([...(r.ticked ?? []), ...(r.waived ?? []).map((w) => w.qboId)]);
+      const subjects = new Set([...(r.ticked ?? []), ...(r.waived ?? []).map((w) => w.qboId), ...(r.marked ?? []).map((m) => m.qboId)]);
       for (const subjectQboId of subjects) {
-        const waiver = r.waived?.find((w) => w.qboId === subjectQboId);
-        await db.insert(requirementProgress).values({ requirementId: row!.id, ...(await subjectColumns(subjectQboId, r.appliesTo)), metAt: r.ticked?.includes(subjectQboId) ? new Date() : null,
-          waivedAt: waiver ? new Date() : null, waivedReason: waiver?.reason ?? null });
+        const waiver = r.waived?.find((w) => w.qboId === subjectQboId), mark = r.marked?.find((m) => m.qboId === subjectQboId);
+        await db.insert(requirementProgress).values({ requirementId: row!.id, ...(await subjectColumns(subjectQboId, r.appliesTo)), metAt: r.ticked?.includes(subjectQboId) || mark ? new Date() : null,
+          waivedAt: waiver ? new Date() : null, waivedReason: waiver?.reason ?? null,
+          ...(mark ? { paidCents: mark.cents, paidOn: mark.on, paidNote: mark.note ?? null } : {}) });
       }
     }
   }
@@ -58,6 +63,11 @@ export async function seedSeason(o: { name: string; current?: boolean; steps: Se
  */
 export const TRIP_DEPOSIT_ITEM = "4242";
 export const TRIP_DEPOSIT = "Trip deposit";
+/**
+ * The payment tracked by hand seedTwoFamilies() gives both families (stage 5's slice P5b): $40 each, and both marked paid
+ * with a staff note, which no parent page shows, the family's own included.
+ */
+export const BAND_CAMP = "Band camp fee";
 
 /** The season seedTwoFamilies() gives both families: its name and steps are the club's, shown to everyone. */
 export const TWO_FAMILY_SEASON = "Autumn Field Season";
@@ -81,8 +91,8 @@ export type FamilySeason = {
  * A requirement asked only of one family must not reach the other's pages at all, not even its title.
  */
 export async function seedTwoFamilySeason(a: ParentFamilySpec, b: ParentFamilySpec): Promise<{ season: SeededSeason; a: FamilySeason; b: FamilySeason }> {
-  const A = { carpool: "Carpool pledge QA71", piccolo: "Piccolo loan agreement QA72", reason: "Plays her own piccolo QA73" };
-  const B = { trailer: "Trailer key returned QB82", sousaphone: "Sousaphone harness check QB83", reason: "Lent the key to the director QB84" };
+  const A = { carpool: "Carpool pledge QA71", piccolo: "Piccolo loan agreement QA72", reason: "Plays her own piccolo QA73", paidNote: "Paid by check 4471 QA76" };
+  const B = { trailer: "Trailer key returned QB82", sousaphone: "Sousaphone harness check QB83", reason: "Lent the key to the director QB84", paidNote: "Cash at the car wash QB87" };
   const seeded = await seedSeason({ name: TWO_FAMILY_SEASON, steps: [
     { name: "Sign-up", requirements: [
       { title: "Handbook read", appliesTo: "family", ticked: [a.family.qboId, b.family.qboId] },
@@ -95,7 +105,10 @@ export async function seedTwoFamilySeason(a: ParentFamilySpec, b: ParentFamilySp
       { title: B.sousaphone, appliesTo: "student", chosen: [b.students[0]!.qboId], ticked: [b.students[0]!.qboId] },
     ] },
     // A payment asked of everyone and optional, so it holds no step open: A has paid it, B has not.
-    { name: "Wrap-up", requirements: [{ title: TRIP_DEPOSIT, appliesTo: "family", required: false, kind: "payment", item: TRIP_DEPOSIT_ITEM }] },
+    // And a payment marked paid by hand for both, each with a staff note (stage 5's slice P5b): both read "Paid".
+    { name: "Wrap-up", requirements: [{ title: TRIP_DEPOSIT, appliesTo: "family", required: false, kind: "payment", item: TRIP_DEPOSIT_ITEM },
+      { title: BAND_CAMP, appliesTo: "family", required: false, kind: "payment", owedCents: 4000, marked: [
+        { qboId: a.family.qboId, cents: 4000, on: "2026-09-01", note: A.paidNote }, { qboId: b.family.qboId, cents: 3500, on: "2026-09-02", note: B.paidNote }] }] },
   ] });
   const id = (title: string) => seeded.requirementIds[title]!;
   // How the trip deposit stands for a family, in the words its Season page shows: "Paid", or what is left to pay.
@@ -106,11 +119,11 @@ export async function seedTwoFamilySeason(a: ParentFamilySpec, b: ParentFamilySp
   const tripA = tripWords(a), tripB = tripWords(b);
   return {
     season: seeded,
-    a: { markers: [A.carpool, A.piccolo, A.reason, id(A.carpool), id(A.piccolo), ...(tripA === "Paid" ? [] : [tripA])], staffOnly: [A.reason],
+    a: { markers: [A.carpool, A.piccolo, A.reason, A.paidNote, id(A.carpool), id(A.piccolo), ...(tripA === "Paid" ? [] : [tripA])], staffOnly: [A.reason, A.paidNote],
       home: [TWO_FAMILY_SEASON, "Step 1 of 3", "Sign-up", A.carpool, "1 thing left to do in Sign-up"],
-      page: [TWO_FAMILY_SEASON, "Sign-up", "Uniforms", "Wrap-up", "Handbook read", A.carpool, A.piccolo, "Uniform fitting attended", "Waived", TRIP_DEPOSIT, tripA] },
-    b: { markers: [B.trailer, B.sousaphone, B.reason, id(B.trailer), id(B.sousaphone), ...(tripB === "Paid" ? [] : [tripB])], staffOnly: [B.reason],
+      page: [TWO_FAMILY_SEASON, "Sign-up", "Uniforms", "Wrap-up", "Handbook read", A.carpool, A.piccolo, "Uniform fitting attended", "Waived", TRIP_DEPOSIT, tripA, BAND_CAMP] },
+    b: { markers: [B.trailer, B.sousaphone, B.reason, B.paidNote, id(B.trailer), id(B.sousaphone), ...(tripB === "Paid" ? [] : [tripB])], staffOnly: [B.reason, B.paidNote],
       home: [TWO_FAMILY_SEASON, "Step 2 of 3", "Uniforms", B.sousaphone, "Uniform fitting attended", "1 thing left to do in Uniforms"],
-      page: [TWO_FAMILY_SEASON, "Sign-up", "Uniforms", "Wrap-up", "Handbook read", B.trailer, B.sousaphone, "Uniform fitting attended", "Waived", TRIP_DEPOSIT, tripB] },
+      page: [TWO_FAMILY_SEASON, "Sign-up", "Uniforms", "Wrap-up", "Handbook read", B.trailer, B.sousaphone, "Uniform fitting attended", "Waived", TRIP_DEPOSIT, tripB, BAND_CAMP] },
   };
 }

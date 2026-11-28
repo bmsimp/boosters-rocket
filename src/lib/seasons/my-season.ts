@@ -38,7 +38,8 @@ export async function loadMySeason(ctx: Pick<ParentCtx, "familyId" | "parentId">
   if (mine === null) return null;
   const familyRoster: FamilyRoster = { familyId: mine.familyId, students: mine.students };
   // The waiver reasons that come back with the standing are for staff, and stop here.
-  const { today, standing } = await loadFamilyStanding(current.id, familyRoster, { amounts: "fresh", parentId: ctx.parentId });
+  // A payment requirement the club doesn't track is dropped there, title and all.
+  const { today, standing } = await loadFamilyStanding(current.id, familyRoster, { amounts: "fresh", parentId: ctx.parentId }, { untracked: "hide" });
   return {
     name: current.name, today, currentIndex: standing.currentIndex, leftBefore: standing.leftBefore,
     steps: standing.steps,
