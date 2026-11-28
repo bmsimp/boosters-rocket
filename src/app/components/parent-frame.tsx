@@ -30,7 +30,8 @@ export async function ParentFrame({ who, children }: { who: Pick<ParentIdentity,
       <PageStart />
       {children}
       <footer className="wrap">
-        {club.treasurerEmail && <p>Questions about a charge? Email <a href={`mailto:${club.treasurerEmail}`}>{club.treasurerEmail}</a>.</p>}
+        {/* About a charge: only while the club keeps its books in the portal (stage 5's slice P4). */}
+        {club.treasurerEmail && on.some((p) => p.kind === "accounting") && <p>Questions about a charge? Email <a href={`mailto:${club.treasurerEmail}`}>{club.treasurerEmail}</a>.</p>}
         <PoweredBy />
       </footer>
       <ParentTabs tabs={nav} />

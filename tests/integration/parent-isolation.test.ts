@@ -5,11 +5,12 @@ import path from "node:path";
 import { createElement } from "react";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser } from "@/lib/db/schema";
+import { auditLog, setting, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser } from "@/lib/db/schema";
 import { ENROL_WINDOW_MS } from "@/lib/parents/enrolment-rule";
 import OneMoreStep from "@/app/one-more-step/page";
 import { confirmEnrolmentAppAction, startEnrolmentAppAction } from "@/app/one-more-step/actions";
 import { accountingOff, resetDb } from "../helpers/db";
+import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { seedParentSettings } from "../helpers/roster-cache";
 import { seedPassword } from "../helpers/signin-links";
 import { moneyMarkers, seedTwoFamilies, type SeededParent } from "../helpers/parent";
@@ -400,12 +401,28 @@ describe("with no accounting system on, a parent sees no money and nothing of an
     }
   });
 
-  it.each(layouts.map((l) => l.file))("the layout %s has no Payments tab", async (file) => {
-    asParent(a.identity);
-    const outcome = await pageOutcome(await load(file), { children: createElement("main", null, "the page") });
-    if (!("html" in outcome)) expect.fail(`${file} ${describeOutcome(outcome)} for a signed-in parent; it must render.`);
-    expect(outcome.html).toContain('href="/forms"');
-    expect(outcome.html).not.toContain('href="/payments"');
-    expect(markersIn(outcome.html, b.markers)).toEqual([]);
+  it.each(layouts.map((l) => l.file))("the layout %s has no Payments tab, nor the footer's line about a charge", async (file) => {
+    await db.insert(setting).values({ key: "club", value: { name: "Club", shortName: "CL", color: "#5b2a86", treasurerEmail: "treasurer@club.example" } })
+      .onConflictDoUpdate({ target: setting.key, set: { value: { name: "Club", shortName: "CL", color: "#5b2a86", treasurerEmail: "treasurer@club.example" } } });
+    const render = async () => {
+      asParent(a.identity);
+      const outcome = await pageOutcome(await load(file), { children: createElement("main", null, "the page") });
+      if (!("html" in outcome)) expect.fail(`${file} ${describeOutcome(outcome)} for a signed-in parent; it must render.`);
+      expect(markersIn(outcome.html, b.markers)).toEqual([]);
+      return outcome.html;
+    };
+    const off = await render();
+    expect(off).toContain('href="/forms"');
+    expect(off).not.toContain('href="/payments"');
+    expect(off).not.toContain("Questions about a charge");
+    // With QuickBooks on, both are there, so the checks above can fail.
+    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    try {
+      const on = await render();
+      expect(on).toContain('href="/payments"');
+      expect(on).toContain("Questions about a charge? Email");
+    } finally {
+      await accountingOff();
+    }
   });
 });
