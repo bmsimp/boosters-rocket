@@ -30,6 +30,8 @@ import { loadCovers } from "@/lib/seasons/season-rows";
 import { confirmedAmounts } from "@/lib/volunteer/credit";
 import { getRosterSource } from "@/lib/roster/source";
 import { shapeHolds } from "@/lib/roster/shape";
+import { pluginOn } from "@/plugins";
+import type { VolunteerOffer } from "@/plugins/types";
 import { guardianMay, LIVE_STATES, quoteBuyout, buyoutOffered, type Quote } from "./rules";
 import { buyoutFacts } from "./standing";
 
@@ -145,6 +147,9 @@ const isFor = (b: { studentId: AppStudentId | null }, s: Subject) => b.studentId
  * requirement. In the season's order. None while the family has no active record.
  */
 async function loadTargets(ctx: Pick<ParentCtx, "familyId" | "parentId">, only?: string): Promise<BuyoutTarget[]> {
+  // A buy-out is QuickBooks' (stage 5's slice P5): while it is off nothing is offered, and a buy-out's own page and its
+  // presses find nothing. A paid one still counts toward volunteering (./standing.ts, buyoutCredit()).
+  if (!(await pluginOn("quickbooks"))) return [];
   const rows = await db.select({ r: requirement }).from(requirement).innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId))
     .where(and(eq(season.isCurrent, true), eq(requirement.kind, "volunteer"), only ? eq(requirement.id, only) : undefined))
     .orderBy(asc(seasonStep.position), asc(requirement.position), asc(requirement.createdAt));
@@ -204,6 +209,17 @@ async function loadTargets(ctx: Pick<ParentCtx, "familyId" | "parentId">, only?:
 /** The Volunteer page's list: every buy-out choice the season gives the family, in words and amounts. */
 export async function loadMyBuyouts(ctx: Pick<ParentCtx, "familyId" | "parentId">): Promise<MyBuyout[]> {
   return (await loadTargets(ctx)).map((t) => t.view);
+}
+
+/**
+ * The Volunteer page's offers (the manifest's `volunteer.requirementOffers`): each requirement a buy-out stands on, and
+ * each one not met yet that can be bought now, in words and an amount. Of the session's family alone.
+ */
+export async function myOffers(ctx: Pick<ParentCtx, "familyId" | "parentId">): Promise<VolunteerOffer[]> {
+  return (await loadMyBuyouts(ctx)).filter((b) => b.buyout !== null || (b.may === "choose" && b.quote.ok)).map((b) => ({
+    requirementId: b.requirementId, key: b.key, title: b.title, who: b.who, standing: b.standing,
+    amountCents: b.buyout === null && b.quote.ok ? b.quote.amountCents : null,
+  }));
 }
 
 /**

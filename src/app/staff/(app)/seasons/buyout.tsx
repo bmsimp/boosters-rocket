@@ -9,6 +9,7 @@ import { OneButton } from "./forms";
 import { readItemsAction } from "./payment-actions";
 import { BuyoutForm } from "./buyout-form";
 import { setBuyoutAction } from "./buyout-actions";
+import { pluginOn } from "@/plugins";
 
 /**
  * The buy-out box of a volunteer requirement's page (v1 spec §11.5): whether families may pay instead of volunteering,
@@ -16,7 +17,8 @@ import { setBuyoutAction } from "./buyout-actions";
  * given only what it shows.
  */
 export async function BuyoutBox({ requirementId, unit, rosterTag, canChange }: { requirementId: string; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean }) {
-  const [b, items, itemsAt] = await Promise.all([requirementBuyout(requirementId), listItems(), itemsReadAt()]);
+  // Reconciliation is QuickBooks' page: while QuickBooks is off it answers Not found, so nothing links to it.
+  const [b, items, itemsAt, reconciles] = await Promise.all([requirementBuyout(requirementId), listItems(), itemsReadAt(), pluginOn("quickbooks")]);
   const per = perUnitWords(unit);
   const offered = b.unitCents !== null && b.item !== null;
   return (
@@ -37,7 +39,7 @@ export async function BuyoutBox({ requirementId, unit, rosterTag, canChange }: {
           <OneButton label="Read the list from QuickBooks" pendingLabel="Reading…" act={readItemsAction} />
         </>
       )}
-      <p className="hint">Buy-outs that need a look are on the <Link href="/staff/reconciliation">Reconciliation</Link> page.</p>
+      {reconciles && <p className="hint">Buy-outs that need a look are on the <Link href="/staff/reconciliation">Reconciliation</Link> page.</p>}
     </section>
   );
 }

@@ -7,7 +7,6 @@ export const CROSSINGS: Readonly<Record<string, readonly string[]>> = {
   "src/app/(parent)/home-parts.tsx": ["src/lib/money/due.ts"],
   "src/app/(parent)/money-box.tsx": ["src/lib/money/cents.ts", "src/lib/money/family-money.ts", "src/lib/money/my-buyout-invoices.ts"],
   "src/app/(parent)/season-parts.tsx": ["src/lib/money/due.ts"],
-  "src/app/(parent)/volunteer/page.tsx": ["src/lib/buyouts/my-buyouts.ts", "src/lib/money/cents.ts"],
   "src/app/(parent)/volunteer/pay-instead/[requirementId]/[choice]/page.tsx": ["src/lib/buyouts/my-buyouts.ts", "src/lib/buyouts/rules.ts", "src/lib/money/cents.ts", "src/lib/roster/shape.ts"],
   "src/app/(parent)/volunteer/pay-instead/actions.ts": ["src/lib/buyouts/writes.ts"],
   "src/app/staff/(app)/parents/[id]/page.tsx": ["src/lib/roster/queries.ts", "src/lib/roster/shape.ts", "src/lib/roster/writes.ts"],
@@ -40,9 +39,7 @@ export const CROSSINGS: Readonly<Record<string, readonly string[]>> = {
   "src/lib/parents/sessions.ts": ["src/lib/families/links.ts"],
   "src/lib/seasons/due-reminder-rules.ts": ["src/lib/money/payment-rule.ts"],
   "src/lib/seasons/due-reminders.ts": ["src/lib/money/stored.ts"],
-  "src/lib/seasons/kinds.ts": ["src/lib/buyouts/rules.ts", "src/lib/money/payment-rule.ts", "src/lib/money/payment-standings.ts"],
   "src/lib/seasons/roster-lock.ts": ["src/lib/roster/source.ts"],
   "src/lib/seasons/subjects.ts": ["src/lib/families/links.ts", "src/lib/roster/shape.ts"],
   "src/lib/signed-forms/evidence-job.ts": ["src/lib/families/links.ts", "src/lib/roster/source.ts"],
-  "src/lib/volunteer/bought.ts": ["src/lib/buyouts/rules.ts", "src/lib/buyouts/standing.ts"],
 };

@@ -883,12 +883,16 @@ export const requirement = pgTable("requirement", {
   covers: text("covers", { enum: ["everyone", "chosen"] }).notNull().default("everyone"),
   itemQboId: text("item_qbo_id"),                      // payment: the QuickBooks product or service it is met by (src/lib/money/payment-rule.ts); volunteer: what a buy-out is billed with
   buyoutUnitCents: integer("buyout_unit_cents"),       // volunteer only: a buy-out's price per shift or hour still owed, in cents; null when no buy-out is offered (src/lib/buyouts/)
+  owedCents: integer("owed_cents"),                    // payment only, tracked by hand: what each family or student owes, in cents ("$150 owed"); null for no amount (src/lib/seasons/by-hand.ts)
   position: integer("position").notNull(),
   form: jsonb("form").$type<FormSetting>(),              // the form kind only: the Documenso template and who must sign; null until staff attach one
   formReminders: jsonb("form_reminders").$type<FormReminders>(), // the form kind only: when reminders go (staff Forms page); null for none
   createdAt: created(),
   updatedAt: updated(),
-}, (t) => [index("requirement_step_ix").on(t.stepId, t.position)]);
+}, (t) => [
+  index("requirement_step_ix").on(t.stepId, t.position),
+  check("requirement_owed_cents", sql`${t.owedCents} is null or (${t.kind} = 'payment' and ${t.owedCents} > 0)`),
+]);
 
 /**
  * The families or students a requirement with `covers = 'chosen'` is asked of: the app's own records, a family for a
@@ -913,7 +917,9 @@ export const requirementCover = pgTable("requirement_cover", {
  * What is recorded for one family or one student against one requirement: that it is met, a waiver, or both. A row
  * exists only while it records something. It names the app's own family (`family_id`) for a per-family requirement
  * and the app's own student (`student_id`) for a per-student one, exactly one of the two. `met_at` is a checklist
- * item's tick; the other kinds are judged from their own records and leave it null. A waiver always has a reason. The row keeps the requirement from being deleted.
+ * item's tick, or a payment's mark by hand (stage 5's slice P5b: `paid_cents` received on the club's date `paid_on`,
+ * with `paid_note`, a staff note a parent never reads); the other kinds are judged from their own records and leave it
+ * null. A waiver always has a reason. The row keeps the requirement from being deleted.
  */
 export const requirementProgress = pgTable("requirement_progress", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -925,6 +931,9 @@ export const requirementProgress = pgTable("requirement_progress", {
   waivedAt: timestamp("waived_at", { withTimezone: true }),
   waivedBy: uuid("waived_by"),                           // staff_user.id
   waivedReason: text("waived_reason"),
+  paidCents: integer("paid_cents"),                      // a payment marked paid by hand: the amount received, in cents
+  paidOn: date("paid_on", { mode: "string" }),           // and the club's date it was paid
+  paidNote: text("paid_note"),                           // staff only: never on a parent's page (src/lib/seasons/by-hand.ts)
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
@@ -935,6 +944,7 @@ export const requirementProgress = pgTable("requirement_progress", {
   check("requirement_progress_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
   check("requirement_progress_records_something", sql`${t.metAt} is not null or ${t.waivedAt} is not null`),
   check("requirement_progress_waiver_reason", sql`(${t.waivedAt} is null) = (${t.waivedReason} is null)`),
+  check("requirement_progress_paid", sql`(${t.paidOn} is null) = (${t.paidCents} is null) and (${t.paidOn} is null or ${t.metAt} is not null) and (${t.paidCents} is null or ${t.paidCents} >= 0) and (${t.paidNote} is null or ${t.paidOn} is not null)`),
 ]);
 
 /**

@@ -86,6 +86,27 @@ export const quickbooks = {
       email: async (tx, e, o) => (await import("@/lib/parents/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.email(tx, e, o),
       guardian: async (tx, e, o) => (await import("@/lib/roster/writes")).QUICKBOOKS_GUARDIAN_EVENTS.guardian(tx, e, o),
     },
+    // The payment kind (slice P5): met when invoices carrying the requirement's QuickBooks product or service exist for
+    // the family or student and none of them is still open (src/lib/money/payment-rule.ts), judged from the figures
+    // QuickBooks last gave the family; "No invoice yet" while there are none.
+    "seasons.paymentSource": {
+      standings: async ({ requirements, asked, viewing }) => {
+        const [{ paymentStandings }, { pairKey }] = await Promise.all([import("@/lib/money/payment-standings"), import("@/lib/seasons/kinds")]);
+        return new Map((await paymentStandings(requirements, asked, viewing.amounts)).map((s) => [pairKey(s.requirementId, s.subjectId), s.standing]));
+      },
+      nothingYet: async () => {
+        const { NO_INVOICE_YET } = await import("@/lib/money/payment-rule");
+        return () => NO_INVOICE_YET;
+      },
+    },
+    // Volunteering's counts (slice P5): a live buy-out's words, and a paid one's credit, which counts while QuickBooks is off too.
+    "volunteer.creditSources": {
+      bought: async (requirementIds, asked, key, o) => (await import("@/lib/buyouts/standing")).buyoutCredit(requirementIds, asked, key, o),
+    },
+    // The buy-out offer on a volunteer requirement (slice P5), for the session's family's Volunteer page.
+    "volunteer.requirementOffers": {
+      mine: async (ctx) => (await import("@/lib/buyouts/my-buyouts")).myOffers(ctx),
+    },
     // The parent's money (slice P4): the Payments tab after Forms, Home's money box with its open invoices and its
     // "Payments as of" line, and today's words for saved details, which are sent on to the books.
     "parent.tabs": [{ href: "/payments", label: "Payments", after: "/forms" }],

@@ -8,7 +8,10 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { dropUnopenedForms, formsHolding, formsHoldingWords } from "@/lib/forms/removal";
 import { linkedShifts, placesHolding, placesHoldingWords } from "@/lib/volunteer/removal";
+import { paymentTracking } from "@/lib/settings/payments";
+import { toCents } from "@/lib/cents";
 import { KIND_LABELS, isAvailableKind } from "./kinds";
+import { MAX_OWED_CENTS } from "./by-hand";
 import { isCalendarDate, type AmountUnit, type AppliesTo, type Requirement } from "./progress";
 import { toRequirement, type RequirementRow } from "./recorded";
 import { everyCover } from "./everyone";
@@ -24,6 +27,40 @@ const refuse = (...errors: string[]): Refused => ({ ok: false, errors });
 export const TEMPLATE_STEPS = ["Join", "Forms", "Volunteer", "Season", "Wrap-up"] as const;
 export const NAME_MAX = 60, TITLE_MAX = 120, STEPS_MAX = 20, REQUIREMENTS_MAX = 50, AMOUNT_MAX = 1000, COVER_MAX = 5000;
 const GONE = "That isn't there any more. Reload the page.";
+/** Said when a payment requirement is asked for while the club doesn't track payments. */
+export const PAYMENTS_NOT_TRACKED = "The club doesn't track payments, so a payment can't be added. An Admin can change that under Settings, Integrations.";
+
+/**
+ * An amount of money as staff type it ("150", "$150.00", "1,250.5"), in cents; null when it isn't one, or is 0 or less.
+ * Shared by the amount a requirement asks and a payment's mark.
+ */
+export function typedCents(raw: string): number | null {
+  const plain = raw.trim().replace(/^\$/, "").replace(/,(?=\d{3}(\D|$))/g, "");
+  if (!/^\d{1,9}(\.\d{0,2})?$/.test(plain)) return null;
+  const cents = toCents(plain);
+  return cents !== null && cents > 0 ? cents : null;
+}
+
+/**
+ * The amount a payment requirement asks of each family or student while payments are tracked by hand ("$150 owed"),
+ * or none (an empty field): parents then read "Not paid yet". Audited as the requirement's change, before and after.
+ */
+export async function setRequirementOwed(requirementId: string, raw: string, o: SeasonOp): Promise<Done> {
+  const typed = raw.trim();
+  const owedCents = typed === "" ? null : typedCents(typed);
+  if (typed !== "" && (owedCents === null || owedCents > MAX_OWED_CENTS)) return refuse("Enter the amount in dollars and cents, such as 150 or 150.00, up to $100,000.");
+  return db.transaction(async (tx) => {
+    const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
+    if (!r) return refuse(GONE);
+    if (r.kind !== "payment") return refuse("Only a payment has an amount owed.");
+    if ((await paymentTracking(tx)).kind !== "byHand") return refuse("An amount owed is set only while payments are tracked by hand. Reload the page.");
+    if (r.owedCents === owedCents) return { ok: true as const };
+    const [after] = await tx.update(requirement).set({ owedCents, updatedAt: new Date() }).where(eq(requirement.id, r.id)).returning();
+    await writeAudit({ actor: o.actor, action: "season.requirement.update", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
+      before: { ...requirementFacts(r), owedCents: r.owedCents }, after: { ...requirementFacts(after!), owedCents: after!.owedCents } }, tx);
+    return { ok: true as const };
+  });
+}
 
 export type SeasonSummary = { id: string; name: string; isCurrent: boolean; createdAt: string; steps: number; requirements: number };
 /** `itemQboId`: the QuickBooks product or service a payment (or a buy-out) is billed with; null until staff choose one. */
@@ -103,20 +140,22 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
     const [made] = await tx.insert(season).values({ name: name.value }).returning();
     const stepNames = start === "template" ? [...TEMPLATE_STEPS] : (from?.steps ?? []).map((s) => s.name);
     const steps = stepNames.length ? await tx.insert(seasonStep).values(stepNames.map((n, position) => ({ seasonId: made!.id, name: n, position }))).returning() : [];
-    // What each kind is met or billed by goes with it: a payment's QuickBooks product or service, a volunteer
+    // What each kind is met or billed by goes with it: a payment's QuickBooks product or service and its amount owed by hand, a volunteer
     // requirement's buy-out (its price and item), and a form's Documenso template with who must sign and when
     // reminders go. Each open checks the template again, so a copied one is never trusted beyond what it was.
     const sourceIds = (from?.steps ?? []).flatMap((x) => x.requirements.map((r) => r.id));
     const keptOf = new Map(sourceIds.length === 0 ? [] : (await tx.select({ id: requirement.id, itemQboId: requirement.itemQboId,
-      buyoutUnitCents: requirement.buyoutUnitCents, form: requirement.form, formReminders: requirement.formReminders }).from(requirement)
+      buyoutUnitCents: requirement.buyoutUnitCents, owedCents: requirement.owedCents, form: requirement.form, formReminders: requirement.formReminders }).from(requirement)
       .where(inArray(requirement.id, sourceIds))).map(({ id, ...kept }) => [id, kept]));
     let copied = 0;
+    // While the club doesn't track payments, no payment requirement can be added, a copy's included.
+    const untracked = (await paymentTracking(tx)).kind === "none";
     for (const [i, source] of (from?.steps ?? []).entries()) {
       const target = steps.find((s) => s.position === i)!;
-      for (const [position, r] of source.requirements.entries()) {
+      for (const [position, r] of source.requirements.filter((x) => !untracked || x.kind !== "payment").entries()) {
         const [row] = await tx.insert(requirement).values({ stepId: target.id, kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo,
           amount: r.amount, amountUnit: r.amountUnit, dueOn: null, covers: r.covers, position,
-          itemQboId: keptOf.get(r.id)?.itemQboId ?? null, buyoutUnitCents: keptOf.get(r.id)?.buyoutUnitCents ?? null,
+          itemQboId: keptOf.get(r.id)?.itemQboId ?? null, buyoutUnitCents: keptOf.get(r.id)?.buyoutUnitCents ?? null, owedCents: keptOf.get(r.id)?.owedCents ?? null,
           form: keptOf.get(r.id)?.form ?? null, formReminders: keptOf.get(r.id)?.formReminders ?? null }).returning({ id: requirement.id });
         // The chosen list goes as it is: the same app records, whoever is on the roster now.
         const chosen = r.covers === "chosen" ? await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id)) : [];
@@ -221,7 +260,8 @@ const recordedFor = async (requirementIds: string[], tx: Tx): Promise<number> =>
   const [n] = await tx.select({ n: count() }).from(requirementProgress).where(inArray(requirementProgress.requirementId, requirementIds));
   return n?.n ?? 0;
 };
-const requirementFacts = (r: RequirementRow) => ({ kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, covers: r.covers });
+const requirementFacts = (r: RequirementRow) => ({ kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, covers: r.covers,
+  ...(r.owedCents !== null ? { owedCents: r.owedCents } : {}) });
 
 /**
  * Removes a step with the requirements in it. Refused, with the reason, while any of them has a tick or a waiver
@@ -294,6 +334,8 @@ export async function moveRequirement(requirementId: string, direction: "earlier
 /** A new requirement at the end of a step, asked of everyone until a list is chosen. Only kinds that can be met today (./kinds.ts) can be made. */
 export async function addRequirement(stepId: string, input: NewRequirementInput, o: SeasonOp): Promise<Done<{ requirementId: string }>> {
   if (!isAvailableKind(input.kind)) return refuse("Choose a kind of requirement from the list.");
+  // While the club doesn't track payments (src/lib/settings/payments.ts), none can be added.
+  if (input.kind === "payment" && (await paymentTracking()).kind === "none") return refuse(PAYMENTS_NOT_TRACKED);
   if (input.appliesTo !== "family" && input.appliesTo !== "student") return refuse("Say whether it is for each family or each student.");
   const checked = checkRequirement(input.kind, input);
   if (!checked.ok) return checked;
@@ -366,7 +408,9 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
     const recorded = await recordedFor([r.id], tx);
-    if (recorded > 0) return refuse(`${r.title} can't be removed: ${recorded === 1 ? "a tick or waiver is" : `${recorded} ticks and waivers are`} recorded against it. `
+    // A payment's rows are marks by hand, not ticks.
+    const what = r.kind === "payment" ? ["a payment mark or waiver is", "payment marks and waivers are"] : ["a tick or waiver is", "ticks and waivers are"];
+    if (recorded > 0) return refuse(`${r.title} can't be removed: ${recorded === 1 ? what[0] : `${recorded} ${what[1]}`} recorded against it. `
       + `Clear them first on its progress page, or make it optional so it no longer holds the step open.`);
     const held = await formsHolding([r.id], tx);
     if (held > 0) return refuse(formsHoldingWords(r.title, held));

@@ -49,12 +49,13 @@ function LineAction({ line, who }: { line: Line; who: string | null }) {
 /**
  * To do: one bordered list of what is left for the family, the open invoices first (each with its Pay: the books'
  * plugin's rows, `money`, while one is on), then each requirement of the current step still to do for the family or a
- * student (a payment one is its invoice, so it is left to the invoice's row). The plugin's note for figures that are
+ * student (a payment one is its invoice, so it is left to the invoice's row, unless payments are tracked by hand: then it
+ * has no invoice and is listed as owed). The plugin's note for figures that are
  * not current stands over it, where the paused Pays are.
  */
-export function HomeToDo({ money, season, students }: { money: HomeCards | null; season: MySeason | null; students: MyStudent[] | null }) {
+export function HomeToDo({ money, season, students, paymentsByHand = false }: { money: HomeCards | null; season: MySeason | null; students: MyStudent[] | null; paymentsByHand?: boolean }) {
   const today = season?.today ?? "";
-  const left = askedNow(season, students).filter(({ line }) => line.state === "todo" && line.kind !== "payment");
+  const left = askedNow(season, students).filter(({ line }) => line.state === "todo" && (paymentsByHand || line.kind !== "payment"));
   const empty = (money?.todoOpen ?? 0) === 0 && left.length === 0;
   return (
     <section className="home-todo" aria-labelledby="todo-h">

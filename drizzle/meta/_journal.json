@@ -449,6 +449,13 @@
       "when": 1795885096377,
       "tag": "0063_students_rule_kept",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795887400037,
+      "tag": "0064_payments_by_hand",
+      "breakpoints": true
     }
   ]
 }

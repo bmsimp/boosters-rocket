@@ -5,12 +5,14 @@ import path from "node:path";
 import { createElement } from "react";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, setting, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser } from "@/lib/db/schema";
+import { auditLog, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser, setting } from "@/lib/db/schema";
+import { PAYMENTS_SETTING } from "@/lib/settings/payments";
+import { PLUGINS_ON_KEY } from "@/plugins/types";
+import { BAND_CAMP, TRIP_DEPOSIT } from "../helpers/season";
 import { ENROL_WINDOW_MS } from "@/lib/parents/enrolment-rule";
 import OneMoreStep from "@/app/one-more-step/page";
 import { confirmEnrolmentAppAction, startEnrolmentAppAction } from "@/app/one-more-step/actions";
 import { accountingOff, resetDb } from "../helpers/db";
-import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { seedParentSettings } from "../helpers/roster-cache";
 import { seedPassword } from "../helpers/signin-links";
 import { moneyMarkers, seedTwoFamilies, type SeededParent } from "../helpers/parent";
@@ -217,6 +219,42 @@ describe("one family never sees another's data on a parent page", () => {
     });
   });
 
+  // Payments by hand (stage 5's slice P5b): with no accounting system on and payments tracked by hand, every parent
+  // page, for A and for B, still shows nothing of the other family, and no mark's staff note, the family's own included;
+  // the season reads each family's own mark as "Paid". Then, with "Don't track payments", the payment is gone from the
+  // season page, title and all. QuickBooks is put back on after it.
+  it("shows no mark's staff note and nothing of the other family with payments by hand, and hides payments not tracked", async () => {
+    await accountingOff();
+    try {
+      for (const [viewer, other] of [[a, b], [b, a]] as const) {
+        asParent(viewer.identity);
+        for (const { file, route } of pages) {
+          const outcome = await pageOutcome(await load(file), { params: paramsFor(route, viewer) });
+          if (!("html" in outcome)) continue;
+          expect(markersIn(outcome.html, other.markers), `${file} with payments by hand, for ${viewer.spec.family.name}`).toEqual([]);
+          for (const words of [...a.season!.staffOnly, ...b.season!.staffOnly]) expect(outcome.html, `${file} with payments by hand shows a staff note`).not.toContain(words);
+        }
+        const season = await pageOutcome(await load(`${PARENT_DIR}/season/page.tsx`), {});
+        if (!("html" in season)) expect.fail("/season must render with payments by hand");
+        expect(season.html).toContain(BAND_CAMP);
+        expect(season.html).toContain("Paid");
+      }
+      await db.insert(setting).values({ key: PAYMENTS_SETTING, value: { byHand: false } }).onConflictDoUpdate({ target: setting.key, set: { value: { byHand: false } } });
+      for (const [viewer, other] of [[a, b], [b, a]] as const) {
+        asParent(viewer.identity);
+        for (const { file, route } of pages) {
+          const outcome = await pageOutcome(await load(file), { params: paramsFor(route, viewer) });
+          if (!("html" in outcome)) continue;
+          expect(markersIn(outcome.html, other.markers), `${file} with payments not tracked, for ${viewer.spec.family.name}`).toEqual([]);
+          for (const words of [...a.season!.staffOnly, ...b.season!.staffOnly, BAND_CAMP, TRIP_DEPOSIT]) expect(outcome.html, `${file} with payments not tracked`).not.toContain(words);
+        }
+      }
+    } finally {
+      await db.delete(setting).where(eq(setting.key, PAYMENTS_SETTING));
+      await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    }
+  });
+
   // A form's page for each of the family's own requests, in every state, found by the family's own app records: it
   // renders, shows its form, and nothing of the other family; asked for the other family's request in any state, or its
   // app family or student ids, it shows nothing of theirs.
@@ -365,8 +403,7 @@ describe("an unlinked family's pages read as a family whose payments aren't conn
 // Stage 5's slice P4: with no accounting system on (the spec's section 2, "Parents see"), no parent page shows money:
 // Payments answers not found, and no other page holds an invoice, its Pay address or the way to Payments, nor, on Home
 // and around every page, an amount owed or the "as of" line. And one family still sees nothing of the other's. A
-// buy-out's own page is slice P5's (the buy-out offer through its slot), so it is held only to the other family's data
-// and the staff notes here.
+// buy-out's own page answers 404 (slice P5: a buy-out is QuickBooks', and there is no Payments page to point to).
 const BUYOUT_PAGE = "/volunteer/pay-instead/[requirementId]/[choice]";
 describe("with no accounting system on, a parent sees no money and nothing of another family", () => {
   let a: SeededParent, b: SeededParent;
@@ -382,14 +419,13 @@ describe("with no accounting system on, a parent sees no money and nothing of an
     for (const [viewer, other] of [[a, b], [b, a]] as const) {
       asParent(viewer.identity);
       const outcome = await pageOutcome(page, { params: paramsFor(route, viewer) });
-      if (route === "/payments") {
-        expect(outcome, "/payments while no accounting system is on").toEqual({ notFound: true });
+      if (route === "/payments" || route === BUYOUT_PAGE) {
+        expect(outcome, `${route} while no accounting system is on`).toEqual({ notFound: true });
         continue;
       }
       if (!("html" in outcome)) expect.fail(`${file} ${describeOutcome(outcome)} for ${viewer.spec.family.name}'s parent with no accounting system on; it must render.`);
       expect(markersIn(outcome.html, other.markers), `${file} for ${viewer.spec.family.name}`).toEqual([]);
       for (const words of viewer.season!.staffOnly) expect(outcome.html, `${file} shows ${viewer.spec.family.name} a note that is for staff only`).not.toContain(words);
-      if (route === BUYOUT_PAGE) continue;
       expect(invoicesOf(viewer).length).toBeGreaterThan(0);
       expect(markersIn(outcome.html, invoicesOf(viewer)), `${file} shows ${viewer.spec.family.name} an invoice with no accounting system on`).toEqual([]);
       expect(outcome.html, file).not.toContain('href="/payments"');

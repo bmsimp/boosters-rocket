@@ -1,11 +1,15 @@
 import type { ReactNode } from "react";
 import { requireStaffPage } from "@/lib/guards";
-import { settingsOff } from "@/plugins";
+import { accountingOn, INSTALLED, settingsOff } from "@/plugins";
 import { Badge, CalendarDate, List, ListRow, StatusDot } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
 import { integrationRows, type IntegrationRow } from "../statuses";
 import { IntegrationLogo } from "../integration-logo";
+import { paymentsByHand } from "@/lib/settings/payments";
+import { PaymentsChoice } from "./payments-choice";
+import { setPaymentsAction, turnOnAccountingAction } from "./actions";
+import { TurnOnButton } from "./turn-on";
 
 export const metadata = { title: "Integrations" };
 export const dynamic = "force-dynamic";
@@ -38,9 +42,27 @@ function RowStatus({ row }: { row: IntegrationRow }): ReactNode {
 export default async function IntegrationsPage() {
   const ctx = await requireStaffPage("Settings.QuickBooks.ReadWrite");
   const rows = await integrationRows(integrationItems(ctx.effective, await settingsOff()));
+  // With no accounting system on, the payments choice (stage 5's slice P5b; the spec's section 2a, mock screen 2b).
+  const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
   return (
     <main className="wrap single integrations-page">
       <SettingsHeader effective={ctx.effective} title="Integrations" lede={`${rows.some((r) => r.item === "quickbooks") ? "The accounting system, forms service" : "The forms service"}, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it.`} />
+      {payments && (
+        // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
+        <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">
+          <h2 id="kind-accounting-h">Accounting</h2>
+          <p className="kind-lede">No accounting system is on. Turn one on to show families what they owe.</p>
+          {/* Each installed accounting system, to turn on and then connect (the spec's section 5; turning one off is P9's). */}
+          <List label="Accounting systems">
+            {INSTALLED.filter((p) => p.kind === "accounting").map((p) => (
+              <ListRow key={p.key} data-turn-on={p.key} logo={<IntegrationLogo of="quickbooks" />} title={p.name}
+                meta="Shows each family its invoices with a Pay button. You connect it next."
+                action={<TurnOnButton name={p.name} act={turnOnAccountingAction.bind(null, p.key)} />} />
+            ))}
+          </List>
+          <PaymentsChoice chosen={payments} save={setPaymentsAction} />
+        </section>
+      )}
       {KINDS.map((k) => {
         const mine = rows.filter((r) => r.item === k.item);
         if (mine.length === 0) return null;

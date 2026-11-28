@@ -1,0 +1,6 @@
+ALTER TABLE "requirement" ADD COLUMN "owed_cents" integer;--> statement-breakpoint
+ALTER TABLE "requirement_progress" ADD COLUMN "paid_cents" integer;--> statement-breakpoint
+ALTER TABLE "requirement_progress" ADD COLUMN "paid_on" date;--> statement-breakpoint
+ALTER TABLE "requirement_progress" ADD COLUMN "paid_note" text;--> statement-breakpoint
+ALTER TABLE "requirement" ADD CONSTRAINT "requirement_owed_cents" CHECK ("requirement"."owed_cents" is null or ("requirement"."kind" = 'payment' and "requirement"."owed_cents" > 0));--> statement-breakpoint
+ALTER TABLE "requirement_progress" ADD CONSTRAINT "requirement_progress_paid" CHECK (("requirement_progress"."paid_on" is null) = ("requirement_progress"."paid_cents" is null) and ("requirement_progress"."paid_on" is null or "requirement_progress"."met_at" is not null) and ("requirement_progress"."paid_cents" is null or "requirement_progress"."paid_cents" >= 0) and ("requirement_progress"."paid_note" is null or "requirement_progress"."paid_on" is not null));

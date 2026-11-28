@@ -9,11 +9,14 @@ import { db, type Tx } from "@/lib/db/client";
 import { family, requirement, requirementProgress, season, seasonStep, staffUser, student } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { KIND_RULES, pairKey } from "./kinds";
-import { lineFor, type LineState, type Requirement, type SeasonStanding, type SubjectId } from "./progress";
+import { KIND_RULES, pairKey, trackedOnly } from "./kinds";
+import { isCalendarDate, lineFor, type LineState, type Requirement, type SeasonStanding, type SubjectId } from "./progress";
 import { loadFamilyStanding, toRequirement } from "./recorded";
 import { everyCover, everyonesFacts } from "./everyone";
-import { getRequirementSetup, type Refused, type RequirementSetup, type SeasonOp } from "./setup";
+import { getRequirementSetup, typedCents, type Refused, type RequirementSetup, type SeasonOp } from "./setup";
+import { clubToday } from "@/lib/settings/club";
+import { paymentTracking, type PaymentTracking } from "@/lib/settings/payments";
+import { MAX_PAID_CENTS, PAID_NOTE_MAX } from "./by-hand";
 import { coveredBy, loadSeasonFamilies, seasonFamilyAt, type SeasonFamily, type SeasonSubject } from "./subjects";
 import { currentRosterTag, lockRosterAs, ROSTER_MOVED } from "./roster-lock";
 
@@ -28,12 +31,15 @@ export type ProgressRow = SeasonSubject & {
   /** A checklist tick: when, and who ticked it. */
   metAt: string | null; metBy: string | null;
   waivedAt: string | null; waivedBy: string | null; waivedReason: string | null;
+  /** A payment marked paid by hand: the amount, the club's date, the staff note (for staff alone), and who marked it. */
+  paid: Mark | null;
 };
+export type Mark = { cents: number | null; on: string | null; note: string | null; by: string | null };
 /**
  * A tick or waiver recorded for someone the roster no longer lists under this requirement: kept, and shown apart.
  * `name` is the record's, null when the portal never knew one (recordNameWords() says so).
  */
-export type LeftRow = { subjectId: SubjectId; kind: "family" | "student"; name: string | null; metAt: string | null; waivedAt: string | null; waivedReason: string | null };
+export type LeftRow = { subjectId: SubjectId; kind: "family" | "student"; name: string | null; metAt: string | null; waivedAt: string | null; waivedReason: string | null; paid: Mark | null };
 export type RequirementProgress = RequirementSetup & {
   /** True for a kind staff meet by hand (a checklist item). */
   ticked: boolean;
@@ -43,6 +49,10 @@ export type RequirementProgress = RequirementSetup & {
   counts: { asked: number; done: number; waived: number; todo: number };
   /** The company the roster was read from, for the page's ticks and waivers to carry (roster-lock.ts). */
   rosterTag: string;
+  /** A payment requirement: how the club tracks payments now (src/lib/settings/payments.ts); null for the other kinds. */
+  payments: PaymentTracking["kind"] | null;
+  /** The club's date, for a mark's date to start at. */
+  today: string;
 };
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -72,29 +82,46 @@ async function recordNames(kind: "family" | "student", ids: readonly SubjectId[]
  * paid yet" with no amount.
  */
 export async function loadRequirementProgress(requirementId: string, amounts: "all" | "none"): Promise<RequirementProgress | null> {
-  const setup = await getRequirementSetup(requirementId);
-  if (!setup) return null;
+  const found = await getRequirementSetup(requirementId);
+  if (!found) return null;
+  // While the club doesn't track payments, a payment requirement counts toward nothing (trackedOnly()).
+  const setup = { ...found, requirement: (await trackedOnly([found.requirement]))[0]! };
   // Read before the roster: a roster read from another company in between makes the tag the older one, and a write is refused.
   const rosterTag = await currentRosterTag();
-  const [families, { facts, recorded }] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null })]);
+  const isPayment = setup.requirement.kind === "payment";
+  const [families, { facts, recorded }, payments, marks, today] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null }),
+    isPayment ? paymentTracking().then((p) => p.kind) : null, isPayment ? marksOf(setup.requirement.id) : new Map<string, Omit<Mark, "by"> & { byId: string | null }>(), clubToday()]);
   const who = await staffNames(recorded.flatMap((r) => [r.metBy, r.waivedBy]));
+  const markOf = (subject: SubjectId): Mark | null => {
+    const m = marks.get(String(subject));
+    return m ? { cents: m.cents, on: m.on, note: m.note, by: m.byId ? who.get(m.byId) ?? null : null } : null;
+  };
   const by = new Map(recorded.map((r) => [String(r.subjectId), r]));
   const covered = coveredBy(setup.requirement, families);
   const rows = covered.map((s): ProgressRow => {
     const line = lineFor(setup.requirement, s.id, facts), r = by.get(String(s.id));
     return { ...s, state: line.state, words: line.words, metAt: iso(r?.metAt ?? null), metBy: r?.metBy ? who.get(r.metBy) ?? null : null,
-      waivedAt: iso(r?.waivedAt ?? null), waivedBy: r?.waivedBy ? who.get(r.waivedBy) ?? null : null, waivedReason: r?.waivedReason ?? null };
+      waivedAt: iso(r?.waivedAt ?? null), waivedBy: r?.waivedBy ? who.get(r.waivedBy) ?? null : null, waivedReason: r?.waivedReason ?? null, paid: markOf(s.id) };
   });
   // Recorded for someone not asked now: they left the roster, or a chosen list no longer names them.
   const shown = new Set(covered.map((s) => String(s.id)));
   const gone = recorded.filter((r) => !shown.has(String(r.subjectId)));
   const kind = setup.requirement.appliesTo;
   const names = await recordNames(kind, gone.map((r) => r.subjectId));
-  const left = gone.map((r): LeftRow => ({ subjectId: r.subjectId, kind, name: names.get(String(r.subjectId)) ?? null, metAt: iso(r.metAt), waivedAt: iso(r.waivedAt), waivedReason: r.waivedReason }));
-  return { ...setup, ticked: KIND_RULES[setup.requirement.kind]?.ticked ?? false, rows, left, counts: countsOf(rows), rosterTag };
+  const left = gone.map((r): LeftRow => ({ subjectId: r.subjectId, kind, name: names.get(String(r.subjectId)) ?? null, metAt: iso(r.metAt), waivedAt: iso(r.waivedAt), waivedReason: r.waivedReason,
+    paid: markOf(r.subjectId) }));
+  return { ...setup, ticked: KIND_RULES[setup.requirement.kind]?.ticked ?? false, rows, left, counts: countsOf(rows), rosterTag, payments, today };
 }
 
-export type OverviewRequirement = { id: string; title: string; required: boolean; appliesTo: Requirement["appliesTo"]; counts: RequirementProgress["counts"] };
+/** A payment requirement's marks made by hand, by the subject's id as text: what staff read on its progress page. */
+async function marksOf(requirementId: string): Promise<Map<string, Omit<Mark, "by"> & { byId: string | null }>> {
+  const rows = await db.select().from(requirementProgress).where(eq(requirementProgress.requirementId, requirementId));
+  return new Map(rows.filter((r) => r.metAt !== null).map((r) => [String(r.familyId ?? r.studentId), { cents: r.paidCents, on: r.paidOn, note: r.paidNote, byId: r.metBy }]));
+}
+
+export type OverviewRequirement = { id: string; title: string; required: boolean; appliesTo: Requirement["appliesTo"]; counts: RequirementProgress["counts"];
+  /** A payment while the club doesn't track payments: it counts toward nothing. */
+  notTracked: boolean };
 export type ProgressOverview = {
   season: { id: string; name: string; isCurrent: boolean };
   steps: { id: string; name: string; requirements: OverviewRequirement[] }[];
@@ -107,12 +134,14 @@ export async function loadProgressOverview(seasonId: string): Promise<ProgressOv
   const steps = await db.select().from(seasonStep).where(eq(seasonStep.seasonId, s.id)).orderBy(asc(seasonStep.position), asc(seasonStep.createdAt));
   const rows = steps.length ? await db.select().from(requirement).where(inArray(requirement.stepId, steps.map((x) => x.id))).orderBy(asc(requirement.position), asc(requirement.createdAt)) : [];
   const covers = await everyCover(rows.map((r) => r.id));
-  const requirements = rows.map((r) => ({ stepId: r.stepId, requirement: toRequirement(r, covers.get(r.id) ?? []) }));
+  const tracked = await trackedOnly(rows.map((r) => toRequirement(r, covers.get(r.id) ?? [])));
+  const requirements = rows.map((r, i) => ({ stepId: r.stepId, requirement: tracked[i]! }));
+  const untracked = rows.some((r) => r.kind === "payment") && (await paymentTracking()).kind === "none";
   const [families, { facts }] = await Promise.all([loadSeasonFamilies(), everyonesFacts(requirements.map((r) => r.requirement), { amounts: "none", parentId: null })]);
   return {
     season: { id: s.id, name: s.name, isCurrent: s.isCurrent },
     steps: steps.map((x) => ({ id: x.id, name: x.name, requirements: requirements.filter((r) => r.stepId === x.id).map(({ requirement: r }) => ({
-      id: r.id, title: r.title, required: r.required, appliesTo: r.appliesTo,
+      id: r.id, title: r.title, required: r.required, appliesTo: r.appliesTo, notTracked: untracked && r.kind === "payment",
       counts: countsOf(coveredBy(r, families).map((subject) => lineFor(r, subject.id, facts))),
     })) })),
   };
@@ -258,6 +287,83 @@ export async function removeWaiver(requirementId: string, rosterTag: string, sub
     await writeAudit({ actor: o.actor, action: "season.requirement.unwaive", permission: o.permission, ip: o.ip, targetType: "requirement_progress", targetId: auditTarget(requirementId, recordedFor),
       before: { ...described(t.setup, subject, recordedFor), waived: true, reason: row.waivedReason, waivedAt: row.waivedAt.toISOString(), waivedBy: row.waivedBy },
       after: { waived: false } }, tx);
+    return { ok: true as const, changed: true };
+  });
+}
+
+/* ---- Payments by hand (stage 5's slice P5b, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md, section 2a) ---- */
+
+/** What a mark records, as the Drawer sends it: an amount in dollars, the club's date it was paid, and a note for staff. */
+export type MarkInput = { amount: string; paidOn: string; note: string };
+const NOT_BY_HAND = "Payments aren't tracked by hand now, so this can't be marked paid. Reload the page.";
+
+/** A mark's fields checked: the amount in cents, a date that has come, and the note trimmed (null when empty). */
+async function checkMark(input: MarkInput): Promise<{ ok: true; cents: number; paidOn: string; note: string | null } | Refused> {
+  const cents = typedCents(input.amount);
+  if (cents === null || cents > MAX_PAID_CENTS) return refuse("Enter the amount received in dollars and cents, such as 150 or 150.00, up to $100,000.");
+  if (!isCalendarDate(input.paidOn)) return refuse("Enter the date it was paid as a day on the calendar.");
+  if (input.paidOn > (await clubToday())) return refuse("The date it was paid can't be in the future.");
+  const note = input.note.trim();
+  if (note.length > PAID_NOTE_MAX) return refuse(`The note is too long (${PAID_NOTE_MAX} characters at most).`);
+  return { ok: true, cents, paidOn: input.paidOn, note: note || null };
+}
+
+/**
+ * Marks a payment requirement paid for one family or student it is asked of now, by the app's own id, with the amount
+ * received, the date and an optional note for staff (`season.payment.marked`, in the same transaction). Only while the
+ * club tracks payments by hand (src/lib/settings/payments.ts): with the books on they meet it, and while payments aren't
+ * tracked there is nothing to mark. One already marked is refused: undo it first. The id comes from the browser and is
+ * looked up among those the requirement is asked of, under the roster lock.
+ */
+export async function markPaid(requirementId: string, rosterTag: string, subjectId: string, input: MarkInput, o: SeasonOp): Promise<Done> {
+  const checked = await checkMark(input);
+  if (!checked.ok) return checked;
+  return db.transaction(async (tx) => {
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    const t = await target(requirementId, tx);
+    if (!t) return refuse(GONE);
+    if (t.setup.requirement.kind !== "payment") return refuse("Only a payment is marked paid.");
+    if ((await paymentTracking(tx)).kind !== "byHand") return refuse(NOT_BY_HAND);
+    const subject = coveredBy(t.setup.requirement, t.families).find((s) => String(s.id) === subjectId);
+    if (!subject) return refuse(NOT_COVERED);
+    const [r] = await tx.select({ id: requirement.id }).from(requirement).where(eq(requirement.id, requirementId)).for("update");
+    if (!r) return refuse(GONE);
+    const row = (await rowsOfRequirement(r.id, tx)).get(String(subject.id));
+    if (row?.metAt) return refuse(`${subject.name} is already marked paid.`);
+    const now = new Date();
+    const mark = { metAt: now, metBy: o.actor.id, paidCents: checked.cents, paidOn: checked.paidOn, paidNote: checked.note };
+    if (row) await tx.update(requirementProgress).set({ ...mark, updatedAt: now }).where(eq(requirementProgress.id, row.id));
+    else await tx.insert(requirementProgress).values({ requirementId: r.id, ...columnsOf(subject), ...mark });
+    await writeAudit({ actor: o.actor, action: "season.payment.marked", permission: o.permission, ip: o.ip, targetType: "requirement_progress", targetId: auditTarget(r.id, subject.id),
+      before: { ...described(t.setup, subject, subject.id), paid: false },
+      after: { paid: true, amountCents: checked.cents, paidOn: checked.paidOn, ...(checked.note ? { note: checked.note } : {}) } }, tx);
+    return { ok: true as const };
+  });
+}
+
+/**
+ * Undoes a payment's mark, whoever it is for, by the app's own id (`season.payment.unmarked`, in the same transaction,
+ * with what the mark held). Whatever the club tracks now: a mark made by hand is the club's to take back. With none
+ * recorded, nothing changes and nothing is recorded.
+ */
+export async function unmarkPaid(requirementId: string, rosterTag: string, subjectId: string, o: SeasonOp): Promise<Done<{ changed: boolean }>> {
+  return db.transaction(async (tx) => {
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    const t = await target(requirementId, tx);
+    if (!t) return refuse(GONE);
+    if (t.setup.requirement.kind !== "payment") return refuse("Only a payment is marked paid.");
+    const [r] = await tx.select({ id: requirement.id }).from(requirement).where(eq(requirement.id, requirementId)).for("update");
+    if (!r) return refuse(GONE);
+    const row = (await rowsOfRequirement(r.id, tx)).get(subjectId);
+    if (!row?.metAt) return { ok: true as const, changed: false };
+    const subject = coveredBy(t.setup.requirement, t.families).find((s) => String(s.id) === subjectId);
+    if (row.waivedAt) await tx.update(requirementProgress).set({ metAt: null, metBy: null, paidCents: null, paidOn: null, paidNote: null, updatedAt: new Date() }).where(eq(requirementProgress.id, row.id));
+    else await tx.delete(requirementProgress).where(eq(requirementProgress.id, row.id)); // a row exists only while it records something
+    const recordedFor = subjectOfRow(row);
+    await writeAudit({ actor: o.actor, action: "season.payment.unmarked", permission: o.permission, ip: o.ip, targetType: "requirement_progress", targetId: auditTarget(r.id, recordedFor),
+      before: { ...described(t.setup, subject, recordedFor), paid: true, markedAt: row.metAt.toISOString(), markedBy: row.metBy,
+        ...(row.paidCents !== null ? { amountCents: row.paidCents, paidOn: row.paidOn } : {}), ...(row.paidNote ? { note: row.paidNote } : {}) },
+      after: { paid: false } }, tx);
     return { ok: true as const, changed: true };
   });
 }

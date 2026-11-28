@@ -6,8 +6,11 @@ import type { Effective } from "@/lib/permissions/effective";
 import type { HealthLine } from "@/lib/health/report";
 import type { DetailsEvents } from "@/lib/families/events";
 import type { GuardianEvents } from "@/lib/families/guardian-events";
+import type { Tx } from "@/lib/db/client";
 import type { AppFamilyId } from "@/lib/families/ids";
 import type { ReactNode } from "react";
+import type { Viewing } from "@/lib/seasons/kinds";
+import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked } from "@/lib/seasons/progress";
 
 /** The setting that says which installed plugins are on: a list of their keys (read through ./index.ts). */
 export const PLUGINS_ON_KEY = "plugins.on";
@@ -88,6 +91,27 @@ export type HomeWarning = { key: string; title: string; problems: { key: string;
 export type JobRan = { job: string; ok: boolean };
 
 /**
+ * What an outside source says of a volunteer requirement for one family or student (slice P5): a buy-out, for
+ * QuickBooks. `standing` is how the requirement reads while credit hasn't met it ("Buy-out invoiced", "Paid instead");
+ * `settled` means it needs no credit, so the credit it would have taken flows on to the family's other requirements.
+ */
+export type OutsideCredit = { standing: Standing; settled: boolean };
+
+/**
+ * A choice to pay instead of volunteering, as the parent's Volunteer page lists it (slice P5): words and an amount, the
+ * requirement's id and the choice key its own page is found by (within the session's family again), and nothing else.
+ */
+export type VolunteerOffer = {
+  requirementId: string; key: string; title: string;
+  /** "Your family", or the student's name. */
+  who: string;
+  /** How the requirement stands, in the season's words. */
+  standing: string;
+  /** What paying instead would cost now, while it can be chosen; null once a buy-out stands (the page then offers to see it). */
+  amountCents: number | null;
+};
+
+/**
  * The places on core screens a plugin fills (section 3, "Slots"). Each takes only what the core gives it. A slot no
  * plugin fills draws nothing, or, where the core has a way of its own, takes the core's. They join here in the slices
  * that make them (P2 to P6).
@@ -109,6 +133,33 @@ export type Slots = {
    * writes to the books there and answers them; with no plugin on, nothing is queued.
    */
   "records.events": DetailsEvents & GuardianEvents;
+  /**
+   * The payment kind (slice P5): how a payment requirement is met from the books, in place of marks by hand. Asked by
+   * the app's own ids, keyed by pairKey() (src/lib/seasons/kinds.ts); `asked` null is everyone, for staff. Marks made by
+   * hand still count beside it (src/lib/seasons/by-hand.ts).
+   */
+  "seasons.paymentSource": {
+    standings(ask: { requirements: readonly Requirement[]; asked: SubjectsAsked | null; viewing: Viewing }): Promise<Map<string, Standing>>;
+    /** How a payment requirement reads for someone the books hold nothing about yet. */
+    nothingYet(): Promise<(requirement: RequirementFields) => Standing>;
+  };
+  /**
+   * Volunteering's counts (slice P5): what an outside source says of volunteer requirements, keyed by `key`. Read from
+   * every installed plugin that fills it, on or not (section 5: a paid buy-out is a settled fact in the plugin's own
+   * table, still counted while it is off); `on` says whether this plugin is on, and while it isn't it answers only what
+   * is settled, read with no call to the books.
+   */
+  "volunteer.creditSources": {
+    bought(requirementIds: readonly string[], asked: SubjectsAsked | null, key: (requirementId: string, subject: SubjectId) => string,
+      o: { on: boolean; tx?: Tx }): Promise<Map<string, OutsideCredit>>;
+  };
+  /**
+   * A volunteer requirement's offer (slice P5): the buy-outs the current season gives the session's family, for its
+   * Volunteer page. Handed `ctx.familyId` from the session alone. Only while the plugin is on.
+   */
+  "volunteer.requirementOffers": {
+    mine(ctx: { familyId: AppFamilyId; parentId: string }): Promise<VolunteerOffer[]>;
+  };
   /** The parent bar's tabs it brings (slice P4): Payments, after Forms. None while it is off. */
   "parent.tabs": readonly PluginParentTab[];
   /**

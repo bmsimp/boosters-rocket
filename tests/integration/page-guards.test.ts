@@ -478,6 +478,12 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/seasons/recorded.ts",
   "src/lib/seasons/kinds.ts",
   "src/lib/seasons/progress.ts",
+  // How a payment reads from the marks staff make by hand (stage 5's slice P5b): "Paid" or what is owed, never the note.
+  "src/lib/seasons/by-hand.ts",
+  // Whether payments are tracked by hand, not at all, or by the books (slice P5b), which a parent's season reads.
+  "src/lib/settings/payments.ts",
+  // A money figure, drawn one way (slice P5 moved it to the core).
+  "src/lib/cents.ts",
   // The season's chosen lists and ticks for the families asked about, which volunteering reads too.
   "src/lib/seasons/season-rows.ts",
   // The lookups through a link, which a parent's season finds the session's app family by.
@@ -485,7 +491,7 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/families/ids.ts",
   // The session's own family and students as the app's records, which volunteering's parent pages find them by.
   "src/lib/families/session-family.ts",
-  // Whether a requirement's buy-out stands, as volunteering reads it, by the app's own records.
+  // What outside sources say of volunteer requirements (a plugin's credit sources, slice P5), by the app's own records.
   "src/lib/volunteer/bought.ts",
   "src/lib/volunteer/my-volunteer.ts",
   "src/lib/volunteer/signed-up.ts",
