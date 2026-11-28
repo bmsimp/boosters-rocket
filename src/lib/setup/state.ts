@@ -4,26 +4,38 @@ import { setting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { normalizeEmail } from "@/lib/email";
 import { parseStaffName } from "@/lib/staff/names";
-import { PLUGINS_ON_KEY } from "@/plugins/types";
 
-/** The club's name and color first (only on a new installation: src/lib/setup/club-step.ts), then sign-in, mail, the first Admin. */
-export const SETUP_STEPS = ["club", "staff", "mail", "admin"] as const;
+/**
+ * The club's name and color first, then sign-in, mail, the club's books, the first Admin. The club and the books are
+ * asked only on a new installation (src/lib/setup/club-step.ts).
+ */
+export const SETUP_STEPS = ["club", "staff", "mail", "books", "admin"] as const;
 /** Where to send someone who tries to reach the First Admin step before mail has been tested. */
 export const MAIL_FIRST_URL = "/setup?step=mail&error=mail_first";
 export type SetupStep = (typeof SETUP_STEPS)[number];
 export const isSetupStep = (s: unknown): s is SetupStep => (SETUP_STEPS as readonly unknown[]).includes(s);
-/** `adminName` is the first Admin's name, asked with their email, so their staff record never carries the email as its name. */
-export type SetupState = { status: "open" | "finished"; step: SetupStep; adminEmail: string | null; adminName: string | null; finishedAt: string | null };
+/** The answer to "Your books": QuickBooks Online, or no accounting system (src/lib/setup/books.ts). */
+export type SetupBooks = "quickbooks" | "none";
+/**
+ * `adminName` is the first Admin's name, asked with their email, so their staff record never carries the email as its
+ * name. `books`, the answer to "Your books" (null until it is given).
+ */
+export type SetupState = {
+  status: "open" | "finished"; step: SetupStep; adminEmail: string | null; adminName: string | null; finishedAt: string | null; books: SetupBooks | null;
+};
 export const SETUP_STATE_KEY = "setup.state";
 export const SETUP_CODE_KEY = "setup.code";
-const DEFAULT_STATE: SetupState = { status: "open", step: "club", adminEmail: null, adminName: null, finishedAt: null };
+const DEFAULT_STATE: SetupState = { status: "open", step: "club", adminEmail: null, adminName: null, finishedAt: null, books: null };
 
 export async function getSetupState(tx?: Tx): Promise<SetupState> {
   const [row] = await (tx ?? db).select().from(setting).where(eq(setting.key, SETUP_STATE_KEY));
   const merged = { ...DEFAULT_STATE, ...((row?.value as Partial<SetupState> | undefined) ?? {}) };
   // A step this version doesn't have (for example the removed "parent" step) reads as the first step. The setup page
   // moves on from the club step by itself where it isn't asked (an existing installation).
-  return { ...merged, adminName: typeof merged.adminName === "string" ? merged.adminName : null, step: isSetupStep(merged.step) ? merged.step : "club" };
+  return {
+    ...merged, adminName: typeof merged.adminName === "string" ? merged.adminName : null, step: isSetupStep(merged.step) ? merged.step : "club",
+    books: merged.books === "quickbooks" || merged.books === "none" ? merged.books : null,
+  };
 }
 
 export async function updateSetupState(patch: Partial<SetupState>, tx?: Tx): Promise<SetupState> {
@@ -58,11 +70,10 @@ export async function finishSetup(o: { staffUserId: string; email: string; ip: s
     if ((await getSetupState(tx)).status === "finished") return;
     await updateSetupState({ status: "finished", finishedAt: new Date().toISOString() }, tx);
     await tx.delete(setting).where(eq(setting.key, SETUP_CODE_KEY));
-    // Setup has no step for the books yet (stage 5's slice P8 adds "Your books"), so a club that finishes it is a
-    // QuickBooks club, as every club has been: QuickBooks is on, unless something is stored already.
-    const on = await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: ["quickbooks"] }).onConflictDoNothing().returning({ key: setting.key });
+    // The books were chosen at their own step ("Your books", src/lib/setup/books.ts), which stored `plugins.on` then; a
+    // setup reopened on an existing installation keeps what it has. Finishing turns nothing on.
     await writeAudit({ actor: { door: "staff", id: o.staffUserId, label: o.email }, action: "setup.finish", targetType: "setting",
-      targetId: SETUP_STATE_KEY, after: { adminEmail: o.email, ...(on.length ? { pluginsOn: ["quickbooks"] } : {}) }, ip: o.ip }, tx);
+      targetId: SETUP_STATE_KEY, after: { adminEmail: o.email }, ip: o.ip }, tx);
   });
   cacheState.cache = null;
 }

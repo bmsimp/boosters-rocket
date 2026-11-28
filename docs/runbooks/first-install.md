@@ -158,9 +158,13 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
    them and checks what you paste. The redirect address it shows is built on `APP_URL`.
 5. **Step 3, outgoing mail.** Follow [outgoing mail](mail.md), then **Save** and **Send test email**. The next step
    opens only once a test email has gone out.
-6. **Step 4, first Admin.** Enter the name and the email of the person who will be Admin, **Save name and email**,
+6. **Step 4, your books.** Choose **QuickBooks Online** if the club keeps its books there, or **No accounting system**,
+   and then whether staff track payments by hand. Then **Next: first Admin**. QuickBooks is connected after setup,
+   from **Settings** (section 7). With no accounting system, it can be turned on later under **Settings**,
+   **Integrations**, where the payments choice can be changed too.
+7. **Step 5, first Admin.** Enter the name and the email of the person who will be Admin, **Save name and email**,
    and sign in as them with Microsoft or Google. Setup closes and the staff home opens: you are signed in as the Admin.
-7. Open **Settings** in the staff menu, then **Health**. Every line should be there;
+8. Open **Settings** in the staff menu, then **Health**. Every line should be there;
    [Health page warnings](health-warnings.md) says what each one means. QuickBooks, Forms and parent sign-ins say "Not
    set up" or "Off" until the next steps; the password breach check says "Not used yet" until a parent chooses a
    password.

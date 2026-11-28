@@ -9,7 +9,7 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 
 import SetupPage from "@/app/setup/page";
 import { saveSetupMailAction, sendSetupTestMailAction, goToStepAction } from "@/app/setup/actions";
-import { getSetupState } from "@/lib/setup/state";
+import { getSetupState, updateSetupState } from "@/lib/setup/state";
 import { mailWorking } from "@/lib/mail/settings";
 import { SETUP_SESSION_ENDED } from "@/lib/setup/guard";
 import { resetDb, seedProvider } from "../helpers/db";
@@ -56,6 +56,9 @@ describe("the Outgoing mail setup step", () => {
     expect(await redirectOf(goToStepAction("admin"))).toBe("/setup?step=mail&error=mail_first");
     await saveSetupMailAction(form(smtp));
     await sendSetupTestMailAction(form({ to: "admin@example.org" }));
+    // On a new installation the books come first (tests/integration/setup-books.test.ts).
+    expect(await redirectOf(goToStepAction("books"))).toBe("/setup?step=books");
+    await updateSetupState({ books: "quickbooks" });
     expect(await redirectOf(goToStepAction("admin"))).toBe("/setup?step=admin");
     expect((await getSetupState()).step).toBe("admin");
   });
@@ -71,6 +74,8 @@ describe("the Outgoing mail setup step", () => {
     expect(await page("admin")).toBe("/setup?step=mail&error=mail_first");
     await saveSetupMailAction(form(smtp));
     await sendSetupTestMailAction(form({ to: "admin@example.org" }));
+    expect(await page("admin")).toBe("/setup?step=books&error=books_first");
+    await updateSetupState({ books: "none" });
     expect(await page("admin")).toBeUndefined();
   });
 });

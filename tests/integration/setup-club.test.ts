@@ -36,10 +36,10 @@ const progress = (html: string) => [.../<ol class="setup-progress">(.*?)<\/ol>/.
 describe("setup asks for the club first on a new installation", () => {
   beforeEach(async () => { await resetDb(); state.setup = true; });
 
-  it("opens on the club step, from an empty database, with four steps", async () => {
+  it("opens on the club step, from an empty database, with five steps", async () => {
     expect((await getSetupState()).step).toBe("club");
     const html = await page();
-    expect(progress(html)).toEqual(["1. Your club", "2. Staff sign-in", "3. Outgoing mail", "4. First Admin"]);
+    expect(progress(html)).toEqual(["1. Your club", "2. Staff sign-in", "3. Outgoing mail", "4. Your books", "5. First Admin"]);
     expect(html).toContain("Step 1: Your club");
     // The form starts blank, never with the default name.
     expect(html).not.toContain('value="Boosters Rocket"');
@@ -72,6 +72,9 @@ describe("setup asks for the club first on a new installation", () => {
     expect((await getSetupState()).adminEmail).toBeNull();
     expect(await page("club")).toContain("Step 1: Your club");
     await saveSetupClubAction(CLUB);
+    // Then the books (tests/integration/setup-books.test.ts), and on.
+    expect(await redirectOf(goToStepAction("admin"))).toBe("/setup?step=books&error=books_first");
+    await updateSetupState({ books: "none" });
     expect(await redirectOf(goToStepAction("admin"))).toBe("/setup?step=admin");
   });
 
@@ -79,6 +82,7 @@ describe("setup asks for the club first on a new installation", () => {
     await seedProvider("staff-google", { clientId: "x.apps.googleusercontent.com" });
     await seedWorkingMail();
     await saveSetupClubAction(CLUB);
+    await updateSetupState({ books: "none" });
     expect(await page("admin")).toContain("Admin&#x27;s name");
     expect(await saveFirstAdminAction(null, form({ name: "  ", email: "ana@club.org" }))).toEqual({ error: "Enter the Admin's name." });
     expect(await saveFirstAdminAction(null, form({ name: " Ana Rivera ", email: "Ana@Club.org" }))).toEqual({ saved: "Saved. Now sign in below as the Admin." });
