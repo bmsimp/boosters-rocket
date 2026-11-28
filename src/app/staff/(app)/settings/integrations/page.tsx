@@ -53,7 +53,7 @@ export default async function IntegrationsPage() {
         // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
         <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">
           <h2 id="kind-accounting-h">Accounting</h2>
-          <p className="kind-lede">No accounting system is on. Families, students, forms and volunteering work on their own. <span className="kind-rule">Turn one on to show families what they owe.</span></p>
+          <p className="kind-lede">No accounting system is connected. Families, students, forms and volunteering work on their own. <span className="kind-rule">Turn one on to show families what they owe.</span></p>
           {/* Each installed accounting system, to turn on and then connect (the spec's section 5; turning one off is P9's). */}
           <List label="Accounting systems">
             {INSTALLED.filter((p) => p.kind === "accounting").map((p) => (

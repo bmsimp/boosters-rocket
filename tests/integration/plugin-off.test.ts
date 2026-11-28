@@ -113,7 +113,7 @@ describe("Settings", () => {
     const off = await renderPage(IntegrationsPage);
     expect(off).not.toContain('data-integration="quickbooks"');
     // Its kind holds only the payments choice then (slice P5b; the spec's section 2a, mock screen 2b).
-    expect(off).toContain("No accounting system is on.");
+    expect(off).toContain("No accounting system is connected.");
     expect(off).toContain("Track payments by hand");
     expect(on).not.toContain("Track payments by hand");
     expect(off).toContain('data-kind="forms"');
