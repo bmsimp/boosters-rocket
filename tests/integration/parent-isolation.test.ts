@@ -9,7 +9,7 @@ import { auditLog, parentAuthAccount, parentAuthenticator, parentAuthSession, pa
 import { ENROL_WINDOW_MS } from "@/lib/parents/enrolment-rule";
 import OneMoreStep from "@/app/one-more-step/page";
 import { confirmEnrolmentAppAction, startEnrolmentAppAction } from "@/app/one-more-step/actions";
-import { resetDb } from "../helpers/db";
+import { accountingOff, resetDb } from "../helpers/db";
 import { seedParentSettings } from "../helpers/roster-cache";
 import { seedPassword } from "../helpers/signin-links";
 import { moneyMarkers, seedTwoFamilies, type SeededParent } from "../helpers/parent";
@@ -358,5 +358,54 @@ describe("an unlinked family's pages read as a family whose payments aren't conn
       const shown = MUST_SHOW[route]!(b);
       expect(markersIn(html, shown), route).toEqual(shown);
     }
+  });
+});
+
+// Stage 5's slice P4: with no accounting system on (the spec's section 2, "Parents see"), no parent page shows money:
+// Payments answers not found, and no other page holds an invoice, its Pay address or the way to Payments, nor, on Home
+// and around every page, an amount owed or the "as of" line. And one family still sees nothing of the other's. A
+// buy-out's own page is slice P5's (the buy-out offer through its slot), so it is held only to the other family's data
+// and the staff notes here.
+const BUYOUT_PAGE = "/volunteer/pay-instead/[requirementId]/[choice]";
+describe("with no accounting system on, a parent sees no money and nothing of another family", () => {
+  let a: SeededParent, b: SeededParent;
+  beforeAll(async () => {
+    await resetDb();
+    ({ a, b } = await seedTwoFamilies());
+    await accountingOff();
+  }, 60_000);
+  const invoicesOf = (f: SeededParent) => (f.spec.invoices ?? []).flatMap((i) => [i.number, ...(i.payLink ? [i.payLink] : [])]);
+
+  it.each(pages.map((p) => [p.route, p.file] as const))("%s", async (route, file) => {
+    const page = await load(file);
+    for (const [viewer, other] of [[a, b], [b, a]] as const) {
+      asParent(viewer.identity);
+      const outcome = await pageOutcome(page, { params: paramsFor(route, viewer) });
+      if (route === "/payments") {
+        expect(outcome, "/payments while no accounting system is on").toEqual({ notFound: true });
+        continue;
+      }
+      if (!("html" in outcome)) expect.fail(`${file} ${describeOutcome(outcome)} for ${viewer.spec.family.name}'s parent with no accounting system on; it must render.`);
+      expect(markersIn(outcome.html, other.markers), `${file} for ${viewer.spec.family.name}`).toEqual([]);
+      for (const words of viewer.season!.staffOnly) expect(outcome.html, `${file} shows ${viewer.spec.family.name} a note that is for staff only`).not.toContain(words);
+      if (route === BUYOUT_PAGE) continue;
+      expect(invoicesOf(viewer).length).toBeGreaterThan(0);
+      expect(markersIn(outcome.html, invoicesOf(viewer)), `${file} shows ${viewer.spec.family.name} an invoice with no accounting system on`).toEqual([]);
+      expect(outcome.html, file).not.toContain('href="/payments"');
+      if (route === "/") {
+        expect(markersIn(outcome.html, moneyMarkers(viewer.spec)), "Home's money").toEqual([]);
+        for (const words of ["Payments as of", "Total owed", "What you owe", "connected your payments"]) expect(outcome.html, "Home").not.toContain(words);
+        for (const words of rosterOf(viewer)) expect(outcome.html, "Home").toContain(words);
+      }
+    }
+  });
+
+  it.each(layouts.map((l) => l.file))("the layout %s has no Payments tab", async (file) => {
+    asParent(a.identity);
+    const outcome = await pageOutcome(await load(file), { children: createElement("main", null, "the page") });
+    if (!("html" in outcome)) expect.fail(`${file} ${describeOutcome(outcome)} for a signed-in parent; it must render.`);
+    expect(outcome.html).toContain('href="/forms"');
+    expect(outcome.html).not.toContain('href="/payments"');
+    expect(markersIn(outcome.html, b.markers)).toEqual([]);
   });
 });

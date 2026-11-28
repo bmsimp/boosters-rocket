@@ -23,6 +23,8 @@ import { LINKS, seedLinks } from "./links-seed";
  * rows ticked, and a family's Review drawer, at both widths (390: the phone's list and its full-screen drawer).
  *
  * And the Families pages with no books (stage 5's slice P2), at both widths.
+ *
+ * And the parent's Home with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -107,6 +109,20 @@ test("the Families pages with no books, for the owner to look at", async ({ page
     await expect(drawer).toBeVisible();
     await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await page.screenshot({ path: `test-results/screenshots/no-books-add-student-${info.project.name}.png` });
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+  }
+});
+
+/** The parent's Home with no books (stage 5's slice P4): QuickBooks turned off for the picture, and on again after. */
+test("the parent's Home and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
+  await context.addCookies([parentSessionCookie()]);
+  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
+    await settle(page);
+    await page.screenshot(shot("no-books-parent-home", info.project.name));
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
   }

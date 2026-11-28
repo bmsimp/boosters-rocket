@@ -19,11 +19,15 @@ import { getShape } from "@/lib/roster/shape";
 import { fieldErrors, formVersion, parseContactForm, sameAddress, samePhone, type ContactForm, type ContactValues } from "./contact-fields";
 import type { DetailsOf, QueueAs } from "./contact-queue";
 import { detailsSaved } from "@/lib/families/events";
+import { accountingOn } from "@/plugins";
 import { readMyDetails, type MyContact, type MyDetails } from "./my-family";
 import { takeRateLimit } from "./rate-limit";
 import { parentActor } from "./sessions";
 
 export const CONTACT_COPY = {
+  // With no books kept in the portal, a save says only that (stage 5's slice P4); the two after it are QuickBooks' words
+  // for a change it sends on, its slot `parent.contactSaved`.
+  savedHere: "Saved.",
   saved: "Saved. These are your details now.",
   savedFamily: "Saved. These are your family's details now, for every parent in your family.",
   nothingChanged: "Those are the details you already have here, so there was nothing to change.",
@@ -173,7 +177,8 @@ export async function saveDetails(of: DetailsOf, form: ContactForm, o: { actor: 
  * family's (ctx.familyId, only while its record is active), by the one save (saveDetails()). `input` is what the browser
  * sent, untrusted: it is read whole (parseContactForm) and holds no id; whose details they are comes from the session
  * alone (ctx.parentId, or ctx.familyId while whoseDetails() says the family's). The parent is told only that their
- * details are saved, in today's words, whatever is queued for QuickBooks or later happens there (the lead's decision 4):
+ * details are saved, in the words of the accounting plugin that is on (its slot `parent.contactSaved`, today's words for
+ * QuickBooks), whatever is queued for the books or later happens there (the lead's decision 4), and "Saved." with none:
  * nothing a parent reads mentions QuickBooks. A refused or failed save is audited with its short code.
  */
 export async function saveMyContact(ctx: ParentCtx, input: unknown): Promise<SaveContactResult> {
@@ -202,6 +207,9 @@ export async function saveMyContact(ctx: ParentCtx, input: unknown): Promise<Sav
     case "stale": return r.current ? refuse("stale", [CONTACT_COPY.changed], shown.whose, r.current) : refuse("no_record", [CONTACT_COPY.askTheClub], shown.whose);
     case "invalid": return refuse("invalid", r.errors, shown.whose);
     case "unchanged": return { ok: true, message: CONTACT_COPY.nothingChanged, current: r.current };
-    case "saved": return { ok: true, message: shown.whose === "family" ? CONTACT_COPY.savedFamily : CONTACT_COPY.saved, current: r.current };
+    case "saved": {
+      const words = (await accountingOn())?.slots["parent.contactSaved"];
+      return { ok: true, message: words ? await words(ctx.familyId, shown.whose) : CONTACT_COPY.savedHere, current: r.current };
+    }
   }
 }
