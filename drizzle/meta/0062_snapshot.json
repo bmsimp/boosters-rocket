@@ -1,6 +1,6 @@
 {
-  "id": "f734f6ed-1e59-493d-88b5-a4a9ab42efd2",
-  "prevId": "4e8f1c65-c561-47c1-9bf4-e53916eddd3b",
+  "id": "17257e25-bb65-4448-8ba7-471bd1761eeb",
+  "prevId": "59a7db27-1ee5-40a9-aa0f-6281b90be889",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1301,6 +1301,119 @@
         "message_deleted_by_with_at": {
           "name": "message_deleted_by_with_at",
           "value": "(\"message\".\"deleted_by\" is null) = (\"message\".\"deleted_at\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.email_template_version": {
+      "name": "email_template_version",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "email_key": {
+          "name": "email_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "n": {
+          "name": "n",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject": {
+          "name": "subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body": {
+          "name": "body",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reset": {
+          "name": "reset",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "saved_by": {
+          "name": "saved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "email_template_version_n_uq": {
+          "name": "email_template_version_n_uq",
+          "columns": [
+            {
+              "expression": "email_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "n",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "email_template_version_saved_by_staff_user_id_fk": {
+          "name": "email_template_version_saved_by_staff_user_id_fk",
+          "tableFrom": "email_template_version",
+          "columnsFrom": [
+            "saved_by"
+          ],
+          "tableTo": "staff_user",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "email_template_version_n_positive": {
+          "name": "email_template_version_n_positive",
+          "value": "\"email_template_version\".\"n\" >= 1"
+        },
+        "email_template_version_key_shape": {
+          "name": "email_template_version_key_shape",
+          "value": "\"email_template_version\".\"email_key\" ~ '^[a-z_]{1,40}$'"
+        },
+        "email_template_version_subject_length": {
+          "name": "email_template_version_subject_length",
+          "value": "\"email_template_version\".\"subject\" is null or char_length(\"email_template_version\".\"subject\") between 1 and 200"
         }
       },
       "isRLSEnabled": false

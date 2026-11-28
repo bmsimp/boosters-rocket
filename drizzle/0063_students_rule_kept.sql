@@ -19,5 +19,5 @@ WITH "changed" AS (
 )
 INSERT INTO "audit_log" ("door", "actor_label", "action", "target_type", "target_id", "before", "after")
   SELECT 'system', 'migration', 'settings.parents.save', 'setting', 'parents.settings',
-    jsonb_set("value", '{requireActiveStudents}', 'true'::jsonb), "value" || jsonb_build_object('cause', 'migration 0062_students_rule_kept')
+    jsonb_set("value", '{requireActiveStudents}', 'true'::jsonb), "value" || jsonb_build_object('cause', 'migration 0063_students_rule_kept')
   FROM "changed";

@@ -305,7 +305,7 @@ export const hasActiveStudent = (familyId: typeof family.id): SQL =>
  * Whether "Families with no active student" is in force: stored on. Students are always the portal's own (the owner's
  * decision 1 of 2026-11-27, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md section 2), so the rule no
  * longer waits for a membership shape that names a student type, nor for any books at all (stage 5's slice P2; before
- * it, a value stored on beside a shape without students was not used, and migration 0062 switched such a value off, so
+ * it, a value stored on beside a shape without students was not used, and migration 0063 switched such a value off, so
  * nobody's sign-in changed). This is the one place that decides it: the gate, the code request and check, the
  * chooser, the welcome, the switches' counts, the staff words and the reminders all go through it, through
  * studentsRuleInForce(), which reads it as stored.
