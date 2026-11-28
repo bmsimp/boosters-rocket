@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { familyRecordAt } from "@/lib/families/address";
@@ -49,7 +49,7 @@ function WhatToDo({ b, canChange, rosterTag }: { b: FamilyBuyout; canChange: boo
  * anything is shown. Names are QuickBooks text, shown as text only.
  */
 export default async function FamilyBuyoutsPage({ params }: { params: Promise<{ id: string }> }) {
-  const ctx = await requireStaffPage("Roster.Read");
+  const ctx = await requirePluginPage("quickbooks", "Roster.Read");
   const { id } = await params;
   // The app's own family id (stage 3 of the app-owned families spec): anything that isn't a family record's answers 404.
   const familyId = await familyRecordAt(id);

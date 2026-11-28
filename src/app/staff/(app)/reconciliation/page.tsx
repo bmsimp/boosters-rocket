@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { loadRosterPage } from "@/lib/roster/queries";
 import { compareContact, compareEmail, isFamilyCreateItem, loadMadeAfterGivingUp, loadOpenWrites, TRY_AGAIN_NEEDS_LINKING, waitingWords, type ContactCompare, type GivenUpMadeView, type QueueView } from "@/lib/roster/queue";
@@ -277,7 +277,7 @@ function MadeAfterGivingUp({ items, linking, canChange, rosterTag, aims }: { ite
  * as text only.
  */
 export default async function ReconciliationPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const ctx = await requireStaffPage("Roster.Read");
+  const ctx = await requirePluginPage("quickbooks", "Roster.Read");
   const sp = await searchParams;
   const money = can(ctx.effective, "Finance.Balance.Read");
   // Read before the roster, as every page that sends it does: a write refuses a page shown another company's roster.

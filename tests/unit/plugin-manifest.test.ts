@@ -78,14 +78,26 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
       expect(pageFile(p.path), `${p.path} has no page.tsx`).not.toBeNull();
       if (p.permission !== null) expect(isPermission(p.permission), p.permission).toBe(true);
       const source = readFileSync(path.join(ROOT, pageFile(p.path)!), "utf8");
-      // The page's guard checks the permission the manifest names (requirePluginPage() replaces it in slice P3).
-      if (p.door === "staff") expect(source, p.path).toContain(p.permission === null ? "requireStaffPage()" : `"${p.permission}"`);
+      // A staff page's guard is requirePluginPage() with the plugin's key and the permission the manifest names (slice P3):
+      // Not found while the plugin is off. tests/integration/page-guards.test.ts reads the call itself.
+      if (p.door === "staff") expect(source, p.path).toContain(p.permission === null ? `requirePluginPage("${plugin.key}")` : `requirePluginPage("${plugin.key}", "${p.permission}")`);
     }
   });
 
   it("names jobs the worker records runs under", () => {
     const sources = filesIn("src/lib").map((f) => readFileSync(path.join(ROOT, f), "utf8")).join("\n");
     for (const j of plugin.jobs) expect(sources, j.name).toContain(`"${j.name}"`);
+  });
+
+  it("offers in the staff menu only pages it names, each with permissions of the registry", () => {
+    for (const m of plugin.slots["staff.menu"] ?? []) {
+      expect(plugin.pages.some((p) => p.path === m.href && p.door === "staff"), m.href).toBe(true);
+      const guard = plugin.pages.find((p) => p.path === m.href)!.permission;
+      // Offered only to someone the page lets in: its guard's permission is among those the entry needs.
+      if (guard !== null) expect(m.needs, m.href).toContain(guard);
+      for (const n of m.needs) expect(isPermission(n), n).toBe(true);
+      expect(m.about, m.href).toBeTruthy();
+    }
   });
 
   it("is an item of Settings, a row of the Integrations page", () => {

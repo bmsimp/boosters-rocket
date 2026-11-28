@@ -50,7 +50,26 @@ export const quickbooks = {
     { name: "buyouts.check", due: "daily" },
     { name: "parents.contact_take_in", due: "once, after a roster read that keeps billing addresses" },
   ],
+  // Today's jobs, in today's order (slice P3): the worker runs them after the core's, only while QuickBooks is on.
+  runJobs: async (now) => (await import("@/lib/quickbooks/worker-jobs")).runQuickBooksJobs(now),
+  // Its lines on the Health page (slice P3): the connection, Boosters Rocket Connect, the read of every family's invoices
+  // and the buy-out check.
+  health: async (now) => (await import("@/lib/quickbooks/health-lines")).quickbooksHealthLines(now),
   slots: {
+    // Its pages in the staff menu, the hubs and the tab bar (slice P3), where they were: Accounting links in Families after
+    // Parents (the page is the linking permission's and checks Roster.Read itself, so it is offered only with both), and
+    // the Money group, which is all QuickBooks'.
+    "staff.menu": [
+      { group: "Families", href: "/staff/links", label: "Accounting links", about: "Which family is which customer in the books, and what differs between them.",
+        needs: ["Accounting.Link.ReadWrite", "Roster.Read"], after: "/staff/parents" },
+      { group: "Money", href: "/staff/balances", label: "Balances", about: "What each family owes, from the books.", needs: ["Finance.Balance.Read"] },
+      { group: "Money", href: "/staff/reconciliation", label: "Reconciliation", about: "Changes waiting to reach the books, and what needs a look.", needs: ["Roster.Read"] },
+    ],
+    // The staff home (slice P3): the changes on their way to QuickBooks in Today, and "QuickBooks needs attention".
+    "staff.homeLines": {
+      today: async (e) => (await import("@/lib/quickbooks/staff-home")).quickbooksToday(e),
+      warnings: async (e) => (await import("@/lib/quickbooks/staff-home")).quickbooksWarnings(e),
+    },
     // Today's flow (stage 3's slices 9d and 9e): the portal's record first, then made in QuickBooks, for a family by a
     // staff member who may link families; a student made there under a linked family (the linked form), or kept in the
     // portal only in a family with no link (the portal's form), each refusing a family whose link changed since.

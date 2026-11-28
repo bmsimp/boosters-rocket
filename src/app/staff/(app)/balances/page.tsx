@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { formatMoney } from "@/lib/money/cents";
@@ -44,7 +44,7 @@ function FamilyTable({ rows, caption }: { rows: BalanceRow[]; caption: string })
 }
 
 export default async function BalancesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const ctx = await requireStaffPage("Finance.Balance.Read");
+  const ctx = await requirePluginPage("quickbooks", "Finance.Balance.Read");
   const sp = await searchParams;
   const owing = sp.owing === "1";
   const search = typeof sp.q === "string" ? sp.q.slice(0, SEARCH_MAX) : "";

@@ -22,7 +22,8 @@ import { LINKS, seedLinks } from "./links-seed";
  * And the Accounting links redesign (the owner's approval of 2026-11-27): the list with one row's details open and two
  * rows ticked, and a family's Review drawer, at both widths (390: the phone's list and its full-screen drawer).
  *
- * And the Families pages with no books (stage 5's slice P2), at both widths.
+ * And the Families pages with no books (stage 5's slice P2), and the staff menu and Integrations with no books (slice
+ * P3), at both widths.
  *
  * And the parent's Home with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
  *
@@ -127,6 +128,40 @@ test("the parent's Home and tabs with no books, for the owner to look at", async
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
     await settle(page);
     await page.screenshot(shot("no-books-parent-home", info.project.name));
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+  }
+});
+
+/**
+ * The staff menu and Settings › Integrations with no books (stage 5's slice P3): QuickBooks is turned off for the
+ * pictures and on again after. The staff home with its menu (the rail at 1440, the tab bar at 390), the Families hub
+ * on a phone, and Integrations, at each project's width.
+ */
+test("the staff menu and Integrations with no books, for the owner to look at", async ({ page }, info) => {
+  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  try {
+    await page.goto("/staff");
+    if (info.project.name === "phone") {
+      await expect(page.locator("nav.staff-tabs")).toBeVisible();
+      await expect(page.locator("nav.staff-tabs").getByRole("link", { name: "Money" })).toHaveCount(0);
+    } else {
+      await expect(page.locator("nav.staff-rail")).toBeVisible();
+      await expect(page.locator("nav.staff-rail").getByRole("link", { name: "Balances" })).toHaveCount(0);
+    }
+    await settle(page);
+    await page.screenshot(shot("no-books-staff-menu", info.project.name));
+    if (info.project.name === "phone") {
+      await page.goto("/staff/families");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Families");
+      await settle(page);
+      await page.screenshot(shot("no-books-families-hub", info.project.name));
+    }
+    await page.goto("/staff/settings/integrations");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Integrations");
+    await expect(page.locator('[data-integration="quickbooks"]')).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("no-books-integrations", info.project.name));
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
   }

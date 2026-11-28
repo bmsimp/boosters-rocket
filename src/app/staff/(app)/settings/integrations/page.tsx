@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { requireStaffPage } from "@/lib/guards";
+import { settingsOff } from "@/plugins";
 import { Badge, CalendarDate, List, ListRow, StatusDot } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
@@ -30,15 +31,16 @@ function RowStatus({ row }: { row: IntegrationRow }): ReactNode {
 /**
  * The systems the portal talks to, by kind, each kind with its one rule and a row for each system the person may see:
  * its mark, its name, what the portal does with it, its status, and the way to its own page. Only Admins hold the
- * integration permissions (the spec's decision 2), so the guard is QuickBooks' (decision 4). It shows no family's
+ * integration permissions (the spec's decision 2), so the guard is QuickBooks' (decision 4). A plugin that is off has
+ * no row (stage 5's slice P3: its pages answer Not found), and its kind is left out with it. It shows no family's
  * data, so opening it is not audited.
  */
 export default async function IntegrationsPage() {
   const ctx = await requireStaffPage("Settings.QuickBooks.ReadWrite");
-  const rows = await integrationRows(integrationItems(ctx.effective));
+  const rows = await integrationRows(integrationItems(ctx.effective, await settingsOff()));
   return (
     <main className="wrap single integrations-page">
-      <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it." />
+      <SettingsHeader effective={ctx.effective} title="Integrations" lede={`${rows.some((r) => r.item === "quickbooks") ? "The accounting system, forms service" : "The forms service"}, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it.`} />
       {KINDS.map((k) => {
         const mine = rows.filter((r) => r.item === k.item);
         if (mine.length === 0) return null;

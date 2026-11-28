@@ -2,6 +2,8 @@
 // the core may import it: this file and ./index.ts are the only ones under src/plugins/ the core reads
 // (tests/unit/plugin-boundary.test.ts). It imports nothing from a plugin.
 import type { Permission } from "@/lib/permissions/registry";
+import type { Effective } from "@/lib/permissions/effective";
+import type { HealthLine } from "@/lib/health/report";
 import type { DetailsEvents } from "@/lib/families/events";
 import type { GuardianEvents } from "@/lib/families/guardian-events";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -65,6 +67,26 @@ export type PluginParentTab = { href: string; label: string; after: string };
  */
 export type HomeCards = { lede: ReactNode; todoNote: ReactNode; todoRows: ReactNode; todoOpen: number; figures: boolean; side: ReactNode };
 
+/** A group of the staff menu (src/app/staff/(app)/staff-menu.ts) a plugin's page may join. */
+export type StaffMenuGroup = "Families" | "Season" | "Money";
+
+/**
+ * A page the plugin puts in the staff menu, its group's hub and the tab bar (slice P3): shown only to someone who holds
+ * every permission in `needs` (its page's guard, and any second permission the page checks itself), and only while the
+ * plugin is on. `after`: the core entry it follows in its group (the group's end when left out). `about`: its one line
+ * on the group's hub.
+ */
+export type PluginMenuEntry = { group: StaffMenuGroup; href: string; label: string; about: string; needs: readonly Permission[]; after?: string };
+
+/** A line of the staff home's Today box: a count in words, what it means, and the way to it. `late`: it needs a person now. */
+export type HomeLine = { key: string; words: string; detail: string; href: string; link: string; late?: true };
+
+/** A warning on the staff home, after the core's own: a title, each problem in words with its fix, and the way to its settings. */
+export type HomeWarning = { key: string; title: string; problems: { key: string; text: string; fix: { href: string; label: string } | null }[]; fix: { href: string; label: string } };
+
+/** One of the worker's runs that this wake made: its job's name, and whether it worked. */
+export type JobRan = { job: string; ok: boolean };
+
 /**
  * The places on core screens a plugin fills (section 3, "Slots"). Each takes only what the core gives it. A slot no
  * plugin fills draws nothing, or, where the core has a way of its own, takes the core's. They join here in the slices
@@ -100,11 +122,21 @@ export type Slots = {
    * to the books. With none on, the core says "Saved." and nothing more. `whose`: the person's details, or the family's.
    */
   "parent.contactSaved": (familyId: AppFamilyId, whose: "person" | "family") => Promise<string>;
+  /** The staff menu, its group hubs and the phone's tab bar (slice P3): the plugin's pages, each for whom may open it. */
+  "staff.menu": readonly PluginMenuEntry[];
+  /**
+   * The staff home (slice P3): `today`, its lines in the Today box, before the core's; `warnings`, its notices after the
+   * core's. Each reads only counts, and only what the person `e` may act on.
+   */
+  "staff.homeLines": {
+    today(e: Effective): Promise<HomeLine[]>;
+    warnings(e: Effective): Promise<HomeWarning[]>;
+  };
 };
 
 /**
- * One manifest per plugin, in src/plugins/<key>/plugin.ts. Slice P1 declares what exists today; the slots, jobs' runs,
- * Health lines and turning off join it in the slices that move them (P3 to P9).
+ * One manifest per plugin, in src/plugins/<key>/plugin.ts. Slice P1 declared what exists today; the slots, jobs' runs and
+ * Health lines joined it in slice P3, and turning off joins it in P9.
  */
 export type Plugin = {
   key: string;
@@ -124,5 +156,12 @@ export type Plugin = {
   settings: string;
   pages: readonly PluginPage[];
   jobs: readonly PluginJob[];
+  /**
+   * One wake's share of its jobs (slice P3), in their order: the worker calls it after the core's own jobs, only while
+   * the plugin is on, and nothing of it runs while it is off. Each job guards itself, as the core's do.
+   */
+  runJobs(now: Date): Promise<JobRan[]>;
+  /** Its lines on the Health page (slice P3), after the core's clean-up line, only while it is on. */
+  health(now: Date): Promise<HealthLine[]>;
   slots: Partial<Slots>;
 };

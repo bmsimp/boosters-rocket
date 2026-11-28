@@ -15,7 +15,8 @@ import { auditLog, jobRun, qboConnection, qboCustomer, setting } from "@/lib/db/
 import { beginConnect, completeConnect } from "@/lib/quickbooks/connection";
 import { quickbooksProblems } from "@/lib/quickbooks/health";
 import { refreshRoster } from "@/lib/roster/refresh";
-import { runDueJobs, lastWake, TOKEN_JOB } from "@/lib/jobs/runner";
+import { runDueJobs, lastWake } from "@/lib/jobs/runner";
+import { TOKEN_JOB } from "@/lib/quickbooks/worker-jobs";
 import { CLEANUP_JOB } from "@/lib/jobs/cleanup";
 import * as welcomeModule from "@/lib/parents/welcome";
 import { workerToken } from "@/lib/jobs/worker-token";

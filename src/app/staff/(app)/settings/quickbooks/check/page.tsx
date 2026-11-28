@@ -2,7 +2,7 @@ import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
 import { LocalTime } from "@/app/components/local-time";
 import { StateWords } from "@/app/components/state-words";
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import type { CheckResult } from "@/lib/db/schema";
 import { codeWords, EXPECTATIONS, expectation, notRunWords, OUTCOME_WORDS, stopWords } from "@/lib/quickbooks/sandbox-check/expectations";
 import { checkPageView, NOT_READY_WORDS, type RunView } from "@/lib/quickbooks/sandbox-check/view";
@@ -54,7 +54,7 @@ function Results({ run, group, caption }: { run: RunView; group: "reads" | "writ
  * check's own record names.
  */
 export default async function CheckRequestsPage() {
-  await requireStaffPage("Settings.QuickBooks.ReadWrite");
+  await requirePluginPage("quickbooks", "Settings.QuickBooks.ReadWrite");
   const view = await checkPageView();
   const latest = view.latest;
   return (
