@@ -2,7 +2,7 @@
 import { Notice } from "@/app/components/notice";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import { connectionView, qboRedirectUri } from "@/lib/quickbooks/connection";
 import { loadRosterPage } from "@/lib/roster/queries";
 import { CopyField } from "@/app/components/sign-in-settings/copy-field";
@@ -55,7 +55,7 @@ const REFUSED_RELAY: Record<string, string> = {
 };
 
 export default async function QuickBooksSetupPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const ctx = await requireStaffPage("Settings.QuickBooks.ReadWrite");
+  const ctx = await requirePluginPage("quickbooks", "Settings.QuickBooks.ReadWrite");
   const sp = await searchParams;
   const one = (k: string) => { const v = sp[k]; return typeof v === "string" ? v : Array.isArray(v) ? v[0] : undefined; };
   const mayLink = can(ctx.effective, "Accounting.Link.ReadWrite");

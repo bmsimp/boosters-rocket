@@ -1,0 +1,159 @@
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
+
+const stubBase = vi.hoisted(() => ({ url: "" }));
+vi.mock("@/lib/quickbooks/endpoints", async (original) => {
+  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+  return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
+    api: { sandbox: stubBase.url, production: stubBase.url } }) };
+});
+
+import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
+import { db } from "@/lib/db/client";
+import { eq } from "drizzle-orm";
+import { jobRun, qboConnection, setting } from "@/lib/db/schema";
+import { BUYOUT_CHECK_MARK } from "@/lib/jobs/marks";
+import { runDueJobs } from "@/lib/jobs/runner";
+import { healthReport } from "@/lib/health/report";
+import { TOKEN_JOB } from "@/lib/quickbooks/worker-jobs";
+import { ROSTER_JOB } from "@/lib/roster/refresh";
+import { INSTALLED, settingsOff } from "@/plugins";
+import StaffHome from "@/app/staff/(app)/page";
+import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
+import { integrationItems } from "@/app/staff/(app)/settings/sections";
+import SettingsPage from "@/app/staff/(app)/settings/page";
+import BalancesPage from "@/app/staff/(app)/balances/page";
+import FamilyBalancePage from "@/app/staff/(app)/balances/[familyId]/page";
+import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
+import LinksPage from "@/app/staff/(app)/links/page";
+import MoneyHub from "@/app/staff/(app)/money/page";
+import FamilyBuyoutsPage from "@/app/staff/(app)/roster/[id]/buyouts/page";
+import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
+import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/page";
+import QuickBooksCheckPage from "@/app/staff/(app)/settings/quickbooks/check/page";
+import QuickBooksSwitchPage from "@/app/staff/(app)/settings/quickbooks/switch/page";
+import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { FAMILY_A, seedTwoFamilies } from "../helpers/parent";
+import { seedQueued } from "../helpers/roster-writes";
+import { recordOfCustomer } from "../helpers/app-records";
+import { startQboStub, seedConnected, fznCompany, type QboStub } from "../helpers/qbo-stub";
+
+// QuickBooks' staff screens, jobs and Health lines come from its manifest (docs/superpowers/specs/2026-11-28-accounting-
+// plugin-design.md, slice P3): while it is off, its pages answer Not found, even to an Admin; the staff home, Health and
+// Settings leave out what is its; and the worker runs none of its jobs, asking QuickBooks nothing. With it on, as before.
+
+let stub: QboStub;
+beforeAll(async () => { stub = await startQboStub(); stubBase.url = stub.base; });
+afterAll(() => stub.close());
+
+let familyId: string;
+beforeEach(async () => {
+  await resetDb();
+  stub.reset();
+  Object.assign(stub, fznCompany());
+  await seedTwoFamilies();
+  familyId = String(await recordOfCustomer(FAMILY_A.family.qboId, "family"));
+  await seedConnected(stub);
+  // A change stuck on its way to QuickBooks, and the token refresh failing: the staff home and Health would name both.
+  await seedQueued({ op: "deactivate", role: "parent", qboId: "23", syncToken: "0" }, { state: "stuck", tries: 8, familyQboId: FAMILY_A.family.qboId });
+  await db.update(qboConnection).set({ lastError: "Intuit refused the request. (invalid_grant)" });
+  asStaff(await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true }));
+});
+
+/** Every staff page QuickBooks brings, with the params a dynamic one takes. */
+const PAGES: [path: string, page: Page, params: () => Record<string, string>][] = [
+  ["/staff/balances", BalancesPage as Page, () => ({})],
+  ["/staff/balances/[familyId]", FamilyBalancePage as Page, () => ({ familyId })],
+  ["/staff/reconciliation", ReconciliationPage as Page, () => ({})],
+  ["/staff/links", LinksPage as Page, () => ({})],
+  ["/staff/money", MoneyHub as Page, () => ({})],
+  ["/staff/roster/[id]/buyouts", FamilyBuyoutsPage as Page, () => ({ id: familyId })],
+  ["/staff/settings/quickbooks", QuickBooksSettingsPage as Page, () => ({})],
+  ["/staff/settings/quickbooks/setup", QuickBooksSetupPage as Page, () => ({})],
+  ["/staff/settings/quickbooks/check", QuickBooksCheckPage as Page, () => ({})],
+  ["/staff/settings/quickbooks/switch", QuickBooksSwitchPage as Page, () => ({})],
+];
+
+describe("QuickBooks' staff pages", () => {
+  it("are every staff page its manifest names", () => {
+    const named = INSTALLED.find((p) => p.key === "quickbooks")!.pages.filter((p) => p.door === "staff").map((p) => p.path);
+    expect(PAGES.map(([p]) => p).sort()).toEqual([...named].sort());
+  });
+
+  it("answer Not found while it is off, even to an Admin, and open while it is on", async () => {
+    for (const [path, page, params] of PAGES) {
+      const on = await pageOutcome(page, { params: params() });
+      expect("notFound" in on, `${path} with QuickBooks on`).toBe(false);
+    }
+    await accountingOff();
+    for (const [path, page, params] of PAGES) expect(await pageOutcome(page, { params: params() }), path).toEqual({ notFound: true });
+  });
+});
+
+describe("the staff home", () => {
+  it("has QuickBooks' Today lines and warning while it is on, and neither while it is off", async () => {
+    const on = await renderPage(StaffHome);
+    expect(on).toContain('data-today="stuck"');
+    expect(on).toContain("QuickBooks needs attention");
+    expect(on).toContain('id="qbo-warn-h"');
+    await accountingOff();
+    const off = await renderPage(StaffHome);
+    expect(off).not.toContain("data-today=\"stuck\"");
+    expect(off).not.toContain("QuickBooks");
+    expect(off).not.toContain("/staff/reconciliation");
+  });
+});
+
+describe("Settings", () => {
+  it("has no QuickBooks row on Integrations, in the rail's Find a setting or on the Overview while it is off", async () => {
+    const on = await renderPage(IntegrationsPage);
+    expect(on).toContain('data-integration="quickbooks"');
+    expect(on).toContain('data-kind="accounting"');
+    expect(on).toContain("The accounting system, forms service, mail service");
+    await accountingOff();
+    const off = await renderPage(IntegrationsPage);
+    expect(off).not.toContain('data-integration="quickbooks"');
+    expect(off).not.toContain('data-kind="accounting"');
+    expect(off).toContain('data-kind="forms"');
+    expect(off).toContain("The forms service, mail service and staff sign-in providers");
+    // Find a setting is given the integrations the layout reads this way (the rail draws them only once something is typed).
+    expect(await settingsOff()).toEqual(["quickbooks"]);
+    expect(integrationItems({ isAdmin: true, permissions: new Set() }, await settingsOff()).map((i) => i.key)).toEqual(["forms", "mail", "sign-in"]);
+    expect(await renderPage(SettingsPage)).not.toContain("QuickBooks");
+  });
+});
+
+describe("Health", () => {
+  const QUICKBOOKS_LINES = ["quickbooks", "quickbooks_relay", "money", "buyout_check"];
+
+  it("has QuickBooks' lines after the clean-up while it is on, and none of them while it is off", async () => {
+    const on = (await healthReport()).map((l) => l.key);
+    expect(on.slice(0, 6)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check"]);
+    await accountingOff();
+    const off = (await healthReport()).map((l) => l.key);
+    for (const k of QUICKBOOKS_LINES) expect(off, k).not.toContain(k);
+    expect(off.slice(0, 4)).toEqual(["database", "worker", "cleanup", "mail"]);
+    expect(stub.calls).toEqual([]); // the page calls nothing outside the portal either way
+  });
+});
+
+describe("the worker", () => {
+  const ranOf = async () => (await db.select({ job: jobRun.job }).from(jobRun)).map((r) => r.job);
+
+  it("runs none of QuickBooks' jobs while it is off, asking QuickBooks nothing, and runs them again once it is on", async () => {
+    await db.update(qboConnection).set({ lastError: null });
+    await accountingOff();
+    const ran = (await runDueJobs()).ran.map((r) => r.job);
+    const QUICKBOOKS_JOBS = INSTALLED.find((p) => p.key === "quickbooks")!.jobs.map((j) => j.name);
+    expect(QUICKBOOKS_JOBS).toContain(TOKEN_JOB);
+    for (const job of [...QUICKBOOKS_JOBS, "buyouts.check"]) {
+      expect(ran, job).not.toContain(job);
+      expect(await ranOf(), job).not.toContain(job);
+    }
+    expect(await db.select().from(setting).where(eq(setting.key, BUYOUT_CHECK_MARK))).toEqual([]);
+    expect(stub.calls).toEqual([]);
+    await resetDb(); // QuickBooks on again, as every test's club starts
+    await seedConnected(stub);
+    expect((await runDueJobs()).ran).toEqual([{ job: TOKEN_JOB, ok: true }, { job: ROSTER_JOB, ok: true }]);
+    expect(stub.tokenCalls()).toHaveLength(1);
+  });
+});

@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { requireStaffPage } from "@/lib/guards";
+import { accountingOn, settingsOff } from "@/plugins";
 import { Badge, CalendarDate, List, ListRow, StatusDot } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
 import { integrationRows, type IntegrationRow } from "../statuses";
 import { IntegrationLogo } from "../integration-logo";
-import { accountingOn } from "@/plugins";
 import { paymentsByHand } from "@/lib/settings/payments";
 import { PaymentsChoice } from "./payments-choice";
 import { setPaymentsAction } from "./actions";
@@ -34,17 +34,18 @@ function RowStatus({ row }: { row: IntegrationRow }): ReactNode {
 /**
  * The systems the portal talks to, by kind, each kind with its one rule and a row for each system the person may see:
  * its mark, its name, what the portal does with it, its status, and the way to its own page. Only Admins hold the
- * integration permissions (the spec's decision 2), so the guard is QuickBooks' (decision 4). It shows no family's
+ * integration permissions (the spec's decision 2), so the guard is QuickBooks' (decision 4). A plugin that is off has
+ * no row (stage 5's slice P3: its pages answer Not found), and its kind is left out with it. It shows no family's
  * data, so opening it is not audited.
  */
 export default async function IntegrationsPage() {
   const ctx = await requireStaffPage("Settings.QuickBooks.ReadWrite");
-  const rows = await integrationRows(integrationItems(ctx.effective));
+  const rows = await integrationRows(integrationItems(ctx.effective, await settingsOff()));
   // With no accounting system on, the payments choice (stage 5's slice P5b; the spec's section 2a, mock screen 2b).
   const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
   return (
     <main className="wrap single integrations-page">
-      <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it." />
+      <SettingsHeader effective={ctx.effective} title="Integrations" lede={`${rows.some((r) => r.item === "quickbooks") ? "The accounting system, forms service" : "The forms service"}, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it.`} />
       {KINDS.map((k) => {
         const mine = rows.filter((r) => r.item === k.item);
         if (mine.length === 0) return null;
@@ -58,10 +59,17 @@ export default async function IntegrationsPage() {
                   title={<>{r.name}{r.badge && <Badge>{r.badge}</Badge>}</>} meta={r.does} trail={<RowStatus row={r} />} />
               ))}
             </List>
-            {k.id === "accounting" && payments && <PaymentsChoice chosen={payments} save={setPaymentsAction} />}
           </section>
         );
       })}
+      {payments && (
+        // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b).
+        <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">
+          <h2 id="kind-accounting-h">Accounting</h2>
+          <p className="kind-lede">No accounting system is on. Families, students, forms and volunteering work on their own.</p>
+          <PaymentsChoice chosen={payments} save={setPaymentsAction} />
+        </section>
+      )}
     </main>
   );
 }

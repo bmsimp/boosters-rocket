@@ -1,7 +1,7 @@
 import { Button, LinkButton } from "@/app/components/ui";
 import { redirect } from "next/navigation";
 import { Notice } from "@/app/components/notice";
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import { switchPreview } from "@/lib/quickbooks/switch";
 import { switchConnectAction } from "../actions";
 import { WhichQuickBooks } from "../forms";
@@ -22,7 +22,7 @@ const SETUP = "/staff/settings/quickbooks/setup";
  * it says which one the app's keys are for and that step 1 changes it. Not audited: it counts every family and names none.
  */
 export default async function SwitchCompanyPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireStaffPage("Settings.QuickBooks.ReadWrite");
+  await requirePluginPage("quickbooks", "Settings.QuickBooks.ReadWrite");
   const sp = await searchParams;
   const p = await switchPreview();
   if (!p.rosterNamesCompany) redirect(`${SETUP}?step=connect`);

@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
-import { PLUGINS_ON_KEY, type Plugin } from "./types";
+import { PLUGINS_ON_KEY, type Plugin, type PluginMenuEntry } from "./types";
 import { quickbooks } from "./quickbooks/plugin";
 
 /** Every plugin in this release, one line each. */
@@ -46,3 +46,17 @@ export async function accountingOn(tx?: Tx): Promise<Plugin | null> {
 
 /** An installed plugin by its key, on or not (its words and actions read the same either way), or null. */
 export const installedPlugin = (key: string): Plugin | null => INSTALLED.find((p) => p.key === key) ?? null;
+
+/** The staff menu's entries of the plugins that are on (the `staff.menu` slot, slice P3), each plugin's in its order. */
+export async function pluginMenu(tx?: Tx): Promise<PluginMenuEntry[]> {
+  return (await pluginsOn(tx)).flatMap((p) => p.slots["staff.menu"] ?? []);
+}
+
+/**
+ * The Settings items of the plugins installed but off (slice P3): Settings leaves them out, in the rail, Find a setting,
+ * the Overview and the Integrations page, as their pages answer Not found.
+ */
+export async function settingsOff(tx?: Tx): Promise<string[]> {
+  const on = await pluginsOn(tx);
+  return INSTALLED.filter((p) => !on.includes(p)).map((p) => p.settings);
+}

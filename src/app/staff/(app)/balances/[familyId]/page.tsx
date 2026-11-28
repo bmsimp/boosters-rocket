@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import { writeAudit } from "@/lib/audit/log";
 import { familyRecordAt } from "@/lib/families/address";
 import type { StoredInvoice } from "@/lib/db/schema";
@@ -31,7 +31,7 @@ function InvoiceLine({ invoice, paid, today }: { invoice: StoredInvoice; paid: b
 }
 
 export default async function FamilyBalancePage({ params }: { params: Promise<{ familyId: string }> }) {
-  const ctx = await requireStaffPage("Finance.Balance.Read");
+  const ctx = await requirePluginPage("quickbooks", "Finance.Balance.Read");
   const { familyId } = await params;
   // The app's own family id (stage 3 of the app-owned families spec): anything that isn't a family record's answers 404.
   const record = await familyRecordAt(familyId);

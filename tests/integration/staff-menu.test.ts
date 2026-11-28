@@ -7,7 +7,7 @@ import StaffLayout from "@/app/staff/(app)/layout";
 import FamiliesHub from "@/app/staff/(app)/families/page";
 import SeasonHub from "@/app/staff/(app)/season/page";
 import MoneyHub from "@/app/staff/(app)/money/page";
-import { resetDb, seedStaff } from "../helpers/db";
+import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 
 /** Each entry is shown only to someone who can open the page it leads to. */
 const SEASONS = 'href="/staff/seasons"', PROGRESS = 'href="/staff/seasons/progress"', HEALTH = 'href="/staff/settings/health"';
@@ -238,6 +238,34 @@ describe("the phone's tab bar and the group hubs", () => {
   it("draws a group's tab only for someone with a page in it, straight to the page when there is one", async () => {
     await staffWith("Finance.Balance.Read");
     expect(await tabBar()).toEqual(["Home /staff", "Money /staff/balances"]);
+  });
+
+  it("has no Money tab, no Money hub and no Accounting links while QuickBooks is off (stage 5's slice P3)", async () => {
+    await asAdmin();
+    await accountingOff();
+    expect(await tabBar()).toEqual(["Home /staff", "Families /staff/families", "Season /staff/season", "Settings /staff/settings"]);
+    expect(await entries()).toEqual([
+      "Home",
+      "Families: Roster, Parents, Messages",
+      "Season: Seasons, Progress, Signed forms, Volunteering, Volunteer credit",
+      "Settings",
+    ]);
+    const nav = await menu();
+    for (const entry of [LINKS, BALANCES, RECONCILIATION]) expect(nav).not.toContain(entry);
+    const hub = await renderPage(FamiliesHub);
+    expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/roster", "/staff/parents", "/staff/messages"]);
+    expect(hub).not.toContain("customer in the books");
+    // The Money hub is QuickBooks' page: not there at all, rather than refused.
+    expect(await pageOutcome(MoneyHub)).toEqual({ notFound: true });
+  });
+
+  it("gives each of QuickBooks' pages its line on its hub while it is on", async () => {
+    await asAdmin();
+    expect(await renderPage(FamiliesHub)).toContain("Which family is which customer in the books, and what differs between them.");
+    const money = await renderPage(MoneyHub);
+    expect([...money.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/balances", "/staff/reconciliation"]);
+    expect(money).toContain("What each family owes, from the books.");
+    expect(money).toContain("Changes waiting to reach the books, and what needs a look.");
   });
 
   it("lists on each hub only the pages of its group the person may open, and refuses someone with none", async () => {
