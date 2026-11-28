@@ -46,6 +46,14 @@ export default async function IntegrationsPage() {
   return (
     <main className="wrap single integrations-page">
       <SettingsHeader effective={ctx.effective} title="Integrations" lede={`${rows.some((r) => r.item === "quickbooks") ? "The accounting system, forms service" : "The forms service"}, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it.`} />
+      {payments && (
+        // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
+        <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">
+          <h2 id="kind-accounting-h">Accounting</h2>
+          <p className="kind-lede">No accounting system is on. Families, students, forms and volunteering work on their own.</p>
+          <PaymentsChoice chosen={payments} save={setPaymentsAction} />
+        </section>
+      )}
       {KINDS.map((k) => {
         const mine = rows.filter((r) => r.item === k.item);
         if (mine.length === 0) return null;
@@ -62,14 +70,6 @@ export default async function IntegrationsPage() {
           </section>
         );
       })}
-      {payments && (
-        // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b).
-        <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">
-          <h2 id="kind-accounting-h">Accounting</h2>
-          <p className="kind-lede">No accounting system is on. Families, students, forms and volunteering work on their own.</p>
-          <PaymentsChoice chosen={payments} save={setPaymentsAction} />
-        </section>
-      )}
     </main>
   );
 }
