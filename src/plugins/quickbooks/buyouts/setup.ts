@@ -7,7 +7,8 @@ import { db } from "@/lib/db/client";
 import { buyout, requirement } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { listItems } from "@/plugins/quickbooks/money/items";
-import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 import { LIVE_STATES, parsePrice } from "./rules";
 
 export type BuyoutOp = { actor: Actor; ip: string | null; permission: string };
@@ -33,7 +34,7 @@ export async function setBuyout(requirementId: string, rosterTag: string, ask: {
   if (ask.price !== null && unitCents === null) return refuse("Enter the price in dollars and cents, more than $0 and at most $10,000.00 (for example 25.00).");
   if (unitCents !== null && ask.itemQboId === null) return refuse("Choose the product or service the buy-out is billed with.");
   return db.transaction(async (tx): Promise<Done> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse("That isn't there any more. Reload the page.");
     if (r.kind !== "volunteer" || r.amount === null || r.amountUnit === null) return refuse("Only a volunteer requirement with an amount can offer a buy-out.");

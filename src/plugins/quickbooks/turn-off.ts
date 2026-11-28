@@ -45,8 +45,8 @@ export async function canTurnOff(tx?: Tx): Promise<TurnOffBlocker[]> {
 /**
  * Each payment the books showed as paid, as last read (section 5's carry-over): for each of these payment requirements
  * with a product chosen, every family or student record whose figures may be shown and whose invoices carrying the
- * product are all paid (paymentStanding(), the rule the season reads), with the amount those invoices came to, in one
- * currency (null for two), and when the figures were read. Nothing is asked of QuickBooks.
+ * product are all paid (paymentStanding(), the rule the season reads), with the amount those invoices came to when they
+ * bill that product alone, in one currency (null otherwise), and when the figures were read. Nothing is asked of QuickBooks.
  */
 export async function paidAsLastRead(requirements: readonly RequirementFields[]): Promise<PaidAsRead[]> {
   const payments = requirements.filter((r) => r.kind === "payment");
@@ -64,9 +64,11 @@ export async function paidAsLastRead(requirements: readonly RequirementFields[])
       if (s.whose.appliesTo !== r.appliesTo) continue;
       const theirs = invoicesFor(s.whose, s.invoices);
       if (!paymentStanding(item, theirs).met) continue;
+      // The amount only when it is the product's alone: invoices that bill nothing else, in one currency. The figures
+      // keep no line amounts, so an invoice that bills other things too gives no amount.
       const carrying = theirs.filter((i) => i.itemQboIds?.includes(item));
-      const oneCurrency = new Set(carrying.map((i) => i.currency)).size === 1;
-      out.push({ requirementId: r.id, subjectId: s.subjectId, cents: oneCurrency ? carrying.reduce((sum, i) => sum + i.totalCents, 0) : null, readAt: s.readAt });
+      const alone = carrying.every((i) => i.itemQboIds?.length === 1) && new Set(carrying.map((i) => i.currency)).size === 1;
+      out.push({ requirementId: r.id, subjectId: s.subjectId, cents: alone ? carrying.reduce((sum, i) => sum + i.totalCents, 0) : null, readAt: s.readAt });
     }
   }
   return out;

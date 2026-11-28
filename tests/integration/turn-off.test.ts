@@ -29,6 +29,8 @@ import { resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { MONEY_REALM, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { TRIP_DEPOSIT } from "../helpers/season";
 import { familyRecord } from "../helpers/volunteer";
+import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
+import { lockRosterAs, rosterTagOf } from "@/lib/seasons/roster-lock";
 import { startQboStub, seedConnected, type QboStub } from "../helpers/qbo-stub";
 
 /**
@@ -127,7 +129,7 @@ describe("turning QuickBooks off", () => {
     expect(await depositOf(a)).toMatchObject({ state: "done", words: "Paid" });
     expect((await depositOf(b))?.words).toBe("Not paid yet");
     expect(await audits("season.payment.carried_over")).toEqual([expect.objectContaining({ permission: "Settings.Integrations.ReadWrite",
-      after: expect.objectContaining({ marked: 1, alreadyMarked: 0, note: CARRIED_NOTE }) })]);
+      after: expect.objectContaining({ marked: 1, alreadyRecorded: 0, note: CARRIED_NOTE }) })]);
     expect(await audits("plugins.accounting.off")).toEqual([expect.objectContaining({ actorId: admin.id, permission: "Settings.Integrations.ReadWrite",
       before: { on: ["quickbooks"], company: { companyName: stub.companyName, realmId: MONEY_REALM } }, after: { on: [], payments: "byHand", marked: 1 } })]);
     // Integrations says it is off, in fixed words.
@@ -150,7 +152,25 @@ describe("turning QuickBooks off", () => {
     await db.insert(requirementProgress).values({ requirementId: depositId, familyId: familyA, metAt: new Date(), metBy: admin.id, paidCents: 5000, paidOn: "2026-09-01", paidNote: "Cash" });
     await turnOffAccounting("quickbooks", byHand, { actor: actor(), ip: null });
     expect(await db.select().from(requirementProgress).where(eq(requirementProgress.requirementId, depositId))).toEqual([expect.objectContaining({ paidCents: 5000, paidNote: "Cash" })]);
-    expect((await audits("season.payment.carried_over"))[0]!.after).toMatchObject({ marked: 0, alreadyMarked: 1 });
+    expect((await audits("season.payment.carried_over"))[0]!.after).toMatchObject({ marked: 0, alreadyRecorded: 1 });
+  });
+
+  it("leaves a waiver as it is, and gives no amount for an invoice that bills other things too", async () => {
+    const familyA = await familyRecord(a.spec.family.qboId);
+    await db.insert(requirementProgress).values({ requirementId: depositId, familyId: familyA, waivedAt: new Date(), waivedBy: admin.id, waivedReason: "Hardship" });
+    await turnOffAccounting("quickbooks", byHand, { actor: actor(), ip: null });
+    expect(await db.select().from(requirementProgress).where(eq(requirementProgress.requirementId, depositId))).toEqual([expect.objectContaining({ metAt: null, waivedReason: "Hardship" })]);
+    expect((await audits("season.payment.carried_over"))[0]!.after).toMatchObject({ marked: 0, alreadyRecorded: 1 });
+  });
+
+  it("marks one paid with no amount when its invoice bills other things too", async () => {
+    const familyA = await familyRecord(a.spec.family.qboId);
+    const [row] = await db.select().from(familyMoney).where(eq(familyMoney.familyId, familyA));
+    await db.update(familyMoney).set({ invoices: (row!.invoices ?? []).map((i) => (i.itemQboIds?.length ? { ...i, itemQboIds: [...i.itemQboIds, "77"] } : i)) }).where(eq(familyMoney.familyId, familyA));
+    await turnOffAccounting("quickbooks", byHand, { actor: actor(), ip: null });
+    expect(await db.select().from(requirementProgress).where(eq(requirementProgress.requirementId, depositId))).toEqual([
+      expect.objectContaining({ familyId: familyA, paidCents: null, paidOn: null, paidNote: null, metBy: admin.id })]);
+    expect(await depositOf(a)).toMatchObject({ state: "done", words: "Paid" });
   });
 
   it("through Boosters Rocket, needs the box ticked on a page drawn for it, and changes nothing without", async () => {
@@ -238,6 +258,11 @@ describe("while QuickBooks is off", () => {
     expect(await completeConnect({ code: "code-1", realmId: "9130000000000999", error: null, state: new URL(r.url).searchParams.get("state") },
       { staffUserId: admin.id, actor: actor(), ip: null, permission: "Settings.QuickBooks.ReadWrite" })).toEqual({ ok: false, reason: "roster_company" });
     expect((await db.select().from(accountingLink)).length).toBeGreaterThan(0);
+  });
+
+  it("answers a QuickBooks press that waited on the lock as from a page to reload, queueing nothing", async () => {
+    expect(await db.transaction((tx) => lockBooksAs(tx, rosterTagOf(MONEY_REALM)))).toBe(false);
+    expect(await db.transaction((tx) => lockRosterAs(tx, rosterTagOf(MONEY_REALM)))).toBe(true); // the core's own writes go on
   });
 
   it("keeps the setting's row as a list without the key", async () => {

@@ -36,7 +36,7 @@ export function TurnOff({ blockers, relay, drawnFor, act }: {
     return (
       <Notice tone="warning" title={TURN_OFF_WORDS.notYet} titleId="qbo-off-blocked-h" live="none">
         <ul className="notice-list">{blockers.map((b) => (
-          <li key={b.key}>{b.words} <LinkButton plain variant="tonal" size="sm" href={b.fix.href}>{b.fix.label}</LinkButton></li>
+          <li key={b.key}><p>{b.words}</p><p><LinkButton plain variant="tonal" href={b.fix.href}>{b.fix.label}</LinkButton></p></li>
         ))}</ul>
       </Notice>
     );
@@ -56,6 +56,8 @@ export function TurnOff({ blockers, relay, drawnFor, act }: {
       <ChoiceGroup name="off-payments" legend="Payments" hint={TURN_OFF_WORDS.paymentsHint} value={payments}
         onChange={(v) => setPayments(v === "none" ? "none" : "byHand")} options={PAYMENTS_OPTIONS} cols={1} />
       <p className="hint">{TURN_OFF_WORDS.carried}</p>
+      {/* Turning off disconnects: with the club's own app, Disconnect's own sentence (through Boosters Rocket, its box says it). */}
+      {drawnFor === "own_app" && <p>{DISCONNECT_WORDS.ownApp}</p>}
     </ConfirmDialog>
   );
 }

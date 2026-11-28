@@ -26,7 +26,8 @@ import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { blocksOthers, familySendingFree, guardianCustomerLinked, recordSendingFree } from "@/plugins/quickbooks/writes/writes";
 import { ofRosterCompany } from "@/plugins/quickbooks/books/source";
 import { isUuid } from "@/lib/seasons/ids";
-import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 import { LINK_COPY, type LinkDone, type LinkOp } from "./link-writes";
 import { readLinkBasics } from "./mapping";
 import { guardianLinkStampHolds, guardianUnlinkStampHolds, isGuardianChosen } from "./stamp";
@@ -90,7 +91,7 @@ export async function linkGuardian(raw: { guardianId: unknown; customerId: unkno
   const rowKey = rawRow.toLowerCase();
   try {
     return await db.transaction(async (tx): Promise<GuardianLinkDone> => {
-      if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+      if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
       const b = await readLinkBasics(tx);
       if (b.state !== "listed") return no(LINK_COPY[b.state]);
       if (b.shape === null || b.shape.kind !== "layered" || b.shape.parentTypeId === null) return no(GUARDIAN_LINK_COPY.noParentType);
@@ -163,7 +164,7 @@ export async function unlinkGuardian(raw: { guardianId: unknown; linkId: unknown
   if (!isUuid(rawRow) || !isUuid(rawLink) || typeof stamp !== "string") return no(LINK_COPY.notFromPage);
   const rowKey = rawRow.toLowerCase(), linkKey = rawLink.toLowerCase();
   return db.transaction(async (tx): Promise<GuardianLinkDone> => {
-    if (!(await lockRosterAs(tx, rosterTag))) return no(ROSTER_MOVED);
+    if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
     const b = await readLinkBasics(tx);
     if (b.state !== "listed") return no(LINK_COPY[b.state]);
     const row = b.guardianById.get(rowKey);

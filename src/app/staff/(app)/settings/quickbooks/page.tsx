@@ -151,7 +151,7 @@ export default async function QuickBooksSettingsPage({ searchParams }: { searchP
       </div>
 
       <Card title="Turn off" titleId="qbo-off-h">
-        <p>For a club that no longer keeps its books in QuickBooks. Families, students, forms and volunteering keep working.</p>
+        <p>For a club that no longer keeps its books in QuickBooks.</p>
         {mayTurnOff
           ? <TurnOff blockers={blockers} relay={conn.connected && conn.tokenMode === "relay"} drawnFor={conn.connected ? conn.tokenMode ?? "none" : "none"}
               act={turnOffAccountingAction.bind(null, "quickbooks")} />

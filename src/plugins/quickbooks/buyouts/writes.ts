@@ -6,6 +6,7 @@
 // session's (ctx.familyId): the requirement and the subject are found within it (./my-buyouts.ts), the customer billed
 // is the family's own linked customer or its student's, under it in the roster cache, and nothing the browser sends names a customer, an item or an amount. It imports
 // no staff-only module (tests/integration/page-guards.test.ts scans this file).
+import { pluginOn } from "@/plugins";
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
@@ -520,7 +521,8 @@ export async function confirmMyBuyout(ctx: ParentCtx, requirementId: unknown, ke
     // The membership shape, read again under the lock (a shape save holds it): while it can't say whose customers are
     // the family's, nothing is billed (shapeHolds(), as money shows no figures then).
     if (!(await shapeHolds(tx))) return { r: no(BUYOUT_COPY.notSetUp) };
-    if (!(await writable(tx, t.realmId))) return { r: no(BUYOUT_COPY.cantNow) };
+    // QuickBooks still on, read under the lock a turn-off holds until it commits (stage 5's slice P9): nothing is billed once it is off.
+    if (!(await pluginOn("quickbooks", tx)) || !(await writable(tx, t.realmId))) return { r: no(BUYOUT_COPY.cantNow) };
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, t.requirement.id)).for("share");
     if (!r || r.kind !== "volunteer" || r.buyoutUnitCents === null || r.itemQboId === null) return { r: no(BUYOUT_COPY.notOffered) };
     if (r.buyoutUnitCents !== q.unitCents || r.itemQboId !== t.itemQboId || r.amount !== t.requirement.amount || r.amountUnit !== t.requirement.amountUnit) return { r: no(BUYOUT_COPY.changed(amount)) };

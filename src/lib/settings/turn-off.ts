@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { requirement, requirementProgress, setting } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -7,10 +7,10 @@ import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { everyCover } from "@/lib/seasons/everyone";
 import { toRequirement } from "@/lib/seasons/recorded";
 import { coveredBy, loadSeasonFamilies } from "@/lib/seasons/subjects";
-import { clubToday } from "@/lib/settings/club";
+import { calendarDayIn, getClubSettings } from "@/lib/settings/club";
 import { savePaymentsIn } from "@/lib/settings/payments";
 import { accountingOn } from "@/plugins";
-import { PLUGINS_ON_KEY, type Plugin, type TurnOffAsk, type TurnOffBlocker } from "@/plugins/types";
+import { PLUGINS_ON_KEY, type TurnOffAsk, type TurnOffBlocker } from "@/plugins/types";
 import { TURN_ON_PERMISSION } from "./turn-on";
 
 /**
@@ -42,6 +42,8 @@ export async function turnOffBlockers(): Promise<TurnOffBlocker[]> {
 export async function turnOffAccounting(key: string, choice: TurnOffChoice, o: { actor: { door: "staff"; id: string; label: string }; ip: string | null }): Promise<TurnedOff> {
   const op = { actor: o.actor, ip: o.ip, permission: TURN_OFF_PERMISSION };
   let after: (() => Promise<void>) | null = null;
+  const byHand = choice.payments === "byHand";
+  const plan = byHand ? await carryOverPlan(key) : null;
   const r = await db.transaction(async (tx): Promise<TurnedOff> => {
     // The records lock first, then the setting's row, the order every save that queues a send takes them in.
     await tx.execute(sql`select pg_advisory_xact_lock(${RECORDS_LOCK})`);
@@ -57,9 +59,8 @@ export async function turnOffAccounting(key: string, choice: TurnOffChoice, o: {
     const before = Array.isArray(row.value) ? (row.value as string[]) : [];
     const now = before.filter((k) => k !== key);
     await tx.update(setting).set({ value: now, updatedAt: new Date() }).where(eq(setting.key, PLUGINS_ON_KEY));
-    const byHand = choice.payments === "byHand";
     await savePaymentsIn(tx, byHand, o);
-    const marked = byHand ? await carryOver(tx, plugin, o) : 0;
+    const marked = plan ? await carryOver(tx, plan, plugin.key, o) : 0;
     await writeAudit({ actor: o.actor, action: "plugins.accounting.off", permission: TURN_OFF_PERMISSION, targetType: "setting", targetId: PLUGINS_ON_KEY, ip: o.ip,
       before: { on: before, ...(off.company ? { company: off.company } : {}) }, after: { on: now, payments: choice.payments, marked } }, tx);
     return { ok: true, name: plugin.name, marked };
@@ -68,37 +69,57 @@ export async function turnOffAccounting(key: string, choice: TurnOffChoice, o: {
   return r;
 }
 
+/** One mark the carry-over will make: whose, and the amount and the club's date from the figures (null: no one amount). */
+type Planned = { requirementId: string; appliesTo: "family" | "student"; subjectId: string; cents: number | null; paidOn: string };
+
 /**
- * The carry-over, in the turn-off's transaction: each payment requirement's families or students the books last showed
- * as paid (the plugin's paidAsLastRead(), from its stored figures), among those it is asked of now, and not marked
- * already, marked paid as staff mark one by hand. One audit row of counts. Returns how many were marked.
+ * What the carry-over will mark, read before the turn-off takes its locks, so none of these reads waits on a pool
+ * connection while the locks hold up other saves: each payment requirement's families or students the books last
+ * showed as paid (the plugin's paidAsLastRead(), from its stored figures, nothing asked of the books), among those it
+ * is asked of now. The club's date of each read is its date paid.
  */
-async function carryOver(tx: Tx, plugin: Plugin, o: { actor: Actor; ip: string | null }): Promise<number> {
-  const rows = await tx.select().from(requirement).where(eq(requirement.kind, "payment")).for("update");
-  if (rows.length === 0) return 0;
-  const covers = await everyCover(rows.map((r) => r.id), tx);
+async function carryOverPlan(key: string): Promise<{ requirements: number; planned: Planned[] } | null> {
+  const plugin = await accountingOn();
+  if (!plugin?.on || plugin.key !== key) return null;
+  const rows = await db.select().from(requirement).where(eq(requirement.kind, "payment"));
+  if (rows.length === 0) return { requirements: 0, planned: [] };
+  const covers = await everyCover(rows.map((r) => r.id));
   const requirements = rows.map((r) => toRequirement(r, covers.get(r.id) ?? []));
-  const [paid, families] = await Promise.all([plugin.on!.paidAsLastRead(requirements), loadSeasonFamilies()]);
+  const [paid, families, club] = await Promise.all([plugin.on.paidAsLastRead(requirements), loadSeasonFamilies(), getClubSettings()]);
   const asked = new Map(requirements.map((r) => [r.id, new Set(coveredBy(r, families).map((s) => String(s.id)))]));
-  const recorded = await tx.select().from(requirementProgress).where(inArray(requirementProgress.requirementId, rows.map((r) => r.id))).for("update");
-  const rowOf = new Map(recorded.map((p) => [`${p.requirementId}|${String(p.familyId ?? p.studentId)}`, p]));
+  const seen = new Set<string>(), planned: Planned[] = [];
+  for (const p of paid) {
+    const r = requirements.find((x) => x.id === p.requirementId), key = `${p.requirementId}|${String(p.subjectId)}`;
+    if (!r || seen.has(key) || !asked.get(r.id)?.has(String(p.subjectId))) continue;
+    seen.add(key);
+    planned.push({ requirementId: r.id, appliesTo: r.appliesTo, subjectId: String(p.subjectId), cents: p.cents, paidOn: calendarDayIn(club.timeZone, p.readAt) });
+  }
+  return { requirements: rows.length, planned };
+}
+
+/**
+ * The carry-over, in the turn-off's transaction: each planned mark made as staff make one by hand, unless that family
+ * or student has a mark or a waiver recorded already (read again here, under the rows' locks), which stays as it is.
+ * With an amount the note is "Paid in QuickBooks"; without one (an invoice that bills other things too) a mark alone,
+ * as the requirement_progress_paid check allows. One audit row of counts. Returns how many were marked.
+ */
+async function carryOver(tx: Tx, plan: { requirements: number; planned: Planned[] }, from: string, o: { actor: Actor; ip: string | null }): Promise<number> {
+  const ids = [...new Set(plan.planned.map((p) => p.requirementId))];
+  const still = ids.length === 0 ? [] : await tx.select({ id: requirement.id }).from(requirement).where(and(inArray(requirement.id, ids), eq(requirement.kind, "payment"))).for("update");
+  const standing = new Set(still.map((r) => r.id));
+  const recorded = ids.length === 0 ? [] : await tx.select().from(requirementProgress).where(inArray(requirementProgress.requirementId, ids)).for("update");
+  const rowOf = new Set(recorded.map((p) => `${p.requirementId}|${String(p.familyId ?? p.studentId)}`));
   const at = new Date();
   let marked = 0, already = 0;
-  const met = new Set<string>();
-  for (const p of paid) {
-    const r = requirements.find((x) => x.id === p.requirementId);
-    const key = `${p.requirementId}|${String(p.subjectId)}`;
-    if (!r || met.has(key) || !asked.get(r.id)?.has(String(p.subjectId))) continue;
-    met.add(key);
-    const existing = rowOf.get(key);
-    if (existing?.metAt) { already += 1; continue; }
-    const amount = p.cents === null ? { paidCents: null, paidOn: null, paidNote: null } : { paidCents: p.cents, paidOn: await clubToday(p.readAt), paidNote: CARRIED_NOTE };
-    const mark = { metAt: at, metBy: o.actor.id, ...amount };
-    if (existing) await tx.update(requirementProgress).set({ ...mark, updatedAt: at }).where(eq(requirementProgress.id, existing.id));
-    else await tx.insert(requirementProgress).values({ requirementId: r.id, ...(r.appliesTo === "family" ? { familyId: p.subjectId as never } : { studentId: p.subjectId as never }), ...mark });
+  for (const p of plan.planned) {
+    if (!standing.has(p.requirementId)) continue;
+    if (rowOf.has(`${p.requirementId}|${p.subjectId}`)) { already += 1; continue; }
+    const amount = p.cents === null ? {} : { paidCents: p.cents, paidOn: p.paidOn, paidNote: CARRIED_NOTE };
+    await tx.insert(requirementProgress).values({ requirementId: p.requirementId, ...(p.appliesTo === "family" ? { familyId: p.subjectId as never } : { studentId: p.subjectId as never }),
+      metAt: at, metBy: o.actor.id, ...amount });
     marked += 1;
   }
   await writeAudit({ actor: o.actor, action: "season.payment.carried_over", permission: TURN_OFF_PERMISSION, targetType: "setting", targetId: PLUGINS_ON_KEY, ip: o.ip,
-    after: { marked, alreadyMarked: already, requirements: rows.length, from: plugin.key, note: CARRIED_NOTE } }, tx);
+    after: { marked, alreadyRecorded: already, requirements: plan.requirements, from, note: CARRIED_NOTE } }, tx);
   return marked;
 }
