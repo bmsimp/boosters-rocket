@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { currencyOf, formatMoney, toCents } from "@/lib/money/cents";
+import { currencyOf, formatMoney, toCents } from "@/lib/cents";
 
 describe("QuickBooks amounts become integer cents, once", () => {
   it.each([

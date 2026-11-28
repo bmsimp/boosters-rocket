@@ -10,7 +10,7 @@ import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 /**
  * Who a requirement is asked of, by the app's own id: a family for a per-family requirement, a student for a
  * per-student one (stage 2 of the app-owned families spec). Never a QuickBooks id: the payment rule takes the records it is
- * asked about to customers itself, in figuresBySubject() in src/lib/money/payment-standings.ts: the figures are kept by
+ * asked about to customers itself, in figuresBySubject() in src/plugins/quickbooks/money/payment-standings.ts: the figures are kept by
  * the app's family, but whose invoices are a family's, and which are a student's own, is still the roster cache's tree
  * of customers.
  */
@@ -89,6 +89,12 @@ export type SeasonStanding = {
 };
 
 export const WAIVED_WORDS = "Waived";
+
+/**
+ * A payment met by the books, for a family or student they hold no invoice for yet: nothing to pay yet, so nothing to
+ * remind of (src/lib/seasons/due-reminder-rules.ts). The books' plugin reads it so (its `seasons.paymentSource`).
+ */
+export const NO_INVOICE_YET: Standing = { met: false, words: "No invoice yet" };
 
 /** Whether a requirement is asked of this family (per family) or this student (per student). */
 export function isCovered(requirement: Pick<Requirement, "covers" | "coveredIds">, subject: SubjectId): boolean {

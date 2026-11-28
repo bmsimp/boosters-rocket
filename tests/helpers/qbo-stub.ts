@@ -30,7 +30,7 @@ export type QboStub = {
   /**
    * The products and services an Item query answers (`select * from Item`), paged like the customers. Like the item
    * query itself, this follows Intuit's documentation and has not been checked against a real company (ITEM_QUERY in
-   * src/lib/quickbooks/client.ts). `oddItemAnswer` answers the Item query with HTTP 200 and that body instead.
+   * src/plugins/quickbooks/connection/client.ts). `oddItemAnswer` answers the Item query with HTTP 200 and that body instead.
    */
   items: Record<string, unknown>[];
   oddItemAnswer: { body: unknown } | null;
@@ -49,7 +49,7 @@ export type QboStub = {
   /**
    * A customer update (POST .../customer with Id, SyncToken and sparse: true) is answered as QuickBooks is understood to
    * answer one; like the request itself, this has not been checked against a real company (CUSTOMER_UPDATE in
-   * src/lib/quickbooks/client.ts lists what the owner's sandbox check must confirm, and the stub must follow it).
+   * src/plugins/quickbooks/connection/client.ts lists what the owner's sandbox check must confirm, and the stub must follow it).
    * The SyncToken must be the stored customer's, or the answer is HTTP 400 with Fault code 5010 and nothing changes.
    * Each top-level field sent replaces the stored one; an empty string clears (a part of the address, or the phone); what
    * isn't sent stays, unless the request left out `sparse: true`, in which case it is gone, as in a full update. The
@@ -58,7 +58,7 @@ export type QboStub = {
    * request to the same address and is answered the same way, with the same switches below; nor has it been checked.
    */
   /**
-   * A customer create (POST .../customer with no Id, CUSTOMER_WRITES in src/lib/quickbooks/client.ts) is answered as
+   * A customer create (POST .../customer with no Id, CUSTOMER_WRITES in src/plugins/quickbooks/connection/client.ts) is answered as
    * QuickBooks is understood to answer one, which has not been checked against a real company either: the next numeric
    * Id, SyncToken "0", Active, and the fields sent. A DisplayName that any customer has, ignoring case, or that is in
    * `otherNames` (a vendor's or an employee's), is refused with code 6240, on a create and on an update that sends one.
@@ -76,7 +76,7 @@ export type QboStub = {
   updateServerFault: { status: number; code: string } | null;
   dropApi: boolean;             // close the connection on every API request without answering: QuickBooks can't be reached
   /**
-   * The buy-out invoice writes (INVOICE_WRITES in src/lib/quickbooks/client.ts), answered as QuickBooks is understood to
+   * The buy-out invoice writes (INVOICE_WRITES in src/plugins/quickbooks/connection/client.ts), answered as QuickBooks is understood to
    * answer them, which has not been checked against a real company. A create (POST .../invoice) adds an invoice to
    * `invoices`: the next Id from 5001, SyncToken "0", the customer, the lines and the private note sent, TotalAmt and
    * Balance the line's Amount, an InvoiceLink only as quirks.invoiceLinkHost and quirks.linkNeedsEmail say, and answers `{ Invoice }`. A void (POST .../invoice?operation=void with
@@ -88,7 +88,7 @@ export type QboStub = {
   loseInvoiceAnswer: boolean;     // make or void the invoice, then close the connection without answering
   beforeVoid: ((invoice: Record<string, unknown>) => void) | null; // run on the stored invoice as a void arrives: a payment made in QuickBooks at that moment
   /**
-   * How the stub answers what the check of the portal's requests tries (src/lib/quickbooks/sandbox-check/), each switch
+   * How the stub answers what the check of the portal's requests tries (src/plugins/quickbooks/sandbox-check/), each switch
    * one way QuickBooks might answer. reset() puts back the defaults, which answer as the stub always has;
    * intuitLike() in tests/helpers/sandbox-check.ts sets every one the way the portal expects of a real company.
    */

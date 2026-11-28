@@ -2,11 +2,11 @@
 import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { closeBuyout } from "@/lib/buyouts/close";
+import { closeBuyout } from "@/plugins/quickbooks/buyouts/close";
 import { NOTE_MAX } from "@/lib/roster/queue";
 import { isUuid } from "@/lib/seasons/ids";
 
-// Closing a buy-out, from Reconciliation and from a family's buy-outs page (src/lib/buyouts/close.ts). Like every other
+// Closing a buy-out, from Reconciliation and from a family's buy-outs page (src/plugins/quickbooks/buyouts/close.ts). Like every other
 // action on Reconciliation it needs Roster.Family.ReadWrite, and also Roster.Read, the pages' own permission. A server
 // action can be called with any values, not only the ones its page sends: each argument is checked here, and the
 // buy-out is looked up again in the close's transaction, under the roster lock.

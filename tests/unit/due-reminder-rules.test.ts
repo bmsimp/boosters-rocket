@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { StoredInvoice } from "@/lib/db/schema";
 import { checklistVerdict, dueToday, FIGURES_TELL_MS, isReminded, owedReminders, paymentVerdict, type Verdict } from "@/lib/seasons/due-reminder-rules";
-import { paymentStanding } from "@/lib/money/payment-rule";
+import { paymentStanding } from "@/plugins/quickbooks/money/payment-rule";
 import { requirementDueMessage } from "@/lib/mail/messages";
 import type { Requirement, SubjectId } from "@/lib/seasons/progress";
 import { asAppFamilyId, asAppStudentId } from "@/lib/families/ids";

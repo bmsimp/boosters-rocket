@@ -2,7 +2,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, familyMoney, setting } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
-import { MONEY_KEY } from "@/lib/money/settings";
+import { MONEY_KEY } from "@/plugins/quickbooks/money/settings";
 import { getRosterSource, setRosterSource } from "@/lib/roster/source";
 import { MONEY_REALM, type ParentFamilySpec } from "./parent";
 import { seedConnected, type QboStub } from "./qbo-stub";
@@ -54,7 +54,7 @@ export const moneyRow = async (familyQboId: string) => {
 };
 export const invoiceQueries = (stub: QboStub) => stub.apiCalls().filter((c) => c.path.endsWith("/query") && /from Invoice\b/.test(c.query.get("query") ?? "")).map((c) => c.query.get("query"));
 
-/** The stored freshness window (src/lib/money/settings.ts). */
+/** The stored freshness window (src/plugins/quickbooks/money/settings.ts). */
 export async function setFreshSeconds(freshSeconds: number): Promise<void> {
   const value = { freshSeconds };
   await db.insert(setting).values({ key: MONEY_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } });

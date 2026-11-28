@@ -5,8 +5,8 @@ import { asParent, asParentChoosing, asStaff, fromIp, renderPage, revalidatedPat
 // only queues each change for the worker to send on (slice 11b, tests/integration/contact-sent-on.test.ts). The stub is
 // connected anyway, so a request that was sent would be seen (stub.apiCalls()), never reach Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });

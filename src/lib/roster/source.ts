@@ -2,9 +2,9 @@ import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { familyMoney, jobRun, qboCustomer, qboCustomerType, setting, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
-import { clearMoneyRecords } from "@/lib/money/company-change";
-import { endBuyoutsOfEarlierCompany } from "@/lib/buyouts/company-change";
-import { clearCheckRecords } from "@/lib/quickbooks/sandbox-check/view";
+import { clearMoneyRecords } from "@/plugins/quickbooks/money/company-change";
+import { endBuyoutsOfEarlierCompany } from "@/plugins/quickbooks/buyouts/company-change";
+import { clearCheckRecords } from "@/plugins/quickbooks/sandbox-check/view";
 import { endLinksOfEarlierCompany } from "@/lib/families/company-change";
 import { ROSTER_LOCK, SHAPE_KEY } from "./shape";
 
@@ -14,7 +14,7 @@ export const SOURCE_KEY = "roster.source";
 
 /**
  * A change of company an Admin asked for, and then the one a connect stored (stage 4's slice M8): one row, never sent to
- * a page. `asked` is written with a connect's state by beginSwitchConnect() (src/lib/quickbooks/connection.ts), with
+ * a page. `asked` is written with a connect's state by beginSwitchConnect() (src/plugins/quickbooks/connection/connection.ts), with
  * the same hash and expiry, and the roster's company as read then; completeConnect() spends it with the state, and lets
  * a company other than the roster's be connected only against it. `stored` is written by that connect's store, in its
  * transaction, and spent by the clear below, in the clear's (step 3b, or the roster refresh's backstop when 3b never
@@ -109,7 +109,7 @@ export const GIVEN_UP_FOR_COMPANY_NOTE = "Given up: the club connected a differe
  * keeps it all and answers false. The caller owns the transaction and holds ROSTER_LOCK.
  *
  * Ended: every unpaid live buy-out, `earlier_company`, nothing sent to QuickBooks, its invoice left in the old company's
- * books for the treasurer (endBuyoutsOfEarlierCompany(), src/lib/buyouts/company-change.ts); a paid one keeps counting,
+ * books for the treasurer (endBuyoutsOfEarlierCompany(), src/plugins/quickbooks/buyouts/company-change.ts); a paid one keeps counting,
  * and so does an invoiced one its family's stored figures show paid, which is marked paid first (slice M7b2).
  * Cleared, each naming the old company's customers, products or invoices: every link, moved into the link history as
  * `company_changed` with every "Left unlinked" mark (endLinksOfEarlierCompany(), src/lib/families/company-change.ts);
@@ -134,8 +134,8 @@ export const GIVEN_UP_FOR_COMPANY_NOTE = "Given up: the club connected a differe
  *
  * What runs beside it (stage 4's slice M7a2). A roster write the worker is trying at that moment stays given up (every
  * finish in ./queue.ts and ./writes.ts is guarded by its state), and so does a buy-out write: its finish
- * (src/lib/buyouts/writes.ts) and staff "Give up" (giveUp(), ./queue.ts) take the roster lock shared, then the item,
- * then the buy-out, as closeBuyout() (src/lib/buyouts/close.ts) does, so none of them runs beside this, which holds
+ * (src/plugins/quickbooks/buyouts/writes.ts) and staff "Give up" (giveUp(), ./queue.ts) take the roster lock shared, then the item,
+ * then the buy-out, as closeBuyout() (src/plugins/quickbooks/buyouts/close.ts) does, so none of them runs beside this, which holds
  * the roster lock alone; after it, a finish changes an item only while it waits, and the buy-out only by its state
  * guards, so the endings here stand (an invoice made at that moment is recorded on the ended buy-out). A staff insert
  * into the queue after it goes in given up (holdForTheQueue(), enqueue(), ./writes.ts: each takes the roster lock and
@@ -144,7 +144,7 @@ export const GIVEN_UP_FOR_COMPANY_NOTE = "Given up: the club connected a differe
  * company's (ofRosterCompany above, stage 4's slice M7a3), so such an item holds nothing back, lists or counts nowhere.
  *
  * How it is reached (stage 4's slice M8): an Admin asks on the switch page first (beginSwitchConnect(),
- * src/lib/quickbooks/connection.ts, which records the ask under SWITCH_KEY); the connect that follows stores the
+ * src/plugins/quickbooks/connection/connection.ts, which records the ask under SWITCH_KEY); the connect that follows stores the
  * connection to the other company against that ask only, records the switch, and then runs this (step 3b of
  * completeConnect(), through clearRosterOfOtherCompany() below); a 3b that never ran is run by the roster refresh, in
  * its save's savepoint, for that recorded switch only (./refresh.ts). It spends the switch row, whatever it holds. A
@@ -168,7 +168,7 @@ export async function clearRosterOfOtherCompanyLocked(tx: Tx, realmId: string, o
   await tx.delete(qboCustomer);
   await tx.delete(qboCustomerType);
   await clearMoneyRecords(tx, at);
-  // The records the check of the portal's requests made in that company (src/lib/quickbooks/sandbox-check/).
+  // The records the check of the portal's requests made in that company (src/plugins/quickbooks/sandbox-check/).
   await clearCheckRecords(tx, { actor: o.actor, ip: o.ip });
   await tx.delete(setting).where(eq(setting.key, SHAPE_KEY));
   await tx.delete(setting).where(eq(setting.key, SWITCH_KEY));

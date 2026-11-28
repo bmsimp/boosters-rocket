@@ -3,8 +3,8 @@ import { asParent, asStaff, pageOutcome, renderPage, revalidatedPaths } from "..
 
 // Every request goes to the QuickBooks stub, never Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -13,7 +13,7 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, guardian, qboConnection, qboCustomer, qboCustomerType, setting, student } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
-import { loadFamilyMoney } from "@/lib/money/family-money";
+import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { addGuardian } from "@/lib/parents/guardians";
 import { customersWithNoFamily, familyFromCustomer, isSecondFamilyLink, NO_FAMILY_COPY } from "@/lib/roster/no-family";
 import { customerAimedAt, leaveUnlinked } from "@/lib/accounting/link-writes";

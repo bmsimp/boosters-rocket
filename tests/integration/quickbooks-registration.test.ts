@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const relayBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/relay-address", () => ({ qboRelayUrl: () => relayBase.url }));
+vi.mock("@/plugins/quickbooks/connection/relay-address", () => ({ qboRelayUrl: () => relayBase.url }));
 
 const who = vi.hoisted(() => ({ staff: null as null | { door: "staff"; staffUserId: string; name: string; email: string } }));
 vi.mock("@/lib/auth/identity", () => ({
@@ -26,9 +26,9 @@ import { checkRegistrationAction, makeRelayKeyAction, saveConnectModeAction, sav
 import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import { AccessDenied } from "@/lib/guards";
-import { connectionView } from "@/lib/quickbooks/connection";
-import { addressFitsRelay, registrationMailto } from "@/lib/quickbooks/relay-registration";
-import { readRelayMark } from "@/lib/quickbooks/relay";
+import { connectionView } from "@/plugins/quickbooks/connection/connection";
+import { addressFitsRelay, registrationMailto } from "@/plugins/quickbooks/connection/relay-registration";
+import { readRelayMark } from "@/plugins/quickbooks/connection/relay";
 import { resetDb, seedStaff } from "../helpers/db";
 import { CHECK_NAME, startRelayStub, TEST_PORTAL_ID, type RelayStub } from "../helpers/relay-stub";
 
@@ -180,7 +180,7 @@ describe("Registering the portal with Boosters Rocket", () => {
     // A check that holds says the relay answered.
     expect(await readRelayMark()).toMatchObject({ lastOkAt: expect.any(String), lastFailAt: null, lastFailWord: null });
     // A real call's failure is still marked, and a check's refusal after it changes nothing of it.
-    const { relayForget } = await import("@/lib/quickbooks/relay");
+    const { relayForget } = await import("@/plugins/quickbooks/connection/relay");
     stub.busyNext = 1;
     await relayForget("sandbox", "9130000000000001");
     const marked = await readRelayMark();

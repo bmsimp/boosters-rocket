@@ -19,9 +19,9 @@
  *  - Nothing goes beyond what a requirement needs; what is left flows on to the next, optional ones included. Each
  *    credit is spent once in total, never counted twice.
  *
- * Buy-outs (§11.5, src/lib/buyouts/): credit is spent on a requirement whose buy-out is chosen but not yet paid as on
+ * Buy-outs (§11.5, src/plugins/quickbooks/buyouts/): credit is spent on a requirement whose buy-out is chosen but not yet paid as on
  * any other, and it is met when credit reaches its amount or its buy-out is paid (withBuyout() in
- * src/lib/buyouts/rules.ts). One whose buy-out is paid needs nothing more, so ./credit.ts gives it no slot, as it gives a
+ * src/plugins/quickbooks/buyouts/rules.ts). One whose buy-out is paid needs nothing more, so ./credit.ts gives it no slot, as it gives a
  * waived one none, and the credit flows on. A buy-out's price was fixed when it was chosen; credit earned later does
  * not lower it.
  */

@@ -28,7 +28,8 @@ const root = path.resolve(__dirname, "../..");
 const filesUnder = (dir: string) => readdirSync(path.join(root, dir), { recursive: true }).map((f) => `${dir}/${String(f).replaceAll("\\", "/")}`);
 const startsWithUseServer = (source: string) => /^(["'])use server\1/.test(source.replace(/^﻿/, "").replace(/^(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*/, ""));
 
-const staffActionModules = filesUnder("src/app/staff").filter((f) => /\.tsx?$/.test(f) && startsWithUseServer(readFileSync(path.join(root, f), "utf8")));
+// A plugin's staff actions live in its folder (slice P7 of the accounting plugin spec), held to the same invariant.
+const staffActionModules = [...filesUnder("src/app/staff"), ...filesUnder("src/plugins").filter((f) => !f.includes("/parent/"))].filter((f) => /\.tsx?$/.test(f) && startsWithUseServer(readFileSync(path.join(root, f), "utf8")));
 const staffPages = filesUnder("src/app/staff/(app)").filter((f) => /\/page\.tsx$/.test(f));
 const parentPages = filesUnder("src/app/(parent)").filter((f) => /\/page\.tsx$/.test(f));
 

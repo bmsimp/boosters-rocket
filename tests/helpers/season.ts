@@ -1,6 +1,6 @@
 import { db } from "@/lib/db/client";
 import { requirement, requirementCover, requirementProgress, season, seasonStep } from "@/lib/db/schema";
-import { formatMoney } from "@/lib/money/cents";
+import { formatMoney } from "@/lib/cents";
 import type { ParentFamilySpec } from "./parent";
 import { subjectColumns, syncAppRecords } from "./app-records";
 

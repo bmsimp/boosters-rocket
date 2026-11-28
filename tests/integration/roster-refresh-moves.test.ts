@@ -3,8 +3,8 @@ import { asParent, pageOutcome, renderPage } from "../helpers/signed-in";
 
 // Every request goes to the QuickBooks stub, never Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -21,8 +21,8 @@ import { refreshRoster } from "@/lib/roster/refresh";
 import { applyWritten, moveStudent, REFRESH_ASK_KEY } from "@/lib/roster/writes";
 import { runWriteQueue } from "@/lib/roster/queue";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { checkBuyoutInvoices } from "@/lib/buyouts/daily-check";
-import { MONEY_JOB } from "@/lib/money/run-keys";
+import { checkBuyoutInvoices } from "@/plugins/quickbooks/buyouts/daily-check";
+import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
 import FormsPage from "@/app/(parent)/forms/page";
 import FormPage from "@/app/(parent)/forms/[id]/page";
 import VolunteerPage from "@/app/(parent)/volunteer/page";

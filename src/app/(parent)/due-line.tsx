@@ -1,5 +1,5 @@
 import { CalendarDate } from "../components/calendar-date";
-import { dueState, type DueTone } from "@/lib/money/due";
+import { dueState, type DueTone } from "@/lib/due";
 import type { Tone } from "../components/ui/tone";
 
 const CLASS: Record<DueTone, string> = { later: "when", soon: "when soon", late: "when late" };

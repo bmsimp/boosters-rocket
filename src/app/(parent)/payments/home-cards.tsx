@@ -1,10 +1,10 @@
 import "server-only";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { loadFamilyMoney } from "@/lib/money/family-money";
-import { loadMyBuyoutInvoices } from "@/lib/money/my-buyout-invoices";
+import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
+import { loadMyBuyoutInvoices } from "@/plugins/quickbooks/money/my-buyout-invoices";
 import type { HomeCards } from "@/plugins/types";
 import { LocalTime } from "../../components/local-time";
-import { HomeTotal, InvoiceRows, NotCurrentNote } from "../money-box";
+import { HomeTotal, InvoiceRows, NotCurrentNote } from "./money-box";
 
 /**
  * QuickBooks' part of Home, the slot `parent.homeCards` (stage 5's slice P4; its manifest, src/plugins/quickbooks/plugin.ts,

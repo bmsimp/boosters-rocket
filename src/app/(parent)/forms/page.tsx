@@ -4,7 +4,7 @@ import { firstName } from "@/lib/parents/first-name";
 import { loadMyForms, type MyFormGroup, type MyFormLine } from "@/lib/forms/my-forms";
 import { mySignedDownloads } from "@/lib/forms/my-evidence";
 import { STATE_WORDS } from "@/lib/forms/states";
-import { dueState } from "@/lib/money/due";
+import { dueState } from "@/lib/due";
 import { getClubSettings } from "@/lib/settings/club";
 import { buttonClass } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";

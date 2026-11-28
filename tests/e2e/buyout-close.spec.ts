@@ -4,7 +4,7 @@ import { staffSessionCookie } from "./staff-session";
 import { E2E_BUYOUT } from "./buyout-seed";
 import { familyPages } from "./family-records";
 
-// Staff close a buy-out from Reconciliation (src/lib/buyouts/close.ts): the Rivera family's buy-out of its trailer
+// Staff close a buy-out from Reconciliation (src/plugins/quickbooks/buyouts/close.ts): the Rivera family's buy-out of its trailer
 // shifts, which QuickBooks refused (scripts/seed-e2e.ts, tests/e2e/buyout-seed.ts). Closing sends nothing to
 // QuickBooks, and every id in the seed is not digits, so nothing could reach Intuit anyway. At desktop width only: the
 // phone pass would close it first. A run on a seed this spec already closed finds it closed, and checks that instead.

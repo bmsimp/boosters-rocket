@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BUYOUT_WORDS, buyoutOffered, guardianMay, judgeInvoice, paidIn, parsePrice, priceText, quoteBuyout, withBuyout, type BuyoutTerms } from "@/lib/buyouts/rules";
+import { BUYOUT_WORDS, buyoutOffered, guardianMay, judgeInvoice, paidIn, parsePrice, priceText, quoteBuyout, withBuyout, type BuyoutTerms } from "@/plugins/quickbooks/buyouts/rules";
 import { volunteerStanding } from "@/lib/volunteer/rules";
 import type { StoredInvoice } from "@/lib/db/schema";
 

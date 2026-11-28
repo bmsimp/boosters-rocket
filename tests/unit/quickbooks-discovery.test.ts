@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetDiscovery, isIntuitEndpoint, oauthEndpoints } from "@/lib/quickbooks/discovery";
-import { qboEndpoints } from "@/lib/quickbooks/endpoints";
+import { forgetDiscovery, isIntuitEndpoint, oauthEndpoints } from "@/plugins/quickbooks/connection/discovery";
+import { qboEndpoints } from "@/plugins/quickbooks/connection/endpoints";
 
 // The OAuth endpoints come from Intuit's discovery document, kept 24 hours; a failed read or an endpoint off intuit.com
 // falls back to the constants in endpoints.ts, and says so in the log.

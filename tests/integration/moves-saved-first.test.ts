@@ -3,8 +3,8 @@ import { asParent, renderPage } from "../helpers/signed-in";
 
 // Every request goes to the QuickBooks stub, never Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -26,7 +26,7 @@ import { afterStudentMoved } from "@/lib/roster/writes";
 import { sessionFamily } from "@/lib/families/session-family";
 import { findMyForm } from "@/lib/forms/my-forms";
 import { findMySignedPdf } from "@/lib/forms/my-evidence";
-import { loadFamilyMoney } from "@/lib/money/family-money";
+import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import FormsPage from "@/app/(parent)/forms/page";
 import FormPage from "@/app/(parent)/forms/[id]/page";

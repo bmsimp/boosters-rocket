@@ -112,6 +112,19 @@ export type VolunteerOffer = {
 };
 
 /**
+ * A plugin's status on Settings (slot `settings.status`): the words with their tone, `done` (working or set), `due`
+ * (needs attention) or `neutral` (off or not set up), and a second label beside its name ("Sandbox"), or null.
+ */
+export type SettingsStatus = { status: { tone: "done" | "due" | "neutral"; words: string }; badge: string | null };
+
+/**
+ * A requirement's page, as the core hands it to a box the books add there (slot `seasons.requirementBoxes`): the
+ * requirement's id and who it is asked of, its unit, the tag of the books' company the page was drawn with, and whether
+ * the person may change the season.
+ */
+export type RequirementBoxAsk = { requirementId: string; appliesTo: "family" | "student"; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean };
+
+/**
  * The places on core screens a plugin fills (section 3, "Slots"). Each takes only what the core gives it. A slot no
  * plugin fills draws nothing, or, where the core has a way of its own, takes the core's. They join here in the slices
  * that make them (P2 to P6).
@@ -142,6 +155,20 @@ export type Slots = {
     standings(ask: { requirements: readonly Requirement[]; asked: SubjectsAsked | null; viewing: Viewing }): Promise<Map<string, Standing>>;
     /** How a payment requirement reads for someone the books hold nothing about yet. */
     nothingYet(): Promise<(requirement: RequirementFields) => Standing>;
+    /**
+     * When the books' figures of each of these families were last read (slice P7), for the due reminders, which never
+     * remind from figures too old to tell. A family with none read is left out, or null.
+     */
+    figuresReadAt(familyIds: readonly AppFamilyId[]): Promise<Map<AppFamilyId, Date | null>>;
+  };
+  /**
+   * A requirement's staff page (slice P7): `payment`, the "Paid by" box of a payment requirement while payments are met
+   * by the books; `volunteer`, the "Paying instead" box of a volunteer requirement, drawn while the plugin offers buy-outs
+   * (`volunteer.requirementOffers`). Server components, each given only what it shows.
+   */
+  "seasons.requirementBoxes": {
+    payment(ask: RequirementBoxAsk): Promise<ReactNode>;
+    volunteer(ask: RequirementBoxAsk): Promise<ReactNode>;
   };
   /**
    * Volunteering's counts (slice P5): what an outside source says of volunteer requirements, keyed by `key`. Read from
@@ -173,6 +200,11 @@ export type Slots = {
    * to the books. With none on, the core says "Saved." and nothing more. `whose`: the person's details, or the family's.
    */
   "parent.contactSaved": (familyId: AppFamilyId, whose: "person" | "family") => Promise<string>;
+  /**
+   * Its status on Settings (slice P7): its row on the Integrations page, the rail and the Overview, given the Health
+   * page's lines, read once a request, so the row takes in its own Health line.
+   */
+  "settings.status": (health: readonly HealthLine[]) => Promise<SettingsStatus>;
   /** The staff menu, its group hubs and the phone's tab bar (slice P3): the plugin's pages, each for whom may open it. */
   "staff.menu": readonly PluginMenuEntry[];
   /**

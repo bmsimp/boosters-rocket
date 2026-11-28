@@ -26,13 +26,13 @@ export const pairKey = (requirementId: string, subject: SubjectId) => `${require
 
 /**
  * Whether a payment's words may say how much is left to pay from the books' figures: "fresh" on a parent's page (only
- * from figures within freshSeconds), "all" or "none" on a staff page (src/lib/money/payment-standings.ts).
+ * from figures within freshSeconds), "all" or "none" on a staff page (src/plugins/quickbooks/money/payment-standings.ts).
  */
 export type AmountsShown = "fresh" | "all" | "none";
 
 /**
  * Who is looking, as far as the words depend on it. `amounts`: whether a payment's words say how much is left to pay
- * (src/lib/money/payment-standings.ts). `parentId`: the signed-in guardian on a parent's page, so a form a guardian
+ * (src/plugins/quickbooks/money/payment-standings.ts). `parentId`: the signed-in guardian on a parent's page, so a form a guardian
  * still has to sign reads "Not signed yet" to them while it waits for nobody else; null for staff.
  */
 export type Viewing = { amounts: AmountsShown; parentId: string | null };
@@ -53,7 +53,7 @@ type RuleBase = {
  * A kind's rule, asked by the app's own ids: since stage 2 of the app-owned families spec every kind's records, and the
  * season's, name the app's families and students. Payments read figures kept by the app's family, but whose invoices
  * are whose is still the roster's tree of customers: their rule turns the records into customers itself
- * (src/lib/money/payment-standings.ts).
+ * (src/plugins/quickbooks/money/payment-standings.ts).
  */
 export type AppKindRule = RuleBase & {
   /**

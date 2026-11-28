@@ -3,8 +3,8 @@ import { asParent } from "../helpers/signed-in";
 
 // Nothing here may reach QuickBooks: the stub stands in for it, so a request that got through would be seen.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -12,10 +12,10 @@ vi.mock("@/lib/quickbooks/endpoints", async (original) => {
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, buyout, family, writeQueue } from "@/lib/db/schema";
-import { loadMyBuyoutInvoices } from "@/lib/money/my-buyout-invoices";
-import { BUYOUT_COPY } from "@/lib/buyouts/writes";
-import { loadMyBuyouts } from "@/lib/buyouts/my-buyouts";
-import { buyoutFacts } from "@/lib/buyouts/standing";
+import { loadMyBuyoutInvoices } from "@/plugins/quickbooks/money/my-buyout-invoices";
+import { BUYOUT_COPY } from "@/plugins/quickbooks/buyouts/writes";
+import { loadMyBuyouts } from "@/plugins/quickbooks/buyouts/my-buyouts";
+import { buyoutFacts } from "@/plugins/quickbooks/buyouts/standing";
 import { pairKey } from "@/lib/seasons/kinds";
 import { confirmBuyoutAction, switchBackAction } from "@/app/(parent)/volunteer/pay-instead/actions";
 import { resetDb } from "../helpers/db";

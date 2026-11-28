@@ -7,8 +7,8 @@ import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import type { MembershipShape, TypeRow } from "@/lib/roster/shape";
 import type { ShapePreview } from "@/lib/roster/queries";
 import type { QboMode } from "@/lib/db/schema";
-import type { RelayCheck } from "@/lib/quickbooks/relay";
-import type { RelayStage } from "@/lib/quickbooks/connection";
+import type { RelayCheck } from "@/plugins/quickbooks/connection/relay";
+import type { RelayStage } from "@/plugins/quickbooks/connection/connection";
 import { STEP2_WORDS, SWITCH_WORDS } from "./switch-words";
 
 // These forms deliberately use no form `action`/`formAction`. React 19 calls the form's native reset() after

@@ -3,8 +3,8 @@ import { asParent, renderPage, withoutIds } from "../helpers/signed-in";
 
 // Buy-out invoices are made and voided in QuickBooks: here that is the stub, never Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -14,10 +14,10 @@ import { eq } from "drizzle-orm";
 import { env } from "@/env";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, buyout, familyMoney, qboConnection, qboCustomer, qboCustomerType, requirement, setting, writeQueue } from "@/lib/db/schema";
-import { BUYOUT_COPY, confirmMyBuyout } from "@/lib/buyouts/writes";
-import { loadMyBuyouts } from "@/lib/buyouts/my-buyouts";
-import { loadBuyoutsToLook } from "@/lib/buyouts/staff";
-import { loadFamilyMoney } from "@/lib/money/family-money";
+import { BUYOUT_COPY, confirmMyBuyout } from "@/plugins/quickbooks/buyouts/writes";
+import { loadMyBuyouts } from "@/plugins/quickbooks/buyouts/my-buyouts";
+import { loadBuyoutsToLook } from "@/plugins/quickbooks/buyouts/staff";
+import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { LINK_COPY, unlinkFamily } from "@/lib/accounting/link-writes";
 import { loadAccountingLinks } from "@/lib/accounting/mapping";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";

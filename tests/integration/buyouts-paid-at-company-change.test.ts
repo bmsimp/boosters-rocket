@@ -3,8 +3,8 @@ import { asParent, renderPage } from "../helpers/signed-in";
 
 // Nothing here may reach Intuit: the clear sends nothing, and the stub would show it if it did.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -14,15 +14,15 @@ import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, buyout, familyMoney, jobRun, qboConnection, qboCustomer, qboCustomerType, requirement, setting, writeQueue,
   type StoredInvoice } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { queueVoid } from "@/lib/buyouts/writes";
-import { WORKER_ACTOR } from "@/lib/quickbooks/client";
-import { checkBuyoutInvoices } from "@/lib/buyouts/daily-check";
-import { loadMyBuyouts } from "@/lib/buyouts/my-buyouts";
-import { closeTag, loadBuyoutsToLook, loadEarlierCompanyBuyouts, loadFamilyBuyouts, stateWords } from "@/lib/buyouts/staff";
-import { CLOSE_WORDS, EARLIER_WORDS } from "@/lib/buyouts/closing";
-import { CLOSE_COPY, closeBuyout } from "@/lib/buyouts/close";
+import { queueVoid } from "@/plugins/quickbooks/buyouts/writes";
+import { WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { checkBuyoutInvoices } from "@/plugins/quickbooks/buyouts/daily-check";
+import { loadMyBuyouts } from "@/plugins/quickbooks/buyouts/my-buyouts";
+import { closeTag, loadBuyoutsToLook, loadEarlierCompanyBuyouts, loadFamilyBuyouts, stateWords } from "@/plugins/quickbooks/buyouts/staff";
+import { CLOSE_WORDS, EARLIER_WORDS } from "@/plugins/quickbooks/buyouts/closing";
+import { CLOSE_COPY, closeBuyout } from "@/plugins/quickbooks/buyouts/close";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { MONEY_JOB } from "@/lib/money/run-keys";
+import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
 import { clearRosterOfOtherCompany, SOURCE_KEY } from "@/lib/roster/source";
 import VolunteerPage from "@/app/(parent)/volunteer/page";
 import SeasonPage from "@/app/(parent)/season/page";
@@ -36,7 +36,7 @@ import { moveInCache, P_TYPES, storeShape } from "../helpers/roster-cache";
 
 // Stage 4's slice M7b2 (the owner's reading of open question 16, 2026-11-21): at a change of company, an invoiced
 // buy-out whose own family's stored figures, of its own company, show its invoice paid is marked paid by the clear
-// before it ends the rest (endBuyoutsOfEarlierCompany(), src/lib/buyouts/company-change.ts), so it keeps counting. A
+// before it ends the rest (endBuyoutsOfEarlierCompany(), src/plugins/quickbooks/buyouts/company-change.ts), so it keeps counting. A
 // change of company is still refused until slice M8, so these run the clear directly.
 
 let stub: QboStub;

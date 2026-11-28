@@ -1,7 +1,8 @@
 // The QuickBooks Online plugin's manifest (docs/superpowers/specs/2026-11-28-accounting-plugin-design.md, section 3).
-// Slice P1 declares what exists today: its code is still under src/lib (src/lib/quickbooks/, roster/, money/,
-// buyouts/, accounting/) and moves here in slice P7. Plain data, and functions that load QuickBooks' code only when
-// called: it imports none, so the core reading the plugin list (src/plugins/index.ts) pulls none in.
+// Slice P1 declared what existed; slice P7 moves its code here, beside this file (connection/, money/, buyouts/,
+// seasons/, sandbox-check/, switch/), with the rest still under src/lib (roster/, accounting/) until P7's later pull
+// requests. Plain data, and functions that load QuickBooks' code only when called: it imports none, so the core reading
+// the plugin list (src/plugins/index.ts) pulls none in.
 import { ACTION_NAMES } from "@/lib/audit/actions";
 import { ACCOUNTING_ABILITIES, type Plugin } from "../types";
 
@@ -41,6 +42,7 @@ export const quickbooks = {
     { path: "/staff/links", door: "staff", permission: "Accounting.Link.ReadWrite" },
     { path: "/staff/roster/[id]/buyouts", door: "staff", permission: "Roster.Read" },
     { path: "/payments", door: "parent", permission: null },
+    { path: "/volunteer/pay-instead/[requirementId]/[choice]", door: "parent", permission: null },
   ],
   jobs: [
     { name: "quickbooks.token_refresh", due: "before the access token expires" },
@@ -51,11 +53,13 @@ export const quickbooks = {
     { name: "parents.contact_take_in", due: "once, after a roster read that keeps billing addresses" },
   ],
   // Today's jobs, in today's order (slice P3): the worker runs them after the core's, only while QuickBooks is on.
-  runJobs: async (now) => (await import("@/lib/quickbooks/worker-jobs")).runQuickBooksJobs(now),
+  runJobs: async (now) => (await import("@/plugins/quickbooks/worker-jobs")).runQuickBooksJobs(now),
   // Its lines on the Health page (slice P3): the connection, Boosters Rocket Connect, the read of every family's invoices
   // and the buy-out check.
-  health: async (now) => (await import("@/lib/quickbooks/health-lines")).quickbooksHealthLines(now),
+  health: async (now) => (await import("@/plugins/quickbooks/health-lines")).quickbooksHealthLines(now),
   slots: {
+    // Its status on Settings (slice P7): the connection, and its Health line.
+    "settings.status": async (health) => (await import("@/plugins/quickbooks/settings-status")).quickbooksStatus(health),
     // Its pages in the staff menu, the hubs and the tab bar (slice P3), where they were: Accounting links in Families after
     // Parents (the page is the linking permission's and checks Roster.Read itself, so it is offered only with both), and
     // the Money group, which is all QuickBooks'.
@@ -67,8 +71,8 @@ export const quickbooks = {
     ],
     // The staff home (slice P3): the changes on their way to QuickBooks in Today, and "QuickBooks needs attention".
     "staff.homeLines": {
-      today: async (e) => (await import("@/lib/quickbooks/staff-home")).quickbooksToday(e),
-      warnings: async (e) => (await import("@/lib/quickbooks/staff-home")).quickbooksWarnings(e),
+      today: async (e) => (await import("@/plugins/quickbooks/staff-home")).quickbooksToday(e),
+      warnings: async (e) => (await import("@/plugins/quickbooks/staff-home")).quickbooksWarnings(e),
     },
     // Today's flow (stage 3's slices 9d and 9e): the portal's record first, then made in QuickBooks, for a family by a
     // staff member who may link families; a student made there under a linked family (the linked form), or kept in the
@@ -87,25 +91,33 @@ export const quickbooks = {
       guardian: async (tx, e, o) => (await import("@/lib/roster/writes")).QUICKBOOKS_GUARDIAN_EVENTS.guardian(tx, e, o),
     },
     // The payment kind (slice P5): met when invoices carrying the requirement's QuickBooks product or service exist for
-    // the family or student and none of them is still open (src/lib/money/payment-rule.ts), judged from the figures
+    // the family or student and none of them is still open (src/plugins/quickbooks/money/payment-rule.ts), judged from the figures
     // QuickBooks last gave the family; "No invoice yet" while there are none.
     "seasons.paymentSource": {
       standings: async ({ requirements, asked, viewing }) => {
-        const [{ paymentStandings }, { pairKey }] = await Promise.all([import("@/lib/money/payment-standings"), import("@/lib/seasons/kinds")]);
+        const [{ paymentStandings }, { pairKey }] = await Promise.all([import("@/plugins/quickbooks/money/payment-standings"), import("@/lib/seasons/kinds")]);
         return new Map((await paymentStandings(requirements, asked, viewing.amounts)).map((s) => [pairKey(s.requirementId, s.subjectId), s.standing]));
       },
       nothingYet: async () => {
-        const { NO_INVOICE_YET } = await import("@/lib/money/payment-rule");
+        const { NO_INVOICE_YET } = await import("@/plugins/quickbooks/money/payment-rule");
         return () => NO_INVOICE_YET;
       },
+      // When each family's figures were last read: the due reminders never remind from figures too old to tell.
+      figuresReadAt: async (familyIds) => new Map([...(await (await import("@/plugins/quickbooks/money/stored")).moneyRows(familyIds))].map(([id, row]) => [id, row.readAt])),
+    },
+    // A requirement's staff page (slice P7): the product or service a payment is met by, and the buy-out offer's price
+    // and product, each read from the books' list.
+    "seasons.requirementBoxes": {
+      payment: async (ask) => (await import("@/plugins/quickbooks/seasons/paid-by-box")).paidByBox(ask),
+      volunteer: async (ask) => (await import("@/plugins/quickbooks/seasons/buyout-box")).buyoutBox(ask),
     },
     // Volunteering's counts (slice P5): a live buy-out's words, and a paid one's credit, which counts while QuickBooks is off too.
     "volunteer.creditSources": {
-      bought: async (requirementIds, asked, key, o) => (await import("@/lib/buyouts/standing")).buyoutCredit(requirementIds, asked, key, o),
+      bought: async (requirementIds, asked, key, o) => (await import("@/plugins/quickbooks/buyouts/standing")).buyoutCredit(requirementIds, asked, key, o),
     },
     // The buy-out offer on a volunteer requirement (slice P5), for the session's family's Volunteer page.
     "volunteer.requirementOffers": {
-      mine: async (ctx) => (await import("@/lib/buyouts/my-buyouts")).myOffers(ctx),
+      mine: async (ctx) => (await import("@/plugins/quickbooks/buyouts/my-buyouts")).myOffers(ctx),
     },
     // The parent's money (slice P4): the Payments tab after Forms, Home's money box with its open invoices and its
     // "Payments as of" line, and today's words for saved details, which are sent on to the books.

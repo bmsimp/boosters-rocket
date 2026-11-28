@@ -1,4 +1,4 @@
-// Volunteer buy-outs in tests (src/lib/buyouts/): a volunteer requirement that offers one, a buy-out row as the
+// Volunteer buy-outs in tests (src/plugins/quickbooks/buyouts/): a volunteer requirement that offers one, a buy-out row as the
 // portal leaves it in each state, and a family whose ids are digits, connected through the QuickBooks stub, so its
 // invoices are really made and voided there (tests/helpers/qbo-stub.ts). A buy-out names the app's own family and
 // student (stage 2 of the app-owned families spec); the helpers take them by QuickBooks id, store the records
@@ -9,7 +9,7 @@ import { db } from "@/lib/db/client";
 import { accountingLink, buyout, requirement, requirementCover, season, seasonStep, writeQueue, type BuyoutState } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { getRosterSource } from "@/lib/roster/source";
-import { formatMoney } from "@/lib/money/cents";
+import { formatMoney } from "@/lib/cents";
 import { connectCompany, RIVERA } from "./money";
 import { MONEY_REALM, seedSignedInParent, type ParentFamilySpec, type SeededParent } from "./parent";
 import type { QboStub } from "./qbo-stub";

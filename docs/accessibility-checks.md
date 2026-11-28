@@ -93,7 +93,7 @@ the hand walk below was made on the code door before it and has not been made ag
   Name; axe-core's `label-content-name-mismatch` on every parent page). Its name now starts with the initials:
   "ZQ: Your account and display settings, Zelda Quetzalcoatl".
 - The Pay button that is paused while the figures are not current could not be reached with the seed (its figures are
-  fresh); its words are `NotCurrentNote`'s (`src/app/(parent)/money-box.tsx`) and its markup is `aria-disabled` with the reason in its name.
+  fresh); its words are `NotCurrentNote`'s (`src/app/(parent)/payments/money-box.tsx`) and its markup is `aria-disabled` with the reason in its name.
 
 ### 3. Opening a form, agreeing, and reaching the signing frame (`/forms`, `/forms/[id]`)
 

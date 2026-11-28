@@ -186,9 +186,9 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/seasons/subjects", names: "all", why: "loadSeasonFamilies() loads every family in the club" },
   { module: "@/lib/seasons/staff-progress", names: "all", why: "it reads every family's ticks and waivers, with the reasons" },
   { module: "@/lib/seasons/everyone", names: "all", why: "the season's reads for every family at once: every chosen list, tick and waiver with its reason" },
-  { module: "@/lib/money/balances", names: "all", why: "loadBalances() loads every family's money" },
-  { module: "@/lib/money/sweep", names: "all", why: "the worker's run reads every family's invoices" },
-  { module: "@/lib/money/items", names: "all", why: "it is the staff choice of what a payment requirement is met by" },
+  { module: "@/plugins/quickbooks/money/balances", names: "all", why: "loadBalances() loads every family's money" },
+  { module: "@/plugins/quickbooks/money/sweep", names: "all", why: "the worker's run reads every family's invoices" },
+  { module: "@/plugins/quickbooks/money/items", names: "all", why: "it is the staff choice of what a payment requirement is met by" },
   { module: "@/lib/volunteer/setup", names: "all", why: "a shift's sign-up list names people of every family" },
   { module: "@/lib/signed-forms/matrix", names: "all", why: "the matrix lists every family's forms and who has signed them" },
   { module: "@/lib/signed-forms/evidence", names: "all", why: "it opens any family's signed form, its evidence and the earlier company's archive" },
@@ -204,14 +204,14 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/volunteer/moved-student", names: "all", why: "it is a roster write's, and reads the sign-up list of staff" },
   { module: "@/lib/roster/writes", names: "all", why: "staff changes to the roster in QuickBooks: it reads every family, and sends writes" },
   { module: "@/lib/roster/queue", names: "all", why: "the write queue names every family's waiting changes" },
-  { module: "@/lib/buyouts/staff", names: "all", why: "the Reconciliation list of every family's buy-outs that need a look, and one family's buy-outs for staff" },
-  { module: "@/lib/buyouts/close", names: "all", why: "staff close any family's buy-out by its id, and give up its queue item" },
-  { module: "@/lib/buyouts/daily-check", names: "all", why: "the worker's check of every family's buy-out invoices" },
-  { module: "@/lib/buyouts/setup", names: "all", why: "the staff choice of a requirement's buy-out price and item" },
-  { module: "@/lib/buyouts/moved", names: "all", why: "it is a roster write's: a moved student's buy-outs" },
+  { module: "@/plugins/quickbooks/buyouts/staff", names: "all", why: "the Reconciliation list of every family's buy-outs that need a look, and one family's buy-outs for staff" },
+  { module: "@/plugins/quickbooks/buyouts/close", names: "all", why: "staff close any family's buy-out by its id, and give up its queue item" },
+  { module: "@/plugins/quickbooks/buyouts/daily-check", names: "all", why: "the worker's check of every family's buy-out invoices" },
+  { module: "@/plugins/quickbooks/buyouts/setup", names: "all", why: "the staff choice of a requirement's buy-out price and item" },
+  { module: "@/plugins/quickbooks/buyouts/moved", names: "all", why: "it is a roster write's: a moved student's buy-outs" },
   { module: "@/lib/staff-home/today", names: "all", why: "the staff home's counts read every family's forms and every shift's sign-ups" },
-  { module: "@/lib/quickbooks/sandbox-check/run", names: "all", why: "the Admin's check of the portal's requests reads every customer and some families' invoices" },
-  { module: "@/lib/quickbooks/sandbox-check/writes", names: "all", why: "the check's writes to QuickBooks, for an Intuit sandbox company only" },
+  { module: "@/plugins/quickbooks/sandbox-check/run", names: "all", why: "the Admin's check of the portal's requests reads every customer and some families' invoices" },
+  { module: "@/plugins/quickbooks/sandbox-check/writes", names: "all", why: "the check's writes to QuickBooks, for an Intuit sandbox company only" },
   { module: "@/lib/families/roster-import", names: "all", why: "the import of the app's own records from the roster: it reads every family's customers, sign-ins and records (its one caller under src/ is src/lib/roster/no-family.ts, since stage 3's slice 10)" },
   { module: "@/lib/families/list", names: "all", why: "the Families pages with no books (stage 5's slice P2): listFamilies() reads every family, and moveTargetsHere() every active one" },
   { module: "@/lib/families/by-hand", names: "all", why: "staff's changes to the records with no books (stage 5's slice P2): they add, rename, move and make inactive any family or student by its id" },
@@ -227,9 +227,9 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/accounting/guardian-links", names: "all", why: "the accounting links screen's guardian presses link any guardian row to any Parent customer and end any row's link, reading every family's guardians and every customer of the roster cache to check it (stage 4's slice M3c)" },
   { module: "@/lib/accounting/import-writes", names: "all", why: "the reviewed import's press makes families of any customers and gives their addresses a family's sign-in, reading every customer of the roster cache, every family's guardians and the persons who hold the proposed addresses (stage 4's slice M6)" },
   { module: "@/lib/accounting/ended-links", names: "all", why: "the links an unlink ended whose customer is still in the books: it reads any family's, student's and guardian row's history and the roster cache (stage 4's slice M3b2)" },
-  { module: "@/lib/quickbooks/relay", names: "all", why: "the signed calls to Boosters Rocket Connect open the portal's private key and carry the club's QuickBooks tokens (Connect through Boosters Rocket, slice 1)" },
-  { module: "@/lib/quickbooks/relay-registration", names: "all", why: "the portal's registration with Boosters Rocket Connect makes and seals its private key, and asks the relay about it (Connect through Boosters Rocket, slice 2)" },
-  { module: "@/lib/quickbooks/switch", names: "all", why: "the switch page counts what a change of company ends and keeps: every family's links, records, requests and buy-outs (stage 4's slice M8)" },
+  { module: "@/plugins/quickbooks/connection/relay", names: "all", why: "the signed calls to Boosters Rocket Connect open the portal's private key and carry the club's QuickBooks tokens (Connect through Boosters Rocket, slice 1)" },
+  { module: "@/plugins/quickbooks/connection/relay-registration", names: "all", why: "the portal's registration with Boosters Rocket Connect makes and seals its private key, and asks the relay about it (Connect through Boosters Rocket, slice 2)" },
+  { module: "@/plugins/quickbooks/switch/switch", names: "all", why: "the switch page counts what a change of company ends and keeps: every family's links, records, requests and buy-outs (stage 4's slice M8)" },
   { module: "@/lib/parents/contact-take-in", names: "all", why: "the take-in of contact details reads every person, guardian row, family and cached customer at once (stage 3's slice 11a)" },
   { module: "@/lib/messages/staff", names: "all", why: "club messages for staff: every message, staff members' held files, posts, edits and an Admin's delete (club messages, slices 2 and 4)" },
   { module: "@/lib/messages/mail", names: "all", why: "club messages' mail: it reads every parent's sign-in address to queue a message's email, and its results list other families' failed addresses (club messages, slice 4)" },
@@ -503,10 +503,10 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/volunteer/credit.ts",
   "src/lib/volunteer/allocation.ts",
   "src/lib/volunteer/check-in.ts",
-  "src/lib/buyouts/rules.ts",
-  "src/lib/buyouts/standing.ts",
-  "src/lib/buyouts/my-buyouts.ts",
-  "src/lib/buyouts/writes.ts",
+  "src/plugins/quickbooks/buyouts/rules.ts",
+  "src/plugins/quickbooks/buyouts/standing.ts",
+  "src/plugins/quickbooks/buyouts/my-buyouts.ts",
+  "src/plugins/quickbooks/buyouts/writes.ts",
   "src/app/components/parent-frame.tsx",
   "src/app/not-found.tsx",
   // What a set-up or reset link's page and action run for a visitor with no session (the pages and their action are
@@ -578,10 +578,10 @@ const BEFORE_SIGN_IN_CODE = "src/app/sign-in/";
 const ENROLMENT_CODE = "src/app/one-more-step/";
 
 /**
- * Parent-facing folders under src/lib/: code that parent pages call to read one family's data. The scan reads every
+ * Parent-facing folders under src/lib/ and a plugin's (src/plugins/quickbooks/money): code that parent pages call to read one family's data. The scan reads every
  * file in them as it reads the pages, so none can reach a staff-only query either.
  */
-const PARENT_FACING_LIB = ["src/lib/money", "src/lib/forms", "src/lib/documenso"];
+const PARENT_FACING_LIB = ["src/plugins/quickbooks/money", "src/lib/forms", "src/lib/documenso"];
 
 describe("parent code never imports the staff-only queries", () => {
   const isSource = (f: string) => /\.(tsx?|jsx?|mjs|cjs)$/.test(f);
@@ -595,7 +595,7 @@ describe("parent code never imports the staff-only queries", () => {
 
   it("finds the parent code on disk", () => {
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/(parent)/page.tsx", "src/app/(parent)/layout.tsx", "src/app/(parent)/display/display-settings.tsx"]));
-    expect(parentCode).toEqual(expect.arrayContaining(["src/app/(parent)/payments/page.tsx", "src/app/(parent)/money-box.tsx", "src/lib/money/family-money.ts"]));
+    expect(parentCode).toEqual(expect.arrayContaining(["src/app/(parent)/payments/page.tsx", "src/app/(parent)/payments/money-box.tsx", "src/plugins/quickbooks/money/family-money.ts"]));
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/(parent)/forms/[id]/page.tsx", "src/app/(parent)/forms/actions.ts", "src/lib/forms/my-forms.ts", "src/lib/forms/signing.ts", "src/lib/documenso/client.ts"]));
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/sign-in/page.tsx", "src/app/sign-in/password-link-page.tsx", "src/app/sign-in/password-form.tsx",
       "src/app/sign-in/password-actions.ts", "src/app/sign-in/set-up/[token]/page.tsx", "src/app/sign-in/reset/[token]/page.tsx",

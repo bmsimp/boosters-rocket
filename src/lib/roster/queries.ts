@@ -1,7 +1,7 @@
 import { eq, desc, and, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { qboCustomer, qboCustomerType, jobRun, guardian, parent, family, student } from "@/lib/db/schema";
-import { connectionView, getConnection } from "@/lib/quickbooks/connection";
+import { connectionView, getConnection } from "@/plugins/quickbooks/connection/connection";
 import { getShape, missingTypes, describeShape, type MembershipShape, type TypeRow } from "./shape";
 import { buildRoster, type Cust, type Roster } from "./model";
 import { placesOf, type StudentPlace } from "./place";

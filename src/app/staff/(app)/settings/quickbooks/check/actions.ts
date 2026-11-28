@@ -1,15 +1,15 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { staffAction } from "@/lib/guards";
-import { runSandboxCheck } from "@/lib/quickbooks/sandbox-check/run";
-import { checkReadiness, NOT_READY_WORDS } from "@/lib/quickbooks/sandbox-check/view";
+import { runSandboxCheck } from "@/plugins/quickbooks/sandbox-check/run";
+import { checkReadiness, NOT_READY_WORDS } from "@/plugins/quickbooks/sandbox-check/view";
 
 const P = "Settings.QuickBooks.ReadWrite" as const;
 /** `attention`: the check finished, or stopped, with something to look at: said as needing attention, never as done. */
 type Result = { ok: true; message: string; attention?: true } | { ok: false; errors: string[] };
 
 /**
- * Runs the whole check of the portal's QuickBooks requests (src/lib/quickbooks/sandbox-check/run.ts). Admin only. It
+ * Runs the whole check of the portal's QuickBooks requests (src/plugins/quickbooks/sandbox-check/run.ts). Admin only. It
  * takes nothing from the browser. The writes are asked for only when the connection is an Intuit sandbox now; for the
  * club's real books it reads, and changes nothing. The module that sends the writes checks that again before each one.
  */

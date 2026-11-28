@@ -41,7 +41,7 @@ describe("the core's saves reach the books through their events", () => {
     expect(manifest).toContain('contact: async (tx, e, o) => (await import("@/lib/parents/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.contact(tx, e, o),');
     expect(manifest).toContain('email: async (tx, e, o) => (await import("@/lib/parents/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.email(tx, e, o),');
     expect(manifest).toContain('guardian: async (tx, e, o) => (await import("@/lib/roster/writes")).QUICKBOOKS_GUARDIAN_EVENTS.guardian(tx, e, o),');
-    for (const t of [details, guardians]) expect(t).not.toMatch(/\.(insert|update|delete|select|execute)\(|quickbooks\/client|advisory/);
+    for (const t of [details, guardians]) expect(t).not.toMatch(/\.(insert|update|delete|select|execute)\(|quickbooks\/connection\/client|advisory/);
   });
 
   it("QuickBooks' handlers call today's queueing functions, each once, with the event's own values", () => {

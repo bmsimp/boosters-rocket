@@ -4,7 +4,7 @@
 // the registration's check in the relay's shapes, keeping what it was sent. Set it as QBO_RELAY_URL by replacing the module that reads it:
 //
 //   const relayBase = vi.hoisted(() => ({ url: "" }));
-//   vi.mock("@/lib/quickbooks/relay-address", () => ({ qboRelayUrl: () => relayBase.url }));
+//   vi.mock("@/plugins/quickbooks/connection/relay-address", () => ({ qboRelayUrl: () => relayBase.url }));
 //
 // The knobs below make it refuse, fail or slow down the way the real relay, or the way to it, can.
 import { randomBytes } from "node:crypto";
@@ -13,7 +13,7 @@ import type { AddressInfo } from "node:net";
 import { db } from "@/lib/db/client";
 import { qboRelay } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
-import { canonical, newRelayKey } from "@/lib/quickbooks/relay-sign";
+import { canonical, newRelayKey } from "@/plugins/quickbooks/connection/relay-sign";
 
 export const TEST_PORTAL_ID = "brp_test0portal0id01";
 /** The name the fake relay says the portal was registered under, unless a test sets another. */

@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
 import { pluginOn } from "@/plugins";
-import { loadFamilyMoney } from "@/lib/money/family-money";
-import { loadMyBuyoutInvoices } from "@/lib/money/my-buyout-invoices";
+import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
+import { loadMyBuyoutInvoices } from "@/plugins/quickbooks/money/my-buyout-invoices";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { getClubSettings } from "@/lib/settings/club";
 import { NotSetUpBox } from "../family-boxes";
-import { MoneySection, PaidSection } from "../money-box";
+import { MoneySection, PaidSection } from "./money-box";
 import { PageHeader } from "../../components/ui/page-header";
 
 export const metadata = { title: "Payments" };

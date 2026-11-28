@@ -2,7 +2,7 @@ import type { MyStudent } from "@/lib/parents/my-family";
 import type { MySeason } from "@/lib/seasons/my-season";
 import type { Line } from "@/lib/seasons/progress";
 import type { HomeCards } from "@/plugins/types";
-import { dueState } from "@/lib/money/due";
+import { dueState } from "@/lib/due";
 import { STATE_WORDS } from "@/lib/forms/states";
 import { firstName } from "@/lib/parents/first-name";
 import { List, ListRow, ListSubRow } from "../components/ui/list";

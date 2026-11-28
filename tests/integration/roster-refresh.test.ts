@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -204,7 +204,7 @@ describe("the roster refresh", () => {
 
   it("a failure that isn't a QuickBooks error is recorded and keeps the old cache", async () => {
     await refreshRoster(worker);
-    const client = await import("@/lib/quickbooks/client");
+    const client = await import("@/plugins/quickbooks/connection/client");
     const spy = vi.spyOn(client, "qboCustomerTypes").mockRejectedValueOnce(new TypeError("Cannot read properties of null"));
     const r = await refreshRoster(worker);
     spy.mockRestore();

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { loadBuyoutsToLook, loadEarlierCompanyBuyouts } from "@/lib/buyouts/staff";
-import { formatMoney } from "@/lib/money/cents";
+import { loadBuyoutsToLook, loadEarlierCompanyBuyouts } from "@/plugins/quickbooks/buyouts/staff";
+import { formatMoney } from "@/lib/cents";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { LocalTime } from "@/app/components/local-time";
 import { DataTable } from "@/app/components/data-table";
@@ -13,7 +13,7 @@ import { familyBuyoutsPage, familyPage, familyProgressPage } from "@/app/staff/(
  * The volunteer buy-outs staff must look at (v1 spec §8.4, §11.5): one QuickBooks no longer shows, one whose student
  * moved, one with something paid that the portal wouldn't void, one stuck, and one QuickBooks refused. Each with the
  * family, the requirement and, for staff who may see money, the amount; what to do about it, and, for staff who may
- * change the roster, a close where no unpaid invoice of it stands (src/lib/buyouts/closing.ts). Its own file, so the
+ * change the roster, a close where no unpaid invoice of it stands (src/plugins/quickbooks/buyouts/closing.ts). Its own file, so the
  * Reconciliation page takes it with one import. A server component: nothing here is sent to the browser but what it
  * shows, and the close is bound on the server to the buy-out as shown.
  */
@@ -45,7 +45,7 @@ export async function BuyoutsToLook({ showAmounts, canChange = false }: { showAm
 /**
  * What a change of company left in the earlier QuickBooks company's books, for the treasurer to settle there by hand
  * (stage 4's slice M7b, open question 16): every buy-out of another company than the roster's that leaves something to
- * settle (src/lib/buyouts/staff.ts, loadEarlierCompanyBuyouts()), named by the app's own records, with the requirement,
+ * settle (src/plugins/quickbooks/buyouts/staff.ts, loadEarlierCompanyBuyouts()), named by the app's own records, with the requirement,
  * for staff who may see money the amount, the earlier company and the invoice or the note to search for, and what to
  * do. The family's roster page is linked only while it opens (none after a clear until the new company's shape is set;
  * its buy-outs page always opens). Where the family may have paid there, a link to its season page, where a waiver is given; a refund owed offers

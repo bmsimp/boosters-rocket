@@ -4,8 +4,8 @@ import { asStaff, renderPage } from "../helpers/signed-in";
 // Intuit's intuit_tid is kept with a failure, where the failure is kept (the connection's last error, a write's last
 // try, a roster refresh's reason), and shown to staff as "Intuit reference: …" for Intuit support. Never with a success.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -14,8 +14,8 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: as
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, jobRun, qboConnection, writeQueue } from "@/lib/db/schema";
-import { accessToken } from "@/lib/quickbooks/client";
-import { errorNeedsAdmin, failureWords, QboError } from "@/lib/quickbooks/endpoints";
+import { accessToken } from "@/plugins/quickbooks/connection/client";
+import { errorNeedsAdmin, failureWords, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { refreshRoster, ROSTER_JOB } from "@/lib/roster/refresh";
 import { runWriteQueue } from "@/lib/roster/queue";
 import HealthPage from "@/app/staff/(app)/settings/health/page";

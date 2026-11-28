@@ -5,9 +5,8 @@
  * zone and the time it is.
  */
 import { daysAfter, reminderDay } from "@/lib/volunteer/clock";
-import { NO_INVOICE_YET } from "@/lib/money/payment-rule";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { isCovered, type Requirement, type Standing, type SubjectId } from "./progress";
+import { isCovered, NO_INVOICE_YET, type Requirement, type Standing, type SubjectId } from "./progress";
 
 export type DueKind = "due_14" | "due_3";
 /** How many days before a due date each reminder goes, and what each is called. */

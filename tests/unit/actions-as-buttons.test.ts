@@ -9,7 +9,7 @@ import path from "node:path";
  * an action's verb or a step ("Next: …", "Skip to step 3", "Connect a different company"). Words that come from a
  * constant or an expression aren't seen, so it is a floor, not a proof.
  */
-const ROOTS = ["src/app/staff/(app)", "src/app/(parent)", "src/app/sign-in"];
+const ROOTS = ["src/app/staff/(app)", "src/app/(parent)", "src/app/sign-in", "src/plugins"];
 /** The gallery draws the rule's "Don't" on purpose. */
 const EXEMPT = new Set([path.normalize("src/app/staff/(app)/settings/design-system/gallery.tsx")]);
 /** Links inside a sentence that names where something is done, kept as words in their sentence: "file: words". */

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { formatMoney } from "@/lib/money/cents";
+import { formatMoney } from "@/lib/cents";
 import { contrastRatio } from "@/lib/theme/contrast";
 import { MARK_PAIRS, PALETTE, TEXT_PAIRS, type Mode, type Token } from "@/lib/theme/palette";
 import {
@@ -421,7 +421,7 @@ export function Gallery() {
         </div>
       </Section>
 
-      <Section id="time-money" name="LocalTime, CalendarDate and formatMoney" use="An instant in the viewer's own time, a calendar date the same for everyone, and an amount in tabular figures. Never format these yourself." importLine={`import { LocalTime, CalendarDate } from "@/app/components/ui";  import { formatMoney } from "@/lib/money/cents";`}>
+      <Section id="time-money" name="LocalTime, CalendarDate and formatMoney" use="An instant in the viewer's own time, a calendar date the same for everyone, and an amount in tabular figures. Never format these yourself." importLine={`import { LocalTime, CalendarDate } from "@/app/components/ui";  import { formatMoney } from "@/lib/cents";`}>
         <div className="ds-samples"><LocalTime iso="2026-11-21T19:14:00Z" /><CalendarDate iso="2026-11-22" /><span className="num">{formatMoney(18500)}</span></div>
       </Section>
 

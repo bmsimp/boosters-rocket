@@ -1,5 +1,5 @@
 import type { RosterWrite } from "@/lib/db/schema";
-import { NO_TOKEN } from "@/lib/quickbooks/client";
+import { NO_TOKEN } from "@/plugins/quickbooks/connection/client";
 import { detailKey } from "@/lib/parents/contact-fields";
 import { fieldSignsIn } from "@/lib/parents/email-field";
 import { parseEmailField } from "@/lib/parents/emails";
@@ -11,7 +11,7 @@ import { nameKey } from "./names";
  */
 
 /**
- * What a write that didn't go through was, from its short code (src/lib/quickbooks/client.ts):
+ * What a write that didn't go through was, from its short code (src/plugins/quickbooks/connection/client.ts):
  * - `stale`: QuickBooks has a newer version of the record (5010). Shown with the record read again; never queued.
  * - `duplicate`: the name is a vendor's or an employee's, or a customer the cache doesn't have yet (6240). A free name is offered.
  * - `refused`: QuickBooks read it and said no (any other 4xx), or the portal wouldn't send it (an id that isn't one).

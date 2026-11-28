@@ -554,9 +554,9 @@ export type StoredInvoice = {
   totalCents: number;
   balanceCents: number;             // what is still due; 0 on a paid invoice
   currency: string;
-  payLink: string | null;           // QuickBooks' hosted payment page, only when it passed src/lib/money/pay-link.ts
+  payLink: string | null;           // QuickBooks' hosted payment page, only when it passed src/plugins/quickbooks/money/pay-link.ts
   /**
-   * The products and services on its lines (each line's ItemRef id, src/lib/money/invoices.ts), which is what a payment
+   * The products and services on its lines (each line's ItemRef id, src/plugins/quickbooks/money/invoices.ts), which is what a payment
    * requirement is met by. Missing on a row stored before the portal read them: such a row is read again, never guessed at.
    */
   itemQboIds?: string[];
@@ -597,7 +597,7 @@ export const familyMoney = pgTable("family_money", {
   customerChecks: jsonb("customer_checks").$type<CustomerCheck[]>(), // what that comparison found, one entry per customer compared
   failedAt: timestamp("failed_at", { withTimezone: true }),
   failedCode: text("failed_code"),                                   // a short code, never a response body
-  staleAt: timestamp("stale_at", { withTimezone: true }),             // a buy-out invoice was made or voided since `read_at`: the next page load reads QuickBooks (src/lib/buyouts/writes.ts)
+  staleAt: timestamp("stale_at", { withTimezone: true }),             // a buy-out invoice was made or voided since `read_at`: the next page load reads QuickBooks (src/plugins/quickbooks/buyouts/writes.ts)
   updatedAt: updated(),
 });
 
@@ -705,7 +705,7 @@ export type RosterWrite =
 /** A phone and a mailing address as a contact item carries them (RosterWrite `contact`): each part a field of the portal's form. */
 export type ContactDetails = { phone?: string; address?: { line1: string; line2: string; city: string; region: string; postalCode: string; country: string } };
 /**
- * A volunteer buy-out's write to QuickBooks (v1 spec §11.5, src/lib/buyouts/writes.ts), kept in `write_queue.request`
+ * A volunteer buy-out's write to QuickBooks (v1 spec §11.5, src/plugins/quickbooks/buyouts/writes.ts), kept in `write_queue.request`
  * beside the roster writes: the invoice made for one buy-out, and its void. Every id is a QuickBooks id of the company
  * the queue row names, from the roster cache when the guardian chose (what is sent); the family that chose it is the
  * row's `family_id`, the buy-out's own. A row written before migration 0034 also carries the family's customer as
@@ -773,7 +773,7 @@ export const writeQueue = pgTable("write_queue", {
 ]);
 
 /**
- * What one request of the check of the portal's own QuickBooks requests found (src/lib/quickbooks/sandbox-check/), kept in
+ * What one request of the check of the portal's own QuickBooks requests found (src/plugins/quickbooks/sandbox-check/), kept in
  * `qbo_check_run.results`: the expectation's key, its outcome, a short code, and what was learned as short codes, counts
  * and host names only. Never a customer's name, an amount, an address or any other QuickBooks text.
  */
@@ -782,7 +782,7 @@ export type CheckLearned = Record<string, string | number | boolean | string[]>;
 export type CheckResult = { key: string; outcome: CheckOutcome; code: string | null; learned: CheckLearned };
 
 /**
- * One run of the check of the portal's QuickBooks requests (src/lib/quickbooks/sandbox-check/): when, by whom, against
+ * One run of the check of the portal's QuickBooks requests (src/plugins/quickbooks/sandbox-check/): when, by whom, against
  * which company and environment, and what each request did. The writes run only against an Intuit sandbox company
  * (`writes`). `outcome` is null while it runs; a run found unfinished by a later one is `cut_off`; one asked to try the
  * writes that left any of them untried is `incomplete`, never `passed`. Kept: a few rows a
@@ -881,8 +881,8 @@ export const requirement = pgTable("requirement", {
   amountUnit: text("amount_unit", { enum: ["shifts", "hours"] }),
   dueOn: date("due_on", { mode: "string" }),
   covers: text("covers", { enum: ["everyone", "chosen"] }).notNull().default("everyone"),
-  itemQboId: text("item_qbo_id"),                      // payment: the QuickBooks product or service it is met by (src/lib/money/payment-rule.ts); volunteer: what a buy-out is billed with
-  buyoutUnitCents: integer("buyout_unit_cents"),       // volunteer only: a buy-out's price per shift or hour still owed, in cents; null when no buy-out is offered (src/lib/buyouts/)
+  itemQboId: text("item_qbo_id"),                      // payment: the QuickBooks product or service it is met by (src/plugins/quickbooks/money/payment-rule.ts); volunteer: what a buy-out is billed with
+  buyoutUnitCents: integer("buyout_unit_cents"),       // volunteer only: a buy-out's price per shift or hour still owed, in cents; null when no buy-out is offered (src/plugins/quickbooks/buyouts/)
   owedCents: integer("owed_cents"),                    // payment only, tracked by hand: what each family or student owes, in cents ("$150 owed"); null for no amount (src/lib/seasons/by-hand.ts)
   position: integer("position").notNull(),
   form: jsonb("form").$type<FormSetting>(),              // the form kind only: the Documenso template and who must sign; null until staff attach one
@@ -1125,12 +1125,12 @@ export const buyout = pgTable("buyout", {
   unitCents: integer("unit_cents").notNull(),
   units: integer("units").notNull(),
   amountCents: integer("amount_cents").notNull(),
-  // Where it stands (src/lib/buyouts/rules.ts). All but voided and refused are live: one at most per requirement and subject.
+  // Where it stands (src/plugins/quickbooks/buyouts/rules.ts). All but voided and refused are live: one at most per requirement and subject.
   state: text("state", { enum: ["being_invoiced", "invoiced", "paid", "being_voided", "voided", "refused", "stuck"] }).notNull(),
   // Why a voided one ended: its invoice voided (switched back, student moved, or in QuickBooks), or closed by staff from
-  // Reconciliation once no unpaid invoice of it stood, with nothing sent to QuickBooks (src/lib/buyouts/close.ts), or
+  // Reconciliation once no unpaid invoice of it stood, with nothing sent to QuickBooks (src/plugins/quickbooks/buyouts/close.ts), or
   // ended by a change of company while unpaid, with nothing sent either, its invoice left in the old company's books
-  // (`earlier_company`: src/lib/buyouts/company-change.ts). No CHECK (migration 0020): a value is added here alone.
+  // (`earlier_company`: src/plugins/quickbooks/buyouts/company-change.ts). No CHECK (migration 0020): a value is added here alone.
   endReason: text("end_reason", { enum: ["switched_back", "student_moved", "voided_in_quickbooks", "closed_by_staff", "earlier_company"] }),
   invoiceQboId: text("invoice_qbo_id"),
   invoiceSyncToken: text("invoice_sync_token"),
@@ -1138,7 +1138,7 @@ export const buyout = pgTable("buyout", {
   chosenBy: uuid("chosen_by").notNull(),               // parent.id
   chosenByLabel: text("chosen_by_label"),
   lastCode: text("last_code"),                         // the last short code from QuickBooks, never its words
-  flag: text("flag", { enum: ["missing", "other_customer", "student_moved", "paid_before_void", "void_refused", "given_up"] }), // for staff, on Reconciliation (src/lib/buyouts/staff.ts)
+  flag: text("flag", { enum: ["missing", "other_customer", "student_moved", "paid_before_void", "void_refused", "given_up"] }), // for staff, on Reconciliation (src/plugins/quickbooks/buyouts/staff.ts)
   flaggedAt: timestamp("flagged_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),

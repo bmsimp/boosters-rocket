@@ -2,7 +2,7 @@ import { Button, LinkButton } from "@/app/components/ui";
 import { redirect } from "next/navigation";
 import { Notice } from "@/app/components/notice";
 import { requirePluginPage } from "@/lib/guards";
-import { switchPreview } from "@/lib/quickbooks/switch";
+import { switchPreview } from "@/plugins/quickbooks/switch/switch";
 import { switchConnectAction } from "../actions";
 import { WhichQuickBooks } from "../forms";
 import { SWITCH_WORDS } from "../switch-words";

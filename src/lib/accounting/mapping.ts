@@ -13,7 +13,7 @@
 import { and, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, family, guardian, jobRun, parent, qboCustomer, qboCustomerType, staffUser, student, writeQueue } from "@/lib/db/schema";
-import { getConnection } from "@/lib/quickbooks/connection";
+import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { otherCompany } from "@/lib/families/links";
 import { recordNameWords } from "@/lib/families/words";

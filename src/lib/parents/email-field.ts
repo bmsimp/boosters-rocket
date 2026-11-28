@@ -14,7 +14,7 @@ import { parseEmailField } from "./emails";
 
 /**
  * The longest field the portal sends. QuickBooks' own limit for an email field has not been checked (EMAIL_UPDATE in
- * src/lib/quickbooks/client.ts): until the owner's sandbox check says otherwise, a longer field is not sent at all.
+ * src/plugins/quickbooks/connection/client.ts): until the owner's sandbox check says otherwise, a longer field is not sent at all.
  */
 export const EMAIL_FIELD_MAX = 100;
 

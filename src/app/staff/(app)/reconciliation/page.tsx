@@ -4,7 +4,7 @@ import { can } from "@/lib/permissions/effective";
 import { loadRosterPage } from "@/lib/roster/queries";
 import { compareContact, compareEmail, isFamilyCreateItem, loadMadeAfterGivingUp, loadOpenWrites, TRY_AGAIN_NEEDS_LINKING, waitingWords, type ContactCompare, type GivenUpMadeView, type QueueView } from "@/lib/roster/queue";
 import { isUuid } from "@/lib/seasons/ids";
-import { loadBalances } from "@/lib/money/balances";
+import { loadBalances } from "@/plugins/quickbooks/money/balances";
 import { linksOfCustomers } from "@/lib/families/links";
 import { readForReconciliation, type CustomerAim, type KeptPlace } from "@/lib/accounting/mapping";
 import { customersWithNoFamily, handful } from "@/lib/roster/no-family";

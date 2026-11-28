@@ -4,8 +4,8 @@ import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { familyRecordAt } from "@/lib/families/address";
-import { loadFamilyBuyouts, type FamilyBuyout } from "@/lib/buyouts/staff";
-import { formatMoney } from "@/lib/money/cents";
+import { loadFamilyBuyouts, type FamilyBuyout } from "@/plugins/quickbooks/buyouts/staff";
+import { formatMoney } from "@/lib/cents";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { LocalTime } from "@/app/components/local-time";
 import { DataTable, type Column } from "@/app/components/data-table";
@@ -44,7 +44,7 @@ function WhatToDo({ b, canChange, rosterTag }: { b: FamilyBuyout; canChange: boo
 /**
  * One family's volunteer buy-outs, every state (v1 spec §11.5): the requirement and who it was for, the amount for
  * staff who may see money, how it stands, its invoice as the family's figures last showed it, and, for staff who may
- * change the roster, a close where no unpaid invoice of it stands (src/lib/buyouts/closing.ts). Reached from the
+ * change the roster, a close where no unpaid invoice of it stands (src/plugins/quickbooks/buyouts/closing.ts). Reached from the
  * family's roster page and from each buy-out on Reconciliation. A staff read of one family's data: audited before
  * anything is shown. Names are QuickBooks text, shown as text only.
  */

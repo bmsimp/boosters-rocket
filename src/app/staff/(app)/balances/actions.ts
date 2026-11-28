@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { staffAction } from "@/lib/guards";
-import { askForMoneyRun } from "@/lib/money/sweep";
+import { askForMoneyRun } from "@/plugins/quickbooks/money/sweep";
 
 const P = "Finance.Balance.Read" as const;
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -14,7 +14,7 @@ const REFUSED: Record<string, string> = {
 };
 
 /**
- * Asks the worker to read every family's invoices from QuickBooks now (src/lib/money/sweep.ts). It takes no argument:
+ * Asks the worker to read every family's invoices from QuickBooks now (src/plugins/quickbooks/money/sweep.ts). It takes no argument:
  * nothing from the browser chooses what is read. The page never waits on QuickBooks; the worker starts within a minute.
  */
 export const askForMoneyRunAction = staffAction(P, async (ctx): Promise<Done> => {

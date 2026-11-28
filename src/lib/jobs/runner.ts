@@ -101,7 +101,7 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
   }
   // The jobs of the plugins that are on (stage 5's slice P3), after the core's: QuickBooks' take-in of contact details,
   // token refresh, roster read, write queue, read of every family's invoices and buy-out check, while it is on
-  // (src/lib/quickbooks/worker-jobs.ts). While it is off none of them runs, and nothing is asked of QuickBooks.
+  // (src/plugins/quickbooks/worker-jobs.ts). While it is off none of them runs, and nothing is asked of QuickBooks.
   for (const p of await pluginsOn()) ran.push(...(await p.runJobs(now)));
   return { ran };
 }

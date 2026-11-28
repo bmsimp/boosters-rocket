@@ -275,7 +275,7 @@ The portal reads the club's families from QuickBooks. For this proof of concept 
 company, a test company that holds no real books. The checks below were made on 2026-11-11, when the portal wrote
 nothing to QuickBooks. It now writes what someone asks it to: a parent's own phone, address and sign-in email, the
 roster changes staff make, and a volunteer buy-out's invoice (`QUICKBOOKS_USE` in
-`src/lib/quickbooks/what-it-does.ts` says it in the words the QuickBooks page shows). A worker container keeps the connection alive. These steps were walked through on 2026-11-11 (section 11). Do them after the first deploy (section 8) and after
+`src/plugins/quickbooks/connection/what-it-does.ts` says it in the words the QuickBooks page shows). A worker container keeps the connection alive. These steps were walked through on 2026-11-11 (section 11). Do them after the first deploy (section 8) and after
 section 3, because they use the staff app. Deploy this version (the one with the worker) first, before step 1.
 
 1. In the Intuit developer app, under **Settings** > **Redirect URIs** > **Development**, add the redirect address
