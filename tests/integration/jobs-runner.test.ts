@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -12,11 +12,11 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: as
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, jobRun, qboConnection, qboCustomer, setting } from "@/lib/db/schema";
-import { beginConnect, completeConnect } from "@/lib/quickbooks/connection";
-import { quickbooksProblems } from "@/lib/quickbooks/health";
+import { beginConnect, completeConnect } from "@/plugins/quickbooks/connection/connection";
+import { quickbooksProblems } from "@/plugins/quickbooks/health";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { runDueJobs, lastWake } from "@/lib/jobs/runner";
-import { TOKEN_JOB } from "@/lib/quickbooks/worker-jobs";
+import { TOKEN_JOB } from "@/plugins/quickbooks/worker-jobs";
 import { CLEANUP_JOB } from "@/lib/jobs/cleanup";
 import * as welcomeModule from "@/lib/parents/welcome";
 import { workerToken } from "@/lib/jobs/worker-token";
@@ -134,7 +134,7 @@ describe("scheduled jobs", () => {
 
   it("an unexpected error in the token job is recorded as a fixed failure and the roster job still runs", async () => {
     await seedConnected(stub);
-    const client = await import("@/lib/quickbooks/client");
+    const client = await import("@/plugins/quickbooks/connection/client");
     const spy = vi.spyOn(client, "accessToken").mockRejectedValueOnce(new Error("secret-detail-from-intuit"));
     const res = await POST(new Request("http://app:3000/api/internal/worker", { method: "POST", headers: { authorization: `Bearer ${workerToken()}` } }));
     spy.mockRestore();

@@ -1,4 +1,4 @@
-// The check of the portal's own QuickBooks requests in tests (src/lib/quickbooks/sandbox-check/): a company connected
+// The check of the portal's own QuickBooks requests in tests (src/plugins/quickbooks/sandbox-check/): a company connected
 // through the QuickBooks stub with products, services and a few invoices to read, and the stub's switches set the way
 // the portal expects a real company to answer.
 import { desc, eq } from "drizzle-orm";

@@ -13,7 +13,7 @@ import { markManyPaidAction, markPaidAction, unmarkPaidAction } from "@/app/staf
 import { setPaymentsAction, turnOnAccountingAction } from "@/app/staff/(app)/settings/integrations/actions";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
 import { accountingOn as accountingOnNow } from "@/plugins";
-import { myOffers } from "@/lib/buyouts/my-buyouts";
+import { myOffers } from "@/plugins/quickbooks/buyouts/my-buyouts";
 import Home from "@/app/(parent)/page";
 import VolunteerPage from "@/app/(parent)/volunteer/page";
 import PayInsteadPage from "@/app/(parent)/volunteer/pay-instead/[requirementId]/[choice]/page";

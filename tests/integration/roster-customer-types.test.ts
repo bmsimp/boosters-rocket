@@ -5,8 +5,8 @@ import { asStaff, renderPage } from "../helpers/signed-in";
 // The refresh records that as its own reason, the three places that warn staff say it in plain words and link the shape
 // step, and nothing the portal holds is cleared.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -19,7 +19,7 @@ import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import StaffHome from "@/app/staff/(app)/page";
 import { NO_CUSTOMER_TYPES_WORDS, refreshRoster, ROSTER_JOB } from "@/lib/roster/refresh";
 import { getShape, saveShape } from "@/lib/roster/shape";
-import { quickbooksProblems } from "@/lib/quickbooks/health";
+import { quickbooksProblems } from "@/plugins/quickbooks/health";
 import { resetDb, seedStaff } from "../helpers/db";
 import { startQboStub, seedConnected, fznCompany, FZN_SHAPE, type QboStub } from "../helpers/qbo-stub";
 

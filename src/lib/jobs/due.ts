@@ -1,5 +1,5 @@
 // When a daily job of the worker is due (spec §4): the core's (./runner.ts) and the plugins' (QuickBooks' token refresh
-// and roster read, src/lib/quickbooks/worker-jobs.ts) decide it the same way.
+// and roster read, src/plugins/quickbooks/worker-jobs.ts) decide it the same way.
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { jobRun } from "@/lib/db/schema";

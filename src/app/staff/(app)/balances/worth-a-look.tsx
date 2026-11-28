@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { AppFamilyId } from "@/lib/families/ids";
-import type { WorthALook as Look } from "@/lib/money/balances";
-import { formatMoney } from "@/lib/money/cents";
+import type { WorthALook as Look } from "@/plugins/quickbooks/money/balances";
+import { formatMoney } from "@/lib/cents";
 import { DataTable } from "@/app/components/data-table";
 import { LocalTime } from "@/app/components/local-time";
 import { familyBalancePage } from "@/app/staff/(app)/family-pages";

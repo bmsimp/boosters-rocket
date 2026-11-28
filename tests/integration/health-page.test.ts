@@ -3,8 +3,8 @@ import { asStaff, pageOutcome, renderPage } from "../helpers/signed-in";
 
 // QuickBooks is the stub: nothing here can reach Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -17,7 +17,7 @@ import HealthPage from "@/app/staff/(app)/settings/health/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/page";
 import { writeAudit } from "@/lib/audit/log";
-import { QUICKBOOKS_USE, QUICKBOOKS_USE_TEXT, QUICKBOOKS_WRITE_ACTION } from "@/lib/quickbooks/what-it-does";
+import { QUICKBOOKS_USE, QUICKBOOKS_USE_TEXT, QUICKBOOKS_WRITE_ACTION } from "@/plugins/quickbooks/connection/what-it-does";
 import { GET as liveness } from "@/app/api/health/route";
 import { healthReport, BACKUP_OLD_MS, MONEY_OLD_MS, SIGNIN_ADDRESS_LOOKBACK_MS, SWEEP_FAILED, WORKER_LATE_MS, type HealthLine } from "@/lib/health/report";
 import { env } from "@/env";
@@ -26,14 +26,14 @@ import { BUILD_VERSION } from "@/lib/health/version";
 import { runDueJobs, WAKE_KEY } from "@/lib/jobs/runner";
 import { CLEANUP_JOB } from "@/lib/jobs/cleanup";
 import { BUYOUT_CHECK_MARK, CHALLENGE_SWEEP_MARK, markJob, readMark, REMINDERS_MARK, WELCOME_MARK } from "@/lib/jobs/marks";
-import { BUYOUT_CHECK_LATE_MS } from "@/lib/health/job-lines";
+import { BUYOUT_CHECK_LATE_MS } from "@/plugins/quickbooks/buyouts/check-line";
 import { getMailStatus, patchMailStatus } from "@/lib/mail/settings";
 import { ADMIN_ONLY } from "@/lib/permissions/registry";
 import { noteApiOk } from "@/lib/forms/settings";
-import { MONEY_JOB } from "@/lib/money/run-keys";
+import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
 import { DUE_REMINDERS_KEY } from "@/lib/seasons/due-reminders";
 import { BREACH_MARK, markBreachCheck, readBreachMark } from "@/lib/parents/breach-mark";
-import { readRelayMark, RELAY_MARK } from "@/lib/quickbooks/relay";
+import { readRelayMark, RELAY_MARK } from "@/plugins/quickbooks/connection/relay";
 import { removeOldAddressPasskeys } from "@/lib/parents/signin-reset";
 import { seedPasskey } from "../helpers/passkey";
 import { seedAuthenticator } from "../helpers/authenticator";

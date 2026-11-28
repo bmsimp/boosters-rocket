@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { monthsBefore, openInvoices, paidInvoices, shownInvoices, utcDay } from "@/lib/money/invoices";
-import { dueState, SOON_DAYS } from "@/lib/money/due";
-import { DEFAULT_MONEY_SETTINGS, parseMoneySettings } from "@/lib/money/settings";
+import { monthsBefore, openInvoices, paidInvoices, shownInvoices, utcDay } from "@/plugins/quickbooks/money/invoices";
+import { dueState, SOON_DAYS } from "@/lib/due";
+import { DEFAULT_MONEY_SETTINGS, parseMoneySettings } from "@/plugins/quickbooks/money/settings";
 
 const TODAY = "2026-11-15";
 /** The family (10), a student (12) and a parent (11): the customers that were asked for, with the names shown beside their invoices. */

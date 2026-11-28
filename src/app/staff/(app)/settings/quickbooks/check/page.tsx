@@ -4,8 +4,8 @@ import { LocalTime } from "@/app/components/local-time";
 import { StateWords } from "@/app/components/state-words";
 import { requirePluginPage } from "@/lib/guards";
 import type { CheckResult } from "@/lib/db/schema";
-import { codeWords, EXPECTATIONS, expectation, notRunWords, OUTCOME_WORDS, stopWords } from "@/lib/quickbooks/sandbox-check/expectations";
-import { checkPageView, NOT_READY_WORDS, type RunView } from "@/lib/quickbooks/sandbox-check/view";
+import { codeWords, EXPECTATIONS, expectation, notRunWords, OUTCOME_WORDS, stopWords } from "@/plugins/quickbooks/sandbox-check/expectations";
+import { checkPageView, NOT_READY_WORDS, type RunView } from "@/plugins/quickbooks/sandbox-check/view";
 import { runCheckAction } from "./actions";
 import { RunCheckButton } from "./run-button";
 

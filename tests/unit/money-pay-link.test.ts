@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { safePayLink } from "@/lib/money/pay-link";
+import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
 
 describe("a Pay button opens only QuickBooks' own payment page (v1 spec §8.2)", () => {
   it.each([

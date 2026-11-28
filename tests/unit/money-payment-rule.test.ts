@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { StoredInvoice } from "@/lib/db/schema";
-import { invoicesFor, NO_INVOICE_YET, PAID, paymentStanding } from "@/lib/money/payment-rule";
-import { itemsOf, shownInvoices } from "@/lib/money/invoices";
+import { invoicesFor, NO_INVOICE_YET, PAID, paymentStanding } from "@/plugins/quickbooks/money/payment-rule";
+import { itemsOf, shownInvoices } from "@/plugins/quickbooks/money/invoices";
 
 /**
  * A payment requirement (v1 spec §10.2): it names a QuickBooks product or service, and is met for a family or student

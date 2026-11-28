@@ -15,10 +15,7 @@ const SRC_DIRS = ["src/lib", "src/app"];
 /** The plugin's code: its own folder, and the paths of src/lib it moves from in slice P7 (section 4's table). */
 const PLUGIN_CODE_TODAY = [
   "src/plugins/",
-  "src/lib/quickbooks/",
   "src/lib/roster/",
-  "src/lib/money/",
-  "src/lib/buyouts/",
   "src/lib/accounting/",
   "src/lib/families/links.ts",
   "src/lib/families/roster-import.ts",
@@ -40,6 +37,7 @@ const PLUGIN_ROUTES = [
   "src/app/staff/(app)/money/",
   "src/app/staff/(app)/roster/[id]/buyouts/",
   "src/app/(parent)/payments/",
+  "src/app/(parent)/volunteer/pay-instead/",
   "src/app/api/quickbooks/",
 ];
 

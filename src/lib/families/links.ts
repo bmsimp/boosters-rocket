@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, ne, or, type SQL } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, guardian } from "@/lib/db/schema";
-import { getConnection } from "@/lib/quickbooks/connection";
+import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { getRosterSource } from "@/lib/roster/source";
 import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "./ids";
 
@@ -65,7 +65,7 @@ export async function customerOfFamily(familyId: AppFamilyId, tx?: Tx): Promise<
 
 /**
  * Whether this app family has a family link, told apart from not being able to tell, for the words an unlinked family
- * reads about money (src/lib/money/family-money.ts). customerOfFamily() answers nothing in both cases; this reads, beside
+ * reads about money (src/plugins/quickbooks/money/family-money.ts). customerOfFamily() answers nothing in both cases; this reads, beside
  * the link itself, the roster's company and the connection, as recordsCompany() does:
  * - `linked`: its family link in the records' company names `customerId` (what customerOfFamily() answers).
  * - `none`: the portal can tell it has none: the roster names a company, QuickBooks is not connected to a different one,

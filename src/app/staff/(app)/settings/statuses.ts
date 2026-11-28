@@ -5,8 +5,7 @@ import { listRoles, listStaff } from "@/lib/staff/roles";
 import { readStoredSettings } from "@/lib/parents/settings";
 import { providerSummaries, type ProviderSummary } from "@/lib/auth/providers";
 import { mailAttention, mailSummary } from "@/lib/mail/settings";
-import { connectionView } from "@/lib/quickbooks/connection";
-import { quickbooksProblems } from "@/lib/quickbooks/health";
+import { installedPlugin } from "@/plugins";
 import { apiFailing, formsSummary } from "@/lib/forms/settings";
 import { healthReport } from "@/lib/health/report";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
@@ -59,18 +58,14 @@ export const healthLines = cache(() => healthReport());
 const QB_DOES = "Reads families, students and invoices; sends the names and changes staff make on the roster.";
 
 /**
- * QuickBooks' status takes in its Health line too (a change stuck on its way there, a check that failed), so the row,
- * the page's badge, the rail and the Overview never say "Connected" while the page itself says it needs attention.
+ * QuickBooks' status is its plugin's (slot `settings.status`, slice P7). It takes in its Health line too (a change stuck
+ * on its way there, a check that failed), so the row, the page's badge, the rail and the Overview never say "Connected"
+ * while the page itself says it needs attention.
  */
 export const quickbooksRow = cache(async (): Promise<IntegrationRow> => {
-  const [conn, problems, lines] = await Promise.all([connectionView(), quickbooksProblems(), healthLines()]);
-  const health = lines.find((l) => l.key === "quickbooks");
-  const status: Status = !conn.configured ? { tone: "neutral", words: "Not set up" }
-    : !conn.connected ? { tone: "due", words: "Not connected" }
-    : problems.length || health?.state === "attention" ? { tone: "due", words: "Needs attention" }
-    : { tone: "done", words: "Connected" };
-  return { key: "quickbooks", item: "quickbooks", name: "QuickBooks Online", does: QB_DOES, status, href: "/staff/settings/quickbooks", expires: null,
-    badge: conn.configured && conn.environment === "sandbox" ? "Sandbox" : null };
+  const status = installedPlugin("quickbooks")?.slots["settings.status"];
+  const { status: s, badge } = status ? await status(await healthLines()) : { status: { tone: "neutral" as const, words: "Not set up" }, badge: null };
+  return { key: "quickbooks", item: "quickbooks", name: "QuickBooks Online", does: QB_DOES, status: s, href: "/staff/settings/quickbooks", expires: null, badge };
 });
 
 export const documensoRow = cache(async (): Promise<IntegrationRow> => {

@@ -1,6 +1,6 @@
 import type { MySeason } from "@/lib/seasons/my-season";
 import { linesLeft, type Line, type StepStanding } from "@/lib/seasons/progress";
-import { dueState } from "@/lib/money/due";
+import { dueState } from "@/lib/due";
 import { CalendarDate } from "../components/calendar-date";
 import { StateWords } from "../components/state-words";
 import { StepIndicator } from "../components/ui/step-indicator";

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -10,8 +10,8 @@ vi.mock("@/lib/quickbooks/endpoints", async (original) => {
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { jobRun, qboConnection, qboCustomerType } from "@/lib/db/schema";
-import { quickbooksProblems } from "@/lib/quickbooks/health";
-import { disconnect } from "@/lib/quickbooks/connection";
+import { quickbooksProblems } from "@/plugins/quickbooks/health";
+import { disconnect } from "@/plugins/quickbooks/connection/connection";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { saveShape } from "@/lib/roster/shape";
 import { resetDb } from "../helpers/db";

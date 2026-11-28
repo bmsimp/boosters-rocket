@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -18,12 +18,12 @@ import {
 } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { auditPage, parseAuditFilters } from "@/lib/audit/query";
-import { beginConnect, beginSwitchConnect, completeConnect, disconnect } from "@/lib/quickbooks/connection";
+import { beginConnect, beginSwitchConnect, completeConnect, disconnect } from "@/plugins/quickbooks/connection/connection";
 import { NOT_SWITCHED_WORDS, refreshRoster } from "@/lib/roster/refresh";
 import { evidenceDownload } from "@/lib/signed-forms/evidence";
 import { clearRosterOfOtherCompany, getRosterSource, GIVEN_UP_FOR_COMPANY_NOTE, ROSTER_JOB, setRosterSource, SOURCE_KEY } from "@/lib/roster/source";
 import { ROSTER_LOCK, SHAPE_KEY } from "@/lib/roster/shape";
-import { RUN_KEY } from "@/lib/money/run-keys";
+import { RUN_KEY } from "@/plugins/quickbooks/money/run-keys";
 import { resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { seedTwoFamilies } from "../helpers/parent";
 import { recordOfCustomer } from "../helpers/app-records";

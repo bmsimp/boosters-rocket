@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, familyMoney, qboCustomer, role, roleAssignment, roleRule } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
-import { formatMoney } from "@/lib/money/cents";
+import { formatMoney } from "@/lib/cents";
 import { ADMIN_ONLY, GRANTABLE } from "@/lib/permissions/registry";
 import BalancesPage from "@/app/staff/(app)/balances/page";
 import FamilyBalancePage from "@/app/staff/(app)/balances/[familyId]/page";

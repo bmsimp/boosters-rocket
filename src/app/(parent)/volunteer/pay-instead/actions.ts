@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { parentAction } from "@/lib/guards";
-import { confirmMyBuyout, switchMyBuyoutBack } from "@/lib/buyouts/writes";
+import { confirmMyBuyout, switchMyBuyoutBack } from "@/plugins/quickbooks/buyouts/writes";
 
 /**
  * Paying instead of volunteering, and switching back (v1 spec §11.5). Every argument comes from the browser, whatever

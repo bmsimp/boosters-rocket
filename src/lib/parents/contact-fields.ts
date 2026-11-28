@@ -19,7 +19,7 @@ export type ContactForm = { values: ContactValues; version: string };
  * this was written, so these are chosen to sit at or under what QuickBooks is known to take: 30 for a phone number
  * (the limit QuickBooks itself reports for one), and for the address well under its 500 a line, 255 for a city,
  * state or country and 30 for a postal code. The owner's sandbox check confirms a phone of 30 characters is accepted
- * (CUSTOMER_UPDATE in src/lib/quickbooks/client.ts). Since stage 3's slice 11a the values are the portal's own, and
+ * (CUSTOMER_UPDATE in src/plugins/quickbooks/connection/client.ts). Since stage 3's slice 11a the values are the portal's own, and
  * since slice 11b each change a parent saves is sent on to QuickBooks after the save, by the write queue's worker; a
  * value the take-in brought from QuickBooks can be longer than these (fieldErrors()).
  */

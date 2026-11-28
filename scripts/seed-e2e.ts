@@ -118,7 +118,7 @@ async function main() {
   await sql`DELETE FROM qbo_customer_type`;
   await sql`DELETE FROM qbo_customer`;
   // No id in this roster is a number, a customer type's included, on purpose: QuickBooks is asked about, or sent, only an
-  // id that is digits (isQboId in src/lib/quickbooks/client.ts), and this run's QuickBooks connection holds made-up
+  // id that is digits (isQboId in src/plugins/quickbooks/connection/client.ts), and this run's QuickBooks connection holds made-up
   // tokens. A staff change made in the browser run (tests/e2e/roster-writes.spec.ts) names a customer, or a customer
   // type and a family, so with these ids every one is refused before anything is sent to Intuit. The run checks it
   // (tests/e2e/family-details.spec.ts).
@@ -178,7 +178,7 @@ async function main() {
   await sql`INSERT INTO setting (key, value) VALUES ('money.settings', ${sql.json({ freshSeconds: 7 * 86_400 })})
           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   await sql`DELETE FROM family_money`;
-  // The worker's last check of each customer's balance in QuickBooks (src/lib/money/sweep.ts): the second family's
+  // The worker's last check of each customer's balance in QuickBooks (src/plugins/quickbooks/money/sweep.ts): the second family's
   // student owes $50.00 more there than his open invoices, so staff see the family under "Worth a look"
   // (tests/e2e/balances.spec.ts). Its amount is in OTHER_FAMILIES (tests/e2e/parent-session.spec.ts).
   const checks = [

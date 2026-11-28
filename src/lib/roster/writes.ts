@@ -11,11 +11,11 @@ import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, family, familyMoney, guardian, jobRun, parent, qboCustomer, qboCustomerType, student, writeQueue, type QueuedWrite, type RosterRole, type RosterWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
-import { getConnection } from "@/lib/quickbooks/connection";
+import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, NO_TOKEN, qboCreateCustomer, qboCustomerById, qboMoveCustomer, qboRenameCustomer, qboSetCustomerActive, qboUpdateCustomerContact,
-  qboUpdateCustomerEmail } from "@/lib/quickbooks/client";
-import { QboError } from "@/lib/quickbooks/endpoints";
-import { currencyOf, formatMoney, toCents } from "@/lib/money/cents";
+  qboUpdateCustomerEmail } from "@/plugins/quickbooks/connection/client";
+import { QboError } from "@/plugins/quickbooks/connection/endpoints";
+import { currencyOf, formatMoney, toCents } from "@/lib/cents";
 import { lockRosterAs, rosterTagOf, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { connectedToAnotherCompany, customerOfFamily, customerOfGuardian, customerOfStudent, familyLinkState, familyLinkedTo, linksOf, linksOfCustomers, recordsCompany, studentLinkedTo } from "@/lib/families/links";
 import { asAppFamilyId, asAppStudentId, QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
@@ -31,7 +31,7 @@ import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/pare
 import { whoseDetails } from "@/lib/parents/my-family";
 import { CONTACT_REPLACED_NOTE, type DetailsOf } from "@/lib/parents/contact-queue";
 import { followMovedStudent } from "@/lib/families/moved";
-import { buyoutsForMovedStudent } from "@/lib/buyouts/moved";
+import { buyoutsForMovedStudent } from "@/plugins/quickbooks/buyouts/moved";
 import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, shapeTypeIds, type MembershipShape } from "./shape";
 import { buildRoster, type Cust, type Roster } from "./model";
 import { getRosterSource, GIVEN_UP_FOR_COMPANY_NOTE, ofRosterCompany, ROSTER_JOB } from "./source";
@@ -503,7 +503,7 @@ function auditAfter(w: RosterWrite, answer: Record<string, unknown>) {
  * (formsForMovedStudent, src/lib/forms/moved.ts: a complete one moves with its evidence, any other is reset under the
  * new family and its document queued for the worker to withdraw), then the student's volunteer places
  * (volunteerForMovedStudent, src/lib/volunteer/moved-student.ts: places on shifts still to come are given up, credit
- * stays with the family it was earned for), then its per-student buy-outs (buyoutsForMovedStudent, src/lib/buyouts/moved.ts:
+ * stays with the family it was earned for), then its per-student buy-outs (buyoutsForMovedStudent, src/plugins/quickbooks/buyouts/moved.ts:
  * an unpaid invoice queued to void, anything else flagged), then the audit row of the move's follow-up with their counts. The answer's
  * `tell` emails the guardians whose places were given up: call it after the transaction commits; `buyouts` says how many
  * buy-outs had a void queued and how many were flagged, for the staff member's answer. The move comes by the

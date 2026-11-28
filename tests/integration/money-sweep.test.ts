@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -12,8 +12,8 @@ import { asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, familyMoney, jobRun, qboConnection, qboCustomer, qboItem, setting } from "@/lib/db/schema";
 import { runDueJobs } from "@/lib/jobs/runner";
-import { runMoneyAndItems } from "@/lib/jobs/money-job";
-import { askForMoneyRun, MONEY_JOB, moneyRunView, RUN_KEY, runMoneyJob, STOPS_AT_ONE_FAMILY } from "@/lib/money/sweep";
+import { runMoneyAndItems } from "@/plugins/quickbooks/money-job";
+import { askForMoneyRun, MONEY_JOB, moneyRunView, RUN_KEY, runMoneyJob, STOPS_AT_ONE_FAMILY } from "@/plugins/quickbooks/money/sweep";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/lib/roster/source";
 import { familyFromCustomer } from "@/lib/roster/no-family";
 import { customerAimedAt } from "@/lib/accounting/link-writes";
@@ -24,7 +24,7 @@ import { startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { addToCache, fam, par, seedRosterRead, seedShape, stu } from "../helpers/roster-cache";
 
 /**
- * The worker's read of every family's invoices (src/lib/money/sweep.ts): once a day or when staff ask, one family at
+ * The worker's read of every family's invoices (src/plugins/quickbooks/money/sweep.ts): once a day or when staff ask, one family at
  * a time at a gentle pace, into the rows the parent pages show; a run that stops part way says how far it got and the
  * next one carries on; one audit row per run; nothing read from the wrong company or with no connection.
  */

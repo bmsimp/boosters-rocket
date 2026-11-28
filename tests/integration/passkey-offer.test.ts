@@ -6,8 +6,8 @@ type Msg = { to: string; subject: string; text: string; html: string };
 const outbox = vi.hoisted(() => [] as Msg[]);
 vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", buildSender: async () => async (m: Msg) => { outbox.push(m); } }));
 // Home shows what the family owes; nothing here is connected to QuickBooks, and nothing may ever reach Intuit.
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: "http://127.0.0.1:9/authorize", token: "http://127.0.0.1:9/token", revoke: "http://127.0.0.1:9/revoke",
     api: { sandbox: "http://127.0.0.1:9", production: "http://127.0.0.1:9" } }) };
 });

@@ -3,7 +3,7 @@ import { eq, sql, isNull, notInArray, or } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { familyMoney, setting, qboCustomerType, qboCustomer } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
-import type { QboOp } from "@/lib/quickbooks/connection";
+import type { QboOp } from "@/plugins/quickbooks/connection/connection";
 import { withdrawAddressesNote } from "@/lib/parents/take-in-setting";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
 
@@ -64,7 +64,7 @@ export function missingTypes(s: MembershipShape, types: TypeRow[]): string[] {
  * it names a customer type QuickBooks no longer has (the staff roster shows nothing then either). Before stage 3's
  * fourth slice a parent's money and buy-outs asked loadMyFamily() first, which went by the same rule; the family is the
  * app's own record now, so what still reads QuickBooks' tree for a parent asks this: a page load's money
- * (src/lib/money/family-money.ts) and a buy-out's offer, confirm and switch-back (src/lib/buyouts/). Parent code may
+ * (src/plugins/quickbooks/money/family-money.ts) and a buy-out's offer, confirm and switch-back (src/plugins/quickbooks/buyouts/). Parent code may
  * import it.
  */
 export async function shapeHolds(tx?: Tx): Promise<boolean> {

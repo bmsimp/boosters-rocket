@@ -1,8 +1,8 @@
 import { Card, KeyValue, LinkButton, Notice } from "@/app/components/ui";
 import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { connectionView } from "@/lib/quickbooks/connection";
-import { quickbooksProblems, type QboProblem } from "@/lib/quickbooks/health";
+import { connectionView } from "@/plugins/quickbooks/connection/connection";
+import { quickbooksProblems, type QboProblem } from "@/plugins/quickbooks/health";
 import { loadRosterPage } from "@/lib/roster/queries";
 import { lastWake } from "@/lib/jobs/runner";
 import { LocalTime } from "@/app/components/local-time";
@@ -14,11 +14,11 @@ import { getParentSettings } from "@/lib/parents/settings";
 import { peopleWithAccess } from "@/lib/parents/switches";
 import { disconnectWarning, SWITCH_PAGE, SWITCH_WORDS } from "./switch-words";
 import { getRosterSource } from "@/lib/roster/source";
-import { lastCheck, lastCheckWords } from "@/lib/quickbooks/sandbox-check/view";
+import { lastCheck, lastCheckWords } from "@/plugins/quickbooks/sandbox-check/view";
 import { IntegrationHead, IntegrationHealth } from "../integration-head";
 import { healthLines, quickbooksRow } from "../statuses";
 import { SupportLine } from "../../support-line";
-import { qboRelayUrl } from "@/lib/quickbooks/relay-address";
+import { qboRelayUrl } from "@/plugins/quickbooks/connection/relay-address";
 
 export const metadata = { title: "QuickBooks settings" };
 

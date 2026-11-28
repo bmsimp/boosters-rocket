@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { AFTER_ENDING, BUYOUT_NOTE_PREFIX, checksOwnFlag, CLOSE_WORDS, closeVerdict, EARLIER_WORDS, earlierCompanyLook, HERE_WORDS, MADE_AFTER_WORDS,
-  PAID_AFTER_ENDING_WORDS, paidWhileToBeVoided, type CloseFacts, type CloseItem, type EarlierFacts, type EarlierKind, type LookItem } from "@/lib/buyouts/closing";
+  PAID_AFTER_ENDING_WORDS, paidWhileToBeVoided, type CloseFacts, type CloseItem, type EarlierFacts, type EarlierKind, type LookItem } from "@/plugins/quickbooks/buyouts/closing";
 import type { BuyoutState } from "@/lib/db/schema";
 
-// When staff may close a buy-out (src/lib/buyouts/closing.ts): only when the portal can tell no unpaid invoice of it
+// When staff may close a buy-out (src/plugins/quickbooks/buyouts/closing.ts): only when the portal can tell no unpaid invoice of it
 // stands, since closing sends nothing to QuickBooks. Every state and every flag.
 const create = (state: CloseItem["state"], sent: boolean): CloseItem => ({ op: "invoice_create", state, sent });
 const voidItem = (state: CloseItem["state"], sent = false): CloseItem => ({ op: "invoice_void", state, sent });

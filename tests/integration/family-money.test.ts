@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -25,13 +25,13 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, familyMoney, qboConnection, qboCustomer, qboCustomerType, setting, type StoredInvoice } from "@/lib/db/schema";
 import { asAppFamilyId, type AppFamilyId } from "@/lib/families/ids";
-import { loadFamilyMoney, MAX_LIVE_READS, readFamilyForRun, RELINKED, RETRY_AFTER_FAILURE_MS } from "@/lib/money/family-money";
+import { loadFamilyMoney, MAX_LIVE_READS, readFamilyForRun, RELINKED, RETRY_AFTER_FAILURE_MS } from "@/plugins/quickbooks/money/family-money";
 import { saveShape } from "@/lib/roster/shape";
 import { linkFamilyToCustomer, unlinkFamily } from "@/lib/accounting/link-writes";
 import { loadAccountingLinks } from "@/lib/accounting/mapping";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { clearRosterOfOtherCompany, getRosterSource, setRosterSource } from "@/lib/roster/source";
-import { mayShow } from "@/lib/money/stored";
+import { mayShow } from "@/plugins/quickbooks/money/stored";
 import { calendarDayIn } from "@/lib/settings/club";
 import { resetDb, untilALockIsAwaited } from "../helpers/db";
 import { staffWith } from "../helpers/roster-writes";
@@ -312,7 +312,7 @@ describe("reading and keeping (v1 spec §8.2: live, with a short cache)", () => 
     await moneyOf("10");
     await ageMoney("10", 6 * MINUTE);
     // As the invoices are asked for, a buy-out's invoice is made and the family's figures are marked behind
-    // (src/lib/buyouts/writes.ts); the answer already on its way doesn't hold the new invoice.
+    // (src/plugins/quickbooks/buyouts/writes.ts); the answer already on its way doesn't hold the new invoice.
     stub.onApiRequest = async (call) => {
       if (!call.path.endsWith("/query")) return;
       stub.onApiRequest = null;

@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vites
 import { asParent, asStaff, renderPage } from "../helpers/signed-in";
 
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -12,7 +12,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, familyMoney, qboItem, requirement, role, roleAssignment, roleRule, season } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
-import { runMoneyJob } from "@/lib/money/sweep";
+import { runMoneyJob } from "@/plugins/quickbooks/money/sweep";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/lib/roster/source";
 import { currentRosterTag, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { loadMySeason } from "@/lib/seasons/my-season";
@@ -24,7 +24,7 @@ import SeasonPage from "@/app/(parent)/season/page";
 import RequirementPage from "@/app/staff/(app)/seasons/[id]/requirements/[requirementId]/page";
 import StaffSeasonPage from "@/app/staff/(app)/seasons/[id]/page";
 import { addRequirementAction, createSeasonAction, setTicksAction } from "@/app/staff/(app)/seasons/actions";
-import { chooseItemAction, readItemsAction } from "@/app/staff/(app)/seasons/payment-actions";
+import { chooseItemAction, readItemsAction } from "@/plugins/quickbooks/seasons/item-actions";
 import { resetDb, seedStaff } from "../helpers/db";
 import { ageMoney, connectCompany, invoiceQueries, RIVERA, stubInvoice as inv } from "../helpers/money";
 import { MONEY_REALM, seedSignedInParent, type SeededParent } from "../helpers/parent";
@@ -102,7 +102,7 @@ describe("what a parent reads for a payment requirement", () => {
     await db.insert(familyMoney).values({ familyId: await recordOfCustomer(FAMILY, "family"), realmId: MONEY_REALM, readAt: new Date(), totalCents: 0, currency: "USD",
       invoices: [{ qboId: "1", number: "INV-1", customerQboId: FAMILY, forName: null, date: "2026-11-01", dueDate: null, totalCents: 8500, balanceCents: 0, currency: "USD", payLink: null }] });
     expect(textOf(await seasonText())).toContain("Band fee No invoice yet");
-    const { MoneyBox } = await import("@/app/(parent)/money-box");
+    const { MoneyBox } = await import("@/app/(parent)/payments/money-box");
     await renderPage(() => MoneyBox({ ctx: rivera.identity }));
     expect(invoiceQueries(stub)).toHaveLength(1); // the row was read again, not shown as it was
     expect(await seasonText()).toContain("Band fee Paid");

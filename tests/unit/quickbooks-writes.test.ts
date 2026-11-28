@@ -20,23 +20,23 @@ const read = (dir: string) => (existsSync(path.resolve(dir)) ? readdirSync(path.
 /** The code without comments: a method or a function that is only mentioned doesn't count. */
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
 
-const CLIENT = "src/lib/quickbooks/client.ts";
+const CLIENT = "src/plugins/quickbooks/connection/client.ts";
 const CONTACT_EDITS = "src/lib/parents/contact-edits.ts";
 /** The parent-facing module that queues a parent's change of their details in the save's transaction (stage 3's slice 11b). */
 const CONTACT_QUEUE = "src/lib/parents/contact-queue.ts";
 /** The roster's write module (ROSTER_WRITER below), named early for MAY_SEND_THE_WRITE. */
 const ROSTER_WRITER_OF_CONTACT = "src/lib/roster/writes.ts";
 /**
- * The check of the portal's own requests (roadmap step 7, src/lib/quickbooks/sandbox-check/): a deliberate caller of
+ * The check of the portal's own requests (roadmap step 7, src/plugins/quickbooks/sandbox-check/): a deliberate caller of
  * every write, added to each MAY_SEND list below on purpose. It sends them only to an Intuit sandbox company, only for
  * records it made itself, and only through its own guard (CHECK_GUARD); it adds no sender of its own, so the client's
  * POSTs are still six.
  */
-const CHECK_WRITER = "src/lib/quickbooks/sandbox-check/writes.ts";
-const CHECK_FOLDER = "src/lib/quickbooks/sandbox-check/";
+const CHECK_WRITER = "src/plugins/quickbooks/sandbox-check/writes.ts";
+const CHECK_FOLDER = "src/plugins/quickbooks/sandbox-check/";
 /** What starts a run: the check itself, and the one Admin action on its page. */
 const CHECK_RUN = "runSandboxCheck";
-const MAY_START_CHECK = ["src/lib/quickbooks/sandbox-check/run.ts", "src/app/staff/(app)/settings/quickbooks/check/actions.ts"];
+const MAY_START_CHECK = ["src/plugins/quickbooks/sandbox-check/run.ts", "src/app/staff/(app)/settings/quickbooks/check/actions.ts"];
 /** The first write: a sparse update of one customer's phone and billing address, and the constant that holds its address and body. */
 const WRITE = "qboUpdateCustomerContact";
 /**
@@ -195,7 +195,7 @@ const ROSTER_BODY_FIELDS = ["DisplayName", "CustomerTypeRef", "ParentRef", "Job"
  * and the write queue's job reach its send.
  */
 const INVOICE_WRITE_FUNCTIONS = ["qboCreateInvoice", "qboVoidInvoice"];
-const BUYOUT_WRITER = "src/lib/buyouts/writes.ts";
+const BUYOUT_WRITER = "src/plugins/quickbooks/buyouts/writes.ts";
 const MAY_SEND_INVOICE_WRITES = [CLIENT, BUYOUT_WRITER, CHECK_WRITER];
 const BUYOUT_SEND = "sendBuyoutWrite";
 const MAY_BUYOUT_SEND = [BUYOUT_WRITER, "src/lib/roster/queue.ts"];
@@ -317,7 +317,7 @@ function exportedFunction(source: string, name: string): string {
  */
 function contactEditsProblems(source: string): string[] {
   const text = code(source), problems: string[] = [];
-  if (/from\s*["'][^"']*quickbooks\/client["']|import\(\s*["'][^"']*quickbooks\/client["']|require\(\s*["'][^"']*quickbooks\/client["']/.test(text)) problems.push("imports the QuickBooks client");
+  if (/from\s*["'][^"']*quickbooks\/connection\/client["']|import\(\s*["'][^"']*quickbooks\/connection\/client["']|require\(\s*["'][^"']*quickbooks\/connection\/client["']/.test(text)) problems.push("imports the QuickBooks client");
   for (const name of CLIENT_WRITES) if (new RegExp(`\\b${name}\\b`).test(text)) problems.push(`names ${name}`);
   const save = exportedFunction(source, SAVE);
   if (!/^export async function saveMyContact\(ctx: ParentCtx, /.test(save)) problems.push(`${SAVE} does not take the session's ParentCtx first`);
@@ -335,7 +335,7 @@ function contactEditsProblems(source: string): string[] {
  */
 function emailChangeProblems(source: string): string[] {
   const text = code(source), problems: string[] = [];
-  if (/from\s*["'][^"']*quickbooks\/client["']|import\(\s*["'][^"']*quickbooks\/client["']|require\(\s*["'][^"']*quickbooks\/client["']/.test(text)) problems.push("imports the QuickBooks client");
+  if (/from\s*["'][^"']*quickbooks\/connection\/client["']|import\(\s*["'][^"']*quickbooks\/connection\/client["']|require\(\s*["'][^"']*quickbooks\/connection\/client["']/.test(text)) problems.push("imports the QuickBooks client");
   for (const name of CLIENT_WRITES) if (new RegExp(`\\b${name}\\b`).test(text)) problems.push(`names ${name}`);
   const confirm = exportedFunction(source, CONFIRM);
   if (!confirm.startsWith(`export async function ${CONFIRM}(ctx: ParentCtx, `)) problems.push(`${CONFIRM} does not take the session's ParentCtx first`);
@@ -437,7 +437,7 @@ const GUARD_REFUSES = [`if (environmentOf(c, c.tokenMode) !== "sandbox") throw`,
  */
 function checkWriterProblems(source: string): string[] {
   const text = code(source), problems: string[] = [];
-  const imports = [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']@\/lib\/quickbooks\/client["']/g)].flatMap((m) => m[1]!.split(",").map((x) => x.trim()));
+  const imports = [...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']@\/plugins\/quickbooks\/connection\/client["']/g)].flatMap((m) => m[1]!.split(",").map((x) => x.trim()));
   const at = text.indexOf(CHECK_GUARD);
   if (at < 0) problems.push("the guard is not there");
   const guard = at < 0 ? "" : text.slice(at, text.indexOf("\n}\n", at));
@@ -534,12 +534,12 @@ function inSendBlock(writerText: string, change: (block: string) => string): str
 }
 describe("what the portal writes to QuickBooks, and who may send each", () => {
   const everything = read("src");
-  // src/lib/money reads invoices for parents, and src/lib/parents/contact-edits.ts, which changed a parent's own record
+  // QuickBooks' plugin (src/plugins/quickbooks: its money reads invoices for parents), and src/lib/parents/contact-edits.ts, which changed a parent's own record
   // until stage 3's slice 11a and names none of the client's writes since (contactEditsProblems()), and email-change.ts:
   // scanned with the rest, on purpose. src/lib/accounting (stage 4's slice M3a: the link presses take the client's own
   // isQboId(), and send nothing) is scanned too, so nothing there ever names a write. A new folder that calls QuickBooks
   // is found by the test below.
-  const sources = [...read("src/lib/quickbooks"), ...read("src/lib/roster"), ...read("src/lib/jobs"), ...read("src/lib/money"), ...read("src/lib/buyouts"), ...read("src/lib/accounting"),
+  const sources = [...read("src/plugins/quickbooks"), ...read("src/lib/roster"), ...read("src/lib/jobs"), ...read("src/lib/accounting"),
     ...everything.filter((s) => s.file === CONTACT_EDITS || s.file === CONTACT_QUEUE || s.file === EMAIL_CHANGE)];
   const clientSource = sources.find((s) => s.file === CLIENT)!.text;
   const client = code(clientSource);
@@ -554,13 +554,13 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
 
   it("finds the QuickBooks code", () => {
     expect(sources.length).toBeGreaterThan(2);
-    expect(sources.map((s) => s.file)).toEqual(expect.arrayContaining([CLIENT, "src/lib/money/family-money.ts", CONTACT_EDITS, EMAIL_CHANGE]));
+    expect(sources.map((s) => s.file)).toEqual(expect.arrayContaining([CLIENT, "src/plugins/quickbooks/money/family-money.ts", CONTACT_EDITS, EMAIL_CHANGE]));
   });
 
   it("scans every module that calls the QuickBooks client", () => {
-    const callsClient = (text: string, file: string) => /from\s*["'][^"']*quickbooks\/client["']/.test(text) || (file.startsWith("src/lib/quickbooks/") && /from\s*["']\.\/client["']/.test(text));
+    const callsClient = (text: string, file: string) => /from\s*["'][^"']*quickbooks\/connection\/client["']/.test(text) || (file.startsWith("src/plugins/quickbooks/connection/") && /from\s*["']\.\/client["']/.test(text));
     const callers = everything.filter((s) => callsClient(code(s.text), s.file));
-    expect(callers.map((s) => s.file)).toEqual(expect.arrayContaining(["src/lib/roster/refresh.ts", "src/lib/quickbooks/connection.ts"]));
+    expect(callers.map((s) => s.file)).toEqual(expect.arrayContaining(["src/lib/roster/refresh.ts", "src/plugins/quickbooks/connection/connection.ts"]));
     const unscanned = callers.map((s) => s.file).filter((f) => !sources.some((s) => s.file === f));
     expect(unscanned, `These modules call the QuickBooks client and are not scanned here: ${unscanned.join(", ")}. Add their folder to \`sources\` in tests/unit/quickbooks-writes.test.ts.`).toEqual([]);
   });
@@ -576,7 +576,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
 
   it("writes nothing to the log, so no token, request or response body can end up there", () => {
     // The one line: the discovery document's fallback, with the environment and a fixed reason word only.
-    const DISCOVERY = "src/lib/quickbooks/discovery.ts";
+    const DISCOVERY = "src/plugins/quickbooks/connection/discovery.ts";
     for (const s of sources) if (s.file !== DISCOVERY) expect(s.text, s.file).not.toMatch(/console\.\w+\(/);
     const discovery = sources.find((s) => s.file === DISCOVERY)!.text;
     expect(discovery.match(/console\.\w+\([^\n]*/g)).toEqual(['console.warn(JSON.stringify({ event: "quickbooks.discovery_fallback", environment, reason: read }));']);
@@ -588,8 +588,8 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
     // The token request, the customer update, the email update, the roster writes' sender and the invoice writes'
     // sender in the client; the revoke in the connection; the signed call to Boosters Rocket Connect, the relay
     // (Connect through Boosters Rocket's slice 1), which reaches the relay's address alone and never QuickBooks' API.
-    expect(posts.sort()).toEqual([CLIENT, CLIENT, CLIENT, CLIENT, CLIENT, "src/lib/quickbooks/connection.ts", "src/lib/quickbooks/relay.ts"]);
-    const relay = sources.find((s) => s.file === "src/lib/quickbooks/relay.ts")!.text;
+    expect(posts.sort()).toEqual([CLIENT, CLIENT, CLIENT, CLIENT, CLIENT, "src/plugins/quickbooks/connection/connection.ts", "src/plugins/quickbooks/connection/relay.ts"]);
+    const relay = sources.find((s) => s.file === "src/plugins/quickbooks/connection/relay.ts")!.text;
     expect(fetchCalls(relay)).toHaveLength(1);
     expect(fetchCalls(relay)[0]).toContain("`${qboRelayUrl()}${path}`");
     const methods = (text: string) => methodsIn(text).map((m) => m.is);
@@ -622,7 +622,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
     expect(writer.slice(writer.indexOf("export async function sendWrite("), writer.indexOf("\nconst AUDIT_ACTION"))).toMatch(new RegExp(`\\b${WRITE}\\(`));
     expect(naming(SAVE)).toEqual([...MAY_SAVE].sort());
     // Nobody reaches the client's write by taking the module whole.
-    for (const s of everything) expect(code(s.text), s.file).not.toMatch(/import\s*\*\s*as\s+\w+\s+from\s*["'][^"']*quickbooks\/client["']|import\(\s*["'][^"']*quickbooks\/client["']\s*\)|require\(\s*["'][^"']*quickbooks\/client["']\s*\)/);
+    for (const s of everything) expect(code(s.text), s.file).not.toMatch(/import\s*\*\s*as\s+\w+\s+from\s*["'][^"']*quickbooks\/connection\/client["']|import\(\s*["'][^"']*quickbooks\/connection\/client["']\s*\)|require\(\s*["'][^"']*quickbooks\/connection\/client["']\s*\)/);
   });
 
   it("the contact edits send nothing to QuickBooks, and the module is no way to it (stage 3's slice 11a)", () => {
@@ -633,7 +633,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
     // is no way to QuickBooks either: it imports nothing from the client and names none of its writes, nor the roster's
     // write module or the queue, which send it (the worker's, through trySavedItem()).
     const queueText = code(contactQueue);
-    expect(queueText).not.toMatch(/quickbooks\/client|roster\/(writes|queue)["']/);
+    expect(queueText).not.toMatch(/quickbooks\/connection\/client|roster\/(writes|queue)["']/);
     for (const name of [...CLIENT_WRITES, ROSTER_SEND, SAVED_TRY]) expect(queueText, name).not.toMatch(new RegExp(`\\b${name}\\b`));
     // The client itself only defines the write: nothing in it calls it.
     expect([...client.matchAll(new RegExp(`\\b${WRITE}\\b`, "g"))]).toHaveLength(1);
@@ -656,7 +656,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
     expect(writer.slice(writer.indexOf("export async function sendWrite("), writer.indexOf("\nconst AUDIT_ACTION"))).toMatch(new RegExp(`\\b${EMAIL_WRITE}\\(`));
     // The module that queues it in the confirm's transaction is no way to QuickBooks: no client, no write, no send.
     const queueText = code(contactQueue);
-    expect(queueText).not.toMatch(/quickbooks\/client|roster\/(writes|queue)["']/);
+    expect(queueText).not.toMatch(/quickbooks\/connection\/client|roster\/(writes|queue)["']/);
     for (const name of [...CLIENT_WRITES, ROSTER_SEND, SAVED_TRY]) expect(queueText, name).not.toMatch(new RegExp(`\\b${name}\\b`));
     expect(naming(CONFIRM)).toEqual([...MAY_CONFIRM].sort());
     // Since stage 3's slice 11d the email change sends nothing to QuickBooks, and the module is no way to it.
@@ -907,14 +907,14 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       const cut = contactEdits.indexOf(`export async function ${SAVE}(`);
       const refused = [
         // The write imported and called, from a function of its own or from the save.
-        added(`import { qboUpdateCustomerContact } from "@/lib/quickbooks/client";\nasync function alsoSend(qboId: string) { return qboUpdateCustomerContact(qboId, "0", { phone: "" }, { realmId: "1" }); }`),
-        added(`async function viaImport(qboId: string) { const c = await import("@/lib/quickbooks/client"); return c.qboUpdateCustomerContact(qboId, "0", {}, { realmId: "1" }); }`),
+        added(`import { qboUpdateCustomerContact } from "@/plugins/quickbooks/connection/client";\nasync function alsoSend(qboId: string) { return qboUpdateCustomerContact(qboId, "0", { phone: "" }, { realmId: "1" }); }`),
+        added(`async function viaImport(qboId: string) { const c = await import("@/plugins/quickbooks/connection/client"); return c.qboUpdateCustomerContact(qboId, "0", {}, { realmId: "1" }); }`),
         contactEdits.slice(0, cut) + contactEdits.slice(cut).replace("const parsed = parseContactForm(input);", "const parsed = parseContactForm(input);\n  await qboUpdateCustomerEmail(\"1\", \"0\", \"\", { realmId: \"1\" });"),
-        added(`import { qboRenameCustomer as rename } from "@/lib/quickbooks/client";`),
+        added(`import { qboRenameCustomer as rename } from "@/plugins/quickbooks/connection/client";`),
         // A second way in: another export, a re-export, a default.
         added(`export async function staffSaveContact(parentId: string, input: unknown) { return { parentId, input }; }`),
         added(`export { saveMyContact as save };`),
-        added(`export * from "@/lib/quickbooks/client";`),
+        added(`export * from "@/plugins/quickbooks/connection/client";`),
         added(`export default saveMyContact;`),
         // The save taking something else first.
         contactEdits.replace(`export async function ${SAVE}(ctx: ParentCtx, `, `export async function ${SAVE}(parentId: string, ctx: ParentCtx, `),
@@ -933,15 +933,15 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       const FINISH = "const finish = () => db.transaction(async (tx)";
       const refused = [
         // The email write imported and called, from a function of its own or from the confirmation.
-        added(`import { qboUpdateCustomerEmail } from "@/lib/quickbooks/client";\nasync function alsoSend(qboId: string) { return qboUpdateCustomerEmail(qboId, "0", "a@b.org", { realmId: "1" }); }`),
-        added(`async function viaImport(qboId: string) { const c = await import("@/lib/quickbooks/client"); return c.qboUpdateCustomerEmail(qboId, "0", "", { realmId: "1" }); }`),
+        added(`import { qboUpdateCustomerEmail } from "@/plugins/quickbooks/connection/client";\nasync function alsoSend(qboId: string) { return qboUpdateCustomerEmail(qboId, "0", "a@b.org", { realmId: "1" }); }`),
+        added(`async function viaImport(qboId: string) { const c = await import("@/plugins/quickbooks/connection/client"); return c.qboUpdateCustomerEmail(qboId, "0", "", { realmId: "1" }); }`),
         inConfirm(FINISH, `await qboUpdateCustomerEmail("1", "0", row.newEmail, { realmId: "1" });\n  ${FINISH}`),
-        added(`import { qboRenameCustomer as rename } from "@/lib/quickbooks/client";`),
+        added(`import { qboRenameCustomer as rename } from "@/plugins/quickbooks/connection/client";`),
         // A second way in: another export, a re-export, a default.
         added(`export async function staffSetEmail(parentId: string, email: string) { return { parentId, email }; }`),
         added(`export const sendEmail = confirmMyEmailChange;`),
         added(`export { confirmMyEmailChange as confirm };`),
-        added(`export * from "@/lib/quickbooks/client";`),
+        added(`export * from "@/plugins/quickbooks/connection/client";`),
         added(`export default confirmMyEmailChange;`),
         // The confirmation taking something else first.
         emailChange.replace(`export async function ${CONFIRM}(ctx: ParentCtx, `, `export async function ${CONFIRM}(parentId: string, ctx: ParentCtx, `),
@@ -1059,7 +1059,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
         withWriter(writerSource.replace(ACTIVE_FLAG_CALL, "qboSetCustomerActive(w.qboId, w.syncToken, false, opts).then((a) => a)")),
         withWriter(`${writerSource}\nasync function wake(qboId: string) { return qboSetCustomerActive(qboId, "0", true, {} as never); }\n`),
         withWriter(writerSource.replace(`${ACTIVE_FLAG},`, `${ACTIVE_FLAG} as setActive, ${ACTIVE_FLAG},`)),
-        [...everything, { file: "src/lib/accounting/send.ts", text: `import { ${ACTIVE_FLAG} } from "@/lib/quickbooks/client";\nexport const wake = (id: string) => ${ACTIVE_FLAG}(id, "0", true, {} as never);\n` }],
+        [...everything, { file: "src/lib/accounting/send.ts", text: `import { ${ACTIVE_FLAG} } from "@/plugins/quickbooks/connection/client";\nexport const wake = (id: string) => ${ACTIVE_FLAG}(id, "0", true, {} as never);\n` }],
       ];
       for (const sources of cases) {
         expect(sources, "the case didn't change the sources").not.toEqual(everything);

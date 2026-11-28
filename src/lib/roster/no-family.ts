@@ -12,7 +12,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { eachRow, type RowDone } from "@/lib/bulk";
 import { connectedToAnotherCompany, familyLinkedTo, linksOfCustomers } from "@/lib/families/links";
 import { importRecordsFromRoster } from "@/lib/families/roster-import";
-import { isQboId } from "@/lib/quickbooks/client";
+import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { buildRoster, type Cust, type Roster } from "./model";
 import { getShape, ROSTER_LOCK, shapeHolds } from "./shape";
 import { getRosterSource, ofRosterCompany } from "./source";

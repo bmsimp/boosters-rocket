@@ -29,7 +29,7 @@ const NOT_AUDITED: Record<string, string> = {
   "src/lib/jobs/marks.ts#markJob": "a cache: when the volunteer reminders, the buy-out check, the welcome emails and the sweep of expired passkey challenges last ran, and their counts, for the Health page; what they send or change is audited",
   // The library's own rows past their life.
   "src/lib/jobs/cleanup.ts#sweepExpiredChallenges": "Better Auth's parent verification rows past their expiry (the passkey library's challenges, slice SI-7a), swept at every wake so a flood of challenges can't outlive five minutes; the library's rows, not the club's, counted in the worker's mark, and the daily clean-up's delete of the same rows is audited (cleanup.run)",
-  "src/lib/quickbooks/relay.ts#markRelay": "a cache: when Boosters Rocket Connect last answered or failed, with a fixed word, for the Health page; it is written by every signed call, the registration's check (a read, audited nowhere, as Health's own reads are) included",
+  "src/plugins/quickbooks/connection/relay.ts#markRelay": "a cache: when Boosters Rocket Connect last answered or failed, with a fixed word, for the Health page; it is written by every signed call, the registration's check (a read, audited nowhere, as Health's own reads are) included",
   "src/lib/backups/offsite.ts#recordOffsite": "the worker's mark of one off-site copy of a backup (whether it reached the club's storage), on its request and its backup's row, for Settings, Backups and the Health page; setting off-site copies up, changing, testing and stopping them are audited, and the agent's own request was its record",
   "src/lib/parents/breach-mark.ts#markBreachCheck": "a cache: when the password breach service last answered or failed, with a short code, for the Health page; each password chosen is audited (parent.password.set, with whether it was checked)",
   // A parent's own reading, which AGENTS.md says is never audited.
@@ -46,8 +46,8 @@ const NOT_AUDITED: Record<string, string> = {
   // Claims: a row held so that two requests or two runs never do one thing twice.
   "src/lib/forms/requests.ts#claim": "a claim: holds a request while an open makes its document (preparing_at); the open is audited",
   "src/lib/forms/requests.ts#release": "a claim: lets go of the hold above",
-  "src/lib/quickbooks/sandbox-check/writes.ts#closeUnmade": "a claim: the check of the portal's requests marks a record it listed and never made; the run is audited at its start and end",
-  "src/lib/quickbooks/sandbox-check/writes.ts#noteCloseFailed": "a claim: the same check notes a record it couldn't make inactive, to try again at its next run",
+  "src/plugins/quickbooks/sandbox-check/writes.ts#closeUnmade": "a claim: the check of the portal's requests marks a record it listed and never made; the run is audited at its start and end",
+  "src/plugins/quickbooks/sandbox-check/writes.ts#noteCloseFailed": "a claim: the same check notes a record it couldn't make inactive, to try again at its next run",
   "src/lib/parents/contact-take-in.ts#takeInAsksForARead": "a claim: when the take-in of contact details last asked the worker for a roster read, so it asks at most once an hour; the read is audited (roster.refresh), and so is the take-in (parent.details.taken_in)",
   // Setup's and the connection's own progress, before the thing they lead to is done (and audited).
   "src/lib/setup/state.ts#updateSetupState": "which step of the first-run setup is showing; what the steps save (the first Admin, the keys) is audited",

@@ -4,7 +4,7 @@ import { getStaffIdentity, hasStaffSession } from "@/lib/auth/identity";
 import { effectivePermissions, can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { clientIpFrom } from "@/lib/request";
-import { completeConnect } from "@/lib/quickbooks/connection";
+import { completeConnect } from "@/plugins/quickbooks/connection/connection";
 import { refreshRoster } from "@/lib/roster/refresh";
 
 export const dynamic = "force-dynamic";

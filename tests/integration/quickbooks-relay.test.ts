@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const qboBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${qboBase.url}/authorize`, token: `${qboBase.url}/token`, revoke: `${qboBase.url}/revoke`,
     api: { sandbox: qboBase.url, production: qboBase.url } }) };
 });
 const relayBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/relay-address", () => ({ qboRelayUrl: () => relayBase.url }));
+vi.mock("@/plugins/quickbooks/connection/relay-address", () => ({ qboRelayUrl: () => relayBase.url }));
 
 const who = vi.hoisted(() => ({ staff: null as null | { door: "staff"; staffUserId: string; name: string; email: string }, sessionOnly: false }));
 vi.mock("@/lib/auth/identity", () => ({
@@ -33,10 +33,10 @@ import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import SwitchCompanyPage from "@/app/staff/(app)/settings/quickbooks/switch/page";
 import { GET as relayCallback } from "@/app/api/quickbooks/relay/callback/route";
 import { GET as intuitCallback } from "@/app/api/quickbooks/callback/route";
-import { beginConnect, beginSwitchConnect, completeConnect, completeRelayConnect, connectionView } from "@/lib/quickbooks/connection";
-import { accessToken } from "@/lib/quickbooks/client";
-import { QboError } from "@/lib/quickbooks/endpoints";
-import { readRelayMark } from "@/lib/quickbooks/relay";
+import { beginConnect, beginSwitchConnect, completeConnect, completeRelayConnect, connectionView } from "@/plugins/quickbooks/connection/connection";
+import { accessToken } from "@/plugins/quickbooks/connection/client";
+import { QboError } from "@/plugins/quickbooks/connection/endpoints";
+import { readRelayMark } from "@/plugins/quickbooks/connection/relay";
 import { setRosterSource, SWITCH_KEY } from "@/lib/roster/source";
 import { resetDb, seedStaff } from "../helpers/db";
 import { seedConnected, startQboStub, type QboStub } from "../helpers/qbo-stub";
@@ -262,7 +262,7 @@ describe("connecting through Boosters Rocket", () => {
       await seedRelayRegistration(relay);
       await press();
       const state = sentState();
-      const { newRelayKey } = await import("@/lib/quickbooks/relay-sign");
+      const { newRelayKey } = await import("@/plugins/quickbooks/connection/relay-sign");
       const key = await newRelayKey(), sealed = secretBox().seal(key.privateKeyPkcs8, "qbo:relay-key");
       relay.beforeAnswer = { path: "/v1/connect/redeem", run: async () => {
         await db.update(qboRelay).set({ publicKey: key.publicKey, privateKeyCiphertext: sealed.ciphertext, privateKeyKeyId: sealed.keyId });
@@ -499,7 +499,7 @@ describe("connecting through Boosters Rocket", () => {
   });
 
   it("a relay connect started for the sandbox and left never changes the QuickBooks the club's own app's keys are for", async () => {
-    const { saveQboApp } = await import("@/lib/quickbooks/connection");
+    const { saveQboApp } = await import("@/plugins/quickbooks/connection/connection");
     await saveQboApp({ clientId: "ABclientid1234567890", clientSecret: "s3cret-value-1234567890", environment: "production" }, op);
     await seedRelayRegistration(relay);
     expect(await saveConnectModeAction(form({ mode: "relay" }))).toMatchObject({ ok: true });
@@ -557,7 +557,7 @@ describe("connecting through Boosters Rocket", () => {
     it("a failed store revokes nothing anywhere and forgets nothing, so the own app's connection carries on", async () => {
       expect(await press()).toMatch(new RegExp(`^${relay.base}/`));
       const state = sentState();
-      const client = await import("@/lib/quickbooks/client");
+      const client = await import("@/plugins/quickbooks/connection/client");
       const spy = vi.spyOn(client, "sealTokens").mockImplementationOnce(() => { throw new Error("the database went away"); });
       try {
         await expect(completeRelayConnect({ code: relay.grantFor(state, A), state, error: null }, connectOp())).rejects.toThrow("the database went away");
@@ -576,7 +576,7 @@ describe("connecting through Boosters Rocket", () => {
     await seedRelayRegistration(relay);
     await press();
     const state = sentState();
-    const client = await import("@/lib/quickbooks/client");
+    const client = await import("@/plugins/quickbooks/connection/client");
     const spy = vi.spyOn(client, "sealTokens").mockImplementationOnce(() => { throw new Error("the database went away"); });
     try {
       await expect(completeRelayConnect({ code: relay.grantFor(state, A), state, error: null }, connectOp())).rejects.toThrow("the database went away");
@@ -669,7 +669,7 @@ describe("connecting through Boosters Rocket", () => {
     });
 
     it("the Intuit callback still answers an own-app connect as before", async () => {
-      const { saveQboApp } = await import("@/lib/quickbooks/connection");
+      const { saveQboApp } = await import("@/plugins/quickbooks/connection/connection");
       await saveQboApp({ clientId: "ABclientid1234567890", clientSecret: "s3cret-value-1234567890", environment: "sandbox" }, op);
       const r = await beginConnect(admin.id);
       const state = r.ok ? new URL(r.url).searchParams.get("state")! : "";
@@ -750,7 +750,7 @@ describe("refreshing through Boosters Rocket", () => {
     await seedRelayConnected();
     relay.delayMs = 200;
     const ctrl = new AbortController();
-    const { qboGet } = await import("@/lib/quickbooks/client");
+    const { qboGet } = await import("@/plugins/quickbooks/connection/client");
     qbo.accessTokens.add("relay-at-1");
     const read = qboGet("companyinfo/1", {}, { signal: ctrl.signal });
     setTimeout(() => ctrl.abort(), 20);

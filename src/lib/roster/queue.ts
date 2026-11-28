@@ -7,9 +7,9 @@ import { db, type Tx } from "@/lib/db/client";
 import { buyout, family, guardian, jobRun, parent, qboCustomer, setting, student, writeQueue, type QueuedWrite, type RosterWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { eachRow, type RowDone } from "@/lib/bulk";
-import { getConnection } from "@/lib/quickbooks/connection";
-import { WORKER_ACTOR } from "@/lib/quickbooks/client";
-import { QboError } from "@/lib/quickbooks/endpoints";
+import { getConnection } from "@/plugins/quickbooks/connection/connection";
+import { WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { refreshRoster } from "./refresh";
 import { getRosterSource, GIVEN_UP_FOR_COMPANY_NOTE, ofRosterCompany, ROSTER_JOB } from "./source";
 import { ROSTER_LOCK } from "./shape";
@@ -20,8 +20,8 @@ import { alignAfterWrite, applyWritten, balanceUnread, BEING_SENT_NOW, changeOwn
 import { afterFailedTry, beforeResend, classify, contactDiffers, heldInCache, type ContactDiffer, type HeldContact } from "./write-rules";
 import { isUuid } from "@/lib/seasons/ids";
 import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/parents/take-in-setting";
-import { isBuyoutWrite, sendBuyoutWrite } from "@/lib/buyouts/writes";
-import { formatMoney } from "@/lib/money/cents";
+import { isBuyoutWrite, sendBuyoutWrite } from "@/plugins/quickbooks/buyouts/writes";
+import { formatMoney } from "@/lib/cents";
 import { customerOfFamily, familyLinkedTo, linksOf, linksOfCustomers } from "@/lib/families/links";
 import { asAppStudentId, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
@@ -102,7 +102,7 @@ async function markDone(item: Item, how: "sent" | "found", resultQboId: string |
  */
 async function tryItem(item: Item, now: Date, refreshedAt: Date | null): Promise<Step> {
   // A buy-out's invoice write is tried by its own module, which reads the customer's invoices, not the roster, before
-  // anything that may already have been made is sent again (src/lib/buyouts/writes.ts).
+  // anything that may already have been made is sent again (src/plugins/quickbooks/buyouts/writes.ts).
   if (isBuyoutWrite(item.request)) {
     const step = await sendBuyoutWrite(item, now, { mayWait: true });
     return step === "waiting" || step === "stuck" ? step : "done";
@@ -875,7 +875,7 @@ export const GIVE_UP_BUSY = "The roster is being brought up to date from QuickBo
 /**
  * "Give up": the item is never tried again. The note says why, for staff, and is kept in the audit log. It holds the
  * roster lock shared first, waiting at most 10 seconds for it (stage 4's slice M7a2), then the item, then a buy-out's
- * row (giveUpIn()), the order a buy-out write's finish (src/lib/buyouts/writes.ts) and a staff close take them; a change
+ * row (giveUpIn()), the order a buy-out write's finish (src/plugins/quickbooks/buyouts/writes.ts) and a staff close take them; a change
  * of company holds the roster lock alone, so none of them runs beside its clear, which ends the buy-outs before it
  * gives up the queue. Past the wait nothing is changed, and staff are told to try again.
  */
@@ -927,7 +927,7 @@ function lockTimedOut(e: unknown): boolean {
 
 /**
  * The giving up itself, in the caller's transaction, with a note already checked: giveUp() above, and a buy-out staff
- * close (src/lib/buyouts/close.ts), which gives up its stuck item in the same transaction as it ends the buy-out.
+ * close (src/plugins/quickbooks/buyouts/close.ts), which gives up its stuck item in the same transaction as it ends the buy-out.
  */
 export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Promise<Done> {
   const [item] = await tx.select().from(writeQueue).where(and(eq(writeQueue.id, id), inArray(writeQueue.state, ["waiting", "stuck", "refused"]))).for("update");

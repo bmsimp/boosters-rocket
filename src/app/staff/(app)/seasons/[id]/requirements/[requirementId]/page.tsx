@@ -6,18 +6,13 @@ import { isUuid } from "@/lib/seasons/ids";
 import { describeRequirement, getRequirementSetup } from "@/lib/seasons/setup";
 import { candidatesFor, loadSeasonFamilies } from "@/lib/seasons/subjects";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { listItems, itemsReadAt, requirementItem } from "@/lib/money/items";
 import { CalendarDate } from "@/app/components/calendar-date";
-import { LocalTime } from "@/app/components/local-time";
 import { Drawer } from "@/app/components/ui";
 import { dateWords, shiftTimeWords } from "@/lib/volunteer/clock";
 import { shiftsCountingToward } from "@/lib/volunteer/setup";
 import { CoverageForm, OneButton, RequirementForm } from "../../../forms";
 import { moveRequirementAction, removeRequirementAction, setCoverageAction, updateRequirementAction } from "../../../actions";
-import { PaymentItemForm } from "../../../payment-item";
-import { chooseItemAction, readItemsAction } from "../../../payment-actions";
 import { FormTemplateBox } from "../../../form-template";
-import { BuyoutBox } from "../../../buyout";
 import { OwedForm } from "../../../paid-forms";
 import { setOwedAction } from "../../../payment-actions";
 import { Notice } from "@/app/components/notice";
@@ -48,9 +43,13 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   // on, an amount owed while they are tracked by hand, or nothing while they aren't tracked. A buy-out is billed in the
   // books, so it is offered only while one is on.
   const payments = (await paymentTracking()).kind;
-  const [item, items, itemsAt] = r.kind === "payment" && payments === "books" ? await Promise.all([requirementItem(r.id), listItems(), itemsReadAt()]) : [null, [], null];
+  // The books' boxes are the accounting plugin's (slice P7): the product or service a payment is met by, and the buy-out.
+  const books = await accountingOn();
+  const ask = { requirementId: r.id, appliesTo: r.appliesTo, unit: r.amountUnit, rosterTag, canChange };
+  const paidBy = r.kind === "payment" && payments === "books" ? await books?.slots["seasons.requirementBoxes"]?.payment(ask) : null;
   const each = r.appliesTo === "family" ? "each family" : "each student";
-  const offersBuyouts = Boolean((await accountingOn())?.slots["volunteer.requirementOffers"]);
+  const offersBuyouts = Boolean(books?.slots["volunteer.requirementOffers"]);
+  const buyout = r.kind === "volunteer" && offersBuyouts ? await books?.slots["seasons.requirementBoxes"]?.volunteer(ask) : null;
   const seesVolunteer = can(ctx.effective, "Volunteer.Event.Read");
   const shifts = r.kind === "volunteer" ? await shiftsCountingToward(r.id) : [];
   const back = `/staff/seasons/${season.id}`;
@@ -84,24 +83,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
         </section>
       )}
 
-      {r.kind === "payment" && payments === "books" && (
-        <section className="box" aria-labelledby="item-h"><h2 id="item-h">Paid by</h2>
-          <p>{item
-            ? <>Met for {r.appliesTo === "family" ? "a family when its invoices" : "a student when the invoices raised on that student"} carrying <b>{item.name ?? `the QuickBooks product or service numbered ${item.qboId}`}</b> are all paid. Parents read &ldquo;Paid&rdquo;, &ldquo;Not paid yet&rdquo; with what is left to pay, or &ldquo;No invoice yet&rdquo;.</>
-            : <>No product or service is chosen yet, so it reads &ldquo;No invoice yet&rdquo; for everyone.</>}</p>
-          {item && !item.active && <p className="hint">It isn&apos;t an active product or service in the list last read from QuickBooks.</p>}
-          {canChange && (
-            <>
-              {items.length === 0
-                ? <p className="hint">No list of products and services has been read from QuickBooks yet.</p>
-                : <PaymentItemForm chosen={item?.qboId ?? null} save={chooseItemAction.bind(null, r.id, rosterTag)}
-                    items={items.filter((i) => i.active || i.qboId === item?.qboId).map((i) => ({ qboId: i.qboId, label: i.active ? i.name : `${i.name} (inactive)` }))} />}
-              {itemsAt && <p className="hint">The list was read from QuickBooks <LocalTime iso={itemsAt} />.</p>}
-              <OneButton label="Read the list from QuickBooks" pendingLabel="Reading…" act={readItemsAction} />
-            </>
-          )}
-        </section>
-      )}
+      {paidBy}
 
       {r.kind === "form" && <FormTemplateBox requirementId={r.id} appliesTo={r.appliesTo} canChange={canChange} />}
 
@@ -133,7 +115,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
         </section>
       )}
 
-      {r.kind === "volunteer" && offersBuyouts && <BuyoutBox requirementId={r.id} unit={r.amountUnit} rosterTag={rosterTag} canChange={canChange} />}
+      {buyout}
 
       {canChange && place.of > 1 && (
         <section className="box" aria-labelledby="order-h"><h2 id="order-h">Order</h2>

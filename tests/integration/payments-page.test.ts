@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vites
 import { asParent, renderPage, withoutIds } from "../helpers/signed-in";
 
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -15,8 +15,8 @@ import { setRosterSource } from "@/lib/roster/source";
 import { calendarDayIn } from "@/lib/settings/club";
 import PaymentsPage from "@/app/(parent)/payments/page";
 import HomePage from "@/app/(parent)/page";
-import { MoneyBox } from "@/app/(parent)/money-box";
-import { buyoutTitleOf, loadMyBuyoutInvoices } from "@/lib/money/my-buyout-invoices";
+import { MoneyBox } from "@/app/(parent)/payments/money-box";
+import { buyoutTitleOf, loadMyBuyoutInvoices } from "@/plugins/quickbooks/money/my-buyout-invoices";
 import { BUYOUT_ITEM } from "../helpers/buyouts";
 import { resetDb } from "../helpers/db";
 import { ageMoney, CHENOWETH, connectCompany, invoiceQueries, moneyRow, RIVERA, stubInvoice as inv } from "../helpers/money";

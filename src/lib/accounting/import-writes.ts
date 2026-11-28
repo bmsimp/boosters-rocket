@@ -19,7 +19,7 @@ import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { importRecordsFromRoster } from "@/lib/families/roster-import";
 import { importGuardian, type ImportGuardianResult, type Waits } from "@/lib/parents/guardians";
-import { isQboId } from "@/lib/quickbooks/client";
+import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { handful, isSecondFamilyLink, NO_FAMILY_COPY } from "@/lib/roster/no-family";
 import { madeAfterGivingUp } from "@/lib/roster/writes";
 import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";

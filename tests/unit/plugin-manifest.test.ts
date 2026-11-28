@@ -85,7 +85,7 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
   });
 
   it("names jobs the worker records runs under", () => {
-    const sources = filesIn("src/lib").map((f) => readFileSync(path.join(ROOT, f), "utf8")).join("\n");
+    const sources = [...filesIn("src/lib"), ...filesIn("src/plugins")].map((f) => readFileSync(path.join(ROOT, f), "utf8")).join("\n");
     for (const j of plugin.jobs) expect(sources, j.name).toContain(`"${j.name}"`);
   });
 

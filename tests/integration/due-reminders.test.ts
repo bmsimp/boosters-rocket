@@ -11,7 +11,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, familyMoney, guardian, parent, qboConnection, requirement, requirementProgress, requirementReminder, setting, student } from "@/lib/db/schema";
 import { runDueJobs } from "@/lib/jobs/runner";
-import { formatMoney } from "@/lib/money/cents";
+import { formatMoney } from "@/lib/cents";
 import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
 import { clearRosterOfOtherCompany } from "@/lib/roster/source";
 import { DUE_REMINDERS_JOB, DUE_REMINDERS_KEY, lastDueReminders, noteLook, sendDueReminders } from "@/lib/seasons/due-reminders";

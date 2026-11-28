@@ -3,8 +3,8 @@ import { asParent, asStaff, pageOutcome, renderPage } from "../helpers/signed-in
 
 // The check sends every request the portal makes: here to the stub, never to Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -16,15 +16,15 @@ import { runCheckAction } from "@/app/staff/(app)/settings/quickbooks/check/acti
 import CheckRequestsPage from "@/app/staff/(app)/settings/quickbooks/check/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import { AccessDenied } from "@/lib/guards";
-import { EXPECTATIONS, notRunWords } from "@/lib/quickbooks/sandbox-check/expectations";
-import { lastCheck, lastCheckWords } from "@/lib/quickbooks/sandbox-check/view";
-import { runSandboxCheck } from "@/lib/quickbooks/sandbox-check/run";
+import { EXPECTATIONS, notRunWords } from "@/plugins/quickbooks/sandbox-check/expectations";
+import { lastCheck, lastCheckWords } from "@/plugins/quickbooks/sandbox-check/view";
+import { runSandboxCheck } from "@/plugins/quickbooks/sandbox-check/run";
 import {
   checkCreateCustomer, checkCreateInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice, type CheckRun,
-} from "@/lib/quickbooks/sandbox-check/writes";
+} from "@/plugins/quickbooks/sandbox-check/writes";
 import { healthReport } from "@/lib/health/report";
 import { refreshRoster } from "@/lib/roster/refresh";
-import { beginSwitchConnect, completeConnect, disconnect } from "@/lib/quickbooks/connection";
+import { beginSwitchConnect, completeConnect, disconnect } from "@/plugins/quickbooks/connection/connection";
 import { resetDb, seedStaff } from "../helpers/db";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { REALM, staffWith, WORKER } from "../helpers/roster-writes";

@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vites
 
 // Voids for a moved student are sent to the stub, never to Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -12,19 +12,19 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, buyout, family, familyMoney, jobRun, qboConnection, requirement, seasonStep, setting, student, writeQueue, type StoredInvoice } from "@/lib/db/schema";
 import { recordNameWords } from "@/lib/families/words";
-import { queueVoid, sendBuyoutWrite } from "@/lib/buyouts/writes";
-import { INVOICE_WRITES, WORKER_ACTOR } from "@/lib/quickbooks/client";
-import { checkBuyoutInvoices } from "@/lib/buyouts/daily-check";
-import { buyoutFacts } from "@/lib/buyouts/standing";
-import { closeTag, loadBuyoutsToLook, loadEarlierCompanyBuyouts, loadFamilyBuyouts, stateWords } from "@/lib/buyouts/staff";
-import { AFTER_ENDING, CLOSE_WORDS, EARLIER_WORDS, HERE_WORDS, MADE_AFTER_WORDS, PAID_AFTER_ENDING_WORDS } from "@/lib/buyouts/closing";
+import { queueVoid, sendBuyoutWrite } from "@/plugins/quickbooks/buyouts/writes";
+import { INVOICE_WRITES, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { checkBuyoutInvoices } from "@/plugins/quickbooks/buyouts/daily-check";
+import { buyoutFacts } from "@/plugins/quickbooks/buyouts/standing";
+import { closeTag, loadBuyoutsToLook, loadEarlierCompanyBuyouts, loadFamilyBuyouts, stateWords } from "@/plugins/quickbooks/buyouts/staff";
+import { AFTER_ENDING, CLOSE_WORDS, EARLIER_WORDS, HERE_WORDS, MADE_AFTER_WORDS, PAID_AFTER_ENDING_WORDS } from "@/plugins/quickbooks/buyouts/closing";
 import { prerender } from "react-dom/static";
 import { EarlierCompanyBuyouts } from "@/app/staff/(app)/reconciliation/buyouts";
-import { beginSwitchConnect, completeConnect, disconnect } from "@/lib/quickbooks/connection";
-import { CLOSE_COPY, closeBuyout } from "@/lib/buyouts/close";
-import { buyoutCheckLine } from "@/lib/health/job-lines";
+import { beginSwitchConnect, completeConnect, disconnect } from "@/plugins/quickbooks/connection/connection";
+import { CLOSE_COPY, closeBuyout } from "@/plugins/quickbooks/buyouts/close";
+import { buyoutCheckLine } from "@/plugins/quickbooks/buyouts/check-line";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { MONEY_JOB } from "@/lib/money/run-keys";
+import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
 import { pairKey } from "@/lib/seasons/kinds";
 import { GIVE_UP_BUSY, giveUp, runWriteQueue } from "@/lib/roster/queue";
 import { ROSTER_LOCK } from "@/lib/roster/shape";

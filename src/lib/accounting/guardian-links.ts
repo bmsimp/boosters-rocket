@@ -22,7 +22,7 @@ import { db } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, writeQueue } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { asAppFamilyId, QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
-import { isQboId } from "@/lib/quickbooks/client";
+import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { blocksOthers, familySendingFree, guardianCustomerLinked, recordSendingFree } from "@/lib/roster/writes";
 import { ofRosterCompany } from "@/lib/roster/source";
 import { isUuid } from "@/lib/seasons/ids";

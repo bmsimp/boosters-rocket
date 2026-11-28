@@ -6,7 +6,7 @@ import { findMyForm } from "@/lib/forms/my-forms";
 import { mySignedDownloads } from "@/lib/forms/my-evidence";
 import { openMyForm, type FormView } from "@/lib/forms/signing";
 import { STATE_WORDS } from "@/lib/forms/states";
-import { dueState } from "@/lib/money/due";
+import { dueState } from "@/lib/due";
 import { CalendarDate } from "../../../components/calendar-date";
 import { StateWords } from "../../../components/state-words";
 import { AgreeButton, FinishingNote, SigningFrame, StartAgainButton } from "./signing";

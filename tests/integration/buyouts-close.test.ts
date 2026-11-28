@@ -4,8 +4,8 @@ import { asParent, asStaff, pageOutcome, renderPage } from "../helpers/signed-in
 // Closing a buy-out sends nothing to QuickBooks: the stub is here only to prove that, and to make the new buy-out a
 // family chooses after a close. Never Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -15,11 +15,11 @@ import { db } from "@/lib/db/client";
 import { auditLog, buyout, family, familyMoney, writeQueue, type BuyoutWrite } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { AccessDenied } from "@/lib/guards";
-import { CLOSE_WORDS, EARLIER_WORDS } from "@/lib/buyouts/closing";
-import { CLOSE_COPY } from "@/lib/buyouts/close";
-import { closeTag, loadBuyoutsToLook } from "@/lib/buyouts/staff";
-import { loadMyBuyouts } from "@/lib/buyouts/my-buyouts";
-import { BUYOUT_COPY } from "@/lib/buyouts/writes";
+import { CLOSE_WORDS, EARLIER_WORDS } from "@/plugins/quickbooks/buyouts/closing";
+import { CLOSE_COPY } from "@/plugins/quickbooks/buyouts/close";
+import { closeTag, loadBuyoutsToLook } from "@/plugins/quickbooks/buyouts/staff";
+import { loadMyBuyouts } from "@/plugins/quickbooks/buyouts/my-buyouts";
+import { BUYOUT_COPY } from "@/plugins/quickbooks/buyouts/writes";
 import { currentRosterTag, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { clearRosterOfOtherCompany } from "@/lib/roster/source";
 import { closeBuyoutAction } from "@/app/staff/(app)/reconciliation/buyout-actions";

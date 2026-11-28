@@ -96,7 +96,7 @@ describe("database rate limits", () => {
     // mails two addresses, and each confirmation reads, and may write, the club's QuickBooks.
     expect(email_request_parent).toEqual({ max: 5, windowMs: 60 * 60 * 1000 });
     expect(email_confirm_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });
-    // Paying instead of volunteering, and switching back (src/lib/buyouts/writes.ts), counted per person: each press
+    // Paying instead of volunteering, and switching back (src/plugins/quickbooks/buyouts/writes.ts), counted per person: each press
     // may make or void an invoice in the club's QuickBooks.
     expect(buyout_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });
     // A parent's sign-in settings (src/lib/parents/signin-settings.ts; the sign-in release, slice SI-5a), counted per

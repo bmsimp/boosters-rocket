@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const stubBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/lib/quickbooks/endpoints", async (original) => {
-  const m = await original<typeof import("@/lib/quickbooks/endpoints")>();
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
   return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, qboConnection, setting } from "@/lib/db/schema";
-import { parseQboAppForm, saveQboApp, beginConnect, beginSwitchConnect, completeConnect, disconnect, connectionView, qboRedirectUri } from "@/lib/quickbooks/connection";
+import { parseQboAppForm, saveQboApp, beginConnect, beginSwitchConnect, completeConnect, disconnect, connectionView, qboRedirectUri } from "@/plugins/quickbooks/connection/connection";
 import { resetDb, seedStaff } from "../helpers/db";
 import { startQboStub, seedConnected, type QboStub } from "../helpers/qbo-stub";
 
@@ -188,7 +188,7 @@ describe("connecting QuickBooks", () => {
   }, 30_000);
 
   const failTheStore = async () => {
-    const client = await import("@/lib/quickbooks/client");
+    const client = await import("@/plugins/quickbooks/connection/client");
     return vi.spyOn(client, "sealTokens").mockImplementationOnce(() => { throw new Error("the database went away"); });
   };
 
@@ -221,7 +221,7 @@ describe("connecting QuickBooks", () => {
     expect(revokes()).toHaveLength(0);
     expect(await row()).toMatchObject({ realmId: REALM, refreshTokenCiphertext: before.refreshTokenCiphertext });
     expect(stub.refreshTokens.has("rt-seed")).toBe(true);
-    const { accessToken } = await import("@/lib/quickbooks/client");
+    const { accessToken } = await import("@/plugins/quickbooks/connection/client");
     expect((await accessToken({ force: true })).token).toBe("at-2"); // the old refresh token is still good at Intuit
     expect(Object.fromEntries(new URLSearchParams(stub.tokenCalls().at(-1)!.body))).toEqual({ grant_type: "refresh_token", refresh_token: "rt-seed" });
     const refused = await audits("quickbooks.connect_refused");

@@ -2,9 +2,9 @@ import { sql, eq, desc } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { jobRun, qboCustomer, qboCustomerType } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
-import { getConnection } from "@/lib/quickbooks/connection";
-import { environmentOf, qboQueryAll, qboCustomerTypes } from "@/lib/quickbooks/client";
-import { failureWords, QboError } from "@/lib/quickbooks/endpoints";
+import { getConnection } from "@/plugins/quickbooks/connection/connection";
+import { environmentOf, qboQueryAll, qboCustomerTypes } from "@/plugins/quickbooks/connection/client";
+import { failureWords, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { billingAddressOf } from "@/lib/parents/contact-fields";
 import { noteAddressesKept } from "@/lib/parents/contact-take-in";
 import { getShape, shapeTypeIds, ROSTER_LOCK, NO_ADDRESS_COLUMNS } from "./shape";
@@ -28,7 +28,7 @@ export const NOT_SWITCHED_WORDS = "The roster was read from another QuickBooks c
  * answered the customer query (a plan without customer types, after a downgrade, say), or answered that the company has
  * no customer types at all while the shape names some. Both shapes go by customer types, so the roster can't be sorted
  * into families; the cache and every family's records stay as they were. The words a failed run keeps (with the code),
- * and the Health page, Settings, QuickBooks and the staff home show (src/lib/quickbooks/health.ts).
+ * and the Health page, Settings, QuickBooks and the staff home show (src/plugins/quickbooks/health.ts).
  */
 export const NO_CUSTOMER_TYPES_WORDS = "QuickBooks no longer offers customer types on this company's plan, so the membership shape can't be read. "
   + "Turn customer types back on in QuickBooks, or move the company to a plan that has them, then check the membership shape. "
