@@ -723,3 +723,43 @@ describe("an unlinked family's own changes are saved in the portal only, and aud
     expect(stub.apiCalls()).toEqual([]);
   });
 });
+
+// The owner's decision of 2026-11-28 (stage 5's slice P2): students are the portal's own even when the books keep none.
+// In books with no student type, a student is added to any active family in the portal only, linked or not, and
+// nothing about them is sent to QuickBooks.
+describe("books with no student type: a student is added in the portal only", () => {
+  beforeEach(async () => {
+    await resetDb(); stub.reset();
+    op = asOp(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
+    tag = await connectRoster(stub, { shape: { ...FZN_SHAPE, studentTypeId: null } });
+    stub.calls.length = 0;
+  });
+
+  it("to a linked family and to one with no link, audited, with no request and nothing queued", async () => {
+    const linked = (await familyLinks())[0]!;
+    expect(await changeInPortal({ op: "add_student", familyId: String(linked.familyId), name: "Nova" }, tag, op)).toMatchObject({ ok: true });
+    const oak = await unlinkedFamily("Oak Family", ["Ivy"]);
+    const nova = (await studentsOf(linked.familyId!)).find((s) => s.name === "Nova")!;
+    expect(nova).toMatchObject({ active: true });
+    expect(await linkOfStudent(nova.id)).toBeUndefined();
+    expect((await studentsOf(oak)).map((s) => s.name)).toEqual(["Ivy"]);
+    expect((await auditsOf("roster.student.added")).map((r) => r.after)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "Nova", familyId: String(linked.familyId), quickbooks: "not_sent" }), expect.objectContaining({ name: "Ivy", quickbooks: "not_sent" })]));
+    expect(stub.apiCalls()).toEqual([]);
+    expect(await db.select().from(writeQueue)).toEqual([]);
+    // Such a student is renamed and made inactive in the portal too.
+    expect(await changeInPortal({ op: "rename_student", studentId: String(nova.id), name: "Nova R" }, tag, op)).toMatchObject({ ok: true });
+    expect(await changeInPortal({ op: "deactivate_student", studentId: String(nova.id) }, tag, op)).toMatchObject({ ok: true });
+    expect(stub.apiCalls()).toEqual([]);
+  });
+
+  it("while books that keep students still refuse a portal-only student for a linked family", async () => {
+    await resetDb(); stub.reset();
+    op = asOp(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
+    tag = await connectRoster(stub);
+    const linked = (await familyLinks())[0]!;
+    const r = await changeInPortal({ op: "add_student", familyId: String(linked.familyId), name: "Nova" }, tag, op);
+    expect(r.ok).toBe(false);
+    expect((await studentsOf(linked.familyId!)).some((s) => s.name === "Nova")).toBe(false);
+  });
+});

@@ -30,8 +30,7 @@ import { billingAddressOf, detailKey } from "@/lib/parents/contact-fields";
 import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/parents/take-in-setting";
 import { whoseDetails } from "@/lib/parents/my-family";
 import { CONTACT_REPLACED_NOTE, type DetailsOf } from "@/lib/parents/contact-queue";
-import { formsForMovedStudent } from "@/lib/forms/moved";
-import { volunteerForMovedStudent } from "@/lib/volunteer/moved-student";
+import { followMovedStudent } from "@/lib/families/moved";
 import { buyoutsForMovedStudent } from "@/lib/buyouts/moved";
 import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, shapeTypeIds, type MembershipShape } from "./shape";
 import { buildRoster, type Cust, type Roster } from "./model";
@@ -512,15 +511,12 @@ function auditAfter(w: RosterWrite, answer: Record<string, unknown>) {
  */
 export async function afterStudentMoved(tx: Tx, move: { studentId: AppStudentId; fromFamilyId: AppFamilyId; toFamilyId: AppFamilyId; cause: string },
   o: { actor: Actor; ip: string | null }): Promise<{ tell: () => Promise<unknown>; buyouts: { voiding: number; flagged: number } }> {
-  const who = { studentId: move.studentId, fromFamilyId: move.fromFamilyId, toFamilyId: move.toFamilyId };
-  const forms = await formsForMovedStudent(tx, { ...who, actor: o.actor, ip: o.ip });
-  const volunteer = await volunteerForMovedStudent(tx, who, { actor: o.actor, ip: o.ip });
-  const buyouts = await buyoutsForMovedStudent(tx, who, { actor: o.actor, ip: o.ip });
-  await writeAudit({ actor: { door: "system", id: null, label: "roster" }, action: "roster.student.move.followed", targetType: "student", targetId: String(move.studentId),
-    after: { studentId: String(move.studentId), fromFamilyId: String(move.fromFamilyId), toFamilyId: String(move.toFamilyId), cause: move.cause,
-      formsMoved: forms.moved, formsReset: forms.reset, formsToWithdraw: forms.toWithdraw.length, placesGivenUp: volunteer.cancelled,
-      buyoutsToVoid: buyouts.voiding, buyoutsFlagged: buyouts.flagged } }, tx);
-  return { tell: volunteer.tell, buyouts: { voiding: buyouts.voiding, flagged: buyouts.flagged } };
+  // The core's follow-ups (src/lib/families/moved.ts), with the buy-outs' between the volunteer places and the audit row.
+  const { tell, more } = await followMovedStudent(tx, move, o, async (t, who) => {
+    const b = await buyoutsForMovedStudent(t, who, { actor: o.actor, ip: o.ip });
+    return { buyoutsToVoid: b.voiding, buyoutsFlagged: b.flagged };
+  });
+  return { tell, buyouts: { voiding: more.buyoutsToVoid ?? 0, flagged: more.buyoutsFlagged ?? 0 } };
 }
 
 /**
@@ -2334,6 +2330,9 @@ export type PortalChange =
 
 const INACTIVE_HERE = "That is inactive in the portal, so nothing was changed.";
 
+/** Books with families but no student type: their students are added in the portal only, and never sent (slice P2). */
+export const booksKeepNoStudents = (shape: MembershipShape | null): boolean => shape?.kind === "layered" && shape.studentTypeId === null;
+
 /**
  * A change to an unlinked family, or to a student with no link, saved in the portal only: nothing is sent to QuickBooks
  * and no balance is read (an unlinked record has none to check). Under the roster lock with the page's tag, on a page
@@ -2341,7 +2340,9 @@ const INACTIVE_HERE = "That is inactive in the portal, so nothing was changed.";
  * linked (that path stays QuickBooks first, then the record), an inactive one, one whose own create is waiting or stuck
  * on the queue (familyCreateWaiting()), a name checkName() refuses or another active family holds. Each is audited in
  * the same transaction: `roster.student.added`, `roster.record.renamed`, `roster.record.made_inactive` (a family goes
- * with its active students, none of which may be linked).
+ * with its active students, none of which may be linked). In books that keep no students (a layered shape with no
+ * student type), a student is added to any active family here, linked or not, and never sent: students are the portal's
+ * own even when the books have none (the owner's decision of 2026-11-28, stage 5's slice P2).
  */
 export async function changeInPortal(ask: PortalChange, rosterTag: string, o: WriteOp): Promise<WriteResult> {
   return db.transaction(async (tx): Promise<WriteResult> => {
@@ -2357,12 +2358,15 @@ export async function changeInPortal(ask: PortalChange, rosterTag: string, o: Wr
       const [f] = await tx.select().from(family).where(eq(family.id, asAppFamilyId(ask.familyId.toLowerCase()))).for("update");
       if (!f) return refuse(WRITE_COPY.gone);
       if (!f.active) return refuse(INACTIVE_HERE);
-      if ((await familyLinkState(f.id, tx)).state !== "none") return refuse(LINKED_HERE);
+      const link = (await familyLinkState(f.id, tx)).state;
+      // A student of books with no student type is the portal's alone, whatever the family's link (slice P2).
+      const portalStudents = ask.op === "add_student" && booksKeepNoStudents(shape);
+      if (link === "unknown" || (link === "linked" && !portalStudents)) return refuse(LINKED_HERE);
       const making = await familyCreateWaiting(tx, f.id);
       if (making) return refuse(making === "sending" ? FAMILY_SENDING : FAMILY_WAITING);
       const familyName = recordNameWords(f.name, "family");
       if (ask.op === "add_student") {
-        if (!offers(shape, "add_student")) return refuse(WRITE_COPY.notOffered);
+        if (!portalStudents && !offers(shape, "add_student")) return refuse(WRITE_COPY.notOffered);
         const name = checkName(ask.name);
         if (!name.ok) return refuse(name.error);
         const [made] = await tx.insert(student).values({ familyId: f.id, name: name.name, active: true }).returning({ id: student.id });

@@ -1136,7 +1136,7 @@ describe("each membership shape allows what it allows (v1 spec §6.1)", () => {
     const [kim] = await db.insert(student).values({ familyId: await recordOfCustomer("10", "family"), name: "Kim Rivera", active: true }).returning({ id: student.id });
     expect(await moveStudent(String(kim!.id), String(await recordOfCustomer("20", "family")), tag, op)).toEqual({ ok: false, errors: [WRITE_COPY.notOffered] });
     expect((await db.select().from(student).where(eq(student.id, kim!.id)))[0]).toMatchObject({ familyId: await recordOfCustomer("10", "family") });
-    expect(NOT_HERE.noStudents).toMatch(/can't tell a student/);
+    expect(NOT_HERE.noStudents).toMatch(/kept in the portal only/);
     expect(posts()).toEqual([]);
   });
 
