@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { staffAction } from "@/lib/guards";
+import { pluginAction } from "@/lib/guards";
 import { askForMoneyRun } from "@/plugins/quickbooks/money/sweep";
 
 const P = "Finance.Balance.Read" as const;
@@ -17,7 +17,7 @@ const REFUSED: Record<string, string> = {
  * Asks the worker to read every family's invoices from QuickBooks now (src/plugins/quickbooks/money/sweep.ts). It takes no argument:
  * nothing from the browser chooses what is read. The page never waits on QuickBooks; the worker starts within a minute.
  */
-export const askForMoneyRunAction = staffAction(P, async (ctx): Promise<Done> => {
+export const askForMoneyRunAction = pluginAction("quickbooks", P, async (ctx): Promise<Done> => {
   const r = await askForMoneyRun({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P });
   if (!r.ok) return { ok: false, errors: [REFUSED[r.reason]!] };
   revalidatePath("/staff/balances");

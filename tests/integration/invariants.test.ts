@@ -27,6 +27,13 @@ const modules = serverActionModules();
 // A plugin's staff actions live in its folder (slice P7 of the accounting plugin spec): staff actions, held as those under src/app/staff are.
 const staffModules = modules.filter((f) => f.startsWith("src/app/staff/") || (f.startsWith("src/plugins/") && !f.includes("/parent/")));
 const parentModules = modules.filter((f) => f.startsWith("src/app/(parent)/"));
+/** The plugin a server action module belongs to: it lives in the plugin's folder, or imports the plugin's own code. */
+const pluginOf = (file: string): string | null => {
+  const inFolder = /^src\/plugins\/([a-z0-9-]+)\//.exec(file)?.[1];
+  if (inFolder) return inFolder;
+  return /from\s+["']@\/plugins\/([a-z0-9-]+)\//.exec(readFileSync(path.join(root, file), "utf8"))?.[1] ?? null;
+};
+const pluginModules = modules.filter((f) => pluginOf(f) !== null);
 const setupModules = modules.filter((f) => f.startsWith("src/app/setup/"));
 const otherModules = modules.filter((f) => !staffModules.includes(f) && !parentModules.includes(f) && !setupModules.includes(f));
 /** The one file whose actions are taken before sign-in, with no session: the form of a set-up or reset link. */
@@ -58,6 +65,20 @@ describe("every server action is guarded (spec §7, §12)", () => {
       // staffSelfAction: a staff member's own record only (src/lib/guards.ts), in place of a permission.
       expect(g?.permission ?? g?.self, `${file} → ${name} declares no permission`).toBeTruthy();
     }
+  });
+
+  // A plugin's actions (stage 5's slice P9): every one in its folder, or in a file that reaches its code, is refused while
+  // the plugin is off (pluginAction(), pluginParentAction()), as its pages answer Not found.
+  it.each(pluginModules)("%s exports only actions of its plugin, refused while it is off", async (file) => {
+    const key = pluginOf(file);
+    for (const [name, value] of await exportedFunctions(file)) {
+      expect(guardOf(value)?.plugin, `${file} → ${name} is not wrapped in pluginAction("${key}", ...)`).toBe(key);
+    }
+  });
+
+  it("finds QuickBooks' actions, the parent's buy-out presses among them", () => {
+    expect(pluginModules).toEqual(expect.arrayContaining(["src/app/(parent)/volunteer/pay-instead/actions.ts", "src/app/staff/(app)/settings/quickbooks/actions.ts",
+      "src/app/staff/(app)/links/actions.ts", "src/plugins/quickbooks/families/write-actions.ts"]));
   });
 
   it.each(parentModules.length ? parentModules : ["(none yet)"])("%s exports only parentAction-wrapped functions", async (file) => {

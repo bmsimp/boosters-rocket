@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { requireStaffActionAlso, staffAction, type StaffCtx } from "@/lib/guards";
+import { requireStaffActionAlso, pluginAction, type StaffCtx } from "@/lib/guards";
 import { customerAimedAt, leaveUnlinked, LINK_COPY, linkFamilyToCustomer, linkSuggestedEach, reviewCarriedOver, sendAllDifferences, undoLeaveUnlinked, unlinkFamily, type LinkDone } from "@/plugins/quickbooks/links/link-writes";
 import { familiesFromCustomers, familyFromCustomer, NO_FAMILY_COPY } from "@/plugins/quickbooks/books/no-family";
 import { ASK_MAX, bulkWords, idsFrom, type BulkDone } from "@/lib/bulk";
@@ -36,7 +36,7 @@ const digits = (v: unknown): v is string => typeof v === "string" && /^\d{1,19}$
 const op = (ctx: StaffCtx) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P, staffUserId: ctx.staffUserId });
 const again = () => revalidatePath("/staff/links");
 
-export const confirmLinkAction = staffAction(P, async (ctx: StaffCtx, familyId: string, customerId: string, chosen: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
+export const confirmLinkAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string, customerId: string, chosen: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!str(familyId, ID_MAX) || !str(customerId, ID_MAX) || !isChosen(chosen) || !str(rosterTag, TAG_MAX) || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
   const r = await linkFamilyToCustomer({ familyId, customerId, chosen, stamp }, rosterTag, op(ctx));
@@ -54,14 +54,14 @@ export type DetailsDone = { ok: true; message: string; details: LinkDetails } | 
  * contact details, so the library audits it before answering; an id that isn't a family the screen lists gets the one
  * refusal, with nothing read of it.
  */
-export const linkDetailsAction = staffAction(P, async (ctx: StaffCtx, familyId: string): Promise<DetailsDone> => {
+export const linkDetailsAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string): Promise<DetailsDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!str(familyId, ID_MAX)) return { ok: false, errors: [DETAILS_GONE] };
   const details = await loadLinkDetails(familyId, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P });
   return details === null ? { ok: false, errors: [DETAILS_GONE] } : { ok: true, message: "", details };
 });
 
-export const leaveUnlinkedAction = staffAction(P, async (ctx: StaffCtx, familyId: string, rosterTag: string): Promise<LinkDone> => {
+export const leaveUnlinkedAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string, rosterTag: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!str(familyId, ID_MAX) || !str(rosterTag, TAG_MAX)) return NOT_FROM_PAGE;
   const r = await leaveUnlinked(familyId, rosterTag, op(ctx));
@@ -69,7 +69,7 @@ export const leaveUnlinkedAction = staffAction(P, async (ctx: StaffCtx, familyId
   return r;
 });
 
-export const undoLeaveUnlinkedAction = staffAction(P, async (ctx: StaffCtx, familyId: string, rosterTag: string): Promise<LinkDone> => {
+export const undoLeaveUnlinkedAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string, rosterTag: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!str(familyId, ID_MAX) || !str(rosterTag, TAG_MAX)) return NOT_FROM_PAGE;
   const r = await undoLeaveUnlinked(familyId, rosterTag, op(ctx));
@@ -78,7 +78,7 @@ export const undoLeaveUnlinkedAction = staffAction(P, async (ctx: StaffCtx, fami
 });
 
 /** Confirm this link (slice M3a2): the family's app id, its carried-over family link's id, the roster tag and the stamp. */
-export const reviewLinkAction = staffAction(P, async (ctx: StaffCtx, familyId: string, linkId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
+export const reviewLinkAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string, linkId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!str(familyId, ID_MAX) || !str(linkId, ID_MAX) || !str(rosterTag, TAG_MAX) || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
   const r = await reviewCarriedOver({ familyId, linkId, stamp }, rosterTag, op(ctx));
@@ -90,7 +90,7 @@ export const reviewLinkAction = staffAction(P, async (ctx: StaffCtx, familyId: s
  * Unlink from the books (slice M3b): the family's app id, its family link's id, the roster tag and the stamp. No
  * customer or student comes from the browser: the library reads the links again under the roster lock.
  */
-export const unlinkAction = staffAction(P, async (ctx: StaffCtx, familyId: string, linkId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
+export const unlinkAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string, linkId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!str(familyId, ID_MAX) || !str(linkId, ID_MAX) || !str(rosterTag, TAG_MAX) || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
   const r = await unlinkFamily({ familyId, linkId, stamp }, rosterTag, op(ctx));
@@ -113,14 +113,14 @@ const shownAgain = (r: GuardianLinkDone): LinkDone => {
  * chosen (`suggested` or `picked`), the roster tag and the stamp. The library works the row's candidates out again
  * under the roster lock.
  */
-export const linkGuardianAction = staffAction(P, async (ctx: StaffCtx, guardianId: string, customerId: string, chosen: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
+export const linkGuardianAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, guardianId: string, customerId: string, chosen: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!isUuid(guardianId) || !str(customerId, ID_MAX) || !/^\d{1,19}$/.test(customerId) || !isGuardianChosen(chosen) || !str(rosterTag, TAG_MAX) || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
   return shownAgain(await linkGuardian({ guardianId, customerId, chosen, stamp }, rosterTag, op(ctx)));
 });
 
 /** Unlink this guardian (slice M3c): the guardian row's id, its link's id, the roster tag and the stamp. */
-export const unlinkGuardianAction = staffAction(P, async (ctx: StaffCtx, guardianId: string, linkId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
+export const unlinkGuardianAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, guardianId: string, linkId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!isUuid(guardianId) || !isUuid(linkId) || !str(rosterTag, TAG_MAX) || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
   return shownAgain(await unlinkGuardian({ guardianId, linkId, stamp }, rosterTag, op(ctx)));
@@ -134,7 +134,7 @@ export const unlinkGuardianAction = staffAction(P, async (ctx: StaffCtx, guardia
  * brings, as any move's, and the library works the value out again under the roster lock. A record made active again
  * holds its family's sign-ins, which only Roster.Family.ReadWrite releases (releaseSigninHoldAction(), ../parents/actions.ts).
  */
-export const takeDifferenceAction = staffAction(P, async (ctx: StaffCtx, field: string, kind: string, recordId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
+export const takeDifferenceAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, field: string, kind: string, recordId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!(field === "name" || field === "inactive" || field === "active" || field === "place") || !(kind === "family" || kind === "student") || (field === "place" && kind !== "student")
     || !str(recordId, ID_MAX) || !str(rosterTag, TAG_MAX) || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
@@ -156,7 +156,7 @@ export const takeDifferenceAction = staffAction(P, async (ctx: StaffCtx, field: 
  * Since slice M3c4 a guardian's (`guardian_name` or `guardian_inactive`, only with the kind `guardian`, the record a
  * guardian row's id), under the same three permissions: nothing of the person changes, so not Parents.ReadWrite.
  */
-export const sendDifferenceAction = staffAction(P, async (ctx: StaffCtx, field: string, kind: string, recordId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
+export const sendDifferenceAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, field: string, kind: string, recordId: string, rosterTag: string, stamp: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   await requireStaffActionAlso(ctx, "Roster.Family.ReadWrite");
   if (!str(recordId, ID_MAX) || !str(rosterTag, TAG_MAX) || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
@@ -185,7 +185,7 @@ export const sendDifferenceAction = staffAction(P, async (ctx: StaffCtx, field: 
  * customer this screen aims at a family the portal has (customerAimedAt(), passed in: no-family.ts may not import this
  * screen's modules).
  */
-export const familyFromCustomerAction = staffAction(P, async (ctx: StaffCtx, customerQboId: string): Promise<LinkDone> => {
+export const familyFromCustomerAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, customerQboId: string): Promise<LinkDone> => {
   if (!can(ctx.effective, "Roster.Read") || typeof customerQboId !== "string" || customerQboId.length === 0 || customerQboId.length > ID_MAX) return NO_FAMILY_NOT_FROM_PAGE;
   const r = await familyFromCustomer(customerQboId, { ...op(ctx), mayChangeFamilies: can(ctx.effective, "Roster.Family.ReadWrite") }, customerAimedAt);
   // The new family shows on the Families pages and every staff page that lists families; a refusal shows the screen again
@@ -203,7 +203,7 @@ export const familyFromCustomerAction = staffAction(P, async (ctx: StaffCtx, cus
  * page's Roster.Read, checked first and refused as the guard refuses. Every argument is checked again in the library,
  * which works the proposal out again under the roster lock.
  */
-export const saveImportAction = staffAction(P, async (ctx: StaffCtx, rosterTag: string, stamp: string, customerIds: string[], count: number): Promise<LinkDone> => {
+export const saveImportAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, rosterTag: string, stamp: string, customerIds: string[], count: number): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   await requireStaffActionAlso(ctx, "Roster.Family.ReadWrite");
   if (!Array.isArray(customerIds) || customerIds.length > IMPORT_MAX || !customerIds.every((id) => str(id, ID_MAX)) || typeof count !== "number"
@@ -222,7 +222,7 @@ export const saveImportAction = staffAction(P, async (ctx: StaffCtx, rosterTag: 
  * checked first and refused as the guard refuses. No record, customer or value comes from the browser: the
  * library works the sends out again under the roster lock, queues them all or none, and sends nothing at the press.
  */
-export const sendAllAction = staffAction(P, async (ctx: StaffCtx, status: string, q: string, count: number, rosterTag: string, stamp: string): Promise<LinkDone> => {
+export const sendAllAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, status: string, q: string, count: number, rosterTag: string, stamp: string): Promise<LinkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   await requireStaffActionAlso(ctx, "Roster.Family.ReadWrite");
   if (typeof status !== "string" || !(status === "" || isStatusKey(status)) || typeof q !== "string" || q.length > SEARCH_MAX || typeof count !== "number" || !Number.isInteger(count)
@@ -241,7 +241,7 @@ export const sendAllAction = staffAction(P, async (ctx: StaffCtx, status: string
  * binds them. The same permissions as Confirm, checked first; every argument checked here for its type and size, and
  * every row again in the library by Confirm's own write (linkSuggestedEach()), each in its own transaction.
  */
-export const linkSuggestedManyAction = staffAction(P, async (ctx: StaffCtx, rosterTag: string, asks: { familyId: string; customerId: string; stamp: string }[]): Promise<BulkDone> => {
+export const linkSuggestedManyAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, rosterTag: string, asks: { familyId: string; customerId: string; stamp: string }[]): Promise<BulkDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!str(rosterTag, TAG_MAX) || !Array.isArray(asks) || asks.length === 0 || asks.length > ASK_MAX
     || !asks.every((a) => typeof a === "object" && a !== null && isUuid(a.familyId) && digits(a.customerId) && str(a.stamp, STAMP_MAX))) return NOT_FROM_PAGE;
@@ -260,7 +260,7 @@ export const linkSuggestedManyAction = staffAction(P, async (ctx: StaffCtx, rost
  * customer ids ticked, checked here for their type, count and digits, each made a family by the single press's own
  * function (familiesFromCustomers()), in its own transaction. The same permissions as the single press.
  */
-export const familiesFromCustomersAction = staffAction(P, async (ctx: StaffCtx, customerIds: string[]): Promise<BulkDone> => {
+export const familiesFromCustomersAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, customerIds: string[]): Promise<BulkDone> => {
   if (!can(ctx.effective, "Roster.Read")) return NO_FAMILY_NOT_FROM_PAGE;
   const ids = idsFrom(customerIds, digits);
   if (ids === null) return NO_FAMILY_NOT_FROM_PAGE;

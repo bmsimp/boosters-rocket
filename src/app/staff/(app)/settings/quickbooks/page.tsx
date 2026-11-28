@@ -19,6 +19,9 @@ import { IntegrationHead, IntegrationHealth } from "../integration-head";
 import { healthLines, quickbooksRow } from "../statuses";
 import { SupportLine } from "../../support-line";
 import { qboRelayUrl } from "@/plugins/quickbooks/connection/relay-address";
+import { turnOffBlockers } from "@/lib/settings/turn-off";
+import { turnOffAccountingAction } from "../integrations/actions";
+import { TurnOff } from "./turn-off";
 
 export const metadata = { title: "QuickBooks settings" };
 
@@ -87,6 +90,9 @@ export default async function QuickBooksSettingsPage({ searchParams }: { searchP
     getParentSettings(), peopleWithAccess(), lastCheck(), getRosterSource(), quickbooksRow(), can(ctx.effective, "Admin.Health.Read") ? healthLines() : []]);
   const when = (iso: string | null) => (iso ? <LocalTime iso={iso} /> : "Not yet");
   const warning = settings.signin && people > 0 ? disconnectWarning(people) : undefined;
+  // Turning QuickBooks off (stage 5's slice P9) is the Integrations page's own permission: Admins hold both.
+  const mayTurnOff = can(ctx.effective, "Settings.Integrations.ReadWrite");
+  const blockers = mayTurnOff ? await turnOffBlockers() : [];
   return (
     <main className="wrap single">
       <IntegrationHead of="quickbooks" title="QuickBooks" status={row.status}
@@ -143,6 +149,14 @@ export default async function QuickBooksSettingsPage({ searchParams }: { searchP
         <Disconnect connected={conn.connected} disconnect={disconnectAction} warning={warning} through={conn.tokenMode} />
       </Card>
       </div>
+
+      <Card title="Turn off" titleId="qbo-off-h">
+        <p>For a club that no longer keeps its books in QuickBooks. Families, students, forms and volunteering keep working.</p>
+        {mayTurnOff
+          ? <TurnOff blockers={blockers} relay={conn.connected && conn.tokenMode === "relay"} drawnFor={conn.connected ? conn.tokenMode ?? "none" : "none"}
+              act={turnOffAccountingAction.bind(null, "quickbooks")} />
+          : <p className="hint">Only an Admin can turn QuickBooks off.</p>}
+      </Card>
       <SupportLine />
     </main>
   );

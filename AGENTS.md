@@ -87,7 +87,7 @@ New staff page (`src/app/staff/(app)/**/page.tsx`; example `src/app/staff/(app)/
 - Build the page from the primitives (`src/app/components/ui`, indexed in `docs/agents/ui.md`): `PageHeader` for its head, `Card` for each region, `DataTable` for many records with columns, `List` and `ListRow` for a short list a person acts on, `Notice` and `ActionOutcome` for every state and every action's answer, `TextInput`, `Select`, `Checkbox` and `ChoiceGroup` for forms, `Button` and `LinkButton`. No bare status paragraph, and no new one-off class where a primitive exists.
 
 New staff server action (example `src/app/staff/(app)/parents/actions.ts`, with the write in `src/lib/parents/people.ts`):
-- Put `"use server"` first; export only `staffAction("Permission", ...)` functions. Check every argument (`NOT_FROM_PAGE` in the example).
+- Put `"use server"` first; export only `staffAction("Permission", ...)` functions. Check every argument (`NOT_FROM_PAGE` in the example). A plugin's action (in its folder, or one that imports its code) is `pluginAction("<key>", "Permission", ...)` instead, refused while the plugin is off (a parent's: `pluginParentAction()`).
 - Do the write in `src/lib/`, in one `db.transaction`, with `writeAudit(entry, tx)` inside it (actor, permission, before, after, ip).
 - Call `revalidatePath`, then return the result shape.
 

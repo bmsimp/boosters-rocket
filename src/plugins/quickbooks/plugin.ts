@@ -59,6 +59,13 @@ export const quickbooks = {
   // Its lines on the Health page (slice P3): the connection, Boosters Rocket Connect, the read of every family's invoices
   // and the buy-out check.
   health: async (now) => (await import("@/plugins/quickbooks/health-lines")).quickbooksHealthLines(now),
+  // Turning it off (slice P9): refused while a change is on its way, a buy-out is half made or a change of company is
+  // under way; the payments QuickBooks last showed as paid, for the carry-over; and Disconnect, keeping links and figures.
+  on: {
+    canTurnOff: async (tx) => (await import("@/plugins/quickbooks/turn-off")).canTurnOff(tx),
+    paidAsLastRead: async (requirements) => (await import("@/plugins/quickbooks/turn-off")).paidAsLastRead(requirements),
+    turnOff: async (tx, ask, o) => (await import("@/plugins/quickbooks/turn-off")).turnOff(tx, ask, o),
+  },
   slots: {
     // Its status on Settings (slice P7): the connection, and its Health line.
     "settings.status": async (health) => (await import("@/plugins/quickbooks/settings-status")).quickbooksStatus(health),

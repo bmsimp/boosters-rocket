@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { staffAction, type StaffCtx } from "@/lib/guards";
+import { pluginAction, type StaffCtx } from "@/lib/guards";
 import { chooseItem, readItems } from "../money/items";
 import { isUuid } from "@/lib/seasons/ids";
 import { accountingOn } from "@/plugins";
@@ -14,7 +14,7 @@ const op = (ctx: StaffCtx) => ({ actor: { door: "staff" as const, id: ctx.staffU
 const short = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 
 /** Reads the products and services from QuickBooks again. It takes no argument. */
-export const readItemsAction = staffAction(SETUP, async (ctx): Promise<Done> => {
+export const readItemsAction = pluginAction("quickbooks", SETUP, async (ctx): Promise<Done> => {
   if (!(await accountingOn())) return NOT_FROM_PAGE; // no books to read them from (stage 5's slice P5)
   const r = await readItems(op(ctx));
   if (!r.ok) return r;
@@ -23,7 +23,7 @@ export const readItemsAction = staffAction(SETUP, async (ctx): Promise<Done> => 
 });
 
 /** Chooses (or, with null, clears) what a payment requirement is met by. The id is checked against the stored list there. */
-export const chooseItemAction = staffAction(SETUP, async (ctx, requirementId: string, rosterTag: string, itemQboId: string | null): Promise<Done> => {
+export const chooseItemAction = pluginAction("quickbooks", SETUP, async (ctx, requirementId: string, rosterTag: string, itemQboId: string | null): Promise<Done> => {
   if (!isUuid(requirementId) || !short(rosterTag, 64) || (itemQboId !== null && (!short(itemQboId, 32) || !/^\d+$/.test(itemQboId)))) return NOT_FROM_PAGE;
   if (!(await accountingOn())) return NOT_FROM_PAGE;
   const r = await chooseItem(requirementId, rosterTag, itemQboId, op(ctx));

@@ -97,14 +97,13 @@ describe("with no books, staff", () => {
       { studentId: String(mei.id), familyId: String(f.id), name: "Mei Chen", books: "none" }, expect.objectContaining({ name: "Li Chen" })]);
 
     expect(await renameHereAction("none", "student", String(mei.id), "Mei L. Chen")).toEqual({ ok: true, message: "Renamed Mei Chen to Mei L. Chen." });
-    // The forms of a linked record reach the same change while no books are kept.
-    expect(await renameLinkedAction("none", "family", String(f.id), "The Chens")).toEqual({ ok: true, message: "Renamed Chen Family to The Chens." });
+    expect(await renameHereAction("none", "family", String(f.id), "The Chens")).toEqual({ ok: true, message: "Renamed Chen Family to The Chens." });
     expect(await renameHereAction("none", "family", String(f.id), "The Chens")).toEqual({ ok: false, errors: [BY_HAND_COPY.alreadyNamed] });
     expect((await audits("roster.record.renamed")).map((r) => r.after)).toEqual([
       { kind: "student", studentId: String(mei.id), familyId: String(f.id), name: "Mei L. Chen", books: "none" },
       { kind: "family", familyId: String(f.id), name: "The Chens", books: "none" }]);
 
-    expect(await deactivateLinkedAction("none", "student", String(mei.id))).toEqual({ ok: true, message: "Made Mei L. Chen inactive." });
+    expect(await deactivateHereAction("none", "student", String(mei.id))).toEqual({ ok: true, message: "Made Mei L. Chen inactive." });
     expect(await renameHereAction("none", "student", String(mei.id), "Again")).toEqual({ ok: false, errors: [BY_HAND_COPY.inactive] });
     expect(await deactivateHereAction("none", "family", String(f.id))).toEqual({ ok: true, message: "Made The Chens inactive, with its student." });
     expect((await db.select().from(student).where(eq(student.familyId, f.id))).map((s) => s.active)).toEqual([false, false]);
@@ -151,14 +150,17 @@ describe("with no books, staff", () => {
     expect(await audits("roster.record.renamed")).toEqual([]);
   });
 
-  it("are offered none of QuickBooks' own presses, which answer as a press no page offered", async () => {
+  it("are offered none of QuickBooks' own presses, which are refused as every guard refuses (stage 5's slice P9), changing nothing", async () => {
     await createAction("none", "family", "Ng Family");
     const f = await familyNamed("Ng Family");
-    const NOT = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
-    expect(await createAndLinkAction("none", String(f.id))).toEqual(NOT);
-    expect(await deactivateAction("none", "10", "0")).toEqual(NOT);
-    expect(await tryAgainAction("00000000-0000-4000-8000-000000000000")).toEqual(NOT);
-    expect(await giveUpAction("00000000-0000-4000-8000-000000000000", "note")).toEqual(NOT);
+    await expect(createAndLinkAction("none", String(f.id))).rejects.toThrow("Not allowed");
+    await expect(deactivateAction("none", "10", "0")).rejects.toThrow("Not allowed");
+    await expect(tryAgainAction("00000000-0000-4000-8000-000000000000")).rejects.toThrow("Not allowed");
+    await expect(giveUpAction("00000000-0000-4000-8000-000000000000", "note")).rejects.toThrow("Not allowed");
+    // A page drawn while QuickBooks was on: its forms for a linked record are refused too, and nothing is renamed.
+    await expect(renameLinkedAction("none", "family", String(f.id), "The Ngs")).rejects.toThrow("Not allowed");
+    await expect(deactivateLinkedAction("none", "family", String(f.id))).rejects.toThrow("Not allowed");
+    expect((await familyNamed("Ng Family")).active).toBe(true);
   });
 
   it("are refused for ids that name no record", async () => {

@@ -1,11 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { staffAction } from "@/lib/guards";
+import { pluginAction } from "@/lib/guards";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 
 const P = "Roster.Read" as const;
 
-export const refreshRosterAction = staffAction(P, async (ctx): Promise<{ ok: true; message: string } | { ok: false; error: string }> => {
+export const refreshRosterAction = pluginAction("quickbooks", P, async (ctx): Promise<{ ok: true; message: string } | { ok: false; error: string }> => {
   const r = await refreshRoster({ startedBy: ctx.staffUserId, actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, manual: true });
   // A refusal changed nothing, so the page isn't rendered again: on a family's page that would write a second
   // roster.family.read row for one visit.

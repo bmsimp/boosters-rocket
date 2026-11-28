@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { staffAction, type StaffCtx } from "@/lib/guards";
+import { pluginAction, type StaffCtx } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { closeBuyout } from "@/plugins/quickbooks/buyouts/close";
 import { NOTE_MAX } from "@/plugins/quickbooks/writes/queue";
@@ -16,7 +16,7 @@ const NOT_FROM_PAGE = { ok: false as const, errors: ["That didn't go through. Re
 const TAG_MAX = 64;
 const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 
-export const closeBuyoutAction = staffAction(P, async (ctx: StaffCtx, buyoutId: string, shownTag: string, rosterTag: string, note: string): Promise<Done> => {
+export const closeBuyoutAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, buyoutId: string, shownTag: string, rosterTag: string, note: string): Promise<Done> => {
   if (!can(ctx.effective, "Roster.Read") || !isUuid(buyoutId) || !text(shownTag, TAG_MAX) || !text(rosterTag, TAG_MAX) || typeof note !== "string" || note.length > NOTE_MAX * 4) return NOT_FROM_PAGE;
   const r = await closeBuyout(buyoutId, shownTag, rosterTag, note, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P });
   // The family's pages and every staff page that shows the buy-out read the same row.

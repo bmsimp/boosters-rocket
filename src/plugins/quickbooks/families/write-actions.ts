@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { staffAction, type StaffCtx } from "@/lib/guards";
+import { pluginAction, type StaffCtx } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { askFamilyInactive, askRosterWrite, contactSavedWords, createInQuickBooksAndLink, deactivateLinked, linkStudentMadeAfterGivingUp, renameLinked, SAVED_LEASE_MS, sendContactSaved, sendPortalValue, STAFF_DETAILS_COPY,
   type WriteAsk, type WriteResult } from "@/plugins/quickbooks/writes/writes";
@@ -13,7 +13,6 @@ import { parseContactForm, type ContactForm } from "@/lib/parents/contact-fields
 import { saveDetails } from "@/lib/parents/contact-edits";
 import { whoseDetails } from "@/lib/parents/my-family";
 import { accountingOn } from "@/plugins";
-import { changeByHand, type ByHandChange } from "@/lib/families/by-hand";
 
 // QuickBooks' changes from the Families pages (stage 5's slice P7 moved them here): a linked record's rename, move
 // and make-inactive, a Parent customer's changes, "Create in QuickBooks and link", a family's details, and the
@@ -49,18 +48,6 @@ async function run(ctx: StaffCtx, ask: WriteAsk, rosterTag: string): Promise<Wri
   return r;
 }
 
-/**
- * With no books (no accounting plugin on: docs/superpowers/specs/2026-11-28-accounting-plugin-design.md, section 2),
- * every change below is the portal's own, saved by hand and sent nowhere (src/lib/families/by-hand.ts), whatever
- * links a record kept: the records stand alone. Null while the club keeps books, and the action goes on as today.
- */
-async function byHand(ctx: StaffCtx, change: ByHandChange): Promise<WriteResult | null> {
-  if (await accountingOn()) return null;
-  const r = await changeByHand(change, { actor: op(ctx).actor, ip: ctx.ip, permission: P });
-  if (r.ok) revalidatePath("/", "layout");
-  return r;
-}
-
 /** Who may send a family's create to QuickBooks and link it: the linking permission (the owner's decision of 2026-11-18). */
 const mayLink = (ctx: StaffCtx) => can(ctx.effective, "Accounting.Link.ReadWrite");
 
@@ -69,7 +56,7 @@ const mayLink = (ctx: StaffCtx) => can(ctx.effective, "Accounting.Link.ReadWrite
  * (createInQuickBooksAndLink()): for staff who may change families and link them to accounting, both checked here, with
  * the pages' Roster.Read. `typeQboId`, in flat books with several member types, the one staff chose.
  */
-export const createAndLinkAction = staffAction(P, async (ctx, rosterTag: string, familyId: string, typeQboId?: string | null): Promise<WriteResult> => {
+export const createAndLinkAction = pluginAction("quickbooks", P, async (ctx, rosterTag: string, familyId: string, typeQboId?: string | null): Promise<WriteResult> => {
   const type = typeQboId ?? null;
   if (!canRead(ctx) || !mayLink(ctx) || !tag(rosterTag) || !uuid(familyId) || (type !== null && !id(type))) return NOT_FROM_PAGE;
   if (!(await accountingOn())) return NOT_FROM_PAGE; // no books to make it in
@@ -82,17 +69,15 @@ export const createAndLinkAction = staffAction(P, async (ctx, rosterTag: string,
  * A linked family, member or student renamed (stage 3's slice 9e): saved in the portal first, then sent to QuickBooks
  * with the link's own version (renameLinked()). The page sends the record's kind and app id, a uuid, and no version.
  */
-export const renameLinkedAction = staffAction(P, async (ctx, rosterTag: string, kind: "family" | "student", recordId: string, newName: string): Promise<WriteResult> => {
+export const renameLinkedAction = pluginAction("quickbooks", P, async (ctx, rosterTag: string, kind: "family" | "student", recordId: string, newName: string): Promise<WriteResult> => {
   if (!canRead(ctx) || !tag(rosterTag) || (kind !== "family" && kind !== "student") || !uuid(recordId) || !name(newName)) return NOT_FROM_PAGE;
-  const here = await byHand(ctx, kind === "family" ? { op: "rename_family", familyId: recordId, name: newName } : { op: "rename_student", studentId: recordId, name: newName });
-  if (here) return here;
   const r = await renameLinked({ kind, recordId, name: newName }, rosterTag, op(ctx));
   if (r.ok) revalidatePath("/", "layout");
   return r;
 });
 
 /** A Parent customer renamed: it has no record in the portal, so QuickBooks first, with the version its page was shown. */
-export const renameParentAction = staffAction(P, async (ctx, rosterTag: string, qboId: string, syncToken: string, newName: string): Promise<WriteResult> => {
+export const renameParentAction = pluginAction("quickbooks", P, async (ctx, rosterTag: string, qboId: string, syncToken: string, newName: string): Promise<WriteResult> => {
   if (!tag(rosterTag) || !id(qboId) || !version(syncToken) || !name(newName)) return NOT_FROM_PAGE;
   return run(ctx, { op: "rename", qboId, syncToken, name: newName, parentOnly: true }, rosterTag);
 });
@@ -102,7 +87,7 @@ export const renameParentAction = staffAction(P, async (ctx, rosterTag: string, 
  * shown, under the balance rule (askRosterWrite(); a linked student's or member's is deactivateLinkedAction's, and the
  * write module refuses one here).
  */
-export const deactivateAction = staffAction(P, async (ctx, rosterTag: string, qboId: string, syncToken: string): Promise<WriteResult> => {
+export const deactivateAction = pluginAction("quickbooks", P, async (ctx, rosterTag: string, qboId: string, syncToken: string): Promise<WriteResult> => {
   if (!tag(rosterTag) || !id(qboId) || !version(syncToken)) return NOT_FROM_PAGE;
   return run(ctx, { op: "deactivate", qboId, syncToken }, rosterTag);
 });
@@ -112,10 +97,8 @@ export const deactivateAction = staffAction(P, async (ctx, rosterTag: string, qb
  * rule, with the link's own version (deactivateLinked()). The page sends the record's kind and app id, a uuid, and no
  * version and no QuickBooks id.
  */
-export const deactivateLinkedAction = staffAction(P, async (ctx, rosterTag: string, kind: "family" | "student", recordId: string): Promise<WriteResult> => {
+export const deactivateLinkedAction = pluginAction("quickbooks", P, async (ctx, rosterTag: string, kind: "family" | "student", recordId: string): Promise<WriteResult> => {
   if (!canRead(ctx) || !tag(rosterTag) || (kind !== "family" && kind !== "student") || !uuid(recordId)) return NOT_FROM_PAGE;
-  const here = await byHand(ctx, kind === "family" ? { op: "deactivate_family", familyId: recordId } : { op: "deactivate_student", studentId: recordId });
-  if (here) return here;
   const r = await deactivateLinked({ kind, recordId }, rosterTag, op(ctx));
   if (r.ok) revalidatePath("/", "layout");
   return r;
@@ -130,10 +113,8 @@ const stampOk = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0
  * version to trust. The pages are made again whenever anything may have changed, a stop part way included, so the
  * list shown next is who is still active.
  */
-export const familyInactiveAction = staffAction(P, async (ctx, rosterTag: string, familyId: string, stamp: string): Promise<WriteResult> => {
+export const familyInactiveAction = pluginAction("quickbooks", P, async (ctx, rosterTag: string, familyId: string, stamp: string): Promise<WriteResult> => {
   if (!canRead(ctx) || !tag(rosterTag) || !uuid(familyId) || !stampOk(stamp)) return NOT_FROM_PAGE;
-  const here = await byHand(ctx, { op: "deactivate_family", familyId });
-  if (here) return here;
   const { result, changed } = await askFamilyInactive(familyId, stamp, rosterTag, op(ctx));
   if (changed) revalidatePath("/", "layout");
   return result;
@@ -148,7 +129,7 @@ export const familyInactiveAction = staffAction(P, async (ctx, rosterTag: string
  * (sendContactSaved()). `compare`: the kept items whose compare view the reader may open (it takes Parents.ReadWrite).
  */
 type DetailsDone = { ok: true; message: string; status?: "waiting" | "attention"; current: ContactForm; compare: string[] } | { ok: false; errors: string[]; current?: ContactForm };
-export const saveFamilyDetailsAction = staffAction(P, async (ctx, familyId: string, sent: unknown): Promise<DetailsDone> => {
+export const saveFamilyDetailsAction = pluginAction("quickbooks", P, async (ctx, familyId: string, sent: unknown): Promise<DetailsDone> => {
   if (!canRead(ctx) || !uuid(familyId) || !(await accountingOn())) return NOT_FROM_PAGE;
   const parsed = parseContactForm(sent);
   if (!parsed.ok) return NOT_FROM_PAGE;
@@ -172,7 +153,7 @@ export const saveFamilyDetailsAction = staffAction(P, async (ctx, familyId: stri
 /* ---- The write queue, from the Reconciliation page ---- */
 
 /** "Try again now": a family's or member's create, which makes its customer and links it, also takes the linking permission (tryAgainNow()). */
-export const tryAgainAction = staffAction(P, async (ctx, itemId: string): Promise<Done> => {
+export const tryAgainAction = pluginAction("quickbooks", P, async (ctx, itemId: string): Promise<Done> => {
   if (!canRead(ctx) || !uuid(itemId) || !(await accountingOn())) return NOT_FROM_PAGE;
   const r = await tryAgainNow(itemId, { ...op(ctx), mayLink: mayLink(ctx) });
   if (r.ok) revalidatePath("/staff", "layout");
@@ -184,7 +165,7 @@ export const tryAgainAction = staffAction(P, async (ctx, itemId: string): Promis
  * for their type, count and format, each asked for by "Try again now"'s own function (tryAgainEach()), in its own
  * transaction. The same permissions as "Try again now".
  */
-export const tryAgainManyAction = staffAction(P, async (ctx, itemIds: string[]): Promise<BulkDone> => {
+export const tryAgainManyAction = pluginAction("quickbooks", P, async (ctx, itemIds: string[]): Promise<BulkDone> => {
   const ids = canRead(ctx) && (await accountingOn()) ? idsFrom(itemIds, uuid) : null;
   if (ids === null) return NOT_FROM_PAGE;
   const r = await tryAgainEach(ids, { ...op(ctx), mayLink: mayLink(ctx) });
@@ -196,7 +177,7 @@ export const tryAgainManyAction = staffAction(P, async (ctx, itemIds: string[]):
  * "Link the student to it": a student's given-up create that QuickBooks made all the same, linked to that customer
  * (linkStudentMadeAfterGivingUp()). Linking takes the linking permission as well, checked here with the page's Roster.Read.
  */
-export const linkMadeStudentAction = staffAction(P, async (ctx, rosterTag: string, itemId: string): Promise<WriteResult> => {
+export const linkMadeStudentAction = pluginAction("quickbooks", P, async (ctx, rosterTag: string, itemId: string): Promise<WriteResult> => {
   if (!canRead(ctx) || !mayLink(ctx) || !tag(rosterTag) || !uuid(itemId) || !(await accountingOn())) return NOT_FROM_PAGE;
   const r = await linkStudentMadeAfterGivingUp(itemId, rosterTag, op(ctx));
   if (r.ok) revalidatePath("/", "layout");
@@ -208,14 +189,14 @@ export const linkMadeStudentAction = staffAction(P, async (ctx, rosterTag: strin
  * row showed of QuickBooks and `stamp` seals it to the item, so a value the form sends that isn't what the row showed is
  * refused.
  */
-export const sendPortalValueAction = staffAction(P, async (ctx, itemId: string, shown: string, stamp: string): Promise<WriteResult> => {
+export const sendPortalValueAction = pluginAction("quickbooks", P, async (ctx, itemId: string, shown: string, stamp: string): Promise<WriteResult> => {
   if (!canRead(ctx) || !uuid(itemId) || !str(shown, NAME_MAX * 4) || !str(stamp, TAG_MAX) || !(await accountingOn())) return NOT_FROM_PAGE;
   const r = await sendPortalValue(itemId, shown, stamp, op(ctx));
   revalidatePath("/", "layout");
   return r;
 });
 
-export const giveUpAction = staffAction(P, async (ctx, itemId: string, note: string): Promise<Done> => {
+export const giveUpAction = pluginAction("quickbooks", P, async (ctx, itemId: string, note: string): Promise<Done> => {
   if (!canRead(ctx) || !uuid(itemId) || !str(note, NOTE_MAX * 4) || !(await accountingOn())) return NOT_FROM_PAGE;
   const r = await giveUp(itemId, note, op(ctx));
   if (r.ok) revalidatePath("/staff", "layout");
@@ -227,7 +208,7 @@ export const giveUpAction = staffAction(P, async (ctx, itemId: string, note: str
  * checked here for their type, count and format, and the note, each given up by "Give up"'s own function
  * (giveUpEach()), in its own transaction with the same note. The same permissions as "Give up".
  */
-export const giveUpManyAction = staffAction(P, async (ctx, itemIds: string[], note: string): Promise<BulkDone> => {
+export const giveUpManyAction = pluginAction("quickbooks", P, async (ctx, itemIds: string[], note: string): Promise<BulkDone> => {
   const ids = canRead(ctx) && str(note, NOTE_MAX * 4) && (await accountingOn()) ? idsFrom(itemIds, uuid) : null;
   if (ids === null) return NOT_FROM_PAGE;
   const r = await giveUpEach(ids, note, op(ctx));

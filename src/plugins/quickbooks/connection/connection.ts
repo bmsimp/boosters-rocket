@@ -580,3 +580,62 @@ export async function disconnect(o: QboOp & { acknowledged?: boolean; drawnFor?:
   });
   return { ok: true, revoked };
 }
+
+/** What a turn-off forgot, opened while its transaction held the row, for the revoke asked once it has committed. */
+export type HeldGrant = { relay: boolean; environment: QboEnvironment; token: string; realmId: string; app: QboApp | null };
+
+/**
+ * Today's disconnect, for turning QuickBooks off (stage 5's slice P9, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md
+ * section 5), split at its outside call: in the turn-off's transaction, under the connection row's lock, the tokens are
+ * forgotten as Disconnect forgets them, with a connect in progress (its state), audited as Disconnect is
+ * (`quickbooks.disconnect`, or `quickbooks.relay.disconnect` with `acknowledged: true`), `revoke: "after"`; the keys,
+ * the registration, the links and the cache stay. The refresh token, opened, is handed back for revokeAfterTurnOff(),
+ * so nothing is asked of Intuit or the relay while the turn-off holds its locks. Through the relay it needs the Admin's
+ * acknowledgement and a page drawn for the relay, as Disconnect does, and changes nothing without them. With nothing
+ * connected it forgets only a connect in progress, and hands back no grant.
+ */
+export async function forgetForTurnOff(tx: Tx, o: QboOp & { acknowledged: boolean; drawnFor: string | null }):
+  Promise<{ ok: true; grant: HeldGrant | null; company: { companyName: string | null; realmId: string } | null } | { ok: false; reason: "not_acknowledged" | "stale_page" }> {
+  const [c] = await tx.select().from(qboConnection).for("update");
+  if (!c) return { ok: true, grant: null, company: null };
+  const connected = Boolean(c.realmId && c.refreshTokenCiphertext && c.refreshTokenKeyId);
+  if (!connected) {
+    await tx.update(qboConnection).set({ ...DISCONNECTED, updatedAt: new Date() });
+    return { ok: true, grant: null, company: null };
+  }
+  const relay = c.tokenMode === "relay", environment = environmentOf(c, c.tokenMode);
+  if (relay && o.drawnFor !== "relay") return { ok: false, reason: "stale_page" };
+  if (relay && !o.acknowledged) return { ok: false, reason: "not_acknowledged" };
+  let grant: HeldGrant | null = null;
+  try {
+    const box = secretBox();
+    const token = box.open({ ciphertext: c.refreshTokenCiphertext!, keyId: c.refreshTokenKeyId! }, QBO_AAD.refresh);
+    // Tokens issued through the relay are never revoked with the club's own keys, which didn't issue them.
+    const app = relay ? null : ownAppOf(c, box);
+    if (environment && (relay || app)) grant = { relay, environment, token, realmId: c.realmId!, app };
+  } catch {
+    grant = null; // the keys unreadable: the tokens are still forgotten here, and nothing is revoked
+  }
+  const company = { companyName: c.companyName, realmId: c.realmId! };
+  await tx.update(qboConnection).set({ ...DISCONNECTED, updatedAt: new Date() });
+  await writeAudit(relay
+    ? { actor: o.actor, action: "quickbooks.relay.disconnect", permission: o.permission, ...TARGET, before: company, after: { acknowledged: true, revoke: grant ? "after" : "none", environment, turnedOff: true }, ip: o.ip }
+    : { actor: o.actor, action: "quickbooks.disconnect", permission: o.permission, ...TARGET, before: company, after: { revoke: grant ? "after" : "none", turnedOff: true }, ip: o.ip }, tx);
+  return { ok: true, grant, company };
+}
+
+/**
+ * The revoke a turn-off left for after its commit: asked of Intuit with the club's own keys, or of Boosters Rocket with
+ * the company, as Disconnect asks it, and its answer audited (`quickbooks.turn_off.revoked`). It never throws: the tokens
+ * are forgotten here whatever Intuit says.
+ */
+export async function revokeAfterTurnOff(grant: HeldGrant, o: QboOp): Promise<boolean> {
+  let revoked = false;
+  try {
+    revoked = grant.relay ? await relayRevoke(grant.environment, grant.token, grant.realmId) : grant.app ? await revokeAtIntuit(grant.token, grant.app, grant.environment) : false;
+  } catch {
+    revoked = false;
+  }
+  await writeAudit({ actor: o.actor, action: "quickbooks.turn_off.revoked", permission: o.permission, ...TARGET, after: { revoked, through: grant.relay ? "relay" : "own_app" }, ip: o.ip });
+  return revoked;
+}

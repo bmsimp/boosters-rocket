@@ -45,16 +45,19 @@ export const NOT_TRACKED_WORDS = "Not tracked: no accounting system is on";
  * nothing and writes no row.
  */
 export async function setPaymentsByHand(byHand: boolean, o: { actor: Actor; ip: string | null }): Promise<{ ok: true; changed: boolean }> {
-  return db.transaction(async (tx) => {
-    // Once the row exists it is locked while it is read, so two Admins pressing at once are taken in turn.
-    const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, PAYMENTS_SETTING)).for("update");
-    const before = (row?.value as { byHand?: unknown } | undefined)?.byHand !== false;
-    if (row && before === byHand) return { ok: true as const, changed: false };
-    const value = { byHand };
-    await tx.insert(setting).values({ key: PAYMENTS_SETTING, value })
-      .onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
-    await writeAudit({ actor: o.actor, action: "settings.payments.save", permission: PAYMENTS_PERMISSION,
-      targetType: "setting", targetId: PAYMENTS_SETTING, before: row ? { byHand: before } : null, after: value, ip: o.ip }, tx);
-    return { ok: true as const, changed: true };
-  });
+  return db.transaction((tx) => savePaymentsIn(tx, byHand, o));
+}
+
+/** The same save in the caller's transaction (the turn-off dialog's choice, src/lib/settings/turn-off.ts). */
+export async function savePaymentsIn(tx: Tx, byHand: boolean, o: { actor: Actor; ip: string | null }): Promise<{ ok: true; changed: boolean }> {
+  // Once the row exists it is locked while it is read, so two Admins pressing at once are taken in turn.
+  const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, PAYMENTS_SETTING)).for("update");
+  const before = (row?.value as { byHand?: unknown } | undefined)?.byHand !== false;
+  if (row && before === byHand) return { ok: true as const, changed: false };
+  const value = { byHand };
+  await tx.insert(setting).values({ key: PAYMENTS_SETTING, value })
+    .onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
+  await writeAudit({ actor: o.actor, action: "settings.payments.save", permission: PAYMENTS_PERMISSION,
+    targetType: "setting", targetId: PAYMENTS_SETTING, before: row ? { byHand: before } : null, after: value, ip: o.ip }, tx);
+  return { ok: true as const, changed: true };
 }

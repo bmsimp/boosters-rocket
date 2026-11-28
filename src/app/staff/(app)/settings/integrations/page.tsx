@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { requireStaffPage } from "@/lib/guards";
-import { accountingOn, INSTALLED, settingsOff } from "@/plugins";
-import { Badge, CalendarDate, List, ListRow, StatusDot } from "@/app/components/ui";
+import { accountingOn, INSTALLED, installedPlugin, settingsOff } from "@/plugins";
+import { Badge, CalendarDate, List, ListRow, Notice, StatusDot } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
 import { integrationRows, type IntegrationRow } from "../statuses";
@@ -41,14 +41,30 @@ function RowStatus({ row }: { row: IntegrationRow }): ReactNode {
  * accounting system on, the Accounting kind offers each installed one to turn on instead. It shows no family's data, so
  * opening it is not audited.
  */
-export default async function IntegrationsPage() {
+/**
+ * Said once an accounting system was turned off (stage 5's slice P9): its page is gone, so its answer is drawn here, in
+ * fixed words with the installed plugin's own name (`was`, its key) and the payments choice made (`off`). Nothing typed
+ * into the address is shown.
+ */
+function turnedOffWords(was: unknown, off: unknown): string | null {
+  const p = typeof was === "string" ? installedPlugin(was) : null;
+  if (!p || p.kind !== "accounting" || (off !== "byHand" && off !== "none")) return null;
+  return off === "byHand"
+    ? `${p.name} is off. Families ${p.nouns?.books ?? "your books"} showed as paid are marked paid, and staff mark the rest by hand.`
+    : `${p.name} is off. Payment requirements are hidden from parents.`;
+}
+
+export default async function IntegrationsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   const ctx = await requireStaffPage("Settings.Integrations.ReadWrite");
+  const asked = await searchParams;
+  const turnedOff = turnedOffWords(asked?.was, asked?.off);
   const rows = await integrationRows(integrationItems(ctx.effective, await settingsOff()));
   // With no accounting system on, the payments choice (stage 5's slice P5b; the spec's section 2a, mock screen 2b).
   const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
   return (
     <main className="wrap single integrations-page">
       <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it." />
+      {payments && turnedOff && <Notice tone="done">{turnedOff}</Notice>}
       {payments && (
         // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
         <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">

@@ -4,6 +4,7 @@ import { staffAction } from "@/lib/guards";
 import { PAYMENTS_PERMISSION, setPaymentsByHand } from "@/lib/settings/payments";
 import { accountingOn } from "@/plugins";
 import { TURN_ON_PERMISSION, turnOnAccounting } from "@/lib/settings/turn-on";
+import { TURN_OFF_PERMISSION, turnOffAccounting } from "@/lib/settings/turn-off";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
@@ -31,4 +32,20 @@ export const turnOnAccountingAction = staffAction(TURN_ON_PERMISSION, async (ctx
   if (!r.ok) return r;
   revalidatePath("/", "layout");
   return { ok: true, message: "QuickBooks Online is on. Connect it next.", next: "/staff/settings/quickbooks/setup" };
+});
+
+/**
+ * Turns the accounting system off (stage 5's slice P9), Admin only, from its own page's dialog: `key`, the plugin's;
+ * `payments`, the dialog's choice, one of the two words (the dialog can't be confirmed without one); `ack`, "yes" when
+ * the dialog's box was ticked (through Boosters Rocket, Disconnect's acknowledgement), and `drawnFor`, the app the page
+ * was drawn for. Anything else is refused. Refused too, in words, while anything is half done. Once off, its page
+ * answers Not found, so the person is sent to Integrations (`next`), which says it is off.
+ */
+export const turnOffAccountingAction = staffAction(TURN_OFF_PERMISSION, async (ctx, key: unknown, payments: unknown, ack: unknown, drawnFor: unknown): Promise<Done & { next?: string }> => {
+  if (key !== "quickbooks" || (payments !== "byHand" && payments !== "none") || (ack !== "yes" && ack !== "no")
+    || (drawnFor !== "relay" && drawnFor !== "own_app" && drawnFor !== "none")) return NOT_FROM_PAGE;
+  const r = await turnOffAccounting(key, { payments, acknowledged: ack === "yes", drawnFor }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
+  if (!r.ok) return { ok: false, errors: r.errors };
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${r.name} is off.`, next: `/staff/settings/integrations?off=${payments}&was=${key}` };
 });

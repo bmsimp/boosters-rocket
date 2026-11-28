@@ -841,7 +841,8 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       const action = code(everything.find((s) => s.file === MAY_START_CHECK[1])!.text);
       expect(action).toContain(`const writes = ready.environment === "sandbox";`);
       expect(action).toContain("runSandboxCheck({ staffUserId: ctx.staffUserId, label: ctx.email, ip: ctx.ip, writes })");
-      expect(action).toMatch(/export const runCheckAction = staffAction\(P, /);
+      // Refused while QuickBooks is off (stage 5's slice P9), as its page is.
+      expect(action).toMatch(/export const runCheckAction = pluginAction\("quickbooks", P, /);
       expect(action).toContain(`const P = "Settings.QuickBooks.ReadWrite" as const;`);
       const guard = code(writer).slice(code(writer).indexOf(CHECK_GUARD));
       expect(guard.indexOf("const c = await getConnection();")).toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { parentAction } from "@/lib/guards";
+import { pluginParentAction } from "@/lib/guards";
 import { confirmMyBuyout, switchMyBuyoutBack } from "@/plugins/quickbooks/buyouts/writes";
 
 /**
@@ -10,13 +10,13 @@ import { confirmMyBuyout, switchMyBuyoutBack } from "@/plugins/quickbooks/buyout
  * within the session's family, and works the amount out again; nothing sent here names a customer, an item or an
  * amount. Every page that shows the requirement or the family's money is shown again afterward.
  */
-export const confirmBuyoutAction = parentAction(async (ctx, requirementId: unknown, key: unknown, subject: unknown, stamp: unknown) => {
+export const confirmBuyoutAction = pluginParentAction("quickbooks", async (ctx, requirementId: unknown, key: unknown, subject: unknown, stamp: unknown) => {
   const r = await confirmMyBuyout(ctx, requirementId, key, subject, stamp);
   revalidatePath("/", "layout");
   return r;
 });
 
-export const switchBackAction = parentAction(async (ctx, requirementId: unknown, key: unknown, stamp: unknown) => {
+export const switchBackAction = pluginParentAction("quickbooks", async (ctx, requirementId: unknown, key: unknown, stamp: unknown) => {
   const r = await switchMyBuyoutBack(ctx, requirementId, key, stamp);
   revalidatePath("/", "layout");
   return r;
