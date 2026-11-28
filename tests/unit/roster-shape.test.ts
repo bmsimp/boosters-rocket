@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseShapeForm, shapeTypeIds, missingTypes, describeShape, type TypeRow } from "@/lib/roster/shape";
+import { parseShapeForm, shapeTypeIds, missingTypes, describeShape, type TypeRow } from "@/plugins/quickbooks/books/shape";
 
 const types: TypeRow[] = [
   { qboId: "1", name: "Family", active: true }, { qboId: "2", name: "Parent", active: true }, { qboId: "3", name: "Student", active: true },

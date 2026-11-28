@@ -10,9 +10,9 @@ import { eachRow, type RowDone } from "@/lib/bulk";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
-import { refreshRoster } from "./refresh";
-import { getRosterSource, GIVEN_UP_FOR_COMPANY_NOTE, ofRosterCompany, ROSTER_JOB } from "./source";
-import { ROSTER_LOCK } from "./shape";
+import { refreshRoster } from "../books/refresh";
+import { getRosterSource, GIVEN_UP_FOR_COMPANY_NOTE, ofRosterCompany, ROSTER_JOB } from "../books/source";
+import { ROSTER_LOCK } from "../books/shape";
 import { lockRosterAs, rosterTagOf } from "@/lib/seasons/roster-lock";
 import { alignAfterWrite, applyWritten, balanceUnread, BEING_SENT_NOW, changeOwnRecord, closeEarlierContacts, CONTACT_AWAITS_READ, contactShown, CREDIT_BALANCE, CUSTOMER_HAS_GUARDIAN, EMAIL_TOO_LONG, FAMILY_HELD, guardianCustomerLinked, guardianOf, isSavedFirst, NAME_UNUSABLE, itemLockFree, madeAfterGivingUp, markMoveMoneyStale, moveMoneyNotes, REFRESH_ASK_KEY,
   replaceRefusedCreates, sendWrite, tryDeactivate, trySavedItem, whileItemHeld, whoStopped, contactStopsNow, emailShown, emailStopsNow, type ContactNotOffered, type EmailNotOffered, type JoinedNow, type MadeAfterGivingUp,
@@ -182,7 +182,7 @@ async function tryRosterItem(item: Item, w: RosterWrite, now: Date, refreshedAt:
   // first, by the one rule, and a balance keeps it refused (trySavedItem()), never stuck.
   if (w.op === "deactivate" && guardianOf(w) !== null) return saved(null);
   if (w.op === "deactivate") {
-    // Nobody with a balance is made inactive, here as when staff press it (src/lib/roster/writes.ts): the balance is read
+    // Nobody with a balance is made inactive, here as when staff press it (src/plugins/quickbooks/writes/writes.ts): the balance is read
     // again first, by the one rule (balanceStops()). Any balance makes the item stuck (`open_balance`, or
     // `credit_balance` for a credit), and nothing is sent; one QuickBooks shows inactive already is found made. A read
     // that may go through later waits for the next try, as a send would; one that won't makes it stuck. A stale answer

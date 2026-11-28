@@ -1,6 +1,6 @@
 // The statuses of the accounting links screen (stage 4's slices M1, M2 and M3a of docs/superpowers/specs/2026-11-18-app-owned-families-design.md,
 // section 4, "Statuses"), worked out at each view and stored nowhere. Pure: it reads nothing.
-import type { Cust } from "@/lib/roster/model";
+import type { Cust } from "@/plugins/quickbooks/books/model";
 
 /**
  * Each status's fixed key, in the order the screen offers them. `left_unlinked` (slice M3a) is a family staff chose to

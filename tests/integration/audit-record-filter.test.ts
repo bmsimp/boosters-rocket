@@ -5,7 +5,7 @@ import { accountingLink, accountingLinkEnded, auditLog, family, guardian, studen
 import { asAppFamilyId, asAppStudentId } from "@/lib/families/ids";
 import { writeAudit } from "@/lib/audit/log";
 import { auditExportRows, auditExportScope, auditPage, parseAuditFilters } from "@/lib/audit/query";
-import { clearRosterOfOtherCompany, setRosterSource } from "@/lib/roster/source";
+import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
 import { resetDb, seedParent } from "../helpers/db";
 import { fam, seedCache, seedShape, stu } from "../helpers/roster-cache";
 import { recordOfCustomer } from "../helpers/app-records";

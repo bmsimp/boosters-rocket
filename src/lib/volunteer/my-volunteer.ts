@@ -4,7 +4,7 @@
 // families spec), and every sign-up is read and written by those records. No link to the accounting system is needed. Of other families a parent gets
 // one number per shift, the places filled, and never a name, a sign-up or a count of their own. Every id from the
 // browser (a shift, a sign-up, the student who fills a place, by the app's own id) is looked up within the session's
-// family, or refused. It never imports a staff-only module (./setup.ts, src/lib/roster/queries.ts, the seasons'
+// family, or refused. It never imports a staff-only module (./setup.ts, src/plugins/quickbooks/books/queries.ts, the seasons'
 // set-up and progress modules): tests/integration/page-guards.test.ts scans this file.
 import "server-only";
 import { and, asc, count, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";

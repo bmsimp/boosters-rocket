@@ -13,12 +13,12 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, family, familyMoney, guardian, qboConnection, qboCustomer, student, writeQueue } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
-import { NOT_HERE } from "@/lib/roster/operations";
-import { coverStamp, familyCover, LINKED_DEACTIVATE, MAKING_LOCK } from "@/lib/roster/writes";
-import { TRY_AGAIN_NEEDS_LINKING } from "@/lib/roster/queue";
+import { NOT_HERE } from "@/plugins/quickbooks/books/operations";
+import { coverStamp, familyCover, LINKED_DEACTIVATE, MAKING_LOCK } from "@/plugins/quickbooks/writes/writes";
+import { TRY_AGAIN_NEEDS_LINKING } from "@/plugins/quickbooks/writes/queue";
 import { addGuardianAction, reinstateGuardianAction, removeGuardianAction } from "@/app/staff/(app)/parents/actions";
-import { addStudentAction, addStudentHereAction, createAction, createAndLinkAction, deactivateAction, deactivateHereAction, deactivateLinkedAction, familyInactiveAction, giveUpAction, moveAction,
-  renameHereAction, renameLinkedAction, renameParentAction, saveFamilyDetailsAction, sendPortalValueAction, tryAgainAction } from "@/app/staff/(app)/roster/write-actions";
+import { addStudentAction, addStudentHereAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "@/app/staff/(app)/roster/write-actions";
+import { createAndLinkAction, deactivateAction, deactivateLinkedAction, familyInactiveAction, giveUpAction, renameLinkedAction, renameParentAction, saveFamilyDetailsAction, sendPortalValueAction, tryAgainAction } from "@/plugins/quickbooks/families/write-actions";
 import RosterPage from "@/app/staff/(app)/roster/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
@@ -27,7 +27,7 @@ import { resetDb } from "../helpers/db";
 import { seedSignedInParent } from "../helpers/parent";
 import { fznCompany, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { connectRoster, REALM, seedAnaRivera, seedQueued, staffWith, WORKER } from "../helpers/roster-writes";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { rowNamed } from "../helpers/table";
 import { recordOfCustomer } from "../helpers/app-records";
 

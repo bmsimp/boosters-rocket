@@ -14,9 +14,9 @@ import { accountingLink, auditLog, guardian, parent, qboConnection, requirement,
 import { EVIDENCE_PER_WAKE, evidenceHealth, runEvidenceJob, storeEvidence } from "@/lib/signed-forms/evidence-job";
 import { formsForMovedStudent } from "@/lib/forms/moved";
 import { healthReport } from "@/lib/health/report";
-import { SOURCE_KEY } from "@/lib/roster/source";
+import { SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import { resetDb, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
-import { ROSTER_LOCK } from "@/lib/roster/shape";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { startDocumensoStub, type DocumensoStub } from "../helpers/documenso-stub";
 import { connectForms, formSetting, requestNow, seedConsent, seedFormRequirement, signedInStub } from "../helpers/forms";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";

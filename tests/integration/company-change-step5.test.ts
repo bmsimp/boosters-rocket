@@ -19,10 +19,10 @@ import {
 import { writeAudit } from "@/lib/audit/log";
 import { auditPage, parseAuditFilters } from "@/lib/audit/query";
 import { beginConnect, beginSwitchConnect, completeConnect, disconnect } from "@/plugins/quickbooks/connection/connection";
-import { NOT_SWITCHED_WORDS, refreshRoster } from "@/lib/roster/refresh";
+import { NOT_SWITCHED_WORDS, refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { evidenceDownload } from "@/lib/signed-forms/evidence";
-import { clearRosterOfOtherCompany, getRosterSource, GIVEN_UP_FOR_COMPANY_NOTE, ROSTER_JOB, setRosterSource, SOURCE_KEY } from "@/lib/roster/source";
-import { ROSTER_LOCK, SHAPE_KEY } from "@/lib/roster/shape";
+import { clearRosterOfOtherCompany, getRosterSource, GIVEN_UP_FOR_COMPANY_NOTE, ROSTER_JOB, setRosterSource, SOURCE_KEY } from "@/plugins/quickbooks/books/source";
+import { ROSTER_LOCK, SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
 import { RUN_KEY } from "@/plugins/quickbooks/money/run-keys";
 import { resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { seedTwoFamilies } from "../helpers/parent";
@@ -33,7 +33,7 @@ import { seedConnected, startQboStub, type QboStub } from "../helpers/qbo-stub";
 
 /**
  * What a change of company clears, and keeps, by open question 16 of the app-owned families spec (stage 4's slice
- * M7a): clearRosterOfOtherCompanyLocked() (src/lib/roster/source.ts). It ends every unpaid live buy-out as the earlier
+ * M7a): clearRosterOfOtherCompanyLocked() (src/plugins/quickbooks/books/source.ts). It ends every unpaid live buy-out as the earlier
  * company's and keeps paid ones counting; gives up the write queue's items still to go; deletes the money cache; moves
  * every link into the link history (`company_changed`) and clears the "Left unlinked" marks; and clears QuickBooks' own
  * copies (the customer list and types, the products and each payment requirement's product, the money run's place, the

@@ -7,10 +7,10 @@ import { staffAction, type StaffCtx } from "@/lib/guards";
 import { getConnection, parseQboAppForm, saveQboApp, beginConnect, beginSwitchConnect, disconnect, DISCONNECT_ACK_NEEDED, DISCONNECT_PAGE_STALE, parseConnectMode, saveConnectMode, type StartRefusal } from "@/plugins/quickbooks/connection/connection";
 import { checkRegistration, makeRelayKey, parsePortalId, savePortalId } from "@/plugins/quickbooks/connection/relay-registration";
 import type { RelayCheck } from "@/plugins/quickbooks/connection/relay";
-import { parseShapeForm, saveShape, type TypeRow } from "@/lib/roster/shape";
-import { previewShape, type ShapePreview } from "@/lib/roster/queries";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { getRosterCompany } from "@/lib/roster/source";
+import { parseShapeForm, saveShape, type TypeRow } from "@/plugins/quickbooks/books/shape";
+import { previewShape, type ShapePreview } from "@/plugins/quickbooks/books/queries";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { getRosterCompany } from "@/plugins/quickbooks/books/source";
 import { SWITCH_PAGE } from "./switch-words";
 
 const P = "Settings.QuickBooks.ReadWrite" as const;

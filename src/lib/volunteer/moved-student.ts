@@ -1,5 +1,5 @@
 // What volunteering does when staff move a student to another family in the portal (afterStudentMoved() in
-// src/lib/roster/writes.ts; since stage 3's slice 9c a move made in QuickBooks is no longer followed). A place belongs
+// src/plugins/quickbooks/writes/writes.ts; since stage 3's slice 9c a move made in QuickBooks is no longer followed). A place belongs
 // to the family it was taken from: the old family's places for that student on shifts still to start are given up,
 // their guardians told; what the student has already done stays with the family it was earned for, so a check-in keeps
 // its credit there, and the new family takes nothing over. Sign-ups name the app's own family and student (stage 2 of

@@ -4,7 +4,7 @@ import { setting } from "@/lib/db/schema";
 
 /**
  * The setting of the take-in of a guardian's phone and mailing address (./contact-take-in.ts), apart from it so that a
- * shape save (src/lib/roster/shape.ts) can withdraw its note without importing the take-in, which reads every person.
+ * shape save (src/plugins/quickbooks/books/shape.ts) can withdraw its note without importing the take-in, which reads every person.
  * Written by migration 0044 as `{ after }`; a roster read made under a shape that holds adds `addressesReadAt`, the
  * worker's own ask for such a read `readAskedAt`, and the take-in `doneAt` once it has run. `addressesReadAt` is kept
  * after the take-in too (stage 3's slice 11b): every roster read under a shape that holds marks it, and a shape save

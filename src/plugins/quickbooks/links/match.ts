@@ -1,7 +1,7 @@
 // Suggestions for the accounting links screen (stage 4's slice M1 of docs/superpowers/specs/2026-11-18-app-owned-families-design.md,
 // section 4, "The mapping screen"): which customer in the books looks like a family's, by its guardians' sign-in
 // addresses alone. Pure: it reads nothing, and is given the roster and the customers that may be suggested.
-import type { Cust, Roster } from "@/lib/roster/model";
+import type { Cust, Roster } from "@/plugins/quickbooks/books/model";
 import { parseEmailField } from "@/lib/parents/emails";
 
 /** A family with no link, by its key (the app's family id, in the portal), and its open guardians' sign-in addresses. */
@@ -33,7 +33,7 @@ export type Suggestion<K> =
  * Parent customer held it. A student customer's email never counts (buildRoster() lists students apart), nor does a
  * stray Parent customer under no family, nor a name: a name never suggests by itself.
  *
- * Only the customers in `pool` may be suggested: the customers no family is linked to (src/lib/roster/no-family.ts,
+ * Only the customers in `pool` may be suggested: the customers no family is linked to (src/plugins/quickbooks/books/no-family.ts,
  * noFamilyPool()), found in `roster` as families (members in flat books). Nothing narrows between candidates: a
  * guardian in two families whose address is on both families' customers makes each family `several`, as does any one
  * address that two unlinked families share; staff pick by hand (a later slice).

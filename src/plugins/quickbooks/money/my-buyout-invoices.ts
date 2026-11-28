@@ -9,7 +9,7 @@ import { buyout, requirement, type StoredInvoice } from "@/lib/db/schema";
 import { LIVE_STATES } from "@/plugins/quickbooks/buyouts/rules";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { activeFamilyOf } from "@/lib/families/session-family";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 
 /** An invoice the portal made for this family's buy-out: the customer it was raised on, and the requirement it pays instead of. */
 type BuyoutInvoice = { customerQboId: string; requirementTitle: string };

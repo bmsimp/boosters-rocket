@@ -2,7 +2,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, requirement, volunteerCredit, volunteerEvent, volunteerShift, volunteerShiftRequirement, volunteerSignup } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { calendarDayIn } from "@/lib/settings/club";
 import { recordOfCustomer, syncAppRecords } from "./app-records";
 import type { ParentFamilySpec } from "./parent";

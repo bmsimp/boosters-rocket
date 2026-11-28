@@ -19,10 +19,10 @@ import { accountingLink, family, familyMoney, qboCustomer, student, volunteerCre
 import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
 import { askFamilyInactive, BEING_SENT_NOW, changeInPortal, coverStamp, createInQuickBooksAndLink, FAMILY_BEING_CHANGED, FAMILY_BUSY, FAMILY_MAKING_NOW, FAMILY_WAITING, familyCover, INACTIVE_THERE_CODE, keptMoveWords, MAKING_LOCK,
-  MOVE_PENDING, moveStudent, moveTargets, NO_FAMILY_CUSTOMER, PLACE_DIFFERS, portalValueStamp, renameLinked, sendPortalValue, SENDING_LOCK, STUDENT_BEING_CHANGED, TOP_OF_TREE, WRITE_COPY } from "@/lib/roster/writes";
-import { giveUp, loadOpenWrites, REFUSED_NOT_AGAIN, runWriteQueue, tryAgainNow } from "@/lib/roster/queue";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { afterStudentMoved } from "@/lib/roster/writes";
+  MOVE_PENDING, moveStudent, moveTargets, NO_FAMILY_CUSTOMER, PLACE_DIFFERS, portalValueStamp, renameLinked, sendPortalValue, SENDING_LOCK, STUDENT_BEING_CHANGED, TOP_OF_TREE, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
+import { giveUp, loadOpenWrites, REFUSED_NOT_AGAIN, runWriteQueue, tryAgainNow } from "@/plugins/quickbooks/writes/queue";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { afterStudentMoved } from "@/plugins/quickbooks/writes/writes";
 import { sessionFamily } from "@/lib/families/session-family";
 import { findMyForm } from "@/lib/forms/my-forms";
 import { findMySignedPdf } from "@/lib/forms/my-evidence";

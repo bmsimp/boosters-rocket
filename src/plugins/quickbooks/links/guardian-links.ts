@@ -23,8 +23,8 @@ import { accountingLink, accountingLinkEnded, writeQueue } from "@/lib/db/schema
 import { writeAudit } from "@/lib/audit/log";
 import { asAppFamilyId, QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { isQboId } from "@/plugins/quickbooks/connection/client";
-import { blocksOthers, familySendingFree, guardianCustomerLinked, recordSendingFree } from "@/lib/roster/writes";
-import { ofRosterCompany } from "@/lib/roster/source";
+import { blocksOthers, familySendingFree, guardianCustomerLinked, recordSendingFree } from "@/plugins/quickbooks/writes/writes";
+import { ofRosterCompany } from "@/plugins/quickbooks/books/source";
 import { isUuid } from "@/lib/seasons/ids";
 import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { LINK_COPY, type LinkDone, type LinkOp } from "./link-writes";
@@ -34,7 +34,7 @@ import { guardianLinkStampHolds, guardianUnlinkStampHolds, isGuardianChosen } fr
 /** A press's answer, and on success the guardian's family (for the action to show its page again; never sent to the browser). */
 export type GuardianLinkDone = LinkDone | { ok: true; message: string; familyId: AppFamilyId };
 const no = (...errors: string[]): LinkDone => ({ ok: false, errors });
-/** A queue item that holds a guardian press back: waiting, stuck, or kept (`refused`), of the roster's company (ofRosterCompany, src/lib/roster/source.ts). */
+/** A queue item that holds a guardian press back: waiting, stuck, or kept (`refused`), of the roster's company (ofRosterCompany, src/plugins/quickbooks/books/source.ts). */
 const OPEN_ITEM = ["waiting", "stuck", "refused"] as const;
 
 /** The last words of every refusal made once the arguments and the roster tag have been checked, as LINK_COPY's: the action shows the screen again. */

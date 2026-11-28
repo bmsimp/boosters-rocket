@@ -15,7 +15,7 @@ import { familyPage } from "@/app/staff/(app)/family-pages";
 import { IntegrationLogo } from "@/app/staff/(app)/settings/integration-logo";
 import { confirmLinkAction, leaveUnlinkedAction, linkDetailsAction, linkGuardianAction, linkSuggestedManyAction, reviewLinkAction, sendAllAction, sendDifferenceAction, takeDifferenceAction, undoLeaveUnlinkedAction, unlinkAction, unlinkGuardianAction } from "./actions";
 import { GuardianLinkPress, LinkAnswers, LinkAnswersShown, LinkGiveUp, LinkPress, LinkUnlink } from "./link-press";
-import { giveUpAction } from "../roster/write-actions";
+import { giveUpAction } from "@/plugins/quickbooks/families/write-actions";
 import { CustomersWithNoFamily } from "./no-family";
 import { ImportOffer, ImportReview } from "./import-review";
 import { LinkSuggestedBulk, type SuggestedPick } from "./bulk-presses";
@@ -87,7 +87,7 @@ const listed = (names: readonly string[]) => (names.length <= 1 ? names.join("")
 /**
  * How an open guardian row's own link stands (slice M3c), in words, after ownLinkWords(): their own Parent customer
  * (what the portal sends to), one shared with another guardian, one elsewhere in the books, or one the books' copy
- * doesn't hold. Nothing is sent for any but their own (ownParentCustomer(), src/lib/roster/writes.ts).
+ * doesn't hold. Nothing is sent for any but their own (ownParentCustomer(), src/plugins/quickbooks/writes/writes.ts).
  */
 function standingWords(g: GuardianShown): string {
   switch (g.standing) {

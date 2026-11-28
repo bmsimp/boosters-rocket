@@ -18,10 +18,10 @@ import { filterLinkRows, loadAccountingLinks, type LinkRow, type LinksView } fro
 import { LINK_COPY, reviewCarriedOver } from "@/plugins/quickbooks/links/link-writes";
 import { reviewStamp } from "@/plugins/quickbooks/links/stamp";
 import { auditPage, parseAuditFilters } from "@/lib/audit/query";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { addFamily } from "@/lib/roster/writes";
-import { SHAPE_KEY } from "@/lib/roster/shape";
-import { SOURCE_KEY } from "@/lib/roster/source";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { addFamily } from "@/plugins/quickbooks/writes/writes";
+import { SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
+import { SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { reviewLinkAction } from "@/app/staff/(app)/links/actions";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";

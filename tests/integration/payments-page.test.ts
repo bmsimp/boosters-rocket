@@ -11,7 +11,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, buyout, familyMoney, guardian, qboConnection, qboCustomer, setting, type StoredInvoice } from "@/lib/db/schema";
-import { setRosterSource } from "@/lib/roster/source";
+import { setRosterSource } from "@/plugins/quickbooks/books/source";
 import { calendarDayIn } from "@/lib/settings/club";
 import PaymentsPage from "@/app/(parent)/payments/page";
 import HomePage from "@/app/(parent)/page";

@@ -15,7 +15,7 @@ import { BUYOUT_CHECK_MARK } from "@/lib/jobs/marks";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { healthReport } from "@/lib/health/report";
 import { TOKEN_JOB } from "@/plugins/quickbooks/worker-jobs";
-import { ROSTER_JOB } from "@/lib/roster/refresh";
+import { ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
 import { INSTALLED, settingsOff } from "@/plugins";
 import StaffHome from "@/app/staff/(app)/page";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";

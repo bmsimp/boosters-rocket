@@ -28,11 +28,11 @@ import { clearLeftUnlinked } from "@/lib/families/left-unlinked";
 import { recordNameWords } from "@/lib/families/words";
 import { forgetFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { isQboId } from "@/plugins/quickbooks/connection/client";
-import { noFamilyPool, type AimedAt } from "@/lib/roster/no-family";
-import { blocksOthers, familyCreateWaiting, NO_FAMILY_CUSTOMER, queueSendIn, readyToSend, recordSendingFree } from "@/lib/roster/writes";
-import { loadOpenWrites } from "@/lib/roster/queue";
-import { ofRosterCompany } from "@/lib/roster/source";
-import { nameKey } from "@/lib/roster/names";
+import { noFamilyPool, type AimedAt } from "@/plugins/quickbooks/books/no-family";
+import { blocksOthers, familyCreateWaiting, NO_FAMILY_CUSTOMER, queueSendIn, readyToSend, recordSendingFree } from "@/plugins/quickbooks/writes/writes";
+import { loadOpenWrites } from "@/plugins/quickbooks/writes/queue";
+import { ofRosterCompany } from "@/plugins/quickbooks/books/source";
+import { nameKey } from "@/plugins/quickbooks/books/names";
 import { isUuid } from "@/lib/seasons/ids";
 import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { readCustomerAims, readLinkBasics, REVIEW_LEFT_WORDS, SEND_ALL_MAX, sendAllKeys, sendAllShown, type LinkBasics, type LinksState, type ReviewLeftWhy, type SendOffer } from "./mapping";
@@ -162,7 +162,7 @@ async function linkIn(tx: Tx, b: LinkBasics, familyId: AppFamilyId, customerId: 
 /**
  * How many students' moves into these families, kept only because the family had no customer in the books
  * (NO_FAMILY_CUSTOMER), can be sent now that they are linked, where Reconciliation offers it: only while the cache
- * holds the student's customer active, the rule loadOpenWrites() (src/lib/roster/queue.ts) applies to a kept move
+ * holds the student's customer active, the rule loadOpenWrites() (src/plugins/quickbooks/writes/queue.ts) applies to a kept move
  * before it asks whether the family joined is linked. One query.
  */
 async function keptMovesInto(tx: Tx, b: LinkBasics, familyKeys: readonly string[]): Promise<number> {
@@ -398,7 +398,7 @@ export function reviewedWords(s: { family: string; customer: string; confirmed: 
 
 /** A buy-out that isn't settled (the owner's choice 3 for slice M3b, which the owner confirmed on 2026-11-21): an unlink is refused while one stands. */
 const UNSETTLED_BUYOUT = ["being_invoiced", "invoiced", "being_voided", "stuck"] as const;
-/** A queue item that holds an unlink back: waiting, stuck, or kept (`refused`), of the roster's company (ofRosterCompany, src/lib/roster/source.ts). */
+/** A queue item that holds an unlink back: waiting, stuck, or kept (`refused`), of the roster's company (ofRosterCompany, src/plugins/quickbooks/books/source.ts). */
 const OPEN_ITEM = ["waiting", "stuck", "refused"] as const;
 
 /**
@@ -546,7 +546,7 @@ export function unlinkedWords(s: { family: string; customer: string | null; stud
  * one the accounting links screen aims at): read in that press's transaction, after its own exclusive roster lock, by
  * the screen's own rule (readCustomerAims(): a Suggested row's suggestion, a Several possible row's candidate, or a
  * customer a given-up create of an active family with no family link made). Passed to familyFromCustomer() by its
- * action, so src/lib/roster/no-family.ts never imports this screen's modules (which import it).
+ * action, so src/plugins/quickbooks/books/no-family.ts never imports this screen's modules (which import it).
  *
  * What it can't hold still: unblocking a person and a parent's confirmed change of sign-in email change the addresses
  * the matcher reads without taking the roster lock (readLinkBasics()), so one that commits after this read and before

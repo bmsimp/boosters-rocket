@@ -3,7 +3,7 @@ import { NO_TOKEN } from "@/plugins/quickbooks/connection/client";
 import { detailKey } from "@/lib/parents/contact-fields";
 import { fieldSignsIn } from "@/lib/parents/email-field";
 import { parseEmailField } from "@/lib/parents/emails";
-import { nameKey } from "./names";
+import { nameKey } from "../books/names";
 
 /**
  * The rules of the write queue (v1 spec §4, §8.4), pure: what a failed write was, when a waiting one is tried again,

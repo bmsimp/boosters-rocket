@@ -4,7 +4,7 @@ import { familyMoney, parent, parentAuthAccount, parentAuthSession, parentAuthUs
 import { resolveParentSession, type ParentIdentity } from "@/lib/auth/resolve";
 import { chooseFamily } from "@/lib/parents/family-choice";
 import { formatMoney } from "@/lib/cents";
-import { getRosterSource, SOURCE_KEY } from "@/lib/roster/source";
+import { getRosterSource, SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import { seedGuardian, seedParent, seedParentSession } from "./db";
 import { SIGNINS_ON, addToCache, fam, par, seedParentSettings, seedShape, stu } from "./roster-cache";
 import { TRIP_DEPOSIT_ITEM, seedTwoFamilySeason, type FamilySeason } from "./season";

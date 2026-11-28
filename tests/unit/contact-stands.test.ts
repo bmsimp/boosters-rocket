@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { beforeResend, contactStands, heldInCache, type CachedCustomer } from "@/lib/roster/write-rules";
+import { beforeResend, contactStands, heldInCache, type CachedCustomer } from "@/plugins/quickbooks/writes/write-rules";
 import type { RosterWrite } from "@/lib/db/schema";
 
 /**

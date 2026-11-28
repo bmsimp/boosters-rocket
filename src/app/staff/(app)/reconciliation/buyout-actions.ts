@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { closeBuyout } from "@/plugins/quickbooks/buyouts/close";
-import { NOTE_MAX } from "@/lib/roster/queue";
+import { NOTE_MAX } from "@/plugins/quickbooks/writes/queue";
 import { isUuid } from "@/lib/seasons/ids";
 
 // Closing a buy-out, from Reconciliation and from a family's buy-outs page (src/plugins/quickbooks/buyouts/close.ts). Like every other

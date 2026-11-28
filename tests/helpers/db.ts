@@ -9,7 +9,7 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { mailConfigHash } from "@/lib/mail/config-hash";
 import type { StoredMailConfig } from "@/lib/mail/types";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { recordOfCustomer } from "./app-records";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
 

@@ -1,4 +1,4 @@
-// When staff move a student to another family in the portal (afterStudentMoved() in src/lib/roster/writes.ts; since
+// When staff move a student to another family in the portal (afterStudentMoved() in src/plugins/quickbooks/writes/writes.ts; since
 // stage 3's slice 9c a move made in QuickBooks is no longer followed): what happens to the student's forms. A form signed and sealed is the
 // club's record and goes with the student, its kept evidence too, so it still counts for them; but who signed it and its
 // PDF stay the old family's: a parent of the new family reads only "Signed" (signedWithin(), src/lib/forms/requests.ts).
@@ -35,7 +35,7 @@ export function movedStudentPlan(rows: readonly { id: string; state: SignatureRe
  * by movedStudentPlan(), each change audited. The documents to withdraw are queued for the worker; the answer lists
  * them too, for a caller that would rather withdraw them itself after the commit.
  *
- * The move comes by the app's own records (moveStudent() in src/lib/roster/writes.ts, which saves it in the portal
+ * The move comes by the app's own records (moveStudent() in src/plugins/quickbooks/writes/writes.ts, which saves it in the portal
  * first, into one of the portal's own active families): the student, the family left and the family joined, each
  * linked to QuickBooks or not.
  */

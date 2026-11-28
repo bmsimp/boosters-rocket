@@ -17,11 +17,11 @@ import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/
 import { endedLinksHeld } from "@/plugins/quickbooks/links/ended-links";
 import { leaveUnlinked, linkFamilyToCustomer } from "@/plugins/quickbooks/links/link-writes";
 import { loadAccountingLinks, type LinkRow } from "@/plugins/quickbooks/links/mapping";
-import { addFamily, askRosterWrite, changeInPortal, createInQuickBooksAndLink, ENDED_HELD, STUDENT_HELD } from "@/lib/roster/writes";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { SOURCE_KEY } from "@/lib/roster/source";
+import { addFamily, askRosterWrite, changeInPortal, createInQuickBooksAndLink, ENDED_HELD, STUDENT_HELD } from "@/plugins/quickbooks/writes/writes";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import { reinstateGuardian } from "@/lib/parents/guardians";
-import { createAndLinkAction } from "@/app/staff/(app)/roster/write-actions";
+import { createAndLinkAction } from "@/plugins/quickbooks/families/write-actions";
 import RosterPage from "@/app/staff/(app)/roster/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
 import { resetDb, seedParent } from "../helpers/db";

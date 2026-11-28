@@ -23,7 +23,7 @@ import { CLOSE_WORDS, EARLIER_WORDS } from "@/plugins/quickbooks/buyouts/closing
 import { CLOSE_COPY, closeBuyout } from "@/plugins/quickbooks/buyouts/close";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
-import { clearRosterOfOtherCompany, SOURCE_KEY } from "@/lib/roster/source";
+import { clearRosterOfOtherCompany, SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import VolunteerPage from "@/app/(parent)/volunteer/page";
 import SeasonPage from "@/app/(parent)/season/page";
 import { resetDb, untilALockIsAwaited } from "../helpers/db";

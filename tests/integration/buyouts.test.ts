@@ -21,9 +21,9 @@ import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { LINK_COPY, unlinkFamily } from "@/plugins/quickbooks/links/link-writes";
 import { loadAccountingLinks } from "@/plugins/quickbooks/links/mapping";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { runWriteQueue } from "@/lib/roster/queue";
-import { clearRosterOfOtherCompany } from "@/lib/roster/source";
-import { describeWrite } from "@/lib/roster/queue";
+import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
+import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
+import { describeWrite } from "@/plugins/quickbooks/writes/queue";
 import { confirmBuyoutAction, switchBackAction } from "@/app/(parent)/volunteer/pay-instead/actions";
 import VolunteerPage from "@/app/(parent)/volunteer/page";
 import SeasonPage from "@/app/(parent)/season/page";
@@ -36,7 +36,7 @@ import { BUYOUT_ITEM, buyoutFamily, buyoutsOf, queueOf, seedBuyout, seedBuyoutRe
 import { seedCheckIn, seedEvent, seedOutsideCredit, seedShift, seedSignup } from "../helpers/volunteer";
 import { addToCache, P_TYPES, storeShape, stu } from "../helpers/roster-cache";
 import { staffWith } from "../helpers/roster-writes";
-import { SHAPE_KEY } from "@/lib/roster/shape";
+import { SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
 import { recordOfCustomer, subjectColumns, syncAppRecords } from "../helpers/app-records";
 
 let stub: QboStub;
@@ -496,7 +496,7 @@ describe("the write queue's share of a buy-out", () => {
     const b = await seedBuyout({ requirementId: req, familyQboId: FAMILY, chosenBy: p.identity.parentId, state: "being_invoiced" });
     const [item] = await db.insert(writeQueue).values({ realmId: b.realmId, request: { op: "invoice_create", buyoutId: b.id, customerQboId: FAMILY, itemQboId: BUYOUT_ITEM, units: 2, unitCents: 5000 },
       familyId: b.familyId, sent: false, tries: 0, nextTryAt: new Date(Date.now() - 1000) }).returning();
-    const { giveUp } = await import("@/lib/roster/queue");
+    const { giveUp } = await import("@/plugins/quickbooks/writes/queue");
     const op = { actor: { door: "staff" as const, id: null, label: "treasurer@club.org" }, ip: null, permission: "Roster.Family.ReadWrite" };
     let gaveUp: unknown = null;
     stub.onApiRequest = async (c) => {
@@ -520,7 +520,7 @@ describe("the write queue's share of a buy-out", () => {
     const b = await seedBuyout({ requirementId: req, familyQboId: FAMILY, chosenBy: p.identity.parentId, state: "being_invoiced" });
     const [item] = await db.insert(writeQueue).values({ realmId: b.realmId, request: { op: "invoice_create", buyoutId: b.id, customerQboId: FAMILY, itemQboId: BUYOUT_ITEM, units: 2, unitCents: 5000 },
       familyId: b.familyId, sent: false, tries: 0, nextTryAt: later(5) }).returning();
-    const { tryAgainNow } = await import("@/lib/roster/queue");
+    const { tryAgainNow } = await import("@/plugins/quickbooks/writes/queue");
     const op = { actor: { door: "staff" as const, id: null, label: "registrar@club.org" }, ip: null, permission: "Roster.Family.ReadWrite" };
     expect(await tryAgainNow(item!.id, op)).toMatchObject({ ok: false });
     expect((await queueOf(b.id))[0]!.nextTryAt!.getTime()).toBeGreaterThan(Date.now());

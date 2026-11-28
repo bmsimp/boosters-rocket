@@ -15,9 +15,9 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, jobRun, parent, qboCustomer, setting } from "@/lib/db/schema";
 import { TAKE_IN_ASK_EVERY_MS, TAKE_IN_JOB, TAKE_IN_KEY, noteAddressesKept, planContactTakeIn, takeInContactDetails, writeContactTakeIn } from "@/plugins/quickbooks/books/contact-take-in";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { saveShape } from "@/lib/roster/shape";
-import { ROSTER_JOB } from "@/lib/roster/source";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { saveShape } from "@/plugins/quickbooks/books/shape";
+import { ROSTER_JOB } from "@/plugins/quickbooks/books/source";
 import { runDueJobs } from "@/lib/jobs/runner";
 import type { ContactValues } from "@/lib/parents/contact-fields";
 import { NO_DETAILS, familyDetails, personDetails, setPersonDetails } from "../helpers/contact";
@@ -28,7 +28,7 @@ import { addToCache, fam, par, seedRosterRead, seedShape, storeShape, stu } from
 import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 import { connectRoster, seedAnaRivera, WORKER } from "../helpers/roster-writes";
 import { FZN_SHAPE } from "../helpers/qbo-stub";
-import { SOURCE_KEY } from "@/lib/roster/source";
+import { SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 
 let stub: QboStub;
 beforeAll(async () => { stub = await startQboStub(); stubBase.url = stub.base; });

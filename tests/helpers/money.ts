@@ -3,7 +3,7 @@ import { db } from "@/lib/db/client";
 import { accountingLink, familyMoney, setting } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { MONEY_KEY } from "@/plugins/quickbooks/money/settings";
-import { getRosterSource, setRosterSource } from "@/lib/roster/source";
+import { getRosterSource, setRosterSource } from "@/plugins/quickbooks/books/source";
 import { MONEY_REALM, type ParentFamilySpec } from "./parent";
 import { seedConnected, type QboStub } from "./qbo-stub";
 import { syncAppRecords } from "./app-records";

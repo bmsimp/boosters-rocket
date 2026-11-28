@@ -10,8 +10,8 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 // Step 3b's clear made to throw, a set number of times, as a failed transaction or a stopped process would leave it: the
 // rest of the module is the real one (the refresh's backstop calls clearRosterOfOtherCompanyLocked() itself).
 const failClear = vi.hoisted(() => ({ next: 0 }));
-vi.mock("@/lib/roster/source", async (original) => {
-  const m = await original<typeof import("@/lib/roster/source")>();
+vi.mock("@/plugins/quickbooks/books/source", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/books/source")>();
   return { ...m, clearRosterOfOtherCompany: async (...a: Parameters<typeof m.clearRosterOfOtherCompany>) => {
     if (failClear.next > 0) { failClear.next--; throw new Error("the clear's transaction failed"); }
     return m.clearRosterOfOtherCompany(...a);
@@ -22,9 +22,9 @@ import { eq, desc } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, jobRun, qboConnection, qboCustomer, setting } from "@/lib/db/schema";
 import { beginConnect, beginSwitchConnect, completeConnect, disconnect } from "@/plugins/quickbooks/connection/connection";
-import { NOT_SWITCHED_WORDS, refreshRoster, ROSTER_JOB } from "@/lib/roster/refresh";
-import { loadRosterPage } from "@/lib/roster/queries";
-import { saveShape, getShape } from "@/lib/roster/shape";
+import { NOT_SWITCHED_WORDS, refreshRoster, ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
+import { loadRosterPage } from "@/plugins/quickbooks/books/queries";
+import { saveShape, getShape } from "@/plugins/quickbooks/books/shape";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { resetDb, seedStaff } from "../helpers/db";
 import { startQboStub, seedConnected, fznCompany, FZN_SHAPE, type QboStub } from "../helpers/qbo-stub";

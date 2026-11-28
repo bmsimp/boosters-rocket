@@ -1,25 +1,25 @@
 import Link from "next/link";
 import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { loadRosterPage } from "@/lib/roster/queries";
-import { compareContact, compareEmail, isFamilyCreateItem, loadMadeAfterGivingUp, loadOpenWrites, TRY_AGAIN_NEEDS_LINKING, waitingWords, type ContactCompare, type GivenUpMadeView, type QueueView } from "@/lib/roster/queue";
+import { loadRosterPage } from "@/plugins/quickbooks/books/queries";
+import { compareContact, compareEmail, isFamilyCreateItem, loadMadeAfterGivingUp, loadOpenWrites, TRY_AGAIN_NEEDS_LINKING, waitingWords, type ContactCompare, type GivenUpMadeView, type QueueView } from "@/plugins/quickbooks/writes/queue";
 import { isUuid } from "@/lib/seasons/ids";
 import { loadBalances } from "@/plugins/quickbooks/money/balances";
 import { linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { readForReconciliation, type CustomerAim, type KeptPlace } from "@/plugins/quickbooks/links/mapping";
-import { customersWithNoFamily, handful } from "@/lib/roster/no-family";
+import { customersWithNoFamily, handful } from "@/plugins/quickbooks/books/no-family";
 import { LocalTime } from "@/app/components/local-time";
 import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
 import { LinkGiveUp } from "../links/link-press";
 import { WorthALook } from "../balances/worth-a-look";
 import { OneButton } from "../seasons/forms";
-import { giveUpAction, giveUpManyAction, linkMadeStudentAction, sendPortalValueAction, tryAgainAction, tryAgainManyAction } from "../roster/write-actions";
+import { giveUpAction, giveUpManyAction, linkMadeStudentAction, sendPortalValueAction, tryAgainAction, tryAgainManyAction } from "@/plugins/quickbooks/families/write-actions";
 import { BulkSelect } from "@/app/components/ui/bulk-select";
 import { BulkResults } from "@/app/components/ui/bulk-action";
 import { GiveUpBulk, TryAgainBulk, type QueuePick } from "./bulk-presses";
 import { CONTACT_AWAITS_READ, CONTACT_NOT_OFFERED, EMAIL_NOT_OFFERED, EMAIL_TOO_LONG, GUARDIAN_RENAME_TAKEN, GUARDIAN_TAKEN_NAME, guardianOf, keptRefusalWords, NAME_UNUSABLE, keptWordsFor, portalValueStamp,
-  TAKEN_NAME_KEPT } from "@/lib/roster/writes";
+  TAKEN_NAME_KEPT } from "@/plugins/quickbooks/writes/writes";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { BuyoutsToLook, EarlierCompanyBuyouts } from "./buyouts";
 import { familyPage } from "@/app/staff/(app)/family-pages";
@@ -33,14 +33,14 @@ const CODE_WORDS: Record<string, string> = {
   token_busy: "QuickBooks was busy with another request", http_429: "QuickBooks asked the portal to slow down", unreachable: "QuickBooks couldn't be reached",
   timeout: "QuickBooks didn't answer in time", bad_answer: "QuickBooks' answer couldn't be read", moved_on: "the record changed in QuickBooks since, so it wasn't sent again",
   gone: "the record is no longer on the roster", fault_5010: "the record changed in QuickBooks since", fault_6240: "the name is taken in QuickBooks",
-  // Making someone inactive (src/lib/roster/writes.ts): never sent while they have any balance, and what QuickBooks refused, in words.
+  // Making someone inactive (src/plugins/quickbooks/writes/writes.ts): never sent while they have any balance, and what QuickBooks refused, in words.
   open_balance: "they owe something in QuickBooks, so they weren't made inactive: it has to be paid or written off there first, then give this up and ask again",
   credit_balance: "they have a credit in QuickBooks, so they weren't made inactive: it has to be used or refunded there first, then give this up and ask again",
   fault_6220: "QuickBooks says there is a balance on their account: it has to be settled there first (paid or written off, or a credit used or refunded)",
   fault_800: "QuickBooks won't make it inactive while customers under it are still active",
   not_the_customer: "QuickBooks answered about another record, so nothing was sent",
   no_balance: "QuickBooks didn't say what they owe, so nothing was sent",
-  // QuickBooks took it, or may have, and the portal finishes it on its side after its next read (src/lib/roster/queue.ts).
+  // QuickBooks took it, or may have, and the portal finishes it on its side after its next read (src/plugins/quickbooks/writes/queue.ts).
   cache_failed: "QuickBooks made the change, but the portal couldn't take it in at the time: it finishes it after its next read of QuickBooks, sending nothing again",
   answer_other: "QuickBooks answered about another record, so the portal looks for the change after its next read of QuickBooks, sending nothing again",
   made_unmatched: "QuickBooks made a customer for it, but not under the name, family and type sent, so it won't be sent again: check it in QuickBooks, then give it up",

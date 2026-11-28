@@ -32,8 +32,8 @@ import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/pag
 import SwitchCompanyPage from "@/app/staff/(app)/settings/quickbooks/switch/page";
 import { GET as callback } from "@/app/api/quickbooks/callback/route";
 import { AccessDenied } from "@/lib/guards";
-import { getShape } from "@/lib/roster/shape";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { getShape } from "@/plugins/quickbooks/books/shape";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { resetDb, seedStaff } from "../helpers/db";
 import { startQboStub, seedConnected, fznCompany, type QboStub } from "../helpers/qbo-stub";
 

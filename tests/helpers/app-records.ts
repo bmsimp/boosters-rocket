@@ -9,7 +9,7 @@ import { accountingLink, family, guardian, student } from "@/lib/db/schema";
 import { importRecordsFromRoster } from "@/plugins/quickbooks/links/roster-import";
 import { noAppRecordChanges, type AppRecordChanges } from "@/lib/families/changes";
 import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 
 /** Runs the import, importRecordsFromRoster(), in its own transaction, as the mirror ran it until slice 9c. */
 export const syncAppRecords = (): Promise<AppRecordChanges> => db.transaction((tx) => importRecordsFromRoster(tx));

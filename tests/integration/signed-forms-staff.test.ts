@@ -24,7 +24,7 @@ import { remindFamilyAction, remindFormAction, remindRequestAction, saveSchedule
 import { GET as staffDownload } from "@/app/staff/(app)/forms/evidence/[id]/[file]/route";
 import { findMySignedPdf, mySignedDownloads } from "@/lib/forms/my-evidence";
 import { formsForMovedStudent } from "@/lib/forms/moved";
-import { clearRosterOfOtherCompany } from "@/lib/roster/source";
+import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { runEvidenceJob } from "@/lib/signed-forms/evidence-job";
 import { runScheduledReminders } from "@/lib/signed-forms/reminders";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";

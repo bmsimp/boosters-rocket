@@ -15,7 +15,7 @@ const EXEMPT = new Set([path.normalize("src/app/staff/(app)/settings/design-syst
 /** Links inside a sentence that names where something is done, kept as words in their sentence: "file: words". */
 const IN_A_SENTENCE = new Set([
   // A family's roster page, its lede: "… Link it again on Accounting links." ends the page's one quiet line.
-  `${path.normalize("src/app/staff/(app)/roster/[id]/page.tsx")}: Link it again on Accounting links`,
+  `${path.normalize("src/plugins/quickbooks/families/family-page.tsx")}: Link it again on Accounting links`,
 ]);
 const ACTION = /^(Next:|Skip to|Back to step \d|Connect|Disconnect|Reconnect|Move to|Check the|Create|Add an? |Make|Set up|Start|Switch|Pick|Link (it|them)|Write the|Go to|Continue|Save|Send|Pay\b|Run)/;
 const ELEMENT = /<(a|Link)\b((?:[^>{]|\{[^}]*\})*)>([\s\S]*?)<\/\1>/g;

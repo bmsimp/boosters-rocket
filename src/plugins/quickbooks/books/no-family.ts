@@ -16,7 +16,7 @@ import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { buildRoster, type Cust, type Roster } from "./model";
 import { getShape, ROSTER_LOCK, shapeHolds } from "./shape";
 import { getRosterSource, ofRosterCompany } from "./source";
-import { beforeResend } from "./write-rules";
+import { beforeResend } from "../writes/write-rules";
 
 /**
  * One customer no family is linked to, as the accounting links screen lists it (Reconciliation did until stage 4's slice
@@ -69,7 +69,7 @@ export async function familyCreatesOnTheQueue(tx?: Tx): Promise<RosterWrite[]> {
 /**
  * The same creates, each with the family record it is filed under (`write_queue.family_id`; null for one queued before
  * stage 3's slice 9d, which names none), in one query: the accounting links screen leaves such a family out of Confirm
- * all exact email matches, as a press refuses it (familyCreateWaiting(), src/lib/roster/writes.ts).
+ * all exact email matches, as a press refuses it (familyCreateWaiting(), src/plugins/quickbooks/writes/writes.ts).
  */
 export async function familyCreatesFiled(tx?: Tx): Promise<{ write: RosterWrite; familyId: string | null }[]> {
   return (await (tx ?? db).select({ request: writeQueue.request, familyId: writeQueue.familyId }).from(writeQueue)

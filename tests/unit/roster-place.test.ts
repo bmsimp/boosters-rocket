@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { buildRoster, type Cust } from "@/lib/roster/model";
-import { placesOf, placeWords } from "@/lib/roster/place";
-import type { MembershipShape } from "@/lib/roster/shape";
+import { buildRoster, type Cust } from "@/plugins/quickbooks/books/model";
+import { placesOf, placeWords } from "@/plugins/quickbooks/books/place";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 
 /**
- * Where the books have a student's linked customer, and its words (src/lib/roster/place.ts): the one rule a family's
+ * Where the books have a student's linked customer, and its words (src/plugins/quickbooks/books/place.ts): the one rule a family's
  * page and the accounting links screen both say a move by.
  */
 const c = (qboId: string, displayName: string, typeQboId: string | null, parentQboId: string | null = null, extra: Partial<Cust> = {}): Cust =>

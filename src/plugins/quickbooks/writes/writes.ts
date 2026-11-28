@@ -5,6 +5,9 @@
 // S11e, the email update of a person's sign-in email changed in the portal first: the staff roster actions and the
 // write queue's job reach QuickBooks through it.
 import "server-only";
+import type { PortalChange } from "@/plugins/types";
+import type { GuardianOp } from "@/lib/families/guardian-events";
+import { SAVED_LEASE_MS, STAFF_DETAILS_COPY } from "@/lib/parents/staff-details";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { env } from "@/env";
@@ -32,13 +35,13 @@ import { whoseDetails } from "@/lib/parents/my-family";
 import { CONTACT_REPLACED_NOTE, type DetailsOf } from "@/plugins/quickbooks/parent/contact-queue";
 import { followMovedStudent } from "@/lib/families/moved";
 import { buyoutsForMovedStudent } from "@/plugins/quickbooks/buyouts/moved";
-import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, shapeTypeIds, type MembershipShape } from "./shape";
-import { buildRoster, type Cust, type Roster } from "./model";
-import { getRosterSource, GIVEN_UP_FOR_COMPANY_NOTE, ofRosterCompany, ROSTER_JOB } from "./source";
-import { familyCreatesOnTheQueue, noFamilyPool } from "./no-family";
-import { customerRow } from "./refresh";
-import { checkName, freeName, nameKey, normalName } from "./names";
-import { deactivateOf, offers, renameOf, typeForNew, type RosterOperation } from "./operations";
+import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, shapeTypeIds, type MembershipShape } from "../books/shape";
+import { buildRoster, type Cust, type Roster } from "../books/model";
+import { getRosterSource, GIVEN_UP_FOR_COMPANY_NOTE, ofRosterCompany, ROSTER_JOB } from "../books/source";
+import { familyCreatesOnTheQueue, noFamilyPool } from "../books/no-family";
+import { customerRow } from "../books/refresh";
+import { checkName, freeName, nameKey, normalName } from "../books/names";
+import { deactivateOf, offers, renameOf, typeForNew, type RosterOperation } from "../books/operations";
 import { afterFailedTry, beforeResend, classify, contactStands, emailBefores, emailRuleOf, emailStands, fieldHolds, heldInCache, type CachedCustomer, type ContactDiffer, type HeldContact } from "./write-rules";
 import { EMAIL_FIELD_MAX, replaceAddressInField } from "@/lib/parents/email-field";
 import { parseEmailField } from "@/lib/parents/emails";
@@ -2321,12 +2324,7 @@ async function createAndLinkHolding(familyId: string, typeQboId: string | null, 
  * QuickBooks and link" left in a linked family), as the page sent it: the app's ids, each a uuid. Moving a student, linked
  * or not, into any of the portal's families, linked or not, is moveStudent()'s (slice 9f).
  */
-export type PortalChange =
-  | { op: "add_student"; familyId: string; name: string }
-  | { op: "rename_family"; familyId: string; name: string }
-  | { op: "deactivate_family"; familyId: string }
-  | { op: "rename_student"; studentId: string; name: string }
-  | { op: "deactivate_student"; studentId: string };
+export type { PortalChange };
 
 const INACTIVE_HERE = "That is inactive in the portal, so nothing was changed.";
 
@@ -2517,11 +2515,9 @@ const unreadKept = (code: string) => `${BALANCE_UNREAD}:${code}`;
 /** Whether a kept code is a balance that couldn't be read (BALANCE_UNREAD). */
 export const balanceUnread = (code: string | null) => code !== null && code.startsWith(BALANCE_UNREAD);
 /** How long a change saved first is the at-once try's before the worker may take it: longer than one try takes. */
-/**
- * How long a change saved first is held for the try its saver makes at once after the commit, before the worker may
- * take it (queueSaved(), and a staff member's change of a guardian's details since stage 3's slice 11c: QueueAs).
- */
-export const SAVED_LEASE_MS = 60_000;
+// How long a change saved first is held for its at-once try, and a staff save's words: the core's
+// (src/lib/parents/staff-details.ts), as the staff pages read them too.
+export { SAVED_LEASE_MS, STAFF_DETAILS_COPY };
 const short = (code: string) => code.slice(0, 40);
 
 /**
@@ -5614,8 +5610,8 @@ async function sendAgainHolding(itemId: string, shown: string, o: WriteOp & { st
 
 /** Who saves a change first: the staff member's actor, the permission used and their staff user id (null for none). */
 type SaverOp = { actor: Actor; ip: string | null; permission?: string; staffUserId: string | null };
-/** A guardian's change, as the guardian functions (src/lib/parents/guardians.ts, people.ts) are given it. */
-export type GuardianOp = { actor: Actor; ip: string | null; permission?: string };
+/** A guardian's change, as the guardian functions (src/lib/parents/guardians.ts, people.ts) are given it: the core's. */
+export type { GuardianOp };
 const saverOf = (o: GuardianOp): SaverOp => ({ actor: o.actor, ip: o.ip, permission: o.permission, staffUserId: o.actor.door === "staff" ? o.actor.id : null });
 
 /** A Parent customer that is a portal guardian's own is changed through the guardian: askRosterWrite() refuses its forms. */
@@ -6272,14 +6268,7 @@ export async function keptContactsOf(guardianIds: readonly string[]): Promise<Ma
    roster lock: anything not sent at once is left for the worker, once its lease has run out. The portal's details stand
    whatever QuickBooks does. */
 
-/** What a staff member's save is answered with beside what became of each record (contactSavedWords()). */
-export const STAFF_DETAILS_COPY = {
-  savedPerson: "Saved. These are their phone and mailing address in the portal now.",
-  savedFamily: "Saved. These are the family's phone and mailing address in the portal now, for every guardian of the family.",
-  unchanged: "Those are the details the portal holds already, so nothing was changed.",
-  changed: "These details changed while you were editing (the parent, or someone else here, saved them meanwhile), so nothing was saved. Here they are as they stand now: make your change again if it is still needed.",
-  whoseChanged: "Whose details these are changed while you were editing (the club's membership shape was saved: in books with parents of their own they are each person's, otherwise each family's), so nothing was saved. Reload the page.",
-} as const;
+
 
 /**
  * What became of one record a staff member's save goes to (sendContactSaved()), by the family it is under: `nothing`,

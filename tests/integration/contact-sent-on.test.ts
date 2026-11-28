@@ -21,11 +21,11 @@ import { CONTACT_COPY, saveDetails, saveMyContact } from "@/lib/parents/contact-
 import { addGuardian, removeGuardian } from "@/lib/parents/guardians";
 import { renamePerson } from "@/lib/parents/people";
 import { addStudentToLinked, askFamilyInactive, CONTACT_AWAITS_READ, CONTACT_DIFFERS, CONTACT_NOT_OFFERED, CONTACT_SUPERSEDED_AT_PRESS, contactShown, contactShownUnder, contactStopNow, contactStopsNow, coverStamp, familyCover, keptWordsFor, moveStudent, portalValueStamp,
-  renameLinked, SENDING_LOCK, sendPortalValue, whoStopped } from "@/lib/roster/writes";
-import { compareContact, giveUp, loadOpenWrites, runWriteQueue, tryAgainNow } from "@/lib/roster/queue";
+  renameLinked, SENDING_LOCK, sendPortalValue, whoStopped } from "@/plugins/quickbooks/writes/writes";
+import { compareContact, giveUp, loadOpenWrites, runWriteQueue, tryAgainNow } from "@/plugins/quickbooks/writes/queue";
 import { env } from "@/env";
-import { ROSTER_LOCK, saveShape, type MembershipShape } from "@/lib/roster/shape";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { ROSTER_LOCK, saveShape, type MembershipShape } from "@/plugins/quickbooks/books/shape";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { takeInContactDetails } from "@/plugins/quickbooks/books/contact-take-in";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";

@@ -5,7 +5,7 @@ import { inArray, or } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { familyMoney, qboCustomer, type StoredInvoice } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { getShape, type MembershipShape } from "@/lib/roster/shape";
+import { getShape, type MembershipShape } from "@/plugins/quickbooks/books/shape";
 
 export type MoneyRow = typeof familyMoney.$inferSelect;
 

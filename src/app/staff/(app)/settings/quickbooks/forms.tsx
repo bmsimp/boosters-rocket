@@ -4,8 +4,8 @@ import { startTransition, useActionState, useState, type ReactNode } from "react
 import { Button, ChoiceGroup, ConfirmDialog, Drawer, KeyValue, LinkButton, TextInput, type Confirmed } from "@/app/components/ui";
 import { CopyField } from "@/app/components/sign-in-settings/copy-field";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import type { MembershipShape, TypeRow } from "@/lib/roster/shape";
-import type { ShapePreview } from "@/lib/roster/queries";
+import type { MembershipShape, TypeRow } from "@/plugins/quickbooks/books/shape";
+import type { ShapePreview } from "@/plugins/quickbooks/books/queries";
 import type { QboMode } from "@/lib/db/schema";
 import type { RelayCheck } from "@/plugins/quickbooks/connection/relay";
 import type { RelayStage } from "@/plugins/quickbooks/connection/connection";

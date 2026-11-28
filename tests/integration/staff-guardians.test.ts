@@ -38,7 +38,7 @@ import { enterableGuardianRows, lockEmail } from "@/lib/parents/sessions";
 import { sendSecondStepCode } from "@/lib/parents/signin-codes";
 import { stepPersonFor } from "../helpers/parent-door";
 import { sendOwedWelcomes } from "@/lib/parents/welcome";
-import { ROSTER_LOCK } from "@/lib/roster/shape";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { addGuardianAction, reinstateGuardianAction, removeGuardianAction, renamePersonAction } from "@/app/staff/(app)/parents/actions";
 import PersonPage from "@/app/staff/(app)/parents/[id]/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";

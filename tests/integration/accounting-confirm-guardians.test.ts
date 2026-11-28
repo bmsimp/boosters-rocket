@@ -19,8 +19,8 @@ import { confirmedWords, LINK_COPY, leaveUnlinked, linkFamilyToCustomer, linkSug
 import { pairKeys } from "@/plugins/quickbooks/links/proposals";
 import { linkStamp } from "@/plugins/quickbooks/links/stamp";
 import { renamePerson } from "@/lib/parents/people";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { addFamily, changeInPortal, guardianStandings, SENDING_LOCK } from "@/lib/roster/writes";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { addFamily, changeInPortal, guardianStandings, SENDING_LOCK } from "@/plugins/quickbooks/writes/writes";
 import { confirmLinkAction, linkSuggestedManyAction } from "@/app/staff/(app)/links/actions";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
 import { resetDb, seedParent } from "../helpers/db";

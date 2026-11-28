@@ -5,7 +5,7 @@ import { db } from "@/lib/db/client";
 import { auditLog, requirement, role, roleAssignment, roleRule, setting, signatureConsent, signatureRequest, type FormSetting } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
 import { ADMIN_ONLY, GRANTABLE } from "@/lib/permissions/registry";
-import { clearRosterOfOtherCompany, setRosterSource } from "@/lib/roster/source";
+import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
 import FormsSettingsPage from "@/app/staff/(app)/settings/forms/page";
 import FormsSetupPage from "@/app/staff/(app)/settings/forms/setup/page";
 import HealthPage from "@/app/staff/(app)/settings/health/page";

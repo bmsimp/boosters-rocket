@@ -14,8 +14,8 @@ import { planAppRecords, planForOneFamily } from "@/plugins/quickbooks/links/pla
 import { recordNameWords } from "@/lib/families/words";
 import { parseEmailField } from "@/lib/parents/emails";
 import { guardianEmail, personName } from "@/lib/parents/guardian-input";
-import type { Cust, Roster } from "@/lib/roster/model";
-import type { MembershipShape } from "@/lib/roster/shape";
+import type { Cust, Roster } from "@/plugins/quickbooks/books/model";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 
 /**
  * At most this many families are proposed, and so made, by one press of the import (the lead's decision 1 for slice M6,

@@ -17,8 +17,8 @@ import { auditLog, jobRun, qboCustomer, qboCustomerType } from "@/lib/db/schema"
 import HealthPage from "@/app/staff/(app)/settings/health/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import StaffHome from "@/app/staff/(app)/page";
-import { NO_CUSTOMER_TYPES_WORDS, refreshRoster, ROSTER_JOB } from "@/lib/roster/refresh";
-import { getShape, saveShape } from "@/lib/roster/shape";
+import { NO_CUSTOMER_TYPES_WORDS, refreshRoster, ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
+import { getShape, saveShape } from "@/plugins/quickbooks/books/shape";
 import { quickbooksProblems } from "@/plugins/quickbooks/health";
 import { resetDb, seedStaff } from "../helpers/db";
 import { startQboStub, seedConnected, fznCompany, FZN_SHAPE, type QboStub } from "../helpers/qbo-stub";

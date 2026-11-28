@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, guardian, setting, signedFormEvidence, student } from "@/lib/db/schema";
-import { setRosterSource } from "@/lib/roster/source";
-import type { MembershipShape } from "@/lib/roster/shape";
+import { setRosterSource } from "@/plugins/quickbooks/books/source";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 import { resetDb, seedParent } from "../helpers/db";
 import { fam, par, seedCache, seedShape, stu, type CacheCustomer } from "../helpers/roster-cache";
 import { appRecordsFillStatements } from "../helpers/app-records-fill";
@@ -14,7 +14,7 @@ import { NO_CHANGES, appRecordsByCustomer, syncAppRecords, whatAFreshRunWouldCha
  * them however soon they run after it (docs/agents/app-records.md). The fill must make exactly what the
  * TypeScript import makes from nothing (importRecordsFromRoster(), src/plugins/quickbooks/links/roster-import.ts, which since stage
  * 3's slice 10 the portal runs only narrowed to one family, from "Create a family from this" in
- * src/lib/roster/no-family.ts, and stage 4's import will run whole): here each is run on the
+ * src/plugins/quickbooks/books/no-family.ts, and stage 4's import will run whole): here each is run on the
  * same data from empty tables, in turn, and what they made is compared customer by customer: the families, the students
  * and their links. Guardian rows are compared no more: since stage 3's slice 12b1 neither touches one (a row is given its
  * family and its own link by whoever makes it, and the fill is run with 0023's guardian statements left out,

@@ -1,7 +1,7 @@
 // Which students a family's link would link with it (stage 4's slice M3a of docs/superpowers/specs/2026-11-18-app-owned-families-design.md,
 // open question 3: "Each student and parent link proposed under the family is shown in the row and confirmed with it; a
 // name or email match only fills in the suggestion"). The lead's rule for M3a: by name alone, one to one, by the
-// portal's own uniqueness rule (nameKey(), src/lib/roster/names.ts: case and composed accents ignored); anything that
+// portal's own uniqueness rule (nameKey(), src/plugins/quickbooks/books/names.ts: case and composed accents ignored); anything that
 // could be paired the wrong way round is left, shown, and reads after the press as the accounting links screen's
 // differences. Pure: it reads nothing. The screen draws the proposals with it and the confirm works them out again
 // with it under the roster lock (src/plugins/quickbooks/links/link-writes.ts), so the two never differ. Since slice M3c2 the
@@ -9,7 +9,7 @@
 // section 4): by a sign-in address alone, one to one, the match's rule (proposeGuardians()), never by a name.
 import type { AppStudentId } from "@/lib/families/ids";
 import { parseEmailField } from "@/lib/parents/emails";
-import { nameKey } from "@/lib/roster/names";
+import { nameKey } from "@/plugins/quickbooks/books/names";
 
 /** A student record of the family: `linked` when it has a student link of any company. */
 export type RecordSide = { id: AppStudentId; name: string | null; active: boolean; linked: boolean };
@@ -85,7 +85,7 @@ export function proposeStudents(o: { students: boolean; records: readonly Record
  * no guardian link; and the customers that are active, of the parent type, directly under the chosen customer, that no
  * link names. A customer kept for some rows (`keptFor`: a guardian's link to it ended with a family's unlink) takes part
  * for those rows only, so a removed guardian's Parent customer is never given to another guardian of the family, and
- * their reinstate takes it back rather than making a second one (createForRow(), src/lib/roster/writes.ts). A row and a
+ * their reinstate takes it back rather than making a second one (createForRow(), src/plugins/quickbooks/writes/writes.ts). A row and a
  * customer are paired when the customer's email field holds the row's sign-in address (parseEmailField()'s usable
  * addresses, against the address trimmed and lower-cased: the match's rule, suggestCustomers()), that address is held
  * by exactly one customer taking part for that row, and that customer holds the address of exactly one row taking part.

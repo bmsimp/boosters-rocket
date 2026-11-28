@@ -13,7 +13,7 @@ import { auditLog, requirement, role, roleAssignment, roleRule, volunteerCredit,
 import { env } from "@/env";
 import { AccessDenied } from "@/lib/guards";
 import { ADMIN_ONLY, GRANTABLE } from "@/lib/permissions/registry";
-import { clearRosterOfOtherCompany, setRosterSource } from "@/lib/roster/source";
+import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
 import { currentRosterTag, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { volunteerForMovedStudent } from "@/lib/volunteer/moved-student";
 import VolunteerEventPage from "@/app/staff/(app)/volunteer/[id]/page";

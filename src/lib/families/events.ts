@@ -17,7 +17,7 @@ import { accountingOn } from "@/plugins";
 export type DetailsOf = { kind: "person"; parentId: string } | { kind: "family"; familyId: AppFamilyId };
 /**
  * How a staff member's save queues its changes (stage 3's slice 11c): as a change saved first is held for its at-once
- * try (queueSaved() in src/lib/roster/writes.ts), due only once its lease has run out (`nextTryAt`), asked by the staff
+ * try (queueSaved() in src/plugins/quickbooks/writes/writes.ts), due only once its lease has run out (`nextTryAt`), asked by the staff
  * member (`askedBy`). A parent's save gives none: its items are due at once, asked by nobody on staff.
  */
 export type QueueAs = { askedBy: string; nextTryAt: Date };

@@ -1,12 +1,14 @@
 // Staff only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): blocking, unblocking and renaming a person.
 // Since stage 3's slice 9h a rename starts sends to QuickBooks (each membership's own Parent customer), through
-// src/lib/roster/writes.ts.
+// the books' plugin (src/plugins/quickbooks/writes/writes.ts, reached by the slots `records.events` and `records.sends`).
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { guardian, parent, parentAuthUser, parentEmailChange } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
-import { guardianChangeWaiting, guardianMaySend, guardianSentWords, sendGuardianSaved, whileGuardiansHeld, type GuardianQueued } from "@/lib/roster/writes";
 import { guardianSaved } from "@/lib/families/guardian-events";
+import type { GuardianQueued } from "@/lib/families/guardian-events";
+// The sends gate is the books' plugin's (the slot `records.sends`, slice P7): whether anything could be sent, its locks and its try.
+import { recordSends } from "@/plugins";
 import { getParentSettings } from "./settings";
 import { endParentSessions, deleteUnusedSigninCodes, deleteUnusedSigninLinks, enterableGuardianRows, forgetDevices } from "./sessions";
 import { formsForGoneSigner } from "@/lib/forms/signer-gone";
@@ -76,7 +78,7 @@ const openRowsOf = (q: Pick<Tx, "select">, parentId: string) =>
  * person's row, audited `parent.name.changed` with before and after (stage 3's slice 7b). The same name, once tidied,
  * changes and records nothing. Since stage 3's slice 9h the name follows to the Parent customer of each of their open
  * memberships that has one of its own (the save's event, guardianSaved(), whose handler is queueForGuardian()'s rename,
- * src/lib/roster/writes.ts): in that transaction,
+ * src/plugins/quickbooks/writes/writes.ts): in that transaction,
  * after the person's row, the roster lock shared (at most ROSTER_WAIT_MS, else `busy`, nothing written), each such
  * customer's rename queued as a change saved first (and a create kept as a taken name made again under the new name,
  * only where the new name is free by the portal's knowledge), named in the audit row (`queueIds`); then, after the
@@ -91,17 +93,17 @@ export async function renamePerson(parentId: string, rawName: string, o: StaffOp
   const name = personName(rawName);
   if (name === null) return { ok: false, reason: "invalid" };
   const rows = await openRowsOf(db, parentId);
-  if (!(await guardianMaySend(rows))) {
+  if (!(await recordSends().guardianMaySend(rows))) {
     // Nothing could be sent for them, read unlocked and again under the person's lock: the portal's rename alone.
     const plain = await saveName(parentId, name, o, null, w);
     if (plain.ok !== "sends") return plain.ok ? { ok: true, changed: plain.changed, quickbooks: [] } : plain;
   }
-  const r = await whileGuardiansHeld(rows.map((x) => x.guardianId), async (hold): Promise<RenamePersonResult> => {
+  const r = await recordSends().whileGuardiansHeld(rows.map((x) => x.guardianId), async (hold): Promise<RenamePersonResult> => {
     const saved = await saveName(parentId, name, o, rows.map((x) => x.guardianId), w);
     if (saved.ok === "sends") return { ok: false, reason: "raced" };
     if (!saved.ok) return saved;
     if (!saved.changed) return { ok: true, changed: false, quickbooks: [] };
-    return { ok: true, changed: true, quickbooks: guardianSentWords(await sendGuardianSaved(saved.queued, o, { hold, rosterWaitMs: w.rosterWaitMs }), "rename", name) };
+    return { ok: true, changed: true, quickbooks: await recordSends().guardianSentWords(await recordSends().sendGuardianSaved(saved.queued, o, { hold, rosterWaitMs: w.rosterWaitMs }), "rename", name) };
   });
   return r ?? { ok: false, reason: "being_changed" };
 }
@@ -117,13 +119,13 @@ async function saveName(parentId: string, name: string, o: StaffOp, held: string
     if (!p) return { ok: false, reason: "not_found" };
     if (p.name === name) return { ok: true, changed: false, queued: [] };
     const now = await openRowsOf(tx, p.id);
-    const sends = await guardianMaySend(now, tx);
+    const sends = await recordSends().guardianMaySend(now, tx);
     if (sends && held === null) return { ok: "sends" };
     if (sends) {
       if (!(await holdRoster(tx, w))) return { ok: false, reason: "busy" };
       // The rows whose locks are held must be the person's open rows still: another add or removal meanwhile is `raced`.
       if (now.map((x) => x.guardianId).join() !== held!.join()) return { ok: false, reason: "raced" };
-      if (await guardianChangeWaiting(tx, now.map((x) => x.guardianId))) return { ok: false, reason: "qbo_pending" };
+      if (await recordSends().guardianChangeWaiting(tx, now.map((x) => x.guardianId))) return { ok: false, reason: "qbo_pending" };
     }
     await tx.update(parent).set({ name, updatedAt: new Date() }).where(eq(parent.id, p.id));
     await tx.update(parentAuthUser).set({ name, updatedAt: new Date() }).where(eq(parentAuthUser.parentId, p.id));

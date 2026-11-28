@@ -16,8 +16,8 @@ import { customerOfFamily, linksOf } from "@/plugins/quickbooks/links/links";
 import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { moneyRows } from "@/plugins/quickbooks/money/stored";
-import { familyPagesStand } from "@/lib/roster/queries";
-import { getRosterSource } from "@/lib/roster/source";
+import { familyPagesStand } from "@/plugins/quickbooks/books/queries";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { closeVerdict, earlierCompanyLook, type CloseItem, type CloseVerdict, type EarlierKind, type EarlierLook, type LookItem } from "./closing";
 import { BUYOUT_WORDS, isLive } from "./rules";
 

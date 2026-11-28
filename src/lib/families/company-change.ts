@@ -4,7 +4,7 @@ import { family } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { isUuid } from "@/lib/seasons/ids";
 
-// This module is called from src/lib/roster/source.ts, so it must import nothing from src/lib/roster/.
+// This module is called from src/plugins/quickbooks/books/source.ts, so it must import nothing from src/plugins/quickbooks/books/.
 
 /**
  * Called inside clearRosterOfOtherCompanyLocked(), under the roster lock, in its transaction (stage 4's slice M7a, open
@@ -20,7 +20,7 @@ import { isUuid } from "@/lib/seasons/ids";
  *
  * Nothing else of the app's records changes: every family, student and guardian row stays as it was, with its family.
  * Staff link them to the new company's customers on the accounting links screen. Reached since stage 4's slice M8 by a
- * switch an Admin asked for on the switch page (src/lib/roster/source.ts says how). Audited with counts when there was anything to end or clear.
+ * switch an Admin asked for on the switch page (src/plugins/quickbooks/books/source.ts says how). Audited with counts when there was anything to end or clear.
  */
 export async function endLinksOfEarlierCompany(tx: Tx, o: { fromRealmId: string; toRealmId: string; actor: Actor; ip: string | null }): Promise<void> {
   const endedBy = o.actor.door === "staff" && isUuid(o.actor.id) ? o.actor.id : null;

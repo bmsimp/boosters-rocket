@@ -11,8 +11,8 @@ import { runMoneyAndItems } from "@/plugins/quickbooks/money-job";
 import { rosterRefreshAsked } from "@/plugins/quickbooks/books/refresh-ask";
 import { TAKE_IN_JOB, takeInAsksForARead, takeInContactDetails } from "@/plugins/quickbooks/books/contact-take-in";
 import { MONEY_JOB } from "@/plugins/quickbooks/money/sweep";
-import { refreshRoster, ROSTER_JOB } from "@/lib/roster/refresh";
-import { WRITE_QUEUE_JOB, runWriteQueue } from "@/lib/roster/queue";
+import { refreshRoster, ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
+import { WRITE_QUEUE_JOB, runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { BUYOUT_CHECK_JOB, checkBuyoutInvoices } from "@/plugins/quickbooks/buyouts/daily-check";
 import type { JobRan } from "@/plugins/types";
 import { accessToken, WORKER_ACTOR } from "./connection/client";
@@ -59,7 +59,7 @@ export async function runQuickBooksJobs(now: Date): Promise<JobRan[]> {
     const r = await refreshRoster({ startedBy: "worker", actor: WORKER_ACTOR, ip: null });
     if (r.ok || r.reason === "failed") ran.push({ job: ROSTER_JOB, ok: r.ok });
   }
-  // Staff roster writes waiting to reach QuickBooks (src/lib/roster/queue.ts), after the roster: a write that may already
+  // Staff roster writes waiting to reach QuickBooks (src/plugins/quickbooks/writes/queue.ts), after the roster: a write that may already
   // have been made is looked for in a roster read since its last try. Guarded, so a failure never stops the money job.
   try { const q = await runWriteQueue(now); if (q.ran) ran.push({ job: WRITE_QUEUE_JOB, ok: q.ok }); } catch { ran.push({ job: WRITE_QUEUE_JOB, ok: false }); }
   // Every family's invoices, once a day or when staff ask (src/plugins/quickbooks/money/sweep.ts): after the roster, so it reads the

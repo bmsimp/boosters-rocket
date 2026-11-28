@@ -11,9 +11,9 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { db } from "@/lib/db/client";
 import { family, qboCustomerType, student } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { saveShape } from "@/lib/roster/shape";
-import { loadRosterPage, previewShape, rosterEntry, familyEntry, rosterFamilies } from "@/lib/roster/queries";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { saveShape } from "@/plugins/quickbooks/books/shape";
+import { loadRosterPage, previewShape, rosterEntry, familyEntry, rosterFamilies } from "@/plugins/quickbooks/books/queries";
 import { resetDb, seedParent, seedGuardian } from "../helpers/db";
 import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 import { asAppFamilyId } from "@/lib/families/ids";

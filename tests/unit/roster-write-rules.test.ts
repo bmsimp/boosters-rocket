@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { NOT_HERE, offers, shapeOperations, typeForNew, type RosterOperation } from "@/lib/roster/operations";
-import { checkName, freeName, NAME_MAX } from "@/lib/roster/names";
-import { afterFailedTry, beforeResend, classify, emailStands, MAX_TRIES, type CachedCustomer } from "@/lib/roster/write-rules";
-import type { MembershipShape } from "@/lib/roster/shape";
+import { NOT_HERE, offers, shapeOperations, typeForNew, type RosterOperation } from "@/plugins/quickbooks/books/operations";
+import { checkName, freeName, NAME_MAX } from "@/plugins/quickbooks/books/names";
+import { afterFailedTry, beforeResend, classify, emailStands, MAX_TRIES, type CachedCustomer } from "@/plugins/quickbooks/writes/write-rules";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 
 const FULL: MembershipShape = { kind: "layered", familyTypeId: "1", studentTypeId: "3", parentTypeId: "2" };
 const NO_PARENT: MembershipShape = { kind: "layered", familyTypeId: "1", studentTypeId: "3", parentTypeId: null };

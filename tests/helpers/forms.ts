@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, requirement, requirementCover, setting, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile, type FormSetting, type RequestSigner, type SignatureRequestState } from "@/lib/db/schema";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { CONSENT_VERSION } from "@/lib/forms/consent";
 import { FORMS_AAD, FORMS_KEY } from "@/lib/forms/settings";

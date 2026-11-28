@@ -15,7 +15,7 @@ export type MoreFollowUps = (tx: Tx, who: Omit<StudentMove, "cause">) => Promise
  * document queued for the worker to withdraw), then the student's volunteer places (volunteerForMovedStudent,
  * src/lib/volunteer/moved-student.ts: places on shifts still to come are given up, credit stays with the family it was
  * earned for), then what an accounting plugin adds (`more`: QuickBooks' buy-outs, afterStudentMoved() in
- * src/lib/roster/writes.ts), then the audit row of the move's follow-up with their counts
+ * src/plugins/quickbooks/writes/writes.ts), then the audit row of the move's follow-up with their counts
  * (`roster.student.move.followed`). The answer's `tell` emails the guardians whose places were given up: call it after
  * the transaction commits. The core's own, books or none: a move staff make by hand runs it with nothing more.
  */

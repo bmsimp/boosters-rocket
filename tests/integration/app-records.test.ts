@@ -11,10 +11,10 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, auditLog, family, guardian, parent, qboConnection, setting, student } from "@/lib/db/schema";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { askRosterWrite, deactivateLinked, moveStudent, WRITE_COPY } from "@/lib/roster/writes";
-import { saveShape, ROSTER_LOCK } from "@/lib/roster/shape";
-import { clearRosterOfOtherCompany } from "@/lib/roster/source";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { askRosterWrite, deactivateLinked, moveStudent, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
+import { saveShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
+import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { importRecordsFromRoster } from "@/plugins/quickbooks/links/roster-import";
 import { customerOfFamily, customerOfStudent, familyLinkedTo, studentLinkedTo } from "@/plugins/quickbooks/links/links";
 import { resetDb, seedGuardian, seedParent } from "../helpers/db";
@@ -29,7 +29,7 @@ import { NO_CHANGES, appRecordRows, appRecordsByCustomer, recordIds, syncAppReco
  * Migration 0023 made them from the roster cache, by the rules of the import (importRecordsFromRoster(),
  * src/plugins/quickbooks/links/roster-import.ts), which a mirror ran after every change of the cache until stage 3's slice 9c. Since
  * then they stand alone: no roster read, read-again or shape save changes one, and a staff write changes its own record
- * (changeOwnRecord(), src/lib/roster/writes.ts), the way the import would have, so after each a fresh import still finds
+ * (changeOwnRecord(), src/plugins/quickbooks/writes/writes.ts), the way the import would have, so after each a fresh import still finds
  * nothing to change (whatAFreshRunWouldChange()). The test helpers run the import after writing the cache
  * (connectRoster(), syncAppRecords()), so the families and students here are those 0023 made of the same roster; a
  * guardian row is given its family and its own link by whoever makes it (seedGuardian(), as staff's add does), never by

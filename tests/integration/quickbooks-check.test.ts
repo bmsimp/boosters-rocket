@@ -23,7 +23,7 @@ import {
   checkCreateCustomer, checkCreateInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice, type CheckRun,
 } from "@/plugins/quickbooks/sandbox-check/writes";
 import { healthReport } from "@/lib/health/report";
-import { refreshRoster } from "@/lib/roster/refresh";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { beginSwitchConnect, completeConnect, disconnect } from "@/plugins/quickbooks/connection/connection";
 import { resetDb, seedStaff } from "../helpers/db";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";

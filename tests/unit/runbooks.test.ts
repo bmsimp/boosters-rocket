@@ -73,7 +73,7 @@ describe("what the runbooks tell an Admin to do with QuickBooks", () => {
     expect(health).toMatch(/never by switching this installation's\s+company/);
     expect(health).toContain("(quickbooks-reconnect.md#connecting-a-different-company)");
     // The refused read says to disconnect first, or to switch, and the runbook has its entry (roster_company).
-    expect(read("src/lib/roster/refresh.ts")).toContain("Disconnect QuickBooks, then connect the company the roster was read from, or choose Connect a different company first. (roster_company)");
+    expect(read("src/plugins/quickbooks/books/refresh.ts")).toContain("Disconnect QuickBooks, then connect the company the roster was read from, or choose Connect a different company first. (roster_company)");
     expect(health).toContain("(`roster_company`)");
   });
 

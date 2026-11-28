@@ -3,7 +3,7 @@
 // guardian's own Parent customer follows, where the books have a parent type and the family is linked: its create on
 // an add or reinstate, its make-inactive (under the balance rule) on a removal, queued in the guardian's own
 // transaction by the save's event (guardianSaved(), src/lib/families/guardian-events.ts: `records.events`, slice P6)
-// and sent after it commits, under the row's "being sent" lock (src/lib/roster/writes.ts, queueForGuardian(),
+// and sent after it commits, under the row's "being sent" lock (src/plugins/quickbooks/writes/writes.ts, queueForGuardian(),
 // sendGuardianSaved()); nothing QuickBooks says changes who may sign in. A family's email field in
 // books with no parent type is S11d's. Staff
 // only: called from src/app/staff/(app)/parents/actions.ts behind `Roster.Family.ReadWrite` (the lead's choice: giving
@@ -30,22 +30,21 @@
 // family with no link takes guardians too (stage 3's slice 9d). The audit rows name the family's linked customer as it
 // stands at the write (`familyQboId`, the key the audit page's record filter reads), null for a family with no link.
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { accountingLink, family, guardian, parent, parentAuthUser, qboCustomer, staffUser, writeQueue } from "@/lib/db/schema";
+import { family, guardian, parent, parentAuthUser, staffUser } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { guardianEmail, personName } from "./guardian-input";
-import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
+import type { AppFamilyId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
-import { ofRosterCompany } from "@/lib/roster/source";
-import { blocksOthers, familyCreateWaiting, familySendingFree, guardianChangeWaiting, guardianCustomerLinked, guardianSentWords, recordSendingFree, sendGuardianSaved, whileGuardiansHeld, type GuardianQueued } from "@/lib/roster/writes";
 import { guardianSaved } from "@/lib/families/guardian-events";
+import type { GuardianQueued } from "@/lib/families/guardian-events";
 import { closeMembership } from "./membership";
 import type { StaffOp } from "./people";
 import { GUARDIAN_COLS, guardianRowCounts, lockEmail, studentsRuleInForce, type GuardianRow } from "./sessions";
 import { getParentSettings, PARENTS_KEY } from "./settings";
-import { recordLinks } from "@/plugins";
+import { recordLinks, recordSends } from "@/plugins";
 
 // The name and address rules, pure since stage 4's slice M6 (./guardian-input.ts), so the import's proposer shares them.
 export { guardianEmail, PERSON_NAME_MAX, personName } from "./guardian-input";
@@ -114,7 +113,7 @@ async function familyRefusal(tx: Tx, familyId: AppFamilyId | null): Promise<{ re
   const [f] = await tx.select({ active: family.active }).from(family).where(eq(family.id, familyId));
   if (!f) return { refusal: "no_family" };
   if (!f.active) return { refusal: "inactive" };
-  const making = await familyCreateWaiting(tx, familyId);
+  const making = await recordSends().familyCreateWaiting(tx, familyId);
   if (making) return { refusal: making === "sending" ? "making" : "waiting" };
   const link = await recordLinks().familyLinkState(familyId, tx);
   if (link.state === "unknown") return { refusal: "other_company" };
@@ -122,7 +121,7 @@ async function familyRefusal(tx: Tx, familyId: AppFamilyId | null): Promise<{ re
   // everyone under it inactive, or its rename on its way): no guardian is added or brought back meanwhile, whose Parent
   // customer would be made under it after that action read who is there (stage 3's slice 9h). Tried shared, and held so
   // to the end of this transaction; the family action then finds this guardian's create waiting (GUARDIAN_PENDING).
-  if (link.state === "linked" && !(await familySendingFree(tx, familyId))) return { refusal: "changing" };
+  if (link.state === "linked" && !(await recordSends().familySendingFree(tx, familyId))) return { refusal: "changing" };
   return { customer: link.state === "linked" ? link.customerId : null };
 }
 
@@ -208,11 +207,11 @@ export async function addGuardian(familyId: AppFamilyId, input: { name: string; 
   if (email === null) return { ok: false, reason: "invalid_email" };
   const existing = await rowToOpen(familyId, email);
   const lockId = existing ?? randomUUID();
-  const r = await whileGuardiansHeld([lockId], async (hold) => {
+  const r = await recordSends().whileGuardiansHeld([lockId], async (hold) => {
     const saved = await saveGuardian(familyId, name, email, input.samePerson ?? null, lockId, existing !== null, o, w);
     if (!saved.ok) return saved;
-    const sent = await sendGuardianSaved(saved.queued, o, { hold, rosterWaitMs: w.rosterWaitMs });
-    return { ...saved.result, quickbooks: guardianSentWords(sent, "grant", saved.result.name) };
+    const sent = await recordSends().sendGuardianSaved(saved.queued, o, { hold, rosterWaitMs: w.rosterWaitMs });
+    return { ...saved.result, quickbooks: await recordSends().guardianSentWords(sent, "grant", saved.result.name) };
   });
   return r ?? { ok: false, reason: "being_changed" };
 }
@@ -247,7 +246,7 @@ async function saveGuardian(familyId: AppFamilyId, name: string, email: string, 
     const who = p!;
     const grant = (guardianId: string) => guardianSaved(tx, { record: "guardian", change: "opened", guardianId, familyId, name: who.name, email: who.email }, o);
     if (held) {
-      if (await guardianChangeWaiting(tx, [held.id])) return { ok: false, reason: "qbo_pending" };
+      if (await recordSends().guardianChangeWaiting(tx, [held.id])) return { ok: false, reason: "qbo_pending" };
       await reopen(tx, held, who, familyId, fam.customer, o, { addedBy: "staff", ...said });
       return { ok: true, result: { ok: true, outcome: "reinstated", person, name: who.name, guardianId: held.id, parentId: who.id }, queued: await grant(held.id) };
     }
@@ -287,9 +286,6 @@ export type ImportGuardianResult =
   | { ok: true; person: "new" | "made_here" | "existing"; parentId: string; guardianId: string; welcomeOwed: boolean; welcome: "owed" | "welcomed_before" | "while_off";
       link: "linked" | "none" | "not_linked" }
   | { ok: false; reason: "busy" | "taken" | "moved" | "blocked" | "already" | "removed" | "invalid" | "no_family" | "inactive" | "waiting" | "making" | "changing" | "other_company" };
-
-/** The permission the import's guardian links are audited under: the linking one, as Link this guardian's. */
-const LINKING = "Accounting.Link.ReadWrite";
 
 /**
  * Adds one guardian of the reviewed import (stage 4's slice M6), after the press's families were made and committed, in
@@ -346,37 +342,11 @@ export async function importGuardian(familyId: AppFamilyId, g: ImportGuardian, o
       after: { parentId: who.id, familyId: String(familyId), familyQboId: fam.customer, status: "invited", addedBy: "import", import: g.pressId,
         person: person === "existing" ? "existing" : "new", welcomeOwed: owed.welcomeOwed === true } }, tx);
     const link = g.parentCustomerId === null ? "none" as const
-      : (await linkImported(tx, { guardianId, familyId, familyCustomer: fam.customer, customerId: g.parentCustomerId, linkedBy: g.linkedBy, pressId: g.pressId }, o)) ? "linked" as const : "not_linked" as const;
+      : (await recordSends().linkImported(tx, { guardianId, familyId, familyCustomer: fam.customer, customerId: g.parentCustomerId, linkedBy: g.linkedBy, pressId: g.pressId }, o)) ? "linked" as const : "not_linked" as const;
     // Where their welcome stands now: oweWelcome() leaves `who.welcomeOwed` as it is written (owed by it, or from before).
     const welcome = who.welcomeOwed ? "owed" as const : who.welcomedAt !== null ? "welcomed_before" as const : "while_off" as const;
     return { ok: true, person, parentId: who.id, guardianId, welcomeOwed: owed.welcomeOwed === true, welcome, link };
   });
-}
-
-/**
- * The import's guardian link (importGuardian()), in its transaction, which holds the roster lock exclusively: by Link
- * this guardian's rules, made `confirmed` by `linkedBy` with the cache's version and audited `accounting.link.guardian`,
- * or nothing (false) when any fails now.
- */
-async function linkImported(tx: Tx, l: { guardianId: string; familyId: AppFamilyId; familyCustomer: string | null; customerId: string; linkedBy: string; pressId: string }, o: StaffOp): Promise<boolean> {
-  const [realmId, shape] = await Promise.all([recordLinks().rosterSource(tx), recordLinks().shape(tx)]);
-  if (realmId === null || l.familyCustomer === null || shape === null || shape.kind !== "layered" || shape.parentTypeId === null) return false;
-  const [c] = await tx.select({ active: qboCustomer.active, typeQboId: qboCustomer.typeQboId, parentQboId: qboCustomer.parentQboId, syncToken: qboCustomer.syncToken })
-    .from(qboCustomer).where(eq(qboCustomer.qboId, l.customerId));
-  if (!c || !c.active || c.typeQboId !== shape.parentTypeId || c.parentQboId !== l.familyCustomer) return false;
-  // No link of the company names it (a guardian row's, open or closed, a student's or a family's: guardianCustomerLinked() and more).
-  const named = await tx.select({ id: accountingLink.id }).from(accountingLink)
-    .where(and(eq(accountingLink.system, QUICKBOOKS), eq(accountingLink.realmId, realmId), eq(accountingLink.customerId, l.customerId))).limit(1);
-  if (named.length > 0 || (await guardianCustomerLinked(tx, realmId, l.customerId, l.guardianId))) return false;
-  const open = and(inArray(writeQueue.state, ["waiting", "stuck", "refused"]), ofRosterCompany);
-  const waiting = await tx.select({ id: writeQueue.id }).from(writeQueue)
-    .where(and(open, or(sql`${writeQueue.request}->>'guardianId' = ${l.guardianId}`, and(blocksOthers, eq(writeQueue.targetQboId, l.customerId))))).limit(1);
-  if (waiting.length > 0 || !(await recordSendingFree(tx, l.guardianId))) return false;
-  const [link] = await tx.insert(accountingLink).values({ system: QUICKBOOKS, realmId, customerId: l.customerId, guardianId: l.guardianId, origin: "confirmed", linkedBy: l.linkedBy,
-    syncedToken: c.syncToken, syncedAt: new Date() }).returning({ id: accountingLink.id });
-  await writeAudit({ actor: o.actor, action: "accounting.link.guardian", permission: LINKING, ip: o.ip, targetType: "guardian", targetId: l.guardianId,
-    after: { guardianId: l.guardianId, familyId: String(l.familyId), customerQboId: l.customerId, realmId, chosen: "import", linkId: link!.id, import: l.pressId } }, tx);
-  return true;
 }
 
 /**
@@ -430,10 +400,10 @@ export async function removeGuardian(guardianId: string, rawNote: string, o: Sta
       return { ok: true, sessionsEnded, queued, name: held.p.name };
     });
     if (!saved.ok) return saved;
-    const sent = hold ? await sendGuardianSaved(saved.queued, o, { hold, rosterWaitMs: w.rosterWaitMs }) : saved.queued;
-    return { ok: true, sessionsEnded: saved.sessionsEnded, quickbooks: guardianSentWords(sent, "remove", saved.name) };
+    const sent = hold ? await recordSends().sendGuardianSaved(saved.queued, o, { hold, rosterWaitMs: w.rosterWaitMs }) : saved.queued;
+    return { ok: true, sessionsEnded: saved.sessionsEnded, quickbooks: await recordSends().guardianSentWords(sent, "remove", saved.name) };
   };
-  return (await whileGuardiansHeld([guardianId], (hold) => run(hold))) ?? run(null);
+  return (await recordSends().whileGuardiansHeld([guardianId], (hold) => run(hold))) ?? run(null);
 }
 
 export type ReinstateGuardianResult = { ok: true; quickbooks: string[] }
@@ -455,7 +425,7 @@ export type ReinstateGuardianResult = { ok: true; quickbooks: string[] }
  * (`qbo_pending`), and so does someone holding the row's lock (`being_changed`).
  */
 export async function reinstateGuardian(guardianId: string, o: StaffOp, w: Waits = {}): Promise<ReinstateGuardianResult> {
-  const r = await whileGuardiansHeld([guardianId], async (hold): Promise<ReinstateGuardianResult> => {
+  const r = await recordSends().whileGuardiansHeld([guardianId], async (hold): Promise<ReinstateGuardianResult> => {
     type Saved = { ok: true; queued: GuardianQueued[]; name: string } | Exclude<ReinstateGuardianResult, { ok: true }>;
     const saved = await db.transaction(async (tx): Promise<Saved> => {
       const held = await lockedRow(tx, guardianId, w);
@@ -467,12 +437,12 @@ export async function reinstateGuardian(guardianId: string, o: StaffOp, w: Waits
       if (p.blocked) return { ok: false, reason: "blocked" };
       const fam = await familyRefusal(tx, row.familyId);
       if ("refusal" in fam) return { ok: false, reason: fam.refusal };
-      if (await guardianChangeWaiting(tx, [row.id])) return { ok: false, reason: "qbo_pending" };
+      if (await recordSends().guardianChangeWaiting(tx, [row.id])) return { ok: false, reason: "qbo_pending" };
       await reopen(tx, row, p, row.familyId!, fam.customer, o);
       return { ok: true, queued: await guardianSaved(tx, { record: "guardian", change: "opened", guardianId: row.id, familyId: row.familyId!, name: p.name, email: p.email }, o), name: p.name };
     });
     if (!saved.ok) return saved;
-    return { ok: true, quickbooks: guardianSentWords(await sendGuardianSaved(saved.queued, o, { hold, rosterWaitMs: w.rosterWaitMs }), "grant", saved.name) };
+    return { ok: true, quickbooks: await recordSends().guardianSentWords(await recordSends().sendGuardianSaved(saved.queued, o, { hold, rosterWaitMs: w.rosterWaitMs }), "grant", saved.name) };
   });
   return r ?? { ok: false, reason: "being_changed" };
 }

@@ -180,7 +180,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
  * A parent page reads through a query that takes ctx.familyId and returns that family alone.
  */
 const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string }[] = [
-  { module: "@/lib/roster/queries", names: "all", why: "loadRosterPage(), rosterFamilies() and rosterEntry() load every family in the club" },
+  { module: "@/plugins/quickbooks/books/queries", names: "all", why: "loadRosterPage(), rosterFamilies() and rosterEntry() load every family in the club" },
   { module: "@/lib/parents/directory", names: ["listPeople", "getPerson", "familySignins"], why: "they return other families' names, a family's guardians, or a block reason (see the note at the top of the module)" },
   { module: "@/lib/seasons/setup", names: "all", why: "a requirement's chosen list names other families and students" },
   { module: "@/lib/seasons/subjects", names: "all", why: "loadSeasonFamilies() loads every family in the club" },
@@ -202,8 +202,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/volunteer/reminders", names: "all", why: "the worker's reminders read every family's sign-ups and standings" },
   { module: "@/lib/seasons/due-reminders", names: "all", why: "the worker's due-date reminders read every family's standings, figures and guardians" },
   { module: "@/lib/volunteer/moved-student", names: "all", why: "it is a roster write's, and reads the sign-up list of staff" },
-  { module: "@/lib/roster/writes", names: "all", why: "staff changes to the roster in QuickBooks: it reads every family, and sends writes" },
-  { module: "@/lib/roster/queue", names: "all", why: "the write queue names every family's waiting changes" },
+  { module: "@/plugins/quickbooks/writes/writes", names: "all", why: "staff changes to the roster in QuickBooks: it reads every family, and sends writes" },
+  { module: "@/plugins/quickbooks/writes/queue", names: "all", why: "the write queue names every family's waiting changes" },
   { module: "@/plugins/quickbooks/buyouts/staff", names: "all", why: "the Reconciliation list of every family's buy-outs that need a look, and one family's buy-outs for staff" },
   { module: "@/plugins/quickbooks/buyouts/close", names: "all", why: "staff close any family's buy-out by its id, and give up its queue item" },
   { module: "@/plugins/quickbooks/buyouts/daily-check", names: "all", why: "the worker's check of every family's buy-out invoices" },
@@ -212,11 +212,11 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/staff-home/today", names: "all", why: "the staff home's counts read every family's forms and every shift's sign-ups" },
   { module: "@/plugins/quickbooks/sandbox-check/run", names: "all", why: "the Admin's check of the portal's requests reads every customer and some families' invoices" },
   { module: "@/plugins/quickbooks/sandbox-check/writes", names: "all", why: "the check's writes to QuickBooks, for an Intuit sandbox company only" },
-  { module: "@/plugins/quickbooks/links/roster-import", names: "all", why: "the import of the app's own records from the roster: it reads every family's customers, sign-ins and records (its one caller under src/ is src/lib/roster/no-family.ts, since stage 3's slice 10)" },
+  { module: "@/plugins/quickbooks/links/roster-import", names: "all", why: "the import of the app's own records from the roster: it reads every family's customers, sign-ins and records (its one caller under src/ is src/plugins/quickbooks/books/no-family.ts, since stage 3's slice 10)" },
   { module: "@/lib/families/list", names: "all", why: "the Families pages with no books (stage 5's slice P2): listFamilies() reads every family, and moveTargetsHere() every active one" },
   { module: "@/lib/families/by-hand", names: "all", why: "staff's changes to the records with no books (stage 5's slice P2): they add, rename, move and make inactive any family or student by its id" },
   { module: "@/lib/families/how-to-add", names: "all", why: "how staff add a family or a student (stage 5's slice P2): to any family, by its id, through the books or by hand" },
-  { module: "@/lib/roster/no-family", names: "all", why: "the customers no family is linked to read every customer of the roster cache, and 'Create a family from this' makes a family of any of them" },
+  { module: "@/plugins/quickbooks/books/no-family", names: "all", why: "the customers no family is linked to read every customer of the roster cache, and 'Create a family from this' makes a family of any of them" },
   { module: "@/lib/parents/guardians", names: "all", why: "staff add, remove and reinstate guardians: it gives any address a sign-in for any family" },
   { module: "@/lib/families/guardian-events", names: "all", why: "a guardian's save's event (records.events, slice P6): its handler queues writes to the books for any guardian row of any family" },
   { module: "@/lib/parents/people", names: "all", why: "staff block and rename people: a rename starts sends to QuickBooks for each membership's Parent customer (stage 3's slice 9h)" },
@@ -226,6 +226,10 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/links/link-details", names: "all", why: "the accounting links screen's Show details reads any family's guardians' sign-in addresses and phones beside its customer's in the roster cache (the links redesign of 2026-11-27)" },
   { module: "@/plugins/quickbooks/links/guardian-links", names: "all", why: "the accounting links screen's guardian presses link any guardian row to any Parent customer and end any row's link, reading every family's guardians and every customer of the roster cache to check it (stage 4's slice M3c)" },
   { module: "@/plugins/quickbooks/links/import-writes", names: "all", why: "the reviewed import's press makes families of any customers and gives their addresses a family's sign-in, reading every customer of the roster cache, every family's guardians and the persons who hold the proposed addresses (stage 4's slice M6)" },
+  { module: "@/plugins/quickbooks/links/import-guardian", names: "all", why: "the import's link of any guardian row to any Parent customer, reading every link of the company and the queue (slice P7 moved it out of src/lib/parents/guardians.ts)" },
+  { module: "@/plugins/quickbooks/families/families-page", names: "all", why: "the Families list with QuickBooks loads every family and every customer of the roster cache" },
+  { module: "@/plugins/quickbooks/families/family-page", names: "all", why: "a family's page with QuickBooks loads the roster cache and lists every active family to move a student to" },
+  { module: "@/plugins", names: ["recordSends"], why: "the books' side of a saved guardian: any family's standings and kept details, and the sends for any guardian row (slice P7)" },
   { module: "@/plugins/quickbooks/links/ended-links", names: "all", why: "the links an unlink ended whose customer is still in the books: it reads any family's, student's and guardian row's history and the roster cache (stage 4's slice M3b2)" },
   { module: "@/plugins/quickbooks/connection/relay", names: "all", why: "the signed calls to Boosters Rocket Connect open the portal's private key and carry the club's QuickBooks tokens (Connect through Boosters Rocket, slice 1)" },
   { module: "@/plugins/quickbooks/connection/relay-registration", names: "all", why: "the portal's registration with Boosters Rocket Connect makes and seals its private key, and asks the relay about it (Connect through Boosters Rocket, slice 2)" },
@@ -607,10 +611,10 @@ describe("parent code never imports the staff-only queries", () => {
 
   it("catches a parent query module that reaches a staff-only module the way a neighbor in src/lib would", () => {
     const QUERY = "src/lib/parents/my-family.ts";
-    expect(staffOnlyImportProblems(QUERY, `import { familyNames } from "./directory";\nimport { getShape } from "@/lib/roster/shape";`)).toEqual([]);
+    expect(staffOnlyImportProblems(QUERY, `import { familyNames } from "./directory";\nimport { getShape } from "@/plugins/quickbooks/books/shape";`)).toEqual([]);
     expect(staffOnlyImportProblems(QUERY, `import { listPeople } from "./directory";`)).toHaveLength(1);
-    expect(staffOnlyImportProblems(QUERY, `import { loadRosterPage } from "../roster/queries";`)).toHaveLength(1);
-    expect(staffOnlyImportProblems(QUERY, `import { rosterEntry } from "@/lib/roster/queries";`)).toHaveLength(1);
+    expect(staffOnlyImportProblems(QUERY, `import { loadRosterPage } from "../../plugins/quickbooks/books/queries";`)).toHaveLength(1);
+    expect(staffOnlyImportProblems(QUERY, `import { rosterEntry } from "@/plugins/quickbooks/books/queries";`)).toHaveLength(1);
   });
 
   it.each(parentCode)("%s imports nothing that reads across families", (file) => {
@@ -620,14 +624,14 @@ describe("parent code never imports the staff-only queries", () => {
 
   // The scan itself, on sources written here: what it accepts and every way of reaching a module that it catches.
   const NEW = "src/app/(parent)/students/[id]/page.tsx";
-  const ROSTER = "@/lib/roster/queries", DIRECTORY = "@/lib/parents/directory";
+  const ROSTER = "@/plugins/quickbooks/books/queries", DIRECTORY = "@/lib/parents/directory";
 
   it("accepts what a parent page may import, the names of the directory that are not staff-only among them", () => {
     expect(staffOnlyImportProblems(NEW, [
       `import { requireParentPage } from "@/lib/guards";`,
       `import { accessWords, familyNames, type PersonFamily } from "${DIRECTORY}";`,
       `import type { AccessKind } from "../../../../lib/parents/directory";`,
-      `import * as model from "@/lib/roster/model";`,
+      `import * as model from "@/plugins/quickbooks/books/model";`,
       `import Link from "next/link";`,
       `import "./students.css";`,
       `export { metadata } from "../metadata";`,
@@ -656,7 +660,7 @@ describe("parent code never imports the staff-only queries", () => {
     ["any name from the roster queries", `import { previewShape } from "${ROSTER}";`, `reaches ${ROSTER}`],
     ["a type from the roster queries", `import type { RosterPage } from "${ROSTER}";`, `reaches ${ROSTER}`],
     ["the roster queries as a namespace", `import * as roster from "${ROSTER}";`, `reaches ${ROSTER}`],
-    ["the roster queries by a relative path", `import { rosterEntry } from "../../../../lib/roster/queries";`, `reaches ${ROSTER}`],
+    ["the roster queries by a relative path", `import { rosterEntry } from "../../../../plugins/quickbooks/books/queries";`, `reaches ${ROSTER}`],
     ["the roster queries by a dynamic import", `const { loadRosterPage } = await import("${ROSTER}");`, `reaches ${ROSTER}`],
     ["the roster queries re-exported", `export { rosterEntry } from "${ROSTER}";`, `reaches ${ROSTER}`],
     ["the roster queries imported for nothing", `import "${ROSTER}";`, `reaches ${ROSTER}`],

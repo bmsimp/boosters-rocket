@@ -1,4 +1,4 @@
-import type { MembershipShape } from "@/lib/roster/shape";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 
 /**
  * What the app's own records should be, worked out from the roster cache (stage 1 of
@@ -58,7 +58,7 @@ export function planAppRecords(i: PlanInput): Plan {
 
 /**
  * The plan narrowed to one family customer: its family record and the student records of the customers the plan holds
- * directly under it, by the same rules. What "Create a family from this" makes (src/lib/roster/no-family.ts, through
+ * directly under it, by the same rules. What "Create a family from this" makes (src/plugins/quickbooks/books/no-family.ts, through
  * importRecordsFromRoster()'s `one`): one definition of which customers are a family's students and what each record is
  * named, not a second copy. Empty when the plan has no family record of that customer.
  */

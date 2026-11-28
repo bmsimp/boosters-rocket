@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { IMPORT_MAX, importAddresses, importKeys, proposeImport, type ImportInput, type ImportPerson, type ProposedFamily } from "@/plugins/quickbooks/links/import-proposals";
 import { importStamp, importStampHolds, sendAllStamp } from "@/plugins/quickbooks/links/stamp";
-import { buildRoster, type Cust } from "@/lib/roster/model";
-import type { MembershipShape } from "@/lib/roster/shape";
+import { buildRoster, type Cust } from "@/plugins/quickbooks/books/model";
+import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 
 /**
  * The reviewed import's proposer (stage 4's slice M6; src/plugins/quickbooks/links/import-proposals.ts): for each customer no

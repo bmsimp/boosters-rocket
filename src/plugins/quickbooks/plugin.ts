@@ -5,6 +5,8 @@
 // the plugin list (src/plugins/index.ts) pulls none in.
 import { ACTION_NAMES } from "@/lib/audit/actions";
 import { ACCOUNTING_ABILITIES, type Plugin } from "../types";
+// A type only, gone at build: the manifest loads none of its code until a slot is asked.
+import type { GuardianQueued as Queued } from "./writes/writes";
 
 /** The audit actions QuickBooks brings: whole families of them by prefix, and a few of the roster's by name. */
 const ACTION_PREFIXES = ["accounting.", "money.", "quickbooks.", "roster.customer.", "roster.write.", "roster.writes.", "settings.quickbooks.", "volunteer.buyout.", "volunteer.buyouts."];
@@ -78,28 +80,58 @@ export const quickbooks = {
     // staff member who may link families; a student made there under a linked family (the linked form), or kept in the
     // portal only in a family with no link (the portal's form), each refusing a family whose link changed since.
     "families.howToAdd": {
-      family: async (ask, rosterTag, o) => (await import("@/lib/roster/writes")).addFamily(ask, rosterTag, o),
+      family: async (ask, rosterTag, o) => (await import("@/plugins/quickbooks/writes/writes")).addFamily(ask, rosterTag, o),
       student: async (familyId, name, rosterTag, o) => {
-        const writes = await import("@/lib/roster/writes");
+        const writes = await import("@/plugins/quickbooks/writes/writes");
         return o.asLinked ? writes.addStudentToLinked(familyId, name, rosterTag, o) : writes.changeInPortal({ op: "add_student", familyId, name }, rosterTag, o);
+      },
+    },
+    // The books' side of a saved guardian and of a person's details (slice P7): today's locks, tries and words. What
+    // the core hands back is what its event handler queued (QUICKBOOKS_GUARDIAN_EVENTS), so it is read as that again.
+    "records.sends": {
+      guardianMaySend: async (rows, tx) => (await import("@/plugins/quickbooks/writes/writes")).guardianMaySend(rows, tx),
+      whileGuardiansHeld: async (ids, send) => (await import("@/plugins/quickbooks/writes/writes")).whileGuardiansHeld(ids, send),
+      guardianChangeWaiting: async (tx, ids) => (await import("@/plugins/quickbooks/writes/writes")).guardianChangeWaiting(tx, ids),
+      familyCreateWaiting: async (tx, id) => (await import("@/plugins/quickbooks/writes/writes")).familyCreateWaiting(tx, id),
+      familySendingFree: async (tx, id) => (await import("@/plugins/quickbooks/writes/writes")).familySendingFree(tx, id),
+      sendGuardianSaved: async (queued, op, o) => (await import("@/plugins/quickbooks/writes/writes")).sendGuardianSaved(queued as Queued[], op, o),
+      guardianSentWords: async (sent, op, who) => (await import("@/plugins/quickbooks/writes/writes")).guardianSentWords(sent as Queued[], op, who),
+      linkImported: async (tx, l, o) => (await import("@/plugins/quickbooks/links/import-guardian")).linkImported(tx, l, o),
+      guardianStandings: async (rows) => (await import("@/plugins/quickbooks/writes/writes")).guardianStandings(rows),
+      keptContactsOf: async (ids) => (await import("@/plugins/quickbooks/writes/writes")).keptContactsOf(ids),
+      familyPagesStand: async () => (await import("@/plugins/quickbooks/books/queries")).familyPagesStand(),
+      contactSaved: async (of, ids, op, whose, o) => {
+        const w = (await import("@/plugins/quickbooks/writes/writes"));
+        return w.contactSavedWords(await w.sendContactSaved(of, ids, op), whose, o);
       },
     },
     // What its links say of the core's records (slice P7): the roster's company, each record's customer, the shape.
     "records.links": {
-      rosterSource: async (tx) => (await import("@/lib/roster/source")).getRosterSource(tx),
+      rosterSource: async (tx) => (await import("@/plugins/quickbooks/books/source")).getRosterSource(tx),
       recordsCompany: async (tx) => (await import("@/plugins/quickbooks/links/links")).recordsCompany(tx),
       connectedToAnotherCompany: async (tx) => (await import("@/plugins/quickbooks/links/links")).connectedToAnotherCompany(tx),
       linksOf: async (records, tx) => (await import("@/plugins/quickbooks/links/links")).linksOf(records, tx),
       customerOfFamily: async (id, tx) => (await import("@/plugins/quickbooks/links/links")).customerOfFamily(id, tx),
       customerOfStudent: async (id, tx) => (await import("@/plugins/quickbooks/links/links")).customerOfStudent(id, tx),
       familyLinkState: async (id, tx) => (await import("@/plugins/quickbooks/links/links")).familyLinkState(id, tx),
-      shape: async (tx) => (await import("@/lib/roster/shape")).getShape(tx),
+      shape: async (tx) => (await import("@/plugins/quickbooks/books/shape")).getShape(tx),
+    },
+    // The Families pages with QuickBooks (slice P7): the list and a family's page, as they were.
+    "staff.familyPages": {
+      list: async (o) => (await import("@/plugins/quickbooks/families/families-page")).quickbooksFamiliesPage(o),
+      family: async (o) => (await import("@/plugins/quickbooks/families/family-page")).quickbooksFamilyPage(o),
+    },
+    // The Families pages' own changes (slice P7): a record with no link changed in the portal only under the roster's
+    // lock (changeInPortal()), and a student moved, sent to QuickBooks for a linked one (moveStudent()).
+    "families.howToChange": {
+      inPortal: async (ask, rosterTag, o) => (await import("@/plugins/quickbooks/writes/writes")).changeInPortal(ask, rosterTag, o),
+      move: async (studentId, toFamilyId, rosterTag, o) => (await import("@/plugins/quickbooks/writes/writes")).moveStudent(studentId, toFamilyId, rosterTag, o),
     },
     // Today's queueing of what a save sends on (slice P6): the contact queue's and the roster write module's handlers.
     "records.events": {
       contact: async (tx, e, o) => (await import("@/plugins/quickbooks/parent/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.contact(tx, e, o),
       email: async (tx, e, o) => (await import("@/plugins/quickbooks/parent/contact-queue")).QUICKBOOKS_DETAILS_EVENTS.email(tx, e, o),
-      guardian: async (tx, e, o) => (await import("@/lib/roster/writes")).QUICKBOOKS_GUARDIAN_EVENTS.guardian(tx, e, o),
+      guardian: async (tx, e, o) => (await import("@/plugins/quickbooks/writes/writes")).QUICKBOOKS_GUARDIAN_EVENTS.guardian(tx, e, o),
     },
     // The payment kind (slice P5): met when invoices carrying the requirement's QuickBooks product or service exist for
     // the family or student and none of them is still open (src/plugins/quickbooks/money/payment-rule.ts), judged from the figures

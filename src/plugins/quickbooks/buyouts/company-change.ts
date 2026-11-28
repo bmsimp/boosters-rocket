@@ -5,7 +5,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { checksOwnFlag } from "./closing";
 import { paidIn } from "./rules";
 
-// This module is called from src/lib/roster/source.ts, so it must import nothing from src/lib/roster/ (nor
+// This module is called from src/plugins/quickbooks/books/source.ts, so it must import nothing from ../books/ (nor
 // src/plugins/quickbooks/money/stored.ts, which does), and nothing staff-only: source.ts is reached from parent code. ./closing.ts and
 // ./rules.ts are pure.
 
@@ -16,7 +16,7 @@ const UNPAID_LIVE: BuyoutState[] = ["being_invoiced", "invoiced", "being_voided"
 const KEPT_AS_REFUND = new Set<string>(["paid_before_void", "student_moved"]);
 
 /**
- * Called inside clearRosterOfOtherCompanyLocked() (src/lib/roster/source.ts), under the roster lock, in its transaction,
+ * Called inside clearRosterOfOtherCompanyLocked() (src/plugins/quickbooks/books/source.ts), under the roster lock, in its transaction,
  * before the queue is given up (stage 4's slice M7a, open question 16): a buy-out's customer, item and invoice are the
  * old company's, and nothing can be sent there now. Every unpaid live buy-out ends, `voided` with `end_reason`
  * `earlier_company`, in the portal alone, as one staff close does: nothing is sent to QuickBooks, and its invoice stays

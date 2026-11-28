@@ -2,7 +2,7 @@
 // QuickBooks in the Today box, for staff who may read the roster, and "QuickBooks needs attention" for Admins. Counts
 // and fixed sentences only, from staff-only reads; the core draws them (src/app/staff/(app)/page.tsx, today.tsx).
 import { can, type Effective } from "@/lib/permissions/effective";
-import { queueCounts } from "@/lib/roster/queue";
+import { queueCounts } from "@/plugins/quickbooks/writes/queue";
 import type { HomeLine, HomeWarning } from "@/plugins/types";
 import { quickbooksProblems } from "./health";
 

@@ -15,12 +15,12 @@ import { RATE_LIMITS } from "@/lib/parents/rate-limit";
 import { CODE_TTL_MS, RESEND_AFTER_MS } from "@/lib/parents/signin-codes";
 import { AUTHENTICATOR_SETUP_LIFE_MS } from "@/lib/parents/authenticator";
 import { EMAIL_CHANGE_TTL_MS } from "@/lib/parents/email-change";
-import { ROSTER_JOB } from "@/lib/roster/refresh";
+import { ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
 import { resetDb, seedParent, seedParentSession, seedStaff } from "../helpers/db";
 import { addToCache, fam } from "../helpers/roster-cache";
 import { recordOfCustomer } from "../helpers/app-records";
 import { QUICKBOOKS } from "@/lib/families/ids";
-import { setRosterSource } from "@/lib/roster/source";
+import { setRosterSource } from "@/plugins/quickbooks/books/source";
 
 /** The company the roster cache is marked as read from, in the money tests: the app's records are made from it. */
 const MONEY_COMPANY = "4620000000000001";

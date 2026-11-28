@@ -15,14 +15,14 @@ import { accountingLink, auditLog, family, guardian, qboConnection, qboCustomer,
 import { AccessDenied } from "@/lib/guards";
 import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { addGuardian } from "@/lib/parents/guardians";
-import { customersWithNoFamily, familyFromCustomer, isSecondFamilyLink, NO_FAMILY_COPY } from "@/lib/roster/no-family";
+import { customersWithNoFamily, familyFromCustomer, isSecondFamilyLink, NO_FAMILY_COPY } from "@/plugins/quickbooks/books/no-family";
 import { customerAimedAt, leaveUnlinked } from "@/plugins/quickbooks/links/link-writes";
-import { rosterEntry } from "@/lib/roster/queries";
-import { refreshRoster } from "@/lib/roster/refresh";
-import { askRosterWrite } from "@/lib/roster/writes";
+import { rosterEntry } from "@/plugins/quickbooks/books/queries";
+import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { askRosterWrite } from "@/plugins/quickbooks/writes/writes";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { ROSTER_LOCK, SHAPE_KEY } from "@/lib/roster/shape";
-import { SOURCE_KEY } from "@/lib/roster/source";
+import { ROSTER_LOCK, SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
+import { SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import { familyFromCustomerAction } from "@/app/staff/(app)/links/actions";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
@@ -42,7 +42,7 @@ import { stubInvoice } from "../helpers/money";
  * family customer added in QuickBooks gets no family in the portal, so the customers the shape calls a family that no
  * family is linked to are listed (on Reconciliation until stage 4's slice M6, on Accounting links since: the page cases
  * below moved with them), and "Create a family from this" makes one, with its students, each linked to its customer,
- * confirmed by the staff member who asked (src/lib/roster/no-family.ts). The company is fznCompany()'s
+ * confirmed by the staff member who asked (src/plugins/quickbooks/books/no-family.ts). The company is fznCompany()'s
  * (tests/helpers/qbo-stub.ts): Family 1, Parent 2, Student 3, School 4; the Rivera (10) and Chen (20) families have
  * their records. Customers added after it are read by a roster read, which makes no record, as in the portal.
  */

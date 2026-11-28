@@ -1,8 +1,8 @@
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { jobRun, qboCustomer, qboCustomerType, setting } from "@/lib/db/schema";
-import { SHAPE_KEY, type MembershipShape } from "@/lib/roster/shape";
-import { ROSTER_JOB, SOURCE_KEY } from "@/lib/roster/source";
+import { SHAPE_KEY, type MembershipShape } from "@/plugins/quickbooks/books/shape";
+import { ROSTER_JOB, SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import { DEFAULT_PARENT_SETTINGS, PARENTS_KEY, getParentSettings, type ParentSettings } from "@/lib/parents/settings";
 import { syncAppRecords } from "./app-records";
 

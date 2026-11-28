@@ -1,8 +1,8 @@
-import type { RosterPage } from "@/lib/roster/queries";
+import type { RosterPage } from "@/plugins/quickbooks/books/queries";
 import { LocalTime } from "@/app/components/local-time";
 import { Card, LinkButton, Notice } from "@/app/components/ui";
 import { RefreshButton } from "./refresh-button";
-import { refreshRosterAction } from "./actions";
+import { refreshRosterAction } from "./refresh-actions";
 
 /** Who can fix a QuickBooks problem: an Admin gets the link, everyone else is told who to ask. */
 function WhoCanFix({ admin }: { admin: boolean }) {

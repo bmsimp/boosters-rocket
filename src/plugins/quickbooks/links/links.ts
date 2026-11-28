@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, ne, or, type SQL } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, guardian } from "@/lib/db/schema";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import type { FamilyLinkState, LinkMaps } from "@/plugins/types";
 
@@ -103,7 +103,7 @@ export async function customerOfStudent(studentId: AppStudentId, tx?: Tx): Promi
  * The customer this guardian row (a membership) is linked to, or null (stage 3's slice 9h): its own `guardian_id` link,
  * by the same company rule as customerOfStudent() (none while QuickBooks is connected to another company). Several rows
  * may be linked to one customer, so whether that customer is the row's own Parent customer is the staff side's to
- * decide, from the roster cache (src/lib/roster/writes.ts).
+ * decide, from the roster cache (src/plugins/quickbooks/writes/writes.ts).
  */
 export async function customerOfGuardian(guardianId: string, tx?: Tx): Promise<string | null> {
   const realmId = await recordsCompany(tx);

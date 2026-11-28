@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, guardian, parentAuthSession, qboCustomer } from "@/lib/db/schema";
-import { setRosterSource } from "@/lib/roster/source";
+import { setRosterSource } from "@/plugins/quickbooks/books/source";
 import { resolveParentSession } from "@/lib/auth/resolve";
 import { AccessDenied, parentAction, requireStaffPage } from "@/lib/guards";
 import ParentHome from "@/app/(parent)/page";

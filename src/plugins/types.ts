@@ -3,9 +3,10 @@
 // (tests/unit/plugin-boundary.test.ts). It imports nothing from a plugin.
 import type { Permission } from "@/lib/permissions/registry";
 import type { Effective } from "@/lib/permissions/effective";
+import type { StaffCtx } from "@/lib/guards";
 import type { HealthLine } from "@/lib/health/report";
-import type { DetailsEvents } from "@/lib/families/events";
-import type { GuardianEvents } from "@/lib/families/guardian-events";
+import type { DetailsEvents, DetailsOf } from "@/lib/families/events";
+import type { GuardianEvents, GuardianOp, GuardianQueued } from "@/lib/families/guardian-events";
 import type { Tx } from "@/lib/db/client";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import type { ReactNode } from "react";
@@ -53,6 +54,46 @@ export type RecordLinks = {
   shape(tx?: Tx): Promise<MembershipShape | null>;
 };
 
+/** One guardian row's membership, as the core asks whether anything could be sent for it. */
+export type GuardianRowAsk = { guardianId: string; familyId: AppFamilyId | null };
+/** What a staff member's save of a person's details was answered, from the books' plugin: words, a status, and the kept items the reader may compare. */
+export type ContactSaid = { sentences: string[]; status?: "waiting" | "attention"; compare: string[] };
+
+/**
+ * The books' side of a saved guardian and of a person's details (slot `records.sends`, slice P7): whether anything
+ * could be sent, the "being sent" locks held across the save and its at-once try, that try and its words, and what
+ * the books hold for a person's memberships. Read from the installed plugin whether it is on or not, as before the
+ * move; with it off its event handler queues nothing, so nothing is sent.
+ */
+export type RecordSends = {
+  /** Whether anything could be sent for these memberships (a linked family, books with a parent type, or an item of theirs on the queue). */
+  guardianMaySend(rows: readonly GuardianRowAsk[], tx?: Tx): Promise<boolean>;
+  /** Runs `send` while every one of these rows' "being sent" locks is held, or answers null when one is held elsewhere. */
+  whileGuardiansHeld<T>(guardianIds: readonly string[], send: (hold: Tx) => Promise<T>): Promise<T | null>;
+  /** True while a change to one of these rows' Parent customers is waiting or stuck. */
+  guardianChangeWaiting(tx: Tx, guardianIds: readonly string[]): Promise<boolean>;
+  /** The family's own create on the queue: waiting, being sent now, or none. */
+  familyCreateWaiting(tx: Tx, familyId: AppFamilyId): Promise<"queued" | "sending" | null>;
+  /** Whether nobody holds the family's "being sent" lock now (taken shared to the end of `tx`). */
+  familySendingFree(tx: Tx, familyId: AppFamilyId): Promise<boolean>;
+  /** The at-once try after a save's commit, of what its event queued, while `hold` holds the rows' locks. */
+  sendGuardianSaved(queued: readonly GuardianQueued[], op: GuardianOp, o: { hold: Tx; rosterWaitMs?: number }): Promise<GuardianQueued[]>;
+  /** What became of each row's Parent customer, in words. */
+  guardianSentWords(sent: readonly GuardianQueued[], op: "grant" | "remove" | "rename", who: string): Promise<string[]>;
+  /** The import's link of a guardian row to its Parent customer, in the import's transaction: false when any rule fails now. */
+  linkImported(tx: Tx, l: { guardianId: string; familyId: AppFamilyId; familyCustomer: string | null; customerId: string; linkedBy: string; pressId: string },
+    o: GuardianOp): Promise<boolean>;
+  /** Where the books stand for each membership's own Parent customer, in words, by guardian row. */
+  guardianStandings(rows: readonly { guardianId: string; familyId: AppFamilyId | null; name: string; open: boolean }[]): Promise<Map<string, string>>;
+  /** The kept differences of these rows' details, by guardian row. */
+  keptContactsOf(guardianIds: readonly string[]): Promise<Map<string, string>>;
+  /** Whether a family's pages stand now (a shape that holds, the roster's company read). */
+  familyPagesStand(): Promise<boolean>;
+  /** A staff save of a person's details: its at-once try after the commit, and what became of it, in words. */
+  contactSaved(of: DetailsOf, itemIds: readonly string[], op: GuardianOp & { staffUserId: string }, whose: "person" | "family",
+    o: { mayCompare: boolean; whoCompares: string }): Promise<ContactSaid>;
+};
+
 /** A plugin's kind. One plugin of kind "accounting" is on at a time; "integration" makes room for later ones. */
 export type PluginKind = "accounting" | "integration";
 
@@ -95,6 +136,19 @@ export type AddOp = {
 export type AddResult =
   | { ok: true; message: string; unlinked?: true; queued?: true; status?: "waiting" | "attention" }
   | { ok: false; errors: string[]; offer?: string };
+
+/**
+ * A change staff make in the portal only, to a family with no link or a student with none, as the page sent it: the
+ * app's ids, each a uuid (stage 3's slice 9d).
+ */
+export type PortalChange =
+  | { op: "add_student"; familyId: string; name: string }
+  | { op: "rename_family"; familyId: string; name: string }
+  | { op: "deactivate_family"; familyId: string }
+  | { op: "rename_student"; studentId: string; name: string }
+  | { op: "deactivate_student"; studentId: string };
+/** Who changes a record from the Families pages: the staff member, the permission and whether they may see amounts. */
+export type ChangeOp = { actor: { door: "staff"; id: string; label: string }; ip: string | null; permission: string; staffUserId: string; showAmounts?: boolean };
 
 /** A parent tab a plugin brings: drawn after the tab whose address is `after`, with its icon in parent-tabs.tsx. */
 export type PluginParentTab = { href: string; label: string; after: string };
@@ -179,11 +233,22 @@ export type Slots = {
     student(familyId: string, name: string, rosterTag: string, o: AddOp): Promise<AddResult>;
   };
   /**
+   * The Families pages' own changes while the plugin is on (slice P7): a record with no link changed in the portal
+   * only, by the books' rules (the roster's company and lock), and a student moved, sent on for a linked one. Each
+   * answers as an add does. With no books, the core's ways (src/lib/families/by-hand.ts) are taken instead.
+   */
+  "families.howToChange": {
+    inPortal(ask: PortalChange, rosterTag: string, o: ChangeOp): Promise<AddResult>;
+    move(studentId: string, toFamilyId: string, rosterTag: string, o: ChangeOp): Promise<AddResult>;
+  };
+  /**
    * Every save of a core record (slice P6): a guardian's row (src/lib/families/guardian-events.ts) and a person's or a
    * family's details (src/lib/families/events.ts), called inside the save's own transaction. The plugin queues its
    * writes to the books there and answers them; with no plugin on, nothing is queued.
    */
   "records.events": DetailsEvents & GuardianEvents;
+  /** The books' side of a saved guardian and of a person's details (slice P7): read whether the plugin is on or not. */
+  "records.sends": RecordSends;
   /** What the books say of the core's records (slice P7): read whether the plugin is on or not. */
   "records.links": RecordLinks;
   /**
@@ -245,6 +310,15 @@ export type Slots = {
    * page's lines, read once a request, so the row takes in its own Health line.
    */
   "settings.status": (health: readonly HealthLine[]) => Promise<SettingsStatus>;
+  /**
+   * The Families pages while the plugin is on (slice P7): the list (`typed`, what was typed to find a family) and a
+   * family's page (its record found by the page first), each with what the books hold. The core's pages guard them
+   * and draw their own with no books.
+   */
+  "staff.familyPages": {
+    list(o: { ctx: StaffCtx; typed: string }): Promise<ReactNode>;
+    family(o: { ctx: StaffCtx; familyId: AppFamilyId }): Promise<ReactNode>;
+  };
   /** The staff menu, its group hubs and the phone's tab bar (slice P3): the plugin's pages, each for whom may open it. */
   "staff.menu": readonly PluginMenuEntry[];
   /**

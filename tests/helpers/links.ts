@@ -3,7 +3,7 @@ import { accountingLink, qboCustomer } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { unlinkFamily } from "@/plugins/quickbooks/links/link-writes";
 import { loadAccountingLinks } from "@/plugins/quickbooks/links/mapping";
-import { getRosterSource } from "@/lib/roster/source";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { staffWith } from "./roster-writes";
 

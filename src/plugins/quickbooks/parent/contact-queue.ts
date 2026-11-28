@@ -4,14 +4,14 @@
 // their sign-in email, in the confirm's own transaction (./email-change.ts). It imports nothing staff-only and nothing from the QuickBooks client,
 // and sends nothing: the write queue's worker sends each item at its next wake, and a staff member's is first tried at
 // once after the save's commit, each through the one try of a change saved first (trySavedItem(),
-// src/lib/roster/writes.ts). Whose details they are, and
+// src/plugins/quickbooks/writes/writes.ts). Whose details they are, and
 // so which records they go to, comes from the caller, which took it from the session (tests/unit/quickbooks-writes.test.ts).
 import "server-only";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import { family, guardian, qboCustomer, writeQueue, type ContactDetails, type RosterWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
-import { getShape } from "@/lib/roster/shape";
+import { getShape } from "@/plugins/quickbooks/books/shape";
 import { familyLinkOf, guardianLinksOf, recordsCompany } from "@/plugins/quickbooks/links/links";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { whoseDetails } from "@/lib/parents/my-family";

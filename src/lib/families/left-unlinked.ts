@@ -5,7 +5,7 @@
 // the transaction that makes the link. Those paths are exactly two (every `insert(accountingLink)` with a `familyId`
 // under src/, as of slice M3a):
 // - linkFamilyToCustomer() (src/plugins/quickbooks/links/link-writes.ts): Confirm and Pick a different customer, on the screen;
-// - changeOwnRecord()'s family branch with `o.familyId` (src/lib/roster/writes.ts): the record staff saved first linked
+// - changeOwnRecord()'s family branch with `o.familyId` (src/plugins/quickbooks/writes/writes.ts): the record staff saved first linked
 //   to the customer its create made, whether the create was sent at once (an add on Families by a holder of the
 //   linking permission, "Create in QuickBooks and link") or finished by the queue (applyWritten(), foundDone()).
 // The import (src/plugins/quickbooks/links/roster-import.ts: "Create a family from this", narrowed, or a whole run) and

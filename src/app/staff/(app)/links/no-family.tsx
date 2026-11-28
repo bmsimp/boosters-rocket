@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Card, Notice } from "@/app/components/ui";
 import type { CustomerAim, LinksState, LinksView } from "@/plugins/quickbooks/links/mapping";
 import { capitalized, type AccountingWords } from "@/plugins/quickbooks/links/words";
-import { handful, type NoFamilyCustomer } from "@/lib/roster/no-family";
+import { handful, type NoFamilyCustomer } from "@/plugins/quickbooks/books/no-family";
 import { familiesFromCustomersAction, familyFromCustomerAction } from "./actions";
 import { NoFamilyRows, type NoFamilyRow } from "./no-family-list";
 
