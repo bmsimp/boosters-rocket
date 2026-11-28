@@ -12,25 +12,20 @@ import type { Tx } from "@/lib/db/client";
 import { family, guardian, qboCustomer, writeQueue, type ContactDetails, type RosterWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { getShape } from "@/lib/roster/shape";
-import { familyLinkOf, guardianLinksOf, recordsCompany } from "@/lib/families/links";
+import { familyLinkOf, guardianLinksOf, recordsCompany } from "@/plugins/quickbooks/links/links";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { whoseDetails } from "./my-family";
-import type { DetailsEvents } from "@/lib/families/events";
+import { whoseDetails } from "@/lib/parents/my-family";
+import type { DetailsEvents, DetailsOf, QueueAs } from "@/lib/families/events";
 
-/** Whose details a save changes: a person's own (books with a parent type), or an app family's (books with none). */
-export type DetailsOf = { kind: "person"; parentId: string } | { kind: "family"; familyId: AppFamilyId };
+// Whose details a save changes and how a staff save queues them are the core's (src/lib/families/events.ts).
+export type { DetailsOf, QueueAs };
+
 type ContactWrite = Extract<RosterWrite, { op: "contact" }>;
 type EmailWrite = Extract<RosterWrite, { op: "email" }>;
 type Field = keyof ContactDetails;
 const FIELDS: readonly Field[] = ["phone", "address"];
 /** The note an earlier change is closed with when a later one of the same details takes its place (here, and once a later one is done or kept). */
 export const CONTACT_REPLACED_NOTE = "Replaced by a later change to the same details.";
-/**
- * How a staff member's save queues its changes (stage 3's slice 11c): as a change saved first is held for its at-once
- * try (queueSaved() in src/lib/roster/writes.ts), due only once its lease has run out (`nextTryAt`), asked by the staff
- * member (`askedBy`). A parent's save gives none: its items are due at once, asked by nobody on staff.
- */
-export type QueueAs = { askedBy: string; nextTryAt: Date };
 /** A QuickBooks customer id, by the client's own rule (isQboId()): digits only. Nothing else is ever queued to be sent. */
 const isCustomerId = (id: string) => /^\d{1,19}$/.test(id);
 

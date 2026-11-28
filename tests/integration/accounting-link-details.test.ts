@@ -14,9 +14,9 @@ import { db } from "@/lib/db/client";
 import { auditLog, family, guardian, parent } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { AccessDenied } from "@/lib/guards";
-import { DETAILS_GONE, phoneDigits } from "@/lib/accounting/link-details";
-import { leaveUnlinked, reviewCarriedOver } from "@/lib/accounting/link-writes";
-import { loadAccountingLinks } from "@/lib/accounting/mapping";
+import { DETAILS_GONE, phoneDigits } from "@/plugins/quickbooks/links/link-details";
+import { leaveUnlinked, reviewCarriedOver } from "@/plugins/quickbooks/links/link-writes";
+import { loadAccountingLinks } from "@/plugins/quickbooks/links/mapping";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { addFamily } from "@/lib/roster/writes";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
@@ -28,7 +28,7 @@ import { asOp, auditsOf, connectRoster, seedAnaRivera, staffWith, WORKER } from 
 import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 
 /**
- * Show details on Accounting links (the redesign the owner approved on 2026-11-27; src/lib/accounting/link-details.ts):
+ * Show details on Accounting links (the redesign the owner approved on 2026-11-27; src/plugins/quickbooks/links/link-details.ts):
  * one family beside its record in the books, loaded only when asked for, for a family the screen lists, and audited as a
  * staff read of one family's contact details before it answers. The list itself never carries a phone, and each row's
  * main press fits its status. The company is fznCompany()'s (tests/helpers/qbo-stub.ts): Family 1, Parent 2, Student 3.

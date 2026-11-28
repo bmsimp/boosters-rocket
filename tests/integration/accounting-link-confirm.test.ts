@@ -14,8 +14,8 @@ import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, familyMoney, guardian, parent, qboConnection, setting, student, writeQueue } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { AccessDenied } from "@/lib/guards";
-import { loadAccountingLinks, type LinkRow, type LinksView } from "@/lib/accounting/mapping";
-import { confirmedWords, customerAimedAt, LINK_COPY, leaveUnlinked, linkFamilyToCustomer, undoLeaveUnlinked } from "@/lib/accounting/link-writes";
+import { loadAccountingLinks, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
+import { confirmedWords, customerAimedAt, LINK_COPY, leaveUnlinked, linkFamilyToCustomer, undoLeaveUnlinked } from "@/plugins/quickbooks/links/link-writes";
 import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { familyFromCustomer, NO_FAMILY_COPY } from "@/lib/roster/no-family";
 import { loadOpenWrites, runWriteQueue } from "@/lib/roster/queue";
@@ -33,7 +33,7 @@ import { rowNamed, tableRows } from "../helpers/table";
 
 /**
  * Linking a family the portal has to a customer the books have, on the accounting links screen (stage 4's slice M3a of
- * the app-owned families spec, section 4, "The mapping screen"; src/lib/accounting/link-writes.ts): Confirm a Suggested
+ * the app-owned families spec, section 4, "The mapping screen"; src/plugins/quickbooks/links/link-writes.ts): Confirm a Suggested
  * row, Confirm a Several possible row's candidate, Pick a different customer, Leave unlinked and Undo. A confirm sends
  * nothing (open question 3), links the family and the student pairs the row proposed by name, and nothing else. The
  * company is fznCompany()'s (tests/helpers/qbo-stub.ts): Family 1, Parent 2, Student 3, School 4; the Rivera (10) and

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { keptPlacesOf, type KeptBasics, type LinkRow } from "@/lib/accounting/mapping";
-import type { Difference } from "@/lib/accounting/differences";
+import { keptPlacesOf, type KeptBasics, type LinkRow } from "@/plugins/quickbooks/links/mapping";
+import type { Difference } from "@/plugins/quickbooks/links/differences";
 import { asAppFamilyId, asAppStudentId, type AppFamilyId } from "@/lib/families/ids";
 import type { QueueView } from "@/lib/roster/queue";
 import type { QueuedWrite } from "@/lib/db/schema";
@@ -8,7 +8,7 @@ import type { Cust } from "@/lib/roster/model";
 
 /**
  * Where the accounting links screen shows a change kept in the portal (stage 4's slice M5c; keptPlacesOf(), the rule
- * keptOnLinksOf() and the view share, in src/lib/accounting/mapping.ts): pure, over rows already worked out. Rivera
+ * keptOnLinksOf() and the view share, in src/plugins/quickbooks/links/mapping.ts): pure, over rows already worked out. Rivera
  * (customer 10) with Leo (12), Chen (20) with Sam (22), and Patel (30), inactive in the portal, on the inactive list.
  */
 const RIVERA = asAppFamilyId("00000000-0000-4000-8000-0000000000a1"), CHEN = asAppFamilyId("00000000-0000-4000-8000-0000000000a2");

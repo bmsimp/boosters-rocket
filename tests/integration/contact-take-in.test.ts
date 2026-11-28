@@ -14,7 +14,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: as
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, jobRun, parent, qboCustomer, setting } from "@/lib/db/schema";
-import { TAKE_IN_ASK_EVERY_MS, TAKE_IN_JOB, TAKE_IN_KEY, noteAddressesKept, planContactTakeIn, takeInContactDetails, writeContactTakeIn } from "@/lib/parents/contact-take-in";
+import { TAKE_IN_ASK_EVERY_MS, TAKE_IN_JOB, TAKE_IN_KEY, noteAddressesKept, planContactTakeIn, takeInContactDetails, writeContactTakeIn } from "@/plugins/quickbooks/books/contact-take-in";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { saveShape } from "@/lib/roster/shape";
 import { ROSTER_JOB } from "@/lib/roster/source";

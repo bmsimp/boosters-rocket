@@ -86,7 +86,7 @@ const DISABLED_REASONS = ["no_active_students", "removed", "inactive", "family_i
  * `phone` and the mailing address (`address_*`) are the person's own contact details, the portal's own since stage 3's
  * slice 11a (migration 0044, which cleared the phones an earlier migration had copied): one set, whatever families the
  * person is in, shown and changed on /family/details in books with a parent type (src/lib/parents/contact-edits.ts).
- * Filled once from the person's own QuickBooks records by the take-in (src/lib/parents/contact-take-in.ts); nothing
+ * Filled once from the person's own QuickBooks records by the take-in (src/plugins/quickbooks/books/contact-take-in.ts); nothing
  * QuickBooks holds changes them after that. `contact_version` is raised by every change of either: 0 means nobody
  * has ever set them, which is what the take-in fills.
  * `passkey_offer_declines` (the sign-in release, slice SI-8, migration 0053): how many times the person has pressed
@@ -120,9 +120,9 @@ export const parent = pgTable("parent", {
  * 0023 made them from the roster cache, and until stage 3's slice 9c every change of the cache brought them into step
  * with it; since then they stand alone: a staff roster write changes its own record (changeOwnRecord(),
  * src/lib/roster/writes.ts), and nothing QuickBooks holds changes one (the import that made them,
- * src/lib/families/roster-import.ts, has no caller in the portal). Every link belongs to the company the cache came
+ * src/plugins/quickbooks/links/roster-import.ts, has no caller in the portal). Every link belongs to the company the cache came
  * from. Nothing deletes a record. A link is removed only by an unlink or a change of company, each of which moves it
- * into `accounting_link_ended` (src/lib/accounting/link-writes.ts, src/lib/families/company-change.ts).
+ * into `accounting_link_ended` (src/plugins/quickbooks/links/link-writes.ts, src/lib/families/company-change.ts).
  */
 
 /**
@@ -220,10 +220,10 @@ export const guardian = pgTable("guardian", {
  * one "Create a family from this" makes (stage 3's slice 10, src/lib/roster/no-family.ts), for a customer no family
  * was linked to and the students under it, is `confirmed`, with `linked_by` the staff member with the linking
  * permission (Accounting.Link.ReadWrite, not Admin-only) who pressed it, and since stage 4's slice M3c so is a guardian
- * row's link made by Link this guardian on the accounting links screen (src/lib/accounting/guardian-links.ts). Since
+ * row's link made by Link this guardian on the accounting links screen (src/plugins/quickbooks/links/guardian-links.ts). Since
  * stage 4's slice M3b Unlink from the books moves a family's link, with its student records' and guardian rows' links,
  * to `accounting_link_ended`, and since slice M3c Unlink this guardian moves one open guardian row's link there alone;
- * nothing else removes one but a change of company, which moves every row there too (stage 4's slice M7a). A lookup always asks for one kind (src/lib/families/links.ts).
+ * nothing else removes one but a change of company, which moves every row there too (stage 4's slice M7a). A lookup always asks for one kind (src/plugins/quickbooks/links/links.ts).
  * `synced_token` is the customer's QuickBooks version (its SyncToken) the portal last aligned with, and `synced_at` when
  * (stage 3's slice 9e): set from the answer of a send the portal made that carried the link's own version (or the one
  * resend made after a live read found the field as the portal held it), from a create's answer, from the roster cache
@@ -262,13 +262,13 @@ export const accountingLink = pgTable("accounting_link", {
  * with its own id, origin, `linked_at` and `linked_by`, and when it ended, by whom (staff_user.id, with no foreign key,
  * as `linked_by` has none) and how (`unlinked`: Unlink from the books on the accounting links screen, which ends a
  * family's link with every link of its student records and guardian rows, unlinkFamily() in
- * src/lib/accounting/link-writes.ts; or, since stage 4's slice M3c, Unlink this guardian, which ends one open guardian
- * row's link alone, unlinkGuardian() in src/lib/accounting/guardian-links.ts; `company_changed`: a change of company,
+ * src/plugins/quickbooks/links/link-writes.ts; or, since stage 4's slice M3c, Unlink this guardian, which ends one open guardian
+ * row's link alone, unlinkGuardian() in src/plugins/quickbooks/links/guardian-links.ts; `company_changed`: a change of company,
  * which ends every link, guardian rows' included, by the staff member who connected the new company or nobody,
  * src/lib/families/company-change.ts, stage 4's slice M7a). No unique
  * index: a customer may have been several records' in turn, and a record several customers'. Nothing but those unlinks and
  * a change of company writes it, nothing deletes a row, and it is read only by the audit filter (customersOfRecord(),
- * src/lib/audit/query.ts) and, since stage 4's slice M3b2, endedLinksHeld() (src/lib/accounting/ended-links.ts): a
+ * src/lib/audit/query.ts) and, since stage 4's slice M3b2, endedLinksHeld() (src/plugins/quickbooks/links/ended-links.ts): a
  * record's latest ended link whose customer the books still hold, so that no press makes a second customer for a
  * family or student wherever the books hold the first ("Create in QuickBooks and link", the family create prepare()
  * sends), nor a second Parent customer for a guardian row whose old one is directly under the family's customer now
@@ -527,7 +527,7 @@ export const qboCustomerType = pgTable("qbo_customer_type", {
  * A reference copy of QuickBooks' customers (spec §2). Never a source of truth. Email, phone and the billing address
  * (`address_*`, kept since stage 3's slice 11a, read as the parent's form once showed it) are kept only for customers
  * whose type the membership shape names. Nothing a parent sees reads them: the take-in read the address once
- * (src/lib/parents/contact-take-in.ts), and stage 4's differences will compare them.
+ * (src/plugins/quickbooks/books/contact-take-in.ts), and stage 4's differences will compare them.
  */
 export const qboCustomer = pgTable("qbo_customer", {
   qboId: text("qbo_id").primaryKey(),
@@ -673,7 +673,7 @@ export type RosterWrite =
   | { op: "deactivate"; role: RosterRole | "other"; qboId: string; syncToken: string; checked?: true; guardianId?: string }
   /**
    * A guardian's phone and mailing address, saved in the portal first by a parent (stage 3's slice 11b,
-   * src/lib/parents/contact-queue.ts) and sent on by the queue's worker with today's body (CUSTOMER_UPDATE): `role`
+   * src/plugins/quickbooks/parent/contact-queue.ts) and sent on by the queue's worker with today's body (CUSTOMER_UPDATE): `role`
    * `parent` for a person's own details, sent to the own Parent customer of the membership `guardianId` names; `family`
    * or `member` for a family's, in books with no parent type, sent to the family's own linked customer. `change` holds
    * the fields the save changed, as the portal holds them now (the address whole when any part changed); `was`, the same
@@ -689,7 +689,7 @@ export type RosterWrite =
       checked?: true; guardianId?: string }
   /**
    * A guardian's sign-in email, changed in the portal first by the parent's confirmed change (stage 3's slice S11e,
-   * queued in the confirm's own transaction by src/lib/parents/contact-queue.ts) and sent on by the queue's worker with
+   * queued in the confirm's own transaction by src/plugins/quickbooks/parent/contact-queue.ts) and sent on by the queue's worker with
    * today's body (EMAIL_UPDATE, the whole field): `role` `parent` for the own Parent customer of the membership
    * `guardianId` names; `family` or `member` for the family's own linked customer, in books with no parent type, where
    * `guardianId` still names the membership whose person's address it is (so two guardians' changes of one family's

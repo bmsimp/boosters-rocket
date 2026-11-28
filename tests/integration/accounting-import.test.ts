@@ -29,10 +29,10 @@ import { QUICKBOOKS } from "@/lib/families/ids";
 import type { MembershipShape } from "@/lib/roster/shape";
 import { AccessDenied } from "@/lib/guards";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { loadAccountingLinks } from "@/lib/accounting/mapping";
-import { IMPORT_MAX, importKeys } from "@/lib/accounting/import-proposals";
-import { IMPORT_COPY, saveImport } from "@/lib/accounting/import-writes";
-import { importStamp } from "@/lib/accounting/stamp";
+import { loadAccountingLinks } from "@/plugins/quickbooks/links/mapping";
+import { IMPORT_MAX, importKeys } from "@/plugins/quickbooks/links/import-proposals";
+import { IMPORT_COPY, saveImport } from "@/plugins/quickbooks/links/import-writes";
+import { importStamp } from "@/plugins/quickbooks/links/stamp";
 import { PARENTS_KEY } from "@/lib/parents/settings";
 import { sendOwedWelcomes } from "@/lib/parents/welcome";
 import { ROSTER_LOCK } from "@/lib/roster/shape";
@@ -49,7 +49,7 @@ import { linkRows } from "../helpers/signin-links";
 
 /**
  * The reviewed import (stage 4's slice M6 of the app-owned families spec, section 4 and open question 4;
- * src/lib/accounting/import-writes.ts): Propose families from the books on Accounting links, reviewed, then saved in one
+ * src/plugins/quickbooks/links/import-writes.ts): Propose families from the books on Accounting links, reviewed, then saved in one
  * press. The company is fznCompany()'s (tests/helpers/qbo-stub.ts): Family 1, Parent 2, Student 3, School 4; the Rivera
  * (10) and Chen (20) families have their records. Added in QuickBooks and read by a roster read: the Patels (70) and the
  * Okafors (80), whose Parent customers Nita and Raj, and Ada and Nita again, give the guardians. Raj is a person the

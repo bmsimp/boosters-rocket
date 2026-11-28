@@ -21,7 +21,7 @@ import { buyout, qboCustomer, requirement, season, seasonStep, type BuyoutState 
 import type { ParentCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { customerOfFamily, linksOf } from "@/lib/families/links";
+import { customerOfFamily, linksOf } from "@/plugins/quickbooks/links/links";
 import { sessionFamily, type SessionFamily } from "@/lib/families/session-family";
 import { pairKey } from "@/lib/seasons/kinds";
 import { isCovered, type Requirement, type SubjectId, type SubjectsAsked } from "@/lib/seasons/progress";

@@ -19,7 +19,7 @@ import { CONTACT_COPY, loadMyContact } from "@/lib/parents/contact-edits";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { NOT_THE_FORM, type ContactValues } from "@/lib/parents/contact-fields";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
-import { rosterRefreshAsked } from "@/lib/parents/refresh-ask";
+import { rosterRefreshAsked } from "@/plugins/quickbooks/books/refresh-ask";
 import { saveDetailsAction } from "@/app/(parent)/family/details/actions";
 import FamilyPage from "@/app/(parent)/family/page";
 import FamilyDetailsPage from "@/app/(parent)/family/details/page";

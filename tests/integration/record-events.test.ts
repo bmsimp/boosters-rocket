@@ -13,7 +13,7 @@ import { guardian, parent, writeQueue } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { detailsSaved, type ContactSaved, type EmailSaved } from "@/lib/families/events";
 import { guardianSaved, type GuardianEvent } from "@/lib/families/guardian-events";
-import { queueContactChange, queueEmailChange } from "@/lib/parents/contact-queue";
+import { queueContactChange, queueEmailChange } from "@/plugins/quickbooks/parent/contact-queue";
 import { queueForGuardian } from "@/lib/roster/writes";
 import { runWriteQueue } from "@/lib/roster/queue";
 import { resetDb } from "../helpers/db";

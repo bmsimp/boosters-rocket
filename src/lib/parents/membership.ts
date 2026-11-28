@@ -12,9 +12,9 @@ import type { Tx } from "@/lib/db/client";
 import { guardian, parentEmailChange, type DisabledReason } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { customerOfFamily } from "@/lib/families/links";
 import { formsForGoneSigner } from "@/lib/forms/signer-gone";
 import { deleteUnusedSigninCodes, deleteUnusedSigninLinks, endFamilySessions, endParentSessions, forgetDevices } from "./sessions";
+import { recordLinks } from "@/plugins";
 
 /**
  * Deletes the person's unused email change requests asked in `familyId` (none for a row that names no family record),
@@ -81,7 +81,7 @@ export async function closeMembership(tx: Tx, row: MembershipRow, o: CloseMember
   let sessionsEnded = row.familyId === null ? 0 : await endFamilySessions(row.parentId, row.familyId, tx);
   if (!openElsewhere) sessionsEnded += await endParentSessions(row.parentId, tx);
   // A document already made for them keeps a working signing link: their unfinished forms for this family start again.
-  const familyQboId = row.familyId === null ? null : await customerOfFamily(row.familyId, tx);
+  const familyQboId = row.familyId === null ? null : await recordLinks().customerOfFamily(row.familyId, tx);
   const formsReset = wasOpen ? await formsForGoneSigner(tx, { parentId: row.parentId, family: row.familyId, reason: "access_ended", actor: o.actor, ip: o.ip ?? null }) : 0;
   await writeAudit({ actor: o.actor, action: "parent.access.ended", permission: o.permission, targetType: "guardian", targetId: row.id, ip: o.ip ?? null,
     before: { status: was },

@@ -5,8 +5,8 @@ import { createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { type Tx } from "@/lib/db/client";
 import { env } from "@/env";
-import { getRosterSource } from "@/lib/roster/source";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
+import { recordLinks } from "@/plugins";
 
 /** What staff are told when the roster was read from another QuickBooks company after their page was opened. */
 export const ROSTER_MOVED = "The roster has been read from another QuickBooks company since this page was opened, so nothing was changed. Reload the page.";
@@ -20,7 +20,7 @@ export const ROSTER_MOVED = "The roster has been read from another QuickBooks co
 export const rosterTagOf = (realmId: string | null): string =>
   realmId === null ? "none" : createHmac("sha256", env.BETTER_AUTH_SECRET).update(`roster-source:${realmId}`).digest("base64url").slice(0, 22);
 
-export const currentRosterTag = async (tx?: Tx): Promise<string> => rosterTagOf(await getRosterSource(tx));
+export const currentRosterTag = async (tx?: Tx): Promise<string> => rosterTagOf(await recordLinks().rosterSource(tx));
 
 /**
  * The first thing a write that names families or students does in its transaction (a season's tick, waiver or chosen

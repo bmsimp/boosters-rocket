@@ -7,7 +7,7 @@ import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
 import { MONEY_OLD_MS, type HealthLine } from "@/lib/health/report";
 import { buyoutCheckLine } from "./buyouts/check-line";
-import { takeInWaitingFor, takeInWaitWords } from "@/lib/parents/contact-take-in";
+import { takeInWaitingFor, takeInWaitWords } from "@/plugins/quickbooks/books/contact-take-in";
 import { moneyRunView } from "@/plugins/quickbooks/money/sweep";
 import { loadRosterPage } from "@/lib/roster/queries";
 import { queueCounts } from "@/lib/roster/queue";
@@ -79,7 +79,7 @@ export async function quickbooksHealthLines(now: Date): Promise<HealthLine[]> {
   // them back, or they couldn't be sent): the portal keeps its value, and a person decides. The staff home's Today box says the same.
   if (writes.refused) queueNote.push(`${writes.refused === 1 ? "1 change is" : `${writes.refused} changes are`} kept in the portal that QuickBooks didn't take: the portal keeps its own value until someone sends it again or gives it up on the Reconciliation page.`);
   const queueFix = { href: "/staff/reconciliation", label: "Open Reconciliation" };
-  // While the one-time take-in of guardians' phones and addresses (src/lib/parents/contact-take-in.ts) has not run: what it
+  // While the one-time take-in of guardians' phones and addresses (src/plugins/quickbooks/books/contact-take-in.ts) has not run: what it
   // waits for, on this line, where each of its causes lives. Nothing once it has run.
   const takeInWait = await takeInWaitingFor(conn);
   const takeInNote = takeInWait === null ? [] : [takeInWaitWords(takeInWait)];

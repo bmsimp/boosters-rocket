@@ -212,7 +212,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/staff-home/today", names: "all", why: "the staff home's counts read every family's forms and every shift's sign-ups" },
   { module: "@/plugins/quickbooks/sandbox-check/run", names: "all", why: "the Admin's check of the portal's requests reads every customer and some families' invoices" },
   { module: "@/plugins/quickbooks/sandbox-check/writes", names: "all", why: "the check's writes to QuickBooks, for an Intuit sandbox company only" },
-  { module: "@/lib/families/roster-import", names: "all", why: "the import of the app's own records from the roster: it reads every family's customers, sign-ins and records (its one caller under src/ is src/lib/roster/no-family.ts, since stage 3's slice 10)" },
+  { module: "@/plugins/quickbooks/links/roster-import", names: "all", why: "the import of the app's own records from the roster: it reads every family's customers, sign-ins and records (its one caller under src/ is src/lib/roster/no-family.ts, since stage 3's slice 10)" },
   { module: "@/lib/families/list", names: "all", why: "the Families pages with no books (stage 5's slice P2): listFamilies() reads every family, and moveTargetsHere() every active one" },
   { module: "@/lib/families/by-hand", names: "all", why: "staff's changes to the records with no books (stage 5's slice P2): they add, rename, move and make inactive any family or student by its id" },
   { module: "@/lib/families/how-to-add", names: "all", why: "how staff add a family or a student (stage 5's slice P2): to any family, by its id, through the books or by hand" },
@@ -221,16 +221,16 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/families/guardian-events", names: "all", why: "a guardian's save's event (records.events, slice P6): its handler queues writes to the books for any guardian row of any family" },
   { module: "@/lib/parents/people", names: "all", why: "staff block and rename people: a rename starts sends to QuickBooks for each membership's Parent customer (stage 3's slice 9h)" },
   { module: "@/lib/parents/signin-reset", names: "all", why: "an Admin's reset of a parent's sign-in reads and removes any person's sign-in, and the staff home's line reads every recent reset (the sign-in release, slice SI-9a)" },
-  { module: "@/lib/accounting/mapping", names: "all", why: "the accounting links screen reads every family's guardians' sign-in addresses and every customer of the roster cache (stage 4's slice M1)" },
-  { module: "@/lib/accounting/link-writes", names: "all", why: "the accounting links screen's presses link any family to any customer, reading every family's guardians and every customer of the roster cache to check it (stage 4's slice M3a)" },
-  { module: "@/lib/accounting/link-details", names: "all", why: "the accounting links screen's Show details reads any family's guardians' sign-in addresses and phones beside its customer's in the roster cache (the links redesign of 2026-11-27)" },
-  { module: "@/lib/accounting/guardian-links", names: "all", why: "the accounting links screen's guardian presses link any guardian row to any Parent customer and end any row's link, reading every family's guardians and every customer of the roster cache to check it (stage 4's slice M3c)" },
-  { module: "@/lib/accounting/import-writes", names: "all", why: "the reviewed import's press makes families of any customers and gives their addresses a family's sign-in, reading every customer of the roster cache, every family's guardians and the persons who hold the proposed addresses (stage 4's slice M6)" },
-  { module: "@/lib/accounting/ended-links", names: "all", why: "the links an unlink ended whose customer is still in the books: it reads any family's, student's and guardian row's history and the roster cache (stage 4's slice M3b2)" },
+  { module: "@/plugins/quickbooks/links/mapping", names: "all", why: "the accounting links screen reads every family's guardians' sign-in addresses and every customer of the roster cache (stage 4's slice M1)" },
+  { module: "@/plugins/quickbooks/links/link-writes", names: "all", why: "the accounting links screen's presses link any family to any customer, reading every family's guardians and every customer of the roster cache to check it (stage 4's slice M3a)" },
+  { module: "@/plugins/quickbooks/links/link-details", names: "all", why: "the accounting links screen's Show details reads any family's guardians' sign-in addresses and phones beside its customer's in the roster cache (the links redesign of 2026-11-27)" },
+  { module: "@/plugins/quickbooks/links/guardian-links", names: "all", why: "the accounting links screen's guardian presses link any guardian row to any Parent customer and end any row's link, reading every family's guardians and every customer of the roster cache to check it (stage 4's slice M3c)" },
+  { module: "@/plugins/quickbooks/links/import-writes", names: "all", why: "the reviewed import's press makes families of any customers and gives their addresses a family's sign-in, reading every customer of the roster cache, every family's guardians and the persons who hold the proposed addresses (stage 4's slice M6)" },
+  { module: "@/plugins/quickbooks/links/ended-links", names: "all", why: "the links an unlink ended whose customer is still in the books: it reads any family's, student's and guardian row's history and the roster cache (stage 4's slice M3b2)" },
   { module: "@/plugins/quickbooks/connection/relay", names: "all", why: "the signed calls to Boosters Rocket Connect open the portal's private key and carry the club's QuickBooks tokens (Connect through Boosters Rocket, slice 1)" },
   { module: "@/plugins/quickbooks/connection/relay-registration", names: "all", why: "the portal's registration with Boosters Rocket Connect makes and seals its private key, and asks the relay about it (Connect through Boosters Rocket, slice 2)" },
   { module: "@/plugins/quickbooks/switch/switch", names: "all", why: "the switch page counts what a change of company ends and keeps: every family's links, records, requests and buy-outs (stage 4's slice M8)" },
-  { module: "@/lib/parents/contact-take-in", names: "all", why: "the take-in of contact details reads every person, guardian row, family and cached customer at once (stage 3's slice 11a)" },
+  { module: "@/plugins/quickbooks/books/contact-take-in", names: "all", why: "the take-in of contact details reads every person, guardian row, family and cached customer at once (stage 3's slice 11a)" },
   { module: "@/lib/messages/staff", names: "all", why: "club messages for staff: every message, staff members' held files, posts, edits and an Admin's delete (club messages, slices 2 and 4)" },
   { module: "@/lib/messages/mail", names: "all", why: "club messages' mail: it reads every parent's sign-in address to queue a message's email, and its results list other families' failed addresses (club messages, slice 4)" },
   { module: "@/lib/backups/download", names: "all", why: "a prepared backup holds every family's records, staff-only notes, the audit log and sealed secrets" },
@@ -466,7 +466,7 @@ const PARENT_CODE_ELSEWHERE = [
   // The club's messages for a parent, each read for the session's own parent: the list, one message, a profile, a file.
   "src/lib/messages/parent.ts",
   // The queueing of a parent's change of their details, in the save's transaction, to be sent on by the worker (stage 3's slice 11b).
-  "src/lib/parents/contact-queue.ts",
+  "src/plugins/quickbooks/parent/contact-queue.ts",
   // The save's event for a person's or a family's details (records.events, slice P6), whose handler is that queueing.
   "src/lib/families/events.ts",
   "src/lib/parents/contact-fields.ts",
@@ -487,7 +487,7 @@ const PARENT_CODE_ELSEWHERE = [
   // The season's chosen lists and ticks for the families asked about, which volunteering reads too.
   "src/lib/seasons/season-rows.ts",
   // The lookups through a link, which a parent's season finds the session's app family by.
-  "src/lib/families/links.ts",
+  "src/plugins/quickbooks/links/links.ts",
   "src/lib/families/ids.ts",
   // The session's own family and students as the app's records, which volunteering's parent pages find them by.
   "src/lib/families/session-family.ts",

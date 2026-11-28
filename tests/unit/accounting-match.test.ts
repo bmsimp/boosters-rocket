@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { buildRoster, type Cust } from "@/lib/roster/model";
 import type { MembershipShape } from "@/lib/roster/shape";
-import { suggestCustomers, type Suggestion } from "@/lib/accounting/match";
+import { suggestCustomers, type Suggestion } from "@/plugins/quickbooks/links/match";
 
 /**
- * The accounting links screen's suggestions (stage 4's slice M1, src/lib/accounting/match.ts): a family's own customer
+ * The accounting links screen's suggestions (stage 4's slice M1, src/plugins/quickbooks/links/match.ts): a family's own customer
  * is suggested by an exact sign-in address of one of its guardians, on the family customer's own email field or on an
  * active Parent customer directly under it, and only when nothing else claims it. Never by a name.
  */

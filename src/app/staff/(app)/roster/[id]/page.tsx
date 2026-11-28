@@ -9,7 +9,7 @@ import { loadRosterPage, familyEntry, type RecordStudent } from "@/lib/roster/qu
 import { familyRecordAt } from "@/lib/families/address";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { familyCover, guardianCustomers, guardianStandings, heldCustomerOffered, isDetailsSend, moveTargets, studentsBeingMade, versionsOf } from "@/lib/roster/writes";
-import { endedLinksHeld, type EndedHeld } from "@/lib/accounting/ended-links";
+import { endedLinksHeld, type EndedHeld } from "@/plugins/quickbooks/links/ended-links";
 import { comparableContacts, loadOpenWrites } from "@/lib/roster/queue";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { familyContact, familySignins } from "@/lib/parents/directory";

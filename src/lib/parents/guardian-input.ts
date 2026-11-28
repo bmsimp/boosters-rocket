@@ -1,5 +1,5 @@
 // A guardian's name and address as the portal takes them: pure, with no database import, so the import's proposer
-// (src/lib/accounting/import-proposals.ts, stage 4's slice M6) works them out by the same rule the add does
+// (src/plugins/quickbooks/links/import-proposals.ts, stage 4's slice M6) works them out by the same rule the add does
 // (./guardians.ts, which exports them on).
 import { normalizeEmail } from "@/lib/email";
 

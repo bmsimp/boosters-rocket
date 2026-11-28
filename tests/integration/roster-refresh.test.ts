@@ -12,7 +12,7 @@ import { db } from "@/lib/db/client";
 import { auditLog, jobRun, qboCustomer, qboCustomerType, setting } from "@/lib/db/schema";
 import { refreshRoster, ROSTER_JOB, ROSTER_LOCK } from "@/lib/roster/refresh";
 import { saveShape, getShape, SHAPE_KEY } from "@/lib/roster/shape";
-import { TAKE_IN_KEY } from "@/lib/parents/contact-take-in";
+import { TAKE_IN_KEY } from "@/plugins/quickbooks/books/contact-take-in";
 import { resetDb, untilALockIsAwaited } from "../helpers/db";
 import { startQboStub, seedConnected, fznCompany, FZN_SHAPE, type QboStub } from "../helpers/qbo-stub";
 

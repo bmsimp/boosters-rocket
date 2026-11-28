@@ -25,8 +25,8 @@ import { db } from "@/lib/db/client";
 import { auditLog, family, student, writeQueue } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { AccessDenied } from "@/lib/guards";
-import { loadAccountingLinks, SEND_ALL_MAX, type SendAllOffer } from "@/lib/accounting/mapping";
-import { LINK_COPY, SEND_ALL_COPY, sendAllDifferences, sentAllWords } from "@/lib/accounting/link-writes";
+import { loadAccountingLinks, SEND_ALL_MAX, type SendAllOffer } from "@/plugins/quickbooks/links/mapping";
+import { LINK_COPY, SEND_ALL_COPY, sendAllDifferences, sentAllWords } from "@/plugins/quickbooks/links/link-writes";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { runWriteQueue } from "@/lib/roster/queue";
 import { SAVED_LEASE_MS, SENDING_LOCK } from "@/lib/roster/writes";
@@ -40,7 +40,7 @@ import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 
 /**
  * Send the app's for all (stage 4's slice M5b of the app-owned families spec; section 5, "there is a bulk Send the app's
- * for all"; sendAllDifferences() in src/lib/accounting/link-writes.ts, the press sendAllAction()): every name and
+ * for all"; sendAllDifferences() in src/plugins/quickbooks/links/link-writes.ts, the press sendAllAction()): every name and
  * student's family the accounting links screen's list shows, queued as changes saved first in one transaction under the
  * roster lock, nothing sent at the press, the queue's worker sending each once its lease is out. The company is
  * fznCompany()'s with, imported before anything is changed in the portal, Zoe Rivera 13 (Student, under Rivera Family 10),

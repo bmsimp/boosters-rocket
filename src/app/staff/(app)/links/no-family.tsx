@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Card, Notice } from "@/app/components/ui";
-import type { CustomerAim, LinksState, LinksView } from "@/lib/accounting/mapping";
-import { capitalized, type AccountingWords } from "@/lib/accounting/words";
+import type { CustomerAim, LinksState, LinksView } from "@/plugins/quickbooks/links/mapping";
+import { capitalized, type AccountingWords } from "@/plugins/quickbooks/links/words";
 import { handful, type NoFamilyCustomer } from "@/lib/roster/no-family";
 import { familiesFromCustomersAction, familyFromCustomerAction } from "./actions";
 import { NoFamilyRows, type NoFamilyRow } from "./no-family-list";
@@ -13,7 +13,7 @@ export const NO_FAMILY_H = "no-family-h";
 
 /**
  * The words of the part for the customers no family is linked to (slice M6, the lead's decision 4: every sentence the
- * owner may change, in one place), in the provider's own nouns (src/lib/accounting/words.ts). `lead` opens the part, for
+ * owner may change, in one place), in the provider's own nouns (src/plugins/quickbooks/links/words.ts). `lead` opens the part, for
  * every reader of the screen.
  */
 export const NO_FAMILY_WORDS = {

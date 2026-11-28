@@ -14,8 +14,8 @@ import { db } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, auditLog, family, familyMoney, guardian, qboConnection, setting, student, writeQueue, type RosterWrite } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { AccessDenied } from "@/lib/guards";
-import { loadAccountingLinks, type LinkRow, type LinksView } from "@/lib/accounting/mapping";
-import { customerAimedAt, linkSuggestedEach, leaveUnlinked, LINK_COPY, linkFamilyToCustomer, unlinkedWords, unlinkFamily } from "@/lib/accounting/link-writes";
+import { loadAccountingLinks, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
+import { customerAimedAt, linkSuggestedEach, leaveUnlinked, LINK_COPY, linkFamilyToCustomer, unlinkedWords, unlinkFamily } from "@/plugins/quickbooks/links/link-writes";
 import { writeAudit } from "@/lib/audit/log";
 import { auditPage, parseAuditFilters } from "@/lib/audit/query";
 import { runWriteQueue } from "@/lib/roster/queue";
@@ -35,7 +35,7 @@ import { takeInDone } from "../helpers/contact";
 
 /**
  * Unlink from the books (stage 4's slice M3b of the app-owned families spec; section 4, "Every link, unlink, import and
- * alignment is audited"; open question 13; src/lib/accounting/link-writes.ts, unlinkFamily()): a linked family's link,
+ * alignment is audited"; open question 13; src/plugins/quickbooks/links/link-writes.ts, unlinkFamily()): a linked family's link,
  * its student records' links and its guardian rows' links move to accounting_link_ended as they were, and its stored
  * figures are forgotten, sending nothing and touching no guardian row; and a relink is an unlink, then a link as
  * Confirm or Pick a different customer makes it, restoring nothing. The company is fznCompany()'s

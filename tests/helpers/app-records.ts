@@ -6,7 +6,7 @@
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, family, guardian, student } from "@/lib/db/schema";
-import { importRecordsFromRoster } from "@/lib/families/roster-import";
+import { importRecordsFromRoster } from "@/plugins/quickbooks/links/roster-import";
 import { noAppRecordChanges, type AppRecordChanges } from "@/lib/families/changes";
 import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { getRosterSource } from "@/lib/roster/source";

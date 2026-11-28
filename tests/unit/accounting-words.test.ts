@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
-import { accountingWords, capitalized } from "@/lib/accounting/words";
+import { accountingWords, capitalized } from "@/plugins/quickbooks/links/words";
 
-/** The connected accounting system's words (src/lib/accounting/words.ts): QuickBooks' today, the one system there is. */
+/** The connected accounting system's words (src/plugins/quickbooks/links/words.ts): QuickBooks' today, the one system there is. */
 describe("the accounting words", () => {
   it("are QuickBooks' while it is the one system the portal connects to", () => {
     expect(accountingWords()).toEqual({

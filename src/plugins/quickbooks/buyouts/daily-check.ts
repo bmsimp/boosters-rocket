@@ -8,7 +8,7 @@ import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { buyout, jobRun, qboCustomer, setting, writeQueue } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
-import { linksOf } from "@/lib/families/links";
+import { linksOf } from "@/plugins/quickbooks/links/links";
 import { WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
 import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
 import { moneyRows } from "@/plugins/quickbooks/money/stored";

@@ -16,7 +16,7 @@ import { AccessDenied } from "@/lib/guards";
 import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { addGuardian } from "@/lib/parents/guardians";
 import { customersWithNoFamily, familyFromCustomer, isSecondFamilyLink, NO_FAMILY_COPY } from "@/lib/roster/no-family";
-import { customerAimedAt, leaveUnlinked } from "@/lib/accounting/link-writes";
+import { customerAimedAt, leaveUnlinked } from "@/plugins/quickbooks/links/link-writes";
 import { rosterEntry } from "@/lib/roster/queries";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { askRosterWrite } from "@/lib/roster/writes";

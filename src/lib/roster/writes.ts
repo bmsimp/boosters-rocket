@@ -17,19 +17,19 @@ import { CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, NO_TOKEN, qboCreateCust
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { currencyOf, formatMoney, toCents } from "@/lib/cents";
 import { lockRosterAs, rosterTagOf, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
-import { connectedToAnotherCompany, customerOfFamily, customerOfGuardian, customerOfStudent, familyLinkState, familyLinkedTo, linksOf, linksOfCustomers, recordsCompany, studentLinkedTo } from "@/lib/families/links";
+import { connectedToAnotherCompany, customerOfFamily, customerOfGuardian, customerOfStudent, familyLinkState, familyLinkedTo, linksOf, linksOfCustomers, recordsCompany, studentLinkedTo } from "@/plugins/quickbooks/links/links";
 import { asAppFamilyId, asAppStudentId, QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
 import { clearLeftUnlinked } from "@/lib/families/left-unlinked";
-import { endedLinksHeld, type EndedHeld } from "@/lib/accounting/ended-links";
+import { endedLinksHeld, type EndedHeld } from "@/plugins/quickbooks/links/ended-links";
 import { isUuid } from "@/lib/seasons/ids";
-import { askForRosterRefresh, ROSTER_ASK_KEY } from "@/lib/parents/refresh-ask";
+import { askForRosterRefresh, ROSTER_ASK_KEY } from "@/plugins/quickbooks/books/refresh-ask";
 import { studentsRuleInForce } from "@/lib/parents/sessions";
 import { numberedWhereRepeated } from "@/lib/parents/my-family-names";
 import { billingAddressOf, detailKey } from "@/lib/parents/contact-fields";
 import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/parents/take-in-setting";
 import { whoseDetails } from "@/lib/parents/my-family";
-import { CONTACT_REPLACED_NOTE, type DetailsOf } from "@/lib/parents/contact-queue";
+import { CONTACT_REPLACED_NOTE, type DetailsOf } from "@/plugins/quickbooks/parent/contact-queue";
 import { followMovedStudent } from "@/lib/families/moved";
 import { buyoutsForMovedStudent } from "@/plugins/quickbooks/buyouts/moved";
 import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, shapeTypeIds, type MembershipShape } from "./shape";
@@ -42,13 +42,13 @@ import { deactivateOf, offers, renameOf, typeForNew, type RosterOperation } from
 import { afterFailedTry, beforeResend, classify, contactStands, emailBefores, emailRuleOf, emailStands, fieldHolds, heldInCache, type CachedCustomer, type ContactDiffer, type HeldContact } from "./write-rules";
 import { EMAIL_FIELD_MAX, replaceAddressInField } from "@/lib/parents/email-field";
 import { parseEmailField } from "@/lib/parents/emails";
-import { sendStampHolds, takeStampHolds } from "@/lib/accounting/stamp";
-import { linkStanding } from "@/lib/accounting/status";
+import { sendStampHolds, takeStampHolds } from "@/plugins/quickbooks/links/stamp";
+import { linkStanding } from "@/plugins/quickbooks/links/status";
 import type { GuardianEvents } from "@/lib/families/guardian-events";
 
 /**
  * The setting that asks the worker for a roster refresh at its next wake: `{ at }`. One ask for the whole portal,
- * shared with a parent's email change (src/lib/parents/refresh-ask.ts, which the worker's roster step reads); the
+ * shared with a parent's email change (src/plugins/quickbooks/books/refresh-ask.ts, which the worker's roster step reads); the
  * write queue (./queue.ts) also runs a refresh for it and clears it once one has started after it.
  */
 export const REFRESH_ASK_KEY = ROSTER_ASK_KEY;
@@ -315,7 +315,7 @@ async function familyActiveOf(tx: Tx, familyId: AppFamilyId | null): Promise<boo
 }
 
 /**
- * The app's records a write is filed under, through links of the kind each names (src/lib/families/links.ts), in the
+ * The app's records a write is filed under, through links of the kind each names (src/plugins/quickbooks/links/links.ts), in the
  * caller's transaction: the family's by its customer (`familyQboId`, or the member's own for a member's change), and a
  * student's change's student by the student's customer.
  */
@@ -556,7 +556,7 @@ export type OwnRecordChange =
  * The app's own record a write QuickBooks took is about, changed to match, in the caller's transaction (under the
  * roster lock, with the cache already holding QuickBooks' answer): `customerId` is the customer the write was about,
  * the new one QuickBooks made for a create. Each record is found through its own link of its kind
- * (src/lib/families/links.ts):
+ * (src/plugins/quickbooks/links/links.ts):
  * - a new family (layered) or member (flat): a `family` record, active, named as sent, and its family link to the new
  *   customer, `created` by `linkedBy` (the staff member who asked);
  * - a new student: a `student` record, active, named as sent, in the app family the new customer's family is linked
@@ -1743,7 +1743,7 @@ async function familyInactiveHolding(familyId: AppFamilyId, stamp: string, roste
 const LINKED_ALREADY = "This family is linked to QuickBooks already, so nothing was made.";
 /**
  * A family unlinked from a customer the books still hold (stage 4's slice M3b2: endedLinksHeld(),
- * src/lib/accounting/ended-links.ts): its customer isn't made again, as that would be a second customer for the same
+ * src/plugins/quickbooks/links/ended-links.ts): its customer isn't made again, as that would be a second customer for the same
  * household. `offered`: Accounting links can offer the customer for it (it is among the customers no family is linked
  * to, noFamilyPool()), so it is linked there again; otherwise that page can't until it is sorted out in QuickBooks.
  * Never a name to rename it to. QuickBooks text, as text.
@@ -2542,7 +2542,7 @@ async function whileSending<T>(recordId: string, send: () => Promise<T>): Promis
  * `refused`: a rename of a family, member or student (a parent's keeps its page's version and today's rules), a
  * student's create filed under the student record, or, since slice 9f, a move of a student record (moveStudent(); a
  * move queued before it was cleared by migration 0042), and, since slice 11b, a parent's phone and mailing address
- * (`contact`: a person's details or a family's, queued by src/lib/parents/contact-queue.ts), and, since slice S11e, a
+ * (`contact`: a person's details or a family's, queued by src/plugins/quickbooks/parent/contact-queue.ts), and, since slice S11e, a
  * person's sign-in email (`email`, queued by the same module in the confirm's transaction).
  */
 export const isSavedFirst = (item: Pick<QueueRow, "request" | "studentId">) => {
@@ -2729,7 +2729,7 @@ const parentOf = (c: Record<string, unknown>): string | null => (isRow(c.ParentR
 /* ---- A parent's phone and mailing address sent on (stage 3's slice 11b; app-owned families spec section 5, open
    questions 6 and 10, Appendix B) ----
    A parent saves their phone and address in the portal (src/lib/parents/contact-edits.ts), and that save's transaction
-   queues, through the parent-facing src/lib/parents/contact-queue.ts, one change saved first for each record it goes to:
+   queues, through the parent-facing src/plugins/quickbooks/parent/contact-queue.ts, one change saved first for each record it goes to:
    the own Parent customer of each of the person's open memberships, or, in books with no parent type, the family's own
    linked customer. Nothing a parent does waits on QuickBooks or on a lock a sender holds: the queue's worker sends each
    at its next wake, through trySavedItem(), under the item's lock. Nothing QuickBooks holds that the portal didn't know
@@ -3058,7 +3058,7 @@ export async function closeEarlierContacts(tx: Tx, item: Pick<QueueRow, "id" | "
 /* ---- A person's sign-in email sent on (stage 3's slice S11e; app-owned families spec sections 5 and 6, open questions
    7 and 10, Appendix B) ----
    A parent's confirmed change of sign-in email is the portal's own (slice 11d), and that confirm's transaction queues,
-   through the parent-facing src/lib/parents/contact-queue.ts, one change saved first for each record of theirs it goes
+   through the parent-facing src/plugins/quickbooks/parent/contact-queue.ts, one change saved first for each record of theirs it goes
    to: the own Parent customer of each of their open memberships, or, in books with no parent type, each membership's
    family's own linked customer. Nothing the parent does waits on QuickBooks or on a lock a sender holds: the queue's
    worker sends each at its next wake, through trySavedItem(), under the item's lock. There is no take-in's gate: the
@@ -5608,7 +5608,7 @@ async function sendAgainHolding(itemId: string, shown: string, o: WriteOp & { st
    parent type (the family's email field, open question 7, is S11d's) or for a family with no link. The portal never
    matches a person to a customer by name or address by itself: when the family already has a customer of the person's
    name under it, nothing is sent and nothing is kept: a Parent customer there is linked to a row only by a staff
-   member's press on Accounting links (stage 4's slice M3c, src/lib/accounting/guardian-links.ts). A Parent customer
+   member's press on Accounting links (stage 4's slice M3c, src/plugins/quickbooks/links/guardian-links.ts). A Parent customer
    made here is linked `created`, never `carried_over`, so the take-in of contact details never reads it as a parent's
    own record. */
 
@@ -5709,7 +5709,7 @@ export async function familySendingFree(tx: Tx, familyId: AppFamilyId): Promise<
 /**
  * Whether nobody holds this record's "being sent" lock at this moment (a family's, a student's or a guardian row's: one
  * key shape, by the record's id, whileSending(), lockOfItem()): tried shared, and held so to the end of the caller's
- * transaction. It changes nothing. An unlink (stage 4's slice M3b, src/lib/accounting/link-writes.ts) tries it for the
+ * transaction. It changes nothing. An unlink (stage 4's slice M3b, src/plugins/quickbooks/links/link-writes.ts) tries it for the
  * family, each of its student records and each of its guardian rows.
  */
 export async function recordSendingFree(tx: Tx, recordId: string): Promise<boolean> {

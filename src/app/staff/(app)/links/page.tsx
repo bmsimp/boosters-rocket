@@ -2,12 +2,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { requirePluginPage, requireStaffAlso } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { filterLinkRows, filtersOf, givenUpCustomersOf, loadAccountingLinks, REVIEW_LEFT_WORDS, SEND_ALL_MAX, statusCounts, type ConfirmStep, type GuardianSendOffer, type GuardianShown, type InactiveRow, type KeptOffer, KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, type LinkMade, type LinkOffer, type LinkRow, type LinkStatus, type LinksState, type LinksView, type OwnLink, type SendAllOffer, type SendOffer, type TakeOffer } from "@/lib/accounting/mapping";
-import { differenceWords, guardianDifferenceNext, noteSentence, type Difference } from "@/lib/accounting/differences";
-import { NOT_A_FAMILY_WORDS, parseLinksFilter, searchMatches, SEARCH_MAX, STATUS_KEYS, STATUS_WORDS, type LinksFilter, type StatusKey } from "@/lib/accounting/status";
-import { accountingWords, capitalized, type AccountingWords } from "@/lib/accounting/words";
-import type { Holder } from "@/lib/accounting/match";
-import type { Proposals } from "@/lib/accounting/proposals";
+import { filterLinkRows, filtersOf, givenUpCustomersOf, loadAccountingLinks, REVIEW_LEFT_WORDS, SEND_ALL_MAX, statusCounts, type ConfirmStep, type GuardianSendOffer, type GuardianShown, type InactiveRow, type KeptOffer, KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, type LinkMade, type LinkOffer, type LinkRow, type LinkStatus, type LinksState, type LinksView, type OwnLink, type SendAllOffer, type SendOffer, type TakeOffer } from "@/plugins/quickbooks/links/mapping";
+import { differenceWords, guardianDifferenceNext, noteSentence, type Difference } from "@/plugins/quickbooks/links/differences";
+import { NOT_A_FAMILY_WORDS, parseLinksFilter, searchMatches, SEARCH_MAX, STATUS_KEYS, STATUS_WORDS, type LinksFilter, type StatusKey } from "@/plugins/quickbooks/links/status";
+import { accountingWords, capitalized, type AccountingWords } from "@/plugins/quickbooks/links/words";
+import type { Holder } from "@/plugins/quickbooks/links/match";
+import type { Proposals } from "@/plugins/quickbooks/links/proposals";
 import { recordNameWords } from "@/lib/families/words";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { Button, BulkResults, BulkSelect, Card, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column, type Tone } from "@/app/components/ui";
@@ -101,7 +101,7 @@ function standingWords(g: GuardianShown): string {
   }
 }
 
-/** What Link this guardian does, said beside every one (linkGuardian(), src/lib/accounting/guardian-links.ts). */
+/** What Link this guardian does, said beside every one (linkGuardian(), src/plugins/quickbooks/links/guardian-links.ts). */
 const GUARDIAN_LINK_EFFECT = "Their later changes go to this parent record.";
 /**
  * What Unlink this guardian does, as a warning beside every one (unlinkGuardian()): a change of their details refuses
@@ -503,13 +503,13 @@ function Connected({ view, w }: { view: LinksView; w: AccountingWords }) {
  * for that one family and audited), and at most one main press that fits its status (Confirm link, Pick a customer,
  * Confirm this link, Settle N differences). Every other action of a family is in its Review drawer (`?review=`), and a
  * pick in its own drawer (`?pick=`). Nothing here is sent to the books but the Send presses and a student's move taken
- * from the books, each saying so; every press is audited in its own transaction (src/lib/accounting/link-writes.ts,
+ * from the books, each saying so; every press is audited in its own transaction (src/plugins/quickbooks/links/link-writes.ts,
  * guardian-links.ts, import-writes.ts). The Suggested rows ticked are linked in one press. The customers no family is
  * linked to have their own part here, with "Create a family" and the reviewed import (`?import=1`). For holders of the
  * linking permission (Accounting.Link.ReadWrite, not Admin-only), who also need Roster.Read, checked here and refused as
  * the guard refuses (requireStaffAlso()). The page lists many families, so neither it nor a drawer is audited as a read
  * of one family; Show details is, as it shows one family's contact details. The provider's name and nouns come from the
- * accounting words (src/lib/accounting/words.ts). A server component: the books' text is rendered as text, and the
+ * accounting words (src/plugins/quickbooks/links/words.ts). A server component: the books' text is rendered as text, and the
  * presses are bound actions in small client components given only their words.
  */
 export default async function AccountingLinksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

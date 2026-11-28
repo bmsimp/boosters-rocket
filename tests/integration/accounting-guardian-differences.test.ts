@@ -13,8 +13,8 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, guardian, writeQueue } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
-import { loadAccountingLinks, queueFactOf, sendGuardianNameTakenNote, type LinkRow, type LinksView } from "@/lib/accounting/mapping";
-import { guardianDifferenceNext, type Difference } from "@/lib/accounting/differences";
+import { loadAccountingLinks, queueFactOf, sendGuardianNameTakenNote, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
+import { guardianDifferenceNext, type Difference } from "@/plugins/quickbooks/links/differences";
 import { removeGuardian } from "@/lib/parents/guardians";
 import { renamePerson } from "@/lib/parents/people";
 import { giveUp, loadOpenWrites } from "@/lib/roster/queue";
@@ -30,7 +30,7 @@ import { recordOfCustomer } from "../helpers/app-records";
 /**
  * A guardian compared with their own Parent customer on Accounting links (stage 4's slice M3c3 of the app-owned
  * families spec, section 5, "Differences": "This covers an edit made in QuickBooks and a change QuickBooks refused";
- * src/lib/accounting/differences.ts): a linked family's row says where a guardian's own Parent customer has another
+ * src/plugins/quickbooks/links/differences.ts): a linked family's row says where a guardian's own Parent customer has another
  * name than the person, is active while they are removed, or is inactive while they are the family's guardian, with
  * both values, the queue's change that explains it, and what staff can do about it: since slice M3c4 beside Send the
  * app's to QuickBooks for a guardian's name or a removed guardian's Parent customer (sendOffersOf()), never a Take, and

@@ -16,7 +16,7 @@
 // ./proposals.ts), and try each paired row's "being sent" lock, shared, never waited for (recordSendingFree()), as Link
 // this guardian does (./guardian-links.ts): a send holds it and then waits for the roster lock, so waiting for it here
 // would make a cycle. A parent's save of their phone, address or sign-in email takes no roster lock: it reads the row's
-// link as it stands when it saves (guardianLinksOf(), src/lib/parents/contact-queue.ts), before or after a press commits.
+// link as it stands when it saves (guardianLinksOf(), src/plugins/quickbooks/parent/contact-queue.ts), before or after a press commits.
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";

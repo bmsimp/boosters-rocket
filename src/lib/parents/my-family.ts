@@ -11,12 +11,13 @@ import { and, eq } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { family, parent } from "@/lib/db/schema";
 import type { ParentCtx } from "@/lib/guards";
-import { getShape, type MembershipShape } from "@/lib/roster/shape";
 import type { AppStudentId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { recordNameWords } from "@/lib/families/words";
 import type { ContactValues } from "./contact-fields";
 import { fieldSignsIn } from "./email-field";
+import { recordLinks } from "@/plugins";
+import type { MembershipShape } from "@/plugins/types";
 
 /**
  * One of the family's active students: the app's own record, and its name in words. A page keys and matches a student
@@ -102,7 +103,7 @@ export async function readMyDetails(ctx: ParentCtx, shape: MembershipShape | nul
  * cache nor QuickBooks decides what a parent sees here or may edit.
  */
 export async function loadMyFamily(ctx: ParentCtx): Promise<MyFamily | null> {
-  const [records, shape] = await Promise.all([sessionFamily(ctx.familyId), getShape()]);
+  const [records, shape] = await Promise.all([sessionFamily(ctx.familyId), recordLinks().shape()]);
   if (records === null) return null;
   const students = shape?.kind === "layered" && shape.studentTypeId !== null ? records.students.map((s) => ({ id: s.id, name: s.name })) : null;
   const details = await readMyDetails(ctx, shape);

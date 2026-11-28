@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { NO_PROPOSALS, pairKeys, proposeGuardians, proposeStudents, type CustomerSide, type GuardianSide, type ParentCustomerSide, type Proposals, type RecordSide } from "@/lib/accounting/proposals";
+import { NO_PROPOSALS, pairKeys, proposeGuardians, proposeStudents, type CustomerSide, type GuardianSide, type ParentCustomerSide, type Proposals, type RecordSide } from "@/plugins/quickbooks/links/proposals";
 import { asAppStudentId } from "@/lib/families/ids";
 
 /**
- * Which students a family's link would link with it (stage 4's slice M3a; src/lib/accounting/proposals.ts): by name
+ * Which students a family's link would link with it (stage 4's slice M3a; src/plugins/quickbooks/links/proposals.ts): by name
  * alone, one to one, by nameKey(); anything ambiguous is left on its side. Pure.
  */
 const rec = (id: string, name: string | null, o: Partial<RecordSide> = {}): RecordSide =>
@@ -67,7 +67,7 @@ describe("proposeStudents", () => {
 });
 
 /**
- * Which guardians a family's link would link with it (stage 4's slice M3c2; src/lib/accounting/proposals.ts): an open,
+ * Which guardians a family's link would link with it (stage 4's slice M3c2; src/plugins/quickbooks/links/proposals.ts): an open,
  * unblocked row with no link and an active Parent customer directly under the chosen customer that no link names, by the
  * row's sign-in address in the customer's email field alone, one to one, a customer an ended link keeps for a row being
  * that row's alone. Pure. The chosen customer is 70, the parent type P.

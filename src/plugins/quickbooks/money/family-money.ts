@@ -11,7 +11,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { familyMoney, qboConnection, qboCustomer, type CustomerCheck, type StoredInvoice } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { customerOfFamily, familyLinkState } from "@/lib/families/links";
+import { customerOfFamily, familyLinkState } from "@/plugins/quickbooks/links/links";
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { isQboId, qboCustomerById, qboInvoices, type QboGetOptions } from "@/plugins/quickbooks/connection/client";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";

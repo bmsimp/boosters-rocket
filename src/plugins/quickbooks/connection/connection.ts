@@ -504,7 +504,7 @@ async function finishConnect(mode: QboMode, p: IntuitReturn, o: ConnectOp): Prom
   // before anything reads the new one (open question 16), and spends the recorded switch; the same company, or none,
   // clears nothing. Run after the row lock above is released, never inside it (see clearRosterOfOtherCompany). Should
   // it throw after a switch, the connection still stands: until the clear runs, every reader of the window holds back
-  // the old company's records (connectedToAnotherCompany(), src/lib/families/links.ts), and the next roster refresh
+  // the old company's records (connectedToAnotherCompany(), src/plugins/quickbooks/links/links.ts), and the next roster refresh
   // (the callback's own, or the worker's) runs the clear for the recorded switch before it saves anything.
   try {
     await clearRosterOfOtherCompany(realmId, { actor: o.actor, ip: o.ip });

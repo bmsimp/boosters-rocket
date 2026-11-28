@@ -7,7 +7,7 @@ import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { family as familyTable, type CustomerCheck, type StoredInvoice } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
-import { customerOfFamily, linksOfCustomers, recordsCompany } from "@/lib/families/links";
+import { customerOfFamily, linksOfCustomers, recordsCompany } from "@/plugins/quickbooks/links/links";
 import { getRosterSource } from "@/lib/roster/source";
 import { openInvoices, paidInvoices } from "./invoices";
 import { safePayLink } from "./pay-link";

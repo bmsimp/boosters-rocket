@@ -7,13 +7,51 @@ import type { HealthLine } from "@/lib/health/report";
 import type { DetailsEvents } from "@/lib/families/events";
 import type { GuardianEvents } from "@/lib/families/guardian-events";
 import type { Tx } from "@/lib/db/client";
-import type { AppFamilyId } from "@/lib/families/ids";
+import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import type { ReactNode } from "react";
 import type { Viewing } from "@/lib/seasons/kinds";
 import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked } from "@/lib/seasons/progress";
 
 /** The setting that says which installed plugins are on: a list of their keys (read through ./index.ts). */
 export const PLUGINS_ON_KEY = "plugins.on";
+
+/**
+ * How the club's membership is laid out in its books, by customer type id (the QuickBooks connection spec, section 1):
+ * flat, every member their own family, or layered, families with students and parents under them.
+ */
+export type MembershipShape =
+  | { kind: "flat"; memberTypeIds: string[] }
+  | { kind: "layered"; familyTypeId: string; studentTypeId: string | null; parentTypeId: string | null };
+
+/** The links of the core's family and student records to the books' customers, both ways. */
+export type LinkMaps = {
+  customerOfFamily: Map<AppFamilyId, string>; familyOfCustomer: Map<string, AppFamilyId>;
+  customerOfStudent: Map<AppStudentId, string>; studentOfCustomer: Map<string, AppStudentId>;
+};
+
+/** A family's own link: to a customer, none, or not known now (the books connected to another company than the records'). */
+export type FamilyLinkState = { state: "linked"; customerId: string } | { state: "none" } | { state: "unknown" };
+
+/**
+ * What the books' plugin says of the core's records (slot `records.links`, slice P7): the company the records were
+ * read from, the links of a family or student to its customer, and the membership shape. Read through
+ * recordLinks() (./index.ts) from the installed plugin whether it is on or not, as the core read them before the move:
+ * turning a plugin off keeps its links (section 5).
+ */
+export type RecordLinks = {
+  /** The company the roster cache was read from, or null. */
+  rosterSource(tx?: Tx): Promise<string | null>;
+  /** The company the records' links are read in: the roster's, or null while none, or while connected to another. */
+  recordsCompany(tx?: Tx): Promise<string | null>;
+  /** True while the books are connected to another company than the records'. */
+  connectedToAnotherCompany(tx?: Tx): Promise<boolean>;
+  linksOf(records: { families: readonly AppFamilyId[]; students: readonly AppStudentId[] }, tx?: Tx): Promise<LinkMaps>;
+  customerOfFamily(familyId: AppFamilyId, tx?: Tx): Promise<string | null>;
+  customerOfStudent(studentId: AppStudentId, tx?: Tx): Promise<string | null>;
+  familyLinkState(familyId: AppFamilyId, tx?: Tx): Promise<FamilyLinkState>;
+  /** The membership shape staff chose, or null. */
+  shape(tx?: Tx): Promise<MembershipShape | null>;
+};
 
 /** A plugin's kind. One plugin of kind "accounting" is on at a time; "integration" makes room for later ones. */
 export type PluginKind = "accounting" | "integration";
@@ -146,6 +184,8 @@ export type Slots = {
    * writes to the books there and answers them; with no plugin on, nothing is queued.
    */
   "records.events": DetailsEvents & GuardianEvents;
+  /** What the books say of the core's records (slice P7): read whether the plugin is on or not. */
+  "records.links": RecordLinks;
   /**
    * The payment kind (slice P5): how a payment requirement is met from the books, in place of marks by hand. Asked by
    * the app's own ids, keyed by pairKey() (src/lib/seasons/kinds.ts); `asked` null is everyone, for staff. Marks made by

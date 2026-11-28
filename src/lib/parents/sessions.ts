@@ -3,9 +3,9 @@ import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, family, guardian, parent, parentAuthSession, parentAuthUser, parentDevice, parentSigninToken, signinCode, student } from "@/lib/db/schema";
 import type { Actor } from "@/lib/audit/log";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
-import { recordsCompany } from "@/lib/families/links";
 import { getParentSettings } from "./settings";
 import { unspentLink } from "./link-state";
+import { recordLinks } from "@/plugins";
 
 /**
  * A guardian row as the code reads it, every column of it: what the gate, the chooser, staff's add, remove and
@@ -344,7 +344,7 @@ export async function studentsRuleInForce(tx?: Tx): Promise<boolean> {
  * left (membership.ts).
  */
 export async function enterableGuardianRows(parentId: string, tx?: Tx): Promise<EnterableRow[]> {
-  const [studentsRule, realmId] = await Promise.all([studentsRuleInForce(tx), recordsCompany(tx)]);
+  const [studentsRule, realmId] = await Promise.all([studentsRuleInForce(tx), recordLinks().recordsCompany(tx)]);
   // A family has at most one family link in a company (accounting_link_family_uq), so the join adds no row.
   const ownLink = and(eq(accountingLink.familyId, family.id), eq(accountingLink.system, QUICKBOOKS), realmId === null ? sql`false` : eq(accountingLink.realmId, realmId));
   const rows = await (tx ?? db).select({ g: GUARDIAN_COLS, familyId: family.id }).from(guardian).innerJoin(family, eq(family.id, guardian.familyId))

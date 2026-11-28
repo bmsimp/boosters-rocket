@@ -31,8 +31,8 @@ vi.mock("@/lib/volunteer/moved-student", async (original) => {
 // (the first thing changeOwnRecord() does for a new student) throws while it is on. `family`: looking up a customer's
 // family record throws, which finishing a found move does (markMoveMoneyStale(), for a move named by customer).
 const linkFails = vi.hoisted(() => ({ on: false, family: false }));
-vi.mock("@/lib/families/links", async (original) => {
-  const m = await original<typeof import("@/lib/families/links")>();
+vi.mock("@/plugins/quickbooks/links/links", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/links/links")>();
   return { ...m, studentLinkedTo: (...args: Parameters<typeof m.studentLinkedTo>) => { if (linkFails.on) throw new Error("connection lost"); return m.studentLinkedTo(...args); },
     familyLinkedTo: (...args: Parameters<typeof m.familyLinkedTo>) => { if (linkFails.family) throw new Error("connection lost"); return m.familyLinkedTo(...args); } };
 });

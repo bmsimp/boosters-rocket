@@ -107,7 +107,7 @@ const shownPart = (v: unknown): string => (typeof v === "string" ? asShown(v).sl
  * The billing address on a customer QuickBooks sent (`BillAddr`), as the form shows an address: `Line1`; `Line2` to
  * `Line5` joined with ", " on the second line; `City`; `CountrySubDivisionCode`; `PostalCode`; `Country`; each the one
  * line asShown() makes. The roster cache keeps it so (src/lib/roster/refresh.ts), and the take-in gives it to the
- * person whose record it is (src/lib/parents/contact-take-in.ts).
+ * person whose record it is (src/plugins/quickbooks/books/contact-take-in.ts).
  */
 export function billingAddressOf(customer: Record<string, unknown>): AddressValues {
   const a = isRecord(customer.BillAddr) ? customer.BillAddr : {};

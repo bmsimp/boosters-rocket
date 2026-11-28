@@ -7,7 +7,7 @@ import { refreshRoster } from "@/lib/roster/refresh";
 import { saveShape, type MembershipShape } from "@/lib/roster/shape";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { getRosterSource } from "@/lib/roster/source";
-import { customerOfFamily } from "@/lib/families/links";
+import { customerOfFamily } from "@/plugins/quickbooks/links/links";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { familyRecord, studentRecord } from "./volunteer";
 import { seedGuardian, seedParent, seedStaff } from "./db";

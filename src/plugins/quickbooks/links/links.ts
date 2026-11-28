@@ -3,9 +3,10 @@ import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, guardian } from "@/lib/db/schema";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { getRosterSource } from "@/lib/roster/source";
-import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "./ids";
+import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
+import type { FamilyLinkState, LinkMaps } from "@/plugins/types";
 
-/** Connected (a company named) to a company other than the roster cache's: one meaning, for both readers below and the accounting links screen (src/lib/accounting/mapping.ts). */
+/** Connected (a company named) to a company other than the roster cache's: one meaning, for both readers below and the accounting links screen (src/plugins/quickbooks/links/mapping.ts). */
 export const otherCompany = (source: string | null, connected: string | null | undefined) => source !== null && !!connected && connected !== source;
 
 /**
@@ -75,7 +76,7 @@ export async function customerOfFamily(familyId: AppFamilyId, tx?: Tx): Promise<
  *   answer; or the roster names no company while the family still holds a link of some company.
  * It reads this family's links only.
  */
-export type FamilyLinkState = { state: "linked"; customerId: string } | { state: "none" } | { state: "unknown" };
+export type { FamilyLinkState };
 export async function familyLinkState(familyId: AppFamilyId, tx?: Tx): Promise<FamilyLinkState> {
   const q = tx ?? db;
   const [source, connection] = await Promise.all([getRosterSource(tx), getConnection(tx)]);
@@ -151,10 +152,7 @@ export async function familyLinkOf(familyId: AppFamilyId, tx?: Tx): Promise<{ cu
  * Records and their customers in both directions, by kind: a customer may have a family record and a student record,
  * and each map holds one kind only, so a family's id is never looked up among the students' customers.
  */
-export type LinkMaps = {
-  customerOfFamily: Map<AppFamilyId, string>; familyOfCustomer: Map<string, AppFamilyId>;
-  customerOfStudent: Map<AppStudentId, string>; studentOfCustomer: Map<string, AppStudentId>;
-};
+export type { LinkMaps };
 const noLinks = (): LinkMaps => ({ customerOfFamily: new Map(), familyOfCustomer: new Map(), customerOfStudent: new Map(), studentOfCustomer: new Map() });
 
 async function linksWhere(which: SQL | "none", tx?: Tx): Promise<LinkMaps> {

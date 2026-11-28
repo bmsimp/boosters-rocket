@@ -14,9 +14,9 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, accountingLinkEnded, family, guardian, parent, qboCustomer, setting, student, writeQueue } from "@/lib/db/schema";
 import { QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
-import { endedLinksHeld } from "@/lib/accounting/ended-links";
-import { leaveUnlinked, linkFamilyToCustomer } from "@/lib/accounting/link-writes";
-import { loadAccountingLinks, type LinkRow } from "@/lib/accounting/mapping";
+import { endedLinksHeld } from "@/plugins/quickbooks/links/ended-links";
+import { leaveUnlinked, linkFamilyToCustomer } from "@/plugins/quickbooks/links/link-writes";
+import { loadAccountingLinks, type LinkRow } from "@/plugins/quickbooks/links/mapping";
 import { addFamily, askRosterWrite, changeInPortal, createInQuickBooksAndLink, ENDED_HELD, STUDENT_HELD } from "@/lib/roster/writes";
 import { refreshRoster } from "@/lib/roster/refresh";
 import { SOURCE_KEY } from "@/lib/roster/source";
@@ -34,7 +34,7 @@ import { rowNamed } from "../helpers/table";
 /**
  * After an unlink, no second customer (stage 4's slice M3b2 of the app-owned families spec; section 4, "By hand" and
  * "The mapping screen"; open question 13): no press makes a customer in the books for a family, student or guardian
- * whose customer from before its unlink is still there (endedLinksHeld(), src/lib/accounting/ended-links.ts), and the
+ * whose customer from before its unlink is still there (endedLinksHeld(), src/plugins/quickbooks/links/ended-links.ts), and the
  * family's own pages say so and point at Accounting links. The company is fznCompany()'s (tests/helpers/qbo-stub.ts):
  * Rivera Family 10 with Ana Rivera 11 (Parent) and Leo Rivera 12 (Student), Chen Family 20 with Mei Chen 21 (Parent),
  * Lincoln High 30 (School), Old Family 40 (inactive), Stray Student 50. Everything that runs the whole import

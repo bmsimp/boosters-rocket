@@ -21,10 +21,10 @@ import { askFamilyInactive, askRosterWrite, closeEarlierContacts, coverStamp, cr
   FAMILY_WAITING, GUARDIAN_PENDING, guardianChangeWaiting, guardianMaySend, guardianStandings, KEPT_OFF_STAYS, keptContactsOf, MOVE_PENDING, moveTargets, NO_FAMILY_CUSTOMER, replaceRefusedCreates,
   sendToBooks, studentsBeingMade, takeFromBooks, WRITE_COPY, addFamily, changeInPortal } from "@/lib/roster/writes";
 import { familyCreatesFiled } from "@/lib/roster/no-family";
-import { loadAccountingLinks, QUEUE_IN_THE_WAY, QUEUE_IN_THE_WAY_OF_SEND, type GuardianShown, type LinkRow, type LinksView } from "@/lib/accounting/mapping";
-import { GUARDIAN_LINK_COPY, guardianUnlinkedWords, linkGuardian, unlinkGuardian } from "@/lib/accounting/guardian-links";
-import { LINK_COPY, linkFamilyToCustomer, unlinkFamily } from "@/lib/accounting/link-writes";
-import { guardianLinkStamp, sendStamp, takeStamp } from "@/lib/accounting/stamp";
+import { loadAccountingLinks, QUEUE_IN_THE_WAY, QUEUE_IN_THE_WAY_OF_SEND, type GuardianShown, type LinkRow, type LinksView } from "@/plugins/quickbooks/links/mapping";
+import { GUARDIAN_LINK_COPY, guardianUnlinkedWords, linkGuardian, unlinkGuardian } from "@/plugins/quickbooks/links/guardian-links";
+import { LINK_COPY, linkFamilyToCustomer, unlinkFamily } from "@/plugins/quickbooks/links/link-writes";
+import { guardianLinkStamp, sendStamp, takeStamp } from "@/plugins/quickbooks/links/stamp";
 import { addGuardian } from "@/lib/parents/guardians";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";

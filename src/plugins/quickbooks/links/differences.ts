@@ -274,7 +274,7 @@ export function differenceWords(d: Difference): { what: string; portal: string; 
  * the family's customer is active (queueForGuardian()'s rename, guardianBooks(), which gives a name to one record of
  * theirs only); a guardian added back has their own Parent customer again (queueForGuardian()'s grant, `has_one`); and nothing
  * the portal sends for a guardian goes to a customer the books have inactive (queueForGuardian(), and the targets of
- * the details and sign-in email queues, src/lib/parents/contact-queue.ts), which it never makes active (open question
+ * the details and sign-in email queues, src/plugins/quickbooks/parent/contact-queue.ts), which it never makes active (open question
  * 12). Null for any other kind.
  */
 export function guardianDifferenceNext(d: Difference): string | null {
