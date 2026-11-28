@@ -1,5 +1,5 @@
 // What the worker last did in jobs that keep no job_run row of their own, for the Health page
-// (src/lib/health/job-lines.ts, report.ts): the volunteer reminders, which look every wake, the daily check of the
+// (src/lib/health/job-lines.ts, report.ts, and QuickBooks' src/plugins/quickbooks/buyouts/check-line.ts): the volunteer reminders, which look every wake, the daily check of the
 // buy-out invoices, which follows each read of every family, the sweep of expired passkey challenges at each wake (whose
 // failure the clean-up line reports), and the welcome emails, whose mark also decides how many a
 // wake tries while mail is failing (sendOwedWelcomes(), src/lib/parents/welcome.ts). Counts and times only: never an

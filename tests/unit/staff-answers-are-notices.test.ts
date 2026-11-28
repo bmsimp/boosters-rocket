@@ -4,7 +4,8 @@ import { join } from "node:path";
 
 // AGENTS.md (New staff page): every state and every action's answer on a staff page is a Notice or an ActionOutcome,
 // never a bare status or error paragraph. The staff pages, the staff sign-in page and setup are held to it here.
-const ROOTS = [join(process.cwd(), "src", "app", "staff"), join(process.cwd(), "src", "app", "setup")];
+// A plugin's staff parts live in its folder (slice P7 of the accounting plugin spec).
+const ROOTS = [join(process.cwd(), "src", "app", "staff"), join(process.cwd(), "src", "app", "setup"), join(process.cwd(), "src", "plugins")];
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : p.endsWith(".tsx") ? [p] : []; });
 }

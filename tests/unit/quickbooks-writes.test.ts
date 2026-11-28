@@ -317,7 +317,7 @@ function exportedFunction(source: string, name: string): string {
  */
 function contactEditsProblems(source: string): string[] {
   const text = code(source), problems: string[] = [];
-  if (/from\s*["'][^"']*quickbooks\/connection\/client["']|import\(\s*["'][^"']*quickbooks\/connection\/client["']|require\(\s*["'][^"']*quickbooks\/connection\/client["']/.test(text)) problems.push("imports the QuickBooks client");
+  if (/from\s*["'][^"']*connection\/client["']|import\(\s*["'][^"']*connection\/client["']|require\(\s*["'][^"']*connection\/client["']/.test(text)) problems.push("imports the QuickBooks client");
   for (const name of CLIENT_WRITES) if (new RegExp(`\\b${name}\\b`).test(text)) problems.push(`names ${name}`);
   const save = exportedFunction(source, SAVE);
   if (!/^export async function saveMyContact\(ctx: ParentCtx, /.test(save)) problems.push(`${SAVE} does not take the session's ParentCtx first`);
@@ -335,7 +335,7 @@ function contactEditsProblems(source: string): string[] {
  */
 function emailChangeProblems(source: string): string[] {
   const text = code(source), problems: string[] = [];
-  if (/from\s*["'][^"']*quickbooks\/connection\/client["']|import\(\s*["'][^"']*quickbooks\/connection\/client["']|require\(\s*["'][^"']*quickbooks\/connection\/client["']/.test(text)) problems.push("imports the QuickBooks client");
+  if (/from\s*["'][^"']*connection\/client["']|import\(\s*["'][^"']*connection\/client["']|require\(\s*["'][^"']*connection\/client["']/.test(text)) problems.push("imports the QuickBooks client");
   for (const name of CLIENT_WRITES) if (new RegExp(`\\b${name}\\b`).test(text)) problems.push(`names ${name}`);
   const confirm = exportedFunction(source, CONFIRM);
   if (!confirm.startsWith(`export async function ${CONFIRM}(ctx: ParentCtx, `)) problems.push(`${CONFIRM} does not take the session's ParentCtx first`);
@@ -558,7 +558,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
   });
 
   it("scans every module that calls the QuickBooks client", () => {
-    const callsClient = (text: string, file: string) => /from\s*["'][^"']*quickbooks\/connection\/client["']/.test(text) || (file.startsWith("src/plugins/quickbooks/connection/") && /from\s*["']\.\/client["']/.test(text));
+    const callsClient = (text: string, file: string) => /from\s*["'][^"']*connection\/client["']/.test(text) || (file.startsWith("src/plugins/quickbooks/connection/") && /from\s*["']\.\/client["']/.test(text));
     const callers = everything.filter((s) => callsClient(code(s.text), s.file));
     expect(callers.map((s) => s.file)).toEqual(expect.arrayContaining(["src/lib/roster/refresh.ts", "src/plugins/quickbooks/connection/connection.ts"]));
     const unscanned = callers.map((s) => s.file).filter((f) => !sources.some((s) => s.file === f));
@@ -622,7 +622,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
     expect(writer.slice(writer.indexOf("export async function sendWrite("), writer.indexOf("\nconst AUDIT_ACTION"))).toMatch(new RegExp(`\\b${WRITE}\\(`));
     expect(naming(SAVE)).toEqual([...MAY_SAVE].sort());
     // Nobody reaches the client's write by taking the module whole.
-    for (const s of everything) expect(code(s.text), s.file).not.toMatch(/import\s*\*\s*as\s+\w+\s+from\s*["'][^"']*quickbooks\/connection\/client["']|import\(\s*["'][^"']*quickbooks\/connection\/client["']\s*\)|require\(\s*["'][^"']*quickbooks\/connection\/client["']\s*\)/);
+    for (const s of everything) expect(code(s.text), s.file).not.toMatch(/import\s*\*\s*as\s+\w+\s+from\s*["'][^"']*connection\/client["']|import\(\s*["'][^"']*connection\/client["']\s*\)|require\(\s*["'][^"']*connection\/client["']\s*\)/);
   });
 
   it("the contact edits send nothing to QuickBooks, and the module is no way to it (stage 3's slice 11a)", () => {

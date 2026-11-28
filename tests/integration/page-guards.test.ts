@@ -578,7 +578,7 @@ const BEFORE_SIGN_IN_CODE = "src/app/sign-in/";
 const ENROLMENT_CODE = "src/app/one-more-step/";
 
 /**
- * Parent-facing folders under src/lib/: code that parent pages call to read one family's data. The scan reads every
+ * Parent-facing folders under src/lib/ and a plugin's (src/plugins/quickbooks/money): code that parent pages call to read one family's data. The scan reads every
  * file in them as it reads the pages, so none can reach a staff-only query either.
  */
 const PARENT_FACING_LIB = ["src/plugins/quickbooks/money", "src/lib/forms", "src/lib/documenso"];

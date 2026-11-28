@@ -24,7 +24,8 @@ const serverActionModules = (): string[] =>
     .filter((f) => startsWithUseServer(readFileSync(path.join(root, f), "utf8")));
 
 const modules = serverActionModules();
-const staffModules = modules.filter((f) => f.startsWith("src/app/staff/"));
+// A plugin's staff actions live in its folder (slice P7 of the accounting plugin spec): staff actions, held as those under src/app/staff are.
+const staffModules = modules.filter((f) => f.startsWith("src/app/staff/") || (f.startsWith("src/plugins/") && !f.includes("/parent/")));
 const parentModules = modules.filter((f) => f.startsWith("src/app/(parent)/"));
 const setupModules = modules.filter((f) => f.startsWith("src/app/setup/"));
 const otherModules = modules.filter((f) => !staffModules.includes(f) && !parentModules.includes(f) && !setupModules.includes(f));

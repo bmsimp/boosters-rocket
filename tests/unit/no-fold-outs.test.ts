@@ -15,7 +15,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
 const FOLD = /<details\b|<summary\b|\bHowThisWorks\b|how-this-works/g;
 
 function foldOuts(): string[] {
-  return files(path.resolve("src/app")).flatMap((f) => {
+  return [...files(path.resolve("src/app")), ...files(path.resolve("src/plugins"))].flatMap((f) => {
     const text = readFileSync(f, "utf8");
     return [...text.matchAll(FOLD)].map((m) => `${path.relative(process.cwd(), f)}:${text.slice(0, m.index).split("\n").length}: ${m[0]}`);
   });
