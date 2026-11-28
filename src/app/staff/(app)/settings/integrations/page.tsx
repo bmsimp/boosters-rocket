@@ -16,8 +16,9 @@ export const dynamic = "force-dynamic";
 
 /** The kinds of system, in the page's order, each with what it is for and its one rule. */
 const KINDS: { item: IntegrationKey; id: string; title: string; lede: string; rule: string }[] = [
-  { item: "quickbooks", id: "accounting", title: "Accounting", lede: "Where the club's books are. The portal reads families' invoices from it and sends only the changes staff ask for.",
-    rule: "One QuickBooks company is connected at a time. Moving to another company is its own step." },
+  // In words that fit any accounting system (the spec's decision 3; mock, screen 2a): the row under it names the one on.
+  { item: "quickbooks", id: "accounting", title: "Accounting", lede: "Where the club's books are. The portal reads each family's invoices from them and sends only the changes staff ask for.",
+    rule: "One accounting system is on at a time, with one company in it." },
   { item: "forms", id: "forms", title: "Forms and signing", lede: "Where parents sign the club's forms, inside the portal.", rule: "The club's own Documenso, at the address you give." },
   { item: "mail", id: "mail", title: "Outgoing mail", lede: "How sign-in codes, password links, welcome emails and reminders reach parents.", rule: "One way of sending is used at a time." },
   { item: "sign-in", id: "staff-sign-in", title: "Staff sign-in", lede: "How board members and directors sign in. Parents sign in with the portal's own passwords and codes, under Parent sign-ins.",
@@ -34,24 +35,25 @@ function RowStatus({ row }: { row: IntegrationRow }): ReactNode {
 
 /**
  * The systems the portal talks to, by kind, each kind with its one rule and a row for each system the person may see:
- * its mark, its name, what the portal does with it, its status, and the way to its own page. Only Admins hold the
- * integration permissions (the spec's decision 2), so the guard is QuickBooks' (decision 4). A plugin that is off has
- * no row (stage 5's slice P3: its pages answer Not found), and its kind is left out with it. It shows no family's
- * data, so opening it is not audited.
+ * its mark, its name, what the portal does with it, its status, and the way to its own page. Its guard is its own
+ * permission, Admin only like every integration's (stage 5's slice P8), which also turns an accounting system on and
+ * holds the payments choice. A plugin that is off has no row of its own (slice P3: its pages answer Not found); with no
+ * accounting system on, the Accounting kind offers each installed one to turn on instead. It shows no family's data, so
+ * opening it is not audited.
  */
 export default async function IntegrationsPage() {
-  const ctx = await requireStaffPage("Settings.QuickBooks.ReadWrite");
+  const ctx = await requireStaffPage("Settings.Integrations.ReadWrite");
   const rows = await integrationRows(integrationItems(ctx.effective, await settingsOff()));
   // With no accounting system on, the payments choice (stage 5's slice P5b; the spec's section 2a, mock screen 2b).
   const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
   return (
     <main className="wrap single integrations-page">
-      <SettingsHeader effective={ctx.effective} title="Integrations" lede={`${rows.some((r) => r.item === "quickbooks") ? "The accounting system, forms service" : "The forms service"}, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it.`} />
+      <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it." />
       {payments && (
         // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
         <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">
           <h2 id="kind-accounting-h">Accounting</h2>
-          <p className="kind-lede">No accounting system is on. Turn one on to show families what they owe.</p>
+          <p className="kind-lede">No accounting system is on. Families, students, forms and volunteering work on their own. <span className="kind-rule">Turn one on to show families what they owe.</span></p>
           {/* Each installed accounting system, to turn on and then connect (the spec's section 5; turning one off is P9's). */}
           <List label="Accounting systems">
             {INSTALLED.filter((p) => p.kind === "accounting").map((p) => (

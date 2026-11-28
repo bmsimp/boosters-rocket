@@ -14,11 +14,8 @@ import type { Slots } from "@/plugins/types";
  * on, its books meet payment requirements and this is kept for when it is off.
  */
 export const PAYMENTS_SETTING = "payments.byHand";
-/**
- * Who changes it: the Integrations page's own guard today, held by Admins alone. Slice P8 gives Integrations
- * `Settings.Integrations.ReadWrite` (section 3, "Who may turn a plugin on or off"), and this moves with it.
- */
-export const PAYMENTS_PERMISSION = "Settings.QuickBooks.ReadWrite" as const;
+/** Who changes it: the Integrations page's own permission, held by Admins alone (section 3, "Who may turn a plugin on or off"). */
+export const PAYMENTS_PERMISSION = "Settings.Integrations.ReadWrite" as const;
 
 /** Whether payments are tracked by hand while no accounting system is on. Anything stored but `false` reads as by hand. */
 export async function paymentsByHand(tx: Tx | typeof db = db): Promise<boolean> {
