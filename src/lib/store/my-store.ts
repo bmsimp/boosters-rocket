@@ -12,7 +12,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { firstName } from "@/lib/parents/first-name";
 import { isUuid } from "@/lib/seasons/ids";
-import { leftOf, offerUpTo, type OrderState } from "./rules";
+import { bagStamp, leftOf, offerUpTo, type OrderState } from "./rules";
 import { sourceOf, type StoreWhere } from "./where";
 
 /** A size as a parent sees it: its name, price, and how many may still be added (`upTo`, 0 when sold out). */
@@ -64,7 +64,8 @@ export type BagLine = {
   id: string; itemId: string; itemName: string; optionName: string; forName: string; quantity: number; priceCents: number;
   upTo: number; problem: LineProblem | null;
 };
-export type MyBag = { lines: BagLine[]; totalCents: number; pieces: number; ready: boolean };
+/** The bag: its lines, the total of those that can go, how many pieces, whether all can go, and its stamp (bagStamp()) for the checkout. */
+export type MyBag = { lines: BagLine[]; totalCents: number; pieces: number; ready: boolean; stamp: string };
 
 /**
  * The session family's bag, against the store the club chose now: a line whose item is hidden, gone or of another
@@ -75,7 +76,7 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
   const source = sourceOf(w);
   const [rows, choices] = await Promise.all([
     q.select({
-      id: storeBagLine.id, quantity: storeBagLine.quantity, forStudentId: storeBagLine.forStudentId,
+      id: storeBagLine.id, optionId: storeBagLine.optionId, quantity: storeBagLine.quantity, forStudentId: storeBagLine.forStudentId,
       itemId: storeItem.id, itemName: storeItem.name, itemSource: storeItem.source, shown: storeItem.shown, itemGone: storeItem.goneAt,
       optionName: storeOption.name, priceCents: storeOption.priceCents, stock: storeOption.stock, held: storeOption.held, optionGone: storeOption.goneAt,
     }).from(storeBagLine).innerJoin(storeOption, eq(storeOption.id, storeBagLine.optionId)).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
@@ -95,6 +96,7 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
   return {
     lines, totalCents: going.reduce((n, l) => n + l.priceCents * l.quantity, 0), pieces: lines.reduce((n, l) => n + l.quantity, 0),
     ready: lines.length > 0 && going.length === lines.length,
+    stamp: bagStamp(rows.map((r) => ({ id: r.id, optionId: r.optionId, quantity: r.quantity, forKey: r.forStudentId === null ? "family" : String(r.forStudentId), priceCents: r.priceCents }))),
   };
 }
 

@@ -33,7 +33,7 @@ export default async function BagPage() {
         <Card title="In your bag" titleId="bag-h">
           <BagLines lines={bag.lines.map((l) => ({ id: l.id, itemName: l.itemName, optionName: l.optionName, forName: l.forName, quantity: l.quantity,
             priceCents: l.priceCents, upTo: l.upTo, problem: l.problem }))}
-            totalCents={bag.totalCents} ready={bag.ready} button={words.button} line={words.line}
+            totalCents={bag.totalCents} stamp={bag.stamp} ready={bag.ready} button={words.button} line={words.line}
             setQuantity={setBagQuantityAction} checkout={checkoutAction} />
         </Card>
       )}

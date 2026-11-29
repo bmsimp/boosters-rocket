@@ -1,6 +1,7 @@
 // The club store's plain rules and words (docs/superpowers/specs/2026-11-29-store-plugin-design.md, docs/agents/store.md):
 // what an order's state reads as, how many of a size may go in a bag, and what a size has left. Pure: no database, no
 // family. Parent code may import it (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts).
+import { createHash } from "node:crypto";
 
 /** The most of one size, for one person, a bag line or an order line holds (the table's check says the same). */
 export const MAX_QUANTITY = 20;
@@ -44,11 +45,24 @@ export function priceFrom(prices: readonly number[], money: (cents: number) => s
 }
 
 /**
- * A text from a store's source, made safe to keep: trimmed, its control characters taken out and its runs of blank
- * space made one, and cut to `max` characters. Kept and drawn as text only; this is about size and tidiness, not markup.
+ * A text from a store's source, made safe to keep: trimmed, its control characters and the marks that turn text's
+ * direction (which can make a name read as another) taken out, its runs of blank space made one, and cut to `max`
+ * characters. `oneLine`, for a name: line breaks become spaces; a description keeps them. Kept and drawn as text only;
+ * this is about size and tidiness, not markup.
  */
-export function sourceText(v: unknown, max: number): string {
+export function sourceText(v: unknown, max: number, o: { oneLine?: boolean } = {}): string {
   if (typeof v !== "string") return "";
-  const clean = v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/[ \t]+/g, " ").trim();
+  const lines = o.oneLine ? v.replace(/[\r\n]+/g, " ") : v.replace(/\r\n?/g, "\n");
+  const clean = lines.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F‎‏‪-‮⁦-⁩]/g, "").replace(/[ \t]+/g, " ").trim();
   return clean.length > max ? clean.slice(0, max).trimEnd() : clean;
+}
+
+/**
+ * The bag as the Bag page drew it, in one short stamp: every line's id, size, quantity, whom it is for and price. The
+ * checkout is refused when the bag it would check out has another stamp, so a family never checks out lines or prices
+ * it didn't see (a guardian's change on another phone, or a price changed since), even when the total came out the same.
+ */
+export function bagStamp(lines: readonly { id: string; optionId: string; quantity: number; forKey: string; priceCents: number }[]): string {
+  const text = [...lines].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((l) => `${l.id}:${l.optionId}:${l.quantity}:${l.forKey}:${l.priceCents}`).join("|");
+  return createHash("sha256").update(text).digest("base64url").slice(0, 32);
 }

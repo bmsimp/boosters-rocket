@@ -1,0 +1,66 @@
+// Writing what a plugin said of one order (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 4): an
+// order moves only forward, waiting to paid, refunded or expired, and paid to refunded, one order at a time, each change
+// with its audit row in the same transaction. The plugin's word was read back from it just now, never taken from a
+// notice. Answers nothing about the order. Used by "Check again" on a family's own order (./states.ts) and by the
+// webhook and the worker (./read-back.ts), so it is parent code (PARENT_CODE_ELSEWHERE in
+// tests/integration/page-guards.test.ts): it reads no family's data to return.
+import "server-only";
+import { asc, eq, sql } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
+import { storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { writeAudit } from "@/lib/audit/log";
+import type { StoreOrderStanding } from "@/plugins/types";
+
+const SYSTEM = { door: "system" as const, id: null, label: "store" };
+
+/**
+ * What one order's change does to its sizes, in the sizes' id order (the order checkout locks them in): paid takes the
+ * pieces out of stock; closed unpaid gives the hold back.
+ */
+async function moveStock(tx: Tx, orderId: string, paid: boolean): Promise<void> {
+  const lines = await tx.select({ optionId: storeOrderLine.optionId, quantity: storeOrderLine.quantity }).from(storeOrderLine)
+    .where(eq(storeOrderLine.orderId, orderId)).orderBy(asc(storeOrderLine.optionId));
+  for (const l of lines) {
+    await tx.update(storeOption).set({
+      held: sql`greatest(0, ${storeOption.held} - ${l.quantity})`,
+      ...(paid ? { stock: sql`case when ${storeOption.stock} is null then null else greatest(0, ${storeOption.stock} - ${l.quantity}) end` } : {}),
+      updatedAt: new Date(),
+    }).where(eq(storeOption.id, l.optionId));
+  }
+}
+
+/** Writes what the plugin said of one order, if it moves the order forward. Answers whether anything changed. */
+export async function applyOne(orderId: string, said: StoreOrderStanding, now: Date): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [o] = await tx.select().from(storeOrder).where(eq(storeOrder.id, orderId)).for("update");
+    if (!o) return false;
+    const took = said.state === "paid" || said.state === "refunded";
+    if (o.state === "waiting" && took && said.paidCents !== null && said.paidCents < o.totalCents) {
+      // Less than the order's total: never marked paid. It stays waiting, and the treasurer sees why in the audit log.
+      await writeAudit({ actor: SYSTEM, action: "store.order.paid_short", targetType: "store_order", targetId: o.id,
+        after: { plugin: o.payPlugin, paidCents: said.paidCents, totalCents: o.totalCents } }, tx);
+      return false;
+    }
+    if (o.state === "waiting" && took) {
+      const next = said.state === "refunded" ? "refunded" : "paid";
+      await moveStock(tx, o.id, true);
+      await tx.update(storeOrder).set({ state: next, paidAt: now, closedAt: next === "refunded" ? now : null, updatedAt: now }).where(eq(storeOrder.id, o.id));
+      await writeAudit({ actor: SYSTEM, action: said.state === "paid" ? "store.order.paid" : "store.order.refunded", targetType: "store_order", targetId: o.id,
+        before: { state: o.state }, after: { state: said.state, plugin: o.payPlugin, family: String(o.familyId), paidCents: said.paidCents } }, tx);
+      return true;
+    }
+    if (o.state === "waiting" && said.state === "expired") {
+      await moveStock(tx, o.id, false);
+      await tx.update(storeOrder).set({ state: "expired", closedAt: now, updatedAt: now }).where(eq(storeOrder.id, o.id));
+      await writeAudit({ actor: SYSTEM, action: "store.order.expired", targetType: "store_order", targetId: o.id, before: { state: o.state }, after: { state: "expired", plugin: o.payPlugin } }, tx);
+      return true;
+    }
+    if (o.state === "paid" && said.state === "refunded") {
+      await tx.update(storeOrder).set({ state: "refunded", closedAt: now, updatedAt: now }).where(eq(storeOrder.id, o.id));
+      await writeAudit({ actor: SYSTEM, action: "store.order.refunded", targetType: "store_order", targetId: o.id,
+        before: { state: o.state, pickedUp: o.pickedUpAt !== null }, after: { state: "refunded", plugin: o.payPlugin } }, tx);
+      return true;
+    }
+    return false;
+  });
+}

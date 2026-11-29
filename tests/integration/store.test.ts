@@ -16,11 +16,12 @@ vi.mock("@/plugins/index", async (original) => {
 
 import { asParent, asStaff, pageOutcome, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
+import { AccessDenied } from "@/lib/guards";
 import { auditLog, role, roleAssignment, roleRule, setting, storeBagLine, storeItem, storeOption, storeOrder, storeOrderLine, student } from "@/lib/db/schema";
 import type { AppStudentId } from "@/lib/families/ids";
 import { addToBag, checkoutBag, setBagQuantity, type Shopper } from "@/lib/store/bag";
 import { myBag, myOrder, myOrders } from "@/lib/store/my-store";
-import { readBackOrders } from "@/lib/store/states";
+import { readBackOrders } from "@/lib/store/read-back";
 import { syncCatalog } from "@/lib/store/sync";
 import { markPickedUp, setItemShown, setStoreWhere } from "@/lib/store/staff";
 import { storeWhere } from "@/lib/store/where";
@@ -38,6 +39,7 @@ import { makeTestStore, seedBagLine, seedStoreItem, seedStoreOrder, seedStoreWhe
  * the worker's read-back, the catalog's copy, and the staff presses. Every family-facing step takes the family from the
  * session, and a family's bag and orders are its own.
  */
+const stampOf = async (p: SeededParent) => (await myBag(p.identity.familyId, await storeWhere())).stamp;
 const who = (p: SeededParent): Shopper => ({ familyId: p.identity.familyId, parentId: p.identity.parentId, email: p.identity.email, ip: null });
 const audits = (action: string) => db.select().from(auditLog).where(eq(auditLog.action, action)).orderBy(asc(auditLog.id));
 const optionOf = async (id: string) => (await db.select().from(storeOption).where(eq(storeOption.id, id)))[0]!;
@@ -115,7 +117,8 @@ describe("a family's bag", () => {
     expect(await addToBagAction(shirt.itemId, [{ optionId: shirt.optionIds[0], quantity: 21 }], "family")).toEqual(refused);
     expect(await addToBagAction(shirt.itemId, [{ optionId: shirt.optionIds[0], quantity: 1 }, { optionId: shirt.optionIds[0], quantity: 1 }], "family")).toEqual(refused);
     expect(await setBagQuantityAction(shirt.optionIds[0], -1)).toEqual(refused);
-    expect(await checkoutAction("100")).toEqual(refused);
+    expect(await checkoutAction(100)).toEqual(refused);
+    expect(await checkoutAction("not a stamp!")).toEqual(refused);
     expect(await checkOrderAction(42)).toEqual(refused);
   });
 });
@@ -125,7 +128,7 @@ describe("checking out the bag", () => {
     const maya = await firstStudent(a);
     await addToBag(who(a), shirt.itemId, [{ optionId: shirt.optionIds[0]!, quantity: 2 }], String(maya));
     await addToBag(who(a), shirt.itemId, [{ optionId: shirt.optionIds[1]!, quantity: 1 }], "family");
-    const r = await checkoutBag(who(a), 2 * 1800 + 2000);
+    const r = await checkoutBag(who(a), await stampOf(a));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.go).toBe(`/store/orders/${r.orderId}`);
@@ -142,12 +145,20 @@ describe("checking out the bag", () => {
     expect(await myOrder(b.identity.familyId, r.orderId)).toBeNull();
   });
 
-  it("refuses a total the page didn't show, and anything sold out since, changing nothing", async () => {
+  it("refuses a bag the page didn't show (a price, or a line changed for the same total), and anything sold out since, changing nothing", async () => {
     await addToBag(who(a), shirt.itemId, [{ optionId: shirt.optionIds[0]!, quantity: 3 }], "family");
+    const seen = await stampOf(a);
     await db.update(storeOption).set({ priceCents: 1900 }).where(eq(storeOption.id, shirt.optionIds[0]!));
-    expect(await checkoutBag(who(a), 3 * 1800)).toEqual({ ok: false, errors: ["A price changed since you opened your bag. The total is now $57.00. Check it, then check out again."] });
+    expect(await checkoutBag(who(a), seen)).toEqual({ ok: false, errors: ["Your bag changed since you opened it. The total is now $57.00. Check it, then check out again."] });
+    // The other guardian changes whom a line is for, keeping the same total: still refused.
+    const maya = await firstStudent(a);
+    const line = (await bagOf(a))[0]!;
+    const before = await stampOf(a);
+    await db.update(storeBagLine).set({ forStudentId: maya }).where(eq(storeBagLine.id, line.id));
+    expect((await checkoutBag(who(a), before)).ok).toBe(false);
+    await db.update(storeBagLine).set({ forStudentId: null }).where(eq(storeBagLine.id, line.id));
     await db.update(storeOption).set({ held: 3 }).where(eq(storeOption.id, shirt.optionIds[0]!));
-    const sold = await checkoutBag(who(a), 3 * 1900);
+    const sold = await checkoutBag(who(a), await stampOf(a));
     expect(sold).toEqual({ ok: false, errors: ["Only 2 of Band T-shirt, Youth M are left.", "Change your bag, then check out again."] });
     expect(await db.select().from(storeOrder)).toEqual([]);
     expect((await bagOf(a)).map((l) => l.quantity)).toEqual([3]);
@@ -156,7 +167,7 @@ describe("checking out the bag", () => {
   it("checks out only the session's own family's bag, through the action", async () => {
     await seedBagLine({ familyId: b.identity.familyId, optionId: shirt.optionIds[1]!, quantity: 2, addedBy: b.identity.parentId });
     asParent(a.identity);
-    expect(await checkoutAction(4000)).toEqual({ ok: false, errors: ["Your bag is empty."] });
+    expect(await checkoutAction(await stampOf(b))).toEqual({ ok: false, errors: ["Your bag is empty."] });
     expect((await bagOf(b)).map((l) => l.quantity)).toEqual([2]);
     expect(await db.select().from(storeOrder)).toEqual([]);
   });
@@ -167,7 +178,7 @@ describe("checking out the bag", () => {
     await db.insert(setting).values({ key: "store.where", value: { where: "teststore" } }).onConflictDoUpdate({ target: setting.key, set: { value: { where: "teststore" } } });
     const tee = await seedStoreItem({ name: "Tee", source: "teststore", sourceId: "sq-tee", options: [{ name: "S", priceCents: 1500, stock: 4, sourceId: "sq-tee-s" }] });
     await addToBag(who(a), tee.itemId, [{ optionId: tee.optionIds[0]!, quantity: 2 }], "family");
-    const r = await checkoutBag(who(a), 3000);
+    const r = await checkoutBag(who(a), await stampOf(a));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.go).toBe(`https://store.example/pay/${r.orderId}`);
@@ -186,14 +197,19 @@ describe("checking out the bag", () => {
     await db.insert(setting).values({ key: "store.where", value: { where: "teststore" } }).onConflictDoUpdate({ target: setting.key, set: { value: { where: "teststore" } } });
     const tee = await seedStoreItem({ name: "Tee", source: "teststore", sourceId: "sq-tee", options: [{ name: "S", priceCents: 1500, stock: 4, sourceId: "sq-tee-s" }] });
     await addToBag(who(a), tee.itemId, [{ optionId: tee.optionIds[0]!, quantity: 2 }], "family");
-    expect(await checkoutBag(who(a), 3000)).toEqual({ ok: false, errors: ["Test Store is down. Nothing was charged; your bag is as it was."] });
+    expect(await checkoutBag(who(a), await stampOf(a))).toEqual({ ok: false, errors: ["Test Store is down. Nothing was charged; your bag is as it was."] });
     expect((await db.select().from(storeOrder)).map((o) => o.state)).toEqual(["cancelled"]);
     expect((await optionOf(tee.optionIds[0]!)).held).toBe(0);
     expect((await bagOf(a)).map((l) => l.quantity)).toEqual([2]);
     // A page address that isn't https is never sent to the browser.
-    t.answer = { ok: true, url: "javascript:alert(1)", providerRef: "x" };
-    expect((await checkoutBag(who(a), 3000)).ok).toBe(false);
+    t.answer = { ok: true, url: "http://store.example/pay", providerRef: "x-plain" };
+    t.cancels.set("x-plain", true);
+    expect((await checkoutBag(who(a), await stampOf(a))).ok).toBe(false);
     expect((await bagOf(a)).map((l) => l.quantity)).toEqual([2]);
+    // A plugin that throws: the same, in words, and nothing held.
+    t.plugin.slots["store.checkout"] = { begin: async () => { throw new Error("down"); } };
+    expect(await checkoutBag(who(a), await stampOf(a))).toEqual({ ok: false, errors: ["We couldn't reach Test Store just now. Nothing was charged; your bag is as it was."] });
+    expect((await optionOf(tee.optionIds[0]!)).held).toBe(0);
   });
 });
 
@@ -213,7 +229,7 @@ describe("the way back: webhook, Check again and the worker", () => {
 
   it("a forged notice changes nothing, and another store's key is a bare 404", async () => {
     const o = await waiting(a, "ref-1");
-    held.store!.states.set("ref-1", "paid");
+    held.store!.states.set("ref-1", { state: "paid", paidCents: null });
     held.store!.webhook.refs = ["ref-1"];
     const forged = await webhook(notice("teststore", "wrong"), { params: Promise.resolve({ key: "teststore" }) });
     expect(forged.status).toBe(404);
@@ -229,7 +245,7 @@ describe("the way back: webhook, Check again and the worker", () => {
     // The plugin still says open: nothing changes, whatever the notice said.
     expect((await webhook(notice("teststore", "test-store-secret"), { params: Promise.resolve({ key: "teststore" }) })).status).toBe(200);
     expect((await db.select().from(storeOrder).where(eq(storeOrder.id, o.id)))[0]!.state).toBe("waiting");
-    held.store!.states.set("ref-2", "paid");
+    held.store!.states.set("ref-2", { state: "paid", paidCents: null });
     expect((await webhook(notice("teststore", "test-store-secret"), { params: Promise.resolve({ key: "teststore" }) })).status).toBe(200);
     const [order] = await db.select().from(storeOrder).where(eq(storeOrder.id, o.id));
     expect(order!.state).toBe("paid");
@@ -243,13 +259,37 @@ describe("the way back: webhook, Check again and the worker", () => {
 
   it("Check again reads only the family's own waiting order", async () => {
     const theirs = await waiting(b, "ref-b");
-    held.store!.states.set("ref-b", "paid");
+    held.store!.states.set("ref-b", { state: "paid", paidCents: null });
     asParent(a.identity);
     expect(await checkOrderAction(theirs.id)).toEqual({ ok: true, message: "Checked." });
     expect((await db.select().from(storeOrder).where(eq(storeOrder.id, theirs.id)))[0]!.state).toBe("waiting");
     asParent(b.identity);
     await checkOrderAction(theirs.id);
     expect((await db.select().from(storeOrder).where(eq(storeOrder.id, theirs.id)))[0]!.state).toBe("paid");
+  });
+
+  it("never marks paid an order whose payment came in below its total", async () => {
+    const o = await waiting(a, "ref-short");
+    held.store!.states.set("ref-short", { state: "paid", paidCents: 100 });
+    await readBackOrders();
+    expect((await db.select().from(storeOrder).where(eq(storeOrder.id, o.id)))[0]!.state).toBe("waiting");
+    expect((await audits("store.order.paid_short")).map((x) => x.targetId)).toEqual([o.id]);
+  });
+
+  it("refuses a notice bigger than it reads, however it is sent", async () => {
+    await waiting(a, "ref-big");
+    held.store!.webhook.refs = ["ref-big"];
+    const big = new Request("http://localhost/api/store/webhook/teststore", { method: "POST", body: "x".repeat(70 * 1024), headers: { "x-test-signature": "test-store-secret" } });
+    expect((await webhook(big, { params: Promise.resolve({ key: "teststore" }) })).status).toBe(404);
+  });
+
+  it("reads back an order still waiting after the store was turned off, and closes it once paid", async () => {
+    const o = await waiting(a, "ref-off");
+    await seedStoreWhere("none");
+    held.on = false;
+    held.store!.states.set("ref-off", { state: "paid", paidCents: 3000 });
+    await readBackOrders();
+    expect((await db.select().from(storeOrder).where(eq(storeOrder.id, o.id)))[0]!.state).toBe("paid");
   });
 
   it("the worker closes an old waiting order only once its plugin cancelled the page", async () => {
@@ -285,6 +325,21 @@ describe("the catalog's copy", () => {
     expect(await syncCatalog(t.plugin)).toMatchObject({ ok: true, gone: 1 });
     expect((await db.select().from(storeItem).where(and(eq(storeItem.source, "teststore"), eq(storeItem.sourceId, "i2"))))[0]!.goneAt).not.toBeNull();
   });
+
+  it("leaves an item it couldn't read this time as it was, shown or not, and keeps the portal's stock when the source keeps none", async () => {
+    const t = held.store!;
+    t.catalog = [{ sourceId: "i1", name: "Hoodie", description: "", options: [{ sourceId: "o1", name: "M", priceCents: 3200 }] }, { sourceId: "i2", name: "Cap", description: "", options: [{ sourceId: "o2", name: "One", priceCents: 900, stock: 4 }] }];
+    await syncCatalog(t.plugin);
+    await db.update(storeItem).set({ shown: true }).where(eq(storeItem.source, "teststore"));
+    const [hoodieM] = await db.select().from(storeOption).where(eq(storeOption.sourceId, "o1"));
+    await db.update(storeOption).set({ stock: 7 }).where(eq(storeOption.id, hoodieM!.id));
+    // i2's only price can't be read this time; i1's source keeps no stock.
+    t.catalog = [{ sourceId: "i1", name: "Hoodie", description: "", options: [{ sourceId: "o1", name: "M", priceCents: 3300 }] }, { sourceId: "i2", name: "Cap", description: "", options: [{ sourceId: "o2", name: "One", priceCents: -1, stock: 4 }] }];
+    expect(await syncCatalog(t.plugin)).toMatchObject({ ok: true, gone: 0, skipped: 1 });
+    const cap = (await db.select().from(storeItem).where(eq(storeItem.sourceId, "i2")))[0]!;
+    expect([cap.shown, cap.goneAt]).toEqual([true, null]);
+    expect(await optionOf(hoodieM!.id)).toMatchObject({ stock: 7, priceCents: 3300 });
+  });
 });
 
 describe("staff", () => {
@@ -304,8 +359,8 @@ describe("staff", () => {
   it("refuse a staff member without the permission", async () => {
     const reader = await staffWith("reader@club.example", "Store.Orders.Read");
     asStaff(reader);
-    await expect(showItemsAction([shirt.itemId])).rejects.toThrow();
-    await expect(markPickedUpAction([shirt.itemId])).rejects.toThrow();
+    await expect(showItemsAction([shirt.itemId])).rejects.toBeInstanceOf(AccessDenied);
+    await expect(markPickedUpAction([shirt.itemId])).rejects.toBeInstanceOf(AccessDenied);
   });
 
   it("can't move the store while an order waits for payment", async () => {

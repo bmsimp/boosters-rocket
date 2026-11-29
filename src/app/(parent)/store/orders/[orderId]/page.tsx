@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
 import { myOrder } from "@/lib/store/my-store";
+import { activeFamilyOf } from "@/lib/families/session-family";
 import { checkerName, payWayOf, storeWhere } from "@/lib/store/where";
 import { installedPlugin } from "@/plugins/index";
 import { Card, DataTable, LinkButton, LocalTime, Notice, PageHeader } from "../../../../components/ui";
@@ -14,13 +15,14 @@ export const dynamic = "force-dynamic";
 /**
  * One of the family's orders (the store spec, section 2): where it stands, what it holds, for whom and for how much.
  * The id in the address is looked for only among the session family's orders (myOrder()): any other id is Not found,
- * the same answer whether it exists or not. A payment page's return lands here; while the order waits for payment it
+ * the same answer whether it exists or not, and so is any order of a family whose record isn't active. It stays
+ * readable when the club has no store any more: the order is the family's own record of what it bought. A payment page's return lands here; while the order waits for payment it
  * offers the way back to its payment page and Check again.
  */
 export default async function StoreOrderPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
   const ctx = await requireParentPage(`/store/orders/${orderId}`);
-  const order = await myOrder(ctx.familyId, orderId);
+  const order = (await activeFamilyOf(ctx.familyId)) ? await myOrder(ctx.familyId, orderId) : null;
   if (!order) notFound();
   const way = await payWayOf(await storeWhere());
   const payPlugin = order.payPluginKey ? installedPlugin(order.payPluginKey) : null;

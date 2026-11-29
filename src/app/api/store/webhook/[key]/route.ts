@@ -1,5 +1,5 @@
 import { storeWhere } from "@/lib/store/where";
-import { readOrdersAgain } from "@/lib/store/states";
+import { readOrdersAgain } from "@/lib/store/read-back";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +23,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
   const hook = w.kind === "provider" && w.plugin.key === key ? w.plugin.slots["store.webhook"] : undefined;
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (!hook || !Number.isFinite(declared) || declared > BODY_MAX) return answer(404, false);
-  let body: string;
-  try { body = await req.text(); } catch { return answer(404, false); }
-  if (body.length > BODY_MAX) return answer(404, false);
+  const body = await readCapped(req);
+  if (body === null) return answer(404, false);
   let refs: string[] | null;
   try { refs = await hook.verify(body, req.headers); } catch { refs = null; }
   if (refs === null) return answer(404, false);
@@ -33,6 +32,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
   // every 15 minutes, so a notice lost here is only late.
   try { await readOrdersAgain(key, refs); } catch { /* read again by the worker */ }
   return answer(200, true);
+}
+
+/**
+ * The body as text, read a chunk at a time and given up past BODY_MAX, so a notice sent with no length (or a false one)
+ * can't make the portal hold more than that. Null when it is too big or can't be read.
+ */
+async function readCapped(req: Request): Promise<string | null> {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > BODY_MAX) { await reader.cancel().catch(() => {}); return null; }
+      parts.push(value);
+    }
+  } catch {
+    return null;
+  }
+  return new TextDecoder().decode(Buffer.concat(parts));
 }
 
 /** Only a POST is a notice. */

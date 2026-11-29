@@ -17,29 +17,40 @@ export const MAX_ITEMS = 500;
 export const MAX_OPTIONS = 60;
 const MAX_PRICE = 10_000_000;
 
-type CleanItem = { sourceId: string; name: string; description: string; options: { sourceId: string; name: string; priceCents: number; stock: number | null }[] };
+/** `stock` undefined: the source keeps none, so the portal's own count is left as it is. */
+type CleanOption = { sourceId: string; name: string; priceCents: number; stock: number | null | undefined };
+/**
+ * An item kept from a read. `whole`: every size the source gave was kept, so a size not among them is no longer sold;
+ * when some were cut or couldn't be read, sizes not among them are left as they were.
+ */
+type CleanItem = { sourceId: string; name: string; description: string; options: CleanOption[]; whole: boolean };
 
 /** One item as the source gave it, checked: null when it can't be kept (no id, no name, no size with a price). */
 export function cleanItem(i: StoreCatalogItem): CleanItem | null {
-  const sourceId = sourceText(i?.sourceId, 200), name = sourceText(i?.name, 200);
+  const sourceId = sourceText(i?.sourceId, 200), name = sourceText(i?.name, 200, { oneLine: true });
   if (!sourceId || !name || !Array.isArray(i.options)) return null;
   const seen = new Set<string>();
-  const options = i.options.slice(0, MAX_OPTIONS).flatMap((o) => {
-    const id = sourceText(o?.sourceId, 200), oname = sourceText(o?.name, 100) || "One size";
+  const options = i.options.slice(0, MAX_OPTIONS).flatMap((o): CleanOption[] => {
+    const id = sourceText(o?.sourceId, 200), oname = sourceText(o?.name, 100, { oneLine: true }) || "One size";
     const price = o?.priceCents, stock = o?.stock;
     if (!id || seen.has(id) || !Number.isInteger(price) || price < 0 || price > MAX_PRICE) return [];
-    if (stock !== null && !(Number.isInteger(stock) && stock >= 0)) return [];
+    if (stock !== null && stock !== undefined && !(Number.isInteger(stock) && stock >= 0)) return [];
     seen.add(id);
-    return [{ sourceId: id, name: oname, priceCents: price, stock: stock === null ? null : Math.min(stock, 1_000_000) }];
+    return [{ sourceId: id, name: oname, priceCents: price, stock: stock === null || stock === undefined ? stock : Math.min(stock, 1_000_000) }];
   });
-  return options.length ? { sourceId, name, description: sourceText(i.description, 4000), options } : null;
+  return options.length ? { sourceId, name, description: sourceText(i.description, 4000), options, whole: options.length === i.options.length } : null;
 }
+
+/** The source's id of an item that couldn't be kept this read, so it isn't taken for one the source stopped selling. */
+const idOf = (i: unknown): string => sourceText((i as { sourceId?: unknown } | null)?.sourceId, 200);
 
 export type SyncResult = { ok: true; items: number; added: number; gone: number; skipped: number } | { ok: false; why: string };
 
 /**
  * Reads the plugin's catalog and keeps it. A read that fails, or answers nothing while items are kept, changes nothing
- * (a source answering empty by mistake would otherwise take the whole store away).
+ * (a source answering empty by mistake would otherwise take the whole store away). Only an item the source no longer
+ * gives at all is marked gone: one it gave but that couldn't be read this time is left as it was, shown or not, and a
+ * read cut at MAX_ITEMS marks nothing gone.
  */
 export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system", id: null, label: "store" }): Promise<SyncResult> {
   const catalog = plugin.slots["store.catalog"];
@@ -53,6 +64,7 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
   if (!Array.isArray(read)) return { ok: false, why: "read_failed" };
   const items: CleanItem[] = [];
   const ids = new Set<string>();
+  const given = new Set(read.map(idOf).filter(Boolean));
   let skipped = 0;
   for (const raw of read.slice(0, MAX_ITEMS)) {
     const c = cleanItem(raw);
@@ -60,6 +72,7 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     ids.add(c.sourceId);
     items.push(c);
   }
+  const cut = read.length > MAX_ITEMS;
   skipped += Math.max(0, read.length - MAX_ITEMS);
   const source = plugin.key;
   return db.transaction(async (tx) => {
@@ -85,15 +98,17 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       let at = 0;
       for (const o of i.options) {
         at += 1;
-        await tx.insert(storeOption).values({ itemId, sourceId: o.sourceId, name: o.name, priceCents: o.priceCents, stock: o.stock, place: at })
+        await tx.insert(storeOption).values({ itemId, sourceId: o.sourceId, name: o.name, priceCents: o.priceCents, stock: o.stock ?? null, place: at })
           .onConflictDoUpdate({ target: [storeOption.itemId, storeOption.sourceId], targetWhere: sql`source_id is not null`,
-            set: { name: o.name, priceCents: o.priceCents, stock: o.stock, place: at, goneAt: null, updatedAt: now } });
+            set: { name: o.name, priceCents: o.priceCents, ...(o.stock === undefined ? {} : { stock: o.stock }), place: at, goneAt: null, updatedAt: now } });
       }
-      await tx.update(storeOption).set({ goneAt: now, updatedAt: now })
-        .where(and(eq(storeOption.itemId, itemId), isNull(storeOption.goneAt), notInArray(storeOption.sourceId, i.options.map((o) => o.sourceId))));
+      if (i.whole) {
+        await tx.update(storeOption).set({ goneAt: now, updatedAt: now })
+          .where(and(eq(storeOption.itemId, itemId), isNull(storeOption.goneAt), notInArray(storeOption.sourceId, i.options.map((o) => o.sourceId))));
+      }
     }
-    const gone = await tx.update(storeItem).set({ goneAt: now, shown: false, updatedAt: now })
-      .where(and(eq(storeItem.source, source), isNull(storeItem.goneAt), ...(ids.size ? [notInArray(storeItem.sourceId, [...ids])] : [])))
+    const gone = cut ? [] : await tx.update(storeItem).set({ goneAt: now, shown: false, updatedAt: now })
+      .where(and(eq(storeItem.source, source), isNull(storeItem.goneAt), ...(given.size ? [notInArray(storeItem.sourceId, [...given])] : [])))
       .returning({ id: storeItem.id });
     await writeAudit({ actor, action: "store.catalog.read", after: { source, items: items.length, added, gone: gone.length, skipped } }, tx);
     return { ok: true as const, items: items.length, added, gone: gone.length, skipped };

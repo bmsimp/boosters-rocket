@@ -39,10 +39,10 @@ export const setBagQuantityAction = parentAction(async (ctx, lineId: unknown, q:
   return r;
 });
 
-/** Checks out the family's whole bag. `seenTotal`: the total the Bag page showed, in cents. Answers where to go next. */
-export const checkoutAction = parentAction(async (ctx, seenTotal: unknown): Promise<{ ok: true; go: string } | { ok: false; errors: string[] }> => {
-  if (!Number.isInteger(seenTotal) || (seenTotal as number) < 0 || (seenTotal as number) > 1_000_000_000) return NOT_FROM_PAGE as { ok: false; errors: string[] };
-  const r = await checkoutBag(shopper(ctx), seenTotal as number);
+/** Checks out the family's whole bag. `seenStamp`: the bag's stamp as the Bag page drew it. Answers where to go next. */
+export const checkoutAction = parentAction(async (ctx, seenStamp: unknown): Promise<{ ok: true; go: string } | { ok: false; errors: string[] }> => {
+  if (typeof seenStamp !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(seenStamp)) return NOT_FROM_PAGE as { ok: false; errors: string[] };
+  const r = await checkoutBag(shopper(ctx), seenStamp);
   refresh();
   return r.ok ? { ok: true, go: r.go } : r;
 });
@@ -50,7 +50,7 @@ export const checkoutAction = parentAction(async (ctx, seenTotal: unknown): Prom
 /** "Check again" on one of the family's own orders waiting for payment. */
 export const checkOrderAction = parentAction(async (ctx, orderId: unknown): Promise<Done> => {
   if (!isUuid(orderId)) return NOT_FROM_PAGE;
-  await checkMyOrder(ctx.familyId, orderId);
+  const r = await checkMyOrder(shopper(ctx), orderId);
   revalidatePath(`/store/orders/${orderId}`);
-  return { ok: true, message: "Checked." };
+  return r;
 });

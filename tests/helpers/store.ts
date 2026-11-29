@@ -2,7 +2,7 @@ import { db } from "@/lib/db/client";
 import { setting, storeBagLine, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { STORE_WHERE_KEY } from "@/lib/store/rules";
-import type { Plugin, StoreCatalogItem, StoreCheckoutAnswer, StoreCheckoutOrder, StoreOrderState } from "@/plugins/types";
+import type { Plugin, StoreCatalogItem, StoreCheckoutAnswer, StoreCheckoutOrder, StoreOrderStanding } from "@/plugins/types";
 
 /** Says where the club's store is: "none", "portal" or a store plugin's key (which the test turns on itself). */
 export async function seedStoreWhere(where: string): Promise<void> {
@@ -85,7 +85,7 @@ export type TestStore = {
   catalog: StoreCatalogItem[];
   answer: StoreCheckoutAnswer | null;
   begun: StoreCheckoutOrder[];
-  states: Map<string, StoreOrderState>;
+  states: Map<string, StoreOrderStanding>;
   cancels: Map<string, boolean>;
   webhook: { secret: string; refs: string[] };
 };

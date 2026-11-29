@@ -4,9 +4,12 @@
 // own store only the read-back runs, for orders paid through the books. Its mark keeps counts and times, for the Health
 // page's store line; never a family, a name or an id.
 import "server-only";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { storeOrder } from "@/lib/db/schema";
 import { failedLast, markJob, readMark, type JobMark } from "@/lib/jobs/marks";
 import { syncCatalog } from "./sync";
-import { readBackOrders } from "./states";
+import { readBackOrders } from "./read-back";
 import { storeWhere } from "./where";
 
 export const STORE_JOB = "store.read";
@@ -19,10 +22,20 @@ async function due(now: Date): Promise<boolean> {
   return !m?.ranAt || now.getTime() - Date.parse(m.ranAt) >= EVERY_MS;
 }
 
-/** One wake's store job. Answers null when nothing was due (no store, or read less than 15 minutes ago). */
+/** Whether any order still waits on a plugin's payment page: read back even after the store moved or was turned off. */
+async function anyWaiting(): Promise<boolean> {
+  const [r] = await db.select({ id: storeOrder.id }).from(storeOrder).where(and(eq(storeOrder.state, "waiting"))).limit(1);
+  return Boolean(r);
+}
+
+/**
+ * One wake's store job. Answers null when nothing was due: read less than 15 minutes ago, or no store and no order
+ * still waiting for payment (an order waiting when the store moved is read back and closed all the same).
+ */
 export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
+  if (!(await due(now))) return null;
   const w = await storeWhere();
-  if (w.kind === "none" || !(await due(now))) return null;
+  if (w.kind === "none" && !(await anyWaiting())) return null;
   try {
     let failed = 0;
     const counts: Record<string, number> = {};
@@ -33,6 +46,7 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
     }
     const back = await readBackOrders(now);
     counts.ordersChanged = back.changed;
+    failed += back.failed;
     await markJob(STORE_MARK, { counts, failed }, now);
     return { ok: failed === 0 };
   } catch {

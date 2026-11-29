@@ -35,6 +35,9 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
   const open = await openOrders();
   if (open > 0) return { ok: false, errors: [`${open} ${open === 1 ? "order is" : "orders are"} waiting for payment. The store can move once ${open === 1 ? "it is" : "they are"} paid or closed.`] };
   return db.transaction(async (tx) => {
+    // The store's own setting first, FOR UPDATE: a checkout reads it FOR SHARE (src/lib/store/bag.ts), so one under way
+    // finishes before the count below, and none starts until this commits.
+    await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, STORE_WHERE_KEY)).for("update");
     const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY)).for("update");
     const before = await storedWhere(tx);
     if (before === where) return { ok: true as const, message: "Nothing changed." };
@@ -115,6 +118,9 @@ export async function moveItem(id: string, way: "up" | "down", op: StaffOp): Pro
   });
 }
 
+/** At most this many orders are listed on Store orders at once. */
+export const ORDERS_SHOWN_MAX = 500;
+
 /** Which orders Store orders shows. */
 export type OrdersShown = "waiting" | "ready" | "picked" | "all";
 
@@ -131,7 +137,7 @@ export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder
       : show === "picked" ? isNotNull(storeOrder.pickedUpAt) : undefined;
   const newestFirst = show === "all" || show === "picked";
   const orders = await db.select({ o: storeOrder, familyName: family.name }).from(storeOrder).innerJoin(family, eq(family.id, storeOrder.familyId))
-    .where(where).orderBy(newestFirst ? desc(storeOrder.createdAt) : asc(storeOrder.createdAt), asc(storeOrder.id)).limit(500);
+    .where(where).orderBy(newestFirst ? desc(storeOrder.createdAt) : asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);
   const lines = orders.length ? await db.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((r) => r.o.id))).orderBy(asc(storeOrderLine.id)) : [];
   return orders.map(({ o, familyName }) => {
     const mine = lines.filter((l) => l.orderId === o.id);

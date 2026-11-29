@@ -248,7 +248,11 @@ export type StoreCatalogItem = {
   sourceId: string;
   name: string;
   description: string;
-  options: readonly { sourceId: string; name: string; priceCents: number; stock: number | null }[];
+  /**
+   * `stock`: how many the source has, null when it doesn't count them, or left out when the source keeps no stock at
+   * all (Stripe), so the count staff keep in the portal stays as it is.
+   */
+  options: readonly { sourceId: string; name: string; priceCents: number; stock?: number | null }[];
 };
 
 /**
@@ -269,6 +273,11 @@ export type StoreCheckoutAnswer = { ok: true; url: string; providerRef: string }
 
 /** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
 export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
+/**
+ * What the source says of one order: its state, and for a paid or refunded one the amount it took in cents (null when
+ * it can't say). An amount below the order's total is never marked paid (a part payment is for the treasurer).
+ */
+export type StoreOrderStanding = { state: StoreOrderState; paidCents: number | null };
 
 /**
  * The places on core screens a plugin fills (section 3, "Slots"). Each takes only what the core gives it. A slot no
@@ -413,7 +422,7 @@ export type Slots = {
    * of that; the core closes a waiting order unpaid only after it does.
    */
   "store.orders": {
-    states(providerRefs: readonly string[]): Promise<Map<string, StoreOrderState>>;
+    states(providerRefs: readonly string[]): Promise<Map<string, StoreOrderStanding>>;
     cancel(providerRef: string): Promise<boolean>;
   };
   /**

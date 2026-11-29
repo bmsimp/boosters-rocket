@@ -12,14 +12,14 @@ const failed = { ok: false as const, errors: [ACTION_FAILED] };
 
 /**
  * The bag's lines and its checkout. Changing a quantity or pressing Remove saves at once and draws the page again; the
- * checkout sends the total the page shows, so a price changed since is refused with the new one, then goes where the
+ * checkout sends the bag's stamp as the page drew it, so a line or price changed since is refused, then goes where the
  * server says: the payment page (a full load, on the store's own site) or the order's own page. Every press is
  * aria-disabled while busy, never disabled.
  */
-export function BagLines({ lines, totalCents, ready, button, line, setQuantity, checkout }: {
-  lines: Line[]; totalCents: number; ready: boolean; button: string; line: string;
+export function BagLines({ lines, totalCents, stamp, ready, button, line, setQuantity, checkout }: {
+  lines: Line[]; totalCents: number; stamp: string; ready: boolean; button: string; line: string;
   setQuantity: (lineId: string, quantity: number) => Promise<Done>;
-  checkout: (seenTotal: number) => Promise<{ ok: true; go: string } | { ok: false; errors: string[] }>;
+  checkout: (seenStamp: string) => Promise<{ ok: true; go: string } | { ok: false; errors: string[] }>;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -30,7 +30,7 @@ export function BagLines({ lines, totalCents, ready, button, line, setQuantity, 
   const pay = () => {
     if (pending) return;
     start(async () => {
-      const r = await safely(() => checkout(totalCents), failed);
+      const r = await safely(() => checkout(stamp), failed);
       if (!r.ok) { say(r); router.refresh(); return; }
       if (/^https?:\/\//.test(r.go)) window.location.assign(r.go); else router.push(r.go);
     });

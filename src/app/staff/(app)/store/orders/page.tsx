@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { storeOrdersForStaff, type OrdersShown } from "@/lib/store/staff";
+import { ORDERS_SHOWN_MAX, storeOrdersForStaff, type OrdersShown } from "@/lib/store/staff";
 import { orderWords } from "@/lib/store/rules";
 import { formatMoney } from "@/lib/cents";
 import { familyPage } from "../../family-pages";
@@ -65,6 +65,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
     <main className="wrap single"><BulkResults>
       <PageHeader title="Store orders" lede={show.key === "ready" ? `${orders.length} ${orders.length === 1 ? "order" : "orders"} to hand out.` : undefined} />
       {!mayChange && <Notice tone="info" live="none">Only staff who may mark orders picked up can change them.</Notice>}
+      {orders.length >= ORDERS_SHOWN_MAX && <Notice tone="info" live="none">Showing the first {ORDERS_SHOWN_MAX} orders here.</Notice>}
       <ShowChoice show={show.key} />
       <Card title={show.label} titleId="orders-h">
         {orders.length === 0 ? <EmptyState title="No orders here." /> : mayChange && pickable.length ? (
