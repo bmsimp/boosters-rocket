@@ -6,6 +6,7 @@ import { staffSessionCookie } from "./staff-session";
 import { parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
+import { E2E_CALENDAR } from "./calendar-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -499,4 +500,42 @@ test("Settings › Emails and one email open, for the owner to look at", async (
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reset your password");
   await settle(page);
   await page.screenshot(shot("email-password-reset", info.project.name));
+});
+
+// The calendar's slice C1 (docs/superpowers/specs/2026-11-29-calendar-design.md): the parent's Agenda (FullCalendar's
+// list view on our tokens) in light and dark, an event's page and a cancelled one, and the staff Calendar with its Add
+// an event Drawer open, at each project's width. Nothing is saved: the Drawer's press is never selected.
+test("the calendar, for the owner to look at", async ({ page, context }, info) => {
+  await page.goto("/staff/calendar");
+  await expect(page.getByRole("heading", { level: 1, name: "Calendar" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("calendar-staff-list", info.project.name));
+  await page.goto("/staff/calendar?add=event");
+  const drawer = page.getByRole("dialog", { name: "Add an event" });
+  await expect(drawer).toBeVisible();
+  await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // slid all the way in
+  await page.screenshot({ path: `test-results/screenshots/calendar-staff-add-${info.project.name}.png` });
+  await page.goto(`/staff/calendar/${E2E_CALENDAR.game}`);
+  await expect(page.getByRole("heading", { level: 1, name: E2E_CALENDAR.gameTitle })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("calendar-staff-event", info.project.name));
+
+  await context.addCookies([parentSessionCookie()]);
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/calendar");
+    await expect(page.getByRole("heading", { level: 1, name: "Calendar" })).toBeVisible();
+    await expect(page.getByRole("link", { name: new RegExp(E2E_CALENDAR.gameTitle) })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot(`calendar-parent-agenda-${scheme}`, info.project.name));
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`/calendar/${E2E_CALENDAR.game}`);
+  await expect(page.getByRole("heading", { level: 1, name: E2E_CALENDAR.gameTitle })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("calendar-parent-event", info.project.name));
+  await page.goto(`/calendar/${E2E_CALENDAR.meeting}`);
+  await expect(page.getByRole("heading", { level: 1, name: E2E_CALENDAR.meetingTitle })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("calendar-parent-cancelled", info.project.name));
 });

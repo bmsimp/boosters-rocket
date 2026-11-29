@@ -12,6 +12,7 @@ import { E2E_SIGNIN, deviceTokenHash } from "../tests/e2e/signin-seed";
 import { hashPassword } from "better-auth/crypto";
 import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE } from "../tests/e2e/messages-seed";
+import { storeCalendar } from "../tests/e2e/calendar-seed";
 import { appRecordsFillStatements } from "../tests/helpers/app-records-fill";
 
 /**
@@ -418,6 +419,8 @@ async function main() {
     await storeForms(tx, (customer) => recordOf("family", customer, "a form request"));
     await storeBuyouts(tx, (customer) => recordOf("family", customer, "a buy-out"));
     await storeMoney(tx, (customer) => recordOf("family", customer, "a family's stored figures"));
+    // The club calendar (tests/e2e/calendar-seed.ts): its groups name the app's students.
+    await storeCalendar(tx, staff!.id as string, (customer) => recordOf("student", customer, "a calendar group"));
     // Staff roster changes waiting to reach QuickBooks, for the Reconciliation page (tests/e2e/roster-writes.spec.ts):
     // one waiting, one stuck, each filed under its family's record, as migration 0034 files them (a parent's change
     // names no student). The worker never runs in this run, and their ids are not numbers, so nothing is ever sent.

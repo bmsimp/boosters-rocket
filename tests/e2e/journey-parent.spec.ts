@@ -169,7 +169,11 @@ test("a parent's visit: sign in by password and emailed code, read and do what t
   });
 
   await test.step("opens their details from Family, in a form that holds the portal's own", async () => {
-    await tab("Family").click();
+    // On a phone Family has no tab: it is a row on the initials' page (the calendar spec's answer 2).
+    if (phone) {
+      await page.locator("header.bar a.account").click();
+      await page.locator('nav.display-family a[href="/family"]').click();
+    } else await tab("Family").click();
     await expect(page).toHaveURL(/\/family$/);
     await noSidewaysScroll(page);
     await shot(page, "p12-family");

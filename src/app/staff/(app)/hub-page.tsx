@@ -12,6 +12,7 @@ const ABOUT: Record<string, string> = {
   "/staff/seasons": "The season's steps and what each asks of families.",
   "/staff/seasons/progress": "Where each family stands, and the ticks staff make.",
   "/staff/forms": "Who has signed each form, and the evidence.",
+  "/staff/calendar": "The club's practices, games and meetings on families' calendars.",
   "/staff/volunteer": "Events, shifts and who signed up.",
   "/staff/volunteer/credit": "Each family's volunteer credit, and credit added by the club.",
 };

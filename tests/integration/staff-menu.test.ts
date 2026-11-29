@@ -51,7 +51,7 @@ describe("the staff menu", () => {
     expect(await entries()).toEqual([
       "Home",
       "Families: Roster, Parents, Accounting links, Messages",
-      "Season: Seasons, Progress, Signed forms, Volunteering, Volunteer credit",
+      "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Money: Balances, Reconciliation",
       "Settings",
     ]);
@@ -114,6 +114,15 @@ describe("the staff menu", () => {
       await staffWith(permission);
       expect(await entries()).toEqual(["Home", "Season: Volunteering"]);
     }
+  });
+
+  it("shows Calendar to someone who may read the club's events, and to someone who may change them", async () => {
+    for (const permission of ["Calendar.Event.Read", "Calendar.Event.ReadWrite"]) {
+      await resetDb();
+      await staffWith(permission);
+      expect(await entries()).toEqual(["Home", "Season: Calendar"]);
+    }
+    expect(await current("/staff/calendar/0b0f2a8e-0000-4000-8000-000000000001")).toEqual(["/staff/calendar"]);
   });
 
   it("shows Reconciliation with the roster, to anyone who may read it, and nothing of the seasons", async () => {
@@ -247,7 +256,7 @@ describe("the phone's tab bar and the group hubs", () => {
     expect(await entries()).toEqual([
       "Home",
       "Families: Roster, Parents, Messages",
-      "Season: Seasons, Progress, Signed forms, Volunteering, Volunteer credit",
+      "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Settings",
     ]);
     const nav = await menu();

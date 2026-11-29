@@ -1,0 +1,89 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { checkEvent, timeWords, whenOrWhereChanged, whenWords, type EventInput } from "@/lib/calendar/rules";
+
+// Club events' pure rules (src/lib/calendar/rules.ts), and how FullCalendar is taken in (the calendar spec, section 7):
+// its MIT packages only, pinned exactly, its parent views only, with nothing that drags, selects or loads by itself.
+
+const TODAY = "2026-11-28";
+const input = (over: Partial<EventInput> = {}): EventInput => ({
+  title: "  Drumline   practice ", kind: "practice", startsOn: "2026-12-01", endsOn: "", allDay: false, startsAt: "18:00", endsAt: "20:00",
+  place: " Band room ", details: "Bring sticks.\r\n\r\nPickup at the front.  ", staffNote: "", repeatsUntil: "", ...over,
+});
+
+describe("checkEvent", () => {
+  it("cleans what was typed and keeps the details' lines", () => {
+    expect(checkEvent(input(), TODAY, { repeats: true })).toEqual({ ok: true, repeats: [], value: {
+      title: "Drumline practice", kind: "practice", startsOn: "2026-12-01", endsOn: "2026-12-01", allDay: false, startsAt: "18:00", endsAt: "20:00",
+      place: "Band room", details: "Bring sticks.\n\nPickup at the front.", staffNote: "" } });
+  });
+  it("drops the times of an all-day event, and takes a first and last day", () => {
+    const r = checkEvent(input({ allDay: true, endsOn: "2026-12-05", startsAt: "", endsAt: "" }), TODAY, { repeats: true });
+    expect(r).toMatchObject({ ok: true, value: { allDay: true, startsAt: null, endsAt: null, endsOn: "2026-12-05" } });
+  });
+  it("makes one more event each week until the last one's day, and no more than a year of them", () => {
+    expect(checkEvent(input({ repeatsUntil: "2026-12-22" }), TODAY, { repeats: true })).toMatchObject({ ok: true, repeats: ["2026-12-08", "2026-12-15", "2026-12-22"] });
+    expect(checkEvent(input({ repeatsUntil: "2026-12-05" }), TODAY, { repeats: true })).toEqual({ ok: false, errors: ["Make the last one at least a week after the first."] });
+    expect(checkEvent(input({ repeatsUntil: "2027-12-31" }), TODAY, { repeats: true })).toEqual({ ok: false, errors: ["Make the last one within a year of the first."] });
+    expect(checkEvent(input({ repeatsUntil: "2026-12-22" }), TODAY, { repeats: false })).toEqual({ ok: false, errors: ["Only a new event can repeat."] });
+  });
+  it.each([
+    [{ title: "   " }, "Give the event a title."],
+    [{ kind: "party" }, "Choose what kind of event it is."],
+    [{ startsOn: "2026-11-27" }, "Choose a day that hasn't passed."],
+    [{ startsOn: "2026-02-30" }, "Choose the day it is on."],
+    [{ endsOn: "2026-11-30" }, "Make the last day the first day or later."],
+    [{ endsOn: "2027-01-15" }, "Make it last 31 days at most."],
+    [{ startsAt: "8pm" }, "Enter when it starts and ends, or tick All day."],
+    [{ startsAt: "20:00", endsAt: "20:00" }, "Make it end after it starts, or give it a last day."],
+    [{ title: "x".repeat(121) }, "Make the title 120 characters or fewer."],
+  ] as [Partial<EventInput>, string][])("refuses %j: %s", (over, words) => {
+    expect(checkEvent(input(over), TODAY, { repeats: true })).toEqual({ ok: false, errors: [words] });
+  });
+  it("lets an event over two days end earlier in the day than it started", () => {
+    expect(checkEvent(input({ endsOn: "2026-12-02", startsAt: "20:00", endsAt: "08:00" }), TODAY, { repeats: true })).toMatchObject({ ok: true });
+  });
+});
+
+describe("an event's time in words", () => {
+  const one = { startsOn: "2026-11-28", endsOn: "2026-11-28", allDay: false, startsAt: "19:00", endsAt: "21:30" };
+  it("says the day and the times, or all day, or the first and last days", () => {
+    expect(whenWords(one)).toBe("Saturday, November 28, 2026, 7:00 pm to 9:30 pm");
+    expect(timeWords(one)).toBe("7:00 pm to 9:30 pm");
+    expect(whenWords({ ...one, allDay: true, startsAt: null, endsAt: null })).toBe("Saturday, November 28, 2026, all day");
+    expect(timeWords({ ...one, allDay: true, startsAt: null, endsAt: null })).toBe("All day");
+    expect(whenWords({ ...one, endsOn: "2026-11-30", allDay: true, startsAt: null, endsAt: null })).toBe("Saturday, November 28, 2026 to Monday, November 30, 2026");
+  });
+  it("counts a new day, time or place as a change a calendar must take again, and nothing else", () => {
+    const e = { ...one, place: "Gym" };
+    expect(whenOrWhereChanged(e, { ...e })).toBe(false);
+    expect(whenOrWhereChanged(e, { ...e, startsAt: "19:00:00" })).toBe(false);
+    expect(whenOrWhereChanged(e, { ...e, endsAt: "22:00" })).toBe(true);
+    expect(whenOrWhereChanged(e, { ...e, place: "Field" })).toBe(true);
+  });
+});
+
+describe("FullCalendar, as the spec takes it in", () => {
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { dependencies: Record<string, string>; devDependencies?: Record<string, string> };
+  const all = { ...pkg.dependencies, ...pkg.devDependencies };
+  it("is its MIT packages only, pinned with no range", () => {
+    expect(pkg.dependencies["@fullcalendar/react"]).toBe("7.1.5");
+    expect(pkg.dependencies["@fullcalendar/core"]).toBe("7.1.5");
+    expect(pkg.dependencies["temporal-polyfill"]).toBe("1.0.8");
+    // The premium packages (its scheduler, scrollgrid, resource and timeline views) are under another licence.
+    const premium = Object.keys(all).filter((name) => /^@fullcalendar\/(?!react$|core$)/.test(name) || /fullcalendar.*(scheduler|scrollgrid|resource|timeline|premium)/.test(name));
+    expect(premium).toEqual([]);
+    for (const name of Object.keys(all).filter((n) => n.startsWith("@fullcalendar/"))) expect(all[name]).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+  it("is drawn in the parent's views alone, with no interaction plugin and nothing loaded by itself", () => {
+    const files: string[] = [];
+    const walk = (dir: string) => { for (const n of readdirSync(dir)) { const p = path.join(dir, n); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(n)) files.push(p.replaceAll("\\", "/")); } };
+    walk("src");
+    const users = files.filter((f) => readFileSync(f, "utf8").includes("@fullcalendar/"));
+    expect(users).toEqual(["src/app/(parent)/calendar/agenda.tsx"]);
+    const agenda = readFileSync(users[0]!, "utf8");
+    expect(agenda).not.toMatch(/@fullcalendar\/react\/interaction|editable|selectable|droppable|eventSources|dangerouslySetInnerHTML|\bhtml:/);
+    expect(agenda).toMatch(/events=\{items\.map/);
+  });
+});

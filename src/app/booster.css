@@ -378,8 +378,11 @@ footer a { color: var(--primary); }
 .connected-option:last-child { border-radius: var(--shape-s) var(--shape-xl) var(--shape-xl) var(--shape-s); }
 .connected-option input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
 .connected-option:hover { background: color-mix(in srgb, var(--on-surface-variant) var(--sl-hover), var(--surface-container-highest)); }
-.connected-option:has(input:checked) { border-radius: var(--shape-xl); background: var(--secondary-container); color: var(--on-secondary-container); }
-.connected-option:has(input:checked)::before { content: ""; width: 10px; height: 6px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); }
+.connected-option:has(input:checked), a.connected-option[aria-current] { border-radius: var(--shape-xl); background: var(--secondary-container); color: var(--on-secondary-container); }
+/* A group whose choices are links (a list's Upcoming, Past and Cancelled): the current one is chosen, and Back works. */
+a.connected-option { color: var(--on-surface-variant); text-decoration: none; }
+a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
+.connected-option:has(input:checked)::before, a.connected-option[aria-current]::before { content: ""; width: 10px; height: 6px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); }
 .connected-option:has(input:focus-visible) { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 .connected-hint { margin-top: var(--s2); }
 
@@ -958,6 +961,9 @@ ul.backup-codes { list-style: none; padding: var(--s3) var(--s4); display: grid;
 main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-column home grid */
 .signin [role="status"] { margin-top: var(--s3); }
 .sign-out { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s3); }
+/* The Display page's way to Family on a phone, where Family has no tab; from 840px it is in the top links. */
+.display-family { margin-top: var(--s4); }
+@media (min-width: 840px) { .display-family { display: none; } }
 /* ---- End of Home and Family ---- */
 
 /* ---- Season: requirement lines, the Season page, and the staff season pages. Keep new rules for them inside this block. ---- */
@@ -1071,6 +1077,11 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .message-title { font-size: var(--text-lg); overflow-wrap: anywhere; }
 .message-view > .list { margin-top: var(--s2); }
 /* ---- End of Messages ---- */
+
+/* ---- Calendar: the parent's calendar and an event's page, and the staff calendar pages. FullCalendar's own look on our
+   tokens is src/app/(parent)/calendar/calendar.scss. Keep new rules for them inside this block. ---- */
+.calendar-details { white-space: pre-line; margin-top: var(--s4); max-width: 70ch; }
+/* ---- End of Calendar ---- */
 
 /* ---- Staff pages: the staff home, the staff lists and forms, setup. Keep new rules for the staff pages inside this block. ---- */
 .steps-list { display: grid; gap: var(--s3); padding-left: 1.4em; max-width: 68ch; }

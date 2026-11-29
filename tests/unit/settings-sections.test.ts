@@ -111,7 +111,7 @@ describe("the staff menu", () => {
     expect(shape(staffMenu(ADMIN, QB))).toEqual([
       "Home",
       "Families: Roster, Parents, Accounting links, Messages",
-      "Season: Seasons, Progress, Signed forms, Volunteering, Volunteer credit",
+      "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Money: Balances, Reconciliation",
       "Settings",
     ]);
@@ -154,7 +154,7 @@ describe("the staff menu", () => {
     expect(shape(staffMenu(ADMIN, NONE))).toEqual([
       "Home",
       "Families: Roster, Parents, Messages",
-      "Season: Seasons, Progress, Signed forms, Volunteering, Volunteer credit",
+      "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Settings",
     ]);
     for (const h of ["/staff/links", "/staff/balances", "/staff/reconciliation"]) expect(menuHrefs(staffMenu(ADMIN, NONE))).not.toContain(h);

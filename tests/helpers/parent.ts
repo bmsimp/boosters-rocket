@@ -15,6 +15,7 @@ import { seedTwoFamilyBuyouts, type FamilyBuyout } from "./buyouts";
 import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
 import { seedTwoFamilyMessages, type FamilyMessages } from "./messages";
+import { seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
 
 /** The password proveRecently() gives a person who has none: the door helper's (DOOR_PASSWORD, tests/helpers/parent-door.ts). */
 export const PROVEN_PASSWORD = "the parents' long test password";
@@ -60,6 +61,8 @@ export type SeededParent = {
   buyout?: FamilyBuyout;
   /** With seedTwoFamilies(): the club's one message, read by B's parent and not by A's (tests/helpers/messages.ts). */
   messages?: FamilyMessages & { messageId: string; staffId: string; title: string };
+  /** With seedTwoFamilies(): the club calendar, an Everyone event and an event for a group only this family is in (tests/helpers/calendar.ts). */
+  calendar?: FamilyCalendar & { everyoneId: string };
 };
 
 /**
@@ -257,6 +260,11 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const shared = { messageId: messages.messageId, staffId: messages.staffId, title: messages.title };
   a.messages = { ...shared, ...messages.a }; a.markers.push(...messages.a.markers);
   b.messages = { ...shared, ...messages.b }; b.markers.push(...messages.b.markers);
+  // The club calendar: an Everyone event for both, and an event for a group only each family's first student is in,
+  // each with a note for staff that no parent page shows. Each group's name and its event's title are its family's.
+  const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });
+  a.calendar = { everyoneId: calendar.everyoneId, ...calendar.a }; a.markers.push(...calendar.a.markers); a.season.staffOnly.push(...calendar.a.staffOnly);
+  b.calendar = { everyoneId: calendar.everyoneId, ...calendar.b }; b.markers.push(...calendar.b.markers); b.season.staffOnly.push(...calendar.b.staffOnly);
   return { a, b };
 }
 
