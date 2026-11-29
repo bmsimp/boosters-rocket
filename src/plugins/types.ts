@@ -253,6 +253,12 @@ export type StoreCatalogItem = {
    * all (Stripe), so the count staff keep in the portal stays as it is.
    */
   options: readonly { sourceId: string; name: string; priceCents: number; stock?: number | null }[];
+  /**
+   * The item's photo at the source, an https address on the source's own hosts, or null for none (the spec's section 4:
+   * `read()` gives the photo). No page links to it: the core is to copy it into the portal and serve its copy, as it serves
+   * the portal store's own photos (slice C2); until that copy is built it is read and not kept.
+   */
+  photoUrl?: string | null;
 };
 
 /**

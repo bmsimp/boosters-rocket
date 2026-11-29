@@ -9,9 +9,10 @@ import { setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { PLUGINS_ON_KEY, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
 import { quickbooks } from "./quickbooks/plugin";
+import { square } from "./square/plugin";
 
 /** Every plugin in this release, one line each. */
-export const INSTALLED: readonly Plugin[] = [quickbooks];
+export const INSTALLED: readonly Plugin[] = [quickbooks, square];
 
 export { PLUGINS_ON_KEY };
 

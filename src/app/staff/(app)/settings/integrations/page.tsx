@@ -23,6 +23,8 @@ const KINDS: { item: IntegrationKey; id: string; title: string; lede: string; ru
   { item: "mail", id: "mail", title: "Outgoing mail", lede: "How sign-in codes, password links, welcome emails and reminders reach parents.", rule: "One way of sending is used at a time." },
   { item: "sign-in", id: "staff-sign-in", title: "Staff sign-in", lede: "How board members and directors sign in. Parents sign in with the portal's own passwords and codes, under Parent sign-ins.",
     rule: "Staff can sign in with either or both." },
+  { item: "square", id: "store", title: "Store", lede: "Where the club's store is: its items, sizes and stock, and the page families pay on.",
+    rule: "One store is used at a time, chosen on Store settings." },
 ];
 
 /** A row's status: its words, or for a credential with a date, the date drawn for the reader ("Certificate expires Dec 2"). */

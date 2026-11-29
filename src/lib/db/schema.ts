@@ -2119,6 +2119,67 @@ export const storeOrderLine = pgTable("store_order_line", {
 ]);
 
 /**
+ * The Square store plugin's connection (src/plugins/square/, the store spec's slice P1): one row. How the portal connects
+ * (`connect_mode`: through Boosters Rocket Connect, the relay, or the club's own Square app, whose application id and
+ * sealed secret and webhook signature key are kept here), which Square (`environment`), a connect in progress (the
+ * state's SHA-256, for whom and until when), and while connected the seller (`merchant_id`), the location its orders are
+ * made at, and the sealed tokens. `merchant_name` and `location_name` are Square's text, drawn as text only.
+ * `relay_forward_key` is the relay's public key for the notices it passes on from Square (base64url, 32 raw bytes).
+ */
+export const squareConnection = pgTable("square_connection", {
+  id: text("id").primaryKey().default("singleton"),
+  connectMode: text("connect_mode", { enum: ["relay", "own_app"] }).notNull().default("relay"),
+  environment: text("environment", { enum: ["production", "sandbox"] }).notNull().default("production"),
+  applicationId: text("application_id"),
+  applicationSecretCiphertext: text("application_secret_ciphertext"),
+  applicationSecretKeyId: text("application_secret_key_id"),
+  webhookKeyCiphertext: text("webhook_key_ciphertext"),
+  webhookKeyKeyId: text("webhook_key_key_id"),
+  stateHash: text("state_hash"),
+  stateMode: text("state_mode", { enum: ["relay", "own_app"] }),
+  stateEnvironment: text("state_environment", { enum: ["production", "sandbox"] }),
+  stateStaffUserId: uuid("state_staff_user_id"),
+  stateExpiresAt: timestamp("state_expires_at", { withTimezone: true }),
+  tokenMode: text("token_mode", { enum: ["relay", "own_app"] }),
+  tokenEnvironment: text("token_environment", { enum: ["production", "sandbox"] }),
+  merchantId: text("merchant_id"),
+  merchantName: text("merchant_name"),
+  locationId: text("location_id"),
+  locationName: text("location_name"),
+  accessTokenCiphertext: text("access_token_ciphertext"),
+  accessTokenKeyId: text("access_token_key_id"),
+  accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
+  refreshTokenCiphertext: text("refresh_token_ciphertext"),
+  refreshTokenKeyId: text("refresh_token_key_id"),
+  relayForwardKey: text("relay_forward_key"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
+  connectedBy: uuid("connected_by"),                 // staff_user.id
+  lastError: text("last_error"),                     // a fixed code, never Square's text
+  lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+  updatedAt: updated(),
+}, (t) => [
+  check("square_connection_singleton", sql`${t.id} = 'singleton'`),
+  check("square_connection_tokens_together", sql`(${t.tokenMode} is null) = (${t.accessTokenCiphertext} is null) and (${t.tokenMode} is null) = (${t.merchantId} is null)`),
+  check("square_connection_forward_key", sql`${t.relayForwardKey} is null or ${t.relayForwardKey} ~ '^[A-Za-z0-9_-]{43}$'`),
+]);
+
+/**
+ * A Square payment link the portal made for one store order (slice P1): Square's order id (the order's `provider_ref`),
+ * the link's id (to close it), the portal's order and the location and seller it was made at. A notice or a read-back
+ * is believed only for an order named here, at the seller and location it was made at.
+ */
+export const squarePaymentLink = pgTable("square_payment_link", {
+  squareOrderId: text("square_order_id").primaryKey(),
+  paymentLinkId: text("payment_link_id").notNull(),
+  orderId: uuid("order_id").notNull().references(() => storeOrder.id, { onDelete: "restrict" }),
+  merchantId: text("merchant_id").notNull(),
+  locationId: text("location_id").notNull(),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("square_payment_link_order_uq").on(t.orderId),
+]);
+
+/**
  * The QuickBooks product (a `qbo_item`) each item of the portal's own store sells to (the store spec, slice P3): one
  * line of the order's invoice carries it. QuickBooks' own: in the company the roster was read from (`realm_id`), and
  * cleared when a different company is connected (src/plugins/quickbooks/store/company-change.ts). The QuickBooks plugin's.

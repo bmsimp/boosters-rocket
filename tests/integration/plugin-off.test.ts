@@ -120,7 +120,8 @@ describe("Settings", () => {
     // The page's lede still names the accounting system: its kind is drawn, to turn one on (slice P8).
     expect(off).toContain("The accounting system, forms service, mail service and staff sign-in providers");
     // Find a setting is given the integrations the layout reads this way (the rail draws them only once something is typed).
-    expect(await settingsOff()).toEqual(["quickbooks"]);
+    // Square's too: the club's store isn't in Square here (the store spec's slice P1).
+    expect(await settingsOff()).toEqual(["quickbooks", "square"]);
     expect(integrationItems({ isAdmin: true, permissions: new Set() }, await settingsOff()).map((i) => i.key)).toEqual(["forms", "mail", "sign-in"]);
     expect(await renderPage(SettingsPage)).not.toContain("QuickBooks");
   });
