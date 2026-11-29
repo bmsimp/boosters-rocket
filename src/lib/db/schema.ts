@@ -728,10 +728,18 @@ export type BuyoutWrite =
   | { op: "invoice_create"; buyoutId: string; customerQboId: string; itemQboId: string; units: number; unitCents: number; billEmail?: string }
   | { op: "invoice_void"; buyoutId: string; invoiceQboId: string; customerQboId: string; why: "switched_back" | "student_moved" };
 /**
- * Everything the write queue holds: the staff roster writes and the buy-out invoice writes, as they are sent, in
- * QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
+ * A store order's invoice (the store spec, slice P3): one line per order line, each a QuickBooks product, how many, the
+ * price of one in cents and the line's words (the item, the size, and for whom), and the ordering guardian's sign-in
+ * address as the bill-to, kept with the queued create so every try sends the same one; and its void, after 7 days unpaid.
  */
-export type QueuedWrite = RosterWrite | BuyoutWrite;
+export type StoreInvoiceWrite =
+  | { op: "store_invoice_create"; orderId: string; customerQboId: string; lines: { itemQboId: string; quantity: number; unitCents: number; description: string }[]; billEmail: string }
+  | { op: "store_invoice_void"; orderId: string; invoiceQboId: string; customerQboId: string };
+/**
+ * Everything the write queue holds: the staff roster writes, the buy-out invoice writes and the store invoice writes, as
+ * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
+ */
+export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite;
 
 /**
  * Staff roster writes and buy-out invoice writes that QuickBooks didn't take at the time and may take later (v1 spec §4,
@@ -2149,4 +2157,108 @@ export const stripeConnection = pgTable("stripe_connection", {
   check("stripe_connection_webhook", sql`(${t.webhookSecretCiphertext} IS NULL) = (${t.webhookSecretKeyId} IS NULL)
     AND (${t.webhookSecretCiphertext} IS NULL) = (${t.webhookEndpointId} IS NULL)`),
   check("stripe_connection_state", sql`(${t.stateHash} IS NULL) = (${t.stateExpiresAt} IS NULL) AND (${t.stateHash} IS NULL) = (${t.stateStaffUserId} IS NULL)`),
+]);
+
+/**
+ * The Square store plugin's connection (src/plugins/square/, the store spec's slice P1): one row. How the portal connects
+ * (`connect_mode`: through Boosters Rocket Connect, the relay, or the club's own Square app, whose application id and
+ * sealed secret and webhook signature key are kept here), which Square (`environment`), a connect in progress (the
+ * state's SHA-256, for whom and until when), and while connected the seller (`merchant_id`), the location its orders are
+ * made at, and the sealed tokens. `merchant_name` and `location_name` are Square's text, drawn as text only.
+ * `relay_forward_key` is the relay's public key for the notices it passes on from Square (base64url, 32 raw bytes).
+ */
+export const squareConnection = pgTable("square_connection", {
+  id: text("id").primaryKey().default("singleton"),
+  connectMode: text("connect_mode", { enum: ["relay", "own_app"] }).notNull().default("relay"),
+  environment: text("environment", { enum: ["production", "sandbox"] }).notNull().default("production"),
+  applicationId: text("application_id"),
+  applicationSecretCiphertext: text("application_secret_ciphertext"),
+  applicationSecretKeyId: text("application_secret_key_id"),
+  webhookKeyCiphertext: text("webhook_key_ciphertext"),
+  webhookKeyKeyId: text("webhook_key_key_id"),
+  stateHash: text("state_hash"),
+  stateMode: text("state_mode", { enum: ["relay", "own_app"] }),
+  stateEnvironment: text("state_environment", { enum: ["production", "sandbox"] }),
+  stateStaffUserId: uuid("state_staff_user_id"),
+  stateExpiresAt: timestamp("state_expires_at", { withTimezone: true }),
+  tokenMode: text("token_mode", { enum: ["relay", "own_app"] }),
+  tokenEnvironment: text("token_environment", { enum: ["production", "sandbox"] }),
+  merchantId: text("merchant_id"),
+  merchantName: text("merchant_name"),
+  locationId: text("location_id"),
+  locationName: text("location_name"),
+  accessTokenCiphertext: text("access_token_ciphertext"),
+  accessTokenKeyId: text("access_token_key_id"),
+  accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
+  refreshTokenCiphertext: text("refresh_token_ciphertext"),
+  refreshTokenKeyId: text("refresh_token_key_id"),
+  relayForwardKey: text("relay_forward_key"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
+  connectedBy: uuid("connected_by"),                 // staff_user.id
+  lastError: text("last_error"),                     // a fixed code, never Square's text
+  lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+  updatedAt: updated(),
+}, (t) => [
+  check("square_connection_singleton", sql`${t.id} = 'singleton'`),
+  check("square_connection_tokens_together", sql`(${t.tokenMode} is null) = (${t.accessTokenCiphertext} is null) and (${t.tokenMode} is null) = (${t.merchantId} is null)`),
+  check("square_connection_forward_key", sql`${t.relayForwardKey} is null or ${t.relayForwardKey} ~ '^[A-Za-z0-9_-]{43}$'`),
+]);
+
+/**
+ * A Square payment link the portal made for one store order (slice P1): Square's order id (the order's `provider_ref`),
+ * the link's id (to close it), the portal's order and the location and seller it was made at. A notice or a read-back
+ * is believed only for an order named here, at the seller and location it was made at.
+ */
+export const squarePaymentLink = pgTable("square_payment_link", {
+  squareOrderId: text("square_order_id").primaryKey(),
+  paymentLinkId: text("payment_link_id").notNull(),
+  orderId: uuid("order_id").notNull().references(() => storeOrder.id, { onDelete: "restrict" }),
+  merchantId: text("merchant_id").notNull(),
+  locationId: text("location_id").notNull(),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("square_payment_link_order_uq").on(t.orderId),
+]);
+
+/**
+ * The QuickBooks product (a `qbo_item`) each item of the portal's own store sells to (the store spec, slice P3): one
+ * line of the order's invoice carries it. QuickBooks' own: in the company the roster was read from (`realm_id`), and
+ * cleared when a different company is connected (src/plugins/quickbooks/store/company-change.ts). The QuickBooks plugin's.
+ */
+export const qboStoreItem = pgTable("qbo_store_item", {
+  itemId: uuid("item_id").primaryKey().references(() => storeItem.id, { onDelete: "restrict" }),
+  itemQboId: text("item_qbo_id").notNull(),
+  realmId: text("realm_id").notNull(),
+  updatedAt: updated(),
+});
+
+/** Where a store order's QuickBooks invoice stands (src/plugins/quickbooks/store/writes.ts). */
+const STORE_INVOICE_STATES = ["being_invoiced", "invoiced", "paid", "being_voided", "voided", "refused", "stuck", "ended"] as const;
+export type StoreInvoiceState = (typeof STORE_INVOICE_STATES)[number];
+
+/**
+ * A store order paid through QuickBooks (the store spec, slice P3): one invoice on the family's own customer, its lines
+ * the order's. `order_id` is the order the core made from the session's family's bag, and `family_id` that order's
+ * family, never a value from a page. What it bills is QuickBooks': the customer, the invoice, its version, its Pay
+ * online link (`pay_url`, https only) and the company (`realm_id`). `flag` is for the treasurer: something was paid on
+ * an invoice the portal would have voided, it is gone from the customer's invoices, or it landed on another customer.
+ * A change of company ends a live one (`ended`), its invoice left in the old company's books.
+ */
+export const qboStoreInvoice = pgTable("qbo_store_invoice", {
+  orderId: uuid("order_id").primaryKey().references(() => storeOrder.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  customerQboId: text("customer_qbo_id").notNull(),
+  realmId: text("realm_id").notNull(),
+  state: text("state", { enum: STORE_INVOICE_STATES }).notNull(),
+  invoiceQboId: text("invoice_qbo_id"),
+  invoiceSyncToken: text("invoice_sync_token"),
+  payUrl: text("pay_url"),
+  flag: text("flag", { enum: ["missing", "part_paid", "void_refused", "other_customer"] }),
+  lastCode: text("last_code"),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  index("qbo_store_invoice_state_ix").on(t.state),
+  check("qbo_store_invoice_made", sql`${t.state} in ('being_invoiced', 'refused', 'stuck', 'ended', 'voided') or ${t.invoiceQboId} is not null`),
+  check("qbo_store_invoice_pay_url", sql`${t.payUrl} is null or (${t.payUrl} like 'https://%' and char_length(${t.payUrl}) <= 2000)`),
 ]);

@@ -1,0 +1,374 @@
+// The Square store plugin's connection (docs/superpowers/specs/2026-11-29-store-plugin-design.md, sections 3 and 4):
+// how the portal connects (through Boosters Rocket Connect, the default, or with the club's own Square app), a connect
+// started and finished by Square's OAuth, the seller and the location orders are made at, the sealed tokens and their
+// refresh, and disconnect. One row, `square_connection`. Every token and key is sealed (secretBox()) under its own
+// label and opened only to make a call; none is returned, shown, logged or audited. Square's words (the seller's and
+// location's names) are kept as text, cut to size, and drawn as text only.
+//
+// Staff and worker code only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): it holds the club's tokens.
+import "server-only";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { env } from "@/env";
+import { db, type Tx } from "@/lib/db/client";
+import { squareConnection, storeOrder } from "@/lib/db/schema";
+import { secretBox } from "@/lib/crypto/secret-box";
+import { writeAudit, type Actor } from "@/lib/audit/log";
+import { sourceText } from "@/lib/store/rules";
+import { field, list, squareCall, SquareError, squareHosts, squareId, squareOauth, SQUARE_SCOPES, type SquareEnvironment } from "./api";
+import { relayRedeem, relayRefresh, relayRegistered, relayRevoke, relayStart } from "./relay";
+import { tokensFrom, type SquareTokens } from "./tokens";
+
+export const SQUARE_KEY = "square";
+/** The labels each secret is sealed under, so one can never be opened as another. */
+export const SQUARE_AAD = { secret: "square:app-secret", webhookKey: "square:webhook-key", access: "square:access-token", refresh: "square:refresh-token" } as const;
+export type SquareMode = "relay" | "own_app";
+export type SquareOp = { actor: Actor; ip: string | null; permission: string; staffUserId: string };
+type Row = typeof squareConnection.$inferSelect;
+
+const STATE_MS = 10 * 60_000;
+/** An access token is renewed once it has this little left: Square's last 30 days. */
+const RENEW_BEFORE_MS = 7 * 86_400_000;
+const TARGET = { targetType: "square_connection", targetId: "singleton" } as const;
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** Where Square sends the Admin back, and where the relay does: the portal's own callback. */
+export const callbackUrl = (): string => new URL("/api/square/callback", env.APP_URL).toString();
+/** The address Square's notices are sent to: the store's one webhook route, for this plugin. */
+export const WEBHOOK_PATH = "/api/store/webhook/square";
+export const webhookUrl = (): string => new URL(WEBHOOK_PATH, env.APP_URL).toString();
+
+export async function squareRow(tx?: Tx): Promise<Row | null> {
+  const [r] = await (tx ?? db).select().from(squareConnection);
+  return r ?? null;
+}
+
+/** The row, made with its defaults when there is none yet, locked to the end of `tx`. */
+async function lockedRow(tx: Tx): Promise<Row> {
+  await tx.insert(squareConnection).values({}).onConflictDoNothing();
+  const [r] = await tx.select().from(squareConnection).for("update");
+  return r!;
+}
+
+const seal = (value: string, aad: string) => secretBox().seal(value, aad);
+function open(ciphertext: string | null, keyId: string | null, aad: string): string {
+  if (!ciphertext || !keyId) throw new SquareError("not_connected");
+  try { return secretBox().open({ ciphertext, keyId }, aad); } catch { throw new SquareError("unreadable"); }
+}
+
+/** Square orders still waiting for payment: while there are any, the seller can't change or be disconnected. */
+export async function waitingSquareOrders(tx?: Tx): Promise<number> {
+  const [r] = await (tx ?? db).select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(and(eq(storeOrder.payPlugin, SQUARE_KEY), eq(storeOrder.state, "waiting")));
+  return r?.n ?? 0;
+}
+
+/** What Store settings and Square settings show of the connection: never a token or a key, and Square's words as text. */
+export type SquareView = {
+  mode: SquareMode; environment: SquareEnvironment; registered: boolean;
+  ownApp: { applicationId: string | null; secretSaved: boolean; webhookKeySaved: boolean };
+  connected: null | { mode: SquareMode; environment: SquareEnvironment; merchant: string; location: string; at: Date | null; by: string | null };
+  lastError: string | null;
+};
+
+export async function squareView(): Promise<SquareView> {
+  const [r, registered] = await Promise.all([squareRow(), relayRegistered()]);
+  return {
+    mode: r?.connectMode ?? "relay", environment: r?.environment ?? "production", registered,
+    ownApp: { applicationId: r?.applicationId ?? null, secretSaved: Boolean(r?.applicationSecretCiphertext), webhookKeySaved: Boolean(r?.webhookKeyCiphertext) },
+    connected: r?.tokenMode && r.merchantId ? {
+      mode: r.tokenMode, environment: r.tokenEnvironment ?? r.environment, merchant: r.merchantName || "Your Square account", location: r.locationName || "Your location",
+      at: r.connectedAt, by: r.connectedBy,
+    } : null,
+    lastError: r?.lastError ?? null,
+  };
+}
+
+/** The `store.connect` slot's status: connected, with the seller's name as Square gives it. */
+export async function squareStatus(): Promise<{ connected: boolean; account: string | null }> {
+  const r = await squareRow();
+  return r?.tokenMode ? { connected: true, account: r.merchantName } : { connected: false, account: null };
+}
+
+type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+const CONNECTED_FIRST = "Square is connected. Disconnect it first, then change how the portal connects.";
+
+/** How the portal connects, and to which Square: refused while connected, since the tokens held are the other way's. */
+export async function saveConnectWay(mode: SquareMode, environment: SquareEnvironment, op: SquareOp): Promise<Done> {
+  return db.transaction(async (tx) => {
+    const r = await lockedRow(tx);
+    if (r.connectMode === mode && r.environment === environment) return { ok: true as const, message: "Nothing changed." };
+    if (r.tokenMode) return { ok: false as const, errors: [CONNECTED_FIRST] };
+    await tx.update(squareConnection).set({ connectMode: mode, environment, stateHash: null, stateMode: null, stateEnvironment: null, stateStaffUserId: null, stateExpiresAt: null, updatedAt: new Date() });
+    await writeAudit({ actor: op.actor, action: "square.connect_way.saved", permission: op.permission, ...TARGET, ip: op.ip,
+      before: { mode: r.connectMode, environment: r.environment }, after: { mode, environment } }, tx);
+    return { ok: true as const, message: mode === "relay" ? "Saved. The portal connects through Boosters Rocket." : "Saved. The portal connects with the club's own Square app." };
+  });
+}
+
+/** The club's own Square app, as typed: its application id, and its secret and webhook signature key (blank keeps the saved one). */
+export type OwnApp = { applicationId: string; applicationSecret: string; webhookKey: string };
+
+/** Checks the typed keys: an application id as Square writes one, and secrets of a sane size. */
+export function parseOwnApp(raw: { applicationId: unknown; applicationSecret: unknown; webhookKey: unknown }): { ok: true; app: OwnApp } | { ok: false; errors: string[] } {
+  const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const app = { applicationId: s(raw.applicationId), applicationSecret: s(raw.applicationSecret), webhookKey: s(raw.webhookKey) };
+  const errors: string[] = [];
+  if (!/^(sandbox-)?sq0idp-[A-Za-z0-9_-]{10,64}$/.test(app.applicationId)) errors.push("Enter the Application ID from your app's Credentials page in Square's Developer Console. It starts with sq0idp-.");
+  if (app.applicationSecret && !/^(sandbox-)?sq0csp-[A-Za-z0-9_-]{10,128}$/.test(app.applicationSecret)) errors.push("Enter the Application secret from the same page. It starts with sq0csp-.");
+  if (app.webhookKey && !/^[A-Za-z0-9_\-+/=]{8,128}$/.test(app.webhookKey)) errors.push("Enter the webhook subscription's Signature key, from your app's Webhooks page.");
+  return errors.length ? { ok: false, errors } : { ok: true, app };
+}
+
+/** Saves the club's own app's keys, sealed. Refused while connected, since a connect made with them holds their tokens. */
+export async function saveOwnApp(app: OwnApp, op: SquareOp): Promise<Done> {
+  const secret = app.applicationSecret ? seal(app.applicationSecret, SQUARE_AAD.secret) : null;
+  const hook = app.webhookKey ? seal(app.webhookKey, SQUARE_AAD.webhookKey) : null;
+  return db.transaction(async (tx) => {
+    const r = await lockedRow(tx);
+    if (r.tokenMode === "own_app") return { ok: false as const, errors: ["Square is connected with these keys. Disconnect it first, then change them."] };
+    if (!secret && !r.applicationSecretCiphertext) return { ok: false as const, errors: ["Enter the Application secret."] };
+    if (!hook && !r.webhookKeyCiphertext) return { ok: false as const, errors: ["Enter the webhook subscription's Signature key."] };
+    await tx.update(squareConnection).set({
+      applicationId: app.applicationId, updatedAt: new Date(),
+      ...(secret ? { applicationSecretCiphertext: secret.ciphertext, applicationSecretKeyId: secret.keyId } : {}),
+      ...(hook ? { webhookKeyCiphertext: hook.ciphertext, webhookKeyKeyId: hook.keyId } : {}),
+    });
+    await writeAudit({ actor: op.actor, action: "square.app.saved", permission: op.permission, ...TARGET, ip: op.ip,
+      before: { applicationId: r.applicationId }, after: { applicationId: app.applicationId, secret: secret ? "changed" : "kept", webhookKey: hook ? "changed" : "kept" } }, tx);
+    return { ok: true as const, message: "The club's Square app is saved." };
+  });
+}
+
+export type StartRefusal = "not_registered" | "no_app" | "relay";
+
+/**
+ * Starts a connect: a new single-use state for this Admin (its SHA-256 kept, ten minutes), and the address to send them
+ * to: the relay's one-time address, which goes on to Square, or Square's own sign-in for the club's own app.
+ */
+export async function beginSquareConnect(op: SquareOp): Promise<{ ok: true; url: string } | { ok: false; reason: StartRefusal }> {
+  const state = randomBytes(32).toString("base64url");
+  const begun = await db.transaction(async (tx) => {
+    const r = await lockedRow(tx);
+    if (r.connectMode === "own_app" && !(r.applicationId && r.applicationSecretCiphertext && r.webhookKeyCiphertext)) return { ok: false as const, reason: "no_app" as const };
+    await tx.update(squareConnection).set({ stateHash: sha256(state), stateMode: r.connectMode, stateEnvironment: r.environment, stateStaffUserId: op.staffUserId,
+      stateExpiresAt: new Date(Date.now() + STATE_MS), updatedAt: new Date() });
+    return { ok: true as const, mode: r.connectMode, environment: r.environment, applicationId: r.applicationId };
+  });
+  if (!begun.ok) return begun;
+  if (begun.mode === "own_app") {
+    const u = new URL(squareHosts(begun.environment).authorize);
+    u.searchParams.set("client_id", begun.applicationId!);
+    u.searchParams.set("scope", SQUARE_SCOPES.join(" "));
+    u.searchParams.set("session", "false");
+    u.searchParams.set("state", state);
+    u.searchParams.set("redirect_uri", callbackUrl());
+    return { ok: true, url: u.toString() };
+  }
+  if (!(await relayRegistered())) return { ok: false, reason: "not_registered" };
+  try {
+    return { ok: true, url: await relayStart(begun.environment, state) };
+  } catch {
+    return { ok: false, reason: "relay" };
+  }
+}
+
+export type FinishRefusal = "state" | "denied" | "square" | "no_location" | "currency" | "orders_waiting";
+
+/**
+ * The return from Square (the club's own app) or from the relay: spends the state first, whatever follows (it must be
+ * this Admin's, unexpired, and made for the way it came back); then the code is exchanged for tokens, server to server,
+ * the seller and its location are read, and everything is stored sealed in one transaction with `store.connected`.
+ * Another seller or location than the one connected before is refused while orders wait for payment there.
+ */
+export async function completeSquareConnect(q: { code: string | null; state: string | null; error: string | null }, op: SquareOp): Promise<{ ok: true } | { ok: false; reason: FinishRefusal }> {
+  const spent = await db.transaction(async (tx) => {
+    const r = await lockedRow(tx);
+    const fresh = r.stateHash && r.stateExpiresAt && r.stateExpiresAt.getTime() > Date.now() && r.stateStaffUserId === op.staffUserId && r.stateMode && r.stateEnvironment;
+    const matches = fresh && typeof q.state === "string" && q.state.length <= 200
+      && timingSafeEqual(Buffer.from(sha256(q.state)), Buffer.from(r.stateHash!));
+    // Spent only by the return it was made for: a page elsewhere sending the Admin here with another state can't cancel
+    // a connect under way (it is refused, and the state stays until it expires).
+    if (!matches) return null;
+    await tx.update(squareConnection).set({ stateHash: null, stateMode: null, stateEnvironment: null, stateStaffUserId: null, stateExpiresAt: null, updatedAt: new Date() });
+    return { mode: r.stateMode!, environment: r.stateEnvironment!, row: r };
+  });
+  if (!spent) return refuse("state", op);
+  if (q.error !== null || !q.code || q.code.length > 500) return refuse("denied", op);
+  let got: { tokens: SquareTokens; merchantId: string; forwardKey: string | null };
+  try {
+    if (spent.mode === "relay") got = await relayRedeem(q.code, { portalState: q.state!, environment: spent.environment });
+    else {
+      const secret = open(spent.row.applicationSecretCiphertext, spent.row.applicationSecretKeyId, SQUARE_AAD.secret);
+      const body = await squareOauth(spent.environment, "/oauth2/token", { client_id: spent.row.applicationId, client_secret: secret, code: q.code, grant_type: "authorization_code", redirect_uri: callbackUrl() });
+      const tokens = tokensFrom(body), merchantId = squareId(field(body, "merchant_id"));
+      if (!tokens || !merchantId) throw new SquareError("unreadable");
+      got = { tokens, merchantId, forwardKey: null };
+    }
+  } catch {
+    return refuse("square", op);
+  }
+  let seller: { name: string; locationId: string; locationName: string } | FinishRefusal;
+  try {
+    seller = await readSeller(spent.environment, got.tokens.accessToken, got.merchantId);
+  } catch {
+    return refuse("square", op);
+  }
+  if (typeof seller === "string") return refuse(seller, op);
+  const access = seal(got.tokens.accessToken, SQUARE_AAD.access), refresh = seal(got.tokens.refreshToken, SQUARE_AAD.refresh);
+  const s = seller;
+  const stored = await db.transaction(async (tx) => {
+    const r = await lockedRow(tx);
+    // Waiting orders are read back at the seller and location they were made at: neither changes under them.
+    if (r.merchantId && (r.merchantId !== got.merchantId || r.locationId !== s.locationId) && (await waitingSquareOrders(tx)) > 0) return false;
+    const now = new Date();
+    await tx.update(squareConnection).set({
+      tokenMode: spent.mode, tokenEnvironment: spent.environment, merchantId: got.merchantId, merchantName: s.name, locationId: s.locationId, locationName: s.locationName,
+      accessTokenCiphertext: access.ciphertext, accessTokenKeyId: access.keyId, accessExpiresAt: got.tokens.accessExpiresAt,
+      refreshTokenCiphertext: refresh.ciphertext, refreshTokenKeyId: refresh.keyId, relayForwardKey: got.forwardKey,
+      connectedAt: now, connectedBy: op.staffUserId, lastError: null, lastErrorAt: null, updatedAt: now,
+    });
+    await writeAudit({ actor: op.actor, action: "store.connected", permission: op.permission, ...TARGET, ip: op.ip,
+      before: r.merchantId ? { plugin: SQUARE_KEY, merchantId: r.merchantId, locationId: r.locationId } : null,
+      after: { plugin: SQUARE_KEY, mode: spent.mode, environment: spent.environment, merchantId: got.merchantId, locationId: s.locationId } }, tx);
+    return true;
+  });
+  return stored ? { ok: true } : refuse("orders_waiting", op);
+}
+
+async function refuse(reason: FinishRefusal, op: SquareOp): Promise<{ ok: false; reason: FinishRefusal }> {
+  await writeAudit({ actor: op.actor, action: "square.connect.refused", permission: op.permission, ...TARGET, ip: op.ip, after: { reason } });
+  return { ok: false, reason };
+}
+
+/**
+ * The seller's name and the location its orders are made at: its main location, or else its first active one, in US
+ * dollars. A seller in another currency, or with no active location, can't be the club's store.
+ */
+async function readSeller(environment: SquareEnvironment, token: string, merchantId: string): Promise<{ name: string; locationId: string; locationName: string } | FinishRefusal> {
+  const m = field(await squareCall({ environment, token, verb: "GET", path: "/v2/merchants/me" }), "merchant");
+  if (squareId(field(m, "id")) !== merchantId) throw new SquareError("unreadable");
+  if (field(m, "currency") !== "USD") return "currency";
+  const main = squareId(field(m, "main_location_id"));
+  const locations = list(field(await squareCall({ environment, token, verb: "GET", path: "/v2/locations" }), "locations"))
+    .filter((l) => field(l, "status") === "ACTIVE" && field(l, "currency") === "USD" && squareId(field(l, "id")));
+  const chosen = locations.find((l) => field(l, "id") === main) ?? locations[0];
+  if (!chosen) return "no_location";
+  return {
+    name: sourceText(field(m, "business_name"), 120, { oneLine: true }),
+    locationId: squareId(field(chosen, "id"))!,
+    locationName: sourceText(field(chosen, "name"), 120, { oneLine: true }),
+  };
+}
+
+/**
+ * Disconnects: refused while a Square order waits for payment (its payment page is still open at Square, and only the
+ * tokens can read it back). The tokens are cleared, with `store.disconnected`, and then the access is revoked at
+ * Square, best effort, outside the transaction. Store settings still says the store is in Square; families can't
+ * check out until it is connected again.
+ */
+export async function disconnectSquare(op: SquareOp): Promise<{ ok: true; revoked: boolean } | { ok: false; error: string }> {
+  const cleared = await db.transaction(async (tx) => {
+    const r = await lockedRow(tx);
+    if (!r.tokenMode || !r.merchantId) return { ok: false as const, error: "Square isn't connected." };
+    const waiting = await waitingSquareOrders(tx);
+    if (waiting > 0) return { ok: false as const, error: `${waiting} ${waiting === 1 ? "order is" : "orders are"} waiting for payment on Square. You can disconnect once ${waiting === 1 ? "it is" : "they are"} paid or closed.` };
+    await tx.update(squareConnection).set({
+      tokenMode: null, tokenEnvironment: null, merchantId: null, merchantName: null, locationId: null, locationName: null, accessTokenCiphertext: null, accessTokenKeyId: null,
+      accessExpiresAt: null, refreshTokenCiphertext: null, refreshTokenKeyId: null, relayForwardKey: null, connectedAt: null, connectedBy: null, updatedAt: new Date(),
+    });
+    await writeAudit({ actor: op.actor, action: "store.disconnected", permission: op.permission, ...TARGET, ip: op.ip,
+      before: { plugin: SQUARE_KEY, mode: r.tokenMode, merchantId: r.merchantId, locationId: r.locationId }, after: null }, tx);
+    return { ok: true as const, row: r };
+  });
+  if (!cleared.ok) return cleared;
+  const r = cleared.row;
+  let revoked = false;
+  if (r.tokenMode === "relay") revoked = await relayRevoke(r.tokenEnvironment ?? r.environment, r.merchantId!);
+  else {
+    try {
+      const secret = open(r.applicationSecretCiphertext, r.applicationSecretKeyId, SQUARE_AAD.secret);
+      const body = await squareOauth(r.tokenEnvironment ?? r.environment, "/oauth2/revoke", { client_id: r.applicationId, merchant_id: r.merchantId }, { authorization: `Client ${secret}` });
+      revoked = field(body, "success") === true;
+    } catch { revoked = false; }
+  }
+  return { ok: true, revoked };
+}
+
+/** What a call to Square for the club needs: which Square, the seller's access token, the seller and its location. */
+export type SquareSession = { environment: SquareEnvironment; token: string; merchantId: string; locationId: string };
+
+/**
+ * The connection to call Square with, its access token renewed first when it has under a week left. Throws
+ * `not_connected` while nothing is connected. The renewal holds no transaction or lock across its call to Square or the
+ * relay (renewOnce()); a refresh refused or not answered is recorded (`last_error`, for Health), and while the token
+ * held is still good it is used, the renewal tried again only after RETRY_MS, so a failing refresh never holds up a
+ * family's checkout.
+ */
+export async function squareSession(now = new Date()): Promise<SquareSession> {
+  const r = await squareRow();
+  if (!r?.tokenMode || !r.merchantId || !r.locationId) throw new SquareError("not_connected");
+  const environment = r.tokenEnvironment ?? r.environment;
+  const current = (): SquareSession => ({ environment, token: open(r.accessTokenCiphertext, r.accessTokenKeyId, SQUARE_AAD.access), merchantId: r.merchantId!, locationId: r.locationId! });
+  const left = (r.accessExpiresAt?.getTime() ?? 0) - now.getTime();
+  if (left > RENEW_BEFORE_MS) return current();
+  const stillGood = left > 60_000;
+  const triedLately = r.lastError?.startsWith("refresh_") && r.lastErrorAt && now.getTime() - r.lastErrorAt.getTime() < RETRY_MS;
+  if (stillGood && triedLately) return current();
+  try {
+    return await renewOnce(r, now);
+  } catch (e) {
+    if (e instanceof SquareError && e.code === "not_connected") throw e;
+    await markSquareFailure(`refresh_${e instanceof SquareError ? e.code : "unreachable"}`, now);
+    if (stillGood) return current();
+    throw e instanceof SquareError ? e : new SquareError("unreachable");
+  }
+}
+
+/** How long after a failed renewal the next is tried, while the token held still works. */
+const RETRY_MS = 15 * 60_000;
+
+/** One renewal at a time in this server: callers who come while it is under way wait for its answer. */
+let renewing: Promise<SquareSession> | null = null;
+function renewOnce(r: Row, now: Date): Promise<SquareSession> {
+  renewing ??= renew(r, now).finally(() => { renewing = null; });
+  return renewing;
+}
+
+/**
+ * Renews the access token with the refresh token read with the row, outside any transaction, then stores the new pair
+ * in a short one, and only while the row still holds the refresh token it renewed with and the same seller: a
+ * disconnect, a new connect or another server's renewal in between wins, and this one's answer is used for this call
+ * alone.
+ */
+async function renew(r: Row, now: Date): Promise<SquareSession> {
+  const environment = r.tokenEnvironment ?? r.environment;
+  const refreshToken = open(r.refreshTokenCiphertext, r.refreshTokenKeyId, SQUARE_AAD.refresh);
+  let tokens: SquareTokens | null;
+  if (r.tokenMode === "relay") tokens = await relayRefresh(environment, refreshToken);
+  else {
+    const secret = open(r.applicationSecretCiphertext, r.applicationSecretKeyId, SQUARE_AAD.secret);
+    tokens = tokensFrom(await squareOauth(environment, "/oauth2/token", { client_id: r.applicationId, client_secret: secret, grant_type: "refresh_token", refresh_token: refreshToken }));
+  }
+  if (!tokens) throw new SquareError("unreadable");
+  const access = seal(tokens.accessToken, SQUARE_AAD.access), refresh = seal(tokens.refreshToken, SQUARE_AAD.refresh);
+  const kept = await db.update(squareConnection).set({ accessTokenCiphertext: access.ciphertext, accessTokenKeyId: access.keyId, accessExpiresAt: tokens.accessExpiresAt,
+    refreshTokenCiphertext: refresh.ciphertext, refreshTokenKeyId: refresh.keyId, lastError: null, lastErrorAt: null, updatedAt: now })
+    .where(and(eq(squareConnection.refreshTokenCiphertext, r.refreshTokenCiphertext!), eq(squareConnection.merchantId, r.merchantId!))).returning({ id: squareConnection.id });
+  if (kept.length === 0) {
+    // The connection changed while this renewal was out: what it holds now is the one to use.
+    const held = await squareRow();
+    if (!held?.tokenMode || held.merchantId !== r.merchantId || !held.locationId) throw new SquareError("not_connected");
+    return { environment: held.tokenEnvironment ?? held.environment, token: open(held.accessTokenCiphertext, held.accessTokenKeyId, SQUARE_AAD.access), merchantId: held.merchantId!, locationId: held.locationId };
+  }
+  return { environment, token: tokens.accessToken, merchantId: r.merchantId!, locationId: r.locationId! };
+}
+
+/** Records a failed call's code for Health; cleared by the next connect or refresh. Never throws. */
+export async function markSquareFailure(code: string, now = new Date()): Promise<void> {
+  await db.update(squareConnection).set({ lastError: code.slice(0, 40), lastErrorAt: now }).catch(() => {});
+}
+
+/** The club's own app's webhook signature key, opened to check a notice; null when none is saved. */
+export function ownWebhookKey(r: Row): string | null {
+  try { return r.webhookKeyCiphertext ? open(r.webhookKeyCiphertext, r.webhookKeyKeyId, SQUARE_AAD.webhookKey) : null; } catch { return null; }
+}

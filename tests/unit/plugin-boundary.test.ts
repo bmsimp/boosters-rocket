@@ -28,6 +28,9 @@ const PLUGIN_ROUTES = [
   "src/app/(parent)/payments/",
   "src/app/(parent)/volunteer/pay-instead/",
   "src/app/api/quickbooks/",
+  // Square's (the store spec's slice P1): its settings page and its connect's callback.
+  "src/app/staff/(app)/settings/square/",
+  "src/app/api/square/",
   // The Stripe store's (the store spec's slice P2): its stock page and presses, and the relay's way back.
   "src/app/staff/(app)/store/stripe/",
   "src/app/api/stripe/",

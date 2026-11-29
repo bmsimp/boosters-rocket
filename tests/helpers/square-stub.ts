@@ -1,0 +1,239 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { createHash } from "node:crypto";
+import { db } from "@/lib/db/client";
+import { qboRelay, squareConnection } from "@/lib/db/schema";
+import { secretBox } from "@/lib/crypto/secret-box";
+import { newRelayKey } from "@/plugins/quickbooks/connection/relay-sign";
+
+// A stand-in for Square's API and for Boosters Rocket Connect's Square routes, on one local server, so the Square store
+// plugin's tests never reach the real Square (src/plugins/square/api.ts's squareHosts() and the relay's address are
+// replaced from outside with this server's). Its answers have the shapes of Square's own, as its API reference and a
+// sandbox seller give them (version 2025-10-16), trimmed to the fields the plugin reads plus a few it must ignore.
+
+export type StubCall = { method: string; path: string; body: unknown; headers: Record<string, string | string[] | undefined> };
+export type StubOrder = Record<string, unknown> & { id: string; state: string; tenders?: { id: string; payment_id: string; amount_money: { amount: number; currency: string } }[] };
+export type SquareStub = {
+  base: string;
+  calls: StubCall[];
+  merchant: Record<string, unknown>;
+  locations: Record<string, unknown>[];
+  objects: Record<string, unknown>[];
+  counts: { catalog_object_id: string; quantity: string; location_id?: string }[];
+  orders: Map<string, StubOrder>;
+  payments: Map<string, Record<string, unknown>>;
+  links: Map<string, { id: string; orderId: string; key: string }>;
+  /** Cents added to every price Square charges on a new payment link: a price changed at Square since the last read. */
+  priceDrift: number;
+  /** A status every Square API request answers instead, once. */
+  failNext: number | null;
+  codes: Set<string>;
+  /** Boosters Rocket Connect's side: the portal's registered key, the redemption codes it issued, and its forwarding key. */
+  relay: { publicKey: string | null; issued: Map<string, { portalState: string; environment: string }>; started: { portal_state: string; environment: string }[] };
+  pay(orderId: string, cents: number, status?: string): string;
+  refund(paymentId: string, cents: number): void;
+  reset(): void;
+  close(): Promise<void>;
+};
+
+export const STUB_MERCHANT = "MLSTUBMERCHANT1";
+export const STUB_LOCATION = "LSTUBMAIN0001";
+export const STUB_PORTAL_ID = "brp_a1b2c3d4e5f6g7h8";
+
+const variation = (id: string, itemId: string, name: string, cents: number, o: { track?: boolean; overrides?: unknown[]; pricing?: string } = {}) => ({
+  type: "ITEM_VARIATION", id, version: 1, is_deleted: false, present_at_all_locations: true,
+  item_variation_data: { item_id: itemId, name, ordinal: 1, pricing_type: o.pricing ?? "FIXED_PRICING", price_money: o.pricing === "VARIABLE_PRICING" ? undefined : { amount: cents, currency: "USD" },
+    track_inventory: o.track ?? false, sellable: true, stockable: true, location_overrides: o.overrides ?? [] },
+});
+
+/** A small seller's catalog: a shirt in two sizes (one tracked), a cap Square doesn't count, and items the plugin must pass over. */
+export function stubCatalog(): Record<string, unknown>[] {
+  return [
+    { type: "ITEM", id: "ITEMSHIRT", version: 3, is_deleted: false, present_at_all_locations: true,
+      item_data: { name: "Band <b>T-shirt</b>", description: "<p>Soft cotton</p>", description_plaintext: "Soft cotton", is_archived: false, image_ids: ["IMGSHIRT"],
+        variations: [variation("VARYM", "ITEMSHIRT", "Youth M", 1800, { track: true }), variation("VARAL", "ITEMSHIRT", "Adult L", 2000, { track: true, overrides: [{ location_id: STUB_LOCATION, sold_out: true }] })] } },
+    { type: "ITEM", id: "ITEMCAP", version: 2, is_deleted: false, present_at_all_locations: true,
+      item_data: { name: "Club cap", description_plaintext: "", variations: [variation("VARCAP", "ITEMCAP", "Regular", 1500)] } },
+    // Passed over: a donation at a price set at the register, an archived item, and one sold only at another location.
+    { type: "ITEM", id: "ITEMDONATE", is_deleted: false, present_at_all_locations: true,
+      item_data: { name: "Donation", variations: [variation("VARDON", "ITEMDONATE", "Any amount", 0, { pricing: "VARIABLE_PRICING" })] } },
+    { type: "ITEM", id: "ITEMOLD", is_deleted: false, present_at_all_locations: true, item_data: { name: "Old hoodie", is_archived: true, variations: [variation("VAROLD", "ITEMOLD", "M", 3000)] } },
+    { type: "ITEM", id: "ITEMELSEWHERE", is_deleted: false, present_at_all_locations: false, present_at_location_ids: ["LOTHER"],
+      item_data: { name: "Stadium seat", variations: [variation("VARSEAT", "ITEMELSEWHERE", "One", 2500)] } },
+    { type: "IMAGE", id: "IMGSHIRT", image_data: { name: "shirt", url: "https://items-images-production.s3.us-west-2.amazonaws.com/files/shirt/original.jpeg", caption: "" } },
+  ];
+}
+
+export async function startSquareStub(): Promise<SquareStub> {
+  let n = 0;
+  const stub = {
+    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), priceDrift: 0, failNext: null, codes: new Set(),
+    relay: { publicKey: null, issued: new Map(), started: [] },
+  } as unknown as SquareStub;
+  const fill = () => {
+    stub.calls = [];
+    stub.merchant = { id: STUB_MERCHANT, business_name: "FZN Band Boosters", country: "US", language_code: "en-US", currency: "USD", status: "ACTIVE", main_location_id: STUB_LOCATION };
+    stub.locations = [
+      { id: "LCLOSED", name: "Old shop", status: "INACTIVE", currency: "USD" },
+      { id: STUB_LOCATION, name: "Booster table", status: "ACTIVE", currency: "USD", merchant_id: STUB_MERCHANT },
+    ];
+    stub.objects = stubCatalog();
+    stub.counts = [{ catalog_object_id: "VARYM", quantity: "12", location_id: STUB_LOCATION }, { catalog_object_id: "VARAL", quantity: "4", location_id: STUB_LOCATION }];
+    stub.orders = new Map(); stub.payments = new Map(); stub.links = new Map(); stub.priceDrift = 0; stub.failNext = null; stub.codes = new Set(["code-from-square-0001"]);
+    stub.relay = { publicKey: null, issued: new Map(), started: [] };
+  };
+  fill();
+  stub.reset = fill;
+  stub.pay = (orderId, cents, status = "COMPLETED") => {
+    const order = stub.orders.get(orderId)!;
+    const id = `PAY${++n}`;
+    stub.payments.set(id, { id, status, order_id: orderId, location_id: order.location_id, amount_money: { amount: cents, currency: "USD" }, total_money: { amount: cents, currency: "USD" }, source_type: "CARD" });
+    order.tenders = [...(order.tenders ?? []), { id: `T${n}`, payment_id: id, amount_money: { amount: cents, currency: "USD" } }];
+    return id;
+  };
+  stub.refund = (paymentId, cents) => { stub.payments.get(paymentId)!.refunded_money = { amount: cents, currency: "USD" }; };
+
+  const priceOf = (variationId: string): number | null => {
+    for (const o of stub.objects) for (const v of ((o.item_data as { variations?: { id: string; item_variation_data: { price_money?: { amount: number } } }[] })?.variations ?? [])) {
+      if (v.id === variationId) return v.item_variation_data.price_money?.amount ?? null;
+    }
+    return null;
+  };
+
+  const server: Server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const url = new URL(req.url!, "http://stub");
+      let body: unknown = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch { body = raw; }
+      stub.calls.push({ method: req.method!, path: url.pathname + url.search, body, headers: req.headers });
+      const json = (status: number, value: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)); };
+      const b = (body ?? {}) as Record<string, unknown>;
+      const p = url.pathname;
+      if (p.startsWith("/v1/square/")) return relay(p, b, json, req.headers, raw);
+      if (p.startsWith("/v2/") && stub.failNext !== null) { const s = stub.failNext; stub.failNext = null; return json(s, { errors: [{ category: "API_ERROR", code: "INTERNAL_SERVER_ERROR", detail: "words the portal must never keep" }] }); }
+      if (p === "/oauth2/token") {
+        if (b.grant_type === "authorization_code" && (!stub.codes.has(String(b.code)) || !b.client_secret)) return json(401, { message: "Not Authorized", type: "service.not_authorized" });
+        if (b.grant_type === "authorization_code") stub.codes.delete(String(b.code));
+        return json(200, { access_token: `EAAAstub-access-${++n}`, token_type: "bearer", expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z"),
+          merchant_id: STUB_MERCHANT, refresh_token: `EQAAstub-refresh-${n}`, short_lived: false });
+      }
+      if (p === "/oauth2/revoke") return json(200, { success: true });
+      const auth = String(req.headers.authorization ?? "");
+      if (!auth.startsWith("Bearer EAAAstub-access-")) return json(401, { errors: [{ category: "AUTHENTICATION_ERROR", code: "UNAUTHORIZED" }] });
+      if (p === "/v2/merchants/me") return json(200, { merchant: stub.merchant });
+      if (p === "/v2/locations") return json(200, { locations: stub.locations });
+      if (p === "/v2/catalog/list") {
+        // Two pages, as Square pages a longer catalog.
+        const second = url.searchParams.get("cursor") === "page-2";
+        const half = Math.ceil(stub.objects.length / 2);
+        return json(200, second ? { objects: stub.objects.slice(half) } : { objects: stub.objects.slice(0, half), cursor: "page-2" });
+      }
+      if (p === "/v2/inventory/counts/batch-retrieve") {
+        const ids = (b.catalog_object_ids as string[]) ?? [];
+        return json(200, { counts: stub.counts.filter((c) => ids.includes(c.catalog_object_id)).map((c) => ({ catalog_object_type: "ITEM_VARIATION", state: "IN_STOCK", location_id: STUB_LOCATION, calculated_at: new Date().toISOString(), ...c })) });
+      }
+      if (p === "/v2/online-checkout/payment-links" && req.method === "POST") {
+        const key = String(b.idempotency_key);
+        const again = [...stub.links.values()].find((l) => l.key === key);
+        const o = b.order as { location_id: string; reference_id: string; line_items: { catalog_object_id: string; quantity: string; note?: string }[] };
+        const orderId = again?.orderId ?? `SQORDER${++n}`;
+        if (!again) {
+          const lines = o.line_items.map((l, i) => ({ uid: `L${i}`, catalog_object_id: l.catalog_object_id, quantity: l.quantity, note: l.note, base_price_money: { amount: (priceOf(l.catalog_object_id) ?? 0) + stub.priceDrift, currency: "USD" } }));
+          stub.orders.set(orderId, { id: orderId, location_id: o.location_id, reference_id: o.reference_id, state: "OPEN", line_items: lines, source: { name: "Boosters Rocket" } });
+          stub.links.set(`LINK${n}`, { id: `LINK${n}`, orderId, key });
+        }
+        const link = [...stub.links.values()].find((l) => l.orderId === orderId)!;
+        return json(200, { payment_link: { id: link.id, version: 1, order_id: orderId, url: `https://square.link/u/${link.id}`, long_url: `https://checkout.square.site/merchant/${STUB_MERCHANT}/order/${orderId}`, created_at: new Date().toISOString() },
+          related_resources: { orders: [stub.orders.get(orderId)] } });
+      }
+      const linkPath = /^\/v2\/online-checkout\/payment-links\/([A-Za-z0-9]+)$/.exec(p);
+      if (linkPath && req.method === "DELETE") {
+        const link = stub.links.get(linkPath[1]!);
+        if (!link) return json(404, { errors: [{ code: "NOT_FOUND" }] });
+        stub.links.delete(link.id);
+        const order = stub.orders.get(link.orderId)!;
+        if (!order.tenders?.length) order.state = "CANCELED";
+        return json(200, { id: link.id, cancelled_order_id: order.tenders?.length ? undefined : order.id });
+      }
+      if (p === "/v2/orders/batch-retrieve") {
+        const ids = (b.order_ids as string[]) ?? [];
+        return json(200, { orders: ids.flatMap((id) => (stub.orders.has(id) ? [stub.orders.get(id)] : [])) });
+      }
+      const payPath = /^\/v2\/payments\/([A-Za-z0-9]+)$/.exec(p);
+      if (payPath) return stub.payments.has(payPath[1]!) ? json(200, { payment: stub.payments.get(payPath[1]!) }) : json(404, { errors: [{ code: "NOT_FOUND" }] });
+      json(404, { errors: [{ code: "NOT_FOUND" }] });
+    });
+  });
+
+  async function relay(p: string, b: Record<string, unknown>, json: (s: number, v: unknown) => void, headers: Record<string, string | string[] | undefined>, raw: string) {
+    // Every relay request is signed by the portal's registered key, as the relay checks it.
+    if (!stub.relay.publicKey || !(await signedByPortal(stub.relay.publicKey, p, headers, raw))) return json(401, { error: "unauthorized" });
+    if (p === "/v1/square/connect/start") { stub.relay.started.push(b as never); return json(200, { url: `${stub.base}/v1/square/connect/go/ticket-${"x".repeat(20)}${++n}` }); }
+    if (p === "/v1/square/connect/redeem") {
+      const got = stub.relay.issued.get(String(b.code));
+      if (!got) return json(400, { error: "invalid_code" });
+      stub.relay.issued.delete(String(b.code));
+      return json(200, { portal_state: got.portalState, environment: got.environment, merchant_id: STUB_MERCHANT, access_token: `EAAAstub-access-${++n}`, refresh_token: `EQAAstub-refresh-${n}`,
+        expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(), forward_key: RELAY_FORWARD.publicKey });
+    }
+    if (p === "/v1/square/token/refresh") return json(200, { access_token: `EAAAstub-access-${++n}`, refresh_token: `EQAAstub-refresh-${n}`, expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString() });
+    if (p === "/v1/square/token/revoke") return json(200, { revoked: true });
+    json(404, { error: "not_found" });
+  }
+
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  stub.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  stub.close = () => new Promise<void>((r) => server.close(() => r()));
+  return stub;
+}
+
+async function signedByPortal(publicKey: string, path: string, headers: Record<string, string | string[] | undefined>, body: string): Promise<boolean> {
+  const h = (k: string) => String(headers[k] ?? "");
+  const canonical = ["BRC1", "POST", path, h("x-brc-timestamp"), h("x-brc-nonce"), createHash("sha256").update(body).digest("hex")].join("\n");
+  try {
+    const key = await crypto.subtle.importKey("raw", Buffer.from(publicKey, "base64url"), { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(h("x-brc-signature"), "base64url"), new TextEncoder().encode(canonical));
+  } catch {
+    return false;
+  }
+}
+
+/** The relay's forwarding key pair, made once for the suite: the relay signs the notices it passes on with its private half. */
+export const RELAY_FORWARD = await (async () => {
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  return { privateKey: pair.privateKey, publicKey: Buffer.from(await crypto.subtle.exportKey("raw", pair.publicKey)).toString("base64url") };
+})();
+
+/** A notice as the relay passes one on: the body Square sent, signed with the relay's forwarding key over its canonical string. */
+export async function relayForwardHeaders(path: string, body: string, o: { at?: Date; key?: CryptoKey; portalId?: string } = {}): Promise<Record<string, string>> {
+  const ts = String(Math.floor((o.at ?? new Date()).getTime() / 1000)), nonce = "nonce-of-the-relay-0001";
+  const canonical = ["BRC1-FWD", o.portalId ?? STUB_PORTAL_ID, "POST", path, ts, nonce, createHash("sha256").update(body).digest("hex")].join("\n");
+  const sig = Buffer.from(await crypto.subtle.sign({ name: "Ed25519" }, o.key ?? RELAY_FORWARD.privateKey, new TextEncoder().encode(canonical))).toString("base64url");
+  return { "x-brc-timestamp": ts, "x-brc-nonce": nonce, "x-brc-signature": sig };
+}
+
+/** The portal registered with Boosters Rocket Connect (the qbo_relay row, as QuickBooks settings leaves it), and the stub told its key. */
+export async function seedRelayRegistered(stub: SquareStub): Promise<void> {
+  const key = await newRelayKey();
+  const sealed = secretBox().seal(key.privateKeyPkcs8, "qbo:relay-key");
+  await db.insert(qboRelay).values({ publicKey: key.publicKey, privateKeyCiphertext: sealed.ciphertext, privateKeyKeyId: sealed.keyId, keyMadeAt: new Date(), portalId: STUB_PORTAL_ID, portalIdSavedAt: new Date() });
+  stub.relay.publicKey = key.publicKey;
+}
+
+/** Square connected with the club's own app, as a finished connect leaves it: tokens sealed, the seller and its location, and the app's webhook key. */
+export async function seedSquareConnected(o: { webhookKey?: string; accessExpiresAt?: Date; mode?: "own_app" | "relay" } = {}): Promise<void> {
+  const box = secretBox();
+  const s = (v: string, aad: string) => box.seal(v, aad);
+  const access = s("EAAAstub-access-seeded", "square:access-token"), refresh = s("EQAAstub-refresh-seeded", "square:refresh-token");
+  const secret = s("sq0csp-stub-secret-0123456789", "square:app-secret"), hook = s(o.webhookKey ?? "stub-signature-key", "square:webhook-key");
+  const mode = o.mode ?? "own_app";
+  await db.insert(squareConnection).values({
+    connectMode: mode, environment: "sandbox", applicationId: "sandbox-sq0idp-stubapplication01", applicationSecretCiphertext: secret.ciphertext, applicationSecretKeyId: secret.keyId,
+    webhookKeyCiphertext: hook.ciphertext, webhookKeyKeyId: hook.keyId, tokenMode: mode, tokenEnvironment: "sandbox", merchantId: STUB_MERCHANT, merchantName: "FZN Band Boosters",
+    locationId: STUB_LOCATION, locationName: "Booster table", accessTokenCiphertext: access.ciphertext, accessTokenKeyId: access.keyId,
+    accessExpiresAt: o.accessExpiresAt ?? new Date(Date.now() + 25 * 86_400_000), refreshTokenCiphertext: refresh.ciphertext, refreshTokenKeyId: refresh.keyId,
+    relayForwardKey: mode === "relay" ? RELAY_FORWARD.publicKey : null, connectedAt: new Date(),
+  }).onConflictDoNothing();
+}

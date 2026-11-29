@@ -20,9 +20,10 @@ export const dynamic = "force-dynamic";
 export default async function BagPage() {
   const ctx = await requireParentPage("/store/bag");
   const w = await storeWhere();
-  const way = await payWayOf(w);
-  if (!way || !(await activeFamilyOf(ctx.familyId))) notFound();
+  if (!(await payWayOf(w)) || !(await activeFamilyOf(ctx.familyId))) notFound();
   const bag = await myBag(ctx.familyId, w);
+  // How this family pays for what is in its bag: online through the books, or at the booster table (no link, or an item with no product there).
+  const way = (await payWayOf(w, undefined, { familyId: ctx.familyId, itemIds: bag.lines.map((l) => l.itemId) }))!;
   const words = payWords(way, bag.totalCents);
   return (
     <main className="wrap single">

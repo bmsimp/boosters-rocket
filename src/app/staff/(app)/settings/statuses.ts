@@ -43,7 +43,7 @@ export function ago(at: Date, now = new Date()): string {
 }
 
 /** The six rows of the Integrations page, by the four systems they are for. */
-export type IntegrationRowKey = "quickbooks" | "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google";
+export type IntegrationRowKey = "quickbooks" | "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "square";
 export type IntegrationRow = {
   key: IntegrationRowKey; item: IntegrationKey; name: string; does: string; status: Status;
   /** A second label beside the name ("Sandbox"), or null. */
@@ -125,14 +125,26 @@ export const signInRows = cache(async (): Promise<IntegrationRow[]> => {
   return [row("staff-microsoft", saved.find((s) => s.key === "staff-microsoft")), row("staff-google", saved.find((s) => s.key === "staff-google"))];
 });
 
+/**
+ * A store plugin's row (the store spec's slice P1: Square), its status its plugin's (slot `settings.status`), as
+ * QuickBooks' is. Its Settings item's key is the plugin's key, and its page is its integration page.
+ */
+export const storeRow = cache(async (key: "square"): Promise<IntegrationRow | null> => {
+  const p = installedPlugin(key);
+  if (!p) return null;
+  const status = p.slots["settings.status"];
+  const { status: s, badge } = status ? await status(await healthLines()) : { status: { tone: "neutral" as const, words: "Not set up" }, badge: null };
+  return { key, item: key, name: p.name, does: "Reads the store's items, sizes and stock; makes a payment page for each order.", status: s, href: `/staff/settings/${key}`, expires: null, badge };
+});
+
 /** The rows of the integrations a person may see, in the page's order. */
 export async function integrationRows(items: readonly SettingsItem[]): Promise<IntegrationRow[]> {
   const keys = new Set(items.map((i) => i.key));
-  const [qb, doc, mail, signin] = await Promise.all([
+  const [qb, doc, mail, signin, sq] = await Promise.all([
     keys.has("quickbooks") ? quickbooksRow() : null, keys.has("forms") ? documensoRow() : null,
-    keys.has("mail") ? mailRows() : [], keys.has("sign-in") ? signInRows() : [],
+    keys.has("mail") ? mailRows() : [], keys.has("sign-in") ? signInRows() : [], keys.has("square") ? storeRow("square") : null,
   ]);
-  return [...(qb ? [qb] : []), ...(doc ? [doc] : []), ...mail, ...signin];
+  return [...(qb ? [qb] : []), ...(doc ? [doc] : []), ...mail, ...signin, ...(sq ? [sq] : [])];
 }
 
 /**

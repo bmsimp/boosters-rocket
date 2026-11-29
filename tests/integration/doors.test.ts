@@ -5,7 +5,7 @@ import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
-import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
+import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins";
 import { AccessDenied, guardOf } from "@/lib/guards";
 import { can, effectivePermissions } from "@/lib/permissions/effective";
 import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
@@ -47,17 +47,7 @@ async function staffHolding(email: string, include: string[], exclude: string[] 
   return s;
 }
 
-/**
- * Every installed plugin on (one of each kind, so every one counts): a plugin's action or page refused for being off
- * would pass here without its own guard ever being asked. resetDb() turns on QuickBooks alone.
- */
-async function resetWithEveryPlugin() {
-  await resetDb();
-  const keys = INSTALLED.map((p) => p.key);
-  await db.update(setting).set({ value: keys }).where(eq(setting.key, PLUGINS_ON_KEY));
-}
-
-type StaffAction = { file: string; name: string; fn: (...a: never[]) => Promise<unknown>; permission: Permission };
+type StaffAction = { file: string; name: string; fn: (...a: never[]) => Promise<unknown>; permission: Permission; plugin?: string };
 async function staffActions(): Promise<StaffAction[]> {
   const found: StaffAction[] = [];
   for (const file of staffActionModules) {
@@ -65,16 +55,43 @@ async function staffActions(): Promise<StaffAction[]> {
     for (const [name, fn] of Object.entries(mod)) {
       const g = guardOf(fn);
       // staffSelfAction: a staff member's own record, with no permission to hold back (src/lib/guards.ts).
-      if (typeof fn === "function" && g?.door === "staff" && g.permission) found.push({ file, name, fn: fn as StaffAction["fn"], permission: g.permission as Permission });
+      if (typeof fn === "function" && g?.door === "staff" && g.permission) found.push({ file, name, fn: fn as StaffAction["fn"], permission: g.permission as Permission, plugin: (g as { plugin?: string }).plugin });
     }
   }
   return found;
 }
 
+/**
+ * Every installed plugin on, so a plugin's actions and pages reach their permission check (off, they answer Not found
+ * or refuse before it). Of kinds held one at a time (a store), only the first listed counts: a second store plugin's are
+ * checked by its own tests.
+ */
+/**
+ * One plugin of a kind counts at a time (two store plugins are installed: Square and Stripe), so before a plugin's own
+ * action or page is tried, that plugin goes first in `plugins.on`, and it is the one that counts.
+ */
+async function pluginFirst(key: string | undefined): Promise<void> {
+  if (!key) return;
+  const keys = [key, ...INSTALLED.map((p) => p.key).filter((k) => k !== key)];
+  await db.update(setting).set({ value: keys }).where(eq(setting.key, PLUGINS_ON_KEY));
+}
+
+/** The plugin whose manifest names this staff page (src/app/staff/(app)/<path>/page.tsx), if any. */
+const pluginOfPage = (file: string): string | undefined => {
+  const route = file.replace(/^src\/app\/staff\/\(app\)/, "/staff").replace(/\/page\.tsx$/, "");
+  return INSTALLED.find((p) => p.pages.some((pg) => pg.door === "staff" && pg.path === route))?.key;
+};
+
+async function resetWithPluginsOn(): Promise<void> {
+  await resetDb();
+  const keys = INSTALLED.map((p) => p.key);
+  await db.insert(setting).values({ key: PLUGINS_ON_KEY, value: keys }).onConflictDoUpdate({ target: setting.key, set: { value: keys } });
+}
+
 describe("invariant 2: every staff action is refused to whoever lacks its permission, before it runs", () => {
   let actions: StaffAction[];
   beforeAll(async () => { actions = await staffActions(); });
-  beforeEach(resetWithEveryPlugin);
+  beforeEach(resetWithPluginsOn);
 
   it("finds the staff actions on disk", () => {
     expect(staffActionModules.length).toBeGreaterThan(5);
@@ -88,6 +105,7 @@ describe("invariant 2: every staff action is refused to whoever lacks its permis
       const s = await staffHolding(`staff${i}@club.org`, ["*"], ADMIN_ONLY.includes(a.permission) ? [] : [a.permission]);
       expect(can(await effectivePermissions(s.id), a.permission), `${a.permission} could not be left out of a role`).toBe(false);
       asStaff(s);
+      await pluginFirst(a.plugin);
       const outcome = await a.fn().then(() => "ran", (e: unknown) => (e instanceof AccessDenied ? "refused" : `threw ${String(e)}`));
       if (outcome !== "refused") unrefused.push(`${a.file} → ${a.name} (${a.permission}) ${outcome}`);
       const refusals = await db.select().from(auditLog).where(and(eq(auditLog.action, "access.refused"), eq(auditLog.actorId, s.id)));
@@ -109,7 +127,7 @@ describe("invariant 2: every staff action is refused to whoever lacks its permis
 });
 
 describe("invariant 3: each door's pages refuse the other door's session", () => {
-  beforeEach(resetWithEveryPlugin);
+  beforeEach(resetWithPluginsOn);
 
   it("finds the pages of both doors", () => {
     expect(staffPages.length).toBeGreaterThan(20);
@@ -120,6 +138,7 @@ describe("invariant 3: each door's pages refuse the other door's session", () =>
     const { a } = await seedTwoFamilies();
     asParent(a.identity);
     for (const file of staffPages) {
+      await pluginFirst(pluginOfPage(file));
       expect(await pageOutcome(await load(file), { params: dummyParams(file) }), file).toEqual({ redirect: "/staff/sign-in" });
     }
   }, 120_000);

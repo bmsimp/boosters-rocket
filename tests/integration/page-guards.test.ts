@@ -163,6 +163,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/api/health/route.ts": "Public on purpose: answers only {ok: true} or {ok: false} (tests/integration/health.test.ts).",
   "src/app/api/internal/worker/route.ts": "The worker's token (isWorkerRequest); without it, a bare 404 (tests/integration/jobs-runner.test.ts).",
   "src/app/api/stripe/callback/route.ts": "Not found while Stripe isn't the club's store, then a staff session with Settings.Store.ReadWrite, checked in the handler, and the single-use state this Admin's Connect Stripe made, unexpired, before the relay's code is redeemed; it answers only a redirect to Store settings, no-store (tests/integration/store-stripe.test.ts).",
+  "src/app/api/square/callback/route.ts": "Not found while Square is off, then a staff session with Settings.Store.ReadWrite, checked in the handler, and the single-use state the Admin's own connect made, spent before anything else (tests/integration/square.test.ts). Its answer is only a redirect, no-store.",
   "src/app/api/quickbooks/callback/route.ts": "Not found while QuickBooks is off (tests/integration/turn-off.test.ts), then a staff session with Settings.QuickBooks.ReadWrite, checked in the handler, and the state value from the connect step (tests/integration/quickbooks-connection.test.ts).",
   "src/app/api/quickbooks/relay/callback/route.ts": "Not found while QuickBooks is off (tests/integration/turn-off.test.ts), then a staff session with Settings.QuickBooks.ReadWrite, checked in the handler, the state value from the connect step and its mode, and the relay's redemption, signed (tests/integration/quickbooks-relay.test.ts).",
   "src/app/icons/[name]/route.ts": "Public on purpose: the club's app icons, which a phone fetches before anyone signs in. It answers a fixed list of names with a picture of the club's short name on the club's color, and reads no family data (tests/integration/pwa-icons.test.ts).",
@@ -206,6 +207,11 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/stripe/relay", names: "all", why: "the Stripe store's signed calls to Boosters Rocket Connect open the portal's private key and carry the account's key" },
   { module: "@/plugins/stripe/stock", names: "all", why: "staff set the stock of the Stripe store's sizes" },
   { module: "@/lib/store/job", names: "all", why: "the worker's store job: the catalog read and every family's waiting orders read back" },
+  { module: "@/plugins/square/connection", names: "all", why: "the club's Square connection: it opens the seller's sealed tokens and the club's own app's secret (the store spec's slice P1)" },
+  { module: "@/plugins/square/relay", names: "all", why: "Square's signed calls to Boosters Rocket Connect: they open the portal's private key and carry the club's refresh token" },
+  { module: "@/plugins/square/orders", names: "all", why: "the read-back of every family's Square orders, for the webhook and the worker" },
+  { module: "@/plugins/square/catalog", names: "all", why: "the read of the club's whole Square catalog, for the worker and staff" },
+  { module: "@/plugins/square/webhook", names: "all", why: "the check of Square's notices, for the store's webhook route" },
   { module: "@/lib/store/catalog", names: "all", why: "the portal's own store's item form: photos still held by a staff member's form, and the items every family can buy (the store spec, slice C2)" },
   { module: "@/lib/store/table", names: "all", why: "orders paid at the booster table: every family's orders, their staff notes and the orders' CSV (the store spec, slice C2)" },
   { module: "@/lib/calendar/staff", names: "all", why: "the club's events with their notes for staff, and how many families each reaches, counted across every family" },
@@ -544,6 +550,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/plugins/quickbooks/buyouts/standing.ts",
   "src/plugins/quickbooks/buyouts/my-buyouts.ts",
   "src/plugins/quickbooks/buyouts/writes.ts",
+  // The portal store's QuickBooks checkout (the store spec, slice P3): reached by the parent's checkout and Check again.
+  "src/plugins/quickbooks/store/writes.ts",
   "src/app/components/parent-frame.tsx",
   "src/app/not-found.tsx",
   // What a set-up or reset link's page and action run for a visitor with no session (the pages and their action are

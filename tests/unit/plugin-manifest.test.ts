@@ -104,10 +104,10 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
     }
   });
 
-  it("is an item of Settings: a row of the Integrations page, or for a store, Store settings, where its Connect step is drawn", () => {
+  it("is an item of Settings: a row of the Integrations page, or for a store plugin, Store settings, where its Connect step is drawn", () => {
     const item = SETTINGS_ITEMS.find((i) => i.key === plugin.settings);
-    if (plugin.kind === "store") expect(item?.key).toBe("store");
-    else expect(item?.kind).toBe("integration");
+    if (plugin.kind === "store" && item?.key === "store") return;
+    expect(item?.kind).toBe("integration");
   });
 
   it("declares nouns and known abilities when it keeps the books", () => {

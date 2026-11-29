@@ -17,6 +17,8 @@ const MARKS: Record<IntegrationRowKey, Mark> = {
   "mail-smtp": { mail: true },
   "staff-microsoft": { src: "/integrations/microsoft.svg" },
   "staff-google": { src: "/integrations/google.svg" },
+  // No vendor file of Square's is kept here yet: its name, in the page's ink, until one is added from Square's own kit.
+  square: { text: "Sq" },
 };
 
 export function IntegrationLogo({ of, size = "row" }: { of: IntegrationRowKey; size?: "row" | "head" }) {

@@ -1,5 +1,5 @@
 {
-  "id": "9cca1c73-3bce-4838-bc48-4b43bced7fd2",
+  "id": "e2d70d18-f80f-42fd-85ab-56709ff6c82f",
   "prevId": "9388bce7-cb22-4d4a-a3b8-beb745fda095",
   "version": "7",
   "dialect": "postgresql",
@@ -5913,6 +5913,197 @@
       },
       "isRLSEnabled": false
     },
+    "public.qbo_store_invoice": {
+      "name": "qbo_store_invoice",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_qbo_id": {
+          "name": "customer_qbo_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "realm_id": {
+          "name": "realm_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invoice_qbo_id": {
+          "name": "invoice_qbo_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invoice_sync_token": {
+          "name": "invoice_sync_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pay_url": {
+          "name": "pay_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "flag": {
+          "name": "flag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_code": {
+          "name": "last_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "qbo_store_invoice_state_ix": {
+          "name": "qbo_store_invoice_state_ix",
+          "columns": [
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "qbo_store_invoice_order_id_store_order_id_fk": {
+          "name": "qbo_store_invoice_order_id_store_order_id_fk",
+          "tableFrom": "qbo_store_invoice",
+          "tableTo": "store_order",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "qbo_store_invoice_family_id_family_id_fk": {
+          "name": "qbo_store_invoice_family_id_family_id_fk",
+          "tableFrom": "qbo_store_invoice",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "qbo_store_invoice_made": {
+          "name": "qbo_store_invoice_made",
+          "value": "\"qbo_store_invoice\".\"state\" in ('being_invoiced', 'refused', 'stuck', 'ended', 'voided') or \"qbo_store_invoice\".\"invoice_qbo_id\" is not null"
+        },
+        "qbo_store_invoice_pay_url": {
+          "name": "qbo_store_invoice_pay_url",
+          "value": "\"qbo_store_invoice\".\"pay_url\" is null or (\"qbo_store_invoice\".\"pay_url\" like 'https://%' and char_length(\"qbo_store_invoice\".\"pay_url\") <= 2000)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.qbo_store_item": {
+      "name": "qbo_store_item",
+      "schema": "",
+      "columns": {
+        "item_id": {
+          "name": "item_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "item_qbo_id": {
+          "name": "item_qbo_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "realm_id": {
+          "name": "realm_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "qbo_store_item_item_id_store_item_id_fk": {
+          "name": "qbo_store_item_item_id_store_item_id_fk",
+          "tableFrom": "qbo_store_item",
+          "tableTo": "store_item",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.rate_limit_event": {
       "name": "rate_limit_event",
       "schema": "",
@@ -9538,154 +9729,6 @@
         "store_photo_size": {
           "name": "store_photo_size",
           "value": "\"store_photo\".\"size\" between 1 and 5242880"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.stripe_connection": {
-      "name": "stripe_connection",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "'singleton'"
-        },
-        "way": {
-          "name": "way",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_name": {
-          "name": "account_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "livemode": {
-          "name": "livemode",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "key_ciphertext": {
-          "name": "key_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "key_key_id": {
-          "name": "key_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "webhook_endpoint_id": {
-          "name": "webhook_endpoint_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "webhook_secret_ciphertext": {
-          "name": "webhook_secret_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "webhook_secret_key_id": {
-          "name": "webhook_secret_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "connected_at": {
-          "name": "connected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "connected_by": {
-          "name": "connected_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state_hash": {
-          "name": "state_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state_staff_user_id": {
-          "name": "state_staff_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state_expires_at": {
-          "name": "state_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refusal": {
-          "name": "refusal",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refusal_at": {
-          "name": "refusal_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "stripe_connection_singleton": {
-          "name": "stripe_connection_singleton",
-          "value": "\"stripe_connection\".\"id\" = 'singleton'"
-        },
-        "stripe_connection_way": {
-          "name": "stripe_connection_way",
-          "value": "\"stripe_connection\".\"way\" IS NULL OR \"stripe_connection\".\"way\" IN ('relay', 'own')"
-        },
-        "stripe_connection_account": {
-          "name": "stripe_connection_account",
-          "value": "\"stripe_connection\".\"account_id\" IS NULL OR \"stripe_connection\".\"account_id\" ~ '^acct_[A-Za-z0-9]{1,64}$'"
-        },
-        "stripe_connection_whole": {
-          "name": "stripe_connection_whole",
-          "value": "(\"stripe_connection\".\"way\" IS NULL) = (\"stripe_connection\".\"account_id\" IS NULL) AND (\"stripe_connection\".\"way\" IS NULL) = (\"stripe_connection\".\"key_ciphertext\" IS NULL)\n    AND (\"stripe_connection\".\"way\" IS NULL) = (\"stripe_connection\".\"livemode\" IS NULL) AND (\"stripe_connection\".\"key_ciphertext\" IS NULL) = (\"stripe_connection\".\"key_key_id\" IS NULL)"
-        },
-        "stripe_connection_webhook": {
-          "name": "stripe_connection_webhook",
-          "value": "(\"stripe_connection\".\"webhook_secret_ciphertext\" IS NULL) = (\"stripe_connection\".\"webhook_secret_key_id\" IS NULL)\n    AND (\"stripe_connection\".\"webhook_secret_ciphertext\" IS NULL) = (\"stripe_connection\".\"webhook_endpoint_id\" IS NULL)"
-        },
-        "stripe_connection_state": {
-          "name": "stripe_connection_state",
-          "value": "(\"stripe_connection\".\"state_hash\" IS NULL) = (\"stripe_connection\".\"state_expires_at\" IS NULL) AND (\"stripe_connection\".\"state_hash\" IS NULL) = (\"stripe_connection\".\"state_staff_user_id\" IS NULL)"
         }
       },
       "isRLSEnabled": false

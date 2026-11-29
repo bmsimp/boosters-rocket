@@ -4,7 +4,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { buyout, family, guardian, jobRun, parent, qboCustomer, setting, student, writeQueue, type QueuedWrite, type RosterWrite } from "@/lib/db/schema";
+import { buyout, family, guardian, jobRun, parent, qboCustomer, qboStoreInvoice, setting, student, writeQueue, type QueuedWrite, type RosterWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { eachRow, type RowDone } from "@/lib/bulk";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -21,6 +21,7 @@ import { afterFailedTry, beforeResend, classify, contactDiffers, heldInCache, ty
 import { isUuid } from "@/lib/seasons/ids";
 import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/parents/take-in-setting";
 import { isBuyoutWrite, sendBuyoutWrite } from "@/plugins/quickbooks/buyouts/writes";
+import { isStoreWrite, sendStoreWrite } from "@/plugins/quickbooks/store/writes";
 import { formatMoney } from "@/lib/cents";
 import { customerOfFamily, familyLinkedTo, linksOf, linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { asAppStudentId, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
@@ -105,6 +106,11 @@ async function tryItem(item: Item, now: Date, refreshedAt: Date | null): Promise
   // anything that may already have been made is sent again (src/plugins/quickbooks/buyouts/writes.ts).
   if (isBuyoutWrite(item.request)) {
     const step = await sendBuyoutWrite(item, now, { mayWait: true });
+    return step === "waiting" || step === "stuck" ? step : "done";
+  }
+  // A store order's invoice write likewise, by its own module (src/plugins/quickbooks/store/writes.ts).
+  if (isStoreWrite(item.request)) {
+    const step = await sendStoreWrite(item, now, { mayWait: true });
     return step === "waiting" || step === "stuck" ? step : "done";
   }
   const w = item.request as RosterWrite;
@@ -385,7 +391,7 @@ export async function runWriteQueue(now: Date = new Date()): Promise<{ ran: bool
   const asked = await refreshAsked();
   let refreshedAt = await lastGoodRefresh();
   let ran = gaveUp > 0, ok = true;
-  const needsRead = due.some((i) => i.sent && !isBuyoutWrite(i.request) && (!refreshedAt || refreshedAt <= i.lastTriedAt));
+  const needsRead = due.some((i) => i.sent && !isBuyoutWrite(i.request) && !isStoreWrite(i.request) && (!refreshedAt || refreshedAt <= i.lastTriedAt));
   if ((asked && (!refreshedAt || refreshedAt <= asked)) || needsRead) {
     const r = await refreshRoster({ startedBy: "worker", actor: WORKER_ACTOR, ip: null });
     ran = ran || r.ok || r.reason === "failed";
@@ -560,6 +566,8 @@ export function describeWrite(w: QueuedWrite, names: Map<string, string>, o: { s
       : `Send ${o.person ?? "a guardian"}'s new sign-in email to ${o.family ?? name(w.qboId)}'s record`;
     case "invoice_create": return `Invoice ${name(w.customerQboId)}${o.showAmounts ? ` ${formatMoney(w.units * w.unitCents)}` : ""} for a volunteer buy-out`;
     case "invoice_void": return `Void the volunteer buy-out invoice of ${name(w.customerQboId)}${w.why === "student_moved" ? ", as the student moved to another family" : ""}`;
+    case "store_invoice_create": return `Invoice ${name(w.customerQboId)}${o.showAmounts ? ` ${formatMoney(w.lines.reduce((n, l) => n + l.quantity * l.unitCents, 0))}` : ""} for a store order`;
+    case "store_invoice_void": return `Void the store order invoice of ${name(w.customerQboId)}, as it wasn't paid in time`;
   }
 }
 
@@ -854,7 +862,7 @@ export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }
     const now = new Date();
     // A buy-out write whose first try, made at once for the guardian, may still be under way: trying it again now could
     // send it twice. It is the worker's once that try's hold runs out.
-    if (isBuyoutWrite(item.request) && item.state === "waiting" && item.tries === 0 && item.nextTryAt && item.nextTryAt > now) {
+    if ((isBuyoutWrite(item.request) || isStoreWrite(item.request)) && item.state === "waiting" && item.tries === 0 && item.nextTryAt && item.nextTryAt > now) {
       return { ok: false as const, errors: ["It is being tried right now. Reload the page in a few minutes to see how it went."] };
     }
     // Its count of tries and its age are kept, so a stuck item that fails again is stuck again at once.
@@ -864,6 +872,9 @@ export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }
     return { ok: true as const, message: "It will be tried again within a minute." };
   });
 }
+
+/** What staff are told when a store order's invoice write is given up (slice P3). */
+export const STORE_GIVEN_UP = "Given up. Nothing more will be sent for it. If QuickBooks made the invoice, it is on the family's customer there, its note naming the store order: settle it in QuickBooks. The order waits for payment until then.";
 
 /** Why a give-up's note is refused, or null: it says why, in at most NOTE_MAX characters. */
 const noteRefused = (note: string): string | null => (!note ? "Say why, in a few words. The note is kept in the audit log."
@@ -935,6 +946,8 @@ export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Pr
   await tx.update(writeQueue).set({ state: "given_up", note, nextTryAt: null, finishedAt: new Date(), updatedAt: new Date() }).where(eq(writeQueue.id, id));
   // A buy-out whose invoice write is given up waits for the treasurer: its outcome in QuickBooks isn't known.
   if (isBuyoutWrite(item.request)) await tx.update(buyout).set({ state: "stuck", flag: "given_up", flaggedAt: new Date(), updatedAt: new Date() }).where(and(eq(buyout.id, item.request.buyoutId), inArray(buyout.state, ["being_invoiced", "being_voided", "stuck"])));
+  // A store order's invoice write given up waits for the treasurer likewise: its order stays waiting for payment.
+  if (isStoreWrite(item.request)) await tx.update(qboStoreInvoice).set({ state: "stuck", lastCode: "given_up", updatedAt: new Date() }).where(and(eq(qboStoreInvoice.orderId, item.request.orderId), inArray(qboStoreInvoice.state, ["being_invoiced", "being_voided"])));
   await writeAudit({ actor: o.actor, action: "roster.write.given_up", permission: o.permission, ip: o.ip, targetType: "write_queue", targetId: id,
     before: { state: item.state, tries: item.tries, code: item.lastCode, op: item.request.op }, after: { state: "given_up", note } }, tx);
   // A change QuickBooks refused (stage 3's slice 9e) was never made there: the portal keeps its own value.
@@ -955,6 +968,8 @@ export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Pr
   // Since stage 3's slice 9c no roster read changes the app's own records: a roster change QuickBooks did make is in its
   // copy of the roster after the next read, but the portal's own family or student keeps what it had, until staff bring
   // it into line from the family's page (a move or a make-inactive QuickBooks has already sends nothing there).
+  // A store order's invoice (slice P3): its order waits for payment until it is settled; nothing looks for the invoice again.
+  if (isStoreWrite(item.request)) return { ok: true as const, message: STORE_GIVEN_UP };
   return { ok: true as const, message: isBuyoutWrite(item.request) ? "Given up. Nothing more will be sent for it; if QuickBooks did make the change, the next roster refresh shows it."
     : `Given up. Nothing more will be sent for it. If QuickBooks did make the change, the roster's copy of QuickBooks shows it after its next read, but the portal's own family or student stays as it was. ${givenUpNext(item)}`.trim() };
 }

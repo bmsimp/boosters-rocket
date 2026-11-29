@@ -83,6 +83,8 @@ export const KEPT_TABLES: Record<string, string> = {
   volunteer_signup: "who volunteered: kept, a change of company included",
   volunteer_credit: "volunteering done, the record a requirement is met by: kept, a change of company included",
   volunteer_reminder: "one row per reminder email, so none goes twice: kept, a change of company included",
+  qbo_store_item: "the QuickBooks product each store item sells to, staff's choice: kept while the item is; cleared at a change of company",
+  qbo_store_invoice: "a store order's QuickBooks invoice, the record of what the family was billed and whether it was paid: kept with its order; a change of company ends an unpaid one",
   buyout: "a family's choice to pay instead of volunteering, and its invoice: the record a requirement is met by, never expires; a change of company ends an unpaid one and keeps it",
   signature_request: "a form's record of signing: evidence, never expires", signature_consent: "a guardian's consent to sign electronically: evidence, never expires",
   signed_form_evidence: "a signed form's evidence: the club's record, never deleted, kept even after a change of company",
@@ -113,6 +115,8 @@ export const KEPT_TABLES: Record<string, string> = {
   store_order_line: "each store order's lines, as they were when it was placed: kept with the order",
   stripe_connection: "the Stripe store's connection to the club's account: kept, cleared by Disconnect",
   store_bag_line: "a family's store bag: kept until the family checks it out or takes a line out",
+  square_connection: "the Square store plugin's one connection row, replaced in place; its tokens are cleared at Disconnect",
+  square_payment_link: "each Square payment link the portal made for a store order: kept with the order, so its read-back only ever asks about orders the portal made",
   calendar_feed: "a guardian's private calendar link for a family: kept while it stands (a new link takes its place in the row), gone when turned off or ended with their guardian row or a sign-in reset",
 };
 
