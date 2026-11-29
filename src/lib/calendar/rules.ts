@@ -24,6 +24,11 @@ export const CANCEL_WORDS_MAX = 500;
 export const DAYS_MAX = 31;
 /** A weekly repeat makes at most a year of events. */
 export const REPEATS_MAX = 53;
+/** The most groups one event can be for. */
+export const GROUPS_MAX = 50;
+
+/** Who an event is for: every family, or the families with an active student in one of these groups (src/lib/calendar/audience.ts). */
+export type Audience = { audience: "everyone"; groupIds: string[] } | { audience: "groups"; groupIds: string[] };
 
 /** What the Add an event and Change this event form sends: every field a string or a tick, as typed. */
 export type EventInput = {
@@ -34,6 +39,8 @@ export type EventInput = {
   place: string; details: string; staffNote: string;
   /** The last week's day of a weekly repeat; "" for one that doesn't repeat. Only an added event repeats. */
   repeatsUntil: string;
+  /** Who it's for: "everyone", or "groups" with the groups ticked (their ids, checked again in the write). */
+  audience: string; groupIds: string[];
 };
 
 /** An event's facts as they are stored. */
@@ -42,7 +49,7 @@ export type EventFacts = {
   startsAt: string | null; endsAt: string | null; place: string; details: string; staffNote: string;
 };
 
-export type Checked = { ok: true; value: EventFacts; repeats: string[] } | { ok: false; errors: string[] };
+export type Checked = { ok: true; value: EventFacts; repeats: string[]; audience: Audience } | { ok: false; errors: string[] };
 
 const line = (raw: string) => raw.trim().replace(/\s+/g, " ");
 const lines = (raw: string) => raw.replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/[ \t]+/g, " ").trimEnd()).join("\n").trim();
@@ -97,8 +104,16 @@ export function checkEvent(input: EventInput, today: string, o: { repeats: boole
       if (repeats.length + 1 > REPEATS_MAX) errors.push("Make the last one within a year of the first.");
     }
   }
+  let audience: Audience = { audience: "everyone", groupIds: [] };
+  if (input.audience === "groups") {
+    const groupIds = [...new Set(input.groupIds)];
+    if (groupIds.length === 0) errors.push("Tick at least one group, or choose Everyone.");
+    else if (groupIds.length > GROUPS_MAX) errors.push(`Choose ${GROUPS_MAX} groups at most.`);
+    else audience = { audience: "groups", groupIds };
+  } else if (input.audience !== "everyone") errors.push("Choose who it's for.");
+
   if (errors.length) return { ok: false, errors };
-  return { ok: true, value: { title, kind: input.kind as ClubEventKind, startsOn, endsOn, allDay: input.allDay, startsAt, endsAt, place, details, staffNote }, repeats };
+  return { ok: true, value: { title, kind: input.kind as ClubEventKind, startsOn, endsOn, allDay: input.allDay, startsAt, endsAt, place, details, staffNote }, repeats, audience };
 }
 
 /** The same event, moved by a number of days: a repeat of a week. */

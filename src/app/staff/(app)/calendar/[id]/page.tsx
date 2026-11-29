@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { staffClubEvent } from "@/lib/calendar/staff";
+import { familiesReached, staffClubEvent } from "@/lib/calendar/staff";
+import { groupChoices } from "@/lib/calendar/groups";
 import { whenWords } from "@/lib/calendar/rules";
 import { dateWords } from "@/lib/volunteer/clock";
 import { Card, ConfirmDialog, Drawer, KeyValue, LocalTime, Notice, PageHeader } from "@/app/components/ui";
@@ -26,11 +27,13 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
   if (!e) notFound();
   const mayChange = can(ctx.effective, "Calendar.Event.ReadWrite") && !e.cancelled && !e.past;
   const f = e.facts;
+  // The form says how many families each choice reaches: Everyone's count, and the groups' families.
+  const [everyone, groups] = mayChange ? await Promise.all([familiesReached({ id: "", audience: "everyone" }), groupChoices()]) : [0, []];
   const change = mayChange ? (
     <Drawer param="edit" value={e.id} label="Change this event" variant="outlined" description="Families it's for see the change on their calendar at once.">
-      <EventForm id="edit-event" reach={e.reach} save={updateClubEventAction.bind(null, e.id, e.updatedAt)} initial={{
+      <EventForm id="edit-event" reach={everyone} groups={groups} save={updateClubEventAction.bind(null, e.id, e.updatedAt)} initial={{
         title: f.title, kind: f.kind, startsOn: f.startsOn, endsOn: f.endsOn === f.startsOn ? "" : f.endsOn, allDay: f.allDay, startsAt: f.startsAt ?? "", endsAt: f.endsAt ?? "",
-        place: f.place, details: f.details, staffNote: f.staffNote, repeatsUntil: "" }} />
+        place: f.place, details: f.details, staffNote: f.staffNote, repeatsUntil: "", audience: e.audience.audience, groupIds: e.audience.groupIds }} />
     </Drawer>
   ) : undefined;
   return (

@@ -3,21 +3,28 @@ import { startTransition, useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
+import { ChoiceGroup } from "@/app/components/choice-group";
 import { Button, Checkbox, Select, TextArea, TextInput } from "@/app/components/ui";
 
 // The Add an event and Change this event form (docs/superpowers/specs/2026-11-29-calendar-design.md, section 6), in a
 // Drawer. As on the season pages, state is the source of truth and the press calls the action, so a refusal keeps what
-// was typed. It is given only what it shows: the event's own fields and how many families it reaches.
+// was typed. It is given only what it shows: the event's own fields, the club's groups by name with their counts, and
+// how many families each choice reaches (a group's families as numbers that stand for nothing outside the page, so the
+// count of families the groups ticked reach is right with no family named).
 
 export type EventFields = {
   title: string; kind: string; startsOn: string; endsOn: string; allDay: boolean; startsAt: string; endsAt: string;
   place: string; details: string; staffNote: string; repeatsUntil: string;
+  /** "everyone", or "groups" with the groups ticked. */
+  audience: string; groupIds: string[];
 };
+/** A group the form offers: its name, its count of active students, and the families it reaches, as numbers. */
+export type GroupOffer = { id: string; name: string; students: number; reaches: number[] };
 type Done = { ok: true; message: string; eventId?: string } | { ok: false; errors: string[] };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 
 const KINDS = [["practice", "Practice"], ["game", "Game"], ["concert", "Concert"], ["meeting", "Meeting"], ["other", "Other"]] as const;
-const EMPTY: EventFields = { title: "", kind: "practice", startsOn: "", endsOn: "", allDay: false, startsAt: "", endsAt: "", place: "", details: "", staffNote: "", repeatsUntil: "" };
+const EMPTY: EventFields = { title: "", kind: "practice", startsOn: "", endsOn: "", allDay: false, startsAt: "", endsAt: "", place: "", details: "", staffNote: "", repeatsUntil: "", audience: "everyone", groupIds: [] };
 
 /** How many events a weekly repeat makes from the first day to the last one's, counting the first. */
 function weeksOf(from: string, until: string): number {
@@ -28,14 +35,17 @@ function weeksOf(from: string, until: string): number {
 
 /**
  * An event's fields. `initial` fills it for a change, which never repeats. An added event opens its page (the first of
- * a weekly series); a change says what it did here.
+ * a weekly series); a change says what it did here. `reach`: how many families Everyone reaches.
  */
-export function EventForm({ id, initial, reach, save }: { id: string; initial?: EventFields; reach: number; save: (f: EventFields) => Promise<Done> }) {
+export function EventForm({ id, initial, reach, groups, save }: { id: string; initial?: EventFields; reach: number; groups: GroupOffer[]; save: (f: EventFields) => Promise<Done> }) {
   const router = useRouter();
   const [f, setF] = useState<EventFields>(initial ?? EMPTY);
   const [weekly, setWeekly] = useState(false);
   const set = (k: keyof EventFields) => (e: { target: { value: string } }) => setF((old) => ({ ...old, [k]: e.target.value }));
-  const sent = (): EventFields => ({ ...f, repeatsUntil: weekly ? f.repeatsUntil : "", ...(f.allDay ? { startsAt: "", endsAt: "" } : {}) });
+  const forGroups = f.audience === "groups";
+  const sent = (): EventFields => ({ ...f, repeatsUntil: weekly ? f.repeatsUntil : "", ...(f.allDay ? { startsAt: "", endsAt: "" } : {}), groupIds: forGroups ? f.groupIds : [] });
+  const tick = (groupId: string, on: boolean) => setF((old) => ({ ...old, groupIds: on ? [...old.groupIds, groupId] : old.groupIds.filter((g) => g !== groupId) }));
+  const reaches = forGroups ? new Set(groups.filter((g) => f.groupIds.includes(g.id)).flatMap((g) => g.reaches)).size : reach;
   const [state, run, pending] = useActionState(async () => {
     const r = await safely(() => save(sent()), failed);
     if (r.ok && r.eventId && !initial) router.push(`/staff/calendar/${r.eventId}`);
@@ -64,9 +74,23 @@ export function EventForm({ id, initial, reach, save }: { id: string; initial?: 
         {weekly && <TextInput id={`${id}-until`} label="Last one on" hint="Each week becomes its own event, so one can move or be cancelled alone." type="date" value={f.repeatsUntil} onChange={set("repeatsUntil")} />}
       </>}
       <TextInput id={`${id}-place`} label="Place" maxLength={200} value={f.place} onChange={set("place")} autoComplete="off" />
+      <ChoiceGroup name={`${id}-for`} legend="Who it's for" cols={1} value={f.audience} onChange={(v) => setF((old) => ({ ...old, audience: v }))} options={[
+        { value: "everyone", label: "Everyone", hint: "Every family in the club." },
+        { value: "groups", label: "Chosen groups", hint: groups.length === 0 ? "Add a group on the Groups page first." : "Families with a student in a group you tick.",
+          disabled: groups.length === 0 && !forGroups },
+      ]} />
+      {forGroups && (
+        <fieldset className="checks">
+          <legend>Groups</legend>
+          {groups.map((g) => (
+            <Checkbox key={g.id} id={`${id}-group-${g.id}`} label={`${g.name} (${g.students} ${g.students === 1 ? "student" : "students"})`}
+              checked={f.groupIds.includes(g.id)} onChange={(e) => tick(g.id, e.target.checked)} />
+          ))}
+        </fieldset>
+      )}
       <TextArea id={`${id}-details`} label="Details for families (optional)" rows={3} maxLength={2000} value={f.details} onChange={set("details")} />
       <TextInput id={`${id}-note`} label="Note for staff (optional)" hint="Families never see this." maxLength={500} value={f.staffNote} onChange={set("staffNote")} autoComplete="off" />
-      <p className="hint">Goes to {reach} {reach === 1 ? "family" : "families"}.</p>
+      <p className="hint" aria-live="polite">Goes to {reaches} {reaches === 1 ? "family" : "families"}.</p>
       {state && <ActionOutcome state={state} />}
       <p><Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : label}</Button></p>
     </form>
