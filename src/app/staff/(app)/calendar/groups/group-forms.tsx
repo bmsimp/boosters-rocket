@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
-import { Button, TextInput } from "@/app/components/ui";
+import { Button, LinkButton, TextInput, Toolbar, useBulkSelection } from "@/app/components/ui";
 import { PRESS_MAX } from "@/lib/bulk";
 
 // The Groups pages' forms and presses (docs/superpowers/specs/2026-11-29-calendar-design.md, section 6): a group's name
@@ -69,4 +69,26 @@ export function AddStudentsBulk({ group, rows, act }: { group: string; rows: Stu
     <BulkAction rows={shown} cap={PRESS_MAX} label={words} confirmLabel={(n) => `${words(n)} to ${group}`} busyLabel="Adding…" done="Added"
       description="Their families see this group's events on their calendar at once." act={act} />
   );
+}
+
+/**
+ * Find a student to add: a GET form (`?q=`), so the page reads its own list again. A new search would drop what is
+ * ticked, which lives only in the browser, so while anything is ticked Find waits and says why (FindWhileTicking).
+ */
+export function FindStudents({ here, typed, max, held = false }: { here: string; typed: string; max: number; held?: boolean }) {
+  return (
+    <form method="get" action={here} role="search" onSubmit={(e) => { if (held) e.preventDefault(); }}>
+      <Toolbar label="Find students to add" end={typed && !held ? <LinkButton href={here} variant="text">Show every student</LinkButton> : undefined}>
+        <TextInput id="group-q" label="Find a student" hint="Part of a student's or family's name." name="q" type="search" defaultValue={typed} maxLength={max} autoComplete="off" />
+        <Button type="submit" variant="outlined" aria-disabled={held || undefined} aria-describedby={held ? "group-q-held" : undefined}>Find</Button>
+      </Toolbar>
+      {held && <p id="group-q-held" className="field-hint">Add the students ticked first: a new search clears the ticks.</p>}
+    </form>
+  );
+}
+
+/** FindStudents inside the Add students list, held while anything is ticked. */
+export function FindWhileTicking(p: { here: string; typed: string; max: number }) {
+  const { count } = useBulkSelection();
+  return <FindStudents {...p} held={count > 0} />;
 }

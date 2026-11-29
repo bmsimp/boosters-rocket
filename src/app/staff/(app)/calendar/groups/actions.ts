@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireStaffActionAlso, staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
-import { GROUP_GONE, GROUP_NAME_MAX, addGroupStudent, createGroup, removeGroupStudent, renameGroup } from "@/lib/calendar/groups";
+import { GROUP_GONE, GROUP_NAME_MAX, addGroupStudent, createGroup, makeGroupActive, makeGroupInactive, removeGroupStudent, renameGroup } from "@/lib/calendar/groups";
 
 // Keeping the calendar's groups of students needs the one permission, and Roster.Read, the pages' own (they list every
 // family's students, and an answer names a student), checked first and refused as the guard refuses.
@@ -31,6 +31,24 @@ export const renameGroupAction = staffAction(WRITE, async (ctx, groupId: unknown
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!isUuid(groupId) || !nameOk(name)) return NOT_FROM_PAGE;
   const r = await renameGroup(groupId, name, op(ctx));
+  if (r.ok) refresh();
+  return r;
+});
+
+/** Makes a group inactive: offered for no new event, its upcoming events no longer reaching its families. */
+export const makeGroupInactiveAction = staffAction(WRITE, async (ctx, groupId: unknown): Promise<Done> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
+  if (!isUuid(groupId)) return NOT_FROM_PAGE;
+  const r = await makeGroupInactive(groupId, op(ctx));
+  if (r.ok) refresh();
+  return r;
+});
+
+/** Makes an inactive group active again. */
+export const makeGroupActiveAction = staffAction(WRITE, async (ctx, groupId: unknown): Promise<Done> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
+  if (!isUuid(groupId)) return NOT_FROM_PAGE;
+  const r = await makeGroupActive(groupId, op(ctx));
   if (r.ok) refresh();
   return r;
 });
