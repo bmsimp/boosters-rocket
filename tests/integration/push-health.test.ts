@@ -11,7 +11,7 @@ vi.mock("@/lib/push/sender", () => ({ deliverPush: async (sub: { endpoint: strin
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, pushSend, pushSubscription, setting } from "@/lib/db/schema";
+import { auditLog, parentAuthSession, pushSend, pushSubscription, setting } from "@/lib/db/schema";
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import { turnOnMine } from "@/lib/push/mine";
 import { PUSH_KEYS_KEY, preparePushKeys, pushKeysState, pushPublicKey } from "@/lib/push/keys";
@@ -21,6 +21,8 @@ import { runDueJobs } from "@/lib/jobs/runner";
 import { healthReport } from "@/lib/health/report";
 import { PUSH_LOOKBACK_MS, pushLine, readPushHealth } from "@/lib/health/push-line";
 import { resetDb, seedStaff } from "../helpers/db";
+import { asParent, renderPage } from "../helpers/signed-in";
+import DisplayPage from "@/app/(parent)/display/page";
 import { seedTwoFamilies } from "../helpers/parent";
 
 /**
@@ -62,7 +64,7 @@ describe("the push keys", () => {
   });
 
   it("are made once when setup's finish and a wake make them at the same moment", async () => {
-    expect(await Promise.all([preparePushKeys(), preparePushKeys(), preparePushKeys()])).toContain("made");
+    expect((await Promise.all([preparePushKeys(), preparePushKeys(), preparePushKeys()])).sort()).toEqual(["kept", "kept", "made"]);
     expect(await made()).toHaveLength(1);
     expect(await db.select().from(setting).where(eq(setting.key, PUSH_KEYS_KEY))).toHaveLength(1);
   });
@@ -73,6 +75,16 @@ describe("the push keys", () => {
     // A wake neither makes new ones over them nor throws.
     expect(await preparePushKeys()).toBe("failed");
     expect(await made()).toHaveLength(0);
+    // Nor does the Display page offer to subscribe a browser to keys the worker can't sign with: the public key it
+    // gives the card refuses, so the card is left out (the page's `publicKey &&`), and the page still renders.
+    await expect(pushPublicKey()).rejects.toThrow();
+    const { a } = await seedTwoFamilies();
+    asParent(a.identity);
+    expect(await renderPage(DisplayPage)).toContain("Signing out");
+    // With keys that open, it gives the public half.
+    await db.delete(setting).where(eq(setting.key, PUSH_KEYS_KEY));
+    await preparePushKeys();
+    expect(await pushPublicKey()).toMatch(/^[A-Za-z0-9_-]{80,}$/);
   });
 });
 
@@ -116,15 +128,30 @@ describe("the Health page's Notifications line", () => {
     expect((await readPushHealth(new Date(Date.now() + PUSH_LOOKBACK_MS + 60_000))).day).toEqual({ sent: 0, failed: 0, retrying: 0, gone: 0 });
   });
 
-  it("asks for attention when tries failed in the last day and none went through", async () => {
+  it("asks for attention when at least 5 tries failed in the last day and more failed than went, not for one flaky try", async () => {
     await preparePushKeys();
     await twoDevicesAndAPost();
     pushes.answer.set(subFor("device-a").endpoint, "retry");
     pushes.answer.set(subFor("device-b").endpoint, "retry");
-    await sendPushes();
+    const t0 = new Date();
+    await sendPushes(t0);
+    // 2 failed tries, none sent: a quiet day's flake is no cause for alarm.
+    expect(await pushOf()).toMatchObject({ state: "ok", notes: [expect.any(String), "In the last day: 0 sent, 2 tries failed, 0 devices that no longer exist removed."] });
+    await sendPushes(new Date(t0.getTime() + 60_000));
+    await sendPushes(new Date(t0.getTime() + 6 * 60_000));
     expect(await pushOf()).toMatchObject({ state: "attention", word: "Needs attention",
-      notes: ["2 devices have notifications on. 2 notifications are waiting to go.", "In the last day: 0 sent, 2 tries failed, 0 devices that no longer exist removed."] });
-    expect((await pushOf()).says).toMatch(/^Notifications have failed in the last day and none went through\./);
+      notes: ["2 devices have notifications on. 2 notifications are waiting to go.", "In the last day: 0 sent, 6 tries failed, 0 devices that no longer exist removed."] });
+    expect((await pushOf()).says).toMatch(/^More notifications failed in the last day than went through\./);
+  });
+
+  it("leaves out a wake's row from before gone devices were counted apart, and expired sessions' devices", async () => {
+    await preparePushKeys();
+    const { a } = await twoDevicesAndAPost();
+    // An older row: its failures may be removed devices, so it says nothing either way.
+    await db.insert(auditLog).values({ door: "system", actorLabel: "web push", action: "push.sent", targetType: "push_send", after: { sent: 0, failed: 9, retrying: 0, dropped: 0 } });
+    await db.update(parentAuthSession).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(parentAuthSession.id, a.identity.sessionId));
+    expect(await pushOf()).toMatchObject({ state: "ok",
+      notes: ["1 device has notifications on. 1 notification is waiting to go.", "In the last day: 0 sent, 0 tries failed, 0 devices that no longer exist removed."] });
   });
 
   it("asks for attention when the keys no longer open", async () => {

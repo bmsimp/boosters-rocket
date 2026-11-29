@@ -347,7 +347,8 @@ many were sent, how many tries failed and how many devices that no longer exist 
   `SETTINGS_ENCRYPTION_KEY_PREVIOUS` and restart (`docker compose up -d app worker`): at its next wake the worker seals
   the keys again under the new one. If the old key is lost, whoever maintains the portal removes the setting `push.vapid` and every row of
   `push_subscription`; the worker makes new keys at its next wake, and parents turn notifications on again.
-- **"Needs attention"**, "Notifications have failed in the last day and none went through": the server can't reach
+- **"Needs attention"**, "More notifications failed in the last day than went through" (at least 5 failed tries; a
+  single device failing now and then doesn't raise it): the server can't reach
   the push services (Google's, Apple's, Mozilla's, Microsoft's) on the internet, or they refuse the portal. Each is
   tried again after 1, 5, 30 and 120 minutes, then dropped; nothing else in the portal waits for it. Check that the
   server reaches the internet, and `docker compose logs app`.
