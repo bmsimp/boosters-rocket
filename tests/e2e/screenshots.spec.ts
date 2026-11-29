@@ -3,7 +3,7 @@ import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { staffSessionCookie } from "./staff-session";
-import { parentSessionCookie } from "./parent-session";
+import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
@@ -32,6 +32,10 @@ import { E2E_CALENDAR } from "./calendar-seed";
  * And email templates (docs/superpowers/specs/2026-11-28-email-templates-design.md): Settings › Emails, one email open
  * (Please sign) with its editor, preview and fields, its Insert field menu open, and a sign-in email (Reset your
  * password), at both widths, the email page in dark too. Nothing is saved.
+ *
+ * And Web Push's opt-in (docs/agents/push.md): the Display page's Notifications card, off and then on (the browser's
+ * permission granted, and a subscription row put in for the seeded session and taken away after), at both widths,
+ * light and dark. Nothing is pressed.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -713,5 +717,39 @@ test("the calendar's email about a cancel or a change, for the owner to look at"
     await expect(page.locator(".rte .rte-fixed").first()).toBeVisible();
     await settle(page);
     await page.screenshot(shot(`email-${key.replace(/_/g, "-")}`, info.project.name));
+  }
+});
+
+test("the Display page's notifications card, off and on, for the owner to look at", async ({ page, context }, info) => {
+  await context.addCookies([parentSessionCookie()]);
+  // Headless Chromium answers "denied" for notifications whatever it is granted, so the card would show "blocked":
+  // for the picture, the page is told the person hasn't been asked yet, then that they said yes. Nothing is pressed.
+  const askedAs = (answer: string) => context.addInitScript((v) => {
+    Object.defineProperty(Notification, "permission", { get: () => v, configurable: true });
+  }, answer);
+  await askedAs("default");
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/display");
+    const card = page.getByRole("heading", { name: "Notifications" });
+    await expect(card).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on notifications" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot(`notifications-off-${scheme}`, info.project.name));
+  }
+  await askedAs("granted"); // runs after the first, so it is the one the page reads
+  const [session] = await sql<{ id: string; parent_id: string }[]>`SELECT s.id, u.parent_id FROM parent_auth_session s JOIN parent_auth_user u ON u.id = s.user_id WHERE s.token = ${PARENT_SESSION_TOKEN}`;
+  await sql`INSERT INTO push_subscription (session_id, parent_id, endpoint, p256dh, auth, shifts)
+    VALUES (${session!.id}, ${session!.parent_id}, ${"https://fcm.googleapis.com/fcm/send/e2e-screenshot"}, ${Buffer.alloc(65, 4).toString("base64url")}, ${Buffer.alloc(16, 9).toString("base64url")}, false)`;
+  try {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/display");
+      await expect(page.getByRole("button", { name: "Save choices" })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`notifications-on-${scheme}`, info.project.name));
+    }
+  } finally {
+    await sql`DELETE FROM push_subscription WHERE endpoint = ${"https://fcm.googleapis.com/fcm/send/e2e-screenshot"}`;
   }
 });

@@ -17,6 +17,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { getParentSettings } from "@/lib/parents/settings";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { getClubSettings } from "@/lib/settings/club";
+import { queueParentPush } from "@/lib/push/queue";
 import { paymentTracking, type PaymentTracking } from "@/lib/settings/payments";
 import { dateWords } from "@/lib/volunteer/clock";
 import { checklistVerdict, dueToday, owedReminders, paymentVerdict, type DueKind, type Verdict } from "./due-reminder-rules";
@@ -170,6 +171,8 @@ export async function sendDueReminders(now: Date = new Date()): Promise<{ sent: 
     const out = await sendMail(message, { purpose: "due_reminder", actor: ACTOR });
     await settle(id, out.ok);
     if (out.ok) sent++; else failed++;
+    // Once the email has gone, the guardian's devices that chose due dates are told too (docs/agents/push.md).
+    if (out.ok) await queueParentPush(e.parentId, "due", "/season");
   }
   if (sent + failed > 0) await writeAudit({ actor: ACTOR, action: "season.due_reminders.sent", targetType: "requirement_reminder", after: { clubDate: day.today, sent, failed } });
   await db.transaction((tx) => noteLook(tx, day.today, { sent, failed }, now));

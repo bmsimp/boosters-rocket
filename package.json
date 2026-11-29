@@ -57,6 +57,7 @@
     "reflect-metadata": "0.2.2",
     "server-only": "^0.0.1",
     "temporal-polyfill": "1.0.8",
+    "web-push": "3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
