@@ -1,6 +1,6 @@
 "use client";
-import { startTransition, useActionState, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, TextInput } from "@/app/components/ui";
 
@@ -8,26 +8,40 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 
 /**
  * The club's own key: one field, never filled back in, kept by the browser only while it is typed (no autofill, no
- * spelling check). Its answer takes the focus; once connected, the page is drawn again with the connection.
+ * spelling check). A refusal is said in the Drawer, taking the focus; once connected, the Drawer closes (its address
+ * part taken off) and the step says so with the connection drawn (JustConnected).
  */
 export function OwnKeyForm({ save }: { save: (key: string) => Promise<Done> }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [key, setKey] = useState("");
   const answer = useRef<HTMLDivElement>(null);
   const [state, run, pending] = useActionState(async () => {
     const r = await safely(() => save(key), { ok: false, errors: [ACTION_FAILED] } as Done);
-    if (r.ok) { setKey(""); router.refresh(); }
+    if (r.ok) {
+      setKey("");
+      router.replace(pathname);
+      router.refresh();
+      return null;
+    }
     requestAnimationFrame(() => answer.current?.focus());
     return r;
   }, null);
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
       <TextInput id="stripe-key" label="Secret key" type="password" autoComplete="off" spellCheck={false} maxLength={300} value={key} onChange={(e) => setKey(e.target.value)}
-        hint="In Stripe, Developers, API keys. It starts with sk_live_, or sk_test_ to try it in test mode." required />
+        hint="In Stripe, Developers, API keys. It starts with sk_live_ or rk_live_ (sk_test_ or rk_test_ in test mode)." required />
       {state && <ActionOutcome state={state} ref={answer} />}
       <p><Button type="submit" size="lg" busy={pending} aria-disabled={key.trim() === "" || undefined}>{pending ? "Connecting…" : "Connect with this key"}</Button></p>
     </form>
   );
+}
+
+/** Said once Stripe is connected, either way: the connect's answer, taking the focus when it is drawn. */
+export function JustConnected({ message }: { message: string }) {
+  const answer = useRef<HTMLDivElement>(null);
+  useEffect(() => { answer.current?.focus(); }, []);
+  return <ActionOutcome state={{ ok: true, message }} ref={answer} />;
 }
 
 /** Read products from Stripe now: one press, its answer in place. */

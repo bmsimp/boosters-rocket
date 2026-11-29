@@ -32,7 +32,7 @@ export default async function StripeStockPage() {
             { key: "left", header: "Left", cell: (p) => p.sizes.map(sizeWords).join("; ") },
             { key: "shown", header: "In the store", cell: (p) => <StatusBadge tone={p.shown ? "done" : "neutral"}>{p.shown ? "Shown" : "Hidden"}</StatusBadge> },
             { key: "stock", header: "Stock", quiet: true, cell: (p) => (
-              <Drawer param="stock" value={p.id} label="Set stock" size="sm" variant="tonal" title={`Stock for ${p.name}`}
+              <Drawer param="stock" value={p.id} label={<>Set stock<span className="visually-hidden"> for {p.name}</span></>} size="sm" variant="tonal" title={`Stock for ${p.name}`}
                 description="How many of each size you have now. Families can't add more than what's left.">
                 <StockForm sizes={p.sizes.map((s) => ({ id: s.id, name: s.name, stock: s.stock, held: s.held }))} save={setStripeStockAction.bind(null, p.id)} />
               </Drawer>

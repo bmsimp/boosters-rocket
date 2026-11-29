@@ -62,6 +62,8 @@ async function lockedRow(tx: Tx) {
 export type StripeView = {
   connected: boolean; way: "relay" | "own" | null; accountId: string | null; accountName: string | null; livemode: boolean | null;
   webhook: boolean; refusal: string | null;
+  /** Connected in the last two minutes: the step says so, taking the focus, whichever way it was connected. */
+  justConnected: boolean;
 };
 
 export async function stripeView(now = Date.now()): Promise<StripeView> {
@@ -70,6 +72,7 @@ export async function stripeView(now = Date.now()): Promise<StripeView> {
   return {
     connected: Boolean(c?.way), way: (c?.way as StripeView["way"]) ?? null, accountId: c?.accountId ?? null, accountName: c?.accountName ?? null,
     livemode: c?.livemode ?? null, webhook: Boolean(c?.webhookEndpointId), refusal: recent ? REFUSAL_WORDS[c!.refusal as StripeRefusal] : null,
+    justConnected: Boolean(c?.way && c.connectedAt && now - c.connectedAt.getTime() < 2 * 60_000),
   };
 }
 
@@ -147,7 +150,7 @@ const OWN_KEY_WORDS: Partial<Record<string, string>> = {
 export async function connectOwnKey(raw: string, op: StripeOp): Promise<Done> {
   const key = raw.trim();
   const mode = STRIPE_KEY.exec(key)?.[1];
-  if (!mode) return { ok: false, errors: ["That isn't a Stripe secret key. It starts with sk_live_ or rk_live_ (sk_test_ in test mode)."] };
+  if (!mode) return { ok: false, errors: ["That isn't a Stripe secret key. It starts with sk_live_ or rk_live_ (sk_test_ or rk_test_ in test mode)."] };
   if ((await readConnection())?.way) return { ok: false, errors: [REFUSAL_WORDS.connected] };
   let account: { id: string; name: string | null };
   try {

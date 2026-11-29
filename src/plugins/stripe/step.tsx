@@ -1,33 +1,42 @@
 // The Stripe step on Store settings (slot `store.connect`), drawn under "Where is the club's store?" once Stripe is
 // chosen: Connect Stripe through Boosters Rocket (Stripe's own sign-in, and back here), or the club's own key in a
-// Drawer; once connected, the account, its mode, how payments are heard, the way to the stock, and Disconnect Stripe
-// asking first. Stripe's account name is drawn as text. A server component: its client forms are given only what they
-// show, and never a key.
+// Drawer; once connected, the account and its mode, the way to the stock, and Disconnect Stripe asking first. Just
+// after connecting (either way) it says so, taking the focus. Stripe's account name is drawn as text. A server
+// component: its client forms are given only what they show, and never a key.
 import "server-only";
-import { Badge, Button, ConfirmDialog, Drawer, KeyValue, LinkButton, Notice } from "@/app/components/ui";
+import { Button, ConfirmDialog, Drawer, KeyValue, LinkButton, Notice, StatusBadge } from "@/app/components/ui";
 import { connectOwnKeyAction, connectStripeAction, disconnectStripeAction } from "@/app/staff/(app)/store/stripe/actions";
 import { stripeView } from "./connection";
 import { relayRegistered } from "./relay";
-import { OwnKeyForm } from "./connect-forms";
+import { JustConnected, OwnKeyForm } from "./connect-forms";
+
+/** What Disconnect Stripe does, by its button and in its dialog. */
+const DISCONNECT_CONSEQUENCE = "Families can't pay for new orders until Stripe is connected again.";
 
 export async function stripeStep({ canChange }: { canChange: boolean }) {
   const [v, registered] = await Promise.all([stripeView(), relayRegistered()]);
   if (v.connected) {
     return (
       <div className="stack">
+        {v.justConnected && (
+          <JustConnected message={`Stripe is connected${v.accountName ? ` to ${v.accountName}` : ""}. Its products are in Store items, hidden until you show them.`} />
+        )}
         <KeyValue items={[
           { key: "account", label: "Account", value: v.accountName ?? v.accountId },
-          { key: "mode", label: "Mode", value: v.livemode ? "Live" : <Badge>Test mode</Badge> },
+          { key: "mode", label: "Mode", value: v.livemode ? "Live" : <StatusBadge tone="due">Test mode</StatusBadge> },
           { key: "way", label: "Connected", value: v.way === "relay" ? "Through Boosters Rocket" : "With the club's own key" },
-          { key: "paid", label: "Payments", value: v.webhook ? "Stripe tells the portal at once" : "Checked every 15 minutes" },
         ]} />
         {!v.livemode && <p>Test mode takes no real money. Connect the live account before families pay.</p>}
+        {!v.webhook && <p>Stripe can&apos;t reach this portal&apos;s address, so a payment shows here within 15 minutes.</p>}
         <div className="row-actions">
           <LinkButton href="/staff/store/stripe" variant="tonal">Set stock for Stripe products</LinkButton>
-          {canChange && (
-            <ConfirmDialog label="Disconnect Stripe" consequence="Families can't pay for new orders until Stripe is connected again." act={disconnectStripeAction} />
-          )}
         </div>
+        {canChange && (
+          <>
+            <p>{DISCONNECT_CONSEQUENCE}</p>
+            <ConfirmDialog label="Disconnect Stripe" busyLabel="Disconnecting…" consequence={DISCONNECT_CONSEQUENCE} act={disconnectStripeAction} />
+          </>
+        )}
       </div>
     );
   }
@@ -50,7 +59,7 @@ export async function stripeStep({ canChange }: { canChange: boolean }) {
         </>
       ) : (
         <>
-          <p>This portal isn&apos;t registered with Boosters Rocket, so connect with a key from the club&apos;s Stripe account.</p>
+          <p>Connect with a key from the club&apos;s Stripe account.</p>
           <div className="row-actions">{ownKey}</div>
         </>
       )}
