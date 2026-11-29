@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import postgres from "postgres";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_MESSAGE } from "./messages-seed";
@@ -17,7 +18,7 @@ import { familyPages } from "./family-records";
  * A page at its address, a family's page at the address `family` gives for the customer the seed gave it, or reached
  * from `from` by following the first link matching each of `links` in turn.
  */
-type Visit = { path: string } | { family: (customerId: string) => Promise<string>; customer: string } | { from: string; links: string[] };
+type Visit = { path: string; store?: string } | { family: (customerId: string) => Promise<string>; customer: string } | { from: string; links: string[] };
 const STAFF_DIR = "src/app/staff/(app)";
 const SEASON = 'main a[href^="/staff/seasons/"]:not([href^="/staff/seasons/progress"])';
 
@@ -43,7 +44,29 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/settings/emails/[key]": ["form_reminder", "signin_code"].map((key) => ({ path: `/staff/settings/emails/${key}` })),
   // A set-up page shows one step at a time: each step is a page of its own.
   "/staff/settings/parents/setup": ["signins", "welcome", "level"].map((step) => ({ path: `/staff/settings/parents/setup?step=${step}` })),
+  // A store plugin's page, Not found unless it is the club's store: opened with the store moved to it, and moved back.
+  "/staff/store/stripe": [{ path: "/staff/store/stripe", store: "stripe" }],
 };
+
+/**
+ * Runs `measure` with the store plugin `key` as the club's store (on, and `store.where` naming it), as Store settings
+ * would leave it, then puts both settings back as the seed had them.
+ */
+async function withStore<T>(key: string | undefined, measure: () => Promise<T>): Promise<T> {
+  if (!key) return measure();
+  const sql = postgres(process.env.DATABASE_URL!);
+  const [on] = await sql<{ value: string[] }[]>`SELECT value FROM setting WHERE key = 'plugins.on'`;
+  const [where] = await sql<{ value: { where: string } }[]>`SELECT value FROM setting WHERE key = 'store.where'`;
+  try {
+    await sql`UPDATE setting SET value = ${sql.json([...(on?.value ?? []), key])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json({ where: key })} WHERE key = 'store.where'`;
+    return await measure();
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(on?.value ?? [])} WHERE key = 'plugins.on'`;
+    if (where) await sql`UPDATE setting SET value = ${sql.json(where.value)} WHERE key = 'store.where'`;
+    await sql.end();
+  }
+}
 
 const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`));
 const visitsOf = (route: string): Visit[] => VISITS[route] ?? (route.includes("[") ? [] : [{ path: route }]);
@@ -133,7 +156,7 @@ for (const width of [390, 1280]) {
     await context.addCookies([staffSessionCookie()]);
     const page = await context.newPage();
     const problems: string[] = [];
-    for (const visit of staffRoutes().flatMap(visitsOf)) {
+    for (const visit of staffRoutes().flatMap(visitsOf)) await withStore("store" in visit ? visit.store : undefined, async () => {
       const where = await open(page, visit);
       await expect(page.getByRole("heading", { level: 1 }), where).toBeVisible();
       // Open every folded section, so the controls inside are drawn, named and measured too.
@@ -143,7 +166,7 @@ for (const width of [390, 1280]) {
       const tree = await page.locator("body").ariaSnapshot();
       for (const line of tree.split("\n").filter((l) => UNNAMED.test(l))) problems.push(`${where} has a control with no accessible name: ${line.trim()}`);
       for (const s of await page.locator("main").evaluate(shortTargets)) problems.push(`${where}: the ${s.what} is ${s.h}px tall, under 48`);
-    }
+    });
     expect(problems, `at ${width}px:\n${problems.join("\n")}`).toEqual([]);
     await context.close();
   });
