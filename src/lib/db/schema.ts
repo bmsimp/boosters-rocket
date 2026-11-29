@@ -1823,10 +1823,10 @@ export const clubEventGroup = pgTable("club_event_group", {
 /**
  * One device's Web Push subscription (docs/superpowers/specs/2026-11-29-native-apps-design.md, section 6): the browser's
  * push address and keys, held against the parent session that turned it on, and gone with it (`ON DELETE CASCADE`):
- * signing out, Sign out everywhere, a forgotten device's sessions, a block, a reset, a password change and the clean-up
- * of expired sessions all end the session row, and with it this one, so a signed-out device is sent nothing. One per
+ * signing out, Sign out everywhere, a block, a reset, a password change, sign-ins switched off and the clean-up of
+ * expired sessions all end the session row, and with it this one, so a signed-out device is sent nothing (forgetting a device ends no session, so it ends no subscription). One per
  * session and one per push address: turning it on again on the same browser replaces the row. `endpoint` is the push
- * service's address, kept only when its host is a known push service's (src/lib/push/subscription-rules.ts), so the
+ * service's address, kept only when its host is a known push service's (src/lib/push/rules.ts), so the
  * portal never posts anywhere else. The kinds are the parent's choices on the Display page. Written by the parent's own
  * presses (src/lib/push/mine.ts) and read for sending by the worker (src/lib/push/queue.ts, staff only).
  */
@@ -1869,5 +1869,30 @@ export const pushSend = pgTable("push_send", {
 }, (t) => [
   index("push_send_due_ix").on(t.nextTryAt),
   index("push_send_subscription_ix").on(t.subscriptionId),
-  check("push_send_path", sql`${t.path} ~ '^/[A-Za-z0-9/_-]{0,200}$'`),
+  check("push_send_path", sql`${t.path} ~ '^/([A-Za-z0-9_-][A-Za-z0-9/_-]{0,199})?$'`),
+]);
+
+/**
+ * A guardian's private calendar link for one family (the calendar spec, section 5; slice C3): one live row per
+ * guardian and family, so one guardian making a new link never stops another's. The link's token is 32 random bytes
+ * that live only in its address (/api/calendar/<token>.ics): `token_hash` is its keyed hash (HMAC-SHA256 with the
+ * server secret, hashFeedToken(), src/lib/calendar/feed.ts), the one thing a fetch looks a link up by; the token itself
+ * is kept only sealed (`token_ciphertext`, `token_key_id`, secretBox() bound to the row, its family and its person), so
+ * the Drawer can show its own guardian the same link again. Never in plain text, an audit row or a log line. A new link
+ * replaces the row's hash and seal; turning the link off, or an Admin's reset of the person's sign-in, deletes the row.
+ * The family's record, the person's row and the guardian row are read again at every fetch.
+ */
+export const calendarFeed = pgTable("calendar_feed", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  parentId: uuid("parent_id").notNull().references(() => parent.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  tokenCiphertext: text("token_ciphertext").notNull(),
+  tokenKeyId: text("token_key_id").notNull(),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("calendar_feed_family_parent_uq").on(t.familyId, t.parentId),
+  uniqueIndex("calendar_feed_token_hash_uq").on(t.tokenHash),
+  index("calendar_feed_parent_ix").on(t.parentId),
 ]);

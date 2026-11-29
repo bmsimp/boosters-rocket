@@ -34,8 +34,8 @@ import { E2E_CALENDAR } from "./calendar-seed";
  * password), at both widths, the email page in dark too. Nothing is saved.
  *
  * And Web Push's opt-in (docs/agents/push.md): the Display page's Notifications card, off and then on (the browser's
- * permission granted and a subscription row put in for the seeded session, then taken away), at both widths, light
- * and dark. Nothing is pressed.
+ * permission granted, and a subscription row put in for the seeded session and taken away after), at both widths,
+ * light and dark. Nothing is pressed.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -610,6 +610,35 @@ test("the calendar's groups, for the owner to look at", async ({ page }, info) =
   await drawer.getByRole("checkbox", { name: /Drumline/ }).check();
   await drawer.getByRole("group", { name: "Who it's for" }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `test-results/screenshots/calendar-who-its-for-${info.project.name}.png` });
+});
+
+// The calendar's slice C3: the parent's Add to my calendar Drawer before a link is made and once it is (the one press
+// this takes; the link is removed again after, so the seed is as it was), with Make a new link's ConfirmDialog open, and
+// Settings › Calendar links, at each project's width.
+test("Add to my calendar and Settings › Calendar links, for the owner to look at", async ({ page, context }, info) => {
+  await page.goto("/staff/settings/calendar");
+  await expect(page.getByRole("heading", { level: 1, name: "Calendar links" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("calendar-links-settings", info.project.name));
+
+  await context.addCookies([parentSessionCookie()]);
+  try {
+    await page.goto("/calendar?add=calendar");
+    const drawer = page.getByRole("dialog", { name: "Add the family's calendar to your phone" });
+    await expect(drawer).toBeVisible();
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/calendar-add-none-${info.project.name}.png` });
+    await drawer.getByRole("button", { name: "Make my calendar link" }).click();
+    await expect(drawer.getByRole("button", { name: "Copy the link" })).toBeVisible();
+    await page.screenshot({ path: `test-results/screenshots/calendar-add-link-${info.project.name}.png` });
+    await drawer.getByRole("button", { name: "Make a new link" }).click();
+    const confirm = page.getByRole("dialog", { name: "Make a new link?" });
+    await expect(confirm).toBeVisible();
+    await confirm.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/calendar-add-new-link-${info.project.name}.png` });
+  } finally {
+    await sql`DELETE FROM calendar_feed WHERE parent_id = (SELECT id FROM parent WHERE email = 'zelda@example.com')`;
+  }
 });
 
 test("the Display page's notifications card, off and on, for the owner to look at", async ({ page, context }, info) => {

@@ -69,7 +69,7 @@ export function pushWords(kind: PushKind, clubName: string): { title: string; bo
 }
 
 /** The page a press opens: a path on the portal and nothing more (the service worker refuses anything else too). */
-export const PUSH_PATH = /^\/[A-Za-z0-9/_-]{0,200}$/;
+export const PUSH_PATH = /^\/([A-Za-z0-9_-][A-Za-z0-9/_-]{0,199})?$/;
 
 /** How long a push waits after a failure the push service may get over, in minutes, by try: then it is dropped. */
 export const PUSH_WAITS = [1, 5, 30, 120] as const;

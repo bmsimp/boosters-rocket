@@ -40,7 +40,7 @@ describe("a push's words", () => {
   });
   it("open only a path on the portal", () => {
     for (const ok of ["/", "/messages/0f3c1c5e-7f0a-4d43-a3f1-0d6f7b2a1c11", "/season", "/volunteer"]) expect(PUSH_PATH.test(ok)).toBe(true);
-    for (const bad of ["//evil.example", "https://evil.example", "/a?b=c", "/a#b", "/../x.", "javascript:x"]) expect(PUSH_PATH.test(bad)).toBe(false);
+    for (const bad of ["//evil.example", "//intranet", "///x", "https://evil.example", "/a?b=c", "/a#b", "/../x.", "javascript:x"]) expect(PUSH_PATH.test(bad)).toBe(false);
   });
 });
 

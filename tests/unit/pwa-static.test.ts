@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import nextConfig from "../../next.config";
 import { config as proxyConfig } from "@/proxy";
+import { PUSH_PATH } from "@/lib/push/rules";
 
 const root = path.resolve(__dirname, "../..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -61,7 +62,12 @@ describe("the service worker stores the offline page and nothing else", () => {
     expect(push).toContain("self.registration.showNotification(");
     expect(push).toMatch(/PUSH_PATH\.test\(data\.url\) \? data\.url : "\/"/);
     expect(push).not.toMatch(/caches|fetch\(|respondWith/);
-    expect(sw).toContain("const PUSH_PATH = /^\\/[A-Za-z0-9/_-]{0,200}$/;");
+    // The worker's own test of a path is the server's (src/lib/push/rules.ts), and refuses another host's "//".
+    const source = /const PUSH_PATH = \/(.+)\/;/.exec(sw)?.[1];
+    expect(source).toBe(PUSH_PATH.source);
+    const swPath = new RegExp(source!);
+    for (const bad of ["//intranet", "///x", "https://evil.example", "/a?b", "x"]) expect(swPath.test(bad)).toBe(false);
+    for (const ok of ["/", "/volunteer", "/messages/0f3c1c5e-7f0a-4d43-a3f1-0d6f7b2a1c11"]) expect(swPath.test(ok)).toBe(true);
   });
   it("a press opens that path on the portal's own origin and nothing else", () => {
     const click = sw.slice(sw.indexOf(`addEventListener("notificationclick"`));
@@ -119,15 +125,15 @@ describe("response headers (next.config.ts)", () => {
       "content-security-policy": "default-src 'self'; script-src 'self'; frame-ancestors 'none'",
     });
   });
-  it("the pages a set-up or reset link opens send no referrer at all, by a rule after the one for every answer", async () => {
+  it("the pages a set-up or reset link opens, and a family's calendar link, send no referrer at all, by a rule after the one for every answer", async () => {
     const all = await rules();
-    for (const source of ["/sign-in/set-up/:token", "/sign-in/reset/:token"]) {
+    for (const source of ["/sign-in/set-up/:token", "/sign-in/reset/:token", "/api/calendar/:file"]) {
       const at = all.findIndex((r) => r.source === source);
       expect(at, source).toBeGreaterThan(all.findIndex((r) => r.source === "/:path*"));
       expect(of(all[at]!), source).toEqual({ "referrer-policy": "no-referrer" });
     }
     // Nothing else replaces the rule for every answer.
-    expect(all.map((r) => r.source)).toEqual(["/:path*", "/sw.js", "/sign-in/set-up/:token", "/sign-in/reset/:token"]);
+    expect(all.map((r) => r.source)).toEqual(["/:path*", "/sw.js", "/sign-in/set-up/:token", "/sign-in/reset/:token", "/api/calendar/:file"]);
   });
   it("keeps Next.js's own body limits: 1 MB for every action, the pages before sign-in's included, and 10 MB through the proxy", () => {
     // A message's file of up to 10 MB is its bytes alone, sent to a staff route handler that checks the session first

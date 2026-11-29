@@ -52,7 +52,7 @@ self.addEventListener("fetch", (event) => {
 
 // A push from the portal: { title, body, url, tag }. Shown as it came, and only a path on this site is kept to open;
 // anything else opens the portal's home. Nothing is stored.
-const PUSH_PATH = /^\/[A-Za-z0-9/_-]{0,200}$/;
+const PUSH_PATH = /^\/([A-Za-z0-9_-][A-Za-z0-9/_-]{0,199})?$/;
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = {}; }

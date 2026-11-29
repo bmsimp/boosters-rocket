@@ -7,7 +7,7 @@ CREATE TABLE "push_send" (
 	"tries" integer DEFAULT 0 NOT NULL,
 	"next_try_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "push_send_path" CHECK ("push_send"."path" ~ '^/[A-Za-z0-9/_-]{0,200}$')
+	CONSTRAINT "push_send_path" CHECK ("push_send"."path" ~ '^/([A-Za-z0-9_-][A-Za-z0-9/_-]{0,199})?$')
 );
 --> statement-breakpoint
 CREATE TABLE "push_subscription" (

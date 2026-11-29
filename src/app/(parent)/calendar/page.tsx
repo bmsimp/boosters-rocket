@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { requireParentPage } from "@/lib/guards";
+import { myFeedAddress } from "@/lib/calendar/feed";
 import { myCalendar } from "@/lib/calendar/my-calendar";
 import { sessionFamily } from "@/lib/families/session-family";
 import { recordNameWords } from "@/lib/families/words";
+import { calendarFeedsAllowed } from "@/lib/settings/calendar";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { PageHeader } from "../../components/ui";
 import { NotSetUpBox } from "../family-boxes";
+import { AddToCalendar } from "./add-to-calendar";
 import { agendaItem, monthItem, monthStart } from "./items";
 import { Agenda, Month } from "./views";
 
@@ -52,12 +55,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   }
   const who = { familyId: ctx.familyId, parentId: ctx.parentId };
   const name = recordNameWords(family.name, "family");
+  // Add to my calendar, the page's main button in either view: the guardian's own link, while the club allows links.
+  const [feeds, address] = await Promise.all([calendarFeedsAllowed(), myFeedAddress(who)]);
+  const add = <AddToCalendar address={feeds ? address : null} allowed={feeds} clubName={club.name} />;
   if (view === "month") {
     const from = monthStart(today, -MONTHS_BACK), until = monthStart(today, MONTHS_AHEAD);
     const items = await myCalendar(who, from, daysAfter(until, -1));
     return (
       <main className="wrap single calendar-page">
-        <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events.`} />
+        <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events.`} actions={add} />
         <ViewSwitch view="month" />
         <Month items={items.map(monthItem)} today={today} from={from} until={until} />
       </main>
@@ -67,7 +73,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const items = await myCalendar(who, today, daysAfter(until, -1));
   return (
     <main className="wrap single calendar-page">
-      <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events, for the next eight weeks.`} />
+      <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events, for the next eight weeks.`} actions={add} />
       <ViewSwitch view="agenda" />
       <Agenda items={items.map(agendaItem)} today={today} until={until} />
     </main>

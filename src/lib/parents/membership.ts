@@ -3,7 +3,7 @@
 // a guardian" (removeGuardian(), ./guardians.ts, stage 3's slice 7b), with the reason `removed`. It is not for parent
 // code. It changes nothing but the row, the person's unused email change requests, and, once no open row is left,
 // their unused sign-in codes, unused set-up and reset links and remembered devices, their sessions, the family's forms
-// still waiting on them and the audit row, all in the caller's transaction. The caller holds the person's row
+// still waiting on them, their calendar link for the family and the audit row, all in the caller's transaction. The caller holds the person's row
 // (`parent`) and then the guardian row FOR UPDATE before it calls: what this touches after them (the requests, then the
 // codes, then the links, then the devices, then the sessions) comes later in the one order ./sessions.ts gives
 // (lockedPerson()).
@@ -13,6 +13,7 @@ import { guardian, parentEmailChange, type DisabledReason } from "@/lib/db/schem
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { formsForGoneSigner } from "@/lib/forms/signer-gone";
+import { endPersonFeeds } from "@/lib/calendar/feed";
 import { deleteUnusedSigninCodes, deleteUnusedSigninLinks, endFamilySessions, endParentSessions, forgetDevices } from "./sessions";
 import { recordLinks } from "@/plugins";
 
@@ -79,6 +80,8 @@ export async function closeMembership(tx: Tx, row: MembershipRow, o: CloseMember
   const linksDeleted = openElsewhere ? 0 : await deleteUnusedSigninLinks(row.parentId, tx);
   const devicesForgotten = openElsewhere ? 0 : await forgetDevices(row.parentId, tx);
   let sessionsEnded = row.familyId === null ? 0 : await endFamilySessions(row.parentId, row.familyId, tx);
+  // Their calendar link for the family stops for good (the calendar spec, section 5): a reinstate doesn't bring it back.
+  const calendarLinksEnded = row.familyId === null ? 0 : await endPersonFeeds(row.parentId, tx, row.familyId);
   if (!openElsewhere) sessionsEnded += await endParentSessions(row.parentId, tx);
   // A document already made for them keeps a working signing link: their unfinished forms for this family start again.
   const familyQboId = row.familyId === null ? null : await recordLinks().customerOfFamily(row.familyId, tx);
@@ -86,6 +89,6 @@ export async function closeMembership(tx: Tx, row: MembershipRow, o: CloseMember
   await writeAudit({ actor: o.actor, action: "parent.access.ended", permission: o.permission, targetType: "guardian", targetId: row.id, ip: o.ip ?? null,
     before: { status: was },
     after: { parentId: row.parentId, familyId: row.familyId === null ? null : String(row.familyId), familyQboId, reason: o.reason, sessionsEnded,
-      ...(requestsDeleted ? { requestsDeleted } : {}), ...(linksDeleted ? { linksDeleted } : {}), ...(devicesForgotten ? { devicesForgotten } : {}), ...(formsReset ? { formsReset } : {}), ...(o.cause === undefined ? {} : { cause: o.cause }), ...(o.note === undefined ? {} : { note: o.note }) } }, tx);
+      ...(requestsDeleted ? { requestsDeleted } : {}), ...(linksDeleted ? { linksDeleted } : {}), ...(devicesForgotten ? { devicesForgotten } : {}), ...(formsReset ? { formsReset } : {}), ...(calendarLinksEnded ? { calendarLinksEnded } : {}), ...(o.cause === undefined ? {} : { cause: o.cause }), ...(o.note === undefined ? {} : { note: o.note }) } }, tx);
   return { wasOpen, sessionsEnded };
 }
