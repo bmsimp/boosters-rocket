@@ -550,8 +550,12 @@ test("the Agenda with an invoice's due date, for the owner to look at", async ({
   // Words only: no amount of the invoice, and nothing of the second family's invoices.
   await expect(page.locator("main")).not.toContainText("$85.00");
   await expect(page.locator("main")).not.toContainText("SF-2051");
+  await expect(page.locator("main")).not.toContainText("Harbor cruise deposit");
   await settle(page);
   await page.screenshot(shot("calendar-parent-invoice-due", info.project.name));
+  // On a phone the tab bar is fixed over a full page's picture: the item itself, in the middle of the screen, as well.
+  await due.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.screenshot({ ...shot("calendar-parent-invoice-due-in-view", info.project.name), fullPage: false });
 });
 
 // An invoice's title (what it is for: its message to the customer, else its first line's product, never its private
@@ -565,6 +569,8 @@ test("Payments with each invoice called by what it is for, for the owner to look
   await expect(page.locator("main")).not.toContainText("Harbor cruise deposit");
   await settle(page);
   await page.screenshot(shot("payments-invoice-titles", info.project.name));
+  await owed.filter({ hasText: "Spring trip deposit" }).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.screenshot({ ...shot("payments-invoice-titles-in-view", info.project.name), fullPage: false });
 });
 
 // The calendar's slice C2: the parent's Month (FullCalendar's dayGrid on our tokens) and Home's Coming up card, in light
