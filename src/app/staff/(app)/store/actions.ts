@@ -67,8 +67,9 @@ const only = (v: unknown, keys: readonly string[]): v is Record<string, unknown>
 const size = (v: unknown): v is SizeInput => only(v, ["id", "name", "price", "stock", "stockWas"])
   && (v.id === null || isUuid(v.id)) && str(v.name, 400) && str(v.price, 20) && str(v.stock, 20) && (v.stockWas === null || str(v.stockWas, 20));
 /** The item form's fields, as the page sends them: anything else is not from the page. */
-const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "photo", "sizes"])
+const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "photo", "sizes", "product"])
   && str(v.name, 1000) && str(v.description, 8000) && (v.photo === null || isUuid(v.photo))
+  && (v.product === undefined || v.product === null || (str(v.product, 30) && /^\d{1,19}$/.test(v.product)))
   && Array.isArray(v.sizes) && v.sizes.length <= MAX_SIZES + 5 && v.sizes.every(size);
 
 /**
@@ -78,7 +79,8 @@ const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "ph
 export const saveItemAction = staffAction(ITEMS, async (ctx, itemId: unknown, input: unknown): Promise<Saved> => {
   if ((itemId !== null && !isUuid(itemId)) || !item(input)) return NOT_FROM_PAGE;
   const r = await saveItem(itemId, { name: input.name, description: input.description, photo: input.photo,
-    sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) }, ctx.staffUserId, op(ctx, ITEMS));
+    sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })),
+    ...(input.product === undefined ? {} : { product: input.product }) }, ctx.staffUserId, op(ctx, ITEMS));
   if (r.ok) refreshItems();
   return r;
 });

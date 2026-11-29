@@ -509,8 +509,15 @@
     {
       "idx": 72,
       "version": "7",
-      "when": 1795984511231,
-      "tag": "0072_square_store",
+      "when": 1795981327918,
+      "tag": "0072_store_quickbooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795987075411,
+      "tag": "0073_square_store",
       "breakpoints": true
     }
   ]

@@ -540,6 +540,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/plugins/quickbooks/buyouts/standing.ts",
   "src/plugins/quickbooks/buyouts/my-buyouts.ts",
   "src/plugins/quickbooks/buyouts/writes.ts",
+  // The portal store's QuickBooks checkout (the store spec, slice P3): reached by the parent's checkout and Check again.
+  "src/plugins/quickbooks/store/writes.ts",
   "src/app/components/parent-frame.tsx",
   "src/app/not-found.tsx",
   // What a set-up or reset link's page and action run for a visitor with no session (the pages and their action are

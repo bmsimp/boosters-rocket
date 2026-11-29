@@ -70,16 +70,20 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(byKey.pay_link_probe).toMatchObject({ outcome: "learned", learned: { found: true, plainLinked: false, emailLinked: true, emailStatus: "NotSet" } });
     expect(byKey.pay_links).toMatchObject({ outcome: "learned", learned: { ownLinked: false } });
     const invoicePosts = posts().filter((p) => p.path.endsWith("/invoice") && p.query.get("operation") === null).map((p) => JSON.parse(p.body) as Record<string, unknown>);
-    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, { Address: expect.stringMatching(/^check-parent-[a-z0-9-]+@example\.com$/) }]);
+    // The third is the store order's invoice (slice P3): two lines, the check's own address as its bill-to.
+    const own = { Address: expect.stringMatching(/^check-parent-[a-z0-9-]+@example\.com$/) };
+    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, own, own]);
+    expect((invoicePosts[2]!.Line as unknown[]).length).toBe(2);
+    expect(byKey.store_invoice_create).toMatchObject({ outcome: "as_expected", learned: { wrong: [], found: true, linked: true, emailStatus: "NotSet" } });
     expect(invoicePosts.every((b) => b.EmailStatus === "NotSet")).toBe(true);
     expect(r).toMatchObject({ environment: "sandbox", writes: true, realmId: REALM, outcome: "passed", stopCode: null });
-    // Two families, a student and a parent, all named for the check, and one invoice: every one closed.
+    // Two families, a student and a parent, all named for the check, and three invoices (the buy-out, the Pay link probe and the store order): every one closed.
     // The name already in use made nothing: its row is closed with no id. So did the parent of the same name under the
     // second family, which this stub (as QuickBooks is understood to) refuses as a name in use (stage 3's slice 9h).
     const all = await recordsOf(r.id), made = all.filter((m) => m.qboId !== null);
     expect(all.filter((m) => m.qboId === null).map((m) => [m.kind, m.lastCode, m.closedAt !== null]).sort()).toEqual([["family", "fault_6240", true], ["parent", "fault_6240", true]]);
     expect(byKey.duplicate_name_other_parent).toMatchObject({ outcome: "learned", learned: { code: "fault_6240" } });
-    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "parent", "student"]);
+    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "invoice", "parent", "student"]);
     expect(made.every((m) => m.closedAt !== null)).toBe(true);
     expect(checkCustomers()).toHaveLength(4);
     expect(checkCustomers().every((c) => c.Active === false)).toBe(true);
@@ -98,7 +102,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // Audited when it starts and ends, with counts.
     expect(await audits("quickbooks.check.start")).toHaveLength(1);
     const [end] = await audits("quickbooks.check.end");
-    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 6, open: 0 });
+    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 7, open: 0 });
   });
 
   it("shows a step a run was made before as not part of that run, never as stopped (stage 3's slice 9h)", async () => {

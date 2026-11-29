@@ -246,8 +246,10 @@ export async function startQboStub(): Promise<QboStub> {
           return json(200, { Invoice: stored, time: new Date().toISOString() });
         }
         if (url.searchParams.has("operation") || sent.Id !== undefined) return json(400, fault("2010"));
-        const line = (Array.isArray(sent.Line) ? sent.Line[0] : undefined) as { Amount?: unknown } | undefined;
-        if (typeof (sent.CustomerRef as { value?: unknown } | undefined)?.value !== "string" || typeof line?.Amount !== "number") return json(400, fault("2020"));
+        // A buy-out's invoice has one line; a store order's one per order line (INVOICE_WRITES.storeCreate). The total is their sum.
+        const lines = (Array.isArray(sent.Line) ? sent.Line : []) as { Amount?: unknown }[];
+        if (typeof (sent.CustomerRef as { value?: unknown } | undefined)?.value !== "string" || lines.length === 0 || lines.some((l) => typeof l?.Amount !== "number")) return json(400, fault("2020"));
+        const line = { Amount: Math.round(lines.reduce((n, l) => n + (l.Amount as number) * 100, 0)) / 100 };
         const next = String(Math.max(5000, ...stub.invoices.map((i) => Number(i.Id)).filter((n) => !Number.isNaN(n))) + 1);
         const today = new Date().toISOString().slice(0, 10);
         const billed = typeof (sent.BillEmail as { Address?: unknown } | undefined)?.Address === "string" && (sent.BillEmail as { Address: string }).Address !== "";

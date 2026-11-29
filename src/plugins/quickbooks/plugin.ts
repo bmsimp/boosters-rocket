@@ -30,7 +30,7 @@ export const quickbooks = {
   ],
   auditActions: Object.fromEntries(Object.entries(ACTION_NAMES).filter(([action]) => ours(action))),
   tables: ["qbo_connection", "qbo_relay", "qbo_customer_type", "qbo_customer", "qbo_item", "family_money", "write_queue", "qbo_check_run", "qbo_check_record",
-    "accounting_link", "accounting_link_ended", "buyout"],
+    "accounting_link", "accounting_link_ended", "buyout", "qbo_store_item", "qbo_store_invoice"],
   settings: "quickbooks",
   pages: [
     { path: "/staff/settings/quickbooks", door: "staff", permission: "Settings.QuickBooks.ReadWrite" },
@@ -176,6 +176,25 @@ export const quickbooks = {
     // The family's calendar (the calendar spec's slice C6): each of its own invoices on the day it is due, in words only,
     // from the figures last stored, asking QuickBooks nothing.
     "calendar.items": async (ask) => (await import("@/plugins/quickbooks/money/calendar-items")).invoiceDueDates(ask),
+    // The portal's own store paid through QuickBooks (the store spec, slice P3): an invoice per order on the family's own
+    // customer, through the write queue, with its Pay online link; families with no link, or an item with no product,
+    // pay at the booster table. Its invoices are read again every 15 minutes by the core's store job, and voided after 7 days unpaid.
+    "store.checkout": {
+      begin: async (order) => (await import("@/plugins/quickbooks/store/writes")).beginStoreCheckout(order),
+      offers: async (ask, tx) => (await import("@/plugins/quickbooks/store/writes")).storeOffers(ask, tx),
+    },
+    "store.orders": {
+      states: async (refs) => (await import("@/plugins/quickbooks/store/writes")).storeInvoiceStates(refs),
+      cancel: async (ref) => (await import("@/plugins/quickbooks/store/writes")).cancelStoreInvoice(ref),
+      waitingMs: 7 * 86_400_000,
+    },
+    "store.itemProducts": {
+      label: "QuickBooks product",
+      hint: "Where this item's sales go in your books. Families pay for an item with none at the booster table.",
+      choices: async () => (await import("@/plugins/quickbooks/store/products")).productChoices(),
+      chosen: async (ids, tx) => (await import("@/plugins/quickbooks/store/products")).chosenProducts(ids, tx),
+      save: async (tx, itemId, value) => (await import("@/plugins/quickbooks/store/products")).saveProduct(tx, itemId, value),
+    },
     "parent.contactSaved": async (_familyId, whose) => {
       const { CONTACT_COPY } = await import("@/lib/parents/contact-edits");
       return whose === "family" ? CONTACT_COPY.savedFamily : CONTACT_COPY.saved;

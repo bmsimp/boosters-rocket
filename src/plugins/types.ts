@@ -274,8 +274,15 @@ export type StoreCheckoutOrder = {
   returnUrl: string;
 };
 
-/** What the store's plugin answers a checkout with: its payment page and its own id for the order, or why not, in words. */
-export type StoreCheckoutAnswer = { ok: true; url: string; providerRef: string } | { ok: false; words: string };
+/**
+ * What the store's plugin answers a checkout with: its payment page and its own id for the order, or why not, in words.
+ * `url` null: the page is still being made (QuickBooks' invoice, made through its write queue), so the family goes to
+ * the order's own page, which shows the page once the plugin has it.
+ */
+export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string };
+
+/** A product a store item's sales go to in the books (slot `store.itemProducts`): its id in the books and its name, as text. */
+export type StoreItemProduct = { value: string; label: string; active: boolean };
 
 /** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
 export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
@@ -421,6 +428,12 @@ export type Slots = {
    */
   "store.checkout": {
     begin(order: StoreCheckoutOrder): Promise<StoreCheckoutAnswer>;
+    /**
+     * For an accounting plugin paying for the portal's own store (slice P3): whether this family can pay online for
+     * these items, given the session's family and the items of its bag. False: the family pays at the booster table
+     * (a family with no link to the books, or an item with no product there). Left out: every family can.
+     */
+    offers?(ask: { familyId: AppFamilyId; itemIds: readonly string[] }, tx?: Tx): Promise<boolean>;
   };
   /**
    * Where orders stand at the source (the store spec, section 4), by its own ids: each id it knows, with its state.
@@ -430,6 +443,20 @@ export type Slots = {
   "store.orders": {
     states(providerRefs: readonly string[]): Promise<Map<string, StoreOrderStanding>>;
     cancel(providerRef: string): Promise<boolean>;
+    /** How long an order waits for payment before the core asks `cancel` (QuickBooks' invoice: 7 days). Left out: a day. */
+    waitingMs?: number;
+  };
+  /**
+   * The product of the books each item of the portal's own store sells to (slice P3: QuickBooks'), drawn as one more
+   * field of Add an item and Change this item while the accounting plugin that fills it pays for the store. `save` runs
+   * inside the item's save, in its transaction, and answers what changed for its audit row, or a refusal in words.
+   */
+  "store.itemProducts": {
+    label: string;
+    hint: string;
+    choices(): Promise<StoreItemProduct[]>;
+    chosen(itemIds: readonly string[], tx?: Tx): Promise<Map<string, StoreItemProduct>>;
+    save(tx: Tx, itemId: string, value: string | null): Promise<{ ok: true; before: string | null; after: string | null } | { ok: false; error: string }>;
   };
   /**
    * The source's notice that orders changed (the store spec, section 5), served by the core's one route,
