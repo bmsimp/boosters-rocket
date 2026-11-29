@@ -4,9 +4,9 @@
 recommendation). Being built in the slices of section 6; the roadmap says which have shipped.
 **Builds on:** `2026-11-28-accounting-plugin-design.md` (the plugin frame, its slots and its rules in AGENTS.md, "Plugins").
 **Mock:** `design/mocks/store/index.html`.
-**Changed by section 9** (the owner's redesign of 2026-11-29, a draft for his approval): with QuickBooks on, the store's
+**Changed by section 9** (the owner's redesign, approved by him on 2026-11-29 with his answers in 9.6): with QuickBooks on, the store's
 items are QuickBooks' own products and services, imported, not portal items tied to a QuickBooks product. Where
-section 9 and sections 1 to 6 disagree about the QuickBooks store, section 9 wins once approved.
+section 9 and sections 1 to 6 disagree about the QuickBooks store, section 9 wins.
 
 The owner, 2026-11-29: "My vision is that we're not picking where the store is. It's an integration to where the club
 already has their store. So Square, or Stripe, or if possible it could even be the accounting platform for payment and
@@ -181,10 +181,10 @@ as the suite does); then the providers, each in its own folder and pull request,
 | P1 | **Square** (after C1). Connect, catalog sync, payment links, webhook and read-back. | Against Square's sandbox: an order paid there reads paid for the right family only. |
 | P2 | **Stripe** (after C1). Connect, Products and Prices, the portal's stock counts, Checkout Sessions, webhook and read-back. | Against Stripe's test mode, the same. |
 | P3 | **QuickBooks checkout** (after C2). The store invoice and its void on the queue, the Pay online link, the 15-minute read, the product per item (replaced by Q1). | Against the Intuit sandbox: an invoice with a Pay link on the family's customer; paid there, the order reads paid; unpaid for 7 days, voided and its stock back. |
-| Q1 | **The QuickBooks-native store** (section 9; replaces P3's product per item). QuickBooks fills `store.catalog`; Items from QuickBooks with its picker, store details and sizes; Create an item in QuickBooks through the queue; the move of items set up the P3 way. | Against the Intuit sandbox: an item made from the portal appears in QuickBooks with its account and Taxable flag, and the store shows it after the next read; a bag of a taxable and an exempt item makes one invoice that taxes only the first; a P3 item keeps its orders, sizes, photo and stock. |
+| Q1 | **The QuickBooks-native store** (after P3; section 9; replaces P3's product per item). QuickBooks fills `store.catalog`; Items from QuickBooks with its picker, store details and sizes; Create an item in QuickBooks through the queue; the move of items set up the P3 way. | Against the Intuit sandbox: an item made from the portal appears in QuickBooks with its account and Taxable flag, and the store shows it after the next read; a bag of a taxable and an exempt item makes one invoice that taxes only the first; a P3 item keeps its orders, sizes, photo and stock. |
 | D | **The documents.** AGENTS.md's lists, `docs/agents/store.md`, `docs/conformance.md`, the roadmap, the runbook's checks per provider. | A builder can add a fourth provider from AGENTS.md alone. |
 
-C1 then C2 in order; P1, P2 and P3 in three worktrees at once; Q1 after P3, once section 9 is approved; D last.
+C1 then C2 in order; P1, P2 and P3 in three worktrees at once; Q1 after P3; D last.
 
 ## 7. Not in this change
 
@@ -203,7 +203,7 @@ He then approved the spec and the mock (2026-11-29).
 
 ## 9. QuickBooks-native store (owner's redesign of 2026-11-29)
 
-**Status:** draft for the owner's approval. **Mock:** screens 4, 6b, 6c and 6d of `design/mocks/store/index.html`.
+**Status:** approved by the owner on 2026-11-29, with his answers in 9.6, all as recommended. **Mock:** screens 4, 6b, 6c and 6d of `design/mocks/store/index.html`.
 
 The owner, 2026-11-29: "when the store is set to use the QuickBooks backing that all items get imported natively
 instead of creating a new product and tying it to QB. This redesign should also give someone with permissions to
@@ -316,13 +316,15 @@ transaction, audited `store.where.changed` (`why: qbo_native`):
 - Orders waiting on an invoice are untouched: their `qbo_store_invoice` rows, the 15-minute read and the 7-day void
   go on as P3 built them.
 
-### 9.6 Open questions for the owner
+### 9.6 The owner's answers (2026-11-29)
 
 1. **Sizes:** should sizes be kept in the portal on one QuickBooks item by default, with **Group as sizes** for clubs
-   that already keep one QuickBooks item per size? *Recommended: yes.*
+   that already keep one QuickBooks item per size? **Yes, as recommended.**
 2. **Stock:** should the portal count stock for every size, except a size that is its own QuickBooks Inventory item,
-   which uses QuickBooks' count? *Recommended: yes.*
+   which uses QuickBooks' count? **Yes, as recommended.**
 3. **Photos:** should the portal keep one photo per item, uploaded on Store items, since QuickBooks' API gives none?
-   *Recommended: yes.*
+   **Yes, as recommended.**
 4. **Income account:** should the create Drawer start on the Income account last used for a store item, and on
-   QuickBooks' own "Sales of Product Income" the first time? *Recommended: yes.*
+   QuickBooks' own "Sales of Product Income" the first time? **Yes, as recommended.**
+
+He then approved section 9 and its mock screens (2026-11-29).
