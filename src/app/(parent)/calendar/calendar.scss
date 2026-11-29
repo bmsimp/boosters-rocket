@@ -59,8 +59,9 @@
 }
 
 // The words we draw in each row: the time, then what it is, its line of facts and its status label.
-.calendar-row { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); align-items: baseline; padding: var(--s1) 0; }
-.calendar-time { flex: 0 0 7.5rem; color: var(--on-surface-variant); font: var(--body-m); font-variant-numeric: tabular-nums; }
+// The row takes the whole of the list's content cell; on a phone the time sits on its own line above what it is.
+.calendar-row { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); align-items: baseline; width: 100%; padding: var(--s1) 0; }
+.calendar-time { flex: 0 0 10rem; color: var(--on-surface-variant); font: var(--body-m); font-variant-numeric: tabular-nums; }
 .calendar-what { flex: 1 1 14rem; display: grid; gap: var(--s1); justify-items: start; min-width: 0; overflow-wrap: anywhere; }
 .calendar-what b { font-weight: 600; }
 .calendar-meta { color: var(--on-surface-variant); font: var(--body-m); }
