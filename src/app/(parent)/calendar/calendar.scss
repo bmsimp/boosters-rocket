@@ -63,6 +63,9 @@
 .calendar-row { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); align-items: baseline; width: 100%; padding: var(--s1) 0; }
 .calendar-time { flex: 0 0 10rem; color: var(--on-surface-variant); font: var(--body-m); font-variant-numeric: tabular-nums; }
 .calendar-what { flex: 1 1 14rem; display: grid; gap: var(--s1); justify-items: start; min-width: 0; overflow-wrap: anywhere; }
-.calendar-what b { font-weight: 600; }
+// Our words in our type sizes, whatever the theme's classes around them set (rem, so the Larger text setting grows them).
+.calendar-what b { font: var(--body-l); font-weight: 600; }
+.calendar-day { font: var(--title-s); text-transform: none; letter-spacing: normal; color: var(--on-surface); }
+.calendar-day-number { font: var(--title-m); }
 .calendar-meta { color: var(--on-surface-variant); font: var(--body-m); }
 .calendar-cancelled b { text-decoration: line-through; text-decoration-thickness: 1px; }

@@ -68,7 +68,7 @@ export function EventForm({ id, initial, reach, save }: { id: string; initial?: 
       <TextInput id={`${id}-note`} label="Note for staff (optional)" hint="Families never see this." maxLength={500} value={f.staffNote} onChange={set("staffNote")} autoComplete="off" />
       <p className="hint">Goes to {reach} {reach === 1 ? "family" : "families"}.</p>
       {state && <ActionOutcome state={state} />}
-      <p><Button type="submit" busy={pending}>{pending ? "Saving…" : label}</Button></p>
+      <p><Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : label}</Button></p>
     </form>
   );
 }

@@ -17,10 +17,10 @@ const SHOW_WORDS: Record<Show, { label: string; caption: string; none: string }>
   cancelled: { label: "Cancelled", caption: "Cancelled events, soonest first", none: "No cancelled events." },
 };
 
-/** Where an event stands, in words with its icon: on, on today, or cancelled. */
+/** Where an event stands, in words with its icon: scheduled, on today, or cancelled. */
 function State({ e }: { e: StaffEventRow }) {
   if (e.cancelled) return <StatusBadge tone="neutral">Cancelled</StatusBadge>;
-  return e.today ? <StatusBadge tone="info">Today</StatusBadge> : <StatusBadge tone="done">On</StatusBadge>;
+  return e.today ? <StatusBadge tone="info">Today</StatusBadge> : <StatusBadge tone="neutral">Scheduled</StatusBadge>;
 }
 
 /** Upcoming, Past and Cancelled: three links in a connected group, so Back and a shared address both work. */
@@ -54,7 +54,7 @@ export default async function StaffCalendarPage({ searchParams }: { searchParams
   ) : undefined;
   return (
     <main className="wrap single">
-      <PageHeader title="Calendar" lede="Families also see their due dates and volunteer shifts here; change those on Seasons and Volunteering." actions={add} />
+      <PageHeader title="Calendar" lede="Families' calendars also show their due dates and volunteer shifts; change those on Seasons and Volunteering." actions={add} />
       <Card title="Events" titleId="events-h">
         <Toolbar label="Which events"><ShowChoice show={show} /></Toolbar>
         {rows.length === 0 ? <EmptyState title={SHOW_WORDS[show].none}>{show === "upcoming" && mayChange ? "Add the club's practices, games and meetings, and families see them on their calendar." : undefined}</EmptyState> : (

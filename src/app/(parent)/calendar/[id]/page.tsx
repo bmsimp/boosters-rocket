@@ -20,7 +20,7 @@ export default async function CalendarEventPage({ params }: { params: Promise<{ 
   return (
     <main className="wrap single">
       <PageHeader title={e.title} back={{ href: "/calendar", label: "Back to Calendar" }}
-        lede={`${e.kindWords} · for ${e.forWords === "Everyone" ? "everyone in the club" : e.forWords}`} />
+        lede={e.kindWords} />
       {e.cancelled && (
         <Notice tone="warning" live="none" title="Cancelled" titleId="cancelled-h">
           {e.cancelWords ? `The club says: “${e.cancelWords}”` : "The club has cancelled this event."}

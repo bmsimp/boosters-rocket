@@ -41,6 +41,10 @@ export function Agenda({ items, today, until }: { items: AgendaItem[]; today: st
         headerToolbar={false}
         height="auto"
         noEventsText="Nothing on your calendar for the next eight weeks."
+        // Each day's heading in our words and type sizes: its number, then "Sunday, November" (US order, not the theme's "Nov, Sun").
+        listDayHeaderContent={(arg) => (/^\d+$/.test(arg.text)
+          ? <span className="calendar-day-number">{arg.text}</span>
+          : <span className="calendar-day">{new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long", month: "long" }).format(arg.date)}</span>)}
         events={items.map((i) => ({ id: i.key, title: i.title, start: i.start, end: i.end, allDay: i.allDay, url: i.href, extendedProps: { item: i } }))}
         eventContent={(arg) => {
           const i = arg.event.extendedProps.item as AgendaItem;

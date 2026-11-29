@@ -35,7 +35,7 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
   ) : undefined;
   return (
     <main className="wrap single">
-      <PageHeader title={e.title} back={{ href: "/staff/calendar", label: "Back to Calendar" }} lede={`${e.kindWords} · for ${e.forWords === "Everyone" ? "everyone in the club" : e.forWords}`} actions={change} />
+      <PageHeader title={e.title} back={{ href: "/staff/calendar", label: "Back to Calendar" }} lede={e.kindWords} actions={change} />
       {e.cancelled && (
         <Notice tone="info" live="none">Cancelled by {e.cancelledBy}{e.cancelledAt && <> on <LocalTime iso={e.cancelledAt.toISOString()} dateOnly /></>}.
           {e.cancelWords ? ` Families read: “${e.cancelWords}”` : " Families see it marked Cancelled."}</Notice>
