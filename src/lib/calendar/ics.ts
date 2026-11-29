@@ -25,9 +25,17 @@ function when(i: Timed, zone: string): Pick<ICalEventData, "start" | "end" | "al
 
 const lines = (...parts: (string | null | undefined)[]): string => parts.filter((p): p is string => !!p && p.trim() !== "").join("\n");
 
+/** An item's last change, when the reader knows it: a calendar app that keeps copies by UID compares it with its own. */
+const modified = (i: CalendarItem): Pick<ICalEventData, "lastModified"> => (i.modified ? { lastModified: i.modified } : {});
+
+/**
+ * A club event's SEQUENCE: its revision, which goes up with anything a calendar shows of it (shownChanged(),
+ * ./rules.ts), and one more once cancelled, as the cancel's emailed file gives it (./mail-file.ts), so the feed is
+ * never behind a copy the mail put in a calendar.
+ */
 function clubEvent(i: ClubItem, f: FeedFile): ICalEventData {
   return {
-    id: `club-event-${i.id}@booster-rocket`, sequence: i.revision, ...when(i, f.timeZone),
+    id: `club-event-${i.id}@booster-rocket`, sequence: i.revision + (i.cancelled ? 1 : 0), ...modified(i), ...when(i, f.timeZone),
     summary: i.cancelled ? `Cancelled: ${i.title}` : i.title,
     location: i.place || null,
     description: lines(i.cancelled ? `Cancelled. ${i.cancelWords ?? ""}`.trim() : null, `${i.kindWords}, for ${i.forWords}`, i.details),
@@ -36,10 +44,10 @@ function clubEvent(i: ClubItem, f: FeedFile): ICalEventData {
   };
 }
 
-/** A sign-up keeps the UID its own calendar file gives it (src/lib/volunteer/calendar.ts). */
+/** A sign-up keeps the UID and SEQUENCE its own emailed file gives it (src/lib/volunteer/calendar.ts): the shift's revision. */
 function signup(i: SignupItem, f: FeedFile): ICalEventData {
   return {
-    id: `volunteer-signup-${i.key.replace(/^signup-/, "")}@booster-rocket`, ...when(i, f.timeZone),
+    id: `volunteer-signup-${i.key.replace(/^signup-/, "")}@booster-rocket`, sequence: i.revision ?? 0, ...modified(i), ...when(i, f.timeZone),
     summary: i.title, location: i.place || null, description: i.eventName, url: `${f.appUrl}/volunteer`,
   };
 }
@@ -57,18 +65,20 @@ export function paymentWords(title: string): string {
 
 /**
  * A due date's UID. A plugin's item (key `plugin-<plugin>-<its record>`, slice C6) keeps its key, built from the
- * record's own id. A season's due date has no id from the reader (its key is a place in a list, which moves when
- * requirements change), so it is a hash of what it is: its kind, words and day, the same at every fetch while it
- * stands and naming nothing. A subscribed calendar takes the whole file at each fetch, so a due date renamed or moved
- * replaces the old one there rather than sitting beside it.
+ * record's own id. A season's due date is named by its records (`record`: the requirement, and the family or the
+ * student it is for), hashed so the file carries no id: the same while it stands, however staff rename it or move its
+ * day, so a calendar app replaces the copy it holds (its SEQUENCE having gone up) rather than keeping the old title.
+ * An item the reader gives no record falls back to a hash of what it is: its kind, words and day.
  */
+const hashed = (s: string): string => createHash("sha256").update(s).digest("hex").slice(0, 32);
 const dueUid = (i: DueItem): string => /^plugin-[a-z0-9-]+$/i.test(i.key) && i.key.length <= 200
   ? `${i.key}@booster-rocket`
-  : `due-${createHash("sha256").update(`${i.requirementKind}\n${i.title}\n${i.startsOn}`).digest("hex").slice(0, 32)}@booster-rocket`;
+  : i.record ? `due-${hashed(`season-due\n${i.record}`)}@booster-rocket`
+  : `due-${hashed(`${i.requirementKind}\n${i.title}\n${i.startsOn}`)}@booster-rocket`;
 
 function due(i: DueItem, f: FeedFile): ICalEventData {
   return {
-    id: dueUid(i), ...when(i, f.timeZone),
+    id: dueUid(i), sequence: i.sequence ?? 0, ...modified(i), ...when(i, f.timeZone),
     summary: i.requirementKind === "payment" ? paymentWords(i.title) : i.title,
     description: i.stateWords, url: `${f.appUrl}${i.href}`,
   };

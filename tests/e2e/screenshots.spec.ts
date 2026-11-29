@@ -724,6 +724,37 @@ test("the calendar's email about a cancel or a change, for the owner to look at"
   }
 });
 
+/**
+ * The staff event page's line on the last email to families (the calendar follow-ups of 2026-11-29): a change email
+ * for the practice, 3 sent, 1 waiting (put off well past the run, so no wake sends it) and 1 failed, stored for the
+ * picture and taken away after. Counts alone: the page shows no address.
+ */
+test("the staff event page's line on its last email, for the owner to look at", async ({ page }, info) => {
+  const id = E2E_CALENDAR.practice;
+  const rows = [["sent", 1], ["sent", 2], ["sent", 3], ["queued", 4], ["failed", 5]] as const;
+  // Each project's own addresses, so the two widths never take each other's rows away.
+  const address = (n: number) => `e2e-shot-${info.project.name}-${n}@families.example`;
+  const like = `e2e-shot-${info.project.name}-%`;
+  // One transaction, so the rows share a created_at, as the queue's own are (lastEventMail() counts one batch).
+  await sql.begin(async (tx) => {
+    await tx`DELETE FROM calendar_mail WHERE event_id = ${id} AND address LIKE ${like}`;
+    for (const [status, n] of rows) {
+      await tx`INSERT INTO calendar_mail (event_id, kind, event_ids, revision, address, status, tries, sent_at, next_try_at)
+        VALUES (${id}, 'changed', ARRAY[${id}]::uuid[], 0, ${address(n)}, ${status}, ${status === "failed" ? 3 : 0},
+          ${status === "sent" ? tx`now()` : null}, ${status === "queued" ? tx`now() + interval '7 days'` : null})`;
+    }
+  });
+  try {
+    await page.goto(`/staff/calendar/${id}`);
+    await expect(page.getByText("The change email to families: 3 sent, 1 waiting, 1 failed. Tell anyone it didn't reach another way.")).toBeVisible();
+    await expect(page.getByText(address(1))).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("calendar-event-email-line", info.project.name));
+  } finally {
+    await sql`DELETE FROM calendar_mail WHERE event_id = ${id} AND address LIKE ${like}`;
+  }
+});
+
 test("the Display page's notifications card, off and on, for the owner to look at", async ({ page, context }, info) => {
   await context.addCookies([parentSessionCookie()]);
   // Headless Chromium answers "denied" for notifications whatever it is granted, so the card would show "blocked":
