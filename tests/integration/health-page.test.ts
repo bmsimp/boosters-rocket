@@ -72,7 +72,7 @@ describe("the health page", () => {
   it("on a portal that was just installed, says in plain words what isn't set up yet", async () => {
     await admin();
     const lines = await healthReport(NOW);
-    expect(lines.map((l) => l.key)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check", "mail", "volunteer_reminders", "forms", "parents", "breach_check", "due_reminders", "backup", "backup_agent", "version"]);
+    expect(lines.map((l) => l.key)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check", "mail", "volunteer_reminders", "forms", "parents", "breach_check", "due_reminders", "push", "backup", "backup_agent", "version"]);
     expect(line(lines, "forms")).toMatchObject({ state: "off", word: "Not set up" });
     expect(line(lines, "database")).toMatchObject({ state: "ok", word: "Working" });
     expect(line(lines, "worker")).toMatchObject({ state: "attention", times: [{ label: "Last woke", at: null }] });
@@ -84,6 +84,8 @@ describe("the health page", () => {
     expect(line(lines, "parents")).toMatchObject({ state: "off", word: "Off" });
     expect(line(lines, "breach_check")).toMatchObject({ state: "off", word: "Not used yet", times: [{ label: "Last answered", at: null }, { label: "Last failed", at: null }] });
     expect(line(lines, "due_reminders")).toMatchObject({ state: "off", word: "Off", fix: { href: "/staff/settings/parents" } });
+    // The worker hasn't woken, so the notification keys aren't made yet: not a fault of its own (tests/integration/push-health.test.ts).
+    expect(line(lines, "push")).toMatchObject({ state: "off", word: "Not ready" });
     expect(line(lines, "backup")).toMatchObject({ state: "attention", word: "None recorded" });
     expect(line(lines, "backup").says).toMatch(/Back up now on Settings, Backups/);
     expect(line(lines, "backup_agent")).toMatchObject({ state: "attention", word: "Not answering", fix: { href: "/staff/settings/backups" } });

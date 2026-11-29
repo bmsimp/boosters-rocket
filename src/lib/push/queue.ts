@@ -108,7 +108,7 @@ export async function sendPushes(now: Date = new Date()): Promise<{ sent: number
       .innerJoin(parent, eq(parent.id, pushSubscription.parentId))
       .where(and(lte(pushSend.nextTryAt, now), gt(parentAuthSession.expiresAt, now))).orderBy(asc(pushSend.createdAt), asc(pushSend.id)).limit(PUSH_BATCH);
     if (!due.length) {
-      if (stale.length) await writeAudit({ actor: ACTOR, action: "push.sent", targetType: "push_send", after: { sent: 0, failed: 0, retrying: 0, dropped: stale.length } });
+      if (stale.length) await writeAudit({ actor: ACTOR, action: "push.sent", targetType: "push_send", after: { sent: 0, failed: 0, retrying: 0, dropped: stale.length, gone: 0 } });
       return none;
     }
     const messageIds = [...new Set(due.flatMap((d) => (d.messageId ? [d.messageId] : [])))];
@@ -117,7 +117,9 @@ export async function sendPushes(now: Date = new Date()): Promise<{ sent: number
     const clubName = (await getClubSettings()).name;
     const keys = await pushKeys();
     const subject = (() => { const u = new URL(env.APP_URL); u.protocol = "https:"; return u.origin; })();
-    let sent = 0, failed = 0, retrying = 0, dropped = stale.length;
+    // `gone` counts the devices a push service said no longer exist (404, 410), whose subscriptions were removed: they
+    // are in `failed` too, and the Health page's line tells them apart (src/lib/health/push-line.ts).
+    let sent = 0, failed = 0, retrying = 0, dropped = stale.length, gone = 0;
     const goneSubs = new Set<string>();
     for (const d of due) {
       if (Date.now() - started > PUSH_WAKE_MS) break;
@@ -137,6 +139,7 @@ export async function sendPushes(now: Date = new Date()): Promise<{ sent: number
         await db.delete(pushSubscription).where(eq(pushSubscription.id, d.subscriptionId)); // its queued pushes go with it
         goneSubs.add(d.subscriptionId);
         failed++;
+        gone++;
       } else {
         const tries = d.tries + 1;
         const next = nextTryAfter(tries, now);
@@ -150,7 +153,7 @@ export async function sendPushes(now: Date = new Date()): Promise<{ sent: number
       }
     }
     if (sent + failed + retrying + dropped > 0) {
-      await writeAudit({ actor: ACTOR, action: "push.sent", targetType: "push_send", after: { sent, failed, retrying, dropped } });
+      await writeAudit({ actor: ACTOR, action: "push.sent", targetType: "push_send", after: { sent, failed, retrying, dropped, gone } });
     }
     return { sent, failed, retrying };
   });

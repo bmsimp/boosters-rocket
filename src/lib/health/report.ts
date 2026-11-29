@@ -18,6 +18,7 @@ import { lastDueReminders } from "@/lib/seasons/due-reminders";
 import { dateWords } from "@/lib/volunteer/clock";
 import { lastBackup } from "./backup";
 import { volunteerRemindersLine } from "./job-lines";
+import { pushLine, readPushHealth } from "./push-line";
 import { pluginsOn } from "@/plugins";
 import { AGENT_LATE_MS, agentBeat, backupRows, sizeWords, type AgentBeat, type BackupRow } from "@/lib/backups/status";
 import { readOffsite } from "@/lib/backups/offsite";
@@ -36,7 +37,7 @@ import { env } from "@/env";
 export type HealthState = "ok" | "attention" | "off";
 export type HealthLine = {
   key: "database" | "worker" | "cleanup" | "quickbooks" | "money" | "mail" | "forms" | "parents" | "due_reminders" | "backup" | "version"
-    | "buyout_check" | "volunteer_reminders" | "breach_check" | "quickbooks_relay" | "backup_agent" | "backup_offsite" | "store";
+    | "buyout_check" | "volunteer_reminders" | "breach_check" | "quickbooks_relay" | "backup_agent" | "backup_offsite" | "store" | "push";
   title: string;
   /** "ok": working. "attention": something a person should look at. "off": not set up or switched off, which may be by choice. */
   state: HealthState;
@@ -285,6 +286,8 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
         says: "The last reminder email couldn't be sent. The worker tries it again 15 minutes later, while it is still the day to send it. Check the outgoing mail line." }
       : { key: "due_reminders", title: "Payment and checklist reminders", state: "ok", word: "On", times: dueTimes, notes: [dueNote], fix: null,
         says: "On. From 9:00 club time, families are emailed 14 days and 3 days before a required payment or checklist item of theirs is due." });
+  // Web Push (docs/agents/push.md): the keys, the queue, and the last day's sends, failures and devices removed.
+  lines.push(pushLine(await readPushHealth(now)));
 
   const backupAge = backup ? now.getTime() - Date.parse(backup.at) : null;
   const backedUp: Verdict = backupAge === null ? { state: "attention", word: "None recorded", says: "No backup has been recorded. Make one with Back up now on Settings, Backups, or on the server check that the backup service is running." }
