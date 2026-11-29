@@ -1,5 +1,5 @@
 {
-  "id": "e8901474-3d42-4144-b848-03c86970292f",
+  "id": "a78c1f76-0500-4e79-bfd1-979ad5eb6389",
   "prevId": "b3167ca2-3ae7-4304-b0b0-22b4e99c0393",
   "version": "7",
   "dialect": "postgresql",
@@ -1526,7 +1526,7 @@
         },
         "calendar_mail_events": {
           "name": "calendar_mail_events",
-          "value": "cardinality(\"calendar_mail\".\"event_ids\") between 1 and 60 and \"calendar_mail\".\"event_ids\"[1] = \"calendar_mail\".\"event_id\""
+          "value": "cardinality(\"calendar_mail\".\"event_ids\") >= 1 and cardinality(\"calendar_mail\".\"event_ids\") <= 60 and \"calendar_mail\".\"event_ids\"[1] = \"calendar_mail\".\"event_id\""
         },
         "calendar_mail_was": {
           "name": "calendar_mail_was",

@@ -1878,6 +1878,6 @@ export const calendarMail = pgTable("calendar_mail", {
   index("calendar_mail_queued_ix").on(t.status).where(sql`status = 'queued'`),
   check("calendar_mail_address_lower", sql`${t.address} = lower(btrim(${t.address}))`),
   check("calendar_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
-  check("calendar_mail_events", sql`cardinality(${t.eventIds}) between 1 and 60 and ${t.eventIds}[1] = ${t.eventId}`),
+  check("calendar_mail_events", sql`cardinality(${t.eventIds}) >= 1 and cardinality(${t.eventIds}) <= 60 and ${t.eventIds}[1] = ${t.eventId}`),
   check("calendar_mail_was", sql`${t.kind} = 'changed' or (${t.wasWhen} is null and ${t.wasPlace} is null)`),
 ]);
