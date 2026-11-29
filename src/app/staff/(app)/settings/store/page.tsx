@@ -39,6 +39,11 @@ export default async function StoreSettingsPage() {
         <WhereForm options={options} current={known} save={setStoreWhereAction} />
       </Card>
       {w.kind === "provider" && step && <Card title={w.plugin.name} titleId="store-step-h">{step}</Card>}
+      {w.kind === "portal" && portalPay?.kind === "accounting" && (
+        <Card title={`Paid through ${portalPay.plugin.name}`} titleId="store-books-h">
+          <p>Families pay each order online, on an invoice in {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}. A family not linked to {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}, or an item with no {portalPay.plugin.nouns?.books ?? portalPay.plugin.name} product, pays at the booster table.</p>
+        </Card>
+      )}
     </main>
   );
 }

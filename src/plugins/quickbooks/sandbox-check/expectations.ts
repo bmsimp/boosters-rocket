@@ -286,6 +286,13 @@ export const EXPECTATIONS = [
     ifNot: "QuickBooks might email a family an invoice the portal made, or give it a link that isn't to its payment page.", codeChange: true, where: "INVOICE_WRITES.create in src/plugins/quickbooks/connection/client.ts",
   },
   {
+    key: "store_invoice_create", group: "writes", title: "Making a store order's invoice",
+    expects: "QuickBooks makes one invoice on the family with two lines, each with the product or service, quantity and words sent, a total that is their sum, a Pay link, and its email status still not set. The check voids it at once.",
+    learned: (l) => !yes(l.found) ? "The invoice didn't come back when the family's invoices were read."
+      : `${list(l.wrong).length ? `The invoice was made, but these weren't as sent: ${fields(l.wrong)}.` : "The invoice was made with both lines as sent."} It came back ${yes(l.linked) ? "with" : "without"} ${LINK}, and its email status ${l.emailStatus === "NotSet" ? "not set" : `as ${typeof l.emailStatus === "string" && l.emailStatus ? l.emailStatus : "nothing"}`}.`,
+    ifNot: "A family checking out the portal's store couldn't pay online through QuickBooks.", codeChange: true, where: "INVOICE_WRITES.storeCreate in src/plugins/quickbooks/connection/client.ts",
+  },
+  {
     key: "move", group: "writes", title: "Moving a student to another family",
     expects: "QuickBooks puts the student under the other family, billed with it, and changes nothing else.",
     learned: (l) => `${list(l.changed).length ? `The student moved, and these changed too: ${fields(l.changed)}.` : "The student moved, and nothing else changed."} Its open invoice ${yes(l.invoiceStayed) ? "stayed on the student, still open" : "didn't stay as it was"}.`,

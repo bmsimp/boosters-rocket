@@ -4,6 +4,7 @@ import { familyMoney, jobRun, qboCustomer, qboCustomerType, setting, writeQueue 
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { clearMoneyRecords } from "@/plugins/quickbooks/money/company-change";
 import { endBuyoutsOfEarlierCompany } from "@/plugins/quickbooks/buyouts/company-change";
+import { endStoreInvoicesOfEarlierCompany } from "@/plugins/quickbooks/store/company-change";
 import { clearCheckRecords } from "@/plugins/quickbooks/sandbox-check/view";
 import { endLinksOfEarlierCompany } from "@/lib/families/company-change";
 import { ROSTER_LOCK, SHAPE_KEY } from "./shape";
@@ -108,6 +109,8 @@ export const GIVEN_UP_FOR_COMPANY_NOTE = "Given up: the club connected a differe
  * change of company clears (stage 4's slice M7a), and nothing else. The same company, or a cache that says no company,
  * keeps it all and answers false. The caller owns the transaction and holds ROSTER_LOCK.
  *
+ * Ended: every live store order invoice of the old company, its invoice left there and its order closed unpaid at its
+ * next read, and each store item's product cleared (src/plugins/quickbooks/store/company-change.ts, the store spec's slice P3).
  * Ended: every unpaid live buy-out, `earlier_company`, nothing sent to QuickBooks, its invoice left in the old company's
  * books for the treasurer (endBuyoutsOfEarlierCompany(), src/plugins/quickbooks/buyouts/company-change.ts); a paid one keeps counting,
  * and so does an invoiced one its family's stored figures show paid, which is marked paid first (slice M7b2).
@@ -156,6 +159,8 @@ export async function clearRosterOfOtherCompanyLocked(tx: Tx, realmId: string, o
   const at = { fromRealmId: from, toRealmId: realmId, actor: o.actor, ip: o.ip };
   // Every unpaid live buy-out ends as the earlier company's, under each row's lock, before its queued writes are given up.
   await endBuyoutsOfEarlierCompany(tx, at);
+  // So does every live store invoice, and each store item's product is cleared (an id of the old company's).
+  await endStoreInvoicesOfEarlierCompany(tx, at);
   // Every queue item still to go, whatever its kind, is given up: its ids are the old company's, and it is never sent
   // there now. One done or given up already is kept as it was.
   const now = new Date();

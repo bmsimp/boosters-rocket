@@ -11,6 +11,7 @@ import { setting } from "@/lib/db/schema";
 import { formatMoney } from "@/lib/cents";
 import { accountingOn, storeProvider } from "@/plugins/index";
 import type { Plugin } from "@/plugins/types";
+import type { AppFamilyId } from "@/lib/families/ids";
 import { STORE_WHERE_KEY } from "./rules";
 
 /** The club's store as it stands: none, the portal's own, or a store plugin that is on. */
@@ -47,18 +48,26 @@ export const sourceOf = (w: StoreWhere): string | null => (w.kind === "none" ? n
  */
 export type PayWay = { kind: "provider" | "accounting"; plugin: Plugin } | { kind: "table" };
 
-export async function payWayOf(w: StoreWhere, tx?: Tx): Promise<PayWay | null> {
+export async function payWayOf(w: StoreWhere, tx?: Tx, forBag?: { familyId: AppFamilyId; itemIds: readonly string[] }): Promise<PayWay | null> {
   if (w.kind === "none") return null;
   if (w.kind === "provider") return { kind: "provider", plugin: w.plugin };
   const books = await accountingOn(tx);
-  return books?.slots["store.checkout"] ? { kind: "accounting", plugin: books } : { kind: "table" };
+  const checkout = books?.slots["store.checkout"];
+  if (!books || !checkout) return { kind: "table" };
+  // For one family's bag: the books may not take this family's payment online (no link, or an item with no product
+  // there), and then it pays at the booster table (the spec, section 4). The family is the session's, never a page's.
+  if (forBag && checkout.offers && !(await checkout.offers(forBag, tx))) return { kind: "table" };
+  return { kind: "accounting", plugin: books };
 }
+
+/** A name's possessive: "QuickBooks'", "Square's". */
+export const possessive = (name: string): string => (name.endsWith("s") ? `${name}'` : `${name}'s`);
 
 /** The checkout button's words, and the one line by it saying where the family will pay (the mock's table). */
 export function payWords(way: PayWay, totalCents: number): { button: string; line: string } {
   const amount = formatMoney(totalCents);
   if (way.kind === "provider") return { button: `Pay ${amount} on ${way.plugin.name}`, line: `You'll pay on ${way.plugin.name}'s secure page, then come back here.` };
-  if (way.kind === "accounting") return { button: `Pay ${amount} online`, line: "We'll make an invoice and open its Pay online page. Come back here when you've paid." };
+  if (way.kind === "accounting") return { button: `Pay ${amount} online`, line: `We'll make an invoice from the club. You'll pay it on ${possessive(way.plugin.nouns?.books ?? way.plugin.name)} secure page, then come back to your order.` };
   return { button: "Order now, pay at the booster table", line: "We'll save your order. Pay when you pick it up." };
 }
 

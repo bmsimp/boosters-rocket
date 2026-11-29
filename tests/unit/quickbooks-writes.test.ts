@@ -58,7 +58,7 @@ const MAY_SAVE = [CONTACT_EDITS, "src/app/(parent)/family/details/actions.ts"];
 const CONTACT_EDITS_EXPORTS = ["CONTACT_COPY", "ContactView", "SaveContactResult", "loadMyContact", SAVE, "saveDetails", "SaveDetailsOutcome"];
 /** Every write the client sends, by its function's name: the contact edits name none of them (stage 3's slice 11a). */
 const CLIENT_WRITES = ["qboUpdateCustomerContact", "qboUpdateCustomerEmail", "qboCreateCustomer", "qboRenameCustomer", "qboMoveCustomer", "qboSetCustomerActive",
-  "qboCreateInvoice", "qboVoidInvoice"];
+  "qboCreateInvoice", "qboVoidInvoice", "qboCreateStoreInvoice"];
 
 /**
  * The second write, decided in the slice brief of 2026-11-16 (roadmap step 5): a parent's own sign-in email, a sparse
@@ -213,6 +213,41 @@ const BUYOUT_SEND = "sendBuyoutWrite";
 const MAY_BUYOUT_SEND = [BUYOUT_WRITER, "src/plugins/quickbooks/writes/queue.ts"];
 const BUYOUT_ASKS = ["confirmMyBuyout", "switchMyBuyoutBack"];
 const MAY_BUYOUT_ASK = [BUYOUT_WRITER, "src/app/(parent)/volunteer/pay-instead/actions.ts"];
+/**
+ * The store order's invoice (the store spec's slice P3, named in its brief): a create with a line per order line, sent
+ * by the same private sender, named only by the client, the store's writer and the check of the portal's requests; and
+ * the void the store's writer sends for an order unpaid after 7 days, the buy-outs' void. Only the writer and the queue's
+ * job reach its send.
+ */
+const STORE_INVOICE_WRITE = "qboCreateStoreInvoice";
+const STORE_WRITER = "src/plugins/quickbooks/store/writes.ts";
+const MAY_SEND_STORE_INVOICE = [CLIENT, STORE_WRITER, CHECK_WRITER];
+const MAY_SEND_VOID = [CLIENT, BUYOUT_WRITER, CHECK_WRITER, STORE_WRITER];
+const STORE_SEND = "sendStoreWrite";
+const MAY_STORE_SEND = [STORE_WRITER, "src/plugins/quickbooks/writes/queue.ts"];
+/**
+ * The bill-to address in the store's writer: named twice and nowhere else in it. Once to put the sign-in address of the
+ * guardian who placed the order (its `placed_by`, the session's own at checkout) on the queued create, in
+ * beginStoreCheckout(), and once to send the address that item carries, in sendStoreWrite().
+ */
+const STORE_BILL_EMAIL = { put: "billEmail: who.email", sent: "billEmail: w.billEmail" } as const;
+function storeBillEmailProblems(source: string): string[] {
+  const text = code(source), problems: string[] = [];
+  const uses = [...text.matchAll(/\bbillEmail\b[^,)}\n]*/g)].map((m) => ({ at: m.index, what: m[0].trim() }));
+  if (uses.map((u) => u.what).sort().join(" | ") !== [STORE_BILL_EMAIL.put, STORE_BILL_EMAIL.sent].sort().join(" | ")) problems.push(`billEmail is given as ${uses.map((u) => u.what).join(" | ")}`);
+  if (/BillEmail/.test(text)) problems.push("the writer builds a body field itself");
+  const within = (name: string) => {
+    const at = text.indexOf(`export async function ${name}(`), next = text.indexOf("\nexport ", at + 1);
+    return { from: at, to: next < 0 ? text.length : next };
+  };
+  const put = uses.find((u) => u.what === STORE_BILL_EMAIL.put), sent = uses.find((u) => u.what === STORE_BILL_EMAIL.sent);
+  const begin = within("beginStoreCheckout"), send = within(STORE_SEND);
+  if (!put || begin.from < 0 || put.at < begin.from || put.at > begin.to) problems.push("the address is not put on the queued create inside beginStoreCheckout");
+  if (!sent || send.from < 0 || sent.at < send.from || sent.at > send.to) problems.push(`the address is not sent from the queued item inside ${STORE_SEND}`);
+  const beginText = text.slice(begin.from, begin.to);
+  if (!/const \[who\] = await tx\.select\(\{ email: parent\.email \}\)\.from\(parent\)\.where\(eq\(parent\.id, o\.placedBy\)\);/.test(beginText)) problems.push("the address is not the sign-in address of the guardian who placed the order");
+  return problems;
+}
 /** Where the queued create's type is written: it carries the bill-to address from the confirm to every try. */
 const SCHEMA = "src/lib/db/schema.ts";
 /**
@@ -240,13 +275,17 @@ function buyoutBillEmailProblems(source: string): string[] {
   return problems;
 }
 /** Which body each invoice write sends. */
-const INVOICE_BODY = { qboCreateInvoice: "create", qboVoidInvoice: "void" } as const;
+const INVOICE_BODY = { qboCreateInvoice: "create", qboVoidInvoice: "void", qboCreateStoreInvoice: "storeCreate" } as const;
 /** The fields the invoice writes' bodies can carry, in the order INVOICE_WRITES writes them. */
 // `BillEmail` (with its `Address`) was added on purpose on 2026-11-17, named in that slice's brief: the check of the
 // portal's requests sends one on its Pay link probe. After its second run the owner decided, the same day, that a
 // buy-out invoice carries the sign-in address of the guardian who chose it; nobody else gives one (the test below).
+// The store order's invoice (slice P3, named in its brief) adds a line's `Description` and `AllowOnlineCreditCardPayment`.
 const INVOICE_BODY_FIELDS = ["CustomerRef", "Line", "DetailType", "Amount", "SalesItemLineDetail", "ItemRef", "Qty", "UnitPrice", "PrivateNote", "AllowOnlineACHPayment", "EmailStatus",
-  "BillEmail", "Address", "Id", "SyncToken"];
+  "BillEmail", "Address",
+  "CustomerRef", "Line", "DetailType", "Amount", "Description", "SalesItemLineDetail", "ItemRef", "Qty", "UnitPrice", "PrivateNote", "AllowOnlineACHPayment", "AllowOnlineCreditCardPayment",
+  "EmailStatus", "BillEmail", "Address",
+  "Id", "SyncToken"];
 
 /**
  * Every place the word `method` stands in the code. `is` is the request method when it is written out as a plain key
@@ -415,8 +454,9 @@ function invoiceBodyProblems(constant: string): string[] {
   if (fields.join() !== INVOICE_BODY_FIELDS.join()) problems.push(`the bodies carry ${fields.join(", ")}`);
   if (constant.includes("...")) problems.push("a body spreads something in");
   if (/\[[^\]]*\]\s*:/.test(constant)) problems.push("a body has a computed key");
-  if (!constant.includes("create: (c: InvoiceCreate) => ({") || !constant.includes("void: (invoiceId: string, syncToken: string) => ({ Id: invoiceId, SyncToken: syncToken }),")) problems.push("a body is built from something else");
-  if (!constant.includes(`EmailStatus: "NotSet"`)) problems.push("QuickBooks may email the invoice");
+  if (!constant.includes("create: (c: InvoiceCreate) => ({") || !constant.includes("storeCreate: (c: StoreInvoiceCreate) => ({")
+    || !constant.includes("void: (invoiceId: string, syncToken: string) => ({ Id: invoiceId, SyncToken: syncToken }),")) problems.push("a body is built from something else");
+  if ([...constant.matchAll(/EmailStatus: "NotSet"/g)].length !== 2) problems.push("QuickBooks may email the invoice");
   return problems;
 }
 
@@ -438,7 +478,7 @@ function bodyProblems(constant: string): string[] {
 }
 
 /** Every write the client offers, as the check calls them. */
-const ALL_WRITES = [WRITE, EMAIL_WRITE, ...ROSTER_WRITES, ...INVOICE_WRITE_FUNCTIONS];
+const ALL_WRITES = [WRITE, EMAIL_WRITE, ...ROSTER_WRITES, ...INVOICE_WRITE_FUNCTIONS, STORE_INVOICE_WRITE];
 /** The guard every write of the check goes through first, and what it must refuse, written out. */
 const CHECK_GUARD = "async function allowed(run: CheckRun, targets: Target[]): Promise<void> {";
 const GUARD_REFUSES = [`if (environmentOf(c, c.tokenMode) !== "sandbox") throw`, "if (c.realmId !== run.realmId) throw",
@@ -752,12 +792,12 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       expect(methodsIn(sender).map((m) => m.is)).toEqual(["POST"]);
       expect(sender).toContain("/${INVOICE_WRITES.path}`");
       expect(sender).toContain(`url.searchParams.set("operation", INVOICE_WRITES.voidOperation)`);
-      expect([...client.matchAll(/\bsendInvoiceWrite\b/g)]).toHaveLength(1 + INVOICE_WRITE_FUNCTIONS.length);
+      expect([...client.matchAll(/\bsendInvoiceWrite\b/g)]).toHaveLength(1 + INVOICE_WRITE_FUNCTIONS.length + 1);
       expect(client).not.toMatch(/export\s+(async\s+)?function\s+sendInvoiceWrite|export\s*\{[^}]*sendInvoiceWrite/);
     });
 
     it("each build their body from INVOICE_WRITES, refuse an id that isn't one, and carry nothing but their fields", () => {
-      for (const name of INVOICE_WRITE_FUNCTIONS) {
+      for (const name of [...INVOICE_WRITE_FUNCTIONS, STORE_INVOICE_WRITE]) {
         const body = bodyOf(name);
         expect(body, name).toContain(`return sendInvoiceWrite(INVOICE_WRITES.${INVOICE_BODY[name as keyof typeof INVOICE_BODY]}(`);
         expect(body, name).toMatch(/if \(!isQboId\(/);
@@ -768,9 +808,16 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
 
     it("are named by the client and the buy-out module alone, sent from the module and the queue, and asked for from the parent's own actions", () => {
       for (const name of INVOICE_WRITE_FUNCTIONS) {
-        expect(naming(name), `${name} is a buy-out invoice write. A new caller is a decision for a slice brief, not a fix made in passing.`).toEqual([...MAY_SEND_INVOICE_WRITES].sort());
+        expect(naming(name), `${name} is an invoice write. A new caller is a decision for a slice brief, not a fix made in passing.`).toEqual([...(name === "qboVoidInvoice" ? MAY_SEND_VOID : MAY_SEND_INVOICE_WRITES)].sort());
         expect([...writer.matchAll(new RegExp(`\\b${name}\\b`, "g"))], name).toHaveLength(2);
       }
+      // The store order's invoice (slice P3): its create and the void, each named twice in its writer, to import it and to call it.
+      expect(naming(STORE_INVOICE_WRITE), "A new caller is a decision for a slice brief, not a fix made in passing.").toEqual([...MAY_SEND_STORE_INVOICE].sort());
+      const store = code(everything.find((s) => s.file === STORE_WRITER)?.text ?? "");
+      for (const name of [STORE_INVOICE_WRITE, "qboVoidInvoice"]) expect([...store.matchAll(new RegExp(`\\b${name}\\b`, "g"))], name).toHaveLength(2);
+      expect(naming(STORE_SEND)).toEqual([...MAY_STORE_SEND].sort());
+      const storeSend = store.slice(store.indexOf(`export async function ${STORE_SEND}(`), store.indexOf("\nasync function queueItem("));
+      for (const name of [STORE_INVOICE_WRITE, "qboVoidInvoice"]) expect(storeSend, name).toMatch(new RegExp(`\\b${name}\\(`));
       expect(naming(BUYOUT_SEND)).toEqual([...MAY_BUYOUT_SEND].sort());
       for (const ask of BUYOUT_ASKS) expect(naming(ask), ask).toEqual([...MAY_BUYOUT_ASK].sort());
       // Both writes are called inside the module's send, and nowhere else in it.
@@ -784,11 +831,20 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       // guardian who chose the buy-out, from their session, kept with the queued create (its type, in the schema). Nobody else.
       const giving = everything.filter((s) => s.file !== CLIENT && /\bbillEmail\b/.test(code(s.text))).map((s) => s.file).sort();
       expect(giving, "billEmail is a bill-to address QuickBooks keeps. A new giver is a decision for a slice brief, not a fix made in passing.")
-        .toEqual([CHECK_WRITER, `${CHECK_FOLDER}run.ts`, BUYOUT_WRITER, SCHEMA].sort());
-      // In the schema it is the queued create's field alone.
+        .toEqual([CHECK_WRITER, `${CHECK_FOLDER}run.ts`, BUYOUT_WRITER, STORE_WRITER, SCHEMA].sort());
+      // In the schema it is the queued creates' field alone: a buy-out's, and a store order's (slice P3).
       const schema = code(everything.find((s) => s.file === SCHEMA)!.text);
-      expect([...schema.matchAll(/\bbillEmail\b/g)]).toHaveLength(1);
+      expect([...schema.matchAll(/\bbillEmail\b/g)]).toHaveLength(2);
       expect(schema).toMatch(/\{ op: "invoice_create"; [^}\n]*; billEmail\?: string \}/);
+      expect(schema).toMatch(/\{ op: "store_invoice_create"; .*; billEmail: string \}/);
+      // In the store's writer: the ordering guardian's own address put on the queued create, and that item's address sent.
+      const store = everything.find((s) => s.file === STORE_WRITER)!.text;
+      expect(storeBillEmailProblems(store)).toEqual([]);
+      for (const s of [store.replace(STORE_BILL_EMAIL.put, "billEmail: customer"), store.replace(STORE_BILL_EMAIL.sent, "billEmail: r.familyId"),
+        store.replace("eq(parent.id, o.placedBy)", "eq(parent.id, order.reference)")]) {
+        expect(s).not.toBe(store);
+        expect(storeBillEmailProblems(s)).not.toEqual([]);
+      }
       // In the buy-out writer: the session's own address put on the queued create, and that item's address sent.
       const source = everything.find((s) => s.file === BUYOUT_WRITER)!.text;
       expect(buyoutBillEmailProblems(source)).toEqual([]);

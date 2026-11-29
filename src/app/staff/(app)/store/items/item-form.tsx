@@ -2,8 +2,8 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, Field, Notice, TextArea, TextInput } from "@/app/components/ui";
-import { sizeRow, type ItemStart, type Saved, type SizeRow } from "./rows";
+import { ActionOutcome, Button, Field, Notice, Select, TextArea, TextInput } from "@/app/components/ui";
+import { sizeRow, type ItemStart, type ProductStart, type Saved, type SizeRow } from "./rows";
 
 // Add an item and Change this item, for the portal's own store (the store spec, slice C2), inside their Drawer on Store
 // items: the name, the description, a photo, and the sizes with a price and a stock count each. The photo goes up on
@@ -14,7 +14,7 @@ import { sizeRow, type ItemStart, type Saved, type SizeRow } from "./rows";
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed = { ok: false as const, errors: [ACTION_FAILED] };
 
-type Save = (input: { name: string; description: string; photo: string | null; sizes: { id: string | null; name: string; price: string; stock: string; stockWas: string | null }[] }) => Promise<Saved>;
+type Save = (input: { name: string; description: string; photo: string | null; sizes: { id: string | null; name: string; price: string; stock: string; stockWas: string | null }[]; product?: string | null }) => Promise<Saved>;
 
 /** The longest side a photo is sent at, in pixels: sharp on a phone, a few hundred KB. */
 const PHOTO_SIDE = 1600;
@@ -48,13 +48,14 @@ async function smaller(file: File): Promise<Blob> {
 }
 
 /** `fresh`: Add an item, whose fields empty once it is added, ready for the next. */
-export function ItemForm({ start, label, busyLabel, fresh = false, save }: { start: ItemStart; label: string; busyLabel: string; fresh?: boolean; save: Save }) {
+export function ItemForm({ start, product, label, busyLabel, fresh = false, save }: { start: ItemStart; product?: ProductStart; label: string; busyLabel: string; fresh?: boolean; save: Save }) {
   const id = useId();
   const router = useRouter();
   const [name, setName] = useState(start.name);
   const [description, setDescription] = useState(start.description);
   const [photo, setPhoto] = useState<string | null>(start.photoId);
   const [sizes, setSizes] = useState<SizeRow[]>(start.sizes.length ? start.sizes : [{ ...blankSize(), key: "new-0", name: "One size" }]);
+  const [productValue, setProductValue] = useState<string>(product?.value ?? "");
   const [uploading, setUploading] = useState(false);
   const [outcome, setOutcome] = useState<Done | null>(null);
   const [pending, startSaving] = useTransition();
@@ -82,10 +83,11 @@ export function ItemForm({ start, label, busyLabel, fresh = false, save }: { sta
   function submit() {
     if (pending || uploading) return;
     startSaving(async () => {
-      const r = await safely(() => save({ name, description, photo, sizes: sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) }), failed);
+      const r = await safely(() => save({ name, description, photo, sizes: sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })),
+        ...(product ? { product: productValue === "" ? null : productValue } : {}) }), failed);
       say(r.ok ? { ok: true, message: r.message } : r);
       if (!r.ok) return;
-      if (fresh) { setName(""); setDescription(""); setPhoto(null); setSizes([{ ...blankSize(), name: "One size" }]); }
+      if (fresh) { setName(""); setDescription(""); setPhoto(null); setSizes([{ ...blankSize(), name: "One size" }]); setProductValue(""); }
       else setSizes(r.sizes.map(sizeRow));
       router.refresh();
     });
@@ -125,6 +127,12 @@ export function ItemForm({ start, label, busyLabel, fresh = false, save }: { sta
         ))}
         {sizes.length < 30 && <p><Button variant="tonal" onClick={() => setSizes((all) => [...all, blankSize()])}>Add a size</Button></p>}
       </fieldset>
+      {product && (
+        <Select id={`${id}-product`} label={product.label} hint={product.hint} value={productValue} onChange={(e) => setProductValue(e.target.value)}>
+          <option value="">None: paid at the booster table</option>
+          {product.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </Select>
+      )}
       {outcome && <ActionOutcome state={outcome} ref={answer} />}
       <p><Button type="submit" size="lg" busy={pending || uploading}>{pending ? busyLabel : label}</Button></p>
     </form>

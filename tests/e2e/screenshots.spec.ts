@@ -862,6 +862,52 @@ test("the portal's store with a photo and Mark paid, for the owner to look at", 
   await page.screenshot(shot("store-c2-parent-item", info.project.name));
 });
 
+// QuickBooks checkout for the portal's store, slice P3 (docs/superpowers/specs/2026-11-29-store-plugin-design.md):
+// Change this item's Drawer with its QuickBooks product field, the parent's order page as the Pay online step (its
+// invoice made, its link kept), and an order QuickBooks showed paid, at each project's width. The products, the two
+// orders and their invoices' rows are stored here and taken away after; nothing is pressed and nothing reaches Intuit.
+test("the store's QuickBooks checkout, for the owner to look at", async ({ page, context }, info) => {
+  const waiting = "57a0e000-0000-4000-8000-0000000000e1", paid = "57a0e000-0000-4000-8000-0000000000e2";
+  const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  try {
+    await sql`INSERT INTO qbo_item (qbo_id, name, type, active, realm_id) VALUES ('9101', 'Spirit wear sales', 'Service', true, ${REALM}), ('9102', 'Concert tickets', 'Service', true, ${REALM})`;
+    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9101', ${REALM})`;
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, pay_plugin, provider_ref, pay_url, paid_at, created_at) VALUES
+      (${waiting}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'waiting', 3600, 'quickbooks', ${waiting}, 'https://connect.intuit.com/t/scs-v1-e2e-screenshot', null, now() - interval '5 minutes'),
+      (${paid}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'paid', 2600, 'quickbooks', ${paid}, null, now() - interval '1 hour', now() - interval '2 hours')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_student_id, for_name, quantity, price_cents) VALUES
+      (${waiting}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', null, 'Xochitl', 2, 1800),
+      (${paid}, ${E2E_STORE.shirtYouthL}, 'Marching band T-shirt', 'Youth L', null, 'Xochitl', 1, 1800),
+      (${paid}, ${E2E_STORE.ticketOne}, 'Winter concert ticket', 'One seat', null, 'The family', 1, 800)`;
+    await sql`INSERT INTO qbo_store_invoice (order_id, family_id, customer_qbo_id, realm_id, state, invoice_qbo_id, invoice_sync_token, pay_url) VALUES
+      (${waiting}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'invoiced', '7701', '0', 'https://connect.intuit.com/t/scs-v1-e2e-screenshot'),
+      (${paid}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'paid', '7702', '0', null)`;
+
+    await page.goto(`/staff/store/items?change-item=${E2E_STORE.shirt}`);
+    const editor = page.getByRole("dialog", { name: "Change Marching band T-shirt" });
+    await expect(editor.getByLabel("QuickBooks product")).toHaveValue("9101");
+    await editor.getByLabel("QuickBooks product").scrollIntoViewIfNeeded();
+    await settle(page);
+    await page.screenshot(shot("store-p3-item-product", info.project.name));
+
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/store/orders/${waiting}`);
+    await expect(page.getByRole("link", { name: "Pay $36.00 online" })).toHaveAttribute("href", "https://connect.intuit.com/t/scs-v1-e2e-screenshot");
+    await settle(page);
+    await page.screenshot(shot("store-p3-pay-online", info.project.name));
+    await page.goto(`/store/orders/${paid}`);
+    await expect(page.getByText("Thank you. Your order is paid.")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-p3-paid-order", info.project.name));
+  } finally {
+    await sql`DELETE FROM qbo_store_invoice WHERE order_id IN (${waiting}, ${paid})`;
+    await sql`DELETE FROM store_order_line WHERE order_id IN (${waiting}, ${paid})`;
+    await sql`DELETE FROM store_order WHERE id IN (${waiting}, ${paid})`;
+    await sql`DELETE FROM qbo_store_item WHERE item_id = ${E2E_STORE.shirt}`;
+    await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9101', '9102') AND realm_id = ${REALM}`;
+  }
+});
+
 // Web Push's Health line (the follow-ups to PR #142, docs/agents/push.md): the Notifications line on the Health page, with
 // the keys made (the Display page makes them when the worker hasn't, as no worker runs beside these tests) and taken
 // away after when this test made them. Light and dark, at each width. Nothing is pressed.

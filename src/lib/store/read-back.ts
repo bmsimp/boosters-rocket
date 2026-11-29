@@ -64,11 +64,11 @@ export async function readBackOrders(now = new Date()): Promise<{ asked: number;
   return { asked, changed, failed };
 }
 
-/** Waiting orders of this plugin past WAITING_MS: cancelled at the plugin first, then closed here. */
+/** Waiting orders of this plugin past its wait (`waitingMs`, or WAITING_MS): cancelled at the plugin first, then closed here. */
 async function expireOld(pluginKey: string, now: Date): Promise<number> {
   const orders = installedPlugin(pluginKey)?.slots["store.orders"];
   const old = await db.select({ id: storeOrder.id, ref: storeOrder.providerRef }).from(storeOrder)
-    .where(and(eq(storeOrder.payPlugin, pluginKey), eq(storeOrder.state, "waiting"), lt(storeOrder.createdAt, new Date(now.getTime() - WAITING_MS))));
+    .where(and(eq(storeOrder.payPlugin, pluginKey), eq(storeOrder.state, "waiting"), lt(storeOrder.createdAt, new Date(now.getTime() - (orders?.waitingMs ?? WAITING_MS)))));
   let n = 0;
   for (const o of old) {
     // Never closed here while it could still be paid there: only once the plugin says it cancelled the page.

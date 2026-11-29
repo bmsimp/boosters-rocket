@@ -728,10 +728,18 @@ export type BuyoutWrite =
   | { op: "invoice_create"; buyoutId: string; customerQboId: string; itemQboId: string; units: number; unitCents: number; billEmail?: string }
   | { op: "invoice_void"; buyoutId: string; invoiceQboId: string; customerQboId: string; why: "switched_back" | "student_moved" };
 /**
- * Everything the write queue holds: the staff roster writes and the buy-out invoice writes, as they are sent, in
- * QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
+ * A store order's invoice (the store spec, slice P3): one line per order line, each a QuickBooks product, how many, the
+ * price of one in cents and the line's words (the item, the size, and for whom), and the ordering guardian's sign-in
+ * address as the bill-to, kept with the queued create so every try sends the same one; and its void, after 7 days unpaid.
  */
-export type QueuedWrite = RosterWrite | BuyoutWrite;
+export type StoreInvoiceWrite =
+  | { op: "store_invoice_create"; orderId: string; customerQboId: string; lines: { itemQboId: string; quantity: number; unitCents: number; description: string }[]; billEmail: string }
+  | { op: "store_invoice_void"; orderId: string; invoiceQboId: string; customerQboId: string };
+/**
+ * Everything the write queue holds: the staff roster writes, the buy-out invoice writes and the store invoice writes, as
+ * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
+ */
+export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite;
 
 /**
  * Staff roster writes and buy-out invoice writes that QuickBooks didn't take at the time and may take later (v1 spec §4,
@@ -2108,4 +2116,47 @@ export const storeOrderLine = pgTable("store_order_line", {
   index("store_order_line_order_ix").on(t.orderId),
   check("store_order_line_quantity", sql`${t.quantity} between 1 and 20`),
   check("store_order_line_price", sql`${t.priceCents} >= 0`),
+]);
+
+/**
+ * The QuickBooks product (a `qbo_item`) each item of the portal's own store sells to (the store spec, slice P3): one
+ * line of the order's invoice carries it. QuickBooks' own: in the company the roster was read from (`realm_id`), and
+ * cleared when a different company is connected (src/plugins/quickbooks/store/company-change.ts). The QuickBooks plugin's.
+ */
+export const qboStoreItem = pgTable("qbo_store_item", {
+  itemId: uuid("item_id").primaryKey().references(() => storeItem.id, { onDelete: "restrict" }),
+  itemQboId: text("item_qbo_id").notNull(),
+  realmId: text("realm_id").notNull(),
+  updatedAt: updated(),
+});
+
+/** Where a store order's QuickBooks invoice stands (src/plugins/quickbooks/store/writes.ts). */
+const STORE_INVOICE_STATES = ["being_invoiced", "invoiced", "paid", "being_voided", "voided", "refused", "stuck", "ended"] as const;
+export type StoreInvoiceState = (typeof STORE_INVOICE_STATES)[number];
+
+/**
+ * A store order paid through QuickBooks (the store spec, slice P3): one invoice on the family's own customer, its lines
+ * the order's. `order_id` is the order the core made from the session's family's bag, and `family_id` that order's
+ * family, never a value from a page. What it bills is QuickBooks': the customer, the invoice, its version, its Pay
+ * online link (`pay_url`, https only) and the company (`realm_id`). `flag` is for the treasurer: something was paid on
+ * an invoice the portal would have voided, it is gone from the customer's invoices, or it landed on another customer.
+ * A change of company ends a live one (`ended`), its invoice left in the old company's books.
+ */
+export const qboStoreInvoice = pgTable("qbo_store_invoice", {
+  orderId: uuid("order_id").primaryKey().references(() => storeOrder.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  customerQboId: text("customer_qbo_id").notNull(),
+  realmId: text("realm_id").notNull(),
+  state: text("state", { enum: STORE_INVOICE_STATES }).notNull(),
+  invoiceQboId: text("invoice_qbo_id"),
+  invoiceSyncToken: text("invoice_sync_token"),
+  payUrl: text("pay_url"),
+  flag: text("flag", { enum: ["missing", "part_paid", "void_refused", "other_customer"] }),
+  lastCode: text("last_code"),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  index("qbo_store_invoice_state_ix").on(t.state),
+  check("qbo_store_invoice_made", sql`${t.state} in ('being_invoiced', 'refused', 'stuck', 'ended', 'voided') or ${t.invoiceQboId} is not null`),
+  check("qbo_store_invoice_pay_url", sql`${t.payUrl} is null or (${t.payUrl} like 'https://%' and char_length(${t.payUrl}) <= 2000)`),
 ]);

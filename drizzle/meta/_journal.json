@@ -505,6 +505,13 @@
       "when": 1795975446191,
       "tag": "0071_store_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795981327918,
+      "tag": "0072_store_quickbooks",
+      "breakpoints": true
     }
   ]
 }
