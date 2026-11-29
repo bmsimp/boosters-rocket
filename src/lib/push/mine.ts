@@ -61,7 +61,7 @@ export async function saveMyKinds(ctx: ParentCtx, kinds: unknown): Promise<Resul
       .where(and(eq(pushSubscription.sessionId, ctx.sessionId), eq(pushSubscription.parentId, ctx.parentId))).returning({ id: pushSubscription.id });
     if (!rows.length) return { ok: false as const, errors: ["Notifications aren't on for this device. Turn them on first."] };
     await writeAudit({ actor: actorOf(ctx), action: "parent.push.kinds", targetType: "parent", targetId: ctx.parentId, after: k, ip: ctx.ip }, tx);
-    return { ok: true as const, message: "Saved. This device will be told about what you chose." };
+    return { ok: true as const, message: "Saved. You'll get notices for what you ticked." };
   });
 }
 

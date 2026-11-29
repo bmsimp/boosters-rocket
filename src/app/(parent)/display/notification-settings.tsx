@@ -9,6 +9,7 @@ import { saveNotificationKindsAction, turnOffNotificationsAction, turnOnNotifica
 type Kinds = { messages: boolean; dueDates: boolean; shifts: boolean };
 type Result = { ok: true; message: string } | { ok: false; errors: string[] };
 const FAILED: Result = { ok: false, errors: [ACTION_FAILED] };
+const NONE_TICKED: Result = { ok: false, errors: ["Tick at least one kind, or turn notifications off."] };
 const NOT_HERE: Result = { ok: false, errors: ["Notifications couldn't be turned on here. Try again, or check that notifications are allowed for this site."] };
 
 function readFacts(on: boolean): NotificationFacts {
@@ -46,11 +47,16 @@ export function NotificationSettings({ on, kinds: saved, publicKey }: { on: bool
   if (view === "unknown") return null;
 
   const done = (result: Result) => { setAnswer((a) => ({ round: (a?.round ?? 0) + 1, result })); setBusy(false); };
+  const none = !kinds.messages && !kinds.dueDates && !kinds.shifts;
   const turnOn = async () => {
     if (busy) return;
+    if (none) return done(NONE_TICKED);
     setBusy(true);
     try {
-      if ((await Notification.requestPermission()) !== "granted") { setFacts(readFacts(on)); return done(NOT_HERE); }
+      if ((await Notification.requestPermission()) !== "granted") {
+        // Refused: the blocked notice says what to do, with no second message.
+        setFacts(readFacts(on)); setBusy(false); return;
+      }
       const reg = await worker();
       if (!reg) return done(NOT_HERE);
       const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
@@ -61,6 +67,7 @@ export function NotificationSettings({ on, kinds: saved, publicKey }: { on: bool
   };
   const save = async () => {
     if (busy) return;
+    if (none) return done(NONE_TICKED);
     setBusy(true);
     done(await safely(() => saveNotificationKindsAction(kinds), FAILED));
   };
@@ -81,7 +88,7 @@ export function NotificationSettings({ on, kinds: saved, publicKey }: { on: bool
       {view === "unsupported" && <Notice tone="info" live="none">This browser can&apos;t show notifications from the portal. Your email still gets everything.</Notice>}
       {view === "blocked" && <Notice tone="warning" live="none">Notifications are blocked for this site. Allow them in your browser or phone settings, then come back here.</Notice>}
       {(view === "off" || view === "on") && (
-        <form onSubmit={(e) => { e.preventDefault(); void (view === "on" ? save() : turnOn()); }}>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); void (view === "on" ? save() : turnOn()); }}>
           <fieldset className="checks">
             <legend>Tell me about</legend>
             <Checkbox id="push-messages" label="Club messages" checked={kinds.messages} onChange={tick("messages")} />

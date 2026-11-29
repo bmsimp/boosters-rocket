@@ -643,8 +643,12 @@ test("Add to my calendar and Settings › Calendar links, for the owner to look 
 
 test("the Display page's notifications card, off and on, for the owner to look at", async ({ page, context }, info) => {
   await context.addCookies([parentSessionCookie()]);
-  // A headless browser says no to notifications until it is told to allow them: the card would show "blocked".
-  await context.grantPermissions(["notifications"]);
+  // Headless Chromium answers "denied" for notifications whatever it is granted, so the card would show "blocked":
+  // for the picture, the page is told the person hasn't been asked yet, then that they said yes. Nothing is pressed.
+  const askedAs = (answer: string) => context.addInitScript((v) => {
+    Object.defineProperty(Notification, "permission", { get: () => v, configurable: true });
+  }, answer);
+  await askedAs("default");
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/display");
@@ -654,6 +658,7 @@ test("the Display page's notifications card, off and on, for the owner to look a
     await settle(page);
     await page.screenshot(shot(`notifications-off-${scheme}`, info.project.name));
   }
+  await askedAs("granted"); // runs after the first, so it is the one the page reads
   const [session] = await sql<{ id: string; parent_id: string }[]>`SELECT s.id, u.parent_id FROM parent_auth_session s JOIN parent_auth_user u ON u.id = s.user_id WHERE s.token = ${PARENT_SESSION_TOKEN}`;
   await sql`INSERT INTO push_subscription (session_id, parent_id, endpoint, p256dh, auth, shifts)
     VALUES (${session!.id}, ${session!.parent_id}, ${"https://fcm.googleapis.com/fcm/send/e2e-screenshot"}, ${Buffer.alloc(65, 4).toString("base64url")}, ${Buffer.alloc(16, 9).toString("base64url")}, false)`;

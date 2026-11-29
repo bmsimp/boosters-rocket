@@ -20,7 +20,7 @@ export default async function DisplayPage() {
   return (
     <main className="wrap single">
       <h1 className="page-title">Display</h1>
-      <p className="lede">Make the portal easier to see and read. Changes apply right away.</p>
+      <p className="lede">Make the portal easier to see and read, and choose what this device tells you.</p>
       {/* On a phone Family has no tab (the bar holds five): it is here, under the initials. From 840px it is in the top links. */}
       <nav className="display-family" aria-label="Your family">
         <List><ListRow href="/family" title="Family" meta="Your students, guardians and contact details" /></List>
