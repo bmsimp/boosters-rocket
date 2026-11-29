@@ -1830,7 +1830,7 @@ export const clubEventGroup = pgTable("club_event_group", {
  * One device's Web Push subscription (docs/superpowers/specs/2026-11-29-native-apps-design.md, section 6): the browser's
  * push address and keys, held against the parent session that turned it on, and gone with it (`ON DELETE CASCADE`):
  * signing out, Sign out everywhere, a block, a reset, a password change, sign-ins switched off and the clean-up of
- * expired sessions all end the session row, and with it this one, so a signed-out device is sent nothing (forgetting a device ends no session, so it ends no subscription). One per
+ * expired sessions all end the session row, and with it this one, so a signed-out device is sent nothing (forgetting a device ends no session, but it deletes the subscriptions of the person's sessions made on it: src/lib/parents/signin-settings.ts). One per
  * session and one per push address: turning it on again on the same browser replaces the row. `endpoint` is the push
  * service's address, kept only when its host is a known push service's (src/lib/push/rules.ts), so the
  * portal never posts anywhere else. The kinds are the parent's choices on the Display page. Written by the parent's own

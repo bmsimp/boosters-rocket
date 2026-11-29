@@ -3,9 +3,9 @@
 // device is the session. Nothing here takes an id from the browser; the one thing it takes, the browser's subscription,
 // is checked as untrusted (checkSubscription()).
 import "server-only";
-import { and, eq, ne } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { pushSubscription } from "@/lib/db/schema";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
+import { parentAuthSession, pushSubscription } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { ParentCtx } from "@/lib/guards";
 import { parentActor } from "@/lib/parents/sessions";
@@ -73,4 +73,18 @@ export async function turnOffMine(ctx: ParentCtx): Promise<Result> {
     if (rows.length) await writeAudit({ actor: actorOf(ctx), action: "parent.push.off", targetType: "parent", targetId: ctx.parentId, ip: ctx.ip }, tx);
     return { ok: true as const, message: "Notifications are off for this device." };
   });
+}
+
+/**
+ * In a forget's own transaction (src/lib/parents/signin-settings.ts), before the devices are deleted: the notifications
+ * of this person's sessions made on those devices end, with the pushes waiting for them (the owner's decision of
+ * 2026-11-29: a forgotten device stops getting notifications, though its session goes on). Returns how many ended; the
+ * caller's audit row counts them.
+ */
+export async function endPushForDevices(tx: Tx, parentId: string, deviceIds: string[]): Promise<number> {
+  if (deviceIds.length === 0) return 0;
+  const sessions = tx.select({ id: parentAuthSession.id }).from(parentAuthSession).where(inArray(parentAuthSession.deviceId, deviceIds));
+  const ended = await tx.delete(pushSubscription)
+    .where(and(eq(pushSubscription.parentId, parentId), inArray(pushSubscription.sessionId, sessions))).returning({ id: pushSubscription.id });
+  return ended.length;
 }

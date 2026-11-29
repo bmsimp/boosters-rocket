@@ -14,6 +14,7 @@ import type { ParentCtx } from "@/lib/guards";
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { passwordChangedMessage } from "@/lib/mail/messages";
 import { checkBreach } from "./breach-check";
+import { endPushForDevices } from "@/lib/push/mine";
 import { markBreachCheck } from "./breach-mark";
 import { canChangeMyEmail } from "./email-change";
 import { PASSWORD_COPY, askWords } from "./password-copy";
@@ -240,6 +241,10 @@ export async function forgetMyDevice(ctx: Me, deviceId: unknown): Promise<Settin
     const me = await provedUnderLock(tx, ctx);
     if (!me) return "not_proved" as const;
     const thisOne = (await sessionDeviceId(tx, ctx)) === deviceId.toLowerCase();
+    // A forgotten device stops getting notifications (docs/agents/push.md): only the person's own unexpired device.
+    const [mine] = await tx.select({ id: parentDevice.id }).from(parentDevice)
+      .where(and(eq(parentDevice.id, deviceId), eq(parentDevice.parentId, ctx.parentId), gt(parentDevice.expiresAt, me.now)));
+    const pushEnded = mine ? await endPushForDevices(tx, ctx.parentId, [mine.id]) : 0;
     const gone = await tx.delete(parentDevice)
       .where(and(eq(parentDevice.id, deviceId), eq(parentDevice.parentId, ctx.parentId), gt(parentDevice.expiresAt, me.now)))
       .returning({ id: parentDevice.id });
@@ -247,7 +252,7 @@ export async function forgetMyDevice(ctx: Me, deviceId: unknown): Promise<Settin
     const factors = { app: await hasAuthenticator(ctx.parentId, tx), passkey: await hasPasskey(ctx.parentId, tx),
       strict: (await getParentSettings(tx)).level === "strict" };
     await writeAudit({ actor: parentActor({ id: ctx.parentId, email: me.email }), action: "parent.device.forgotten", targetType: "parent", targetId: ctx.parentId,
-      after: { deviceId: gone[0]!.id, thisDevice: thisOne }, ip: ctx.ip }, tx);
+      after: { deviceId: gone[0]!.id, thisDevice: thisOne, ...(pushEnded ? { notificationsEnded: pushEnded } : {}) }, ip: ctx.ip }, tx);
     return factors;
   });
   if (done === "not_proved") return PROVE_AGAIN;
@@ -272,6 +277,9 @@ export async function forgetMyOtherDevices(ctx: Me): Promise<SettingsResult> {
     const me = await provedUnderLock(tx, ctx);
     if (!me) return false;
     const kept = await sessionDeviceId(tx, ctx);
+    const forgetting = await tx.select({ id: parentDevice.id }).from(parentDevice)
+      .where(kept ? and(eq(parentDevice.parentId, ctx.parentId), ne(parentDevice.id, kept)) : eq(parentDevice.parentId, ctx.parentId));
+    const pushEnded = await endPushForDevices(tx, ctx.parentId, forgetting.map((d) => d.id));
     const gone = await tx.delete(parentDevice)
       .where(kept ? and(eq(parentDevice.parentId, ctx.parentId), ne(parentDevice.id, kept)) : eq(parentDevice.parentId, ctx.parentId))
       .returning({ id: parentDevice.id });
@@ -280,7 +288,7 @@ export async function forgetMyOtherDevices(ctx: Me): Promise<SettingsResult> {
     const [stillTheirs] = kept ? await tx.select({ id: parentDevice.id }).from(parentDevice)
       .where(and(eq(parentDevice.id, kept), eq(parentDevice.parentId, ctx.parentId), gt(parentDevice.expiresAt, me.now))) : [];
     await writeAudit({ actor: parentActor({ id: ctx.parentId, email: me.email }), action: "parent.devices.forgotten", targetType: "parent", targetId: ctx.parentId,
-      after: { devicesForgotten: gone.length, thisDeviceKept: stillTheirs !== undefined }, ip: ctx.ip }, tx);
+      after: { devicesForgotten: gone.length, thisDeviceKept: stillTheirs !== undefined, ...(pushEnded ? { notificationsEnded: pushEnded } : {}) }, ip: ctx.ip }, tx);
     return { kept: stillTheirs !== undefined, app: await hasAuthenticator(ctx.parentId, tx), passkey: await hasPasskey(ctx.parentId, tx),
       strict: (await getParentSettings(tx)).level === "strict" };
   });

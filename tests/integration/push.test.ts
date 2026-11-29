@@ -16,7 +16,7 @@ vi.mock("@/lib/push/sender", () => ({ deliverPush: async (sub: { endpoint: strin
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, clubMessage, parent, parentAuthSession, pushSend, pushSubscription, requirement, requirementProgress, setting } from "@/lib/db/schema";
+import { auditLog, clubMessage, parent, parentAuthSession, parentAuthUser, pushSend, pushSubscription, requirement, requirementProgress, setting } from "@/lib/db/schema";
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import { myPush, saveMyKinds, turnOffMine, turnOnMine } from "@/lib/push/mine";
 import { PUSH_KEYS_KEY, pushKeys, pushPublicKey } from "@/lib/push/keys";
@@ -29,8 +29,10 @@ import { subjectColumns } from "../helpers/app-records";
 import { sendVolunteerReminders } from "@/lib/volunteer/reminders";
 import { turnOnNotificationsAction } from "@/app/(parent)/display/notification-actions";
 import DisplayPage from "@/app/(parent)/display/page";
-import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
-import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
+import { resetDb, seedParentSession, seedStaff, seedWorkingMail } from "../helpers/db";
+import { seedDevice } from "../helpers/signin-links";
+import { FAMILY_A, FAMILY_B, proveRecently, seedTwoFamilies, type SeededParent } from "../helpers/parent";
+import { forgetMyDevice, forgetMyOtherDevices } from "@/lib/parents/signin-settings";
 import { seedEvent, seedSignup } from "../helpers/volunteer";
 
 /**
@@ -117,6 +119,40 @@ describe("a device's subscription", () => {
     await db.delete(parentAuthSession).where(eq(parentAuthSession.id, a.identity.sessionId));
     expect((await db.select().from(pushSubscription)).map((r) => r.parentId)).toEqual([b.identity.parentId]);
     expect(await turnOnMine(ctxOf(a.identity), subFor("after-sign-out"), undefined)).toMatchObject({ ok: false });
+  });
+});
+
+describe("forgetting a device (the owner's decision of 2026-11-29)", () => {
+  const deviceOf = async (p: SeededParent) => (await db.select({ d: parentAuthSession.deviceId }).from(parentAuthSession).where(eq(parentAuthSession.id, p.identity.sessionId)))[0]!.d!;
+
+  it("ends that device's notifications, and only its own person's: another family's device id ends nothing", async () => {
+    const { a, b } = await twoDevices();
+    await proveRecently(a.identity);
+    // B's device, named by A: refused, and B's notifications stand.
+    expect(await forgetMyDevice(ctxOf(a.identity), await deviceOf(b))).toMatchObject({ ok: false });
+    expect(await myPush(ctxOf(b.identity))).toMatchObject({ on: true });
+    await post();
+    expect(await forgetMyDevice(ctxOf(a.identity), await deviceOf(a))).toMatchObject({ ok: true });
+    expect(await myPush(ctxOf(a.identity))).toEqual({ on: false });
+    expect(await myPush(ctxOf(b.identity))).toMatchObject({ on: true });
+    // What was waiting for it goes too: only B's device is sent anything.
+    await sendPushes();
+    expect(endpointsSent()).toEqual([subFor("device-b").endpoint]);
+    expect((await audits("parent.device.forgotten"))[0]!.after).toMatchObject({ notificationsEnded: 1 });
+  });
+
+  it("forgetting every other device ends their notifications and keeps this one's", async () => {
+    const { a, b } = await twoDevices();
+    // A second sign-in of A's, on another device, with notifications on.
+    const other = await seedDevice(a.identity.parentId);
+    const [user] = await db.select({ id: parentAuthUser.id }).from(parentAuthUser).where(eq(parentAuthUser.parentId, a.identity.parentId));
+    const second = await seedParentSession(user!.id, { familyId: a.identity.familyId, strongAt: new Date(), deviceId: other.id });
+    expect(await turnOnMine({ ...ctxOf(a.identity), sessionId: second.id }, subFor("device-a2"), undefined)).toMatchObject({ ok: true });
+    await proveRecently(a.identity);
+    expect(await forgetMyOtherDevices(ctxOf(a.identity))).toMatchObject({ ok: true });
+    expect((await db.select({ e: pushSubscription.endpoint }).from(pushSubscription)).map((r) => r.e).sort())
+      .toEqual([subFor("device-a").endpoint, subFor("device-b").endpoint].sort());
+    void b;
   });
 });
 
