@@ -1850,3 +1850,40 @@ export const calendarFeed = pgTable("calendar_feed", {
   uniqueIndex("calendar_feed_token_hash_uq").on(t.tokenHash),
   index("calendar_feed_parent_ix").on(t.parentId),
 ]);
+
+/**
+ * The mail about a club event staff cancelled or changed (the calendar spec, section 6; slice C5), one row per address,
+ * staff only. Queued in the cancel's or change's own transaction while the club allows email (`messages.email_allowed`)
+ * and the staff member left "Email the families" ticked: the sign-in address of every person who isn't blocked and has a
+ * guardian row that counts at the gate in a family the event is for (src/lib/calendar/mail.ts). `kind` is `cancelled`
+ * (`event_ids` every event that one cancel cancelled, in order, the one pressed first) or `changed` (`event_ids` the one
+ * event, `revision` the one it was changed to, `was_when` and `was_place` what it was before). The worker reads the events
+ * as they are at the send, sends `queued` rows a batch at a wake, and keeps `queued`, `tries`, `reason` and `next_try_at`
+ * as `message_mail` does: only a refusal of the address counts a try (three, then `failed`), and a failure of the mail
+ * itself puts the queue off, 5, 15, then 60 minutes. Not keyed by a QuickBooks id. Rows over 90 days old are removed by
+ * the daily clean-up.
+ */
+export const calendarMail = pgTable("calendar_mail", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => clubEvent.id, { onDelete: "restrict" }),
+  kind: text("kind", { enum: ["cancelled", "changed"] }).notNull(),
+  eventIds: uuid("event_ids").array().notNull(),
+  revision: integer("revision").notNull(),
+  wasWhen: text("was_when"),
+  wasPlace: text("was_place"),
+  address: text("address").notNull(),
+  status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
+  tries: integer("tries").notNull().default(0),
+  reason: text("reason"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  /** While the mail itself is failing (not this address), not tried before this time: 5, 15, then every 60 minutes. Null: due now. */
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("calendar_mail_address_uq").on(t.eventId, t.kind, t.revision, t.address),
+  index("calendar_mail_queued_ix").on(t.status).where(sql`status = 'queued'`),
+  check("calendar_mail_address_lower", sql`${t.address} = lower(btrim(${t.address}))`),
+  check("calendar_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
+  check("calendar_mail_events", sql`cardinality(${t.eventIds}) >= 1 and cardinality(${t.eventIds}) <= 60 and ${t.eventIds}[1] = ${t.eventId}`),
+  check("calendar_mail_was", sql`${t.kind} = 'changed' or (${t.wasWhen} is null and ${t.wasPlace} is null)`),
+]);

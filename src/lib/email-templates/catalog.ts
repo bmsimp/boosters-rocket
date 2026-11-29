@@ -460,13 +460,67 @@ export const clubMessage: EmailDef<ClubMessageData> = {
       html: `${PARAGRAPH}Fittings are in the band room from 9 to noon. Bring the shoes you&#39;ll march in.</p>` } }),
 };
 
+/* ---- The club's calendar: an event cancelled or changed (the calendar spec, section 6; slice C5) ---- */
+
+/** A club event's day and place in words, as the mail shows them. */
+export type ClubEventWords = { when: string; place: string };
+const CLUB_EVENT: FieldDef = { id: "event", label: "Event", sample: "Home game vs. Central" };
+const CLUB_WHEN: FieldDef = { id: "when", label: "When", sample: "Friday, October 9, 7:00 pm to 9:30 pm" };
+const SAMPLE_CLUB_EVENT: ClubEventWords = { when: CLUB_WHEN.sample, place: "Lakeside High stadium" };
+const clubEventFile = (content: string, method: "PUBLISH" | "CANCEL"): MailAttachment => ({ filename: "club-event.ics", contentType: `text/calendar; charset=utf-8; method=${method}`, content });
+const clubEventLines = (e: ClubEventWords) => [`When: ${e.when}`, ...(e.place ? [`Where: ${e.place}`] : [])];
+const questions = () => para("Questions? Write to ", f("contact"), ".");
+
+type EventCancelledData = { event: string; events: ClubEventWords[]; words: string | null; link: string; calendar: string };
+export const calendarEventCancelled: EmailDef<EventCancelledData> = {
+  key: "calendar_event_cancelled", group: "Season and messages", title: "Event cancelled", sentWhen: "When staff cancel a club event and email families.",
+  fields: [...COMMON, CLUB_EVENT, CLUB_WHEN],
+  values: (d, b) => ({ ...common(b), event: d.event, when: d.events[0]?.when ?? null }),
+  fixed: [
+    { id: "events", label: "the days cancelled", render: (o) => lines(o.events.length === 1
+      ? clubEventLines(o.events[0]!)
+      : [`These ${o.events.length} days are cancelled:`, ...o.events.map((e) => e.when)]) },
+    { id: "words", label: "the club's words about it", render: (o) => lines(o.words ? [`The club says: “${o.words}”`] : []) },
+    { id: "link", label: "the link to the calendar", render: (o) => lines([`See it on your family's calendar: ${o.link}`]) },
+    calendarLine("If you added it to your calendar, opening the calendar file with this email takes it out again."),
+  ],
+  links: true,
+  subject: { default: "Cancelled: {Event}" },
+  body: doc(para("The club has cancelled ", f("event"), "."), fixedPart("events"), fixedPart("words"), fixedPart("link"), fixedPart("calendar"), questions()),
+  sample: (b) => ({ event: CLUB_EVENT.sample, events: [SAMPLE_CLUB_EVENT], words: "The field is flooded. We'll play Thursday instead.", link: sampleLink(b, "/calendar"), calendar: SAMPLE_CALENDAR }),
+  attachments: (o) => [clubEventFile(o.calendar, "CANCEL")],
+};
+
+type EventChangedData = { event: string; now: ClubEventWords; was: ClubEventWords | null; link: string; calendar: string };
+export const calendarEventChanged: EmailDef<EventChangedData> = {
+  key: "calendar_event_changed", group: "Season and messages", title: "Event changed", sentWhen: "When staff change a club event's day, time or place and email families.",
+  fields: [...COMMON, CLUB_EVENT, CLUB_WHEN],
+  values: (d, b) => ({ ...common(b), event: d.event, when: d.now.when }),
+  fixed: [
+    { id: "event", label: "when and where, and what they were", render: (o) => {
+      const when = o.was === null || o.was.when === o.now.when ? `When: ${o.now.when}` : `When: ${o.now.when} (it was ${o.was.when})`;
+      const was = o.was?.place ?? o.now.place;
+      const where = was === o.now.place ? (o.now.place ? [`Where: ${o.now.place}`] : [])
+        : !o.now.place ? [`Where: no place now (it was ${was})`] : !was ? [`Where: ${o.now.place} (no place was given before)`] : [`Where: ${o.now.place} (it was ${was})`];
+      return lines([when, ...where]);
+    } },
+    { id: "link", label: "the link to the calendar", render: (o) => lines([`See it on your family's calendar: ${o.link}`]) },
+    calendarLine("The calendar file with this email adds it to your calendar, or replaces the one you had."),
+  ],
+  links: true,
+  subject: { default: "Changed: {Event}" },
+  body: doc(para("The club has changed the day, time or place of ", f("event"), "."), fixedPart("event"), fixedPart("link"), fixedPart("calendar"), questions()),
+  sample: (b) => ({ event: CLUB_EVENT.sample, now: SAMPLE_CLUB_EVENT, was: { ...SAMPLE_CLUB_EVENT, when: "Thursday, October 8, 7:00 pm to 9:30 pm" }, link: sampleLink(b, "/calendar"), calendar: SAMPLE_CALENDAR }),
+  attachments: (o) => [clubEventFile(o.calendar, "PUBLISH")],
+};
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
   signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice,
   formReminder, formCopy,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, volunteerReminder, volunteerDue,
-  requirementDue, clubMessage,
+  requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged,
 ] as const satisfies readonly EmailDef<any>[];
 /* eslint-enable @typescript-eslint/no-explicit-any */
 type AnyEmail = EmailDef<unknown>;

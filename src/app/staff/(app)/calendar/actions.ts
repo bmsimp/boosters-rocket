@@ -41,21 +41,25 @@ export const createClubEventAction = staffAction(WRITE, async (ctx, fields: unkn
 
 /**
  * Changes one event; never a past or cancelled one, and never with a repeat. `seen` is when the event was last saved,
- * as the page that drew the form read it: a change saved since then is refused, not undone.
+ * as the page that drew the form read it: a change saved since then is refused, not undone. `email` true asks for the
+ * families to be emailed about a new day, time or place; the write reads the club's switch again.
  */
-export const updateClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, seen: unknown, fields: unknown): Promise<Done> => {
+export const updateClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, seen: unknown, fields: unknown, email?: unknown): Promise<Done> => {
   const input = eventOf(fields);
-  if (!isUuid(eventId) || !str(seen, 40) || !input) return NOT_FROM_PAGE;
-  const r = await updateClubEvent(eventId, seen, input, op(ctx));
+  if (!isUuid(eventId) || !str(seen, 40) || !input || (email !== undefined && typeof email !== "boolean")) return NOT_FROM_PAGE;
+  const r = await updateClubEvent(eventId, seen, input, { ...op(ctx), email: email === true });
   if (!r.ok) return r;
   refresh();
   return r;
 });
 
-/** Cancels one event (`later` false) or it and the later ones of its series, with the words typed for families. */
-export const cancelClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, later: unknown, words: unknown): Promise<Done> => {
-  if (!isUuid(eventId) || typeof later !== "boolean" || !str(words ?? "", CANCEL_WORDS_MAX * 2)) return NOT_FROM_PAGE;
-  const r = await cancelClubEvent(eventId, { words: (words as string | undefined) ?? "", later }, op(ctx));
+/**
+ * Cancels one event (`later` false) or it and the later ones of its series, with the words typed for families. `email`
+ * true asks for the families to be emailed; the write reads the club's switch again.
+ */
+export const cancelClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, later: unknown, words: unknown, email?: unknown): Promise<Done> => {
+  if (!isUuid(eventId) || typeof later !== "boolean" || !str(words ?? "", CANCEL_WORDS_MAX * 2) || (email !== undefined && typeof email !== "boolean")) return NOT_FROM_PAGE;
+  const r = await cancelClubEvent(eventId, { words: (words as string | undefined) ?? "", later, email: email === true }, op(ctx));
   if (!r.ok) return r;
   refresh();
   return { ok: true, message: r.message };

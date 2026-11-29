@@ -2,7 +2,7 @@ import { frame, lineHtml, mailText, type Brand } from "@/lib/email-templates/fra
 import * as T from "@/lib/email-templates/catalog";
 import {
   renderEmail,
-  type ClubMessageBody, type EarlierLinkWords, type RequirementDueWords, type SetupLinkWords, type VolunteerDueWords, type VolunteerShiftWords, type VolunteerWho,
+  type ClubEventWords, type ClubMessageBody, type EarlierLinkWords, type RequirementDueWords, type SetupLinkWords, type VolunteerDueWords, type VolunteerShiftWords, type VolunteerWho,
 } from "@/lib/email-templates/catalog";
 import type { MailMessage } from "./types";
 
@@ -15,7 +15,7 @@ import type { MailMessage } from "./types";
  */
 
 export { esc, POWERED_BY, type Brand } from "@/lib/email-templates/frame";
-export type { ClubMessageBody, EarlierLinkWords, RequirementDueWords, SetupLinkWords, VolunteerDueWords, VolunteerShiftWords, VolunteerWho };
+export type { ClubEventWords, ClubMessageBody, EarlierLinkWords, RequirementDueWords, SetupLinkWords, VolunteerDueWords, VolunteerShiftWords, VolunteerWho };
 
 
 /** The second step of a sign-in on a new device: the code, sent only after the right password. The subject carries the code (tests/e2e/journey-helpers.ts reads it). */
@@ -75,6 +75,13 @@ export const requirementDueMessage = (b: Brand, to: string, o: { dueWords: strin
 /** A club message, or an edit of one, to one parent's sign-in address. Nothing is attached and nothing is loaded. */
 export const clubMessageMail = (b: Brand, to: string, o: { poster: string; title: string; update: boolean; body: ClubMessageBody; files: string[]; link: string }): MailMessage =>
   renderEmail(T.clubMessage, b, to, o);
+
+/** A club event staff cancelled (one, or it and the later ones of its series), with a calendar file that takes it out. Nothing about any family. */
+export const clubEventCancelledMail = (b: Brand, to: string, o: { event: string; events: ClubEventWords[]; words: string | null; link: string; calendar: string }): MailMessage =>
+  renderEmail(T.calendarEventCancelled, b, to, o);
+/** A club event whose day, time or place staff changed: as it is now, what it was, and a calendar file with the new copy. */
+export const clubEventChangedMail = (b: Brand, to: string, o: { event: string; now: ClubEventWords; was: ClubEventWords | null; link: string; calendar: string }): MailMessage =>
+  renderEmail(T.calendarEventChanged, b, to, o);
 
 /** Outgoing mail's test: not a template, since it proves the connection. */
 export function testMessage(b: Brand, to: string): MailMessage {
