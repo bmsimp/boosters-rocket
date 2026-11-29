@@ -1,5 +1,7 @@
 import { db } from "@/lib/db/client";
-import { clubEvent, clubEventGroup, clubGroup, clubGroupMember } from "@/lib/db/schema";
+import { calendarFeed, clubEvent, clubEventGroup, clubGroup, clubGroupMember } from "@/lib/db/schema";
+import { feedTokenColumns, newFeedToken } from "@/lib/calendar/feed";
+import type { AppFamilyId } from "@/lib/families/ids";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import type { ClubEventKind } from "@/lib/calendar/rules";
@@ -42,6 +44,8 @@ export type FamilyCalendar = {
   page: string[];
   /** The notes for staff on the events this family sees: no parent page shows them. */
   staffOnly: string[];
+  /** With seedTwoFamilies(): this family's guardian's calendar link, whose token is this family's marker. */
+  feed?: { id: string; token: string };
 };
 
 /**
@@ -64,4 +68,11 @@ export async function seedTwoFamilyCalendar(a: { studentQboId: string }, b: { st
     a: await own("A", a.studentQboId, "Quillfeather sectional rehearsal", "Quillfeather ensemble", "Staff only: Quillfeather bus QR-CAL-STAFF-A"),
     b: await own("B", b.studentQboId, "Wrenhallow sectional rehearsal", "Wrenhallow ensemble", "Staff only: Wrenhallow bus QR-CAL-STAFF-B"),
   };
+}
+
+/** A guardian's calendar link for a family, as Make my calendar link stores it (no audit row): its token, which only its address holds. */
+export async function seedFeed(familyId: AppFamilyId, parentId: string): Promise<{ id: string; token: string }> {
+  const id = crypto.randomUUID(), token = newFeedToken();
+  await db.insert(calendarFeed).values({ id, familyId, parentId, ...feedTokenColumns(id, familyId, parentId, token) });
+  return { id, token };
 }

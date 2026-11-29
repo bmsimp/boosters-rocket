@@ -1820,6 +1820,29 @@ export const clubEventGroup = pgTable("club_event_group", {
   createdAt: created(),
 }, (t) => [uniqueIndex("club_event_group_uq").on(t.eventId, t.groupId), index("club_event_group_group_ix").on(t.groupId)]);
 
+/**
+ * A guardian's private calendar link for one family (the calendar spec, section 5; slice C3): one live row per
+ * guardian and family, so one guardian making a new link never stops another's. The link's token is 32 random bytes
+ * that live only in its address (/api/calendar/<token>.ics): `token_hash` is its keyed hash (HMAC-SHA256 with the
+ * server secret, hashFeedToken(), src/lib/calendar/feed.ts), the one thing a fetch looks a link up by; the token itself
+ * is kept only sealed (`token_ciphertext`, `token_key_id`, secretBox() bound to the row, its family and its person), so
+ * the Drawer can show its own guardian the same link again. Never in plain text, an audit row or a log line. A new link
+ * replaces the row's hash and seal; turning the link off, or an Admin's reset of the person's sign-in, deletes the row.
+ * The family's record, the person's row and the guardian row are read again at every fetch.
+ */
+export const calendarFeed = pgTable("calendar_feed", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  parentId: uuid("parent_id").notNull().references(() => parent.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  tokenCiphertext: text("token_ciphertext").notNull(),
+  tokenKeyId: text("token_key_id").notNull(),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("calendar_feed_family_parent_uq").on(t.familyId, t.parentId),
+  uniqueIndex("calendar_feed_token_hash_uq").on(t.tokenHash),
+  index("calendar_feed_parent_ix").on(t.parentId),
 // ---- The club store (docs/superpowers/specs/2026-11-29-store-plugin-design.md, docs/agents/store.md) ----
 // The core's own tables, whichever store the club chose (`store.where`, src/lib/store/where.ts). None is keyed by a
 // QuickBooks id: a change of company clears nothing here.

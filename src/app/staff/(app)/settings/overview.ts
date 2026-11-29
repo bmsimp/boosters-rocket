@@ -5,6 +5,8 @@ import { signinCounts } from "@/lib/parents/switches";
 import { messageCounts } from "@/lib/messages/staff";
 import { auditCountSince, newestAuditAt } from "@/lib/audit/query";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
+import { calendarFeedsAllowed } from "@/lib/settings/calendar";
+import { feedCount } from "@/lib/calendar/feed";
 import { emailStandings } from "@/lib/mail/template-store";
 import { EMAILS } from "@/lib/email-templates/catalog";
 import { backupRows } from "@/lib/backups/status";
@@ -45,6 +47,13 @@ const FACTS: Partial<Record<PageKey, (items: readonly SettingsItem[]) => Promise
       { key: "posted", label: "Posted", text: n(counts.posted, "message", "messages") },
       counts.latestAt ? { key: "latest", label: "Newest", at: counts.latestAt.toISOString() } : { key: "latest", label: "Newest", text: "None yet" },
       { key: "email", label: "Email to families", text: email ? "On" : "Off" },
+    ];
+  },
+  async calendar() {
+    const [on, links] = await Promise.all([calendarFeedsAllowed(), feedCount()]);
+    return [
+      { key: "links", label: "Calendar links", text: on ? "On" : "Off" },
+      { key: "made", label: "Links made", text: String(links) },
     ];
   },
   async emails() {
