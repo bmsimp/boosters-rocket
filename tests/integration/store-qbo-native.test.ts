@@ -99,11 +99,11 @@ describe("Items from QuickBooks", () => {
 
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage);
-    expect(html).toContain("Items from QuickBooks Online");
+    expect(html).toContain("Items from QuickBooks");
     expect(html).toContain("Create an item in QuickBooks");
     expect(html).toContain("Tax exempt");
     expect(html).toContain("Spirit wear");
-    expect(html).toContain("counted in QuickBooks Online");
+    expect(html).toContain("In QuickBooks");
   });
 
   it("gives back to QuickBooks' count what open orders hold whose invoice QuickBooks has made", async () => {
@@ -310,7 +310,7 @@ describe("items set up the P3 way, and a change of company", () => {
     await syncCatalog(quickbooks);
     expect((await optionsOf(tee.itemId)).filter((o) => !o.goneAt)).toHaveLength(2);
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage)).toContain("2 items from before need their own QuickBooks Online item");
+    expect(await renderPage(StoreItemsPage)).toContain("2 items from the portal&#x27;s old store need a QuickBooks item");
     expect((await askItemCreate(ask({ name: "Car magnet", fromItemId: lone.itemId }), op())).ok).toBe(true);
     expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ source: "quickbooks", ownSizes: true });
   });

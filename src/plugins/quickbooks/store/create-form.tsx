@@ -26,7 +26,7 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
   const answer = useRef<HTMLDivElement>(null);
   const set = (k: keyof Fields) => (v: string) => setF((old) => ({ ...old, [k]: v }));
   const kinds = [
-    { value: "product", label: "Product", hint: "Something families take home. Its stock is counted here, if at all." },
+    { value: "product", label: "Product", hint: "Something families take home. You can count its stock here." },
     { value: "service", label: "Service", hint: "A ticket, a fee or a class." },
     ...(countsStock ? [{ value: "counted", label: "Product counted in QuickBooks", hint: "QuickBooks keeps how many you have." }] : []),
   ];
@@ -56,7 +56,7 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
       {f.kind === "counted" && <TextInput id={`${id}-onhand`} label="How many you have now" inputMode="numeric" maxLength={6} value={f.onHand} onChange={(e) => set("onHand")(e.target.value)} />}
       {outcome && <ActionOutcome state={outcome} ref={answer} />}
       <p className="hint">This adds the item to your QuickBooks products and services.</p>
-      <p><Button type="submit" size="lg" busy={pending}>{pending ? "Creating…" : "Create in QuickBooks"}</Button></p>
+      <p><Button type="submit" size="lg" busy={pending}>{pending ? "Creating…" : "Create this item in QuickBooks"}</Button></p>
     </form>
   );
 }

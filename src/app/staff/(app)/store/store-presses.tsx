@@ -29,8 +29,8 @@ export function ShowHideBulk({ rows, show, hide }: { rows: Row[]; show: (ids: st
  * ticked that can be sizes (single items), named as one item, with a size name for each, both filled in from their
  * names' common start. One press groups them; the server checks every id again.
  */
-export function GroupBulk({ rows, act }: {
-  rows: Row[];
+export function GroupBulk({ rows, books, act }: {
+  rows: Row[]; books: string;
   act: (ids: string[], name: string, sizes: string[]) => Promise<Done>;
 }) {
   const b = useBulkSelection();
@@ -61,7 +61,7 @@ export function GroupBulk({ rows, act }: {
       <Button variant="tonal" size="sm" onClick={openSheet} aria-disabled={chosen.length < 2 || undefined}>{label(chosen.length)}</Button>
       {state?.ok && <ActionOutcome state={state} />}
       <Sheet open={open} onClose={() => { if (!pending) setOpen(false); }} title={label(shownRows.length)}
-        description="Families see one item with a size for each. Each size stays its own item in QuickBooks, with its price and count."
+        description={`Families see one item with a size for each. Each size stays its own item in ${books}, with its price and count.`}
         footer={shownRows.length >= 2 && (
           <>
             <Button busy={pending} onClick={send}>{pending ? "Grouping…" : "Group as sizes"}</Button>

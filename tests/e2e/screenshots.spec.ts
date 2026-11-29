@@ -1008,7 +1008,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE store_item SET shown = false WHERE source = 'portal'`;
 
     await page.goto("/staff/store/items");
-    await expect(page.getByRole("heading", { name: "Items from QuickBooks Online" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Items from QuickBooks" })).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-items", info.project.name));
 

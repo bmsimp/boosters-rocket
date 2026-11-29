@@ -1121,7 +1121,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-total .num { font-variant-numeric: tabular-nums lining-nums; }
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
-.store-row-buttons .btn { white-space: nowrap; }
+.store-row-buttons .btn, .store-row-buttons .btn * { white-space: nowrap; }
 .store-bag > .list-row { flex-wrap: wrap; }
 .store-bag .list-trail { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
 .store-bag .list-row:not(:has(.status-lead)) .list-trail { padding-left: 0; }

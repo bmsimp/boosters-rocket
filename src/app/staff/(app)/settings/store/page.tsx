@@ -40,7 +40,7 @@ export default async function StoreSettingsPage() {
       {w.kind === "provider" && step && <Card title={w.plugin.name} titleId="store-step-h">{step}</Card>}
       {w.kind === "provider" && w.plugin.kind === "accounting" && (
         <Card title="How families pay" titleId="store-books-h">
-          <p>Each order becomes an invoice on the family&apos;s customer in {w.plugin.nouns?.books ?? w.plugin.name}, with its Pay online button. A family not linked to {w.plugin.nouns?.books ?? w.plugin.name} pays at the booster table.</p>
+          <p>Each order becomes an invoice in {w.plugin.nouns?.books ?? w.plugin.name}, with its Pay online button. A family not linked to {w.plugin.nouns?.books ?? w.plugin.name} pays at the booster table.</p>
         </Card>
       )}
     </main>

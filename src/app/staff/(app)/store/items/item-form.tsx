@@ -117,7 +117,7 @@ export function ItemForm({ start, details, label, busyLabel, fresh = false, save
       <fieldset className="store-edit-sizes">
         <legend>Sizes</legend>
         <p className="hint">{details?.sizesAre === "group" ? `Each size is its own item in ${details.booksName}, with its price there. Leave stock blank to not count it.`
-          : details?.sizesAre === "source" ? `Add sizes to sell this item in several. Leave stock blank to not count it.` : "Leave stock blank to not count it."}</p>
+          : details?.sizesAre === "source" ? "Add sizes to sell it in more than one size. Leave stock blank to not count it." : "Leave stock blank to not count it."}</p>
         {sizes.map((s, i) => (
           <div key={s.key} className="store-edit-size">
             <TextInput id={`${id}-${s.key}-name`} label={`Size ${i + 1}`} maxLength={100} value={s.name} onChange={change(s.key, "name")} />

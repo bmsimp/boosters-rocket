@@ -3,7 +3,7 @@ import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
 import { storeWhere } from "@/lib/store/where";
 import { formatMoney } from "@/lib/cents";
 import { itemsForDetails, portalItemsForEditing, type DetailItem, type EditItem } from "@/lib/store/catalog";
-import { BulkResults, BulkSelect, Card, DataTable, Drawer, EmptyState, LinkButton, Notice, PageHeader, StatusBadge, type Column } from "@/app/components/ui";
+import { BulkResults, BulkSelect, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, StatusBadge, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
 import type { StoreItemFacts } from "@/plugins/types";
 import { GroupBulk, RowPress, ShowHideBulk } from "../store-presses";
@@ -34,7 +34,7 @@ export default async function StoreItemsPage() {
   const { items } = await storeItemsForStaff();
   const catalog = w.kind === "provider" ? w.plugin.slots["store.catalog"] : undefined;
   const adds = catalog?.portalAdditions === true;
-  const books = w.kind === "provider" ? w.plugin.name : "";
+  const books = w.kind === "provider" ? (w.plugin.nouns?.books ?? w.plugin.name) : "";
   const editing = w.kind === "portal" ? new Map((await portalItemsForEditing()).map((e) => [e.id, e])) : new Map<string, EditItem>();
   const details = adds ? new Map((await itemsForDetails()).map((e) => [e.id, e])) : new Map<string, DetailItem>();
   const facts: Map<string, StoreItemFacts> = adds && w.kind === "provider" ? await (w.plugin.slots["store.itemFacts"]?.(items.flatMap(factIds)) ?? Promise.resolve(new Map())) : new Map();
@@ -50,14 +50,13 @@ export default async function StoreItemsPage() {
       <span className="store-item-cell">
         {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session */}
         {i.photoId ? <img className="store-thumb" src={`/staff/store/photos/${i.photoId}`} alt="" /> : <span className="store-thumb" aria-hidden="true"><BagIcon size={20} /></span>}
-        {i.name}
+        <span>{i.name}{adds && factOf(i)?.category && <span className="when">{factOf(i)!.category}</span>}</span>
       </span>
     ) },
-    ...(adds ? [{ key: "category", header: "Category", cell: (i: StaffItem) => factOf(i)?.category ?? "None" }] : []),
     { key: "sizes", header: "Sizes", numeric: !adds, cell: (i) => (adds ? sizesWords(i) : i.sizes) },
     { key: "price", header: "Price", numeric: true, cell: price },
     ...(adds ? [{ key: "tax", header: "Sales tax", cell: (i: StaffItem) => { const t = factOf(i)?.taxable; return t === true ? "Taxable" : t === false ? "Tax exempt" : "Not known"; } }] : []),
-    { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.countedAtSource ? `${i.left}, counted in ${books}` : i.left) },
+    { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.countedAtSource ? <>{i.left}<span className="when">In {books}</span></> : i.left) },
     { key: "shown", header: "In the store", cell: (i) => <StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge> },
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
@@ -95,11 +94,11 @@ export default async function StoreItemsPage() {
           : w.kind === "portal" ? <AddItem /> : undefined} />
       {w.kind === "none" && <Notice tone="info" live="none">The club has no store yet. An Admin chooses where it is on <a href="/staff/settings/store">Settings, Store</a>.</Notice>}
       {before.length > 0 && (
-        <Notice tone="warning" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from before ${before.length === 1 ? "needs its" : "need their"} own ${books} item`} titleId="before-h">
+        <Notice tone="warning" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "needs a" : "need a"} ${books} item`} titleId="before-h">
           {before.length === 1 ? "It's" : "They're"} hidden until then. Each keeps its photo, sizes and orders.
-          <ul className="list" aria-label="Items from before">
-            {before.map((b) => <li key={b.id} className="list-row"><div className="list-main"><span className="list-title">{b.name}</span></div><div className="list-trail">{createFrom.get(b.id)}</div></li>)}
-          </ul>
+          <List label="Items from the portal's old store">
+            {before.map((b) => <ListRow key={b.id} title={b.name} detail={createFrom.get(b.id)} />)}
+          </List>
         </Notice>
       )}
       {w.kind !== "none" && (
@@ -108,7 +107,7 @@ export default async function StoreItemsPage() {
             <BulkSelect pageIds={items.map((i) => i.id)} noun={{ one: "item", many: "items" }}
               actions={<>
                 <ShowHideBulk rows={items.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />
-                {adds && <GroupBulk rows={items.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name }))} act={groupItemsAction} />}
+                {adds && <GroupBulk rows={items.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name }))} books={books} act={groupItemsAction} />}
               </>}>
               <DataTable caption="Store items, shown ones first in the order families see them" captionHidden rows={items} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={columns} />
             </BulkSelect>
