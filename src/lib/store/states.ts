@@ -5,7 +5,7 @@
 // expired, and paid may become refunded. Parent code may call it for one of its own orders ("Check again"), since it
 // changes states and returns nothing about any order (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts).
 import "server-only";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
@@ -96,7 +96,7 @@ export async function checkMyOrder(familyId: AppFamilyId, orderId: string): Prom
 export async function readBackOrders(now = new Date()): Promise<{ asked: number; changed: number }> {
   const since = new Date(now.getTime() - 60 * 86_400_000);
   const rows = await db.select({ id: storeOrder.id, plugin: storeOrder.payPlugin, ref: storeOrder.providerRef, state: storeOrder.state, createdAt: storeOrder.createdAt })
-    .from(storeOrder).where(and(inArray(storeOrder.state, ["waiting", "paid"]), sql`${storeOrder.providerRef} is not null`, sql`(${storeOrder.state} = 'waiting' or ${storeOrder.paidAt} > ${since})`));
+    .from(storeOrder).where(and(inArray(storeOrder.state, ["waiting", "paid"]), isNotNull(storeOrder.providerRef), or(eq(storeOrder.state, "waiting"), gt(storeOrder.paidAt, since))));
   let asked = 0, changed = 0;
   const byPlugin = new Map<string, typeof rows>();
   for (const r of rows) byPlugin.set(r.plugin!, [...(byPlugin.get(r.plugin!) ?? []), r]);
@@ -129,7 +129,7 @@ async function expireOld(pluginKey: string, now: Date): Promise<number> {
 /** A waiting order that never got its payment page (its plugin answered nothing, or the server stopped between): closed after WAITING_MS. */
 async function expireWithoutPage(now: Date): Promise<number> {
   const old = await db.select({ id: storeOrder.id }).from(storeOrder)
-    .where(and(eq(storeOrder.state, "waiting"), sql`${storeOrder.providerRef} is null`, lt(storeOrder.createdAt, new Date(now.getTime() - WAITING_MS))));
+    .where(and(eq(storeOrder.state, "waiting"), isNull(storeOrder.providerRef), lt(storeOrder.createdAt, new Date(now.getTime() - WAITING_MS))));
   let n = 0;
   for (const o of old) if (await applyOne(o.id, "expired", now)) n += 1;
   return n;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
-import { PARENT_NAV, parentNav, phoneTabs } from "@/app/components/parent-nav";
+import { PARENT_NAV, STORE_TAB, parentNav, phoneTabs, withStore } from "@/app/components/parent-nav";
 import { INSTALLED } from "@/plugins";
 
 /** The page file a parent address is served by: "/" is src/app/(parent)/page.tsx, "/family" is src/app/(parent)/family/page.tsx. */
@@ -39,6 +39,15 @@ describe("PARENT_NAV", () => {
   });
   it.each(phoneTabs(EVERY_TAB))("$label ($href) has an icon for the bottom tabs", ({ href }) => {
     expect(readFileSync("src/app/components/parent-tabs.tsx", "utf8")).toContain(`"${href}": <`);
+  });
+  it("adds the store's link before Family while the club has a store: a top link only, never a phone tab (the store spec, the owner's answer 3)", () => {
+    expect(withStore(PARENT_NAV, false)).toEqual(PARENT_NAV);
+    const tabs = withStore(PARENT_NAV, true);
+    expect(tabs.map((n) => n.href)).toEqual(["/", "/calendar", "/forms", "/volunteer", "/store", "/family"]);
+    expect(phoneTabs(tabs)).toEqual(phoneTabs(PARENT_NAV));
+    expect(STORE_TAB.wide).toBe(true);
+    expect(existsSync(pageFile(STORE_TAB.href))).toBe(true);
+    expect(withStore(tabs, true)).toEqual(tabs);
   });
   it("lives in a module that is not a client module", () => {
     expect(readFileSync("src/app/components/parent-nav.ts", "utf8")).not.toMatch(/["']use client["']/);

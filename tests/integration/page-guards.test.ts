@@ -159,6 +159,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/api/auth/staff/[...all]/route.ts": "Better Auth's own handler for the staff door (src/lib/auth/staff-auth.ts).",
   "src/app/api/documenso/webhook/route.ts": "The secret Documenso sends in X-Documenso-Secret, compared in constant time; without it, a bare 404. A message is only a hint: the handler stores what Documenso's API says about the portal's own request, never what the body says, and answers with no data (tests/integration/forms-webhook.test.ts).",
   "src/app/api/calendar/[file]/route.ts": "A family's private calendar link, fetched by a calendar service with no session: its guard is its token, 32 random bytes looked up by its keyed hash alone (answerFeed(), src/lib/calendar/feed.ts), answered only while its row stands, the club's switch is on, parent sign-ins are on, the person isn't blocked, the family's record is active and the person's guardian row in it counts at the gate, each read at every fetch, and only with that family's items from the one reader. 60 fetches an hour per link, and misses limited per IP address. Every refusal the same 404, byte for byte; text/calendar, no-store, no-referrer, noindex, nosniff and a fixed file name (tests/integration/calendar-feed.test.ts).",
+  "src/app/api/store/webhook/[key]/route.ts": "A store service's notice that orders changed (the store spec, section 5): a bare 404 unless that plugin is the club's store and on, then the plugin's own check of the service's signature on the raw body (`store.webhook`), before anything is read; the notice only names orders to read again, and each is read back from the plugin before a row changes (readOrdersAgain()), so a forged one changes nothing. It returns no data, no-store (tests/integration/store.test.ts).",
   "src/app/api/health/route.ts": "Public on purpose: answers only {ok: true} or {ok: false} (tests/integration/health.test.ts).",
   "src/app/api/internal/worker/route.ts": "The worker's token (isWorkerRequest); without it, a bare 404 (tests/integration/jobs-runner.test.ts).",
   "src/app/api/quickbooks/callback/route.ts": "Not found while QuickBooks is off (tests/integration/turn-off.test.ts), then a staff session with Settings.QuickBooks.ReadWrite, checked in the handler, and the state value from the connect step (tests/integration/quickbooks-connection.test.ts).",
@@ -191,6 +192,9 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/money/sweep", names: "all", why: "the worker's run reads every family's invoices" },
   { module: "@/plugins/quickbooks/money/items", names: "all", why: "it is the staff choice of what a payment requirement is met by" },
   { module: "@/lib/volunteer/setup", names: "all", why: "a shift's sign-up list names people of every family" },
+  { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
+  { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
+  { module: "@/lib/store/job", names: "all", why: "the worker's store job: the catalog read and every family's waiting orders read back" },
   { module: "@/lib/calendar/staff", names: "all", why: "the club's events with their notes for staff, and how many families each reaches, counted across every family" },
   { module: "@/lib/calendar/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
   { module: "@/lib/signed-forms/matrix", names: "all", why: "the matrix lists every family's forms and who has signed them" },
@@ -578,6 +582,13 @@ const PARENT_CODE_ELSEWHERE = [
   // The family's calendar (the calendar spec, slice C1): its one reader, who each club event is for, and the pure rules
   // and kinds of an event, which read nothing.
   "src/lib/calendar/my-calendar.ts",
+  // The club store for a parent (the store spec, section 2): the items shown, the session family's bag and orders, its
+  // checkout, where the club's store is, the plain rules, and "Check again" on one of its own orders.
+  "src/lib/store/my-store.ts",
+  "src/lib/store/bag.ts",
+  "src/lib/store/where.ts",
+  "src/lib/store/rules.ts",
+  "src/lib/store/states.ts",
   "src/lib/calendar/audience.ts",
   "src/lib/calendar/rules.ts",
   "src/lib/calendar/kinds.ts",

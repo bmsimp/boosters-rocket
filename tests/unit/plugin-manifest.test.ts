@@ -31,6 +31,8 @@ const CORE_TABLES = [
   "message", "message_version", "message_file", "message_version_file", "message_read", "message_mail",
   "backup_request", "backup_file", "email_template_version",
   "club_event", "club_group", "club_group_member", "club_event_group", "calendar_feed",
+  // The club store's own tables, whichever store the club chose (docs/superpowers/specs/2026-11-29-store-plugin-design.md).
+  "store_item", "store_option", "store_bag_line", "store_order", "store_order_line",
 ];
 
 const tables: PgTable[] = (Object.values(schema) as unknown[]).filter((t): t is PgTable => is(t, PgTable));

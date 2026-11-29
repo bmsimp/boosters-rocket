@@ -16,6 +16,7 @@ import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
 import { seedTwoFamilyMessages, type FamilyMessages } from "./messages";
 import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
+import { seedTwoFamilyStore, type FamilyStore } from "./store";
 
 /** The password proveRecently() gives a person who has none: the door helper's (DOOR_PASSWORD, tests/helpers/parent-door.ts). */
 export const PROVEN_PASSWORD = "the parents' long test password";
@@ -63,6 +64,8 @@ export type SeededParent = {
   messages?: FamilyMessages & { messageId: string; staffId: string; title: string };
   /** With seedTwoFamilies(): the club calendar, an Everyone event and an event for a group only this family is in (tests/helpers/calendar.ts). */
   calendar?: FamilyCalendar & { everyoneId: string };
+  /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
+  store?: FamilyStore;
 };
 
 /**
@@ -270,6 +273,10 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
     p.calendar!.feed = await seedFeed(p.identity.familyId, p.identity.parentId);
     p.markers.push(p.calendar!.feed.token);
   }
+  // The club store, open: the same two items for both, and each family's own paid order and bag, whose totals are its.
+  const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
+  a.store = store.a; a.markers.push(...store.a.markers);
+  b.store = store.b; b.markers.push(...store.b.markers);
   return { a, b };
 }
 
