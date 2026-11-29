@@ -202,14 +202,18 @@ export async function makeGroupInactive(id: string, o: CalendarOp): Promise<Done
 /** Makes an inactive group active again: offered for new events, and its events still to come reach its families again. */
 export async function makeGroupActive(id: string, o: CalendarOp): Promise<Done> {
   if (!isUuid(id)) return refuse(GROUP_GONE);
+  const today = await clubToday();
   return db.transaction(async (tx) => {
     const [g] = await tx.select().from(clubGroup).where(eq(clubGroup.id, id)).for("update");
     if (!g) return refuse(GROUP_GONE);
     if (g.active) return { ok: true as const, message: `${g.name} is active already, so nothing changed.` };
     const [after] = await tx.update(clubGroup).set({ active: true, inactiveSince: null, updatedAt: new Date() }).where(eq(clubGroup.id, g.id)).returning();
+    const upcoming = await upcomingOf(g.id, today, tx);
     await writeAudit({ actor: o.actor, action: "calendar.group.reactivate", permission: o.permission, targetType: "club_group", targetId: g.id, ip: o.ip,
-      before: audited(g), after: audited(after!) }, tx);
-    return { ok: true as const, message: `${g.name} is active again. Its families see its upcoming events.` };
+      before: audited(g), after: { ...audited(after!), upcomingEvents: upcoming.upcoming } }, tx);
+    const n = upcoming.upcoming;
+    const events = n === 0 ? "" : n === 1 ? " Its upcoming event goes to its families again." : ` Its ${n} upcoming events go to its families again.`;
+    return { ok: true as const, message: `${g.name} is active again.${events}` };
   });
 }
 

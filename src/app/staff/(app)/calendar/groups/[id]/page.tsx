@@ -2,9 +2,9 @@ import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { FIND_MAX, staffGroup, type GroupUpcoming } from "@/lib/calendar/groups";
-import { BulkResults, BulkSelect, Button, CalendarDate, Card, ConfirmDialog, DataTable, Drawer, EmptyState, LinkButton, Notice, PageHeader, TextInput, Toolbar } from "@/app/components/ui";
+import { BulkResults, BulkSelect, CalendarDate, Card, ConfirmDialog, DataTable, Drawer, EmptyState, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
 import { addGroupStudentsAction, makeGroupActiveAction, makeGroupInactiveAction, removeGroupStudentAction, renameGroupAction } from "../actions";
-import { AddStudentsBulk, GroupNameForm, PressAnswers, RemoveStudent } from "../group-forms";
+import { AddStudentsBulk, FindStudents, FindWhileTicking, GroupNameForm, PressAnswers, RemoveStudent } from "../group-forms";
 
 export const metadata = { title: "Group" };
 export const dynamic = "force-dynamic";
@@ -16,8 +16,9 @@ function inactiveWords({ upcoming, alone }: GroupUpcoming): string {
   if (upcoming === 0) return "It won't be offered for new events, and its past events keep it.";
   const stop = upcoming === 1 ? "Its upcoming event stops going to its families" : `Its ${upcoming} upcoming events stop going to its families`;
   if (alone === 0) return `${stop}, and its past events keep it.`;
-  if (upcoming === 1) return `${stop}, and then goes to no family until you change it.`;
-  return `${stop}, and ${alone === upcoming ? (alone === 2 ? "both" : "all of them") : `${alone} of them`} then go to no family until you change them.`;
+  if (upcoming === 1) return `${stop}, and then reaches no family until you choose who it's for.`;
+  if (alone === 1) return `${stop}, and 1 of them then reaches no family until you choose who it's for.`;
+  return `${stop}, and ${alone === upcoming ? (alone === 2 ? "both" : "all of them") : `${alone} of them`} then reach no family until you choose who they're for.`;
 }
 
 /**
@@ -44,7 +45,7 @@ export default async function CalendarGroupPage({ params, searchParams }: { para
     </Drawer>
   ) : undefined;
   const lede = g.active ? `${students}. Their families see this group's events.`
-    : <>{students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />, so it isn&apos;t offered for new events.</>;
+    : <><StatusBadge tone="neutral">Inactive</StatusBadge> {students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />, so it isn&apos;t offered for new events.</>;
   const consequence = inactiveWords(g.upcoming);
   const here = `/staff/calendar/groups/${g.id}`;
   return (
@@ -67,15 +68,15 @@ export default async function CalendarGroupPage({ params, searchParams }: { para
         <Card title="Add students" titleId="add-h" description="Find students by name, tick them, then press Add.">
           {g.othersInAll === 0 ? <EmptyState title="Every active student is in this group." /> : (
             <>
-              <form method="get" action={here} role="search">
-                <Toolbar label="Find students to add" end={typed ? <LinkButton href={here} variant="text">Show every student</LinkButton> : undefined}>
-                  <TextInput id="group-q" label="Find a student" hint="Part of a student's or family's name." name="q" type="search" defaultValue={typed} maxLength={FIND_MAX} autoComplete="off" />
-                  <Button type="submit" variant="outlined">Find</Button>
-                </Toolbar>
-              </form>
-              {g.others.length === 0 ? <Notice tone="info" live="none">No student outside this group matches {typed.trim()}.</Notice> : (
+              {g.others.length === 0 ? (
+                <>
+                  <FindStudents here={here} typed={typed} max={FIND_MAX} />
+                  <Notice tone="info" live="none">No student outside this group matches &ldquo;{typed.trim()}&rdquo;.</Notice>
+                </>
+              ) : (
                 <BulkSelect pageIds={g.others.map((s) => s.id)} noun={{ one: "student", many: "students" }}
                   actions={<AddStudentsBulk group={g.name} rows={g.others} act={addGroupStudentsAction.bind(null, g.id)} />}>
+                  <FindWhileTicking here={here} typed={typed} max={FIND_MAX} />
                   <DataTable caption={typed ? `Students not in ${g.name} matching ${typed.trim()}, by name` : `Students not in ${g.name}, by name`} captionHidden rows={g.others} rowKey={(s) => s.id} select={{ label: (s) => s.name }} columns={[
                     { key: "student", header: "Student", rowHeader: true, sorted: "ascending", cell: (s) => s.name },
                     { key: "family", header: "Family", cell: (s) => s.familyName },

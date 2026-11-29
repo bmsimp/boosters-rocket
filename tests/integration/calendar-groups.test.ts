@@ -179,7 +179,7 @@ describe("staff keep groups of students", () => {
     expect(byFamily).toContain(FAMILY_A.students[1]!.name);
     expect(byFamily).not.toContain(FAMILY_B.students[0]!.name);
     const none = await renderPage(CalendarGroupPage, { params: { id }, searchParams: { q: "Zebedee" } });
-    expect(none).toContain("No student outside this group matches Zebedee.");
+    expect(none).toContain("No student outside this group matches “Zebedee”.");
     // With no search, everyone not in the group is offered.
     const all = await renderPage(CalendarGroupPage, { params: { id } });
     for (const s of [FAMILY_A.students[1]!, ...FAMILY_B.students]) expect(all).toContain(s.name);
@@ -226,7 +226,7 @@ describe("a group made inactive", () => {
     // Before the press, the page says what it will do: two upcoming events (the cancelled one isn't counted), one of them for no other group.
     const before = await renderPage(CalendarGroupPage, { params: { id: groupB } });
     expect(before).toContain("Make this group inactive");
-    expect(before).toContain("Its 2 upcoming events stop going to its families, and 1 of them then go to no family until you change them.");
+    expect(before).toContain("Its 2 upcoming events stop going to its families, and 1 of them then reaches no family until you choose who it&#x27;s for.");
 
     expect(await makeGroupInactiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is inactive. Its 2 upcoming events no longer go to its families." });
     expect(await makeGroupInactiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is inactive already, so nothing changed." });
@@ -277,11 +277,11 @@ describe("a group made inactive", () => {
     expect(page).not.toContain("Make this group inactive");
 
     // Made active again: its upcoming events reach B once more, and it is offered again.
-    expect(await makeGroupActiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is active again. Its families see its upcoming events." });
+    expect(await makeGroupActiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is active again. Its 2 upcoming events go to its families again." });
     expect(await makeGroupActiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is active already, so nothing changed." });
     const back = await audits("calendar.group.reactivate");
     expect(back).toHaveLength(1);
-    expect(back[0]).toMatchObject({ targetId: groupB, before: { active: false, inactiveSince: today }, after: { name: "Wrenhallow tubas", active: true } });
+    expect(back[0]).toMatchObject({ targetId: groupB, before: { active: false, inactiveSince: today }, after: { name: "Wrenhallow tubas", active: true, upcomingEvents: 2 } });
     expect((await db.select().from(clubGroup).where(eq(clubGroup.id, groupB)))[0]).toMatchObject({ active: true, inactiveSince: null });
     expect(await titles(b)).toEqual(["Low brass night", "Tuba clinic", "Tuba picnic", "Tuba sectional"]);
     expect((await groupChoices()).map((c) => c.name)).toEqual(["Quillfeather flutes", "Wrenhallow tubas"]);
@@ -295,6 +295,7 @@ describe("a group made inactive", () => {
     expect(await makeGroupInactiveAction("5d0c2b7e-0000-4000-8000-00000000c0de")).toEqual({ ok: false, errors: ["That group isn't there any more. Reload the page."] });
     expect(await makeGroupInactiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is inactive." });
     expect(await audits("calendar.group.reactivate")).toEqual([]);
+    expect(await makeGroupActiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is active again." });
   });
 });
 
