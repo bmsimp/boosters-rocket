@@ -8,6 +8,7 @@ import FamiliesHub from "@/app/staff/(app)/families/page";
 import SeasonHub from "@/app/staff/(app)/season/page";
 import MoneyHub from "@/app/staff/(app)/money/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { setting } from "@/lib/db/schema";
 
 /** Each entry is shown only to someone who can open the page it leads to. */
 const SEASONS = 'href="/staff/seasons"', PROGRESS = 'href="/staff/seasons/progress"', HEALTH = 'href="/staff/settings/health"';
@@ -101,6 +102,14 @@ describe("the staff menu", () => {
     await staffWith("Roster.Read", "Season.Steps.ReadWrite", "Finance.Balance.Read");
     expect(await menu()).not.toContain(SETTINGS);
     expect(await menu()).not.toContain(DESIGN);
+  });
+
+  it("puts a store plugin's page after the store's own entry it names, though the store's entries are joined after the plugins'", async () => {
+    await asAdmin();
+    await db.insert(setting).values({ key: "plugins.on", value: ["quickbooks", "stripe"] }).onConflictDoUpdate({ target: setting.key, set: { value: ["quickbooks", "stripe"] } });
+    await db.insert(setting).values({ key: "store.where", value: { where: "stripe" } }).onConflictDoUpdate({ target: setting.key, set: { value: { where: "stripe" } } });
+    const money = (await entries()).find((e) => e.startsWith("Money:"));
+    expect(money).toMatch(/Store items, Stripe stock/);
   });
 
   it("shows Balances only to someone who may read balances", async () => {

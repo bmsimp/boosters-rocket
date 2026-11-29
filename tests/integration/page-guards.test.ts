@@ -162,6 +162,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/api/store/webhook/[key]/route.ts": "A store service's notice that orders changed (the store spec, section 5): a bare 404 unless that plugin is the club's store and on, then the plugin's own check of the service's signature on the raw body (`store.webhook`), before anything is read; the notice only names orders to read again, and each is read back from the plugin before a row changes (readOrdersAgain()), so a forged one changes nothing. It returns no data, no-store (tests/integration/store.test.ts).",
   "src/app/api/health/route.ts": "Public on purpose: answers only {ok: true} or {ok: false} (tests/integration/health.test.ts).",
   "src/app/api/internal/worker/route.ts": "The worker's token (isWorkerRequest); without it, a bare 404 (tests/integration/jobs-runner.test.ts).",
+  "src/app/api/stripe/callback/route.ts": "Not found while Stripe isn't the club's store, then a staff session with Settings.Store.ReadWrite, checked in the handler, and the single-use state this Admin's Connect Stripe made, unexpired, before the relay's code is redeemed; it answers only a redirect to Store settings, no-store (tests/integration/store-stripe.test.ts).",
   "src/app/api/square/callback/route.ts": "Not found while Square is off, then a staff session with Settings.Store.ReadWrite, checked in the handler, and the single-use state the Admin's own connect made, spent before anything else (tests/integration/square.test.ts). Its answer is only a redirect, no-store.",
   "src/app/api/quickbooks/callback/route.ts": "Not found while QuickBooks is off (tests/integration/turn-off.test.ts), then a staff session with Settings.QuickBooks.ReadWrite, checked in the handler, and the state value from the connect step (tests/integration/quickbooks-connection.test.ts).",
   "src/app/api/quickbooks/relay/callback/route.ts": "Not found while QuickBooks is off (tests/integration/turn-off.test.ts), then a staff session with Settings.QuickBooks.ReadWrite, checked in the handler, the state value from the connect step and its mode, and the relay's redemption, signed (tests/integration/quickbooks-relay.test.ts).",
@@ -202,6 +203,9 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/read-back", names: "all", why: "the read-back of every family's orders from the plugins they were paid through, for the webhook and the worker" },
+  { module: "@/plugins/stripe/connection", names: "all", why: "the Stripe store's connection opens the club's sealed Stripe key and its webhook secret (the store spec's slice P2)" },
+  { module: "@/plugins/stripe/relay", names: "all", why: "the Stripe store's signed calls to Boosters Rocket Connect open the portal's private key and carry the account's key" },
+  { module: "@/plugins/stripe/stock", names: "all", why: "staff set the stock of the Stripe store's sizes" },
   { module: "@/lib/store/job", names: "all", why: "the worker's store job: the catalog read and every family's waiting orders read back" },
   { module: "@/plugins/square/connection", names: "all", why: "the club's Square connection: it opens the seller's sealed tokens and the club's own app's secret (the store spec's slice P1)" },
   { module: "@/plugins/square/relay", names: "all", why: "Square's signed calls to Boosters Rocket Connect: they open the portal's private key and carry the club's refresh token" },
@@ -489,6 +493,12 @@ function staffOnlyImportProblems(file: string, source = read(file)): string[] {
  */
 const PARENT_CODE_ELSEWHERE = [
   // Web Push: the session's own device (mine.ts), the portal's public key (keys.ts) and the pure rules, read by the Display page.
+  // The Stripe store's key and webhook secret opened to be used, its checkout and the read of where an order stands, which a
+  // family's checkout and Check again reach through the store's slots (the store spec's slice P2): no family's data.
+  "src/plugins/stripe/keys.ts",
+  "src/plugins/stripe/checkout.ts",
+  "src/plugins/stripe/orders.ts",
+  "src/plugins/stripe/api.ts",
   "src/lib/push/mine.ts",
   "src/lib/push/keys.ts",
   "src/lib/push/rules.ts",

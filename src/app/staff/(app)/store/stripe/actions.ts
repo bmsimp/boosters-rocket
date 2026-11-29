@@ -1,0 +1,82 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { pluginAction, type StaffCtx } from "@/lib/guards";
+import { isUuid } from "@/lib/seasons/ids";
+import { syncCatalog } from "@/lib/store/sync";
+import { installedPlugin } from "@/plugins";
+import { beginRelayConnect, connectOwnKey, disconnectStripe } from "@/plugins/stripe/connection";
+import { setStripeStock, STOCK_MAX } from "@/plugins/stripe/stock";
+
+// The Stripe store's presses (docs/superpowers/specs/2026-11-29-store-plugin-design.md, slice P2): connecting and
+// disconnecting the club's Stripe account, an Admin's alone (Settings.Store.ReadWrite), and the stock of each size and
+// reading products again (Store.Items.ReadWrite). Refused while Stripe isn't the club's store (pluginAction()). Every
+// argument comes from the browser and is checked here, whatever its type says, and again by the library.
+const SETTINGS = "Settings.Store.ReadWrite" as const;
+const ITEMS = "Store.Items.ReadWrite" as const;
+const STORE_SETTINGS = "/staff/settings/store";
+type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
+const op = (ctx: StaffCtx, permission: string) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission, staffUserId: ctx.staffUserId });
+
+/** Products read from Stripe now, so a new connection's items show at once (new ones hidden, as the worker's are). */
+async function readNow(ctx: StaffCtx): Promise<boolean> {
+  const plugin = installedPlugin("stripe");
+  if (!plugin) return false;
+  const r = await syncCatalog(plugin, { door: "staff", id: ctx.staffUserId, label: ctx.email });
+  revalidatePath("/staff/store", "layout");
+  return r.ok;
+}
+
+/**
+ * Connect Stripe through Boosters Rocket: the browser is sent to the relay, which sends it on to Stripe's own sign-in
+ * and back to /api/stripe/callback. A refusal before anything leaves is said on Store settings.
+ */
+export const connectStripeAction = pluginAction("stripe", SETTINGS, async (ctx): Promise<void> => {
+  const r = await beginRelayConnect(op(ctx, SETTINGS));
+  revalidatePath(STORE_SETTINGS);
+  redirect(r.ok ? r.url : STORE_SETTINGS);
+});
+
+/** The other way: a key pasted from the club's own Stripe account, checked with Stripe and kept sealed. */
+export const connectOwnKeyAction = pluginAction("stripe", SETTINGS, async (ctx, key: unknown): Promise<Done> => {
+  if (typeof key !== "string" || key.length > 300) return NOT_FROM_PAGE;
+  const r = await connectOwnKey(key, op(ctx, SETTINGS));
+  if (!r.ok) return r;
+  revalidatePath(STORE_SETTINGS);
+  const read = await readNow(ctx);
+  return { ok: true, message: `${r.message} ${read ? "Its products are in Store items, hidden until you show them." : "Its products show in Store items within 15 minutes."}` };
+});
+
+/** Disconnect Stripe, refused while an order waits for payment there. */
+export const disconnectStripeAction = pluginAction("stripe", SETTINGS, async (ctx): Promise<Done> => {
+  const r = await disconnectStripe(op(ctx, SETTINGS));
+  if (r.ok) revalidatePath(STORE_SETTINGS);
+  return r;
+});
+
+/** Reads Stripe's products and prices now, instead of within 15 minutes. */
+export const readStripeNowAction = pluginAction("stripe", ITEMS, async (ctx): Promise<Done> => {
+  return (await readNow(ctx)) ? { ok: true, message: "Products read from Stripe." } : { ok: false, errors: ["Couldn't read Stripe just now. The portal tries again within 15 minutes."] };
+});
+
+/**
+ * Sets the stock of each size of one product: `counts`, the size's id to its count as typed (blank: not counted). Each
+ * a whole number from 0 to STOCK_MAX.
+ */
+export const setStripeStockAction = pluginAction("stripe", ITEMS, async (ctx, itemId: unknown, counts: unknown): Promise<Done> => {
+  if (!isUuid(itemId) || typeof counts !== "object" || counts === null || Array.isArray(counts)) return NOT_FROM_PAGE;
+  const entries = Object.entries(counts as Record<string, unknown>);
+  if (entries.length === 0 || entries.length > 100) return NOT_FROM_PAGE;
+  const parsed = new Map<string, number | null>();
+  for (const [id, raw] of entries) {
+    if (!isUuid(id) || typeof raw !== "string" || raw.length > 10) return NOT_FROM_PAGE;
+    const t = raw.trim();
+    if (t === "") { parsed.set(id, null); continue; }
+    if (!/^\d+$/.test(t) || Number(t) > STOCK_MAX) return { ok: false, errors: [`Each count is a whole number from 0 to ${STOCK_MAX.toLocaleString("en-US")}, or blank for not counted.`] };
+    parsed.set(id, Number(t));
+  }
+  const r = await setStripeStock(itemId, parsed, op(ctx, ITEMS));
+  if (r.ok) { revalidatePath("/staff/store", "layout"); revalidatePath("/store", "layout"); }
+  return r;
+});

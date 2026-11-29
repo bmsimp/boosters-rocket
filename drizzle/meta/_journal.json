@@ -519,6 +519,13 @@
       "when": 1795987075411,
       "tag": "0073_square_store",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795989063328,
+      "tag": "0074_stripe_connection",
+      "breakpoints": true
     }
   ]
 }
