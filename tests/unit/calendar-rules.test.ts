@@ -88,9 +88,12 @@ describe("FullCalendar, as the spec takes it in", () => {
     const walk = (dir: string) => { for (const n of readdirSync(dir)) { const p = path.join(dir, n); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(n)) files.push(p.replaceAll("\\", "/")); } };
     walk("src");
     const users = files.filter((f) => readFileSync(f, "utf8").includes("@fullcalendar/"));
-    expect(users).toEqual(["src/app/(parent)/calendar/agenda.tsx"]);
-    const agenda = readFileSync(users[0]!, "utf8");
-    expect(agenda).not.toMatch(/@fullcalendar\/react\/interaction|editable|selectable|droppable|eventSources|dangerouslySetInnerHTML|\bhtml:/);
-    expect(agenda).toMatch(/events=\{items\.map/);
+    expect(users).toEqual(["src/app/(parent)/calendar/views.tsx"]);
+    const views = readFileSync(users[0]!, "utf8");
+    expect(views).not.toMatch(/@fullcalendar\/react\/interaction|editable|selectable|droppable|eventSources|dangerouslySetInnerHTML|\bhtml:/);
+    // The Agenda (list) and the Month (dayGrid), each handed the family's items, and no other view.
+    expect(views.match(/events=\{items\.map/g)).toHaveLength(2);
+    const imported = [...views.matchAll(/from "(@fullcalendar\/[^"]+)"/g)].map((m) => m[1]).sort();
+    expect(imported).toEqual(["@fullcalendar/react", "@fullcalendar/react/daygrid", "@fullcalendar/react/list", "@fullcalendar/react/themes/monarch"]);
   });
 });

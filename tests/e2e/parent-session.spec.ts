@@ -170,8 +170,16 @@ test("every form request the seed gives another family is searched for", async (
 test("no parent page sends the browser anything of another family, in the HTML or in the data sent with it", async ({ context, page }) => {
   // tests/integration/parent-isolation.test.ts searches each page's HTML. This reads the whole response, which also
   // carries every prop a server component passes to a client component, rendered or not.
-  expect(routes).toEqual(expect.arrayContaining(["/", "/display"]));
+  expect(routes).toEqual(expect.arrayContaining(["/", "/display", "/calendar"]));
   await context.addCookies([parentSessionCookie()]);
+  // A page's other views by their query string: the Calendar's Month hands the browser fourteen months of items.
+  for (const own of ["/calendar?view=month"]) {
+    const res = await page.goto(own);
+    expect(res?.status(), own).toBe(200);
+    const sent = await res!.text();
+    expect(sent, own).toContain("Zelda");
+    for (const theirs of OTHER_FAMILIES) expect(sent, `${own} sent "${theirs}" to a parent of the Quetzalcoatl family`).not.toContain(theirs);
+  }
   for (const route of routes) {
     const params = PARAMS[route];
     if (isDynamic(route) && !params) continue; // the test above fails and says what to add
