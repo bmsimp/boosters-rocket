@@ -1,8 +1,8 @@
 // The QuickBooks Online plugin's manifest (docs/superpowers/specs/2026-11-28-accounting-plugin-design.md, section 3).
-// Slice P1 declared what existed; slice P7 moves its code here, beside this file (connection/, money/, buyouts/,
-// seasons/, sandbox-check/, switch/, links/, parent/, books/), with the roster still under src/lib until P7's last pull
-// request. Plain data, and functions that load QuickBooks' code only when called: it imports none, so the core reading
-// the plugin list (src/plugins/index.ts) pulls none in.
+// Slice P1 declared what existed; slice P7 moved its code here, beside this file (connection/, money/, buyouts/,
+// seasons/, sandbox-check/, switch/, links/, parent/, books/, writes/, families/). Plain data, and functions that load
+// QuickBooks' code only when called: it imports none, so the core reading the plugin list (src/plugins/index.ts) pulls
+// none in.
 import { ACTION_NAMES } from "@/lib/audit/actions";
 import { ACCOUNTING_ABILITIES, type Plugin } from "../types";
 // A type only, gone at build: the manifest loads none of its code until a slot is asked.
