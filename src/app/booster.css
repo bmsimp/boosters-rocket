@@ -1098,13 +1098,16 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-item-price { font: var(--body-m); color: var(--on-surface-variant); }
 .store-photo { display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--shape-m); background: var(--secondary-container); color: var(--on-secondary-container); }
 .store-photo svg { width: 40%; height: 40%; }
+.store-photo.is-big { max-width: 20rem; margin-top: var(--s4); }
 .store-sizes { display: grid; gap: var(--s2); margin-top: var(--s3); }
 .store-size { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: var(--s3); align-items: center; min-height: 56px; }
-.store-size-name { font: var(--title-m); font-weight: 500; overflow-wrap: anywhere; }
+.store-size-name { display: block; font: var(--title-m); font-weight: 500; overflow-wrap: anywhere; }
+.store-size-price { display: block; }
 .store-total { display: flex; justify-content: space-between; gap: var(--s3); font: var(--title-l); margin-top: var(--s4); }
 .store-total .num { font-variant-numeric: tabular-nums lining-nums; }
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
+.store-row-buttons .btn { white-space: nowrap; }
 .store-bag > .list-row { flex-wrap: wrap; }
 .store-bag .list-trail { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
 .store-bag .list-row:not(:has(.status-lead)) .list-trail { padding-left: 0; }

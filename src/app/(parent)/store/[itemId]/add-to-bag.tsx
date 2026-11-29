@@ -33,7 +33,7 @@ export function AddToBag({ itemName, options, choices, add }: {
       <div className="store-sizes">
         {options.map((o) => (
           <div className="store-size" key={o.id}>
-            <div><span className="store-size-name">{o.name}</span><span className="hint num">{o.soldOut ? "Sold out" : formatMoney(o.priceCents)}</span></div>
+            <div><span className="store-size-name">{o.name}</span><span className="store-size-price hint num">{o.soldOut ? "Sold out" : formatMoney(o.priceCents)}</span></div>
             <Select id={`qty-${o.id}`} label={<span className="visually-hidden">How many {o.name}</span>} disabled={o.soldOut}
               value={String(qty[o.id] ?? 0)} onChange={(e) => setQty({ ...qty, [o.id]: Number(e.target.value) })}>
               {Array.from({ length: (o.soldOut ? 0 : o.upTo) + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}

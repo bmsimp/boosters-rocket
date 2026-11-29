@@ -61,7 +61,7 @@ test("Home is headed with the family's name and shows what is to do, its student
   // No placeholder, nothing that has no data yet, and nothing of her second family.
   await expect(page.getByRole("main")).not.toContainText(/will show here|grade|Wolfgang|Second Family/i);
 
-  // On a phone the sections stack in one column: To do, Coming up, the club store's card, the students, the total, the
+  // On a phone the sections stack in one column: To do, the club store's card, Coming up, the students, the total, the
   // details. At 840px and wider the lists fill the left column and the total and the details the right, so no column
   // stands empty.
   const head = (await page.locator(".home-head").boundingBox())!;
@@ -69,12 +69,12 @@ test("Home is headed with the family's name and shows what is to do, its student
   expect(boxes).toHaveLength(6);
   expect(Math.min(...boxes.map((b) => b.left))).toBeCloseTo(head.x, 0);
   expect(Math.max(...boxes.map((b) => b.right))).toBeCloseTo(head.x + head.width, 0);
-  const [todoBox, comingBox, storeBox, studentsBox, moneyBox, detailsBox] = boxes as [typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0]];
+  const [todoBox, storeBox, comingBox, studentsBox, moneyBox, detailsBox] = boxes as [typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0]];
   if (isPhone(page)) {
     for (const box of boxes) { expect(box.left).toBeCloseTo(head.x, 0); expect(box.right).toBeCloseTo(head.x + head.width, 0); }
-    expect(comingBox.top).toBeGreaterThan(todoBox.top);
-    expect(storeBox.top).toBeGreaterThan(comingBox.top);
-    expect(studentsBox.top).toBeGreaterThan(storeBox.top);
+    expect(storeBox.top).toBeGreaterThan(todoBox.top);
+    expect(comingBox.top).toBeGreaterThan(storeBox.top);
+    expect(studentsBox.top).toBeGreaterThan(comingBox.top);
     expect(moneyBox.top).toBeGreaterThan(studentsBox.top);
   } else {
     expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(2);

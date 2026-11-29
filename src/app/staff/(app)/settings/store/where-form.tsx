@@ -20,7 +20,7 @@ export function WhereForm({ options, current, save }: { options: { value: string
       <ChoiceGroup name="store-where" legend="Where is the club's store?" legendHidden options={options} value={value} onChange={setValue} cols={1} />
       {state && <ActionOutcome state={state} ref={answer} />}
       <p><Button type="submit" size="lg" busy={pending} aria-disabled={value === current || undefined}>
-        {pending ? "Saving…" : value === "none" ? "Turn the store off" : `Use ${chosen?.label ?? "this store"}`}
+        {pending ? "Saving…" : value === "none" ? "Turn the store off" : `Use ${(chosen?.label ?? "this store").replace(/^The /, "the ")}`}
       </Button></p>
     </form>
   );

@@ -33,7 +33,7 @@ export default async function StoreSettingsPage() {
       <SettingsHeader effective={ctx.effective} title="Store" lede="Sell spirit wear, tickets and fundraiser items to your families, from wherever the club already sells them."
         actions={w.kind !== "none" ? <LinkButton href="/staff/store/items">Choose items to show</LinkButton> : undefined} />
       <Card title="Where is the club's store?" titleId="where-h">
-        {plugins.length === 0 && <Notice tone="info" live="none">No store service is installed in this release yet, so the store stays off.</Notice>}
+        {plugins.length === 0 && w.kind === "none" && <Notice tone="info" live="none">No store service is installed in this release yet, so the store stays off.</Notice>}
         <WhereForm options={options} current={known} save={setStoreWhereAction} />
       </Card>
       {w.kind === "provider" && step && <Card title={w.plugin.name} titleId="store-step-h">{step}</Card>}

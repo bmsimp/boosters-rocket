@@ -12,10 +12,13 @@ export function BagIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-/** An item's picture: no photo is kept yet (the store spec's slice C2), so every item shows the store's own mark. */
-export function ItemPhoto() {
-  return <span className="store-photo" aria-hidden="true"><BagIcon size={48} /></span>;
+/** An item's picture: no photo is kept yet (the store spec's slice C2), so every item shows the store's own mark. `big`: the item's own page, capped so its sizes stay in the first screenful. */
+export function ItemPhoto({ big = false }: { big?: boolean }) {
+  return <span className={big ? "store-photo is-big" : "store-photo"} aria-hidden="true"><BagIcon size={48} /></span>;
 }
+
+/** Whom a line is for, inside a sentence: "For Maya", "For the family". */
+export const forWords = (name: string) => `For ${name === "The family" ? "the family" : name}`;
 
 /** An order's state as a status label: its words and its tone's icon. */
 export function OrderBadge({ state, pickedUp }: { state: OrderState; pickedUp: boolean }) {

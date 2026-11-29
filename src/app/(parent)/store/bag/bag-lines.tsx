@@ -3,7 +3,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { formatMoney } from "@/lib/cents";
-import { ActionOutcome, Button, List, ListRow, Notice, Select } from "../../../components/ui";
+import { ActionOutcome, Button, List, ListRow, ListTotal, Notice, Select } from "../../../components/ui";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 type Problem = { kind: "unavailable" } | { kind: "short"; left: number } | null;
@@ -41,7 +41,7 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
       <List label="In your bag" className="store-bag">
         {lines.map((l) => (
           <ListRow key={l.id} title={`${l.itemName}, ${l.optionName}`}
-            meta={[`For ${l.forName}`, l.problem?.kind === "unavailable" ? "Not available now" : l.problem?.kind === "short" ? `Only ${l.problem.left} left` : formatMoney(l.priceCents * l.quantity)]}
+            meta={[`For ${l.forName === "The family" ? "the family" : l.forName}`, l.problem?.kind === "unavailable" ? "Not available now" : l.problem?.kind === "short" ? `Only ${l.problem.left} left` : formatMoney(l.priceCents * l.quantity)]}
             status={l.problem ? { tone: "due", words: l.problem.kind === "unavailable" ? "Not available" : "Not enough left" } : undefined}
             action={
               <span className="row-actions">
@@ -56,7 +56,7 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
             } />
         ))}
       </List>
-      <p className="store-total"><span>Total</span><span className="num">{formatMoney(totalCents)}</span></p>
+      <ListTotal label="Total" amount={formatMoney(totalCents)} />
       {blocked.length > 0 && (
         <Notice tone="warning" live="none">
           {blocked.length === 1 ? "One line can't be checked out as it is." : `${blocked.length} lines can't be checked out as they are.`} Remove {blocked.length === 1 ? "it" : "them"}, or lower the quantity, to check out.

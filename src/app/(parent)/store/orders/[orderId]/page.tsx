@@ -4,8 +4,8 @@ import { myOrder } from "@/lib/store/my-store";
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { checkerName, payWayOf, storeWhere } from "@/lib/store/where";
 import { installedPlugin } from "@/plugins/index";
-import { Card, LinkButton, List, ListRow, LocalTime, Notice, PageHeader } from "../../../../components/ui";
-import { OrderBadge, money } from "../../store-parts";
+import { Card, LinkButton, List, ListRow, ListTotal, LocalTime, Notice, PageHeader } from "../../../../components/ui";
+import { OrderBadge, forWords, money } from "../../store-parts";
 import { CheckAgain } from "./check-again";
 import { checkOrderAction } from "../../actions";
 
@@ -47,11 +47,11 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
       <Card title="What you ordered" titleId="lines-h">
         <List label="What you ordered">
           {order.lines.map((l, i) => (
-            <ListRow key={i} title={`${l.itemName}, ${l.optionName}`} meta={[`For ${l.forName}`, `${l.quantity} at ${money(l.priceCents)}`]} amount={money(l.priceCents * l.quantity)} />
+            <ListRow key={i} title={`${l.itemName}, ${l.optionName}`} meta={[forWords(l.forName), `${l.quantity} at ${money(l.priceCents)}`]} amount={money(l.priceCents * l.quantity)} />
           ))}
         </List>
-        <p className="store-total"><span>{order.state === "paid" || order.state === "refunded" ? "Total paid" : "Total"}</span><span className="num">{money(order.totalCents)}</span></p>
-        {order.state !== "table" && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
+        <ListTotal label={order.state === "paid" || order.state === "refunded" ? "Total paid" : "Total"} amount={money(order.totalCents)} />
+        {order.payPluginKey && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
       </Card>
     </main>
   );
