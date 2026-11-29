@@ -89,7 +89,9 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // The greeting, the roster, and what the family owes now (what it has paid is on the Payments page).
   // And the season ruler with the step the family is on, and what that step asks of it.
   // And the club's messages: A hasn't read the one message (a card, with its title), B has (the quiet line alone).
-  "/": (family) => [`${family.spec.family.name}</h1>`, ...rosterOf(family), ...moneyMarkers(family.spec, "open"), ...family.season!.home, ...family.messages!.home],
+  // And Coming up (the calendar's slice C2): the family's next dates, the club's Everyone event among them, and the way to Calendar.
+  "/": (family) => [`${family.spec.family.name}</h1>`, ...rosterOf(family), ...moneyMarkers(family.spec, "open"), ...family.season!.home, ...family.messages!.home,
+    "Coming up", family.calendar!.page[0]!, 'href="/calendar"'],
   "/messages": (family) => [family.messages!.title],
   // The Everyone event and the family's own group's event, each a link to its page, and the family's name.
   "/calendar": (family) => [family.spec.family.name, ...family.calendar!.page, `href="/calendar/${family.calendar!.groupEventId}"`],
@@ -258,6 +260,24 @@ describe("one family never sees another's data on a parent page", () => {
     } finally {
       await db.delete(setting).where(eq(setting.key, PAYMENTS_SETTING));
       await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    }
+  });
+
+  // The Calendar's Month (slice C2): the same page with ?view=month, drawn by FullCalendar's dayGrid on the server. For
+  // each family it shows the Everyone event and its own group's event, each a link to its page, and nothing of the
+  // other family's group, its event or any note for staff. Whatever else the address says, it names no family.
+  it("shows each family its own Month on /calendar?view=month, and nothing of the other family's", async () => {
+    const page = await load(`${PARENT_DIR}/calendar/page.tsx`);
+    for (const [viewer, other] of [[a, b], [b, a]] as const) {
+      asParent(viewer.identity);
+      for (const searchParams of [{ view: "month" }, { view: "month", family: String(other.identity.familyId), id: other.calendar!.groupEventId }]) {
+        const outcome = await pageOutcome(page, { searchParams });
+        if (!("html" in outcome)) expect.fail(`/calendar?view=month ${describeOutcome(outcome)} for ${viewer.spec.family.name}; it must render.`);
+        expect(markersIn(outcome.html, other.markers), `/calendar?view=month for ${viewer.spec.family.name}`).toEqual([]);
+        expect(outcome.html).toMatch(/<a(?=[^>]*aria-current="page")(?=[^>]*href="\/calendar\?view=month")[^>]*>Month<\/a>/);
+        for (const words of [...viewer.calendar!.page, `href="/calendar/${viewer.calendar!.groupEventId}"`]) expect(outcome.html).toContain(words);
+        for (const words of [...viewer.season!.staffOnly, ...a.calendar!.staffOnly, ...b.calendar!.staffOnly]) expect(outcome.html).not.toContain(words);
+      }
     }
   });
 

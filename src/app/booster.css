@@ -1084,6 +1084,8 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 /* ---- Calendar: the parent's calendar and an event's page, and the staff calendar pages. FullCalendar's own look on our
    tokens is src/app/(parent)/calendar/calendar.scss. Keep new rules for them inside this block. ---- */
 .calendar-details { white-space: pre-line; margin-top: var(--s4); max-width: 70ch; }
+.home-coming-up > .link-line { margin-top: var(--s2); }
+.home-coming-up .calendar-cancelled .list-title { text-decoration: line-through; text-decoration-thickness: 1px; }
 /* ---- End of Calendar ---- */
 
 /* ---- Staff pages: the staff home, the staff lists and forms, setup. Keep new rules for the staff pages inside this block. ---- */

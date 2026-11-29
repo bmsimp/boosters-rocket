@@ -69,3 +69,28 @@
 .calendar-day-number { font: var(--title-m); }
 .calendar-meta { color: var(--on-surface-variant); font: var(--body-m); }
 .calendar-cancelled b { text-decoration: line-through; text-decoration-thickness: 1px; }
+
+// Agenda and Month, the connected group under the page's head.
+.calendar-switch { margin-top: var(--s4); }
+
+// The Month (FullCalendar's dayGrid). Its toolbar wraps on a phone, so Previous and Next never run off the card.
+.calendar-frame .calendar-toolbar, .calendar-frame .calendar-toolbar > *, .calendar-frame .calendar-toolbar > * > * { flex-wrap: wrap; row-gap: var(--s2); min-width: 0; }
+.calendar-frame .calendar-toolbar > * { flex-shrink: 1; max-width: 100%; }
+// Each item is a block in its kind's fill and that fill's own ink (set on the item from our tokens), never under our
+// smallest size. On a phone a day is too narrow for its words to wrap well: each item is one line, its title cut short
+// with an ellipsis, its time left to a screen reader ("Cancelled:" and "To do:" stay), and its link still names it in full.
+.calendar-month-item { display: block; padding: 2px var(--s1); font: var(--label-m); font-weight: 500; white-space: normal; overflow-wrap: break-word; }
+.calendar-look-cancelled .calendar-month-item { text-decoration: line-through; text-decoration-thickness: 1px; }
+@media (max-width: 599px) {
+  .calendar-month-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px; }
+  .calendar-month-time { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+// The key under the grid: each fill with its words.
+.calendar-key { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); margin: 0; padding: var(--s3) var(--s4); border-top: 1px solid var(--outline-variant);
+  font: var(--body-m); color: var(--on-surface-variant); }
+.calendar-key span::before { content: ""; display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: var(--s2); border-radius: var(--shape-xs);
+  vertical-align: -1px; background: var(--key); border: 1px solid var(--outline-variant); }
+.calendar-key-club { --key: var(--secondary-container); }
+.calendar-key-own { --key: var(--primary-container); }
+.calendar-key-due { --key: var(--due-container); }
+.calendar-key-cancelled { --key: var(--neutral-container); }

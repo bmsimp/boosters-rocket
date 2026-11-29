@@ -539,3 +539,34 @@ test("the calendar, for the owner to look at", async ({ page, context }, info) =
   await settle(page);
   await page.screenshot(shot("calendar-parent-cancelled", info.project.name));
 });
+
+// The calendar's slice C2: the parent's Month (FullCalendar's dayGrid on our tokens) and Home's Coming up card, in light
+// and dark, at each project's width. For the pictures alone, three more Everyone events on the game's day (so its day
+// shows "+1 more") and a two-day trip are stored, and taken away after.
+test("the calendar's Month and Home's Coming up, for the owner to look at", async ({ page, context }, info) => {
+  const extra = ["ca1e0000-0000-4000-8000-0000000000c1", "ca1e0000-0000-4000-8000-0000000000c2", "ca1e0000-0000-4000-8000-0000000000c3", "ca1e0000-0000-4000-8000-0000000000c4"];
+  const [staff] = await sql<{ id: string }[]>`SELECT created_by AS id FROM club_event WHERE id = ${E2E_CALENDAR.game}`;
+  await sql`INSERT INTO club_event (id, series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, place, audience, created_by) VALUES
+    (${extra[0]!}, ${extra[0]!}, 'Pit crew setup', 'other', current_date + 2, current_date + 2, false, '16:00', '17:30', 'Panther Stadium', 'everyone', ${staff!.id}),
+    (${extra[1]!}, ${extra[1]!}, 'Uniform fitting', 'other', current_date + 2, current_date + 2, false, '17:30', '18:30', 'Band room', 'everyone', ${staff!.id}),
+    (${extra[2]!}, ${extra[2]!}, 'Section leaders meet', 'meeting', current_date + 2, current_date + 2, false, '18:30', '19:00', 'Band room', 'everyone', ${staff!.id})`;
+  await sql`INSERT INTO club_event (id, series_id, title, kind, starts_on, ends_on, all_day, place, audience, created_by) VALUES
+    (${extra[3]!}, ${extra[3]!}, 'Winter festival trip', 'other', current_date + 15, current_date + 16, true, 'Lakeside', 'everyone', ${staff!.id})`;
+  try {
+    await context.addCookies([parentSessionCookie()]);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/calendar?view=month");
+      await expect(page.getByRole("heading", { level: 1, name: "Calendar" })).toBeVisible();
+      await expect(page.getByRole("link", { name: new RegExp(E2E_CALENDAR.practiceTitle) }).first()).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`calendar-parent-month-${scheme}`, info.project.name));
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 2, name: "Coming up" })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`parent-home-coming-up-${scheme}`, info.project.name));
+    }
+  } finally {
+    await sql`DELETE FROM club_event WHERE id IN ${sql(extra)}`;
+  }
+});
