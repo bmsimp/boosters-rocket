@@ -89,9 +89,10 @@ const studentWords = (s: { id: unknown; name: string | null; familyName: string 
 const byName = (a: GroupStudent, b: GroupStudent) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.familyName.localeCompare(b.familyName, "en") || (a.id < b.id ? -1 : 1);
 
 /**
- * What making a group inactive does to its events still to come (not cancelled, their last day today or later):
- * `upcoming` of them stop reaching its families, and `alone` of those are then for no group at all, reaching no one
- * until they are changed.
+ * A group's events still to come (not cancelled, their last day today or later), as stored for it: for an active
+ * group, `upcoming` of them would stop reaching its families if it were made inactive, and `alone` of those would then
+ * be for no group at all, reaching no one until they are changed; for an inactive one, `upcoming` of them reach its
+ * families again if it is made active again (an event changed while it was inactive was saved without it).
  */
 export type GroupUpcoming = { upcoming: number; alone: number };
 
@@ -146,7 +147,7 @@ export async function staffGroup(id: unknown, o: { find?: string } = {}): Promis
   return {
     id: g.id, name: g.name, active: g.active, inactiveSince: g.inactiveSince,
     members: members.map(studentWords).sort(byName), others: kept, othersInAll: all.length,
-    upcoming: g.active ? await upcomingOf(g.id, await clubToday()) : { upcoming: 0, alone: 0 },
+    upcoming: await upcomingOf(g.id, await clubToday()),
   };
 }
 

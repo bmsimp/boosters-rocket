@@ -11,6 +11,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { auditLog, parent, parentAuthAccount, parentAuthenticator, parentAuthPasskey, parentAuthSession, parentAuthUser, parentDevice, parentEmailChange } from "@/lib/db/schema";
 import { passkeyOrigin } from "@/lib/auth/passkey-origin";
 import { writeAudit } from "@/lib/audit/log";
+import { endPersonFeeds } from "@/lib/calendar/feed";
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { signinResetMessage } from "@/lib/mail/messages";
 import { getClubSettings } from "@/lib/settings/club";
@@ -130,11 +131,13 @@ export async function resetSignin(sentId: string, raw: { reason: string; calledB
     const passkeysRemoved = await removeAllPasskeys(tx, p.id);
     const devicesForgotten = await forgetDevices(p.id, tx);
     const sessionsEnded = await endParentSessions(p.id, tx);
+    // Their private calendar links too (the calendar spec, section 5): a reset ends everything that answers for them.
+    const calendarLinksEnded = await endPersonFeeds(p.id, tx);
 
     await writeAudit({ actor: o.actor, action: "parent.signin.reset", permission, targetType: "parent", targetId: p.id,
       before: { password: passwordRemoved, passkeys, app, backupCodes, devices: Number(devices?.n ?? 0), sessions: Number(sessions?.n ?? 0) },
       after: { reason, calledBack: true, passwordRemoved, passkeysRemoved, appsRemoved: removed.apps, backupCodesRemoved: removed.backupCodes,
-        devicesForgotten, sessionsEnded, codesDeleted, linksDeleted, requestsDeleted }, ip: o.ip }, tx);
+        devicesForgotten, sessionsEnded, codesDeleted, linksDeleted, requestsDeleted, calendarLinksEnded }, ip: o.ip }, tx);
     return { to: p.email, token, strict: settings.level === "strict" };
   });
   if (typeof done === "string") return { ok: false, reason: done };

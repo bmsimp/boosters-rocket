@@ -269,6 +269,7 @@ describe("a group made inactive", () => {
     expect(list).toContain(`href="/staff/calendar/groups/${groupB}"`);
     const page = await renderPage(CalendarGroupPage, { params: { id: groupB } });
     expect(page).toContain("Make this group active again");
+    expect(page).toContain("It&#x27;s offered for new events again, and its 2 upcoming events go to its families again.");
     expect(page).toContain("Inactive since");
     expect(page).toContain(FAMILY_B.students[0]!.name);
     expect(page).not.toContain("Remove from the group");
@@ -286,6 +287,19 @@ describe("a group made inactive", () => {
     expect(await titles(b)).toEqual(["Low brass night", "Tuba clinic", "Tuba picnic", "Tuba sectional"]);
     expect((await groupChoices()).map((c) => c.name)).toEqual(["Quillfeather flutes", "Wrenhallow tubas"]);
     expect(await renderPage(CalendarGroupsPage)).not.toContain("Inactive groups");
+  });
+
+  it("keeps it on an event that ended yesterday, and takes it off one whose last day is today or still to come", async () => {
+    const stored = async (id: string, title: string, from: number, to: number) => {
+      await db.insert(clubEvent).values({ id, seriesId: id, title, kind: "practice", startsOn: daysAfter(today, from), endsOn: daysAfter(today, to), allDay: true, audience: "groups", createdBy: director.id });
+      await db.insert(clubEventGroup).values({ eventId: id, groupId: groupB });
+    };
+    await stored("5d0c2b7e-0000-4000-8000-0000000c11b1", "Ended yesterday", -1, -1);
+    await stored("5d0c2b7e-0000-4000-8000-0000000c11b2", "Last day today", 0, 0);
+    await stored("5d0c2b7e-0000-4000-8000-0000000c11b3", "Camp under way", -2, 2);
+    expect(await titles(b)).toEqual(["Camp under way", "Ended yesterday", "Last day today"]);
+    expect(await makeGroupInactiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is inactive. Its 2 upcoming events no longer go to its families." });
+    expect(await titles(b)).toEqual(["Ended yesterday"]);
   });
 
   it("says plainly when it has no upcoming events, and refuses ids that aren't a page's or a group's", async () => {

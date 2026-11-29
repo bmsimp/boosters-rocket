@@ -1,5 +1,5 @@
 {
-  "id": "60097109-909f-436e-add2-39cda3a5e231",
+  "id": "b3167ca2-3ae7-4304-b0b0-22b4e99c0393",
   "prevId": "1846d9f6-8a26-492a-a83c-4d15f21cd7ee",
   "version": "7",
   "dialect": "postgresql",
@@ -1210,6 +1210,149 @@
       },
       "isRLSEnabled": false
     },
+    "public.calendar_feed": {
+      "name": "calendar_feed",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_ciphertext": {
+          "name": "token_ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_key_id": {
+          "name": "token_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "calendar_feed_family_parent_uq": {
+          "name": "calendar_feed_family_parent_uq",
+          "columns": [
+            {
+              "expression": "family_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "calendar_feed_token_hash_uq": {
+          "name": "calendar_feed_token_hash_uq",
+          "columns": [
+            {
+              "expression": "token_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "calendar_feed_parent_ix": {
+          "name": "calendar_feed_parent_ix",
+          "columns": [
+            {
+              "expression": "parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "calendar_feed_family_id_family_id_fk": {
+          "name": "calendar_feed_family_id_family_id_fk",
+          "tableFrom": "calendar_feed",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "calendar_feed_parent_id_parent_id_fk": {
+          "name": "calendar_feed_parent_id_parent_id_fk",
+          "tableFrom": "calendar_feed",
+          "tableTo": "parent",
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.club_event": {
       "name": "club_event",
       "schema": "",
@@ -1560,12 +1703,6 @@
           "notNull": true,
           "default": true
         },
-        "inactive_since": {
-          "name": "inactive_since",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1590,10 +1727,6 @@
         "club_group_name_length": {
           "name": "club_group_name_length",
           "value": "char_length(\"club_group\".\"name\") between 1 and 60"
-        },
-        "club_group_inactive_since": {
-          "name": "club_group_inactive_since",
-          "value": "\"club_group\".\"active\" = (\"club_group\".\"inactive_since\" is null)"
         }
       },
       "isRLSEnabled": false

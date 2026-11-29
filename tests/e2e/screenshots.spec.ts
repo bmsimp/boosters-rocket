@@ -628,3 +628,32 @@ test("a group's Make inactive, its search and an inactive group, for the owner t
   await settle(page);
   await page.screenshot(shot("calendar-group-inactive", info.project.name));
 });
+
+// The calendar's slice C3: the parent's Add to my calendar Drawer before a link is made and once it is (the one press
+// this takes; the link is removed again after, so the seed is as it was), with Make a new link's ConfirmDialog open, and
+// Settings › Calendar links, at each project's width.
+test("Add to my calendar and Settings › Calendar links, for the owner to look at", async ({ page, context }, info) => {
+  await page.goto("/staff/settings/calendar");
+  await expect(page.getByRole("heading", { level: 1, name: "Calendar links" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("calendar-links-settings", info.project.name));
+
+  await context.addCookies([parentSessionCookie()]);
+  try {
+    await page.goto("/calendar?add=calendar");
+    const drawer = page.getByRole("dialog", { name: "Add the family's calendar to your phone" });
+    await expect(drawer).toBeVisible();
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/calendar-add-none-${info.project.name}.png` });
+    await drawer.getByRole("button", { name: "Make my calendar link" }).click();
+    await expect(drawer.getByRole("button", { name: "Copy the link" })).toBeVisible();
+    await page.screenshot({ path: `test-results/screenshots/calendar-add-link-${info.project.name}.png` });
+    await drawer.getByRole("button", { name: "Make a new link" }).click();
+    const confirm = page.getByRole("dialog", { name: "Make a new link?" });
+    await expect(confirm).toBeVisible();
+    await confirm.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/calendar-add-new-link-${info.project.name}.png` });
+  } finally {
+    await sql`DELETE FROM calendar_feed WHERE parent_id = (SELECT id FROM parent WHERE email = 'zelda@example.com')`;
+  }
+});

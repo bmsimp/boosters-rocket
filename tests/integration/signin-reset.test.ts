@@ -36,6 +36,7 @@ import { credentialRows, deviceRows, linkRows, mintLink, seedCode, seedDevice, s
 import { authenticatorRows, backupCodeRows, seedAuthenticator, seedBackupCodes } from "../helpers/authenticator";
 import { passkeyRows, passkeyStep, seedPasskey } from "../helpers/passkey";
 import { seedEmailChange } from "../helpers/email-change";
+import { seedFeed } from "../helpers/calendar";
 
 /**
  * An Admin's reset of one parent's sign-in (the sign-in release, slice SI-9a; open questions 22, 24, 26 and 33 of the
@@ -90,6 +91,7 @@ async function seedAnaWithEverything() {
   await seedCode(ana.id);
   await mintLink(ana.id, "reset");
   await seedEmailChange({ parentId: ana.id, guardianId: ana.row.id, familyId: ana.row.familyId, newEmail: "ana.new@example.com" });
+  await seedFeed(ana.row.familyId!, ana.id);
   return ana;
 }
 
@@ -120,7 +122,7 @@ describe("an Admin's reset of a parent's sign-in", () => {
     expect(row).toMatchObject({ door: "staff", actorId: ADMIN.actor.id, actorLabel: "ada@club.org", permission: "Parents.SignInReset.ReadWrite", targetType: "parent", targetId: ana.id, ip: IP,
       before: { password: true, passkeys: 2, app: true, backupCodes: 10, devices: 2, sessions: 2 } });
     expect(row!.after).toEqual({ reason: REASON, calledBack: true, passwordRemoved: true, passkeysRemoved: 2, appsRemoved: 1, backupCodesRemoved: 10,
-      devicesForgotten: 2, sessionsEnded: 2, codesDeleted: 1, linksDeleted: 1, requestsDeleted: 1 });
+      devicesForgotten: 2, sessionsEnded: 2, codesDeleted: 1, linksDeleted: 1, requestsDeleted: 1, calendarLinksEnded: 1 });
     // The link is made as every link is, its own row beside the reset's, never with its token.
     const made = await audits("parent.password.link_made");
     expect(made.at(-1)).toMatchObject({ actorId: ADMIN.actor.id, targetId: ana.id, after: { purpose: "setup", replaced: 0 } });

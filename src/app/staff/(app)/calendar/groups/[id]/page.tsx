@@ -9,7 +9,11 @@ import { AddStudentsBulk, FindStudents, FindWhileTicking, GroupNameForm, PressAn
 export const metadata = { title: "Group" };
 export const dynamic = "force-dynamic";
 
-const ACTIVE_AGAIN = "It's offered for new events again, and its upcoming events go to its families.";
+/** What making the group active again does, in one sentence: only the events still stored for it go back to its families. */
+function activeWords({ upcoming }: GroupUpcoming): string {
+  if (upcoming === 0) return "It's offered for new events again.";
+  return `It's offered for new events again, and ${upcoming === 1 ? "its upcoming event goes" : `its ${upcoming} upcoming events go`} to its families again.`;
+}
 
 /** What making the group inactive does to its events still to come, in one sentence, by its button and in its dialog. */
 function inactiveWords({ upcoming, alone }: GroupUpcoming): string {
@@ -89,14 +93,14 @@ export default async function CalendarGroupPage({ params, searchParams }: { para
       )}
       {/* One card in one place either way, so the press's answer stays on the page as the group changes. */}
       {mayChange && (
-        <Card title={g.active ? "Make inactive" : "Make active again"} titleId="active-h" description={g.active ? consequence : ACTIVE_AGAIN}>
+        <Card title={g.active ? "Make inactive" : "Make active again"} titleId="active-h" description={g.active ? consequence : activeWords(g.upcoming)}>
           <div className="row-actions">
             {g.active ? (
               <ConfirmDialog label="Make this group inactive" cancelLabel="Keep it active" busyLabel="Making it inactive…"
                 consequence={consequence} act={makeGroupInactiveAction.bind(null, g.id)} />
             ) : (
               <ConfirmDialog label="Make this group active again" variant="filled" cancelLabel="Keep it inactive" busyLabel="Making it active…"
-                consequence={ACTIVE_AGAIN} act={makeGroupActiveAction.bind(null, g.id)} />
+                consequence={activeWords(g.upcoming)} act={makeGroupActiveAction.bind(null, g.id)} />
             )}
           </div>
         </Card>
