@@ -2,14 +2,14 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { asParent, asStaff, pageOutcome, renderPage } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, clubEvent, clubEventGroup, clubGroupMember, role, roleAssignment, roleRule, student } from "@/lib/db/schema";
+import { auditLog, clubEvent, clubEventGroup, clubGroup, clubGroupMember, role, roleAssignment, roleRule, student } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { myCalendar, myClubEvent } from "@/lib/calendar/my-calendar";
 import { groupChoices } from "@/lib/calendar/groups";
 import type { EventInput } from "@/lib/calendar/rules";
-import { addGroupStudentsAction, createGroupAction, removeGroupStudentAction, renameGroupAction } from "@/app/staff/(app)/calendar/groups/actions";
+import { addGroupStudentsAction, createGroupAction, makeGroupActiveAction, makeGroupInactiveAction, removeGroupStudentAction, renameGroupAction } from "@/app/staff/(app)/calendar/groups/actions";
 import { createClubEventAction, updateClubEventAction } from "@/app/staff/(app)/calendar/actions";
 import CalendarGroupsPage from "@/app/staff/(app)/calendar/groups/page";
 import CalendarGroupPage from "@/app/staff/(app)/calendar/groups/[id]/page";
@@ -143,21 +143,158 @@ describe("staff keep groups of students", () => {
     await expect(renameGroupAction(id, "Jazz band")).rejects.toThrow(AccessDenied);
     await expect(addGroupStudentsAction(id, [String(await studentRecord(FAMILY_A.students[0]!.qboId))])).rejects.toThrow(AccessDenied);
     await expect(removeGroupStudentAction(id, String(await studentRecord(FAMILY_A.students[0]!.qboId)))).rejects.toThrow(AccessDenied);
+    await expect(makeGroupInactiveAction(id)).rejects.toThrow(AccessDenied);
+    await expect(makeGroupActiveAction(id)).rejects.toThrow(AccessDenied);
     const page = await renderPage(CalendarGroupPage, { params: { id } });
     expect(page).toContain("Only staff who may keep groups can change them.");
     expect(page).not.toContain("Remove from the group");
     expect(page).not.toContain("Add students");
+    expect(page).not.toContain("Make this group inactive");
     expect(await renderPage(CalendarGroupsPage)).not.toContain("Add a group");
     // Keeping groups without seeing the roster: every write refused, as the guard refuses.
     asStaff(await staffWith("keeper@club.example", "Calendar.Groups.ReadWrite"));
     await expect(createGroupAction("Jazz band")).rejects.toThrow(AccessDenied);
     await expect(addGroupStudentsAction(id, [String(await studentRecord(FAMILY_A.students[0]!.qboId))])).rejects.toThrow(AccessDenied);
     await expect(removeGroupStudentAction(id, String(await studentRecord(FAMILY_A.students[0]!.qboId)))).rejects.toThrow(AccessDenied);
+    await expect(makeGroupInactiveAction(id)).rejects.toThrow(AccessDenied);
     // Someone who keeps events but may not see every family's students has no way to the groups' pages.
     asStaff(await staffWith("director2@club.example", "Calendar.Event.ReadWrite"));
     expect(await pageOutcome(CalendarGroupsPage)).toEqual({ redirect: "/refused" });
     expect(await pageOutcome(CalendarGroupPage, { params: { id } })).toEqual({ redirect: "/refused" });
     expect(await renderPage(StaffCalendarPage)).not.toContain('href="/staff/calendar/groups"');
+  });
+
+  it("finds the students to add by part of a student's or family's name, any case or accent, for a club with hundreds", async () => {
+    const id = await made("Drumline");
+    await addGroupStudentsAction(id, [String(await studentRecord(FAMILY_A.students[0]!.qboId))]);
+    const page = await renderPage(CalendarGroupPage, { params: { id }, searchParams: { q: "  bARNÁby " } });
+    expect(page).toContain("Find a student");
+    expect(page).toContain(FAMILY_B.students[0]!.name);
+    expect(page).not.toContain(FAMILY_B.students[1]!.name);
+    expect(page).not.toContain(FAMILY_A.students[1]!.name);
+    // Who is in the group is listed whatever the search.
+    expect(page).toContain(FAMILY_A.students[0]!.name);
+    expect(page).toContain("Show every student");
+    const byFamily = await renderPage(CalendarGroupPage, { params: { id }, searchParams: { q: "alderquist" } });
+    expect(byFamily).toContain(FAMILY_A.students[1]!.name);
+    expect(byFamily).not.toContain(FAMILY_B.students[0]!.name);
+    const none = await renderPage(CalendarGroupPage, { params: { id }, searchParams: { q: "Zebedee" } });
+    expect(none).toContain("No student outside this group matches Zebedee.");
+    // With no search, everyone not in the group is offered.
+    const all = await renderPage(CalendarGroupPage, { params: { id } });
+    for (const s of [FAMILY_A.students[1]!, ...FAMILY_B.students]) expect(all).toContain(s.name);
+    expect(all).not.toContain("Show every student");
+    // A search no page sends, too long or not one value, is cut or ignored, never an error.
+    expect(await renderPage(CalendarGroupPage, { params: { id }, searchParams: { q: "x".repeat(5000) } })).toContain("No student outside this group matches");
+    expect(await renderPage(CalendarGroupPage, { params: { id }, searchParams: { q: ["a", "b"] } })).toContain(FAMILY_B.students[1]!.name);
+  });
+});
+
+describe("a group made inactive", () => {
+  let a: SeededParent, b: SeededParent, today: string, groupB: string, director: Staff;
+  beforeEach(async () => {
+    await resetDb();
+    a = await seedSignedInParent(FAMILY_A);
+    b = await seedSignedInParent(FAMILY_B);
+    director = await staffWith("director@club.example", "Calendar.Groups.ReadWrite", "Calendar.Event.ReadWrite", "Roster.Read");
+    asStaff(director);
+    today = await clubToday();
+    groupB = await made("Wrenhallow tubas");
+    await addGroupStudentsAction(groupB, [String(await studentRecord(FAMILY_B.students[0]!.qboId))]);
+  });
+  const titles = async (p: SeededParent) => (await myCalendar(p.identity, daysAfter(today, -30), daysAfter(today, 55))).map((i) => i.title).sort();
+  async function eventFor(title: string, day: number, groupIds: string[]): Promise<string> {
+    const r = await createClubEventAction(form({ title, startsOn: daysAfter(today, day), audience: "groups", groupIds }));
+    if (!r.ok || !r.eventId) expect.fail(`the event ${title} must be added`);
+    return r.eventId;
+  }
+
+  it("says what happens to its upcoming events, is offered for none, keeps its past ones, and is made active again, each audited", async () => {
+    const other = await made("Quillfeather flutes");
+    await addGroupStudentsAction(other, [String(await studentRecord(FAMILY_A.students[0]!.qboId))]);
+    const alone = await eventFor("Tuba sectional", 3, [groupB]);
+    const shared = await eventFor("Low brass night", 4, [groupB, other]);
+    // A past event for the group (the form refuses a day that has passed, so it is stored as it would have been).
+    const pastId = "5d0c2b7e-0000-4000-8000-0000000c11a1";
+    const [past] = await db.insert(clubEvent).values({ id: pastId, seriesId: pastId, title: "Tuba clinic", kind: "practice", startsOn: daysAfter(today, -5), endsOn: daysAfter(today, -5), allDay: true,
+      audience: "groups", createdBy: director.id }).returning();
+    await db.insert(clubEventGroup).values({ eventId: past!.id, groupId: groupB });
+    const cancelled = await eventFor("Tuba picnic", 6, [groupB]);
+    await db.update(clubEvent).set({ cancelledAt: new Date(), cancelledBy: director.id }).where(eq(clubEvent.id, cancelled));
+    expect(await titles(b)).toEqual(["Low brass night", "Tuba clinic", "Tuba picnic", "Tuba sectional"]);
+
+    // Before the press, the page says what it will do: two upcoming events (the cancelled one isn't counted), one of them for no other group.
+    const before = await renderPage(CalendarGroupPage, { params: { id: groupB } });
+    expect(before).toContain("Make this group inactive");
+    expect(before).toContain("Its 2 upcoming events stop going to its families, and 1 of them then go to no family until you change them.");
+
+    expect(await makeGroupInactiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is inactive. Its 2 upcoming events no longer go to its families." });
+    expect(await makeGroupInactiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is inactive already, so nothing changed." });
+    const rows = await audits("calendar.group.deactivate");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ targetType: "club_group", targetId: groupB, actorId: director.id, permission: "Calendar.Groups.ReadWrite",
+      before: { name: "Wrenhallow tubas", active: true }, after: { name: "Wrenhallow tubas", active: false, inactiveSince: today, upcomingEvents: 2, leftForNoGroup: 1 } });
+    expect((await db.select().from(clubGroup).where(eq(clubGroup.id, groupB)))[0]).toMatchObject({ active: false, inactiveSince: today });
+    // Its students stay in it, for if it comes back.
+    expect(await db.select().from(clubGroupMember).where(eq(clubGroupMember.groupId, groupB))).toHaveLength(1);
+
+    // Its upcoming events no longer reach B (the cancelled one neither); its past one does, still showing the group's name.
+    expect(await titles(b)).toEqual(["Tuba clinic"]);
+    asParent(b.identity);
+    expect(await renderPage(CalendarEventPage, { params: { id: past!.id } })).toContain("Wrenhallow tubas");
+    expect(await pageOutcome(CalendarEventPage, { params: { id: alone } })).toEqual({ notFound: true });
+    // The shared event goes on to the other group, named alone.
+    expect(await titles(a)).toEqual(["Low brass night"]);
+    asParent(a.identity);
+    const sharedPage = await renderPage(CalendarEventPage, { params: { id: shared } });
+    expect(sharedPage).toContain("Quillfeather flutes");
+    expect(sharedPage).not.toContain("Wrenhallow tubas");
+
+    // Offered for no new event, and refused if sent anyway; no change to its students or name.
+    asStaff(director);
+    expect((await groupChoices()).map((c) => c.name)).toEqual(["Quillfeather flutes"]);
+    expect(await createClubEventAction(form({ startsOn: daysAfter(today, 8), audience: "groups", groupIds: [groupB] })))
+      .toEqual({ ok: false, errors: ["One of the groups ticked isn't there any more. Reload the page and tick them again."] });
+    expect(await renameGroupAction(groupB, "Tubas")).toEqual({ ok: false, errors: ["That group isn't there any more. Reload the page."] });
+    expect(await addGroupStudentsAction(groupB, [String(await studentRecord(FAMILY_A.students[1]!.qboId))])).toMatchObject({ ok: true, rows: [{ outcome: "skipped" }] });
+    expect(await db.select().from(clubGroupMember).where(eq(clubGroupMember.groupId, groupB))).toHaveLength(1);
+    expect(await removeGroupStudentAction(groupB, String(await studentRecord(FAMILY_B.students[0]!.qboId)))).toEqual({ ok: false, errors: ["That group isn't there any more. Reload the page."] });
+    // Staff see it named on its past event only.
+    expect(await renderPage(StaffCalendarEventPage, { params: { id: past!.id } })).toContain("Wrenhallow tubas");
+    expect(await renderPage(StaffCalendarEventPage, { params: { id: alone } })).toContain("No group");
+
+    // Its pages: listed under Inactive groups; its own page with its students and Make this group active again, nothing to change.
+    const list = await renderPage(CalendarGroupsPage);
+    expect(list).toContain("Inactive groups");
+    expect(list).toContain(`href="/staff/calendar/groups/${groupB}"`);
+    const page = await renderPage(CalendarGroupPage, { params: { id: groupB } });
+    expect(page).toContain("Make this group active again");
+    expect(page).toContain("Inactive since");
+    expect(page).toContain(FAMILY_B.students[0]!.name);
+    expect(page).not.toContain("Remove from the group");
+    expect(page).not.toContain("Rename this group");
+    expect(page).not.toContain("Add students");
+    expect(page).not.toContain("Make this group inactive");
+
+    // Made active again: its upcoming events reach B once more, and it is offered again.
+    expect(await makeGroupActiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is active again. Its families see its upcoming events." });
+    expect(await makeGroupActiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is active already, so nothing changed." });
+    const back = await audits("calendar.group.reactivate");
+    expect(back).toHaveLength(1);
+    expect(back[0]).toMatchObject({ targetId: groupB, before: { active: false, inactiveSince: today }, after: { name: "Wrenhallow tubas", active: true } });
+    expect((await db.select().from(clubGroup).where(eq(clubGroup.id, groupB)))[0]).toMatchObject({ active: true, inactiveSince: null });
+    expect(await titles(b)).toEqual(["Low brass night", "Tuba clinic", "Tuba picnic", "Tuba sectional"]);
+    expect((await groupChoices()).map((c) => c.name)).toEqual(["Quillfeather flutes", "Wrenhallow tubas"]);
+    expect(await renderPage(CalendarGroupsPage)).not.toContain("Inactive groups");
+  });
+
+  it("says plainly when it has no upcoming events, and refuses ids that aren't a page's or a group's", async () => {
+    expect(await renderPage(CalendarGroupPage, { params: { id: groupB } })).toContain("It won&#x27;t be offered for new events, and its past events keep it.");
+    expect(await makeGroupInactiveAction("not-an-id")).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
+    expect(await makeGroupActiveAction(42)).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
+    expect(await makeGroupInactiveAction("5d0c2b7e-0000-4000-8000-00000000c0de")).toEqual({ ok: false, errors: ["That group isn't there any more. Reload the page."] });
+    expect(await makeGroupInactiveAction(groupB)).toEqual({ ok: true, message: "Wrenhallow tubas is inactive." });
+    expect(await audits("calendar.group.reactivate")).toEqual([]);
   });
 });
 

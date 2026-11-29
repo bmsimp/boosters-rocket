@@ -463,6 +463,13 @@
       "when": 1795917785146,
       "tag": "0065_club_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795959655361,
+      "tag": "0066_group_inactive",
+      "breakpoints": true
     }
   ]
 }
