@@ -19,6 +19,8 @@ import { KIND_CHOICE, PUSH_PATH, PUSH_STALE_MS, PUSH_WAITS, pushWords, type Push
 export const PUSH_JOB = "push.send";
 /** How many pushes go at one wake (the worker wakes every minute). */
 export const PUSH_BATCH = 50;
+/** How long one wake may spend sending: what is left waits for the next wake, so a slow push service holds nothing up for long. */
+export const PUSH_WAKE_MS = 30_000;
 /** Only one wake sends at a time: a second finds the lock taken and sends nothing, so a push never goes twice at once. */
 const SEND_LOCK = 7461058;
 const ACTOR: Actor = { door: "system", id: null, label: "web push" };
@@ -41,7 +43,9 @@ export async function queueMessagePush(tx: Tx, messageId: string, update: boolea
   const kind: PushKind = update ? "message_update" : "message";
   const subs = await tx.select({ id: pushSubscription.id }).from(pushSubscription).innerJoin(parent, eq(parent.id, pushSubscription.parentId))
     .where(and(eq(pushSubscription.messages, true), eq(parent.blocked, false), sessionLive(now),
-      exists(tx.select({ id: guardian.id }).from(guardian).where(and(eq(guardian.parentId, parent.id), guardianRowCounts(rule))))));
+      exists(tx.select({ id: guardian.id }).from(guardian).where(and(eq(guardian.parentId, parent.id), guardianRowCounts(rule))))))
+    // Held until the post commits: a sign-out under way waits, rather than taking a row this insert names.
+    .for("key share", { of: pushSubscription });
   // An emailed edit's push replaces the one of the same message still waiting: a device is told once.
   if (subs.length) await tx.delete(pushSend).where(and(eq(pushSend.messageId, messageId), inArray(pushSend.subscriptionId, subs.map((s) => s.id))));
   for (let i = 0; i < subs.length; i += 1000) {
@@ -53,15 +57,22 @@ export async function queueMessagePush(tx: Tx, messageId: string, update: boolea
 /**
  * Queues a reminder's push to one parent's devices that chose its kind, once that parent's reminder email has gone:
  * the reminder paths have already judged the parent (their guardian row counts, they aren't blocked) and the family.
- * Called by a reminder's sender only, never with an id from a browser.
+ * Called by a reminder's sender only, never with an id from a browser. It never throws: a push must never stop the
+ * reminder emails, so a failure here queues nothing and is told only by the count.
  */
 export async function queueParentPush(parentId: string, kind: "due" | "shift", path: string, now: Date = new Date()): Promise<number> {
   if (!PUSH_PATH.test(path)) return 0;
-  const subs = await db.select({ id: pushSubscription.id }).from(pushSubscription)
-    .where(and(eq(pushSubscription.parentId, parentId), eq(choiceColumn(kind), true), sessionLive(now)));
-  if (!subs.length) return 0;
-  await db.insert(pushSend).values(subs.map((s) => ({ subscriptionId: s.id, kind, path })));
-  return subs.length;
+  try {
+    return await db.transaction(async (tx) => {
+      const subs = await tx.select({ id: pushSubscription.id }).from(pushSubscription)
+        .where(and(eq(pushSubscription.parentId, parentId), eq(choiceColumn(kind), true), sessionLive(now))).for("key share");
+      if (!subs.length) return 0;
+      await tx.insert(pushSend).values(subs.map((s) => ({ subscriptionId: s.id, kind, path })));
+      return subs.length;
+    });
+  } catch {
+    return 0;
+  }
 }
 
 /** The waits between tries, then dropped: PUSH_WAITS minutes after the first, second, … failure. */
@@ -73,8 +84,8 @@ export function nextTryAfter(tries: number, now: Date): Date | null {
 /**
  * One wake's pushes: at most PUSH_BATCH that are due, oldest first. Before each, the device is read again: a push whose
  * session has ended is never read (signed out or revoked, the session's row and its subscription are gone; expired,
- * it waits for the clean-up and is dropped after a day), and one whose parent is blocked, whose kind the device no longer chose or
- * whose message was deleted is dropped unsent. A push older than a day is dropped too. A push service that says the
+ * it waits for the clean-up and is dropped after a day), and one whose parent is blocked, who no longer has a guardian row that counts, whose kind the device
+ * no longer chose or whose message was deleted is dropped unsent. A wake sends for at most PUSH_WAKE_MS. A push older than a day is dropped too. A push service that says the
  * device is gone removes the device's subscription; any other failure is tried again after 1, 5, 30 and 120 minutes,
  * then dropped. Audited once per wake that sent or tried something, with counts, never a device. `now` is for tests.
  */
@@ -83,11 +94,15 @@ export async function sendPushes(now: Date = new Date()): Promise<{ sent: number
   return db.transaction(async (lockTx) => {
     const [lock] = (await lockTx.execute(sql`select pg_try_advisory_xact_lock(${SEND_LOCK}) as locked`)) as unknown as { locked: boolean }[];
     if (!lock?.locked) return none;
+    const started = Date.now();
+    const rule = await studentsRuleInForce();
     const stale = await db.delete(pushSend).where(lt(pushSend.createdAt, new Date(now.getTime() - PUSH_STALE_MS))).returning({ id: pushSend.id });
     const due = await db.select({ id: pushSend.id, kind: pushSend.kind, path: pushSend.path, messageId: pushSend.messageId, tries: pushSend.tries,
       subscriptionId: pushSubscription.id, endpoint: pushSubscription.endpoint, p256dh: pushSubscription.p256dh, auth: pushSubscription.auth,
       messages: pushSubscription.messages, dueDates: pushSubscription.dueDates, shifts: pushSubscription.shifts,
-      blocked: parent.blocked })
+      blocked: parent.blocked,
+      // Still a guardian whose row counts at the gate: a parent who has lost every family is told nothing more.
+      counts: sql<boolean>`${exists(db.select({ id: guardian.id }).from(guardian).where(and(eq(guardian.parentId, parent.id), guardianRowCounts(rule))))}` })
       .from(pushSend).innerJoin(pushSubscription, eq(pushSubscription.id, pushSend.subscriptionId))
       .innerJoin(parentAuthSession, eq(parentAuthSession.id, pushSubscription.sessionId))
       .innerJoin(parent, eq(parent.id, pushSubscription.parentId))
@@ -105,9 +120,10 @@ export async function sendPushes(now: Date = new Date()): Promise<{ sent: number
     let sent = 0, failed = 0, retrying = 0, dropped = stale.length;
     const goneSubs = new Set<string>();
     for (const d of due) {
+      if (Date.now() - started > PUSH_WAKE_MS) break;
       if (goneSubs.has(d.subscriptionId)) continue;
       const chose = KIND_CHOICE[d.kind] === "messages" ? d.messages : KIND_CHOICE[d.kind] === "dueDates" ? d.dueDates : d.shifts;
-      if (d.blocked || !chose || (d.messageId && deleted.has(d.messageId)) || !PUSH_PATH.test(d.path)) {
+      if (d.blocked || !d.counts || !chose || (d.messageId && deleted.has(d.messageId)) || !PUSH_PATH.test(d.path)) {
         await db.delete(pushSend).where(eq(pushSend.id, d.id));
         dropped++;
         continue;

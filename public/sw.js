@@ -63,19 +63,21 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, { body, tag, icon: "/icons/icon-192.png", data: { url } }));
 });
 
-// A press on a notification: the portal's page it names, in a window of the portal that is open already, or a new one.
+// A press on a notification: the portal's page it names, in a parent window of the portal this worker controls that is
+// open already (never a staff page's), or else in a new one.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const path = event.notification.data && typeof event.notification.data.url === "string" && PUSH_PATH.test(event.notification.data.url)
     ? event.notification.data.url : "/";
   const target = new URL(path, self.location.origin).href;
   event.waitUntil((async () => {
-    for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
-      if (new URL(client.url).origin === self.location.origin && "focus" in client) {
-        await client.focus();
-        if ("navigate" in client) await client.navigate(target);
-        return;
-      }
+    for (const client of await self.clients.matchAll({ type: "window" })) {
+      const at = new URL(client.url);
+      if (at.origin !== self.location.origin || at.pathname.startsWith("/staff") || !("navigate" in client)) continue;
+      try {
+        const opened = await client.navigate(target);
+        if (opened) { await opened.focus(); return; }
+      } catch { /* this window can't be sent there: a new one is opened instead */ }
     }
     await self.clients.openWindow(target);
   })());

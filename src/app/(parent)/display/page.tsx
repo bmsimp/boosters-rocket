@@ -15,7 +15,8 @@ export default async function DisplayPage() {
   // not run again when the browser navigates here from another page.
   const ctx = await requireParentPage("/display");
   // This session's own notifications (the device is the session), and the portal's public push key for the subscribe.
-  const [push, publicKey] = await Promise.all([myPush(ctx), pushPublicKey()]);
+  // Without a key (the settings key it was sealed with is gone), the card is left out: the page, and Sign out, still work.
+  const [push, publicKey] = await Promise.all([myPush(ctx), pushPublicKey().catch(() => null)]);
   return (
     <main className="wrap single">
       <h1 className="page-title">Display</h1>
@@ -25,7 +26,7 @@ export default async function DisplayPage() {
         <List><ListRow href="/family" title="Family" meta="Your students, guardians and contact details" /></List>
       </nav>
       <DisplaySettings />
-      <NotificationSettings on={push.on} kinds={push.on ? push.kinds : ALL_KINDS} publicKey={publicKey} />
+      {publicKey && <NotificationSettings on={push.on} kinds={push.on ? push.kinds : ALL_KINDS} publicKey={publicKey} />}
       <InstallHint permanent />
       <section className="box" aria-labelledby="signout-h">
         <h2 id="signout-h">Signing out</h2>

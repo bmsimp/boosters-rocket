@@ -1,6 +1,6 @@
 /**
  * Which state the notifications card is in, from what the browser can do and what the server keeps for this session.
- * Plain functions, so the rules are tested without a browser (tests/unit/push-view.test.ts).
+ * Plain functions, so the rules are tested without a browser (tests/unit/push-rules.test.ts).
  */
 export type NotificationFacts = {
   /** serviceWorker, PushManager and Notification are all there. */

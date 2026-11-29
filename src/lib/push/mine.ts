@@ -3,7 +3,7 @@
 // device is the session. Nothing here takes an id from the browser; the one thing it takes, the browser's subscription,
 // is checked as untrusted (checkSubscription()).
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { pushSubscription } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
@@ -35,10 +35,15 @@ export async function turnOnMine(ctx: ParentCtx, sub: unknown, kinds: unknown): 
   if (!s || !k) return NOT_SAVED;
   try {
     await db.transaction(async (tx) => {
-      await tx.delete(pushSubscription).where(eq(pushSubscription.endpoint, s.endpoint));
+      // The same browser's address held by another sign-in: counted in the audit row (as someone else's or as this
+      // person's), never named.
+      const moved = await tx.delete(pushSubscription).where(and(eq(pushSubscription.endpoint, s.endpoint), ne(pushSubscription.sessionId, ctx.sessionId)))
+        .returning({ parentId: pushSubscription.parentId });
       await tx.delete(pushSubscription).where(eq(pushSubscription.sessionId, ctx.sessionId));
       await tx.insert(pushSubscription).values({ sessionId: ctx.sessionId, parentId: ctx.parentId, ...s, ...k });
-      await writeAudit({ actor: actorOf(ctx), action: "parent.push.on", targetType: "parent", targetId: ctx.parentId, after: k, ip: ctx.ip }, tx);
+      const fromOthers = moved.filter((m) => m.parentId !== ctx.parentId).length;
+      await writeAudit({ actor: actorOf(ctx), action: "parent.push.on", targetType: "parent", targetId: ctx.parentId,
+        after: { ...k, ...(moved.length ? { movedFromAnotherSignin: moved.length - fromOthers, movedFromAnotherPerson: fromOthers } : {}) }, ip: ctx.ip }, tx);
     });
   } catch {
     // The session ended between the page and the press (its row is gone): nothing is kept.

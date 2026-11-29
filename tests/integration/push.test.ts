@@ -16,12 +16,16 @@ vi.mock("@/lib/push/sender", () => ({ deliverPush: async (sub: { endpoint: strin
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parent, parentAuthSession, pushSend, pushSubscription, setting } from "@/lib/db/schema";
+import { auditLog, clubMessage, parent, parentAuthSession, pushSend, pushSubscription, requirement, requirementProgress, setting } from "@/lib/db/schema";
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import { myPush, saveMyKinds, turnOffMine, turnOnMine } from "@/lib/push/mine";
 import { PUSH_KEYS_KEY, pushKeys, pushPublicKey } from "@/lib/push/keys";
 import { sendPushes } from "@/lib/push/queue";
-import { postMessage } from "@/lib/messages/staff";
+import { editMessage, postMessage } from "@/lib/messages/staff";
+import { sendDueReminders } from "@/lib/seasons/due-reminders";
+import { MESSAGES_SETTING } from "@/lib/settings/messages";
+import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
+import { subjectColumns } from "../helpers/app-records";
 import { sendVolunteerReminders } from "@/lib/volunteer/reminders";
 import { turnOnNotificationsAction } from "@/app/(parent)/display/notification-actions";
 import DisplayPage from "@/app/(parent)/display/page";
@@ -131,6 +135,40 @@ describe("what is queued, and for whom", () => {
     // No family's data in the push: neither family's names, ids or addresses.
     for (const m of [...markersOf(a), ...markersOf(b)]) expect(pushes.sent[0]!.payload).not.toContain(m);
     void a;
+  });
+
+  it("family A's devices never get family B's due date: the push goes only to the guardians of the family that still owes it", async () => {
+    const { a, b } = await twoDevices();
+    await seedWorkingMail();
+    const [handbook] = await db.select().from(requirement).where(eq(requirement.title, "Handbook read"));
+    const [r] = await db.insert(requirement).values({ stepId: handbook!.stepId, required: true, covers: "everyone", appliesTo: "family",
+      title: "Medical form handed in QP1", kind: "checklist", dueOn: "2027-03-13", position: 90 }).returning();
+    // A has ticked it off; B still owes it.
+    await db.insert(requirementProgress).values({ requirementId: r!.id, ...(await subjectColumns(FAMILY_A.family.qboId, "family")), metAt: new Date() });
+    const s = await getParentSettings();
+    await db.transaction((tx) => putParentSettings(tx, { ...s, welcome: true }));
+    expect(await sendDueReminders(new Date("2027-03-10T09:30:00Z"))).toMatchObject({ sent: 1, failed: 0 });
+    expect(await sendPushes()).toEqual({ sent: 1, failed: 0, retrying: 0 });
+    expect(endpointsSent()).toEqual([subFor("device-b").endpoint]);
+    expect(JSON.parse(pushes.sent[0]!.payload)).toMatchObject({ url: "/season", body: "Something is due soon. Open the portal to see what's left." });
+    for (const m of [...markersOf(a), ...markersOf(b), "QP1", "Medical"]) expect(pushes.sent[0]!.payload).not.toContain(m);
+  });
+
+  it("an emailed edit is pushed as an update in place of the push still waiting, and a quiet edit pushes nothing", async () => {
+    await twoDevices();
+    const r = await post("First words");
+    const id = (r as { id: string }).id;
+    const [m] = await db.select({ postedBy: clubMessage.postedBy }).from(clubMessage).where(eq(clubMessage.id, id));
+    const who = { staffUserId: m!.postedBy, actor: { door: "staff" as const, id: m!.postedBy, label: "staff" }, ip: null };
+    const body = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+    const kinds = async () => (await db.select().from(pushSend)).map((p) => p.kind).sort();
+    expect(await editMessage({ ...who, messageId: id, title: "Second words", body: body("Hi."), files: [] })).toMatchObject({ ok: true });
+    expect(await kinds()).toEqual(["message", "message"]);
+    await db.insert(setting).values({ key: MESSAGES_SETTING, value: { emailAllowed: true } }).onConflictDoUpdate({ target: setting.key, set: { value: { emailAllowed: true } } });
+    expect(await editMessage({ ...who, messageId: id, title: "Third words", body: body("Hi."), files: [], email: true })).toMatchObject({ ok: true });
+    expect(await kinds()).toEqual(["message_update", "message_update"]);
+    expect(await sendPushes()).toEqual({ sent: 2, failed: 0, retrying: 0 });
+    for (const p of pushes.sent) expect(JSON.parse(p.payload)).toMatchObject({ body: "A club message was updated.", url: `/messages/${id}` });
   });
 
   it("a device that turned shifts off is not told, and one whose parent is blocked is told nothing", async () => {
