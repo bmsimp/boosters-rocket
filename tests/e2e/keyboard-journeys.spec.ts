@@ -214,7 +214,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
 
     await fromTheTop(page);
     const order = await tabTo(page, bar(page, "Payments"));
-    expect(order.slice(0, 4).map((s) => s.replace(/^a(\.[\w-]+)* /, ""))).toEqual(['"Skip to the page"', '"Home"', '"Forms"', '"Payments"']);
+    expect(order.slice(0, 5).map((s) => s.replace(/^a(\.[\w-]+)* /, ""))).toEqual(['"Skip to the page"', '"Home"', '"Calendar"', '"Forms"', '"Payments"']);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/payments$/);
     await expect(bar(page, "Payments")).toBeFocused(); // the frame is kept, and the focus with it

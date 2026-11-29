@@ -843,8 +843,11 @@ p.errors, .sign-out .errors { padding-left: 0; }
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); padding-bottom: env(safe-area-inset-bottom); }
 /* the columns share the width evenly unless a label needs more: at the Larger text size on a 360px phone "Volunteer"
    takes the room it needs from the short labels beside it, rather than running into them */
-.tabs a { min-height: 80px; display: grid; place-items: center; align-content: center; gap: var(--s1); padding: var(--s3) 2px var(--s4); text-decoration: none;
+.tabs a { min-height: 80px; display: grid; place-items: center; align-content: center; gap: var(--s1); padding: var(--s3) 0 var(--s4); text-decoration: none;
   color: var(--on-surface-variant); font: var(--label-m); font-weight: 500; }
+/* Five tabs at the Larger text size on a 360px phone (Calendar, Payments and Volunteer side by side): the labels sit a
+   little closer, so the bar fits the screen and no label runs off its edge. */
+@media (max-width: 399.98px) { :root[data-text="larger"] .tabs a { letter-spacing: -0.03em; } }
 .tabs svg { width: 56px; height: 32px; padding: 4px 16px; border-radius: var(--shape-full); transition: background-color var(--effects-dur) var(--effects); }
 .tabs a:hover svg { background: color-mix(in srgb, var(--on-surface-variant) var(--sl-hover), transparent); }
 .tabs a[aria-current="page"] { color: var(--on-surface); font-weight: 700; }
