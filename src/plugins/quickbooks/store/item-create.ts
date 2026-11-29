@@ -1,0 +1,278 @@
+// Staff only: Create an item in QuickBooks (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9.4,
+// slice Q1), for staff who manage store items. A new QuickBooks product or service with its name, price, description,
+// income account and sales tax (Taxable or Tax exempt, which QuickBooks then applies on every invoice line), and for a
+// company that counts stock, a product QuickBooks counts. It goes through the write queue (`store_item_create`, filed
+// under no family): queued with its audit row in one transaction, tried once at once, then by the worker's queue job
+// (../writes/queue.ts) through sendItemCreate(). A try that may have reached QuickBooks is marked `sent` before it goes,
+// and before any second try the item is looked for by its name (unique among QuickBooks' items), so it is never made
+// twice. What QuickBooks refuses is told in words and not queued; a refusal the portal made (not connected, waiting for
+// an Admin, another company) waits to be tried again. Once made, the item is the store's at once, hidden, from
+// QuickBooks' answer; one from before the store moved into QuickBooks (`fromItemId`, section 9.5) becomes it, keeping
+// its sizes, photo and orders. It is the only module that may name the client's item write
+// (tests/unit/quickbooks-writes.test.ts). No parent code may import it (STAFF_ONLY_IMPORTS).
+import "server-only";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
+import { qboItem, setting, storeItem, storeOption, writeQueue, type StoreItemWrite } from "@/lib/db/schema";
+import { writeAudit, type Actor } from "@/lib/audit/log";
+import { clubToday } from "@/lib/settings/club";
+import { typedCents } from "@/lib/seasons/setup";
+import { isUuid } from "@/lib/seasons/ids";
+import { formatMoney, toCents } from "@/lib/cents";
+import { sourceText } from "@/lib/store/rules";
+import { storeWhere } from "@/lib/store/where";
+import { isItemName, isQboId, qboCreateItem, qboItems, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { errorNeedsAdmin, QboError } from "@/plugins/quickbooks/connection/endpoints";
+import { getConnection } from "@/plugins/quickbooks/connection/connection";
+import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rules";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
+import { INCOME_KEY, storeBooks } from "./catalog";
+
+type Item = typeof writeQueue.$inferSelect;
+export type ItemStep = "done" | "waiting" | "stuck" | "refused";
+/** What the Drawer sends: every field as typed, checked again here. */
+export type ItemAsk = { name: string; price: string; description: string; incomeAccount: string; tax: string; kind: string; onHand: string; fromItemId: string | null };
+export type ItemOp = { actor: Actor; ip: string | null; permission: string; staffUserId: string };
+type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+
+const SEND_TIMEOUT_MS = 10_000;
+const READ_TIMEOUT_MS = 10_000;
+/** How long the try made at once holds a new item before the worker may take it: longer than one try takes. */
+const LEASE_MS = 5 * 60_000;
+const short = (code: string) => code.slice(0, 40);
+const refuse = (...errors: string[]): Done => ({ ok: false, errors });
+export const isItemWrite = (w: { op: string }): w is StoreItemWrite => w.op === "store_item_create";
+
+/** The words Create an item in QuickBooks answers with. */
+export const ITEM_COPY = {
+  made: (name: string) => `${name} is in QuickBooks. It's hidden in the store until you show it.`,
+  waiting: "Saved. It goes to QuickBooks in a moment. It shows here, hidden, once QuickBooks has it.",
+  taken: (name: string, free: string) => `QuickBooks already has an item named ${name}. Try ${free}.`,
+  refused: (code: string) => `QuickBooks didn't take the item. Check its name, price and account, then try again. (${code})`,
+  noBooks: "Read items from QuickBooks first, so the portal knows your accounts.",
+} as const;
+
+/** Can a write go now: QuickBooks connected, not waiting for an Admin, and to the company the roster cache came from. */
+async function writableCompany(tx?: Tx): Promise<string | null> {
+  const [c, source] = await Promise.all([getConnection(tx), getRosterSource(tx)]);
+  return c?.realmId && c.refreshTokenCiphertext && !errorNeedsAdmin(c.lastError) && source === c.realmId ? source : null;
+}
+
+/** A name free among QuickBooks' items as last read: "Name (2)", "Name (3)"... */
+async function freeName(name: string, realmId: string): Promise<string> {
+  const taken = new Set((await db.select({ name: qboItem.name }).from(qboItem).where(eq(qboItem.realmId, realmId))).map((r) => r.name.toLowerCase()));
+  for (let n = 2; n < 100; n++) { const v = `${name.slice(0, 94)} (${n})`; if (!taken.has(v.toLowerCase())) return v; }
+  return `${name.slice(0, 90)} (new)`;
+}
+
+/** The Drawer's fields, tidied and checked, every problem said in a sentence naming the field. */
+async function checkAsk(a: ItemAsk, realmId: string): Promise<{ ok: true; write: StoreItemWrite } | { ok: false; errors: string[] }> {
+  const errors: string[] = [];
+  const name = sourceText(a.name, 200, { oneLine: true });
+  if (!name) errors.push("Give the item a name.");
+  else if (!isItemName(name)) errors.push("Give the item a name of 100 characters at most, with no colon.");
+  const cents = typedCents(a.price);
+  if (cents === null || cents > 1_000_000) errors.push("Enter the price in dollars and cents, such as 18 or 18.00, up to $10,000.");
+  const description = sourceText(a.description, 4000);
+  if (a.description.trim().length > 4000) errors.push("The description is too long (4,000 characters at most).");
+  if (a.tax !== "taxable" && a.tax !== "exempt") errors.push("Choose Taxable or Tax exempt.");
+  if (!["product", "service", "counted"].includes(a.kind)) errors.push("Choose what it is.");
+  const books = await storeBooks();
+  if (!books) return { ok: false, errors: [...errors, ITEM_COPY.noBooks] };
+  const income = books.accounts.find((x) => x.id === a.incomeAccount && x.type === "Income");
+  if (!income) errors.push("Choose the income account its sales go to.");
+  let inventory: StoreItemWrite["inventory"] = null;
+  if (a.kind === "counted") {
+    const asset = books.accounts.filter((x) => x.type === "Other Current Asset"), cost = books.accounts.filter((x) => x.type === "Cost of Goods Sold");
+    const assetAccount = asset.find((x) => /inventory asset/i.test(x.name)) ?? asset[0], costAccount = cost.find((x) => /cost of goods sold/i.test(x.name)) ?? cost[0];
+    const onHand = a.onHand.trim();
+    if (books.tracksQuantity !== true) errors.push("Your QuickBooks doesn't count stock. Choose Product or Service.");
+    else if (!assetAccount || !costAccount) errors.push("QuickBooks needs an Inventory Asset account and a Cost of Goods Sold account to count stock. Add them in QuickBooks, or choose Product.");
+    if (!/^\d{1,6}$/.test(onHand) || Number(onHand) > 100_000) errors.push("Enter how many you have now as a whole number.");
+    if (assetAccount && costAccount && /^\d{1,6}$/.test(onHand)) {
+      inventory = { qtyOnHand: Number(onHand), startDate: await clubToday(), assetAccountQboId: assetAccount.id, expenseAccountQboId: costAccount.id };
+    }
+  }
+  if (name && isItemName(name)) {
+    const [taken] = await db.select({ name: qboItem.name }).from(qboItem).where(and(eq(qboItem.realmId, realmId), sql`lower(${qboItem.name}) = lower(${name})`));
+    if (taken) errors.push(ITEM_COPY.taken(name, await freeName(name, realmId)));
+  }
+  if (errors.length || cents === null || !income) return { ok: false, errors };
+  return { ok: true, write: { op: "store_item_create", name, type: a.kind === "service" ? "Service" : a.kind === "counted" ? "Inventory" : "NonInventory", priceCents: cents,
+    description, incomeAccountQboId: income.id, incomeAccountName: income.name, taxable: a.tax === "taxable", inventory, fromItemId: a.fromItemId } };
+}
+
+/**
+ * Create an item in QuickBooks: checks every field again, queues the create with its audit row, and tries it once at
+ * once. Only while the club's store is in QuickBooks and a write can go to the roster's company.
+ */
+export async function askItemCreate(a: ItemAsk, o: ItemOp): Promise<Done> {
+  const w = await storeWhere();
+  if (w.kind !== "provider" || w.plugin.key !== "quickbooks") return refuse("Items are made in QuickBooks here only while the club's store is in QuickBooks.");
+  const realmId = await writableCompany();
+  if (realmId === null) return refuse("QuickBooks needs to be connected before an item can be made there. See QuickBooks under Settings.");
+  if (a.fromItemId !== null && !isUuid(a.fromItemId)) return refuse("That item isn't waiting to be made in QuickBooks any more. Reload the page.");
+  const c = await checkAsk(a, realmId);
+  if (!c.ok) return c;
+  const queued = await db.transaction(async (tx): Promise<Item | Done> => {
+    await tx.execute(sql`set local lock_timeout = '10s'`);
+    await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
+    await tx.execute(sql`set local lock_timeout to default`);
+    if ((await writableCompany(tx)) !== realmId) return refuse("QuickBooks needs to be connected before an item can be made there. See QuickBooks under Settings.");
+    // One create of a name at a time: a second press, or another staff member's, waits for the first.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_item_create'), hashtext(lower(${c.write.name})))`);
+    const [waiting] = await tx.select({ id: writeQueue.id }).from(writeQueue).where(and(inArray(writeQueue.state, ["waiting", "stuck"]),
+      sql`${writeQueue.request}->>'op' = 'store_item_create'`, sql`lower(${writeQueue.request}->>'name') = lower(${c.write.name})`)).limit(1);
+    if (waiting) return refuse(`${c.write.name} is already on its way to QuickBooks. It shows here once QuickBooks has it.`);
+    if (c.write.fromItemId !== null) {
+      const [from] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.id, c.write.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt)));
+      if (!from) return refuse("That item isn't waiting to be made in QuickBooks any more. Reload the page.");
+    }
+    const [item] = await tx.insert(writeQueue).values({ realmId, request: c.write, targetQboId: null, familyId: null, studentId: null, sent: false, tries: 0, lastCode: null,
+      nextTryAt: new Date(Date.now() + LEASE_MS), askedBy: o.staffUserId, askedByLabel: o.actor.label }).returning();
+    await writeAudit({ actor: o.actor, action: "quickbooks.item.create.asked", permission: o.permission, targetType: "write_queue", targetId: item!.id, ip: o.ip,
+      after: described(c.write) }, tx);
+    return item!;
+  });
+  if ("ok" in queued) return queued;
+  let r: { step: ItemStep; code?: string } = { step: "waiting" };
+  try { r = await sendItemCreate(queued, new Date(), { mayWait: false, actor: o.actor }); } catch { r = { step: "waiting" }; }
+  if (r.step === "done") return { ok: true, message: ITEM_COPY.made(c.write.name) };
+  if (r.step === "refused") {
+    return refuse(r.code === "fault_6240" ? ITEM_COPY.taken(c.write.name, await freeName(c.write.name, realmId)) : ITEM_COPY.refused(r.code ?? "refused"));
+  }
+  return { ok: true, message: ITEM_COPY.waiting };
+}
+
+/** What an audit row keeps of a create: its words, kind, price, account and sales tax. */
+const described = (w: StoreItemWrite) => ({ name: w.name, type: w.type, price: formatMoney(w.priceCents), incomeAccount: w.incomeAccountName, taxable: w.taxable,
+  ...(w.inventory ? { onHand: w.inventory.qtyOnHand } : {}), ...(w.fromItemId ? { fromItem: w.fromItemId } : {}) });
+
+/** The roster lock shared, then the queue item: whether it is still waiting. A change of company holds the lock alone. */
+async function lockForFinish(tx: Tx, item: Item): Promise<boolean> {
+  await tx.execute(sql`set local lock_timeout = '10s'`);
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
+  await tx.execute(sql`set local lock_timeout to default`);
+  const [now] = await tx.select({ state: writeQueue.state }).from(writeQueue).where(eq(writeQueue.id, item.id)).for("update");
+  return now?.state === "waiting";
+}
+
+/** A try that may go through later: the item waits for its next try, or is stuck once it is old or tried often. */
+async function tryFailed(item: Item, code: string, sent: boolean, now: Date, actor: Actor, tid: string | null = null): Promise<{ step: ItemStep; code: string }> {
+  const next = afterFailedTry(item.tries + 1, item.createdAt, now);
+  const went = await db.transaction(async (tx) => {
+    if (!(await lockForFinish(tx, item))) return false;
+    await tx.update(writeQueue).set({ state: next.state, lastCode: short(code), lastIntuitTid: tid, sent, tries: item.tries + 1, lastTriedAt: now,
+      nextTryAt: next.state === "waiting" ? next.nextTryAt : null, updatedAt: new Date() }).where(eq(writeQueue.id, item.id));
+    await writeAudit({ actor, action: next.state === "stuck" ? "roster.write.stuck" : "roster.write.retry", targetType: "write_queue", targetId: item.id,
+      before: { state: item.state, tries: item.tries, code: item.lastCode }, after: { state: next.state, tries: item.tries + 1, code: short(code), sent, op: item.request.op } }, tx);
+    return true;
+  });
+  return { step: went ? next.state : "stuck", code };
+}
+
+/** QuickBooks refused the item: not queued. The item is closed with its audit rows; nothing is made in the store. */
+async function refused(item: Item, w: StoreItemWrite, code: string, actor: Actor): Promise<{ step: ItemStep; code: string }> {
+  await db.transaction(async (tx) => {
+    if (!(await lockForFinish(tx, item))) return;
+    await tx.update(writeQueue).set({ state: "given_up", lastCode: short(code), tries: item.tries + 1, lastTriedAt: new Date(), nextTryAt: null, finishedAt: new Date(), updatedAt: new Date() })
+      .where(eq(writeQueue.id, item.id));
+    await writeAudit({ actor, action: "roster.write.refused", targetType: "write_queue", targetId: item.id,
+      before: { state: item.state, tries: item.tries }, after: { state: "given_up", code: short(code), op: w.op } }, tx);
+    await writeAudit({ actor, action: "quickbooks.item.create.refused", targetType: "write_queue", targetId: item.id, after: { ...described(w), code: short(code) } }, tx);
+  });
+  return { step: "refused", code };
+}
+
+/** An item as QuickBooks answers one: its id, name, kind, price, sales tax and count. Null when it can't be read. */
+function itemOf(raw: Record<string, unknown>) {
+  const qboId = typeof raw.Id === "string" && isQboId(raw.Id) ? raw.Id : null;
+  const name = typeof raw.Name === "string" ? raw.Name.trim().slice(0, 200) : "";
+  if (qboId === null || !name) return null;
+  const price = toCents(raw.UnitPrice);
+  return { qboId, name, type: typeof raw.Type === "string" ? raw.Type.slice(0, 40) : null, unitPriceCents: price !== null && price >= 0 && price <= 10_000_000 ? price : null,
+    taxable: typeof raw.Taxable === "boolean" ? raw.Taxable : null,
+    qtyOnHand: typeof raw.QtyOnHand === "number" && Number.isFinite(raw.QtyOnHand) ? Math.max(0, Math.floor(raw.QtyOnHand)) : null,
+    description: typeof raw.Description === "string" ? raw.Description.slice(0, 4000) : "" };
+}
+
+/**
+ * The item is made: the queue item done, QuickBooks' answer kept in its list, and the store's item made from it,
+ * hidden (or the item from before made into it), with the income account kept as the next one's start, in one
+ * transaction. An item given up meanwhile changes nothing: the next read of QuickBooks brings it in, hidden.
+ */
+async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>, how: "sent" | "found", actor: Actor): Promise<{ step: ItemStep }> {
+  const got = itemOf(raw);
+  if (!got) return tryFailed(item, "bad_answer", true, new Date(), actor);
+  await db.update(writeQueue).set({ resultQboId: got.qboId, updatedAt: new Date() }).where(and(eq(writeQueue.id, item.id), isNull(writeQueue.resultQboId)));
+  return db.transaction(async (tx) => {
+    if (!(await lockForFinish(tx, item))) return { step: "stuck" as const };
+    if ((await getRosterSource(tx)) !== item.realmId) return { step: "stuck" as const };
+    const now = new Date();
+    await tx.update(writeQueue).set({ state: "done", lastIntuitTid: null, resultQboId: got.qboId, tries: item.tries + 1, lastTriedAt: now, nextTryAt: null, finishedAt: now, updatedAt: now })
+      .where(eq(writeQueue.id, item.id));
+    await writeAudit({ actor, action: "roster.write.done", targetType: "write_queue", targetId: item.id,
+      before: { state: item.state, tries: item.tries }, after: { state: "done", how, tries: item.tries + 1, op: w.op, resultQboId: got.qboId } }, tx);
+    const counted = w.inventory !== null;
+    const stock = counted ? (got.qtyOnHand ?? w.inventory!.qtyOnHand) : null;
+    await tx.insert(qboItem).values({ qboId: got.qboId, name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
+      taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, category: null, realmId: item.realmId, readAt: now })
+      .onConflictDoUpdate({ target: qboItem.qboId, set: { name: got.name, active: true, realmId: item.realmId, readAt: now } });
+    const [already] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.sourceId, got.qboId)));
+    let storeItemId = already?.id ?? null;
+    if (!already && w.fromItemId !== null) {
+      // The item from before becomes it: the same row, so its sizes, prices, stock, photo and orders stay; its sizes are kept here.
+      const [from] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, name: got.name, updatedAt: now })
+        .where(and(eq(storeItem.id, w.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).returning({ id: storeItem.id });
+      storeItemId = from?.id ?? null;
+    }
+    if (storeItemId === null) {
+      const [{ top } = { top: 0 }] = await tx.select({ top: sql<number>`coalesce(max(${storeItem.place}), 0)::int` }).from(storeItem).where(eq(storeItem.source, "quickbooks"));
+      const [row] = await tx.insert(storeItem).values({ source: "quickbooks", sourceId: got.qboId, name: got.name, description: got.description, shown: false, place: top + 1 }).returning({ id: storeItem.id });
+      storeItemId = row!.id;
+      await tx.insert(storeOption).values({ itemId: storeItemId, sourceId: got.qboId, name: "One size", priceCents: got.unitPriceCents ?? w.priceCents, stock, stockAtSource: counted, place: 1 });
+    }
+    const income = { realmId: item.realmId, accountId: w.incomeAccountQboId };
+    await tx.insert(setting).values({ key: INCOME_KEY, value: income }).onConflictDoUpdate({ target: setting.key, set: { value: income, updatedAt: now } });
+    await writeAudit({ actor, action: "quickbooks.item.created", targetType: "store_item", targetId: storeItemId, after: { ...described(w), itemQboId: got.qboId, how, queueId: item.id } }, tx);
+    return { step: "done" as const };
+  });
+}
+
+/**
+ * One try of a queued item create: the worker's queue job (`mayWait`) and the try made at once. One that may already
+ * have reached QuickBooks (`sent`) is looked for first, by its name among QuickBooks' items, and taken as made when it
+ * is there; only otherwise is it sent again.
+ */
+export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolean; actor?: Actor }): Promise<{ step: ItemStep; code?: string }> {
+  const w = item.request;
+  if (!isItemWrite(w)) throw new Error("sendItemCreate: not a store item write");
+  const actor = o.actor ?? WORKER_ACTOR;
+  if (item.sent) {
+    let all: Record<string, unknown>[];
+    try { all = await qboItems({ realmId: item.realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, ...(o.mayWait ? {} : { failFast: true }) }); } catch (e) {
+      if (!(e instanceof QboError)) throw e;
+      return tryFailed(item, `check_${e.code}`, true, now, actor, e.tid);
+    }
+    const found = all.find((r) => (item.resultQboId !== null && r.Id === item.resultQboId) || (typeof r.Name === "string" && r.Name.trim().toLowerCase() === w.name.toLowerCase()));
+    if (found) return made(item, w, found, "found", actor);
+    if (item.resultQboId !== null) return tryFailed(item, "made_not_found", true, now, actor);
+  }
+  // Marked as maybe sent before it goes, only while it is still waiting, so whoever takes it next looks for it first.
+  const [still] = await db.update(writeQueue).set({ sent: true, updatedAt: new Date() }).where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting"))).returning({ id: writeQueue.id });
+  if (!still) return { step: "stuck" };
+  let answer: Record<string, unknown>;
+  try {
+    answer = await qboCreateItem({ name: w.name, type: w.type, priceCents: w.priceCents, description: w.description, incomeAccountQboId: w.incomeAccountQboId, taxable: w.taxable,
+      inventory: w.inventory }, { realmId: item.realmId, mayWait: o.mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
+  } catch (e) {
+    if (!(e instanceof QboError)) throw e;
+    const f = classify(e.code);
+    if (f.kind === "retry") return tryFailed(item, e.code, item.sent || f.sent, now, actor, e.tid);
+    // A refusal the portal made itself, before anything was sent, may go through once the connection is mended.
+    if (f.kind === "not_connected" || f.kind === "needs_admin" || f.kind === "other_company") return tryFailed(item, e.code, item.sent, now, actor, e.tid);
+    return refused(item, w, e.code, actor);
+  }
+  return made(item, w, answer, "sent", actor);
+}

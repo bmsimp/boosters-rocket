@@ -639,10 +639,11 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
 
   it("sends nothing but GET, except to Intuit's token and revoke endpoints and the one customer update", () => {
     const posts = sources.flatMap((s) => Array.from({ length: postsIn(s.text) }, () => s.file));
-    // The token request, the customer update, the email update, the roster writes' sender and the invoice writes'
-    // sender in the client; the revoke in the connection; the signed call to Boosters Rocket Connect, the relay
-    // (Connect through Boosters Rocket's slice 1), which reaches the relay's address alone and never QuickBooks' API.
-    expect(posts.sort()).toEqual([CLIENT, CLIENT, CLIENT, CLIENT, CLIENT, "src/plugins/quickbooks/connection/connection.ts", "src/plugins/quickbooks/connection/relay.ts"]);
+    // The token request, the customer update, the email update, the roster writes' sender, the invoice writes' sender
+    // and the store item's sender (the store spec's slice Q1) in the client; the revoke in the connection; the signed
+    // call to Boosters Rocket Connect, the relay (Connect through Boosters Rocket's slice 1), which reaches the relay's
+    // address alone and never QuickBooks' API.
+    expect(posts.sort()).toEqual([CLIENT, CLIENT, CLIENT, CLIENT, CLIENT, CLIENT, "src/plugins/quickbooks/connection/connection.ts", "src/plugins/quickbooks/connection/relay.ts"]);
     const relay = sources.find((s) => s.file === "src/plugins/quickbooks/connection/relay.ts")!.text;
     expect(fetchCalls(relay)).toHaveLength(1);
     expect(fetchCalls(relay)[0]).toContain("`${qboRelayUrl()}${path}`");
@@ -653,7 +654,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
     // Everything else in the client that reaches the API is a GET: qboGet, and what is built on it.
     expect(methods(bodyOf("qboGet"))).toEqual(["GET"]);
     expect(methods(bodyOf(EMAIL_WRITE))).toEqual(["POST"]);
-    expect(methods(clientSource)).toEqual(["POST", "GET", "POST", "POST", "POST", "POST"]);
+    expect(methods(clientSource)).toEqual(["POST", "GET", "POST", "POST", "POST", "POST", "POST"]);
   });
 
   it("can send the update to the customer endpoint only, with nothing in it but an Id, a SyncToken, the phone and the billing address", () => {
@@ -780,6 +781,34 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
         expect(source, "the case didn't change the constant").not.toBe(constant);
         expect(rosterBodyProblems(source), source).not.toEqual([]);
       }
+    });
+  });
+
+  describe("and the store's new QuickBooks item (the store spec's slice Q1, named in its brief)", () => {
+    const naming = (name: string) => everything.filter((s) => new RegExp(`\\b${name}\\b`).test(code(s.text))).map((s) => s.file).sort();
+    const ITEM_WRITER = "src/plugins/quickbooks/store/item-create.ts";
+    const writer = code(everything.find((s) => s.file === ITEM_WRITER)?.text ?? "");
+
+    it("is sent by one private function of the client, a POST to the item endpoint, its body built from ITEM_WRITES alone", () => {
+      const sender = client.slice(client.indexOf("async function sendItemWrite("), client.indexOf("\nexport const isItemName"));
+      expect(methodsIn(sender).map((m) => m.is)).toEqual(["POST"]);
+      expect(sender).toContain("/${ITEM_WRITES.path}`");
+      expect([...client.matchAll(/\bsendItemWrite\b/g)]).toHaveLength(2);
+      expect(client).not.toMatch(/export\s+(async\s+)?function\s+sendItemWrite/);
+      expect(bodyOf("qboCreateItem")).toContain("return sendItemWrite(ITEM_WRITES.create(c), o);");
+      expect(bodyOf("qboCreateItem")).toMatch(/!isQboId\(c\.incomeAccountQboId\)/);
+      const constant = client.slice(client.indexOf("export const ITEM_WRITES = {"), client.indexOf("} as const;", client.indexOf("export const ITEM_WRITES = {")));
+      const fields = [...constant.matchAll(/\b([A-Z][A-Za-z]+):/g)].map((m) => m[1]);
+      expect(fields).toEqual(["Name", "Type", "UnitPrice", "Description", "IncomeAccountRef", "Taxable", "TrackQtyOnHand", "QtyOnHand", "InvStartDate", "AssetAccountRef", "ExpenseAccountRef"]);
+    });
+
+    it("is named by the client and the item writer alone, sent from the writer and the queue, and asked for from its own action", () => {
+      expect(naming("qboCreateItem"), "A new caller is a decision for a slice brief, not a fix made in passing.").toEqual([CLIENT, ITEM_WRITER].sort());
+      expect([...writer.matchAll(/\bqboCreateItem\b/g)]).toHaveLength(2);
+      expect(naming("sendItemCreate")).toEqual([ITEM_WRITER, "src/plugins/quickbooks/writes/queue.ts"].sort());
+      expect(naming("askItemCreate")).toEqual([ITEM_WRITER, "src/plugins/quickbooks/store/item-actions.ts"].sort());
+      const send = writer.slice(writer.indexOf("export async function sendItemCreate("));
+      expect(send).toMatch(/\bqboCreateItem\(/);
     });
   });
 
@@ -971,7 +1000,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
     it("a fetch call is read whole, through strings and templates with brackets in them", () => {
       const call = "fetch(`${base}/v3/company/${encodeURIComponent(realm)}/customer`, { method: \"POST\", headers: { authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString(\"base64\")}` }, body: \")\" })";
       expect(fetchCalls(`const res = await ${call};\nconst next = 1;`)).toEqual([call]);
-      expect(fetchCalls(clientSource)).toHaveLength(6);
+      expect(fetchCalls(clientSource)).toHaveLength(7);
     });
 
     it("a way to QuickBooks through the contact edits", () => {

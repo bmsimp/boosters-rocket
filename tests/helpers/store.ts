@@ -11,17 +11,17 @@ export async function seedStoreWhere(where: string): Promise<void> {
 
 /** An item of the store with its sizes: shown unless said, of the portal's own store unless a source is given. */
 export async function seedStoreItem(o: {
-  name: string; description?: string; shown?: boolean; place?: number; source?: string; sourceId?: string;
-  options: { name: string; priceCents: number; stock?: number | null; held?: number; sourceId?: string }[];
+  name: string; description?: string; shown?: boolean; place?: number; source?: string; sourceId?: string; ownSizes?: boolean;
+  options: { name: string; priceCents: number; stock?: number | null; held?: number; sourceId?: string | null; stockAtSource?: boolean }[];
 }): Promise<{ itemId: string; optionIds: string[] }> {
   const source = o.source ?? "portal";
   const [item] = await db.insert(storeItem).values({ source, sourceId: source === "portal" ? null : (o.sourceId ?? `${o.name}-id`), name: o.name, description: o.description ?? "",
-    shown: o.shown ?? true, place: o.place ?? 0 }).returning({ id: storeItem.id });
+    shown: o.shown ?? true, place: o.place ?? 0, ownSizes: o.ownSizes ?? false }).returning({ id: storeItem.id });
   const optionIds: string[] = [];
   let at = 0;
   for (const op of o.options) {
-    const [row] = await db.insert(storeOption).values({ itemId: item!.id, sourceId: source === "portal" ? null : (op.sourceId ?? `${o.name}-${op.name}`), name: op.name,
-      priceCents: op.priceCents, stock: op.stock ?? null, held: op.held ?? 0, place: ++at }).returning({ id: storeOption.id });
+    const [row] = await db.insert(storeOption).values({ itemId: item!.id, sourceId: source === "portal" ? null : op.sourceId !== undefined ? op.sourceId : `${o.name}-${op.name}`, name: op.name,
+      priceCents: op.priceCents, stock: op.stock ?? null, stockAtSource: op.stockAtSource ?? false, held: op.held ?? 0, place: ++at }).returning({ id: storeOption.id });
     optionIds.push(row!.id);
   }
   return { itemId: item!.id, optionIds };

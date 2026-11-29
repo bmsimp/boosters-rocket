@@ -2,25 +2,30 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, Field, Notice, Select, TextArea, TextInput } from "@/app/components/ui";
-import { sizeRow, type ItemStart, type ProductStart, type Saved, type SizeRow } from "./rows";
+import { ActionOutcome, Button, Field, Notice, TextArea, TextInput } from "@/app/components/ui";
+import { sizeRow, type ItemStart, type Saved, type SizeRow } from "./rows";
 
 // Add an item and Change this item, for the portal's own store (the store spec, slice C2), inside their Drawer on Store
 // items: the name, the description, a photo, and the sizes with a price and a stock count each. The photo goes up on
 // its own (POST /staff/store/photos: an action's body is kept small), made smaller first on the staff member's own
 // device, which also leaves behind what the camera wrote into it; the server checks it again and strips what is left.
 // The form is given only what it shows; the server checks every field again.
+//
+// Change store details (the store spec, section 9.3) is the same form for an item from the club's books (`details`):
+// no name or description (they are the books'), the photo, and the sizes: the books' one size, sizes kept here, or a
+// group's sizes, whose prices are the books' and whose list changes only by grouping again. A size the books count
+// shows its count, which can't be typed here.
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed = { ok: false as const, errors: [ACTION_FAILED] };
 
-type Save = (input: { name: string; description: string; photo: string | null; sizes: { id: string | null; name: string; price: string; stock: string; stockWas: string | null }[]; product?: string | null }) => Promise<Saved>;
+type Save = (input: { name: string; description: string; photo: string | null; sizes: { id: string | null; name: string; price: string; stock: string; stockWas: string | null }[] }) => Promise<Saved>;
 
 /** The longest side a photo is sent at, in pixels: sharp on a phone, a few hundred KB. */
 const PHOTO_SIDE = 1600;
 const photoHref = (id: string) => `/staff/store/photos/${id}`;
 let made = 0;
-const blankSize = (): SizeRow => ({ key: `new-${++made}`, id: null, name: "", price: "", stock: "", stockWas: null, held: 0 });
+const blankSize = (price = ""): SizeRow => ({ key: `new-${++made}`, id: null, name: "", price, stock: "", stockWas: null, held: 0 });
 
 /**
  * The photo drawn again on a canvas, at most PHOTO_SIDE on its longest side, as a JPEG on white (a PNG as a PNG): upright as the camera
@@ -48,14 +53,15 @@ async function smaller(file: File): Promise<Blob> {
 }
 
 /** `fresh`: Add an item, whose fields empty once it is added, ready for the next. */
-export function ItemForm({ start, product, label, busyLabel, fresh = false, save }: { start: ItemStart; product?: ProductStart; label: string; busyLabel: string; fresh?: boolean; save: Save }) {
+export function ItemForm({ start, details, label, busyLabel, fresh = false, save }: {
+  start: ItemStart; details?: { sizesAre: "source" | "here" | "group"; booksName: string }; label: string; busyLabel: string; fresh?: boolean; save: Save;
+}) {
   const id = useId();
   const router = useRouter();
   const [name, setName] = useState(start.name);
   const [description, setDescription] = useState(start.description);
   const [photo, setPhoto] = useState<string | null>(start.photoId);
   const [sizes, setSizes] = useState<SizeRow[]>(start.sizes.length ? start.sizes : [{ ...blankSize(), key: "new-0", name: "One size" }]);
-  const [productValue, setProductValue] = useState<string>(product?.value ?? "");
   const [uploading, setUploading] = useState(false);
   const [outcome, setOutcome] = useState<Done | null>(null);
   const [pending, startSaving] = useTransition();
@@ -83,20 +89,19 @@ export function ItemForm({ start, product, label, busyLabel, fresh = false, save
   function submit() {
     if (pending || uploading) return;
     startSaving(async () => {
-      const r = await safely(() => save({ name, description, photo, sizes: sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })),
-        ...(product ? { product: productValue === "" ? null : productValue } : {}) }), failed);
+      const r = await safely(() => save({ name, description, photo, sizes: sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) }), failed);
       say(r.ok ? { ok: true, message: r.message } : r);
       if (!r.ok) return;
-      if (fresh) { setName(""); setDescription(""); setPhoto(null); setSizes([{ ...blankSize(), name: "One size" }]); setProductValue(""); }
-      else setSizes(r.sizes.map(sizeRow));
+      if (fresh) { setName(""); setDescription(""); setPhoto(null); setSizes([{ ...blankSize(), name: "One size" }]); }
+      else setSizes(r.sizes.map((x) => ({ ...sizeRow(x), atSource: sizes.find((s) => s.id === x.id)?.atSource ?? false })));
       router.refresh();
     });
   }
 
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <TextInput id={`${id}-name`} label="Name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
-      <TextArea id={`${id}-desc`} label="Description (optional)" rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
+      {!details && <TextInput id={`${id}-name`} label="Name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />}
+      {!details && <TextArea id={`${id}-desc`} label="Description (optional)" rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />}
       <Field id={`${id}-photo`} label="Photo (optional)" hint="A JPEG or PNG, or a photo from your phone.">
         {(aria) => <input type="file" accept="image/*" className="file-input" disabled={uploading} {...aria}
           onChange={async (e) => { const input = e.currentTarget; await addPhoto(input.files?.[0]); input.value = ""; }} />}
@@ -111,28 +116,24 @@ export function ItemForm({ start, product, label, busyLabel, fresh = false, save
       )}
       <fieldset className="store-edit-sizes">
         <legend>Sizes</legend>
-        <p className="hint">Leave stock blank to not count it.</p>
+        <p className="hint">{details?.sizesAre === "group" ? `Each size is its own item in ${details.booksName}, with its price there. Leave stock blank to not count it.`
+          : details?.sizesAre === "source" ? `Add sizes to sell this item in several. Leave stock blank to not count it.` : "Leave stock blank to not count it."}</p>
         {sizes.map((s, i) => (
           <div key={s.key} className="store-edit-size">
             <TextInput id={`${id}-${s.key}-name`} label={`Size ${i + 1}`} maxLength={100} value={s.name} onChange={change(s.key, "name")} />
-            <TextInput id={`${id}-${s.key}-price`} label="Price" inputMode="decimal" maxLength={12} value={s.price} onChange={change(s.key, "price")} />
-            <TextInput id={`${id}-${s.key}-stock`} label="In stock" inputMode="numeric" maxLength={6} value={s.stock} onChange={change(s.key, "stock")}
-              hint={s.held > 0 ? `${s.held} in orders not paid yet` : undefined} />
-            {sizes.length > 1 && (
+            <TextInput id={`${id}-${s.key}-price`} label="Price" inputMode="decimal" maxLength={12} value={s.price} onChange={change(s.key, "price")}
+              readOnly={details?.sizesAre === "group" || undefined} hint={details?.sizesAre === "group" ? `${details.booksName}'s price` : undefined} />
+            <TextInput id={`${id}-${s.key}-stock`} label="In stock" inputMode="numeric" maxLength={6} value={s.stock} onChange={change(s.key, "stock")} readOnly={s.atSource || undefined}
+              hint={s.atSource ? `Counted in ${details?.booksName ?? "the books"}` : s.held > 0 ? `${s.held} in orders not paid yet` : undefined} />
+            {sizes.length > 1 && details?.sizesAre !== "group" && (
               <Button variant="text" size="sm" className="store-edit-remove" onClick={() => setSizes((all) => all.filter((x) => x.key !== s.key))}>
                 Remove<span className="visually-hidden"> {s.name || `size ${i + 1}`}</span>
               </Button>
             )}
           </div>
         ))}
-        {sizes.length < 30 && <p><Button variant="tonal" onClick={() => setSizes((all) => [...all, blankSize()])}>Add a size</Button></p>}
+        {sizes.length < 30 && details?.sizesAre !== "group" && <p><Button variant="tonal" onClick={() => setSizes((all) => [...all, blankSize(all[0]?.price ?? "")])}>Add a size</Button></p>}
       </fieldset>
-      {product && (
-        <Select id={`${id}-product`} label={product.label} hint={product.hint} value={productValue} onChange={(e) => setProductValue(e.target.value)}>
-          <option value="">None: paid at the booster table</option>
-          {product.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-        </Select>
-      )}
       {outcome && <ActionOutcome state={outcome} ref={answer} />}
       <p><Button type="submit" size="lg" busy={pending || uploading}>{pending ? busyLabel : label}</Button></p>
     </form>

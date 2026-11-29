@@ -346,7 +346,7 @@
 </div>
 
 <!-- Screen 6c -->
-<p class="mock-caption" id="screen-6c"><b>Screen 6c. Change store details</b>, a Drawer from a row (<code>?details=&lt;id&gt;</code>), on a phone. What the store adds to a QuickBooks item: a photo, words for families, and sizes. Name, price and tax are QuickBooks', shown, not typed. Below it, the Drawer after <b>Group 3 items as sizes</b>.</p>
+<p class="mock-caption" id="screen-6c"><b>Screen 6c. Change store details</b>, a Drawer from a row (<code>?details=&lt;id&gt;</code>), on a phone. What the store adds to a QuickBooks item: a photo and sizes. Name, price and tax are QuickBooks', shown, not typed. Below it, the Drawer after <b>Group 3 items as sizes</b>.</p>
 <div class="mock-phone">
   <div class="box sheet-drawer" role="dialog" aria-labelledby="det-h">
     <div class="sheet-head"><h2 id="det-h">Marching band T-shirt</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div>
@@ -354,7 +354,6 @@
       <dl class="details"><dt>In QuickBooks</dt><dd>Spirit wear: Marching band T-shirt</dd><dt>Price</dt><dd class="num">$18.00</dd><dt>Sales tax</dt><dd>Taxable</dd></dl>
       <form class="stack" style="margin-top: var(--s4)">
         <div class="field"><label class="field-label" for="d-photo">Photo</label><input type="file" id="d-photo" accept="image/*"></div>
-        <div class="field"><label class="field-label" for="d-desc">Words for families</label><p class="field-hint">Leave blank to use QuickBooks' description.</p><textarea id="d-desc" rows="2">Navy cotton tee with this year's show logo on the front.</textarea></div>
         <fieldset class="checks"><legend>Sizes</legend><p class="hint">Leave a price blank for $18.00. Leave stock blank to not count it.</p></fieldset>
         <div class="store-size"><div class="field"><label class="field-label" for="d1n">Size</label><input type="text" id="d1n" value="Youth M"></div><div class="field"><label class="field-label" for="d1p">Price</label><input type="text" inputmode="decimal" id="d1p" value=""></div></div>
         <div class="field"><label class="field-label" for="d1s">Youth M in stock</label><input type="text" inputmode="numeric" id="d1s" value="12"></div>
@@ -404,9 +403,6 @@
             <label class="choice"><input type="radio" name="c-type" value="service"><span><b>Service</b><small>A ticket, a fee or a class.</small></span></label>
             <label class="choice"><input type="radio" name="c-type" value="inv"><span><b>Product counted in QuickBooks</b><small>QuickBooks keeps how many you have.</small></span></label>
           </div></fieldset>
-        <div class="field"><label class="field-label" for="c-photo">Photo for the store</label><input type="file" id="c-photo" accept="image/*"></div>
-        <fieldset class="checks"><legend>Sizes in the store</legend><p class="hint">Leave empty for one size. You can add sizes later.</p></fieldset>
-        <p><button class="btn btn-tonal" type="button">Add a size</button></p>
       </form>
     </div>
     <div class="sheet-foot"><p class="hint" style="margin:0 auto 0 0">This adds the item to your QuickBooks products and services.</p><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Create in QuickBooks</button></div>

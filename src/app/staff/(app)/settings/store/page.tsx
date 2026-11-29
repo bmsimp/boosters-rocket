@@ -1,5 +1,5 @@
 import { requireStaffPage } from "@/lib/guards";
-import { payWayOf, storedWhere, storeWhere } from "@/lib/store/where";
+import { booksCatalog, storedWhere, storeWhere } from "@/lib/store/where";
 import { storePlugins } from "@/lib/store/staff";
 import { Card, LinkButton } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
@@ -19,14 +19,13 @@ export default async function StoreSettingsPage() {
   const ctx = await requireStaffPage("Settings.Store.ReadWrite");
   const [w, current] = await Promise.all([storeWhere(), storedWhere()]);
   const plugins = storePlugins();
-  // How families would pay in the portal's own store: through the accounting system that is on, when it takes payment
-  // for an order (slice P3), or at the booster table, where staff mark each order paid (slice C2).
-  const portalPay = await payWayOf({ kind: "portal" });
+  // The books' own items can be the store (QuickBooks, the store spec's section 9); while such books are on, the portal's
+  // own store isn't offered (no item is sold that the books don't know), though a club that has it keeps it.
+  const books = await booksCatalog();
   const options = [
+    ...(books ? [{ value: books.key, label: books.name, hint: `Your products and services are in ${books.name}. Families pay an invoice online.` }] : []),
     ...plugins.map((p) => ({ value: p.key, label: p.name, hint: `Your items, sizes and stock are in ${p.name}. Families pay on ${p.name}.` })),
-    { value: "portal", label: "The portal's store", hint: portalPay?.kind === "accounting"
-      ? `You add items, sizes and stock here. Families pay through ${portalPay.plugin.name}.`
-      : "You add items, sizes and stock here. Families pay at the booster table, and staff mark each order paid." },
+    ...(!books || current === "portal" ? [{ value: "portal", label: "The portal's store", hint: "You add items, sizes and stock here. Families pay at the booster table, and staff mark each order paid." }] : []),
     { value: "none", label: "No store", hint: "Families don't see a store." },
   ];
   const known = options.some((o) => o.value === current) ? current : "none";
@@ -39,9 +38,9 @@ export default async function StoreSettingsPage() {
         <WhereForm options={options} current={known} save={setStoreWhereAction} />
       </Card>
       {w.kind === "provider" && step && <Card title={w.plugin.name} titleId="store-step-h">{step}</Card>}
-      {w.kind === "portal" && portalPay?.kind === "accounting" && (
-        <Card title={`Paid through ${portalPay.plugin.name}`} titleId="store-books-h">
-          <p>Families pay each order online, on an invoice in {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}. A family not linked to {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}, or an item with no {portalPay.plugin.nouns?.books ?? portalPay.plugin.name} product, pays at the booster table.</p>
+      {w.kind === "provider" && w.plugin.kind === "accounting" && (
+        <Card title="How families pay" titleId="store-books-h">
+          <p>Each order becomes an invoice on the family&apos;s customer in {w.plugin.nouns?.books ?? w.plugin.name}, with its Pay online button. A family not linked to {w.plugin.nouns?.books ?? w.plugin.name} pays at the booster table.</p>
         </Card>
       )}
     </main>

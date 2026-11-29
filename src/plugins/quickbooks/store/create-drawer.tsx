@@ -1,0 +1,30 @@
+import "server-only";
+import { Drawer, Notice } from "@/app/components/ui";
+import { lastIncomeAccount, storeBooks } from "./catalog";
+import { CreateItemForm } from "./create-form";
+import { createStoreItemAction } from "./item-actions";
+
+/**
+ * Create an item in QuickBooks (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9.4), the slot
+ * `store.createItem`: a Drawer on Store items, the page's main press (`from` null), and beside each item from before
+ * the store moved into QuickBooks (`from` that item, its name, price and description filled in, section 9.5). Its form
+ * is given only what it shows: the Income accounts by id and name, as last read from the roster's company, which one
+ * to start on (the owner's answer 4: the last one used, else QuickBooks' own Sales of Product Income), and whether the
+ * company counts stock and taxes sales.
+ */
+export async function CreateItemDrawer({ from }: { from: { id: string; name: string; priceCents: number; description: string } | null }) {
+  const [books, last] = await Promise.all([storeBooks(), lastIncomeAccount()]);
+  const income = (books?.accounts ?? []).filter((a) => a.type === "Income").map((a) => ({ id: a.id, name: a.name }));
+  const start = income.find((a) => a.id === last)?.id ?? income.find((a) => /^sales of product income$/i.test(a.name))?.id ?? income[0]?.id ?? "";
+  const label = from ? <>Create it in QuickBooks<span className="visually-hidden">: {from.name}</span></> : "Create an item in QuickBooks";
+  return (
+    <Drawer param={from ? "create-from" : "create"} value={from ? from.id : "item"} label={label} title={from ? `Create ${from.name} in QuickBooks` : "Create an item in QuickBooks"}
+      variant={from ? "tonal" : "filled"} size={from ? "sm" : "lg"} description={from ? "Its photo, sizes and orders stay as they are." : "It's hidden in the store until you show it."}>
+      {!books || income.length === 0
+        ? <Notice tone="info" live="none">Read items from QuickBooks first, so the portal knows your income accounts.</Notice>
+        : <CreateItemForm accounts={income} startAccount={start} countsStock={books.tracksQuantity === true} salesTaxOff={books.salesTax === false}
+            start={from ? { name: from.name.slice(0, 100).replace(/:/g, " "), price: (from.priceCents / 100).toFixed(2), description: from.description } : null} fresh={!from}
+            save={createStoreItemAction.bind(null, from ? from.id : null)} />}
+    </Drawer>
+  );
+}

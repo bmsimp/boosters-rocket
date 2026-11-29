@@ -328,3 +328,11 @@ transaction, audited `store.where.changed` (`why: qbo_native`):
    QuickBooks' own "Sales of Product Income" the first time? **Yes, as recommended.**
 
 He then approved section 9 and its mock screens (2026-11-29).
+
+### 9.7 As built in slice Q1
+
+Where the build is simpler than 9.3 and 9.4 said: the description families read is QuickBooks' (no "Words for
+families"); a size kept here has a price of its own, starting at QuickBooks' price, rather than following it; Create an
+item in QuickBooks holds only QuickBooks' fields, and the photo and sizes are added with Change store details once it is
+made; turning QuickBooks off leaves no store (the store reads as none), rather than moving the setting; and the check
+of the portal's requests doesn't make an item yet.

@@ -2,9 +2,10 @@
 import { useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { ActionOutcome, Button } from "@/app/components/ui";
+import { ActionOutcome, Button, Sheet, TextInput, useBulkSelection } from "@/app/components/ui";
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { PRESS_MAX } from "@/lib/bulk";
+import { sizeNamesOf } from "@/lib/store/size-names";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 type Row = { id: string; name: string };
@@ -19,6 +20,67 @@ export function ShowHideBulk({ rows, show, hide }: { rows: Row[]; show: (ids: st
         busyLabel="Showing…" done="Shown" description="Families see them in the store at once, after the items already shown." act={show} />
       <BulkAction rows={names("families no longer see it")} variant="outlined" cap={PRESS_MAX} label={(k) => `Hide ${n(k)}`} confirmLabel={(k) => `Hide ${n(k)} from families`}
         busyLabel="Hiding…" done="Hidden" description="Families stop seeing them in the store. What's already in a bag can't be checked out." act={hide} />
+    </>
+  );
+}
+
+/**
+ * Group as sizes (the store spec, section 9.3), a Store items bulk press with the store in the club's books: the items
+ * ticked that can be sizes (single items), named as one item, with a size name for each, both filled in from their
+ * names' common start. One press groups them; the server checks every id again.
+ */
+export function GroupBulk({ rows, act }: {
+  rows: Row[];
+  act: (ids: string[], name: string, sizes: string[]) => Promise<Done>;
+}) {
+  const b = useBulkSelection();
+  const router = useRouter();
+  const ticked = (id: string) => (b.selection.allMatching ? !b.selection.except.has(id) : b.selection.ids.has(id));
+  const chosen = rows.filter((r) => b.pageIds.includes(r.id) && ticked(r.id));
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [sizes, setSizes] = useState<string[]>([]);
+  const [shownRows, setShownRows] = useState<Row[]>([]);
+  const [state, setState] = useState<Done | null>(null);
+  const [pending, start] = useTransition();
+  const label = (n: number) => `Group ${n} ${n === 1 ? "item" : "items"} as sizes`;
+  const openSheet = () => {
+    const s = sizeNamesOf(chosen.map((r) => r.name));
+    setShownRows(chosen); setName(s.name); setSizes(s.sizes); setState(null); setOpen(true);
+  };
+  const send = () => {
+    if (pending) return;
+    start(async () => {
+      const r = await safely(() => act(shownRows.map((x) => x.id), name, sizes), { ok: false, errors: [ACTION_FAILED] } as Done);
+      setState(r);
+      if (r.ok) { b.untick(shownRows.map((x) => x.id)); setOpen(false); router.refresh(); }
+    });
+  };
+  return (
+    <>
+      <Button variant="tonal" size="sm" onClick={openSheet} aria-disabled={chosen.length < 2 || undefined}>{label(chosen.length)}</Button>
+      {state?.ok && <ActionOutcome state={state} />}
+      <Sheet open={open} onClose={() => { if (!pending) setOpen(false); }} title={label(shownRows.length)}
+        description="Families see one item with a size for each. Each size stays its own item in QuickBooks, with its price and count."
+        footer={shownRows.length >= 2 && (
+          <>
+            <Button busy={pending} onClick={send}>{pending ? "Grouping…" : "Group as sizes"}</Button>
+            <Button variant="text" onClick={() => setOpen(false)}>Cancel</Button>
+          </>
+        )}>
+        <div className="stack">
+          {shownRows.length < 2 ? <p>Tick two or more items that are one thing in several sizes.</p> : (
+            <>
+              <TextInput id="group-name" label="Name in the store" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+              {shownRows.map((r, i) => (
+                <TextInput key={r.id} id={`group-size-${r.id}`} label={`Size for “${r.name}”`} maxLength={100} value={sizes[i] ?? ""}
+                  onChange={(e) => setSizes((all) => all.map((v, k) => (k === i ? e.target.value : v)))} />
+              ))}
+            </>
+          )}
+          {state && !state.ok && <ActionOutcome state={state} />}
+        </div>
+      </Sheet>
     </>
   );
 }
@@ -41,7 +103,7 @@ export function RowPress({ label, busyLabel, who, variant = "text", act }: { lab
   return (
     <span className="row-actions">
       <Button variant={variant} size="sm" busy={pending} onClick={() => { if (!pending) start(async () => { const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done); setState(r.ok ? null : r); router.refresh(); }); }}>
-        {pending ? busyLabel : label}<span className="visually-hidden">: {who}</span>
+        {pending ? busyLabel : label}{who && <span className="visually-hidden">: {who}</span>}
       </Button>
       {state && <ActionOutcome state={state} />}
     </span>

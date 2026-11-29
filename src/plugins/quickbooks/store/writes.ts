@@ -1,6 +1,7 @@
-// QuickBooks' checkout for the portal's own store (docs/superpowers/specs/2026-11-29-store-plugin-design.md, slice P3):
-// each order the core makes from a family's bag becomes one invoice on that family's own linked customer, a line per
-// order line, each the QuickBooks product its item sells to, with the ordering guardian's sign-in address as the
+// QuickBooks' checkout for the club's store in QuickBooks (docs/superpowers/specs/2026-11-29-store-plugin-design.md,
+// slice P3, and since section 9's slice Q1 the store's items are QuickBooks' own): each order the core makes from a
+// family's bag becomes one invoice on that family's own linked customer, a line per order line, each the QuickBooks item
+// its size sells (the size's own, for a size grouped from one, or its item's), with the ordering guardian's sign-in address as the
 // bill-to, which gives it its Pay online link. The invoice and its void go on the write queue first, as a buy-out's do
 // (../buyouts/writes.ts), and are tried once at once, then by the worker's queue job (../writes/queue.ts), through
 // sendStoreWrite(). It is the only module that may name the client's store invoice create, and the only one beside the
@@ -14,7 +15,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { familyMoney, parent, qboCustomer, qboItem, qboStoreInvoice, qboStoreItem, storeOption, storeOrder, storeOrderLine, writeQueue,
+import { familyMoney, parent, qboCustomer, qboItem, qboStoreInvoice, storeItem, storeOption, storeOrder, storeOrderLine, writeQueue,
   type StoreInvoiceState, type StoreInvoiceWrite, type QueuedWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -106,26 +107,45 @@ async function familyCustomer(tx: Tx | undefined, familyId: AppFamilyId): Promis
   return c ? c.qboId : null;
 }
 
-/** Each of these items' product in the roster's company, active in the list last read from QuickBooks. An item with none is left out. */
-async function productsOf(tx: Tx | undefined, itemIds: readonly string[], realmId: string): Promise<Map<string, string>> {
-  if (itemIds.length === 0) return new Map();
-  const rows = await (tx ?? db).select({ itemId: qboStoreItem.itemId, qboId: qboStoreItem.itemQboId }).from(qboStoreItem)
-    .innerJoin(qboItem, and(eq(qboItem.qboId, qboStoreItem.itemQboId), eq(qboItem.realmId, realmId), eq(qboItem.active, true)))
-    .where(and(inArray(qboStoreItem.itemId, [...new Set(itemIds)]), eq(qboStoreItem.realmId, realmId)));
-  return new Map(rows.filter((r) => isQboId(r.qboId)).map((r) => [String(r.itemId), r.qboId]));
+/** The kinds of QuickBooks item a store line may be (src/plugins/quickbooks/store/catalog.ts sells only these). */
+const SOLD = ["Service", "NonInventory", "Inventory"];
+/** What a group's source id starts with (src/lib/store/sync.ts, GROUP_PREFIX): a store item made of several QuickBooks items. */
+const GROUP = "group-";
+
+/** The QuickBooks item a size sells: its own id (the source's one size, or a size grouped from an item), else its item's (sizes kept in the portal). */
+const itemOfSize = (o: { optionSourceId: string | null; itemSourceId: string | null; source: string }): string | null => {
+  if (o.source !== "quickbooks") return null;
+  const id = o.optionSourceId ?? (o.itemSourceId?.startsWith(GROUP) ? null : o.itemSourceId);
+  return id !== null && isQboId(id) ? id : null;
+};
+
+/** Which of these QuickBooks items are active and sold, in the list last read from the roster's company. */
+async function activeItems(tx: Tx | undefined, qboIds: readonly string[], realmId: string): Promise<Set<string>> {
+  const ids = [...new Set(qboIds)];
+  if (ids.length === 0) return new Set();
+  const rows = await (tx ?? db).select({ qboId: qboItem.qboId }).from(qboItem)
+    .where(and(inArray(qboItem.qboId, ids), eq(qboItem.realmId, realmId), eq(qboItem.active, true), inArray(qboItem.type, SOLD)));
+  return new Set(rows.map((r) => r.qboId));
 }
 
 /**
  * Whether this family can pay online for these items (the slot `store.checkout`'s `offers`): QuickBooks on and
- * writable, the membership shape set, the family linked to an active customer, and every item with an active product.
- * Otherwise the family pays at the booster table (the spec, section 4: a family with no link gets no QuickBooks checkout).
+ * writable, the membership shape set, the family linked to an active customer, and every size of every item a
+ * QuickBooks item still active and sold there. Otherwise the family pays at the booster table (the spec, section 4: a
+ * family with no link gets no QuickBooks checkout; an item from before the store moved into QuickBooks has none).
  */
 export async function storeOffers(ask: { familyId: AppFamilyId; itemIds: readonly string[] }, tx?: Tx): Promise<boolean> {
   if (!(await pluginOn("quickbooks", tx)) || !(await shapeHolds(tx))) return false;
   const realmId = await writableCompany(tx);
   if (realmId === null || (await familyCustomer(tx, ask.familyId)) === null) return false;
   const ids = [...new Set(ask.itemIds)];
-  return ids.length > 0 && (await productsOf(tx, ids, realmId)).size === ids.length;
+  if (ids.length === 0) return false;
+  const sizes = await (tx ?? db).select({ itemId: storeItem.id, source: storeItem.source, itemSourceId: storeItem.sourceId, optionSourceId: storeOption.sourceId })
+    .from(storeItem).leftJoin(storeOption, and(eq(storeOption.itemId, storeItem.id), isNull(storeOption.goneAt))).where(inArray(storeItem.id, ids));
+  if (new Set(sizes.map((r) => r.itemId)).size !== ids.length) return false;
+  const qbo = sizes.map(itemOfSize);
+  if (qbo.some((q) => q === null)) return false;
+  return (await activeItems(tx, qbo as string[], realmId)).size === new Set(qbo).size;
 }
 
 /**
@@ -381,11 +401,13 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
       if (!o || (await activeFamilyOf(o.familyId, tx)) === null) return null;
       const customer = await familyCustomer(tx, o.familyId);
       if (customer === null) return null;
-      const lines = await tx.select({ itemId: storeOption.itemId, itemName: storeOrderLine.itemName, optionName: storeOrderLine.optionName, forName: storeOrderLine.forName,
-        quantity: storeOrderLine.quantity, priceCents: storeOrderLine.priceCents }).from(storeOrderLine).innerJoin(storeOption, eq(storeOption.id, storeOrderLine.optionId))
-        .where(eq(storeOrderLine.orderId, o.id)).orderBy(asc(storeOrderLine.itemName), asc(storeOrderLine.optionName), asc(storeOrderLine.forName), asc(storeOrderLine.id));
-      const products = await productsOf(tx, lines.map((l) => String(l.itemId)), realmId);
-      if (lines.length === 0 || lines.some((l) => !products.has(String(l.itemId)))) return null;
+      const lines = (await tx.select({ source: storeItem.source, itemSourceId: storeItem.sourceId, optionSourceId: storeOption.sourceId, itemName: storeOrderLine.itemName,
+        optionName: storeOrderLine.optionName, forName: storeOrderLine.forName, quantity: storeOrderLine.quantity, priceCents: storeOrderLine.priceCents })
+        .from(storeOrderLine).innerJoin(storeOption, eq(storeOption.id, storeOrderLine.optionId)).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
+        .where(eq(storeOrderLine.orderId, o.id)).orderBy(asc(storeOrderLine.itemName), asc(storeOrderLine.optionName), asc(storeOrderLine.forName), asc(storeOrderLine.id)))
+        .map((l) => ({ ...l, qboId: itemOfSize(l) }));
+      const active = await activeItems(tx, lines.flatMap((l) => (l.qboId ? [l.qboId] : [])), realmId);
+      if (lines.length === 0 || lines.some((l) => l.qboId === null || !active.has(l.qboId))) return null;
       if (lines.reduce((n, l) => n + l.quantity * l.priceCents, 0) !== o.totalCents) return null;
       const [who] = await tx.select({ email: parent.email }).from(parent).where(eq(parent.id, o.placedBy));
       if (!who || who.email.length > 100) return null;
@@ -394,7 +416,7 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
       // The plugin's reference for the order is the order's own id, kept in this transaction, so an order whose invoice is on its way always names it.
       await tx.update(storeOrder).set({ providerRef: o.id, updatedAt: new Date() }).where(eq(storeOrder.id, o.id));
       const w: StoreInvoiceWrite = { op: "store_invoice_create", orderId: o.id, customerQboId: customer,
-        lines: lines.map((l) => ({ itemQboId: products.get(String(l.itemId))!, quantity: l.quantity, unitCents: l.priceCents, description: lineWords(l) })), billEmail: who.email };
+        lines: lines.map((l) => ({ itemQboId: l.qboId!, quantity: l.quantity, unitCents: l.priceCents, description: lineWords(l) })), billEmail: who.email };
       const item = await queueItem(tx, w, { realmId, familyId: o.familyId, label: who.email, nextTryAt: new Date(Date.now() + LEASE_MS) });
       await writeAudit({ actor, action: "quickbooks.store_invoice.asked", targetType: "store_order", targetId: o.id,
         after: { state: "being_invoiced", family: String(o.familyId), customerQboId: customer, totalCents: o.totalCents,

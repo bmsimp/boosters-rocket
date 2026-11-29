@@ -83,7 +83,6 @@ export const KEPT_TABLES: Record<string, string> = {
   volunteer_signup: "who volunteered: kept, a change of company included",
   volunteer_credit: "volunteering done, the record a requirement is met by: kept, a change of company included",
   volunteer_reminder: "one row per reminder email, so none goes twice: kept, a change of company included",
-  qbo_store_item: "the QuickBooks product each store item sells to, staff's choice: kept while the item is; cleared at a change of company",
   qbo_store_invoice: "a store order's QuickBooks invoice, the record of what the family was billed and whether it was paid: kept with its order; a change of company ends an unpaid one",
   buyout: "a family's choice to pay instead of volunteering, and its invoice: the record a requirement is met by, never expires; a change of company ends an unpaid one and keeps it",
   signature_request: "a form's record of signing: evidence, never expires", signature_consent: "a guardian's consent to sign electronically: evidence, never expires",

@@ -945,16 +945,14 @@ test("the portal's store with a photo and Mark paid, for the owner to look at", 
   await page.screenshot(shot("store-c2-parent-item", info.project.name));
 });
 
-// QuickBooks checkout for the portal's store, slice P3 (docs/superpowers/specs/2026-11-29-store-plugin-design.md):
-// Change this item's Drawer with its QuickBooks product field, the parent's order page as the Pay online step (its
-// invoice made, its link kept), and an order QuickBooks showed paid, at each project's width. The products, the two
-// orders and their invoices' rows are stored here and taken away after; nothing is pressed and nothing reaches Intuit.
+// QuickBooks checkout for the store, slice P3 (docs/superpowers/specs/2026-11-29-store-plugin-design.md): the
+// parent's order page as the Pay online step (its invoice made, its link kept), and an order QuickBooks showed paid, at
+// each project's width. The two orders and their invoices' rows are stored here and taken away after; nothing is
+// pressed and nothing reaches Intuit.
 test("the store's QuickBooks checkout, for the owner to look at", async ({ page, context }, info) => {
   const waiting = "57a0e000-0000-4000-8000-0000000000e1", paid = "57a0e000-0000-4000-8000-0000000000e2";
   const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
   try {
-    await sql`INSERT INTO qbo_item (qbo_id, name, type, active, realm_id) VALUES ('9101', 'Spirit wear sales', 'Service', true, ${REALM}), ('9102', 'Concert tickets', 'Service', true, ${REALM})`;
-    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9101', ${REALM})`;
     await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, pay_plugin, provider_ref, pay_url, paid_at, created_at) VALUES
       (${waiting}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'waiting', 3600, 'quickbooks', ${waiting}, 'https://connect.intuit.com/t/scs-v1-e2e-screenshot', null, now() - interval '5 minutes'),
       (${paid}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'paid', 2600, 'quickbooks', ${paid}, null, now() - interval '1 hour', now() - interval '2 hours')`;
@@ -965,13 +963,6 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
     await sql`INSERT INTO qbo_store_invoice (order_id, family_id, customer_qbo_id, realm_id, state, invoice_qbo_id, invoice_sync_token, pay_url) VALUES
       (${waiting}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'invoiced', '7701', '0', 'https://connect.intuit.com/t/scs-v1-e2e-screenshot'),
       (${paid}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'paid', '7702', '0', null)`;
-
-    await page.goto(`/staff/store/items?change-item=${E2E_STORE.shirt}`);
-    const editor = page.getByRole("dialog", { name: "Change Marching band T-shirt" });
-    await expect(editor.getByLabel("QuickBooks product")).toHaveValue("9101");
-    await editor.getByLabel("QuickBooks product").scrollIntoViewIfNeeded();
-    await settle(page);
-    await page.screenshot(shot("store-p3-item-product", info.project.name));
 
     await context.addCookies([parentSessionCookie()]);
     await page.goto(`/store/orders/${waiting}`);
@@ -986,8 +977,61 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
     await sql`DELETE FROM qbo_store_invoice WHERE order_id IN (${waiting}, ${paid})`;
     await sql`DELETE FROM store_order_line WHERE order_id IN (${waiting}, ${paid})`;
     await sql`DELETE FROM store_order WHERE id IN (${waiting}, ${paid})`;
-    await sql`DELETE FROM qbo_store_item WHERE item_id = ${E2E_STORE.shirt}`;
-    await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9101', '9102') AND realm_id = ${REALM}`;
+  }
+});
+
+// The QuickBooks-native store, slice Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9): Items
+// from QuickBooks with the seed's portal items listed as items from before, Group as sizes open on three sweatpants
+// ticked, and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,
+// QuickBooks' list and accounts stored, and all of it put back after; nothing is pressed and nothing reaches Intuit.
+test("the store in QuickBooks, for the owner to look at", async ({ page }, info) => {
+  const ids = { tee: "57a0e000-0000-4000-8000-0000000000f1", ym: "57a0e000-0000-4000-8000-0000000000f2", yl: "57a0e000-0000-4000-8000-0000000000f3", am: "57a0e000-0000-4000-8000-0000000000f4", ticket: "57a0e000-0000-4000-8000-0000000000f5" };
+  const books = { realmId: REALM, readAt: new Date().toISOString(), tracksQuantity: true, salesTax: true, accounts: [
+    { id: "79", name: "Sales of Product Income", type: "Income" }, { id: "80", name: "Spirit wear sales", type: "Income" }, { id: "81", name: "Inventory Asset", type: "Other Current Asset" },
+    { id: "82", name: "Cost of Goods Sold", type: "Cost of Goods Sold" }] };
+  try {
+    await sql`UPDATE setting SET value = ${sql.json({ where: "quickbooks" })} WHERE key = 'store.where'`;
+    await sql`INSERT INTO setting (key, value) VALUES ('quickbooks.store.books', ${sql.json(books)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, taxable, qty_on_hand, category, realm_id) VALUES
+      ('9201', 'Spirit tee', 'NonInventory', true, 1800, true, null, 'Spirit wear', ${REALM}),
+      ('9202', 'Sweatpants Youth M', 'Inventory', true, 2400, true, 9, 'Spirit wear', ${REALM}),
+      ('9203', 'Sweatpants Youth L', 'Inventory', true, 2400, true, 6, 'Spirit wear', ${REALM}),
+      ('9204', 'Sweatpants Adult M', 'Inventory', true, 2600, true, 0, 'Spirit wear', ${REALM}),
+      ('9205', 'Spring concert ticket', 'Service', true, 800, false, null, 'Tickets', ${REALM})`;
+    await sql`INSERT INTO store_item (id, source, source_id, name, shown, place) VALUES
+      (${ids.tee}, 'quickbooks', '9201', 'Spirit tee', true, 1), (${ids.ym}, 'quickbooks', '9202', 'Sweatpants Youth M', false, 2),
+      (${ids.yl}, 'quickbooks', '9203', 'Sweatpants Youth L', false, 3), (${ids.am}, 'quickbooks', '9204', 'Sweatpants Adult M', false, 4),
+      (${ids.ticket}, 'quickbooks', '9205', 'Spring concert ticket', true, 5)`;
+    await sql`INSERT INTO store_option (item_id, source_id, name, price_cents, stock, stock_at_source, place) VALUES
+      (${ids.tee}, '9201', 'One size', 1800, 30, false, 1), (${ids.ym}, '9202', 'One size', 2400, 9, true, 1), (${ids.yl}, '9203', 'One size', 2400, 6, true, 1),
+      (${ids.am}, '9204', 'One size', 2600, 0, true, 1), (${ids.ticket}, '9205', 'One size', 800, null, false, 1)`;
+    await sql`UPDATE store_item SET shown = false WHERE source = 'portal'`;
+
+    await page.goto("/staff/store/items");
+    await expect(page.getByRole("heading", { name: "Items from QuickBooks Online" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-items", info.project.name));
+
+    for (const name of ["Sweatpants Youth M", "Sweatpants Youth L", "Sweatpants Adult M"]) await page.getByRole("checkbox", { name: new RegExp(name) }).check();
+    if (info.project.name === "phone") await page.getByRole("button", { name: /selected · Actions/ }).click();
+    await page.getByRole("button", { name: "Group 3 items as sizes" }).click();
+    const group = page.getByRole("dialog", { name: "Group 3 items as sizes" });
+    await expect(group.getByLabel("Name in the store")).toHaveValue("Sweatpants");
+    await settle(page);
+    await page.screenshot(shot("store-q1-group", info.project.name));
+
+    await page.goto("/staff/store/items?create=item");
+    const create = page.getByRole("dialog", { name: "Create an item in QuickBooks" });
+    await expect(create.getByText("Sales tax")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-create", info.project.name));
+  } finally {
+    await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket})`;
+    await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket})`;
+    await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205') AND realm_id = ${REALM}`;
+    await sql`DELETE FROM setting WHERE key = 'quickbooks.store.books'`;
+    await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
+    await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }
 });
 

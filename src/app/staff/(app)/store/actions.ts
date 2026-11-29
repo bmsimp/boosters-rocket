@@ -4,7 +4,10 @@ import { staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { NO_STORE, markPickedUp, moveItem, setItemShown, undoPickedUp } from "@/lib/store/staff";
-import { saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
+import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
+import { groupItems, ungroupItem } from "@/lib/store/groups";
+import { syncCatalog } from "@/lib/store/sync";
+import { storeWhere } from "@/lib/store/where";
 import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
 import { MAX_SIZES } from "@/lib/store/rules";
 
@@ -67,9 +70,8 @@ const only = (v: unknown, keys: readonly string[]): v is Record<string, unknown>
 const size = (v: unknown): v is SizeInput => only(v, ["id", "name", "price", "stock", "stockWas"])
   && (v.id === null || isUuid(v.id)) && str(v.name, 400) && str(v.price, 20) && str(v.stock, 20) && (v.stockWas === null || str(v.stockWas, 20));
 /** The item form's fields, as the page sends them: anything else is not from the page. */
-const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "photo", "sizes", "product"])
+const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "photo", "sizes"])
   && str(v.name, 1000) && str(v.description, 8000) && (v.photo === null || isUuid(v.photo))
-  && (v.product === undefined || v.product === null || (str(v.product, 30) && /^\d{1,19}$/.test(v.product)))
   && Array.isArray(v.sizes) && v.sizes.length <= MAX_SIZES + 5 && v.sizes.every(size);
 
 /**
@@ -79,10 +81,47 @@ const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "ph
 export const saveItemAction = staffAction(ITEMS, async (ctx, itemId: unknown, input: unknown): Promise<Saved> => {
   if ((itemId !== null && !isUuid(itemId)) || !item(input)) return NOT_FROM_PAGE;
   const r = await saveItem(itemId, { name: input.name, description: input.description, photo: input.photo,
-    sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })),
-    ...(input.product === undefined ? {} : { product: input.product }) }, ctx.staffUserId, op(ctx, ITEMS));
+    sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) }, ctx.staffUserId, op(ctx, ITEMS));
   if (r.ok) refreshItems();
   return r;
+});
+
+/**
+ * Change store details, for an item from the club's books (the store spec, section 9.3): its photo and sizes. The form
+ * sends its name and description too, which are the books' and are not read here.
+ */
+export const saveDetailsAction = staffAction(ITEMS, async (ctx, itemId: unknown, input: unknown): Promise<Saved> => {
+  if (!isUuid(itemId) || !item(input)) return NOT_FROM_PAGE;
+  const r = await saveDetails(itemId, { photo: input.photo, sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) },
+    ctx.staffUserId, op(ctx, ITEMS));
+  if (r.ok) refreshItems();
+  return r;
+});
+
+/** Group as sizes: the items ticked become one item, a size for each, named as the Drawer says, in its order. */
+export const groupItemsAction = staffAction(ITEMS, async (ctx, ids: unknown, name: unknown, sizes: unknown): Promise<Done> => {
+  if (!Array.isArray(ids) || ids.length > MAX_SIZES + 5 || !ids.every(isUuid) || !str(name, 400) || !Array.isArray(sizes) || sizes.length !== ids.length || !sizes.every((s) => str(s, 400))) return NOT_FROM_PAGE;
+  const r = await groupItems(ids, name, sizes as string[], op(ctx, ITEMS));
+  if (r.ok) refreshItems();
+  return r.ok ? { ok: true, message: r.message } : r;
+});
+
+/** Ungroup these sizes: each is its own item again. */
+export const ungroupItemAction = staffAction(ITEMS, async (ctx, id: unknown): Promise<Done> => {
+  if (!isUuid(id)) return NOT_FROM_PAGE;
+  const r = await ungroupItem(id, op(ctx, ITEMS));
+  if (r.ok) refreshItems();
+  return r;
+});
+
+/** Read items from the club's store plugin (QuickBooks, Square, Stripe) now, rather than at the next 15-minute read. */
+export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => {
+  const w = await storeWhere();
+  if (w.kind !== "provider") return { ok: false, errors: [NO_STORE] };
+  const r = await syncCatalog(w.plugin, op(ctx, ITEMS).actor);
+  if (!r.ok) return { ok: false, errors: [`${w.plugin.name} couldn't be asked for its items just now. Try again in a little while.`] };
+  refreshItems();
+  return { ok: true, message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${w.plugin.name}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.` };
 });
 
 /** Mark paid's three fields, as the Drawer sends them. */
