@@ -13,7 +13,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { field, squareId } from "./api";
 import { ownWebhookKey, squareRow, WEBHOOK_PATH, webhookUrl } from "./connection";
-import { relayNoticeSigned } from "./relay";
+import { relayNoticeSigned, relayPortalId } from "./relay";
 
 /** The notices that can move an order: a payment or a refund made or changed, or the order itself. */
 const EVENTS = new Set(["payment.created", "payment.updated", "refund.created", "refund.updated", "order.updated"]);
@@ -43,8 +43,9 @@ export async function verifySquareNotice(body: string, headers: Headers): Promis
   if (r.tokenMode === "own_app") {
     const key = ownWebhookKey(r);
     if (!key || !squareSignatureFits({ key, url: webhookUrl(), body, signature: headers.get("x-square-hmacsha256-signature") })) return null;
-  } else if (!r.relayForwardKey || !(await relayNoticeSigned({ forwardKey: r.relayForwardKey, path: WEBHOOK_PATH, body, headers }))) {
-    return null;
+  } else {
+    const portalId = await relayPortalId();
+    if (!r.relayForwardKey || !portalId || !(await relayNoticeSigned({ forwardKey: r.relayForwardKey, portalId, path: WEBHOOK_PATH, body, headers }))) return null;
   }
   let event: unknown;
   try { event = JSON.parse(body); } catch { return null; }

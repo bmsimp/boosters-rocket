@@ -95,17 +95,19 @@ describe("connecting with the club's own Square app", () => {
     const begun = async () => new URL((await beginSquareConnect(op()) as { url: string }).url).searchParams.get("state")!;
     let state = await begun();
     expect(await completeSquareConnect({ code: "code-from-square-0001", state, error: null }, { ...op(), staffUserId: other.id })).toEqual({ ok: false, reason: "state" });
-    // Spent by that try: the right Admin can't use it either.
+    // A return with another state, as a page elsewhere could send: refused, and the Admin's connect still stands.
+    expect(await completeSquareConnect({ code: "code-from-square-0001", state: "not-the-state", error: null }, op())).toEqual({ ok: false, reason: "state" });
+    expect((await conn()).stateHash).not.toBeNull();
+    // Spent by its own return, whatever Square answered: it can't be used twice.
+    expect(await completeSquareConnect({ code: "a-code-square-never-gave", state, error: null }, op())).toEqual({ ok: false, reason: "square" });
     expect(await completeSquareConnect({ code: "code-from-square-0001", state, error: null }, op())).toEqual({ ok: false, reason: "state" });
     state = await begun();
     expect(await completeSquareConnect({ code: null, state, error: "access_denied" }, op())).toEqual({ ok: false, reason: "denied" });
     state = await begun();
     await db.update(squareConnection).set({ stateExpiresAt: new Date(Date.now() - 1000) });
     expect(await completeSquareConnect({ code: "code-from-square-0001", state, error: null }, op())).toEqual({ ok: false, reason: "state" });
-    state = await begun();
-    expect(await completeSquareConnect({ code: "a-code-square-never-gave", state, error: null }, op())).toEqual({ ok: false, reason: "square" });
     expect((await conn()).tokenMode).toBeNull();
-    expect((await audits("square.connect.refused")).map((x) => (x.after as { reason: string }).reason)).toEqual(["state", "state", "denied", "state", "square"]);
+    expect((await audits("square.connect.refused")).map((x) => (x.after as { reason: string }).reason)).toEqual(["state", "state", "square", "state", "denied", "state"]);
   });
 
   it("refuses a seller that doesn't take US dollars, or has no active location", async () => {
@@ -117,6 +119,19 @@ describe("connecting with the club's own Square app", () => {
     state = new URL((await beginSquareConnect(op()) as { url: string }).url).searchParams.get("state")!;
     expect(await completeSquareConnect({ code: "code-from-square-0001", state, error: null }, op())).toEqual({ ok: false, reason: "no_location" });
     expect((await conn()).tokenMode).toBeNull();
+  });
+});
+
+describe("connecting again", () => {
+  it("refuses another location while orders wait for payment at the one connected", async () => {
+    await twoWaiting();
+    await db.update(squareConnection).set({ connectMode: "own_app" });
+    stub.merchant.main_location_id = "LSECOND";
+    stub.locations.push({ id: "LSECOND", name: "Concession stand", status: "ACTIVE", currency: "USD" });
+    stub.codes.add("code-from-square-0002");
+    const state = new URL((await beginSquareConnect(op()) as { url: string }).url).searchParams.get("state")!;
+    expect(await completeSquareConnect({ code: "code-from-square-0002", state, error: null }, op())).toEqual({ ok: false, reason: "orders_waiting" });
+    expect((await conn()).locationId).toBe("LSTUBMAIN0001");
   });
 });
 

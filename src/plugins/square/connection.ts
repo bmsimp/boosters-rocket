@@ -15,7 +15,7 @@ import { squareConnection, storeOrder } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { sourceText } from "@/lib/store/rules";
-import { field, list, squareCall, SquareError, squareHosts, squareId, squareOauth, SQUARE_SCOPES, type SquareEnvironment, type SquareFailure } from "./api";
+import { field, list, squareCall, SquareError, squareHosts, squareId, squareOauth, SQUARE_SCOPES, type SquareEnvironment } from "./api";
 import { relayRedeem, relayRefresh, relayRegistered, relayRevoke, relayStart } from "./relay";
 import { tokensFrom, type SquareTokens } from "./tokens";
 
@@ -178,7 +178,7 @@ export type FinishRefusal = "state" | "denied" | "square" | "no_location" | "cur
  * The return from Square (the club's own app) or from the relay: spends the state first, whatever follows (it must be
  * this Admin's, unexpired, and made for the way it came back); then the code is exchanged for tokens, server to server,
  * the seller and its location are read, and everything is stored sealed in one transaction with `store.connected`.
- * Another seller than the one connected before is refused while its orders wait for payment.
+ * Another seller or location than the one connected before is refused while orders wait for payment there.
  */
 export async function completeSquareConnect(q: { code: string | null; state: string | null; error: string | null }, op: SquareOp): Promise<{ ok: true } | { ok: false; reason: FinishRefusal }> {
   const spent = await db.transaction(async (tx) => {
@@ -186,8 +186,11 @@ export async function completeSquareConnect(q: { code: string | null; state: str
     const fresh = r.stateHash && r.stateExpiresAt && r.stateExpiresAt.getTime() > Date.now() && r.stateStaffUserId === op.staffUserId && r.stateMode && r.stateEnvironment;
     const matches = fresh && typeof q.state === "string" && q.state.length <= 200
       && timingSafeEqual(Buffer.from(sha256(q.state)), Buffer.from(r.stateHash!));
-    if (r.stateHash) await tx.update(squareConnection).set({ stateHash: null, stateMode: null, stateEnvironment: null, stateStaffUserId: null, stateExpiresAt: null, updatedAt: new Date() });
-    return matches ? { mode: r.stateMode!, environment: r.stateEnvironment!, row: r } : null;
+    // Spent only by the return it was made for: a page elsewhere sending the Admin here with another state can't cancel
+    // a connect under way (it is refused, and the state stays until it expires).
+    if (!matches) return null;
+    await tx.update(squareConnection).set({ stateHash: null, stateMode: null, stateEnvironment: null, stateStaffUserId: null, stateExpiresAt: null, updatedAt: new Date() });
+    return { mode: r.stateMode!, environment: r.stateEnvironment!, row: r };
   });
   if (!spent) return refuse("state", op);
   if (q.error !== null || !q.code || q.code.length > 500) return refuse("denied", op);
@@ -215,7 +218,8 @@ export async function completeSquareConnect(q: { code: string | null; state: str
   const s = seller;
   const stored = await db.transaction(async (tx) => {
     const r = await lockedRow(tx);
-    if (r.merchantId && r.merchantId !== got.merchantId && (await waitingSquareOrders(tx)) > 0) return false;
+    // Waiting orders are read back at the seller and location they were made at: neither changes under them.
+    if (r.merchantId && (r.merchantId !== got.merchantId || r.locationId !== s.locationId) && (await waitingSquareOrders(tx)) > 0) return false;
     const now = new Date();
     await tx.update(squareConnection).set({
       tokenMode: spent.mode, tokenEnvironment: spent.environment, merchantId: got.merchantId, merchantName: s.name, locationId: s.locationId, locationName: s.locationName,
@@ -294,53 +298,69 @@ export async function disconnectSquare(op: SquareOp): Promise<{ ok: true; revoke
 export type SquareSession = { environment: SquareEnvironment; token: string; merchantId: string; locationId: string };
 
 /**
- * The connection to call Square with, its access token renewed first when it has under a week left (under a lock, so
- * two callers renew once). Throws `not_connected` while nothing is connected. A refresh Square refuses is recorded
- * (`last_error`, for Health) and thrown; the token held still works until it expires.
+ * The connection to call Square with, its access token renewed first when it has under a week left. Throws
+ * `not_connected` while nothing is connected. The renewal holds no transaction or lock across its call to Square or the
+ * relay (renewOnce()); a refresh refused or not answered is recorded (`last_error`, for Health), and while the token
+ * held is still good it is used, the renewal tried again only after RETRY_MS, so a failing refresh never holds up a
+ * family's checkout.
  */
 export async function squareSession(now = new Date()): Promise<SquareSession> {
   const r = await squareRow();
   if (!r?.tokenMode || !r.merchantId || !r.locationId) throw new SquareError("not_connected");
-  if (r.accessExpiresAt && r.accessExpiresAt.getTime() - now.getTime() > RENEW_BEFORE_MS) {
-    return { environment: r.tokenEnvironment ?? r.environment, token: open(r.accessTokenCiphertext, r.accessTokenKeyId, SQUARE_AAD.access), merchantId: r.merchantId, locationId: r.locationId };
+  const environment = r.tokenEnvironment ?? r.environment;
+  const current = (): SquareSession => ({ environment, token: open(r.accessTokenCiphertext, r.accessTokenKeyId, SQUARE_AAD.access), merchantId: r.merchantId!, locationId: r.locationId! });
+  const left = (r.accessExpiresAt?.getTime() ?? 0) - now.getTime();
+  if (left > RENEW_BEFORE_MS) return current();
+  const stillGood = left > 60_000;
+  const triedLately = r.lastError?.startsWith("refresh_") && r.lastErrorAt && now.getTime() - r.lastErrorAt.getTime() < RETRY_MS;
+  if (stillGood && triedLately) return current();
+  try {
+    return await renewOnce(r, now);
+  } catch (e) {
+    if (e instanceof SquareError && e.code === "not_connected") throw e;
+    await markSquareFailure(`refresh_${e instanceof SquareError ? e.code : "unreachable"}`, now);
+    if (stillGood) return current();
+    throw e instanceof SquareError ? e : new SquareError("unreachable");
   }
-  return renew(now);
 }
 
-async function renew(now: Date): Promise<SquareSession> {
-  const got = await db.transaction(async (tx): Promise<{ session: SquareSession } | { failed: SquareFailure; fallback: SquareSession | null }> => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.square_token'))`);
-    const r = await lockedRow(tx);
-    if (!r.tokenMode || !r.merchantId || !r.locationId) throw new SquareError("not_connected");
-    const environment = r.tokenEnvironment ?? r.environment;
-    const held = { environment, merchantId: r.merchantId, locationId: r.locationId };
-    const current = () => ({ ...held, token: open(r.accessTokenCiphertext, r.accessTokenKeyId, SQUARE_AAD.access) });
-    // Another caller renewed it while this one waited for the lock.
-    if (r.accessExpiresAt && r.accessExpiresAt.getTime() - now.getTime() > RENEW_BEFORE_MS) return { session: current() };
-    const refreshToken = open(r.refreshTokenCiphertext, r.refreshTokenKeyId, SQUARE_AAD.refresh);
-    let tokens: SquareTokens | null;
-    try {
-      if (r.tokenMode === "relay") tokens = await relayRefresh(environment, refreshToken);
-      else {
-        const secret = open(r.applicationSecretCiphertext, r.applicationSecretKeyId, SQUARE_AAD.secret);
-        tokens = tokensFrom(await squareOauth(environment, "/oauth2/token", { client_id: r.applicationId, client_secret: secret, grant_type: "refresh_token", refresh_token: refreshToken }));
-      }
-      if (!tokens) throw new SquareError("unreadable");
-    } catch (e) {
-      // An access token not yet expired still works until it does.
-      const stillGood = r.accessExpiresAt && r.accessExpiresAt.getTime() > now.getTime() + 60_000;
-      return { failed: e instanceof SquareError ? e.code : "unreachable", fallback: stillGood ? current() : null };
-    }
-    const access = seal(tokens.accessToken, SQUARE_AAD.access), refresh = seal(tokens.refreshToken, SQUARE_AAD.refresh);
-    await tx.update(squareConnection).set({ accessTokenCiphertext: access.ciphertext, accessTokenKeyId: access.keyId, accessExpiresAt: tokens.accessExpiresAt,
-      refreshTokenCiphertext: refresh.ciphertext, refreshTokenKeyId: refresh.keyId, lastError: null, lastErrorAt: null, updatedAt: now });
-    return { session: { ...held, token: tokens.accessToken } };
-  });
-  if ("session" in got) return got.session;
-  // Marked after the transaction, which held the row: for Health, and cleared by the next refresh or connect.
-  await markSquareFailure(`refresh_${got.failed}`, now);
-  if (got.fallback) return got.fallback;
-  throw new SquareError(got.failed);
+/** How long after a failed renewal the next is tried, while the token held still works. */
+const RETRY_MS = 15 * 60_000;
+
+/** One renewal at a time in this server: callers who come while it is under way wait for its answer. */
+let renewing: Promise<SquareSession> | null = null;
+function renewOnce(r: Row, now: Date): Promise<SquareSession> {
+  renewing ??= renew(r, now).finally(() => { renewing = null; });
+  return renewing;
+}
+
+/**
+ * Renews the access token with the refresh token read with the row, outside any transaction, then stores the new pair
+ * in a short one, and only while the row still holds the refresh token it renewed with and the same seller: a
+ * disconnect, a new connect or another server's renewal in between wins, and this one's answer is used for this call
+ * alone.
+ */
+async function renew(r: Row, now: Date): Promise<SquareSession> {
+  const environment = r.tokenEnvironment ?? r.environment;
+  const refreshToken = open(r.refreshTokenCiphertext, r.refreshTokenKeyId, SQUARE_AAD.refresh);
+  let tokens: SquareTokens | null;
+  if (r.tokenMode === "relay") tokens = await relayRefresh(environment, refreshToken);
+  else {
+    const secret = open(r.applicationSecretCiphertext, r.applicationSecretKeyId, SQUARE_AAD.secret);
+    tokens = tokensFrom(await squareOauth(environment, "/oauth2/token", { client_id: r.applicationId, client_secret: secret, grant_type: "refresh_token", refresh_token: refreshToken }));
+  }
+  if (!tokens) throw new SquareError("unreadable");
+  const access = seal(tokens.accessToken, SQUARE_AAD.access), refresh = seal(tokens.refreshToken, SQUARE_AAD.refresh);
+  const kept = await db.update(squareConnection).set({ accessTokenCiphertext: access.ciphertext, accessTokenKeyId: access.keyId, accessExpiresAt: tokens.accessExpiresAt,
+    refreshTokenCiphertext: refresh.ciphertext, refreshTokenKeyId: refresh.keyId, lastError: null, lastErrorAt: null, updatedAt: now })
+    .where(and(eq(squareConnection.refreshTokenCiphertext, r.refreshTokenCiphertext!), eq(squareConnection.merchantId, r.merchantId!))).returning({ id: squareConnection.id });
+  if (kept.length === 0) {
+    // The connection changed while this renewal was out: what it holds now is the one to use.
+    const held = await squareRow();
+    if (!held?.tokenMode || held.merchantId !== r.merchantId || !held.locationId) throw new SquareError("not_connected");
+    return { environment: held.tokenEnvironment ?? held.environment, token: open(held.accessTokenCiphertext, held.accessTokenKeyId, SQUARE_AAD.access), merchantId: held.merchantId!, locationId: held.locationId };
+  }
+  return { environment, token: tokens.accessToken, merchantId: r.merchantId!, locationId: r.locationId! };
 }
 
 /** Records a failed call's code for Health; cleared by the next connect or refresh. Never throws. */

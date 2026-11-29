@@ -34,10 +34,21 @@ export function canonical(verb: string, path: string, timestamp: string, nonce: 
   return [VERSION, verb.toUpperCase(), path, timestamp, nonce, createHash("sha256").update(body, "utf8").digest("hex")].join("\n");
 }
 
-/** Whether this portal is registered with Boosters Rocket Connect: a portal id saved beside its key. */
-export async function relayRegistered(): Promise<boolean> {
+/** This portal's id with Boosters Rocket Connect, or null while it isn't registered. */
+export async function relayPortalId(): Promise<string | null> {
   const [r] = await db.select({ portalId: qboRelay.portalId }).from(qboRelay);
-  return Boolean(r?.portalId);
+  return r?.portalId ?? null;
+}
+
+/** Whether this portal is registered with Boosters Rocket Connect: a portal id saved beside its key. */
+export const relayRegistered = async (): Promise<boolean> => (await relayPortalId()) !== null;
+
+/**
+ * What the relay signs when it passes a notice on: its own version, the portal it is for (so a notice for one portal
+ * can't be replayed at another), the request line, the time, the nonce and the body's digest.
+ */
+export function forwardCanonical(portalId: string, path: string, timestamp: string, nonce: string, body: string): string {
+  return ["BRC1-FWD", portalId, "POST", path, timestamp, nonce, createHash("sha256").update(body, "utf8").digest("hex")].join("\n");
 }
 
 async function signer(): Promise<{ portalId: string; key: CryptoKey }> {
@@ -144,17 +155,17 @@ export const NOTICE_SKEW_S = 300;
 
 /**
  * Whether a notice the relay passed on from Square is signed by the relay's forwarding key the portal was given at
- * connect: its Ed25519 signature, base64url, over the relay's canonical string for this path and the exact body, at a
- * time within five minutes. A repeated notice is harmless (it only names orders to read again), so nonces aren't kept.
+ * connect: its Ed25519 signature, base64url, over forwardCanonical() for this portal, this path and the exact body, at
+ * a time within five minutes. A repeated notice is harmless (it only names orders to read again), so nonces aren't kept.
  */
-export async function relayNoticeSigned(o: { forwardKey: string; path: string; body: string; headers: Headers; now?: Date }): Promise<boolean> {
+export async function relayNoticeSigned(o: { forwardKey: string; portalId: string; path: string; body: string; headers: Headers; now?: Date }): Promise<boolean> {
   const ts = o.headers.get("x-brc-timestamp") ?? "", nonce = o.headers.get("x-brc-nonce") ?? "", sig = o.headers.get("x-brc-signature") ?? "";
   if (!/^\d{1,12}$/.test(ts) || !/^[A-Za-z0-9_-]{16,64}$/.test(nonce) || !/^[A-Za-z0-9_-]{86}$/.test(sig) || !RAW_KEY.test(o.forwardKey)) return false;
   const now = Math.floor((o.now ?? new Date()).getTime() / 1000);
   if (Math.abs(now - Number(ts)) > NOTICE_SKEW_S) return false;
   try {
     const key = await crypto.subtle.importKey("raw", Buffer.from(o.forwardKey, "base64url"), { name: "Ed25519" }, false, ["verify"]);
-    return await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(sig, "base64url"), new TextEncoder().encode(canonical("POST", o.path, ts, nonce, o.body)));
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(sig, "base64url"), new TextEncoder().encode(forwardCanonical(o.portalId, o.path, ts, nonce, o.body)));
   } catch {
     return false;
   }

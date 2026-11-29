@@ -22,7 +22,7 @@ const WHY: Record<string, string> = {
   square: "Square didn't finish the connection. Press Connect Square again.",
   no_location: "This Square account has no active location, so it can't take orders. Add one in Square, then connect again.",
   currency: "This Square account doesn't take US dollars, so the portal can't use it.",
-  orders_waiting: "That is a different Square account, and orders are waiting for payment on the one connected now. Connect that account, or wait until they are paid or closed.",
+  orders_waiting: "That Square account or location isn't the one connected now, and orders are waiting for payment there. Connect the same one, or wait until they are paid or closed.",
 };
 
 /**

@@ -817,7 +817,13 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
   const [on] = await sql`SELECT value FROM setting WHERE key = 'plugins.on'`;
   const [paid] = await sql`SELECT family_id, placed_by FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
   const waiting = "57a0e000-0000-4000-8000-0000000000d1";
+  // The portal registered with Boosters Rocket Connect, so Connect Square is offered (a stand-in key: nothing signs).
+  const registered = (await sql`SELECT 1 FROM qbo_relay`).length > 0;
   try {
+    if (!registered) {
+      await sql`INSERT INTO qbo_relay (public_key, private_key_ciphertext, private_key_key_id, key_made_at, portal_id)
+        VALUES (${"A".repeat(43)}, 'not-a-key', 'none', now(), 'brp_e2e0000000000001')`;
+    }
     await sql`UPDATE setting SET value = ${sql.json({ where: "square" })} WHERE key = 'store.where'`;
     await sql`UPDATE setting SET value = ${sql.json([...(on!.value as string[]).filter((k) => k !== "square"), "square"])} WHERE key = 'plugins.on'`;
     await sql`INSERT INTO square_connection (id) VALUES ('singleton') ON CONFLICT (id) DO NOTHING`;
@@ -874,6 +880,7 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
     await sql`UPDATE store_option SET source_id = NULL WHERE item_id IN (SELECT id FROM store_item WHERE source = 'square')`;
     await sql`UPDATE store_item SET source = 'portal', source_id = NULL WHERE source = 'square'`;
     await sql`DELETE FROM square_connection`;
+    if (!registered) await sql`DELETE FROM qbo_relay`;
     await sql`UPDATE setting SET value = ${sql.json(where!.value as object)} WHERE key = 'store.where'`;
     await sql`UPDATE setting SET value = ${sql.json(on!.value as string[])} WHERE key = 'plugins.on'`;
   }

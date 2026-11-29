@@ -38,6 +38,7 @@ export type SquareStub = {
 
 export const STUB_MERCHANT = "MLSTUBMERCHANT1";
 export const STUB_LOCATION = "LSTUBMAIN0001";
+export const STUB_PORTAL_ID = "brp_a1b2c3d4e5f6g7h8";
 
 const variation = (id: string, itemId: string, name: string, cents: number, o: { track?: boolean; overrides?: unknown[]; pricing?: string } = {}) => ({
   type: "ITEM_VARIATION", id, version: 1, is_deleted: false, present_at_all_locations: true,
@@ -206,9 +207,9 @@ export const RELAY_FORWARD = await (async () => {
 })();
 
 /** A notice as the relay passes one on: the body Square sent, signed with the relay's forwarding key over its canonical string. */
-export async function relayForwardHeaders(path: string, body: string, o: { at?: Date; key?: CryptoKey } = {}): Promise<Record<string, string>> {
+export async function relayForwardHeaders(path: string, body: string, o: { at?: Date; key?: CryptoKey; portalId?: string } = {}): Promise<Record<string, string>> {
   const ts = String(Math.floor((o.at ?? new Date()).getTime() / 1000)), nonce = "nonce-of-the-relay-0001";
-  const canonical = ["BRC1", "POST", path, ts, nonce, createHash("sha256").update(body).digest("hex")].join("\n");
+  const canonical = ["BRC1-FWD", o.portalId ?? STUB_PORTAL_ID, "POST", path, ts, nonce, createHash("sha256").update(body).digest("hex")].join("\n");
   const sig = Buffer.from(await crypto.subtle.sign({ name: "Ed25519" }, o.key ?? RELAY_FORWARD.privateKey, new TextEncoder().encode(canonical))).toString("base64url");
   return { "x-brc-timestamp": ts, "x-brc-nonce": nonce, "x-brc-signature": sig };
 }
@@ -217,7 +218,7 @@ export async function relayForwardHeaders(path: string, body: string, o: { at?: 
 export async function seedRelayRegistered(stub: SquareStub): Promise<void> {
   const key = await newRelayKey();
   const sealed = secretBox().seal(key.privateKeyPkcs8, "qbo:relay-key");
-  await db.insert(qboRelay).values({ publicKey: key.publicKey, privateKeyCiphertext: sealed.ciphertext, privateKeyKeyId: sealed.keyId, keyMadeAt: new Date(), portalId: "brp_a1b2c3d4e5f6g7h8", portalIdSavedAt: new Date() });
+  await db.insert(qboRelay).values({ publicKey: key.publicKey, privateKeyCiphertext: sealed.ciphertext, privateKeyKeyId: sealed.keyId, keyMadeAt: new Date(), portalId: STUB_PORTAL_ID, portalIdSavedAt: new Date() });
   stub.relay.publicKey = key.publicKey;
 }
 
