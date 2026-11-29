@@ -84,17 +84,21 @@ describe("staff add, change and cancel club events", () => {
     expect(await db.select().from(clubEvent)).toEqual([]);
   });
 
-  it("changes one event, raising its revision only for a new day, time or place, with the before and after audited", async () => {
+  it("changes one event, raising its revision for anything a calendar shows of it but the note for staff, with the before and after audited", async () => {
     const id = await seedClubEvent({ title: "Booster meeting", createdBy: staff.id, inDays: 5, place: "Library" });
     const on = daysAfter(today, 5);
     expect(await updateClubEventAction(id, await seenOf(id), form({ title: "Booster meeting (spring)", startsOn: on, place: "Library" }))).toMatchObject({ ok: true });
-    expect((await db.select().from(clubEvent).where(eq(clubEvent.id, id)))[0]!.revision).toBe(0);
-    expect(await updateClubEventAction(id, await seenOf(id), form({ title: "Booster meeting (spring)", startsOn: on, place: "Gym" }))).toMatchObject({ ok: true });
-    expect((await db.select().from(clubEvent).where(eq(clubEvent.id, id)))[0]).toMatchObject({ revision: 1, place: "Gym" });
+    // A new title: the feed's SEQUENCE goes up, so a calendar app takes the renamed copy.
+    expect((await db.select().from(clubEvent).where(eq(clubEvent.id, id)))[0]!.revision).toBe(1);
+    // A new note for staff alone: no calendar shows it, so nothing goes up.
+    expect(await updateClubEventAction(id, await seenOf(id), form({ title: "Booster meeting (spring)", startsOn: on, place: "Library", staffNote: "Key at the office" }))).toMatchObject({ ok: true });
+    expect((await db.select().from(clubEvent).where(eq(clubEvent.id, id)))[0]!.revision).toBe(1);
+    expect(await updateClubEventAction(id, await seenOf(id), form({ title: "Booster meeting (spring)", startsOn: on, place: "Gym", staffNote: "Key at the office" }))).toMatchObject({ ok: true });
+    expect((await db.select().from(clubEvent).where(eq(clubEvent.id, id)))[0]).toMatchObject({ revision: 2, place: "Gym" });
     const rows = await audits("calendar.event.update");
-    expect(rows).toHaveLength(2);
-    expect(rows[1]!.before).toMatchObject({ place: "Library" });
-    expect(rows[1]!.after).toMatchObject({ place: "Gym", revision: 1 });
+    expect(rows).toHaveLength(3);
+    expect(rows[2]!.before).toMatchObject({ place: "Library" });
+    expect(rows[2]!.after).toMatchObject({ place: "Gym", revision: 2 });
     // A repeat is only for an added event.
     expect(await updateClubEventAction(id, await seenOf(id), form({ startsOn: on, repeatsUntil: daysAfter(today, 30) }))).toEqual({ ok: false, errors: ["Only a new event can repeat."] });
   });

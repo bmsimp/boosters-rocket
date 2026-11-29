@@ -69,6 +69,26 @@ export async function eventEmailReach(eventIds: readonly string[]): Promise<numb
   return (await messagesEmailAllowed()) ? (await recipients(eventIds)).length : null;
 }
 
+/** How the last email about one event has gone: counts only, never an address. */
+export type EventMailCounts = { kind: "cancelled" | "changed"; sent: number; waiting: number; failed: number };
+
+/**
+ * For the staff event page: how the last cancel or change email naming this event has gone, as counts of its
+ * addresses sent, still waiting (queued, or held while the club's email is off or the mail is failing) and failed;
+ * null when none was ever queued for it. The last is the rows queued together most recently (one transaction's, so
+ * one `created_at`) that name this event, a cancel of a series' later events included; a change's email replaced
+ * before it went, or one dropped with nothing left to say, is gone from the queue and not counted.
+ */
+export async function lastEventMail(eventId: string): Promise<EventMailCounts | null> {
+  const names = sql`${eventId}::uuid = any(${calendarMail.eventIds})`;
+  const rows = await db.select({ kind: calendarMail.kind, status: calendarMail.status, n: sql<number>`count(*)::int` }).from(calendarMail)
+    .where(and(names, sql`${calendarMail.createdAt} = (select max(m.created_at) from calendar_mail m where ${eventId}::uuid = any(m.event_ids))`))
+    .groupBy(calendarMail.kind, calendarMail.status);
+  if (rows.length === 0) return null;
+  const of = (status: "queued" | "sent" | "failed") => rows.filter((r) => r.status === status).reduce((n, r) => n + r.n, 0);
+  return { kind: rows.some((r) => r.kind === "cancelled") ? "cancelled" : "changed", sent: of("sent"), waiting: of("queued"), failed: of("failed") };
+}
+
 async function insertRows(tx: Tx, rows: (typeof calendarMail.$inferInsert)[]): Promise<void> {
   for (let i = 0; i < rows.length; i += 1000) await tx.insert(calendarMail).values(rows.slice(i, i + 1000)).onConflictDoNothing();
 }

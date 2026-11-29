@@ -230,8 +230,15 @@ export async function updateEvent(eventId: string, input: EventInput, o: Volunte
     if (!e) return refuse(GONE);
     if (e.cancelledAt) return refuse(CANCELLED_EVENT);
     const moved = e.onDate !== checked.value.onDate || e.location !== checked.value.location;
+    // A new name is not emailed, but a family's calendar link names a sign-up by it: the shifts' revisions go up so a
+    // calendar app takes the renamed copy (src/lib/calendar/ics.ts).
+    const renamed = e.name !== checked.value.name;
     const [after] = await tx.update(volunteerEvent).set({ ...checked.value, updatedAt: new Date() }).where(eq(volunteerEvent.id, e.id)).returning();
     let notices: Notice[] = [];
+    if (renamed && !moved) {
+      await tx.update(volunteerShift).set({ revision: sql`${volunteerShift.revision} + 1`, updatedAt: new Date() })
+        .where(and(eq(volunteerShift.eventId, e.id), isNull(volunteerShift.cancelledAt)));
+    }
     if (moved) {
       const shifts = await tx.select().from(volunteerShift).where(and(eq(volunteerShift.eventId, e.id), isNull(volunteerShift.cancelledAt))).for("update");
       const bumped = shifts.length === 0 ? [] : await tx.update(volunteerShift).set({ revision: sql`${volunteerShift.revision} + 1`, updatedAt: new Date() })
@@ -329,7 +336,9 @@ export async function updateShift(shiftId: string, input: ShiftInput, o: Volunte
     const [{ n: taken }] = await tx.select({ n: sql<number>`count(*)::int` }).from(volunteerSignup).where(and(eq(volunteerSignup.shiftId, s.id), isNull(volunteerSignup.cancelledAt))) as [{ n: number }];
     if (values.places < taken) return refuse(`${taken} ${taken === 1 ? "person is" : "people are"} signed up for this shift, so it needs at least ${taken} ${taken === 1 ? "place" : "places"}.`);
     const moved = clockOf(s.startsAt) !== values.startsAt || clockOf(s.endsAt) !== values.endsAt;
-    const [after] = await tx.update(volunteerShift).set({ ...values, revision: moved ? s.revision + 1 : s.revision, updatedAt: new Date() }).where(eq(volunteerShift.id, s.id)).returning();
+    // A new role is not emailed, but a family's calendar link names a sign-up by it, so it raises the revision too.
+    const shown = moved || (s.role ?? null) !== (values.role ?? null);
+    const [after] = await tx.update(volunteerShift).set({ ...values, revision: shown ? s.revision + 1 : s.revision, updatedAt: new Date() }).where(eq(volunteerShift.id, s.id)).returning();
     const beforeLinks = (await tx.select({ id: volunteerShiftRequirement.requirementId }).from(volunteerShiftRequirement).where(eq(volunteerShiftRequirement.shiftId, s.id))).map((l) => l.id).sort();
     await tx.delete(volunteerShiftRequirement).where(eq(volunteerShiftRequirement.shiftId, s.id));
     if (requirementIds.length) await tx.insert(volunteerShiftRequirement).values(requirementIds.map((requirementId) => ({ shiftId: s.id, requirementId })));

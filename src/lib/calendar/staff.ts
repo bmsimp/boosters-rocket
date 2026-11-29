@@ -16,7 +16,7 @@ import { forWords, groupCounts } from "./audience";
 import { groupsOf, groupsStand } from "./groups";
 import { dropChangeMail, queueCancelMail, queueChangeMail } from "./mail";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
-import { CANCEL_WORDS_MAX, KIND_WORDS, checkEvent, daysBetween, isPast, movedBy, whenOrWhereChanged, type Audience, type ClubEventKind, type EventFacts, type EventInput } from "./rules";
+import { CANCEL_WORDS_MAX, KIND_WORDS, checkEvent, daysBetween, isPast, movedBy, shownChanged, whenOrWhereChanged, type Audience, type ClubEventKind, type EventFacts, type EventInput } from "./rules";
 
 export type CalendarOp = { actor: Actor; ip: string | null; permission: Permission };
 type Done<T = object> = ({ ok: true; message: string } & T) | { ok: false; errors: string[] };
@@ -156,7 +156,8 @@ export async function createClubEvent(input: EventInput, o: CalendarOp): Promise
 
 /**
  * Changes one event: never a past one or a cancelled one, and only as it was when the form was opened (`seen`, its
- * `updated_at`). A new day, time or place raises its revision, so a calendar that holds it takes the new copy; a new
+ * `updated_at`). A change of anything a calendar shows of it (shownChanged(): not the note for staff) raises its
+ * revision, so a calendar that holds it takes the new copy; only a new day, time or place is emailed about; a new
  * choice of who it's for takes it off the calendars of families it no longer reaches at once. Only this event changes,
  * even in a series.
  */
@@ -178,7 +179,8 @@ export async function updateClubEvent(id: string, seen: string, input: EventInpu
     if (a.audience === "groups" && !(await groupsStand(tx, a.groupIds))) return refuse(GROUPS_GONE);
     const had = (await groupsOf([e.id], tx)).get(e.id) ?? [];
     const moved = whenOrWhereChanged(factsOf(e), checked.value);
-    const [after] = await tx.update(clubEvent).set({ ...checked.value, audience: a.audience, revision: moved ? e.revision + 1 : e.revision, updatedAt: new Date() })
+    const shown = shownChanged({ ...factsOf(e), audience: e.audience, groupIds: had }, { ...checked.value, ...a });
+    const [after] = await tx.update(clubEvent).set({ ...checked.value, audience: a.audience, revision: shown ? e.revision + 1 : e.revision, updatedAt: new Date() })
       .where(eq(clubEvent.id, e.id)).returning();
     await setGroups(tx, e.id, a);
     // Email about it only for a new day, time or place, while the club allows email (read again here) and the box was ticked.

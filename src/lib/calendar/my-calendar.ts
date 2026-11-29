@@ -26,21 +26,34 @@ import { KIND_WORDS, type ClubEventKind } from "./rules";
 export type CalendarReader = { familyId: AppFamilyId; parentId: string };
 
 type Timed = { startsOn: string; endsOn: string; allDay: boolean; startsAt: string | null; endsAt: string | null };
+/**
+ * For the family's calendar file alone (./ics.ts, which writes them as SEQUENCE and LAST-MODIFIED, so a calendar app
+ * takes a renamed or moved item in place of the copy it holds): how many times the item has changed, and when it last
+ * did. The pages never show them, and the views' items (src/app/(parent)/calendar/items.ts) never carry them.
+ */
+type Versioned = { modified?: Date };
 
 /** A club event this family may see. A cancelled one stays until its last day has passed, marked so, with the club's words. */
-export type ClubItem = Timed & {
+export type ClubItem = Timed & Versioned & {
   type: "club"; id: string; title: string; kind: ClubEventKind; kindWords: string; place: string; details: string;
   /** "Everyone", or the event's groups by name. */
   forWords: string;
   cancelled: boolean; cancelWords: string | null; revision: number;
 };
 /** A place on a volunteer shift the family holds, taken by the guardian looking ("You") or someone else in the family. */
-export type SignupItem = Timed & { type: "signup"; key: string; title: string; eventName: string; place: string; who: string };
+export type SignupItem = Timed & Versioned & { type: "signup"; key: string; title: string; eventName: string; place: string; who: string; revision?: number };
 /**
  * A season requirement's due date, for the family or one of its students, or a date a plugin adds (an invoice's, kind
  * "payment"), with where it stands in words.
  */
-export type DueItem = Timed & { type: "due"; key: string; title: string; requirementKind: string; state: LineState; stateWords: string; href: string };
+export type DueItem = Timed & Versioned & {
+  type: "due"; key: string; title: string; requirementKind: string; state: LineState; stateWords: string; href: string;
+  /**
+   * A season's due date only: which it is, as record ids (`<requirement>:family` or `<requirement>:<student>`), for
+   * the file's UID, the same while the requirement stands however it is renamed or moved; and its SEQUENCE.
+   */
+  record?: string; sequence?: number;
+};
 export type CalendarItem = ClubItem | SignupItem | DueItem;
 
 const STATE_WORDS: Record<LineState, string> = { done: "Done", waived: "Waived", todo: "To do" };
@@ -53,7 +66,7 @@ type EventRow = typeof clubEvent.$inferSelect;
 function clubItem(e: EventRow, words: Map<string, string>): ClubItem {
   return {
     type: "club", id: e.id, title: e.title, kind: e.kind, kindWords: KIND_WORDS[e.kind], place: e.place, details: e.details,
-    forWords: words.get(e.id) ?? "Everyone", cancelled: e.cancelledAt !== null, cancelWords: e.cancelWords, revision: e.revision,
+    forWords: words.get(e.id) ?? "Everyone", cancelled: e.cancelledAt !== null, cancelWords: e.cancelWords, revision: e.revision, modified: e.updatedAt,
     startsOn: e.startsOn, endsOn: e.endsOn, allDay: e.allDay, startsAt: e.startsAt && clockOf(e.startsAt), endsAt: e.endsAt && clockOf(e.endsAt),
   };
 }
@@ -85,10 +98,14 @@ async function signupsFor(who: CalendarReader, from: string, to: string): Promis
     return {
       type: "signup" as const, key: `signup-${s.id}`, title: you ? `You're signed up: ${what}` : `${s.fillerName} is signed up: ${what}`,
       eventName: event.name, place: event.location, who: you ? "You" : s.fillerName,
+      // The shift's revision, as its emailed file gives it (src/lib/volunteer/notices.ts), so the two never disagree.
+      revision: shift.revision, modified: latest(shift.updatedAt, event.updatedAt, s.createdAt),
       startsOn: event.onDate, endsOn: end <= start ? nextDay(event.onDate) : event.onDate, allDay: false, startsAt: start, endsAt: end,
     };
   });
 }
+
+const latest = (...at: Date[]): Date => new Date(Math.max(...at.map((d) => d.getTime())));
 
 /** The family's due dates on these days, from its own standing in the current season: done, waived or to do, in words. */
 async function dueDatesFor(who: CalendarReader, from: string, to: string): Promise<DueItem[]> {
@@ -100,13 +117,20 @@ async function dueDatesFor(who: CalendarReader, from: string, to: string): Promi
   ]);
   const ids = [...new Set(lines.map((x) => x.l.requirementId))];
   // The due dates of the family's own requirements: the standing leaves a date off a line that is done.
-  const dates = ids.length === 0 ? [] : await db.select({ id: requirement.id, dueOn: requirement.dueOn }).from(requirement).where(inArray(requirement.id, ids));
-  const dueOn = new Map(dates.map((d) => [d.id, d.dueOn]));
+  const dates = ids.length === 0 ? [] : await db.select({ id: requirement.id, dueOn: requirement.dueOn, createdAt: requirement.createdAt, updatedAt: requirement.updatedAt })
+    .from(requirement).where(inArray(requirement.id, ids));
+  const byId = new Map(dates.map((d) => [d.id, d]));
+  const seen = new Set<string>();
   return lines.flatMap(({ l, title, subject }, n) => {
-    const on = dueOn.get(l.requirementId);
-    if (!on || on < from || on > to) return [];
+    const r = byId.get(l.requirementId), on = r?.dueOn;
+    const record = `${l.requirementId}:${subject}`;
+    if (!r || !on || on < from || on > to || seen.has(record)) return [];
+    seen.add(record);
+    // Its SEQUENCE: the seconds from the requirement's making to its last change, so it only ever goes up as staff
+    // rename it or move its day, and starts at 0.
+    const sequence = Math.max(0, Math.floor((r.updatedAt.getTime() - r.createdAt.getTime()) / 1000));
     return [{ type: "due" as const, key: `due-${n}-${subject === "family" ? "f" : "s"}`, title, requirementKind: l.kind, state: l.state, stateWords: STATE_WORDS[l.state],
-      href: DUE_HREF[l.kind] ?? "/season", ...allDayOn(on) }];
+      href: DUE_HREF[l.kind] ?? "/season", record, sequence, modified: r.updatedAt, ...allDayOn(on) }];
   });
 }
 
