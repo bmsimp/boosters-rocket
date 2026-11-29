@@ -41,7 +41,7 @@ const seenOf = async (id: string) => (await db.select({ at: clubEvent.updatedAt 
 
 const form = (over: Partial<EventInput> = {}): EventInput => ({
   title: "Drumline practice", kind: "practice", startsOn: "", endsOn: "", allDay: false, startsAt: "18:00", endsAt: "20:00",
-  place: "Band room", details: "Bring sticks.", staffNote: "Mr. Ortiz has the key", repeatsUntil: "", ...over,
+  place: "Band room", details: "Bring sticks.", staffNote: "Mr. Ortiz has the key", repeatsUntil: "", audience: "everyone", groupIds: [], ...over,
 });
 
 describe("staff add, change and cancel club events", () => {

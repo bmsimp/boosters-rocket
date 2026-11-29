@@ -43,6 +43,7 @@ describe("every permission has words", () => {
     expect(PERMISSION_WORDS["Accounting.Link.ReadWrite"]).toMatch(/^Link families to accounting/);
     expect(PERMISSION_AREAS.find((a) => a.permissions.includes("Accounting.Link.ReadWrite"))?.area).toBe("Families");
     expect(readTwinOf("Accounting.Link.ReadWrite")).toBe("Roster.Read");
+    expect(readTwinOf("Calendar.Groups.ReadWrite")).toBe("Roster.Read");
     expect(rulesFromChecklist(["Accounting.Link.ReadWrite"])).toEqual({ ok: true, rules: { include: ["Roster.Read", "Accounting.Link.ReadWrite"], exclude: [] } });
   });
 

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { cancelClubEvent, createClubEvent, updateClubEvent } from "@/lib/calendar/staff";
-import { CANCEL_WORDS_MAX, DETAILS_MAX, type EventInput } from "@/lib/calendar/rules";
+import { CANCEL_WORDS_MAX, DETAILS_MAX, GROUPS_MAX, type EventInput } from "@/lib/calendar/rules";
 
 // Adding, changing and cancelling the club's events needs the one permission; seeing them needs Calendar.Event.Read.
 const WRITE = "Calendar.Event.ReadWrite" as const;
@@ -22,12 +22,14 @@ function eventOf(v: unknown): EventInput | null {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
   const f = v as Record<string, unknown>;
   if (!(str(f.title, SHORT) && str(f.kind, 20) && str(f.startsOn, DATE) && str(f.endsOn, DATE) && typeof f.allDay === "boolean" && str(f.startsAt, TIME) && str(f.endsAt, TIME)
-    && str(f.place, SHORT) && str(f.details, DETAILS_MAX * 2) && str(f.staffNote, SHORT * 2) && str(f.repeatsUntil, DATE))) return null;
+    && str(f.place, SHORT) && str(f.details, DETAILS_MAX * 2) && str(f.staffNote, SHORT * 2) && str(f.repeatsUntil, DATE) && str(f.audience, 20))) return null;
+  // The groups ticked: ids only, each a uuid, at most GROUPS_MAX; the write reads each again among the club's groups.
+  if (!Array.isArray(f.groupIds) || f.groupIds.length > GROUPS_MAX || !f.groupIds.every(isUuid)) return null;
   return { title: f.title, kind: f.kind, startsOn: f.startsOn, endsOn: f.endsOn, allDay: f.allDay, startsAt: f.startsAt, endsAt: f.endsAt,
-    place: f.place, details: f.details, staffNote: f.staffNote, repeatsUntil: f.repeatsUntil };
+    place: f.place, details: f.details, staffNote: f.staffNote, repeatsUntil: f.repeatsUntil, audience: f.audience, groupIds: [...f.groupIds] };
 }
 
-/** Adds an event for every family, or one a week until the day given. Answers with the first one's id, for its page. */
+/** Adds an event for everyone or for the groups ticked, or one a week until the day given. Answers with the first one's id, for its page. */
 export const createClubEventAction = staffAction(WRITE, async (ctx, fields: unknown): Promise<Done & { eventId?: string }> => {
   const input = eventOf(fields);
   if (!input) return NOT_FROM_PAGE;

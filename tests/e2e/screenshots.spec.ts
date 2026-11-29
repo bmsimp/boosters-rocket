@@ -539,3 +539,26 @@ test("the calendar, for the owner to look at", async ({ page, context }, info) =
   await settle(page);
   await page.screenshot(shot("calendar-parent-cancelled", info.project.name));
 });
+
+// The calendar's slice C4: the Groups page, a group's page (its students, and everyone else to add with bulk select,
+// one row ticked so the floating toolbar shows), and "Who it's for" in the Add an event Drawer with Chosen groups
+// chosen and a group ticked, at each project's width. Nothing is saved: no press is ever selected.
+test("the calendar's groups, for the owner to look at", async ({ page }, info) => {
+  await page.goto("/staff/calendar/groups");
+  await expect(page.getByRole("heading", { level: 1, name: "Groups" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("calendar-groups", info.project.name));
+  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.ownGroup}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Drumline" })).toBeVisible();
+  await page.getByRole("region", { name: "Add students" }).getByRole("checkbox").nth(1).check();
+  await settle(page);
+  await page.screenshot(shot("calendar-group", info.project.name));
+  await page.goto("/staff/calendar?add=event");
+  const drawer = page.getByRole("dialog", { name: "Add an event" });
+  await expect(drawer).toBeVisible();
+  await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await drawer.getByRole("radio", { name: /Chosen groups/ }).check();
+  await drawer.getByRole("checkbox", { name: /Drumline/ }).check();
+  await drawer.getByRole("group", { name: "Who it's for" }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/screenshots/calendar-who-its-for-${info.project.name}.png` });
+});
