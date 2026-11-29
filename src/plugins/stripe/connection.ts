@@ -18,6 +18,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { sourceText, STORE_WHERE_KEY } from "@/lib/store/rules";
 import { field, str, stripeCall, StripeError, STRIPE_ID, STRIPE_VERSION } from "./api";
 import { STRIPE_KEY, StripeRelayError, stripeRelayDeauthorize, stripeRelayRedeem, stripeRelayStart } from "./relay";
+import type { ConnectHeld } from "@/plugins/types";
 
 const STATE_TTL_MS = 10 * 60_000;
 /** The events the portal's webhook endpoint asks for: a Checkout Session finished, paid later or given up, and a refund. */
@@ -37,11 +38,24 @@ export const REFUSAL_WORDS = {
   key: "Stripe didn't accept the account's key. Press Connect Stripe again.",
   unreachable: "Couldn't reach Boosters Rocket or Stripe just now. Try again in a few minutes.",
   connected: "Stripe is already connected. Disconnect it first to connect another account.",
-  not_registered: "This portal isn't registered with Boosters Rocket yet. Use the club's own Stripe key instead.",
+  not_registered: "This portal isn't registered with Boosters Rocket yet. Register it under Settings, Boosters Rocket Connect, or use the club's own Stripe key instead.",
 } as const;
 export type StripeRefusal = keyof typeof REFUSAL_WORDS;
 
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
+
+/**
+ * What Stripe holds through Boosters Rocket Connect (the slot `connect.holds`): an account connected through the relay
+ * (its Disconnect deauthorizes it there, signed by this registration), or a connect through it in progress (only the
+ * relay's connect makes a state), not yet expired. Locked in the registration's transaction, as the connect locks it.
+ */
+export async function relayHold(tx?: Tx, now = Date.now()): Promise<ConnectHeld> {
+  const cols = { way: stripeConnection.way, stateHash: stripeConnection.stateHash, stateExpiresAt: stripeConnection.stateExpiresAt };
+  const [r] = tx ? await tx.select(cols).from(stripeConnection).for("update") : await db.select(cols).from(stripeConnection);
+  if (r?.way === "relay") return "connected";
+  const left = r?.stateHash && r.stateExpiresAt ? r.stateExpiresAt.getTime() - now : 0;
+  return left > 0 ? { connectingMinutes: Math.ceil(left / 60_000) } : null;
+}
 
 export async function readConnection(tx?: Tx) {
   const [row] = await (tx ?? db).select().from(stripeConnection);

@@ -32,6 +32,9 @@ const CORE_TABLES = [
   "backup_request", "backup_file", "email_template_version",
   "club_event", "club_group", "club_group_member", "club_event_group", "calendar_feed", "calendar_mail",
   "push_subscription", "push_send",
+  // The portal's one registration with Boosters Rocket Connect, whatever it connects through the relay (src/lib/connect/):
+  // QuickBooks' until it moved into the core, under the name it had, so no club registers again.
+  "qbo_relay",
   // The club store's own tables, whichever store the club chose (docs/superpowers/specs/2026-11-29-store-plugin-design.md).
   "store_item", "store_option", "store_photo", "store_bag_line", "store_order", "store_order_line",
 ];

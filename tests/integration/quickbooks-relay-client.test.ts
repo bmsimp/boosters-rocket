@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const relayBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/plugins/quickbooks/connection/relay-address", () => ({ qboRelayUrl: () => relayBase.url }));
+vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => relayBase.url }));
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { qboRelay, setting } from "@/lib/db/schema";
 import { errorNeedsAdmin, failureWords, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { readRelayMark, relayForget, relayGoAddress, relayRedeem, relayRefresh, relayRevoke, relayStart, RELAY_MARK } from "@/plugins/quickbooks/connection/relay";
-import { importRelayKey, signedHeaders } from "@/plugins/quickbooks/connection/relay-sign";
+import { importRelayKey, signedHeaders } from "@/lib/connect/sign";
 import { resetDb } from "../helpers/db";
 import { seedRelayRegistration, startRelayStub, TEST_PORTAL_ID, type RelayStub } from "../helpers/relay-stub";
 

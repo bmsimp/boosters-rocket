@@ -1,14 +1,12 @@
 "use client";
 import { ActionOutcome, Notice } from "@/app/components/notice";
 import { startTransition, useActionState, useState, type ReactNode } from "react";
-import { Button, ChoiceGroup, ConfirmDialog, Drawer, KeyValue, LinkButton, TextInput, type Confirmed } from "@/app/components/ui";
-import { CopyField } from "@/app/components/sign-in-settings/copy-field";
+import { Button, ChoiceGroup, ConfirmDialog, LinkButton, type Confirmed } from "@/app/components/ui";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import type { MembershipShape, TypeRow } from "@/plugins/quickbooks/books/shape";
 import type { ShapePreview } from "@/plugins/quickbooks/books/queries";
 import type { QboMode } from "@/lib/db/schema";
-import type { RelayCheck } from "@/plugins/quickbooks/connection/relay";
-import type { RelayStage } from "@/plugins/quickbooks/connection/connection";
+import type { RegistrationWords } from "../connect/registration-form";
 import { STEP2_WORDS, SWITCH_WORDS } from "./switch-words";
 
 // These forms deliberately use no form `action`/`formAction`. React 19 calls the form's native reset() after
@@ -232,117 +230,17 @@ export function ConnectModeForm({ saved, keysSaved, relayConnected, save, relay,
   );
 }
 
-type PortalIdSaved = { ok: true; message: string; check: RelayCheck | null } | { ok: false; errors: string[] };
-type Checked = { ok: true; check: RelayCheck | null };
-const ENVIRONMENT_WORDS = { production: "to the club's real books", sandbox: "to Intuit sandbox (test) companies" } as const;
-
-/** Why the waiting stage offers no form: the registration can't change while a connect through the relay holds it. */
-export const REGISTRATION_HELD = "The portal id can't be saved while QuickBooks is connected, or being connected, through Boosters Rocket. Finish or end that first, then come back to this step.";
-
-/** The relay's answer to the check, in words. The registered name is the relay's text: a text child, never markup. */
-export function CheckAnswer({ check, again, checking }: { check: RelayCheck; again: () => void; checking: boolean }) {
-  if (check.answer === "registered") {
-    const may = check.environments.map((e) => ENVIRONMENT_WORDS[e]);
-    return <Notice tone="done">{`Registered as ${check.name}.`} {may.length ? `It may connect ${may.join(" and ")}.` : "Boosters Rocket hasn't allowed it to connect to any QuickBooks yet. Email support@boostersrocket.com."}</Notice>;
-  }
-  if (check.answer === "not_matching") {
-    return <Notice tone="problem">That portal id and this portal&apos;s key don&apos;t match what Boosters Rocket registered, or this server&apos;s clock is more than 5 minutes off. Check the id against Boosters Rocket&apos;s email, and if it is right, email support@boostersrocket.com. The id is saved as typed.</Notice>;
-  }
-  return (
-    <Notice tone="warning">Boosters Rocket couldn&apos;t be reached just now, so the registration wasn&apos;t checked. The portal id is saved.{" "}
-      <Button variant="tonal" size="sm" busy={checking} onClick={again}>{checking ? "Checking…" : "Check again"}</Button></Notice>
-  );
-}
-
 /**
- * Registration with Boosters Rocket, the relay part of step 1, through its three stages: not registered yet, waiting
- * for the id, ready to connect. One component across them, so the check's answer stays on the page when saving the id
- * moves it on a stage. It is given only what it shows, all of it public: the portal's address, its public key and id.
- * `mayChange` is false while connected, or being connected, through the relay: then neither the id nor the key may
- * change (Disconnect first, or let the connect finish), and no stage offers a form to change them.
+ * The registration's words in step 1, where it is QuickBooks' first step: the same form as Settings, Boosters Rocket
+ * Connect draws (../connect/registration-form.tsx), in words about QuickBooks.
  */
-export function RelayRegistration({ stage, address, addressFits, publicKey, portalId, mailto, mayChange, makeKey, saveId, check }: {
-  stage: RelayStage; address: string; addressFits: boolean; publicKey: string | null; portalId: string | null; mailto: string | null; mayChange: boolean;
-  makeKey: (f: FormData) => Promise<Done>; saveId: (f: FormData) => Promise<PortalIdSaved>; check: () => Promise<Checked>;
-}) {
-  const [typed, setTyped] = useState("");
-  const [answer, setAnswer] = useState<RelayCheck | null>(null);
-  const [made, runMake, making] = useActionState(async (_: Done | null, replace: boolean) => {
-    const f = new FormData(); if (replace) f.append("replace", "yes");
-    const r = await safely(() => makeKey(f), failedDone);
-    if (r.ok) setAnswer(null); // a new key: the last check was of the old one
-    return r;
-  }, null);
-  const [saved, runSave, saving] = useActionState(async (_: PortalIdSaved | null, id: string): Promise<PortalIdSaved> => {
-    const f = new FormData(); f.append("portalId", id);
-    const r = await safely<PortalIdSaved>(() => saveId(f), { ok: false, errors: [ACTION_FAILED] });
-    if (r.ok) { setTyped(""); setAnswer(r.check); }
-    return r;
-  }, null);
-  const [, runCheck, checking] = useActionState(async () => {
-    const r = await safely(check, { ok: true as const, check: { answer: "unreachable" as const } });
-    setAnswer(r.check);
-    return null;
-  }, null);
-  const again = () => { if (!checking) startTransition(() => runCheck()); };
-  const idForm = (label: string) => (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!saving) startTransition(() => runSave(typed)); }}>
-      <TextInput id="relay-portal-id" name="portalId" label={label} hint="From Boosters Rocket's email: brp_ and 16 letters or digits." autoComplete="off" spellCheck={false}
-        value={typed} onChange={(e) => setTyped(e.target.value)} />
-      {saved && !saved.ok && <ActionOutcome state={saved} />}
-      <p><Button type="submit" busy={saving}>{saving ? "Saving…" : "Save the portal id"}</Button></p>
-    </form>
-  );
-  const copies = publicKey && (
-    <>
-      <CopyField label="This portal's address" value={address} />
-      <CopyField label="This portal's public key" value={publicKey} />
-    </>
-  );
-  const https = addressFits ? null
-    : <Notice tone="problem">Boosters Rocket can register only a portal with an https address, and this one is {address}. Whoever installed the portal sets its address (APP_URL). Once it starts with https, come back to this step.</Notice>;
-  return (
-    <section className="box-section stack" aria-labelledby="relay-stage-h">
-      <h3 id="relay-stage-h">{stage === "not_registered" ? "Not registered yet" : stage === "waiting" ? "Waiting for the id" : "Ready to connect"}</h3>
-      {stage === "not_registered" && (
-        <>
-          <p>Boosters Rocket connects the portal to QuickBooks once it knows this portal. First the portal makes its own key: a public half to send to Boosters Rocket, and a private half that never leaves this server.</p>
-          <ActionOutcome state={made} />
-          <p><Button busy={making} onClick={() => { if (!making) startTransition(() => runMake(false)); }}>{making ? "Making the key…" : "Make this portal's key"}</Button></p>
-        </>
-      )}
-      {stage === "waiting" && (
-        <>
-          {made?.ok && <ActionOutcome state={made} />}
-          <p>Email these to support@boostersrocket.com. Boosters Rocket registers the portal and emails you back its id.</p>
-          {copies}
-          {mailto && <p><LinkButton plain variant="outlined" href={mailto}>Write the email</LinkButton></p>}
-          {https ?? (mayChange ? idForm("Portal id") : <Notice tone="info" live="none">{REGISTRATION_HELD}</Notice>)}
-        </>
-      )}
-      {stage === "ready" && (
-        <>
-          <p>The portal is registered with Boosters Rocket. Next, connect to QuickBooks in step 2.</p>
-          <KeyValue items={[{ key: "id", label: "Portal id", value: <code>{portalId}</code> }]} />
-          {copies}
-          {https}
-          {answer ? <CheckAnswer check={answer} again={again} checking={checking} />
-            : <p><Button variant="outlined" busy={checking} onClick={again}>{checking ? "Checking…" : "Check the registration"}</Button></p>}
-          {answer && answer.answer !== "unreachable" && <p><Button variant="text" busy={checking} onClick={again}>{checking ? "Checking…" : "Check again"}</Button></p>}
-          {mayChange && (
-            <div className="row-actions">
-              {!https && <Drawer param="portal-id" label="Change the portal id" description="Use the new id from Boosters Rocket's email.">{idForm("New portal id")}</Drawer>}
-              <ConfirmDialog label="Replace this portal's key" variant="outlined" busyLabel="Making the key…"
-                consequence="The saved portal id is cleared, so you'll need to register again before the portal can connect."
-                act={async () => { const f = new FormData(); f.append("replace", "yes"); const r = await makeKey(f); if (r.ok) setAnswer(null); return r; }} />
-            </div>
-          )}
-        </>
-      )}
-      {stage !== "ready" && answer && <CheckAnswer check={answer} again={again} checking={checking} />}
-    </section>
-  );
-}
+export const QBO_REGISTRATION_WORDS: RegistrationWords = {
+  first: "Boosters Rocket connects the portal to QuickBooks once it knows this portal. First the portal makes its own key: a public half to send to Boosters Rocket, and a private half that never leaves this server.",
+  ready: "The portal is registered with Boosters Rocket. Next, connect to QuickBooks in step 2.",
+  environments: { production: "to the club's real books", sandbox: "to Intuit sandbox (test) companies" },
+  noEnvironment: "Boosters Rocket hasn't allowed it to connect to any QuickBooks yet. Email support@boostersrocket.com.",
+  comeBack: "come back to this step",
+};
 
 const ENVIRONMENTS: { value: "production" | "sandbox"; label: string; hint: string }[] = [
   { value: "production", label: "The club's real books", hint: "The club's own QuickBooks Online company." },

@@ -31,6 +31,11 @@ export const stripe = {
   runJobs: async () => [],
   health: async () => [],
   slots: {
+    // What it holds through Boosters Rocket Connect, the core's registration: an account through the relay, or a connect in progress.
+    "connect.holds": {
+      name: "Stripe", settings: { href: "/staff/settings/store", label: "Store settings" },
+      held: async (tx) => (await import("@/plugins/stripe/connection")).relayHold(tx),
+    },
     "store.catalog": {
       read: async () => (await import("@/plugins/stripe/catalog")).readStripeCatalog(),
       manageUrl: "https://dashboard.stripe.com/products",

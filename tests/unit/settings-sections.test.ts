@@ -36,13 +36,14 @@ describe("the Settings items", () => {
     const order = railItems(ADMIN).map((s) => SETTINGS_GROUPS.indexOf(s.group));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(rail(ADMIN)).toEqual(["club", "messages", "emails", "calendar", "staff", "roles", "parents", "integrations", "store", "audit", "health", "backups", "design-system"]);
-    expect(integrationItems(ADMIN, []).map((s) => s.key)).toEqual(["quickbooks", "forms", "mail", "sign-in", "square"]);
+    expect(integrationItems(ADMIN, []).map((s) => s.key)).toEqual(["quickbooks", "forms", "mail", "sign-in", "square", "connect"]);
   });
 
   it("leaves out a plugin's item while the plugin is off, and nothing else", () => {
-    expect(integrationItems(ADMIN, ["quickbooks"]).map((s) => s.key)).toEqual(["forms", "mail", "sign-in", "square"]);
+    // Boosters Rocket Connect is the core's: there with no plugin on, so a club with Square and no QuickBooks registers.
+    expect(integrationItems(ADMIN, ["quickbooks"]).map((s) => s.key)).toEqual(["forms", "mail", "sign-in", "square", "connect"]);
     // Square's item, while the club's store is anywhere else (slice P1 of the store spec).
-    expect(integrationItems(ADMIN, ["quickbooks", "square"]).map((s) => s.key)).toEqual(["forms", "mail", "sign-in"]);
+    expect(integrationItems(ADMIN, ["quickbooks", "square"]).map((s) => s.key)).toEqual(["forms", "mail", "sign-in", "connect"]);
     expect(settingsItems(ADMIN, ["quickbooks"]).map((s) => s.key)).toEqual(SETTINGS_ITEMS.map((s) => s.key).filter((k) => k !== "quickbooks"));
   });
 

@@ -9,6 +9,8 @@ import { errorNeedsAdmin, QboError, QBO_SCOPE } from "./endpoints";
 import { oauthEndpoints } from "./discovery";
 import { environmentOf, ownAppOf, QBO_AAD, qboGet, sealTokens, tokenRequest, type QboApp, type TokenSet } from "./client";
 import { relayForget, relayRedeem, relayRevoke, relayStart, type SignedAs } from "./relay";
+import { registrationStageOf as relayStageOf, type RegistrationStage as RelayStage } from "@/lib/connect/stage";
+import type { ConnectHeld } from "@/plugins/types";
 import { clearRosterOfOtherCompany, dropSwitchAsk, getRosterSource, getSwitchRecord, setSwitchRecord, storedSwitchOf, SWITCH_KEY, type SwitchRecord } from "@/plugins/quickbooks/books/source";
 
 export type QboOp = { actor: Actor; ip: string | null; permission?: string };
@@ -32,7 +34,7 @@ export type QboConnectionView = {
   configured: boolean;
   /** What the next Connect does; relay for a new club. `tokenMode`: which app issued the tokens held now, null while none. */
   connectMode: QboMode; tokenMode: QboMode | null;
-  /** The registration with Boosters Rocket (relay-registration.ts). Never the key. */
+  /** The registration with Boosters Rocket (the core's, src/lib/connect/registration.ts). Never the key. */
   relayStage: RelayStage;
   /** A connect through the relay is in progress (its state not yet expired): the registration can't change under it. */
   relayConnectPending: boolean; clientId: string | null;
@@ -47,12 +49,23 @@ export type QboConnectionView = {
 };
 
 /**
- * The registration with Boosters Rocket, read from qbo_relay (relay-registration.ts makes it): not registered yet (no
- * key), waiting for the id (a key and no id), or ready to connect (both).
+ * The registration with Boosters Rocket, read from qbo_relay (the core's, src/lib/connect/registration.ts, makes it):
+ * not registered yet (no key), waiting for the id (a key and no id), or ready to connect (both).
  */
-export type RelayStage = "not_registered" | "waiting" | "ready";
-export function relayStageOf(r: { portalId: string | null } | null | undefined): RelayStage {
-  return !r ? "not_registered" : r.portalId ? "ready" : "waiting";
+export { relayStageOf, type RelayStage };
+
+/**
+ * What QuickBooks holds through Boosters Rocket Connect (the slot `connect.holds`): tokens issued through the relay, or
+ * a connect through it in progress, its state not yet expired (the minutes until it is). In the registration's
+ * transaction the row is locked, so a connect storing its tokens at the same moment waits for that change, or it for
+ * this one.
+ */
+export async function relayHold(tx?: Tx, now = Date.now()): Promise<ConnectHeld> {
+  const cols = { tokenMode: qboConnection.tokenMode, stateMode: qboConnection.stateMode, stateExpiresAt: qboConnection.stateExpiresAt };
+  const [c] = tx ? await tx.select(cols).from(qboConnection).for("update") : await db.select(cols).from(qboConnection);
+  if (c?.tokenMode === "relay") return "connected";
+  const left = c?.stateMode === "relay" && c.stateExpiresAt ? c.stateExpiresAt.getTime() - now : 0;
+  return left > 0 ? { connectingMinutes: Math.ceil(left / 60_000) } : null;
 }
 
 /** Whether a value, typed or not, is one of the two QuickBooks: the club's real books or an Intuit sandbox company. */
@@ -441,7 +454,7 @@ async function finishConnect(mode: QboMode, p: IntuitReturn, o: ConnectOp): Prom
   const stored = await db.transaction(async (tx): Promise<Stored> => {
     // Through the relay, the registration the code was redeemed under must still be the portal's: a new id or key since
     // would leave tokens the relay knows under another registration. Locked first, before the connection row, in the
-    // order the registration's own changes take them (relay-registration.ts), so the two never wait on each other.
+    // order the registration's own changes take them (src/lib/connect/registration.ts), so the two never wait on each other.
     if (relay) {
       const [reg] = await tx.select({ portalId: qboRelay.portalId, publicKey: qboRelay.publicKey }).from(qboRelay).for("update");
       if (!reg || reg.portalId !== signedAs!.portalId || reg.publicKey !== signedAs!.publicKey) return { kind: "state", registrationChanged: true };

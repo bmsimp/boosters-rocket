@@ -46,7 +46,8 @@ export async function SquareStep({ canChange, onSquarePage = false }: { canChang
       <p>Use the club&apos;s Square account, the one your booster table&apos;s reader is on. A free Square account works.</p>
       {canChange && ready && <ConnectSquare connect={beginSquareConnectAction} />}
       {canChange && !ready && v.mode === "relay" && (
-        <Notice tone="info" live="none">This portal isn&apos;t registered with Boosters Rocket yet. Connect with the club&apos;s own Square app instead.</Notice>
+        <Notice tone="info" live="none">This portal isn&apos;t registered with Boosters Rocket yet. Register it, or connect with the club&apos;s own Square app instead.{" "}
+          <LinkButton plain variant="tonal" size="sm" href="/staff/settings/connect">Register this portal</LinkButton></Notice>
       )}
       {canChange && !ready && v.mode === "own_app" && <Notice tone="info" live="none">Save the club&apos;s Square app&apos;s keys first.</Notice>}
       {canChange && !ready && !onSquarePage && <p><LinkButton variant="tonal" href="/staff/settings/square">Set up the club&apos;s Square app</LinkButton></p>}

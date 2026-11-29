@@ -3,7 +3,8 @@
 // The signature is Ed25519, base64url, over
 //   BRC1\n<METHOD>\n<path>\n<Unix seconds>\n<nonce>\n<SHA-256 of the body, hex>
 // computed over the exact body bytes sent. The relay refuses a time more than 5 minutes from its own clock and a nonce
-// it has seen. Staff and worker code only: the private key it is given is opened from qbo_relay just to sign.
+// it has seen. One format for every service the relay connects (QuickBooks, Square, Stripe). Staff and worker code
+// only: the private key it is given is opened from qbo_relay just to sign (./relay.ts).
 import { createHash, randomBytes } from "node:crypto";
 
 export const RELAY_SIGNATURE_VERSION = "BRC1";
@@ -39,7 +40,7 @@ export async function signedHeaders(o: { portalId: string; privateKey: CryptoKey
 /**
  * A new key pair. `publicKey` is the base64url of the 32 raw bytes, as the relay registers it (43 characters);
  * `privateKeyPkcs8` is the private key's PKCS#8 DER in base64, for the caller to seal at once (secretBox(), under
- * `qbo:relay-key`) and never to show, return, log or audit.
+ * `qbo:relay-key`, CONNECT_KEY_AAD in ./relay.ts) and never to show, return, log or audit.
  */
 export async function newRelayKey(): Promise<{ publicKey: string; privateKeyPkcs8: string }> {
   const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;

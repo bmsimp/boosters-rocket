@@ -17,6 +17,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { sourceText } from "@/lib/store/rules";
 import { field, list, squareCall, SquareError, squareHosts, squareId, squareOauth, SQUARE_SCOPES, type SquareEnvironment } from "./api";
 import { relayRedeem, relayRefresh, relayRegistered, relayRevoke, relayStart } from "./relay";
+import type { ConnectHeld } from "@/plugins/types";
 import { tokensFrom, type SquareTokens } from "./tokens";
 
 export const SQUARE_KEY = "square";
@@ -41,6 +42,19 @@ export const webhookUrl = (): string => new URL(WEBHOOK_PATH, env.APP_URL).toStr
 export async function squareRow(tx?: Tx): Promise<Row | null> {
   const [r] = await (tx ?? db).select().from(squareConnection);
   return r ?? null;
+}
+
+/**
+ * What Square holds through Boosters Rocket Connect (the slot `connect.holds`): tokens issued through the relay, or a
+ * connect through it in progress, its state not yet expired (the minutes until it is). Locked in the registration's
+ * transaction, so a connect storing its tokens at the same moment waits for that change, or it for this one.
+ */
+export async function relayHold(tx?: Tx, now = Date.now()): Promise<ConnectHeld> {
+  const cols = { tokenMode: squareConnection.tokenMode, stateMode: squareConnection.stateMode, stateExpiresAt: squareConnection.stateExpiresAt };
+  const [r] = tx ? await tx.select(cols).from(squareConnection).for("update") : await db.select(cols).from(squareConnection);
+  if (r?.tokenMode === "relay") return "connected";
+  const left = r?.stateMode === "relay" && r.stateExpiresAt ? r.stateExpiresAt.getTime() - now : 0;
+  return left > 0 ? { connectingMinutes: Math.ceil(left / 60_000) } : null;
 }
 
 /** The row, made with its defaults when there is none yet, locked to the end of `tx`. */

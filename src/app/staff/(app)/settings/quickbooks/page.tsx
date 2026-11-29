@@ -18,7 +18,7 @@ import { lastCheck, lastCheckWords } from "@/plugins/quickbooks/sandbox-check/vi
 import { IntegrationHead, IntegrationHealth } from "../integration-head";
 import { healthLines, quickbooksRow } from "../statuses";
 import { SupportLine } from "../../support-line";
-import { qboRelayUrl } from "@/plugins/quickbooks/connection/relay-address";
+import { connectRelayUrl } from "@/lib/connect/address";
 import { turnOffBlockers } from "@/lib/settings/turn-off";
 import { turnOffAccountingAction } from "../integrations/actions";
 import { TurnOff } from "./turn-off";
@@ -117,7 +117,7 @@ export default async function QuickBooksSettingsPage({ searchParams }: { searchP
           <KeyValue items={[
             { key: "company", label: "Company", value: conn.connected ? <b>{conn.companyName ?? "A QuickBooks company"}</b> : conn.connectMode === "relay" ? "None. The portal is registered with Boosters Rocket." : "None. The Intuit app's keys are saved." },
             { key: "how", label: "How it connects", value: howItConnects(conn) },
-            conn.connectMode === "relay" && { key: "relay", label: "Boosters Rocket's address", value: <code>{qboRelayUrl()}</code> },
+            conn.connectMode === "relay" && { key: "relay", label: "Boosters Rocket's address", value: <code>{connectRelayUrl()}</code> },
             { key: "env", label: "Which QuickBooks", value: conn.environment === "production" ? "Production (the club's real books)" : conn.environment === "sandbox" ? "Sandbox (an Intuit test company)" : "Chosen when you connect" },
             conn.connectMode === "own_app" && { key: "client", label: "Client ID", value: <code>{conn.clientId}</code> },
             conn.connected && { key: "at", label: "Connected", value: when(conn.connectedAt) },

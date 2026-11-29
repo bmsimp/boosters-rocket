@@ -122,7 +122,7 @@ describe("Settings", () => {
     // Find a setting is given the integrations the layout reads this way (the rail draws them only once something is typed).
     // Square's too: the club's store isn't in Square here (the store spec's slice P1).
     expect(await settingsOff()).toEqual(["quickbooks", "square"]);
-    expect(integrationItems({ isAdmin: true, permissions: new Set() }, await settingsOff()).map((i) => i.key)).toEqual(["forms", "mail", "sign-in"]);
+    expect(integrationItems({ isAdmin: true, permissions: new Set() }, await settingsOff()).map((i) => i.key)).toEqual(["forms", "mail", "sign-in", "connect"]);
     expect(await renderPage(SettingsPage)).not.toContain("QuickBooks");
   });
 });

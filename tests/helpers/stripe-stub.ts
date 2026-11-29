@@ -7,11 +7,11 @@
 //
 //   const base = vi.hoisted(() => ({ url: "" }));
 //   vi.mock("@/plugins/stripe/api-base", () => ({ stripeApiBase: () => base.url }));
-//   vi.mock("@/plugins/quickbooks/connection/relay-address", () => ({ qboRelayUrl: () => base.url }));
+//   vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => base.url }));
 import { createHmac, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { canonical } from "@/plugins/quickbooks/connection/relay-sign";
+import { canonical } from "@/lib/connect/sign";
 
 export type StubPrice = { id: string; product: string; nickname: string | null; unit_amount: number | null; currency?: string; type?: string; active?: boolean; created?: number };
 export type StubProduct = { id: string; name: string; description: string | null; active?: boolean };
