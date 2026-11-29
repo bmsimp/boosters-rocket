@@ -1,0 +1,344 @@
+<!doctype html>
+<!-- A static mock for the club store, its core and its provider plugins (docs/superpowers/specs/2026-11-29-store-plugin-design.md), with the real words.
+     It draws with the portal's own stylesheet, src/app/booster.css, and the default club color (Launch Indigo, the
+     same values design/system/gallery.html carries). A provider's payment page is drawn only as a labelled placeholder.
+     Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Store mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: captions and device frames. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl);
+    overflow: hidden; background: var(--ground); position: relative; }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-phone .tabs { position: static; }
+  .mock-phone .top-nav { display: none; }
+  .mock-desk { max-width: 1440px; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-l); overflow: hidden; background: var(--ground); }
+  .mock-desk .tabs { display: none; }
+  .mock-desk .top-nav { display: flex; }
+  .mock-desk.mock-desk main.wrap.single > .box.box { max-width: none; } /* the parent tab bar elsewhere on this page would cap it */
+  /* What the app would add to booster.css for the store: an item grid, an item card, a photo frame, a size row. */
+  .store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--s3); margin-top: var(--s4); }
+  .store-item { display: grid; gap: var(--s1); padding: var(--s3); border-radius: var(--shape-l); background: var(--card); color: inherit; text-decoration: none;
+    box-shadow: 0 0 0 1px var(--outline-variant) inset; min-height: var(--target); }
+  .store-item b { font: var(--title-m); }
+  .store-item .list-meta { font: var(--body-m); color: var(--on-surface-variant); }
+  .store-photo { display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--shape-m); background: var(--secondary-container); color: var(--on-secondary-container); }
+  .store-photo svg { width: 45%; height: 45%; }
+  .store-photo.is-big { border-radius: var(--shape-l); margin-top: var(--s4); }
+  .store-sizes { display: grid; gap: var(--s2); margin-top: var(--s3); }
+  .store-size { display: grid; grid-template-columns: 1fr 6.5rem; gap: var(--s3); align-items: center; min-height: 56px; }
+  .store-size b { font: var(--title-m); font-weight: 500; display: block; }
+  .store-size .list-meta { font: var(--body-m); color: var(--on-surface-variant); }
+  .store-total { display: flex; justify-content: space-between; font: var(--title-l); margin-top: var(--s4); font-variant-numeric: tabular-nums; }
+  .mock-outside { margin: var(--s4) auto 0; max-width: 390px; padding: var(--s5); border: 2px dashed var(--outline); border-radius: var(--shape-xl); text-align: center; color: var(--on-surface-variant); }
+  .mock-outside b { color: var(--on-surface); display: block; font: var(--title-m); }
+  .mock-thumb { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--shape-s); background: var(--secondary-container); color: var(--on-secondary-container); vertical-align: middle; margin-right: var(--s2); }
+  .mock-item { display: inline-flex; align-items: center; }
+  .mock-thumb svg { width: 22px; height: 22px; }
+</style>
+</head>
+<body>
+
+<!-- Screen 1 -->
+<p class="mock-caption"><b>The parent's screens (1 to 3) are the same whichever store the club chose:</b> Square, Stripe or the portal's own. Only the pay button's words, the line by it and the name on the checking notice change, shown under screen 2. This set is drawn for Square.</p>
+<p class="mock-caption"><b>Screen 1. The parent's Store, on a phone (390 wide).</b> <code>/store</code>. The items staff chose, in their order, each opening its own page. Below, the family's own orders. Reached from a Store card on Home and, from 840px, a Store link in the top bar (open question 3): the phone bar keeps its five tabs.</p>
+<div class="mock-phone">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
+  <main class="wrap single">
+    <div class="page-head"><div><h1 class="page-title">Store</h1><p class="lede">Spirit wear, tickets and fundraisers. Pick up your order at the booster table.</p></div>
+      <div class="page-actions"><a class="btn btn-tonal" href="#screen-bag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" style="width:20px;height:20px"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg>Bag (5)</a></div></div>
+    <div class="store-grid">
+      <a class="store-item" href="#screen-2"><span class="store-photo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/></svg></span><b>Marching band T-shirt</b><span class="list-meta num">From $18.00</span></a>
+      <a class="store-item" href="#"><span class="store-photo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3M8 3c1 2 2.5 3 4 3s3-1 4-3M9 14h6"/></svg></span><b>Band hoodie</b><span class="list-meta num">From $32.00</span></a>
+      <a class="store-item" href="#"><span class="store-photo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 8h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4z"/><path d="M14 8v10" stroke-dasharray="2 2"/></svg></span><b>Winter concert ticket</b><span class="list-meta num">$8.00 · 112 left</span></a>
+      <a class="store-item" href="#"><span class="store-photo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 9h14l-1.5 11h-11z"/><path d="M4 9a8 3 0 0116 0"/></svg></span><b>Cookie dough tub</b><span class="list-meta num">$16.00</span>
+        <span class="badge"><svg class="status-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M5 11l6-6" stroke="currentColor" stroke-width="2"></path></svg>Sold out</span></a>
+    </div>
+
+    <section class="box" aria-labelledby="orders-h" style="margin-top: var(--s5)"><h2 id="orders-h">Your orders</h2>
+      <ul class="list" aria-label="Your orders">
+        <li class="list-row is-link"><a class="list-link" href="#screen-3"><div class="list-main"><span class="list-title">3 T-shirts and a hoodie, for Maya and Alex</span><span class="list-meta">Paid November 28 · <span class="num">$97.43</span></span></div>
+          <div class="list-trail"><span class="badge badge-info"><svg class="status-icon tone-info" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M8 7.4v3.9M8 4.8v.1" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Ready to pick up</span></div></a></li>
+        <li class="list-row is-link"><a class="list-link" href="#"><div class="list-main"><span class="list-title">4 winter concert tickets</span><span class="list-meta">Paid November 12 · <span class="num">$34.60</span></span></div>
+          <div class="list-trail"><span class="badge badge-done"><svg class="status-icon tone-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M5 8.2l2 2 4-4.2" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Picked up</span></div></a></li>
+      </ul>
+    </section>
+  </main>
+  <nav class="tabs" aria-label="Main">
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"></path></svg>Home</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"></path><path d="M9 13l2 2 4-4"></path></svg>Forms</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1-4 4-6 8-6s7 2 8 6"></path></svg>Volunteer</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12"></rect><path d="M3 10h18M7 15h3"></path></svg>Payments</a>
+  </nav>
+</div>
+<p class="mock-caption">The Store card on Home (<code>parent.homeCards</code>), above the fold on a phone:</p>
+<div class="mock-phone">
+  <main class="wrap single">
+    <section class="box" aria-labelledby="home-store-h">
+      <div class="card-head"><div><h2 id="home-store-h">Club store</h2><p class="card-lede">New: winter concert tickets, $8.00. 1 order ready to pick up.</p></div></div>
+      <div class="box-foot"><a class="btn btn-tonal" href="#">Open the store</a></div>
+    </section>
+  </main>
+</div>
+
+<!-- Screen 2 -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-2"><b>Screen 2. An item, on a phone.</b> Add to bag puts the sizes chosen in the family's bag; the answer is drawn in place. <code>/store/[itemId]</code>. Photo, name, price and description come from the store (here Square, copied into the portal) and are drawn as text. Sizes and stock are as last read; the press checks them again and holds the stock.</p>
+<div class="mock-phone">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
+  <main class="wrap single">
+    <p class="page-back link-line"><a href="#">Back to the store</a></p>
+    <div class="page-head"><div><h1 class="page-title">Marching band T-shirt</h1><p class="lede num">$18.00 youth, $20.00 adult</p></div></div>
+    <div class="store-photo is-big" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/></svg></div>
+    <p style="margin-top: var(--s4)">Navy cotton tee with this year's show logo on the front. Runs true to size.</p>
+    <form class="box" style="margin-top: var(--s4)" aria-labelledby="buy-h">
+      <h2 id="buy-h">Choose sizes</h2>
+      <div class="store-sizes">
+        <div class="store-size"><div><b>Youth M</b><span class="list-meta num">$18.00</span></div><div class="field"><label class="visually-hidden" for="q1">How many Youth M</label><select id="q1"><option>0</option><option selected>1</option><option>2</option><option>3</option></select></div></div>
+        <div class="store-size"><div><b>Youth L</b><span class="list-meta num">$18.00</span></div><div class="field"><label class="visually-hidden" for="q2">How many Youth L</label><select id="q2"><option selected>0</option><option>1</option><option>2</option></select></div></div>
+        <div class="store-size"><div><b>Adult S</b><span class="list-meta">Sold out</span></div><div class="field"><label class="visually-hidden" for="q3">How many Adult S</label><select id="q3" disabled><option>0</option></select></div></div>
+        <div class="store-size"><div><b>Adult L</b><span class="list-meta num">$20.00</span></div><div class="field"><label class="visually-hidden" for="q4">How many Adult L</label><select id="q4"><option>0</option><option>1</option><option selected>2</option></select></div></div>
+      </div>
+      <div class="field" style="margin-top: var(--s4)"><label class="field-label" for="for">For</label><p class="field-hint">We put this name on the bag at pickup.</p>
+        <select id="for"><option selected>Maya</option><option>Alex</option><option>The family</option></select></div>
+      <p class="store-total"><span>3 shirts</span><span>$58.00</span></p>
+      <div class="stack" style="margin-top: var(--s4)"><button class="btn btn-lg" type="button">Add to bag</button></div>
+    </form>
+    <div class="notice notice-done" role="status" style="margin-top: var(--s4)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"></circle><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="var(--tone-soft)" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Done</span> Added 3 T-shirts for Maya to your bag.<div class="box-foot"><a class="btn btn-tonal" href="#screen-bag">Go to your bag</a></div></div></div>
+  </main>
+</div>
+
+<!-- Screen 2b -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-bag"><b>Screen 2b. The bag, on a phone.</b> <code>/store/bag</code>. The family's own, kept in the portal, so both guardians see the same one. Nothing in it is held until checkout. One checkout pays for everything in it, as one order.</p>
+<div class="mock-phone">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
+  <main class="wrap single">
+    <p class="page-back link-line"><a href="#">Back to the store</a></p>
+    <div class="page-head"><div><h1 class="page-title">Your bag</h1><p class="lede">5 pieces</p></div></div>
+    <section class="box" aria-labelledby="bag-h" style="margin-top: var(--s4)"><h2 id="bag-h" class="visually-hidden">In your bag</h2>
+      <ul class="list" aria-label="In your bag">
+        <li class="list-row"><div class="list-main"><span class="list-title">Marching band T-shirt, Youth M</span><span class="list-meta">For Maya · <span class="num">$18.00</span></span></div>
+          <div class="list-trail"><div class="field"><label class="visually-hidden" for="b1">How many</label><select id="b1"><option>0</option><option selected>1</option><option>2</option></select></div><button class="btn btn-text btn-sm" type="button">Remove</button></div></li>
+        <li class="list-row"><div class="list-main"><span class="list-title">Marching band T-shirt, Adult L</span><span class="list-meta">For Maya · <span class="num">$40.00</span></span></div>
+          <div class="list-trail"><div class="field"><label class="visually-hidden" for="b2">How many</label><select id="b2"><option>1</option><option selected>2</option><option>3</option></select></div><button class="btn btn-text btn-sm" type="button">Remove</button></div></li>
+        <li class="list-row"><div class="list-main"><span class="list-title">Band hoodie, Adult M</span><span class="list-meta">For Alex · <span class="num">$32.00</span></span></div>
+          <div class="list-trail"><div class="field"><label class="visually-hidden" for="b3">How many</label><select id="b3"><option selected>1</option><option>2</option></select></div><button class="btn btn-text btn-sm" type="button">Remove</button></div></li>
+        <li class="list-row"><div class="list-main"><span class="list-title">Cookie dough tub</span><span class="list-meta">For the family</span>
+          <span class="badge badge-due"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg>Not available now</span></div>
+          <div class="list-trail"><button class="btn btn-text btn-sm" type="button">Remove</button></div></li>
+      </ul>
+      <p class="store-total"><span>Total</span><span>$90.00</span></p>
+      <p class="hint">Sales tax is added on Square's page.</p>
+      <div class="notice notice-due" role="status" style="margin-top: var(--s3)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.2"></circle><path d="M12 7v6l3.5 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Not yet</span> Remove the cookie dough tub to check out. It sold out after you added it.</div></div>
+      <div class="stack" style="margin-top: var(--s4)"><button class="btn btn-lg" type="button" aria-disabled="true">Pay $90.00 on Square</button>
+        <p class="hint">You'll pay on Square's secure page, then come back here.</p></div>
+    </section>
+  </main>
+</div>
+<p class="mock-caption">The same button and line for each store:</p>
+<div class="mock-phone">
+  <main class="wrap single">
+    <table class="table"><caption>The pay button by store</caption>
+      <thead><tr><th scope="col">Store</th><th scope="col">Button, and the line by it</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Square</th><td><b>Pay $90.00 on Square</b><span class="when">You'll pay on Square's secure page, then come back here.</span></td></tr>
+        <tr><th scope="row">Stripe</th><td><b>Pay $90.00 on Stripe</b><span class="when">You'll pay on Stripe's secure page, then come back here.</span></td></tr>
+        <tr><th scope="row">The portal's, with QuickBooks</th><td><b>Pay $90.00 online</b><span class="when">We'll make an invoice and open its Pay online page. Come back here when you've paid.</span></td></tr>
+        <tr><th scope="row">The portal's, with no accounting (or a family not linked)</th><td><b>Order now, pay at the booster table</b><span class="when">We'll save your order. Pay when you pick it up.</span></td></tr>
+      </tbody>
+    </table>
+  </main>
+</div>
+
+<!-- Screen 3 -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-3"><b>Screen 3. The hand-off and the way back.</b> The press asks the store's plugin for a payment page for this order (a Square payment link, a Stripe Checkout Session, or a QuickBooks invoice's Pay online page) and sends the browser there. Cards are typed on that page, never the portal's. Square and Stripe send the family back to the order's own page; with QuickBooks the family comes back by itself.</p>
+<div class="mock-outside" role="img" aria-label="The provider's payment page, not part of the portal">
+  <b>Square's, Stripe's or QuickBooks' payment page</b>
+  <p style="margin-top: var(--s2)">Their own page and address. The family sees the items, tax and total, and pays with a card, Apple Pay or Google Pay (or a bank transfer, on QuickBooks). They email the receipt.</p>
+</div>
+<div class="mock-phone">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
+  <main class="wrap single">
+    <div class="page-head"><div><h1 class="page-title">Your order</h1><p class="lede">November 28, for Maya and Alex</p></div></div>
+    <div class="notice notice-done" role="status" style="margin-top: var(--s4)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"></circle><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="var(--tone-soft)" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Paid</span> Thank you. Your order is paid. Pick it up at the booster table at the next home game.</div></div>
+    <section class="box" aria-labelledby="ord-h" style="margin-top: var(--s4)"><h2 id="ord-h">What you ordered</h2>
+      <table class="table"><caption class="visually-hidden">Items</caption>
+        <thead><tr><th scope="col">Item</th><th scope="col" class="t-num">Amount</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">T-shirt, Youth M, 1, for Maya</th><td class="t-num">$18.00</td></tr>
+          <tr><th scope="row">T-shirt, Adult L, 2, for Maya</th><td class="t-num">$40.00</td></tr>
+          <tr><th scope="row">Band hoodie, Adult M, 1, for Alex</th><td class="t-num">$32.00</td></tr>
+          <tr><td>Sales tax</td><td class="t-num">$7.43</td></tr>
+          <tr><th scope="row">Total paid</th><td class="t-num">$97.43</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <p class="link-line"><a href="#">Back to the store</a></p>
+  </main>
+</div>
+<p class="mock-caption">Before Square's word has come in, the same page reads:</p>
+<div class="mock-phone">
+  <main class="wrap single">
+    <div class="notice notice-info" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"></circle><path d="M12 11v6M12 7.2v.1" fill="none" stroke="var(--tone-soft)" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Checking</span> We're checking with Square. This takes a few seconds. (With QuickBooks: "We're checking with QuickBooks. It can take a few minutes after you pay.")</div></div>
+    <div class="stack" style="margin-top: var(--s3)"><button class="btn btn-tonal" type="button">Check again</button></div>
+  </main>
+</div>
+
+<!-- Screen 4 -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-4"><b>Screen 4. Staff: Settings, Integrations, Store</b> (<code>/staff/settings/store</code>), at 1440 wide. The first thing on the page is where the club's store is. The chosen one's step is drawn under the choice; here the portal's store, with QuickBooks Online on. Nothing leaves the portal until the step's own button is pressed.</p>
+<div class="mock-desk">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
+  <main class="wrap single" style="max-width: 960px">
+    <p class="back-to-settings"><a href="#">Back to Integrations</a></p>
+    <div class="page-head integration-head"><div><h1 class="page-title">Store</h1><p class="lede">Sell spirit wear, tickets and fundraiser items to your families, from wherever the club already sells them.</p></div></div>
+    <form class="box" aria-labelledby="where-h" style="margin-top: var(--s4)"><h2 id="where-h">Where is the club's store?</h2>
+      <fieldset class="setting" style="--cols:1"><legend class="visually-hidden">Where is the club's store?</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="where" value="square"><span><b>Square</b><small>Your items, sizes and stock are in Square. Families pay on Square.</small></span></label>
+          <label class="choice"><input type="radio" name="where" value="stripe"><span><b>Stripe</b><small>Your products and prices are in Stripe. Families pay on Stripe.</small></span></label>
+          <label class="choice"><input type="radio" name="where" value="portal" checked><span><b>The portal's store</b><small>You add items, sizes and stock here. Families pay through QuickBooks Online.</small></span></label>
+          <label class="choice"><input type="radio" name="where" value="none"><span><b>No store</b><small>Families don't see a store.</small></span></label>
+        </div>
+      </fieldset>
+      <section class="box-section" aria-labelledby="pay-h" style="margin-top: var(--s5)"><h3 id="pay-h">How families pay</h3>
+        <p>Each order becomes an invoice on the family's customer in QuickBooks, with its Pay online button. The order reads paid when QuickBooks shows it paid.</p>
+        <dl class="details"><dt>Unpaid orders</dt><dd>Cancelled after 7 days, and their stock returned</dd><dt>Families not linked</dt><dd>Pay at the booster table</dd></dl>
+      </section>
+      <div class="box-foot"><button class="btn btn-lg" type="button">Use the portal's store</button></div>
+    </form>
+    <p class="mock-caption" style="padding: 0; margin-inline: 0">With no accounting system on, the same step reads: "Families pay at the booster table. Staff mark each order paid on Store orders." and the button is the same.</p>
+  </main>
+</div>
+
+<!-- Screen 5 -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-5"><b>Screen 5. The step under Square, and under Stripe, before connecting.</b> Each button goes to that service's own sign-in and comes back here. Below them, the page once Square is connected; Disconnect opens a confirm dialog, drawn under it.</p>
+<div class="mock-desk">
+  <main class="wrap single" style="max-width: 960px">
+    <section class="box" aria-labelledby="sq-h"><h2 id="sq-h">Square</h2>
+      <p>Use the club's Square account, the one your booster table's reader is on. A free Square account works.</p>
+      <div class="box-foot"><button class="btn btn-lg" type="button">Connect Square</button></div>
+    </section>
+    <section class="box" aria-labelledby="stp-h"><h2 id="stp-h">Stripe</h2>
+      <p>Use the club's Stripe account. Give each size its own price in Stripe, named by the size. You set stock counts here.</p>
+      <div class="box-foot"><button class="btn btn-lg" type="button">Connect Stripe</button></div>
+    </section>
+  </main>
+</div>
+<div class="mock-desk">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
+  <main class="wrap single" style="max-width: 960px">
+    <p class="back-to-settings"><a href="#">Back to Integrations</a></p>
+    <div class="page-head integration-head"><div><h1 class="page-title">Store</h1><p class="lede">Sell spirit wear, tickets and fundraiser items to your families, from wherever the club already sells them.</p></div>
+      <div class="page-actions"><a class="btn btn-lg" href="#screen-6">Choose items to show</a></div></div>
+    <section class="box" aria-labelledby="st-h" style="margin-top: var(--s4)"><h2 id="st-h">The club's store is in Square</h2>
+      <dl class="details"><dt>Account</dt><dd>FZN Band Boosters</dd><dt>Location</dt><dd>Main location</dd><dt>Connected</dt><dd>November 29, 2026, by Dana Lee</dd>
+        <dt>Status</dt><dd><span class="status-dot tone-done"><span class="dot" aria-hidden="true"></span>Working. Items read 4 minutes ago.</span></dd><dt>In the store</dt><dd>4 of 23 items shown</dd></dl>
+      <div class="box-foot"><button class="btn btn-danger" type="button">Disconnect Square</button></div>
+    </section>
+    <p class="hint">To move the store somewhere else, disconnect first. You can't while 2 orders are waiting for payment.</p>
+    <div class="box" role="dialog" aria-labelledby="dis-h" style="margin-top: var(--s4); max-width: 520px">
+      <div class="sheet-head"><h2 id="dis-h">Disconnect Square?</h2></div>
+      <div class="sheet-body"><p>Families stop seeing the store. Orders already paid stay in Square and here.</p></div>
+      <div class="sheet-foot"><button class="btn btn-text" type="button">Keep it connected</button><button class="btn btn-danger-filled" type="button">Disconnect Square</button></div>
+    </div>
+  </main>
+</div>
+
+<!-- Screen 6 -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-6"><b>Screen 6. Staff: Store items</b> (<code>/staff/store/items</code>), at 1440 wide. The same table for every store. Here the store is in Square: items and prices change there, and new ones start hidden. With Stripe the In stock cell is a count staff set here. With the portal's store the page's button is <b>Add an item</b>, and a row's name opens <b>Change this item</b>, the Drawer drawn under the table.</p>
+<div class="mock-desk">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
+  <main class="wrap single" style="max-width: 1280px">
+    <div class="page-head"><div><h1 class="page-title">Store items</h1><p class="lede">Add items, prices and sizes in Square. Here you choose which ones families see.</p></div>
+      <div class="page-actions"><a class="btn btn-outlined btn-lg" href="#">Open Square's item library</a></div></div>
+    <section class="box" aria-labelledby="items-h" style="margin-top: var(--s4)"><h2 id="items-h" class="visually-hidden">Items</h2>
+      <table class="table">
+        <caption>23 items in Square, shown ones first, in the store's order</caption>
+        <thead><tr><th scope="col"><span class="bulk-check"><label><input type="checkbox" aria-label="Select all items"></label></span></th><th scope="col">Item</th><th scope="col">Sizes</th><th scope="col" class="t-num">Price</th><th scope="col" class="t-num">In stock</th><th scope="col">In the store</th><th scope="col"><span class="visually-hidden">Order</span></th></tr></thead>
+        <tbody>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Marching band T-shirt"></label></span></td><th scope="row"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/></svg></span>Marching band T-shirt</th><td>6 sizes</td><td class="t-num">$18.00 to $20.00</td><td class="t-num">41</td>
+            <td><span class="badge badge-done"><svg class="status-icon tone-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M5 8.2l2 2 4-4.2" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Shown</span></td><td class="t-quiet"><div class="row-actions"><button class="btn btn-text btn-sm" type="button">Move down</button></div></td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Band hoodie"></label></span></td><th scope="row"><span class="mock-item"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3M8 3c1 2 2.5 3 4 3s3-1 4-3"/></svg></span>Band hoodie</span></th><td>5 sizes</td><td class="t-num">$32.00 to $36.00</td><td class="t-num">18</td>
+            <td><span class="badge badge-done"><svg class="status-icon tone-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M5 8.2l2 2 4-4.2" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Shown</span></td><td class="t-quiet"><div class="row-actions"><button class="btn btn-text btn-sm" type="button">Move up</button><button class="btn btn-text btn-sm" type="button">Move down</button></div></td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Winter concert ticket" checked></label></span></td><th scope="row"><span class="mock-item"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4z"/></svg></span>Winter concert ticket</span></th><td>One size</td><td class="t-num">$8.00</td><td class="t-num">112</td>
+            <td><span class="badge"><svg class="status-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>Hidden</span></td><td></td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Concession water bottle" checked></label></span></td><th scope="row"><span class="mock-item"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 3h6v3l2 3v12H7V9l2-3z"/></svg></span>Concession water bottle</span></th><td>One size</td><td class="t-num">$2.00</td><td class="t-num">Not counted</td>
+            <td><span class="badge"><svg class="status-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>Hidden</span></td><td></td></tr>
+        </tbody>
+      </table>
+      <div class="bulk-bar" role="region" aria-label="Selected items"><span class="bulk-count">2 items selected</span>
+        <div class="bulk-actions"><button class="btn btn-text" type="button">Clear selection</button><button class="btn btn-outlined" type="button">Hide 2 items</button><button class="btn" type="button">Show 2 items</button></div></div>
+    </section>
+  </main>
+</div>
+
+<p class="mock-caption"><b>Add an item</b>, a Drawer from Store items (<code>?add=item</code>), for the portal's store only.</p>
+<div class="mock-phone">
+  <div class="box sheet-drawer" role="dialog" aria-labelledby="item-h" aria-describedby="item-d">
+    <div class="sheet-head"><h2 id="item-h">Add an item</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div>
+    <div class="sheet-body">
+      <p id="item-d" class="sheet-desc">It starts hidden. Show it on Store items when it's ready.</p>
+      <form class="stack">
+        <div class="field"><label class="field-label" for="i-name">Name</label><input type="text" id="i-name" value="Marching band T-shirt"></div>
+        <div class="field"><label class="field-label" for="i-desc">Description</label><textarea id="i-desc" rows="2">Navy cotton tee with this year's show logo on the front.</textarea></div>
+        <div class="field"><label class="field-label" for="i-photo">Photo</label><input type="file" id="i-photo" accept="image/*"></div>
+        <fieldset class="checks"><legend>Sizes</legend><p class="hint">Leave stock blank to not count it.</p></fieldset>
+        <div class="store-size"><div class="field"><label class="field-label" for="s1n">Size</label><input type="text" id="s1n" value="Youth M"></div><div class="field"><label class="field-label" for="s1p">Price</label><input type="text" inputmode="decimal" id="s1p" value="18.00"></div></div>
+        <div class="field"><label class="field-label" for="s1s">Youth M in stock</label><input type="text" inputmode="numeric" id="s1s" value="12"></div>
+        <p><button class="btn btn-tonal" type="button">Add a size</button></p>
+        <div class="field"><label class="field-label" for="i-qb">QuickBooks product</label><p class="field-hint">Where the sales go in your books.</p><select id="i-qb"><option selected>Spirit wear sales</option><option>Fundraiser sales</option><option>Ticket sales</option></select></div>
+      </form>
+    </div>
+    <div class="sheet-foot"><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Add this item</button></div>
+  </div>
+</div>
+
+<!-- Screen 7 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 7. Staff: Store orders</b> (<code>/staff/store/orders</code>, Money group), at 1440 wide. The same for every store. Refunds are made where the money was taken and show here at the next read. With pay at the booster table, a Waiting for payment row has <b>Mark paid</b> (a Drawer: amount, date, a note for staff) and <b>Cancel this order</b>.</p>
+<div class="mock-desk">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
+  <main class="wrap single" style="max-width: 1280px">
+    <div class="page-head"><div><h1 class="page-title">Store orders</h1><p class="lede">12 orders to hand out.</p></div>
+      <div class="page-actions"><a class="btn btn-outlined btn-lg" href="#">Download orders</a></div></div>
+    <section class="box" aria-labelledby="so-h" style="margin-top: var(--s4)"><h2 id="so-h" class="visually-hidden">Orders</h2>
+      <div class="toolbar" role="group" aria-label="Show">
+        <fieldset class="connected"><legend class="visually-hidden">Show</legend><div class="connected-options">
+          <label class="connected-option"><input type="radio" name="so">Waiting for payment</label>
+          <label class="connected-option"><input type="radio" name="so" checked>Ready to pick up</label>
+          <label class="connected-option"><input type="radio" name="so">Picked up</label>
+          <label class="connected-option"><input type="radio" name="so">All</label></div></fieldset>
+      </div>
+      <table class="table">
+        <caption>Ready to pick up, oldest first</caption>
+        <thead><tr><th scope="col"><span class="bulk-check"><label><input type="checkbox" aria-label="Select all orders"></label></span></th><th scope="col">Paid</th><th scope="col">Family</th><th scope="col">For</th><th scope="col">Items</th><th scope="col" class="t-num">Total</th></tr></thead>
+        <tbody>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select the Rivera family's order" checked></label></span></td><td><time>Nov 28</time></td><th scope="row"><a href="#">Rivera</a></th><td>Maya, Alex</td><td>T-shirt Youth M ×1, T-shirt Adult L ×2, Band hoodie Adult M ×1</td><td class="t-num">$97.43</td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select the Okafor family's order" checked></label></span></td><td><time>Nov 28</time></td><th scope="row"><a href="#">Okafor</a></th><td>Daniel</td><td>Band hoodie Adult M ×1</td><td class="t-num">$34.66</td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select the Chen family's order"></label></span></td><td><time>Nov 27</time></td><th scope="row"><a href="#">Chen</a></th><td>The family</td><td>Winter concert ticket ×3</td><td class="t-num">$25.98</td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select the Patel family's order"></label></span></td><td><time>Nov 26</time></td><th scope="row"><a href="#">Patel</a></th><td>Priya</td><td>T-shirt Youth L ×1</td><td class="t-num">$19.49</td></tr>
+        </tbody>
+      </table>
+      <div class="bulk-bar" role="region" aria-label="Selected orders"><span class="bulk-count">2 orders selected</span>
+        <div class="bulk-actions"><button class="btn btn-text" type="button">Clear selection</button><button class="btn" type="button">Mark 2 orders picked up</button></div></div>
+    </section>
+  </main>
+</div>
+<p class="mock-caption">On the Picked up view, each row has <b>Undo picked up</b>, behind a confirm dialog. A family's own page shows its orders in a panel with the same states.</p>
+
+</body>
+</html>
