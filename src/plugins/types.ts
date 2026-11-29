@@ -94,8 +94,11 @@ export type RecordSends = {
     o: { mayCompare: boolean; whoCompares: string }): Promise<ContactSaid>;
 };
 
-/** A plugin's kind. One plugin of kind "accounting" is on at a time; "integration" makes room for later ones. */
-export type PluginKind = "accounting" | "integration";
+/**
+ * A plugin's kind. One plugin of kind "accounting" is on at a time, and one of kind "store" (where the club's store is:
+ * docs/superpowers/specs/2026-11-29-store-plugin-design.md); "integration" makes room for later ones.
+ */
+export type PluginKind = "accounting" | "integration" | "store";
 
 /**
  * The optional abilities of an accounting system (section 7 of the app-owned families spec). Every accounting plugin
@@ -237,6 +240,46 @@ export type PluginCalendarItem = {
 };
 
 /**
+ * One item of a store's catalog, as its plugin reads it (slot `store.catalog`): the source's own id, its words as text
+ * (stored and drawn as text only, never as HTML, a URL or CSS), and its sizes. A price is whole cents; `stock` null is
+ * not counted by the source.
+ */
+export type StoreCatalogItem = {
+  sourceId: string;
+  name: string;
+  description: string;
+  /**
+   * `stock`: how many the source has, null when it doesn't count them, or left out when the source keeps no stock at
+   * all (Stripe), so the count staff keep in the portal stays as it is.
+   */
+  options: readonly { sourceId: string; name: string; priceCents: number; stock?: number | null }[];
+};
+
+/**
+ * One order, as the core hands it to the store's plugin to be paid (slot `store.checkout`): the portal's reference (an
+ * opaque id), its lines (each with the source's id of its size, or null for the portal's own store, its words, quantity
+ * and price) and the total, and where the payment page sends the family back. `forName` is a student's first name, or
+ * "The family". Never a family id, a name of the family or an email: the family types its own on the payment page.
+ */
+export type StoreCheckoutOrder = {
+  reference: string;
+  lines: readonly { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[];
+  totalCents: number;
+  returnUrl: string;
+};
+
+/** What the store's plugin answers a checkout with: its payment page and its own id for the order, or why not, in words. */
+export type StoreCheckoutAnswer = { ok: true; url: string; providerRef: string } | { ok: false; words: string };
+
+/** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
+export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
+/**
+ * What the source says of one order: its state, and for a paid or refunded one the amount it took in cents (null when
+ * it can't say). An amount below the order's total is never marked paid (a part payment is for the treasurer).
+ */
+export type StoreOrderStanding = { state: StoreOrderState; paidCents: number | null };
+
+/**
  * The places on core screens a plugin fills (section 3, "Slots"). Each takes only what the core gives it. A slot no
  * plugin fills draws nothing, or, where the core has a way of its own, takes the core's. They join here in the slices
  * that make them (P2 to P6).
@@ -355,6 +398,50 @@ export type Slots = {
   "staff.homeLines": {
     today(e: Effective): Promise<HomeLine[]>;
     warnings(e: Effective): Promise<HomeWarning[]>;
+  };
+  /**
+   * A store's catalog (the store spec, section 4): every item it sells, with its sizes, prices and stock, which the core
+   * copies into its own tables (src/lib/store/sync.ts), so no parent page asks the source anything. `manageUrl`: where
+   * staff change items and prices at the source.
+   */
+  "store.catalog": {
+    read(): Promise<StoreCatalogItem[]>;
+    manageUrl: string;
+  };
+  /**
+   * Paying for one order (the store spec, section 4): a payment page for the whole order, made at the source, or a
+   * refusal in words. Asked after the core's own transaction has made the order and held its stock, so nothing is held
+   * across the outside call. The payment page is the source's: no card ever reaches the portal.
+   */
+  "store.checkout": {
+    begin(order: StoreCheckoutOrder): Promise<StoreCheckoutAnswer>;
+  };
+  /**
+   * Where orders stand at the source (the store spec, section 4), by its own ids: each id it knows, with its state.
+   * `cancel`: closes an unpaid order's payment page so it can no longer be paid, answering true only when it is sure
+   * of that; the core closes a waiting order unpaid only after it does.
+   */
+  "store.orders": {
+    states(providerRefs: readonly string[]): Promise<Map<string, StoreOrderStanding>>;
+    cancel(providerRef: string): Promise<boolean>;
+  };
+  /**
+   * The source's notice that orders changed (the store spec, section 5), served by the core's one route,
+   * /api/store/webhook/[key]: `verify` checks the source's signature on the raw body first and answers the source's ids
+   * of the orders to read again, or null for a notice it can't trust. The core then reads each one back (`store.orders`)
+   * before it changes a row: nothing in the notice itself is believed.
+   */
+  "store.webhook": {
+    verify(body: string, headers: Headers): Promise<string[] | null>;
+  };
+  /**
+   * Connecting the source (the store spec, section 3): whether it is connected, with the account's name as the source
+   * gives it (text only), and the step drawn on Store settings under the choice (Connect, or the connection with
+   * Disconnect). A server component, given only whether the person may change it.
+   */
+  "store.connect": {
+    status(): Promise<{ connected: boolean; account: string | null }>;
+    step(o: { canChange: boolean }): Promise<ReactNode>;
   };
 };
 

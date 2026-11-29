@@ -4,6 +4,7 @@ import type { PgColumn, PgColumnBuilderBase, PgTableExtraConfigValue } from "dri
 import type { AppFamilyId, AppStudentId } from "../families/ids";
 import { MESSAGE_FILE_TYPES } from "../messages/file-types";
 import { CLUB_EVENT_KINDS } from "../calendar/kinds";
+import { STORE_ORDER_STATES } from "../store/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -1945,4 +1946,135 @@ export const calendarMail = pgTable("calendar_mail", {
   check("calendar_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
   check("calendar_mail_events", sql`cardinality(${t.eventIds}) >= 1 and cardinality(${t.eventIds}) <= 60 and ${t.eventIds}[1] = ${t.eventId}`),
   check("calendar_mail_was", sql`${t.kind} = 'changed' or (${t.wasWhen} is null and ${t.wasPlace} is null)`),
+]);
+
+// ---- The club store (docs/superpowers/specs/2026-11-29-store-plugin-design.md, docs/agents/store.md) ----
+// The core's own tables, whichever store the club chose (`store.where`, src/lib/store/where.ts). None is keyed by a
+// QuickBooks id: a change of company clears nothing here.
+
+/**
+ * An item families may buy (spec section 4). `source` is where it comes from: "portal" for the portal's own store, or
+ * a store plugin's key, whose catalog the core copies here (`source_id` its own id, null for the portal's), so every
+ * parent page reads this table and asks the source nothing. Its words are the source's, stored and drawn as text only.
+ * Families see it only while `shown`, in `place` order, and only while its source is the store the club chose. An item
+ * the source no longer sells is kept, `gone_at` set, so orders still name it; it is never shown again.
+ */
+export const storeItem = pgTable("store_item", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  source: text("source").notNull(),
+  sourceId: text("source_id"),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  shown: boolean("shown").notNull().default(false),
+  place: integer("place").notNull().default(0),
+  goneAt: timestamp("gone_at", { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("store_item_source_uq").on(t.source, t.sourceId).where(sql`source_id is not null`),
+  index("store_item_shown_ix").on(t.source, t.shown, t.place),
+  check("store_item_source_shape", sql`${t.source} ~ '^[a-z][a-z0-9-]{0,39}$'`),
+  check("store_item_source_id", sql`(${t.source} = 'portal') = (${t.sourceId} is null)`),
+  check("store_item_name_length", sql`char_length(${t.name}) between 1 and 200`),
+  check("store_item_description_length", sql`char_length(${t.description}) <= 4000`),
+]);
+
+/**
+ * One size of an item ("Youth M"; an item with no sizes has one, "One size"): its price in cents and its stock (null:
+ * not counted). `held` is what orders waiting for payment, or to pay at the table, hold of it: what a family may still
+ * add is `stock - held`. A size the source no longer sells is kept with `gone_at`, as an item is.
+ */
+export const storeOption = pgTable("store_option", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  itemId: uuid("item_id").notNull().references(() => storeItem.id, { onDelete: "restrict" }),
+  sourceId: text("source_id"),
+  name: text("name").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  stock: integer("stock"),
+  held: integer("held").notNull().default(0),
+  place: integer("place").notNull().default(0),
+  goneAt: timestamp("gone_at", { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("store_option_source_uq").on(t.itemId, t.sourceId).where(sql`source_id is not null`),
+  index("store_option_item_ix").on(t.itemId, t.place),
+  check("store_option_name_length", sql`char_length(${t.name}) between 1 and 100`),
+  check("store_option_price", sql`${t.priceCents} >= 0 and ${t.priceCents} <= 10000000`),
+  check("store_option_stock", sql`${t.stock} is null or ${t.stock} >= 0`),
+  check("store_option_held", sql`${t.held} >= 0`),
+]);
+
+/**
+ * A family's bag (spec section 2, the owner's answer 4): what it means to buy, kept in the portal, never in the
+ * browser, so both guardians see the same one. One line per size and whom it is for (a student of the family, or the
+ * family: `for_student_id` null). Nothing in it is held; checkout reads it again and empties it.
+ */
+export const storeBagLine = pgTable("store_bag_line", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  optionId: uuid("option_id").notNull().references(() => storeOption.id, { onDelete: "restrict" }),
+  forStudentId: uuid("for_student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  quantity: integer("quantity").notNull(),
+  addedBy: uuid("added_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("store_bag_line_student_uq").on(t.familyId, t.optionId, t.forStudentId).where(sql`for_student_id is not null`),
+  uniqueIndex("store_bag_line_family_uq").on(t.familyId, t.optionId).where(sql`for_student_id is null`),
+  index("store_bag_line_option_ix").on(t.optionId),
+  check("store_bag_line_quantity", sql`${t.quantity} between 1 and 20`),
+]);
+
+/**
+ * One checkout of a family's bag (spec section 2): every line it held, paid for once. `family_id` is the session's,
+ * never a value from a page. `source` is the store it was placed with; `pay_plugin` the plugin whose payment page it is
+ * paid on (the store plugin, or the books for the portal's store; null at the booster table), `provider_ref` that
+ * plugin's own id for it once the page is made, and `pay_url` the page (a waiting order's way back to it). Its state moves only forward:
+ * waiting or table, then paid, or closed unpaid (expired, cancelled); a paid one may become refunded. Picking up is
+ * marked by staff beside it.
+ */
+export const storeOrder = pgTable("store_order", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  placedBy: uuid("placed_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  source: text("source").notNull(),
+  state: text("state", { enum: STORE_ORDER_STATES }).notNull(),
+  totalCents: integer("total_cents").notNull(),
+  payPlugin: text("pay_plugin"),
+  providerRef: text("provider_ref"),
+  payUrl: text("pay_url"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
+  pickedUpBy: uuid("picked_up_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("store_order_provider_ref_uq").on(t.payPlugin, t.providerRef).where(sql`provider_ref is not null`),
+  check("store_order_ref_with_plugin", sql`${t.providerRef} is null or ${t.payPlugin} is not null`),
+  check("store_order_table_no_plugin", sql`${t.state} <> 'table' or ${t.payPlugin} is null`),
+  index("store_order_family_ix").on(t.familyId, t.createdAt),
+  index("store_order_state_ix").on(t.state, t.createdAt),
+  check("store_order_total", sql`${t.totalCents} >= 0`),
+  check("store_order_paid_at", sql`(${t.paidAt} is null) = (${t.state} in ('waiting', 'table', 'expired', 'cancelled'))`),
+  check("store_order_picked_up_together", sql`(${t.pickedUpAt} is null) = (${t.pickedUpBy} is null) and (${t.pickedUpAt} is null or ${t.state} in ('paid', 'refunded'))`),
+]);
+
+/** A line of an order: the size, for whom and the price, with the item's and size's words as they were when it was placed. */
+export const storeOrderLine = pgTable("store_order_line", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => storeOrder.id, { onDelete: "restrict" }),
+  optionId: uuid("option_id").notNull().references(() => storeOption.id, { onDelete: "restrict" }),
+  itemName: text("item_name").notNull(),
+  optionName: text("option_name").notNull(),
+  forStudentId: uuid("for_student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  forName: text("for_name").notNull(),
+  quantity: integer("quantity").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  createdAt: created(),
+}, (t) => [
+  index("store_order_line_order_ix").on(t.orderId),
+  check("store_order_line_quantity", sql`${t.quantity} between 1 and 20`),
+  check("store_order_line_price", sql`${t.priceCents} >= 0`),
 ]);

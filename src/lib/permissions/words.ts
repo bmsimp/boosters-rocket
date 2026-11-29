@@ -42,6 +42,10 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
   "Settings.Messages.ReadWrite": "Allow messages to be emailed to families, or stop it",
   "Settings.Emails.ReadWrite": "Change the words of the emails the portal sends to families, and send yourself a test",
+  "Store.Items.ReadWrite": "Choose which store items families see, and in what order",
+  "Store.Orders.Read": "See every family's store orders",
+  "Store.Orders.ReadWrite": "Mark store orders picked up",
+  "Settings.Store.ReadWrite": "Say where the club's store is, and connect it",
   "Admin.Backups.ReadWrite": "See backups, make one, download one, restore one, and set up off-site copies",
 };
 
@@ -53,6 +57,7 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
   { area: "Volunteering", permissions: ["Volunteer.Event.Read", "Volunteer.Event.ReadWrite", "Volunteer.Credit.ReadWrite"] },
   { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite", "Calendar.Groups.ReadWrite"] },
   { area: "Money", permissions: ["Finance.Balance.Read"] },
+  { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite"] },
   { area: "Staff and club", permissions: ["Staff.Users.Read", "Settings.Club.Read", "Settings.Club.ReadWrite", "Settings.Emails.ReadWrite"] },
 ];

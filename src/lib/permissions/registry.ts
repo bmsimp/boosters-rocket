@@ -41,13 +41,17 @@ export const PERMISSIONS = [
   "Messages.Delete.ReadWrite",     // admin-only: delete any message outright, every version's content and files, with no undo
   "Settings.Messages.ReadWrite",   // admin-only: allow messages to be emailed to families, or stop it
   "Settings.Emails.ReadWrite",     // change the words of the emails the portal sends (email templates; not Admin-only: a secretary's role may hold it), seen with Settings.Club.Read
+  "Store.Items.ReadWrite",         // choose which of the club store's items families see, and their order (the store spec, section 3)
+  "Store.Orders.Read",             // see every family's store orders: what each bought, for whom and where it stands
+  "Store.Orders.ReadWrite",        // mark store orders picked up, and undo it
+  "Settings.Store.ReadWrite",      // admin-only: say where the club's store is (no store, or a store service such as Square or Stripe) and connect it
   "Admin.Backups.ReadWrite",       // admin-only: see the backups on the server, make one, download one, restore one, and set up off-site copies; a backup holds every family's records, staff-only notes, the audit log and sealed secrets
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** Never grantable through a custom role; only the built-in Admin holds them. */
-export const ADMIN_ONLY: readonly Permission[] = ["Admin.Roles.ReadWrite", "Staff.Users.ReadWrite", "Settings.SignIn.ReadWrite", "Settings.Mail.ReadWrite", "Settings.QuickBooks.ReadWrite", "Settings.Integrations.ReadWrite", "Settings.Parents.ReadWrite", "Audit.Log.Read", "Admin.Health.Read", "Settings.Forms.ReadWrite", "Parents.SignInReset.ReadWrite", "Messages.Delete.ReadWrite", "Settings.Messages.ReadWrite", "Settings.Calendar.ReadWrite", "Admin.Backups.ReadWrite"];
+export const ADMIN_ONLY: readonly Permission[] = ["Admin.Roles.ReadWrite", "Staff.Users.ReadWrite", "Settings.SignIn.ReadWrite", "Settings.Mail.ReadWrite", "Settings.QuickBooks.ReadWrite", "Settings.Integrations.ReadWrite", "Settings.Parents.ReadWrite", "Audit.Log.Read", "Admin.Health.Read", "Settings.Forms.ReadWrite", "Parents.SignInReset.ReadWrite", "Messages.Delete.ReadWrite", "Settings.Messages.ReadWrite", "Settings.Calendar.ReadWrite", "Admin.Backups.ReadWrite", "Settings.Store.ReadWrite"];
 
 export const GRANTABLE: readonly Permission[] = PERMISSIONS.filter((p) => !ADMIN_ONLY.includes(p));
 

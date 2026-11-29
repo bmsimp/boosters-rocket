@@ -7,6 +7,7 @@ import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_STORE } from "./store-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -145,7 +146,9 @@ test("the parent's Home and tabs with no books, for the owner to look at", async
  * on a phone, and Integrations, at each project's width.
  */
 test("the staff menu and Integrations with no books, for the owner to look at", async ({ page }, info) => {
+  // No books and no store: the Money group is all QuickBooks' and the store's (tests/e2e/store-seed.ts opens one).
   await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json({ where: "none" })} WHERE key = 'store.where'`;
   try {
     await page.goto("/staff");
     if (info.project.name === "phone") {
@@ -170,6 +173,7 @@ test("the staff menu and Integrations with no books, for the owner to look at", 
     await page.screenshot(shot("no-books-integrations", info.project.name));
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }
 });
 
@@ -752,4 +756,51 @@ test("the Display page's notifications card, off and on, for the owner to look a
   } finally {
     await sql`DELETE FROM push_subscription WHERE endpoint = ${"https://fcm.googleapis.com/fcm/send/e2e-screenshot"}`;
   }
+});
+
+// The store core, slice C1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md): the parent's Store with its Bag
+// count and Your orders (light and dark), an item, the Bag with its checkout, an order paid and ready to pick up, and
+// the staff Store items, Store orders and Settings, Store, at each project's width. The seed's store is the portal's
+// own, paid at the booster table: a store plugin's pages are the same but for the pay button's words. Nothing is
+// pressed, so the seed is left as it was.
+test("the store, for the owner to look at", async ({ page, context }, info) => {
+  await page.goto("/staff/store/items");
+  await expect(page.getByRole("heading", { level: 1, name: "Store items" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-staff-items", info.project.name));
+  await page.goto("/staff/store/orders");
+  await expect(page.getByRole("heading", { level: 1, name: "Store orders" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-staff-orders", info.project.name));
+  await page.goto("/staff/settings/store");
+  await expect(page.getByRole("heading", { level: 1, name: "Store" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-staff-settings", info.project.name));
+
+  await context.addCookies([parentSessionCookie()]);
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/store");
+    await expect(page.getByRole("heading", { level: 1, name: "Store" })).toBeVisible();
+    await expect(page.locator(".store-item", { hasText: "Marching band T-shirt" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot(`store-parent-store-${scheme}`, info.project.name));
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`/store/${E2E_STORE.shirt}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Marching band T-shirt" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-parent-item", info.project.name));
+  await page.goto("/store/bag");
+  await expect(page.getByRole("heading", { level: 1, name: "Your bag" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-parent-bag", info.project.name));
+  await page.goto(`/store/orders/${E2E_STORE.ownPaid}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Your order" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-parent-order", info.project.name));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Club store" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-parent-home", info.project.name));
 });

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import type { Effective } from "@/lib/permissions/effective";
 import { List, ListRow, PageHeader } from "@/app/components/ui";
-import { pluginMenu } from "@/plugins";
+import { staffEntries } from "./staff-entries";
 import { groupLinks, pluginAbout } from "./staff-menu";
 
 /** What each of the core's pages of a hub is for, in one line under its name (a plugin's page brings its own). */
@@ -24,7 +24,7 @@ const ABOUT: Record<string, string> = {
  * offer it. A plugin's pages are on it only while the plugin is on.
  */
 export async function HubPage({ effective, label, lede }: { effective: Effective; label: string; lede: string }) {
-  const plugin = await pluginMenu();
+  const plugin = await staffEntries();
   const links = groupLinks(effective, label, plugin);
   if (links.length === 0) redirect("/refused");
   const about = { ...ABOUT, ...pluginAbout(plugin) };

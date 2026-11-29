@@ -7,6 +7,8 @@ import { auditCountSince, newestAuditAt } from "@/lib/audit/query";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
 import { feedCount } from "@/lib/calendar/feed";
+import { storeWhere } from "@/lib/store/where";
+import { shownItemCount } from "@/lib/store/staff";
 import { emailStandings } from "@/lib/mail/template-store";
 import { EMAILS } from "@/lib/email-templates/catalog";
 import { backupRows } from "@/lib/backups/status";
@@ -54,6 +56,13 @@ const FACTS: Partial<Record<PageKey, (items: readonly SettingsItem[]) => Promise
     return [
       { key: "links", label: "Calendar links", text: on ? "On" : "Off" },
       { key: "made", label: "Links made", text: String(links) },
+    ];
+  },
+  async store() {
+    const [w, shown] = await Promise.all([storeWhere(), shownItemCount()]);
+    return [
+      { key: "where", label: "Where", text: w.kind === "none" ? "No store" : w.kind === "portal" ? "The portal's own" : w.plugin.name },
+      { key: "shown", label: "Items shown", text: String(shown) },
     ];
   },
   async emails() {

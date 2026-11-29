@@ -327,16 +327,17 @@ async function findProblems(page: Page, where: string, mode: Mode): Promise<stri
   if (mode.forcedColors) return found; // the system draws the colors
 
   // Contrast. axe can't tell what is behind words drawn straight on the chart paper, because the paper's grid is a
-  // background image, nor behind the season ruler's cells, whose yard-line ticks are a pseudo-element. Both are 1-2px
-  // decoration that no word sits on (the grid is decoration only, and gone in high contrast), so they are
-  // taken away while contrast is measured, and every word is measured against the paper or fill it is really on.
+  // background image, nor behind the season ruler's cells, whose yard-line ticks are a pseudo-element, nor behind a
+  // dropdown's words, whose 6px chevron is drawn as two background gradients at its far end. Each is decoration that no
+  // word sits on (the grid is decoration only, and gone in high contrast), so they are taken away while contrast is
+  // measured, and every word is measured against the paper or fill it is really on.
   // Anything axe still can't measure is a finding: a new kind of background has to be measured, not skipped.
   await page.evaluate((css) => {
     const style = document.createElement("style");
     style.dataset.a11yCheck = "";
     style.textContent = css;
     document.head.append(style);
-  }, `html body { background-image: none !important; } ${DECORATION} { content: none !important; display: none !important; }`);
+  }, `html body, .field select { background-image: none !important; } ${DECORATION} { content: none !important; display: none !important; }`);
   const contrast = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
   await page.evaluate(() => document.querySelectorAll("style[data-a11y-check]").forEach((s) => s.remove()));
   for (const node of contrast.violations.flatMap((v) => v.nodes)) {

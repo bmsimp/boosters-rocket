@@ -6,7 +6,7 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "volunteer_checkin_parent" | "volunteer_signup_parent" | "email_request_parent" | "email_confirm_parent" | "buyout_parent"
   | "password_link_ip" | "password_link_token" | "password_ask_email" | "password_ask_ip" | "password_try_email" | "password_try_device"
   | "password_try_ip" | "password_reask_parent" | "password_change_parent" | "signin_settings_parent" | "second_step_parent"
-  | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent";
+  | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "store_check_parent" | "store_checkout_parent";
 const WINDOW_MS = 15 * 60 * 1000;
 /**
  * Guessing is stopped per code (5 tries, 10 minutes: signin-codes.ts) and per address (3 codes in 15 minutes). The two
@@ -116,6 +116,11 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   // A guardian making a new calendar link or turning theirs off (the Add to my calendar Drawer), counted per person:
   // each press is a write and an audit row, and nobody needs more than a few in an hour.
   calendar_link_parent: { max: 10, windowMs: 60 * 60 * 1000 },
+  // The club store (src/lib/store/; the store spec, section 2), counted per person: "Check again" on an order waiting
+  // for payment asks the club's store service each time, 30 in 15 minutes; a checkout may make a payment page there,
+  // 10 an hour, far more than a family checking out a bag or two needs.
+  store_check_parent: { max: 30, windowMs: WINDOW_MS },
+  store_checkout_parent: { max: 10, windowMs: 60 * 60 * 1000 },
 };
 
 /**

@@ -45,7 +45,10 @@ const routes = parentRoutes();
 // Everything scripts/seed-e2e.ts gives a family that is not the Quetzalcoatl family, Zelda's second family included:
 // strings that would give that family away, in the HTML or in the data sent with it. When the seed gives another
 // family something new (a customer, an invoice, a form), add its recognizable strings here.
-const OTHER_FAMILIES = ["Rivera", "Okafor", "Lee Family", "Lincoln High", "onerror=alert", "Second Family", "Wolfgang", "Secondborn",
+const OTHER_FAMILIES = [
+  // The Rivera family's store order: its id and its total (tests/e2e/store-seed.ts).
+  "57a0e000-0000-4000-8000-0000000000c3", "$72.00",
+  "Rivera", "Okafor", "Lee Family", "Lincoln High", "onerror=alert", "Second Family", "Wolfgang", "Secondborn",
   "ana@example.com", "sam@example.com", "555-0101", "E2E-FAMILY-2", "E2E-P2", "E2E-S3",
   // What the second family owes: its invoice numbers, each amount, its total and the address behind its Pay button.
   "SF-2051", "SF-2052", "SF-2009", "Harbor cruise deposit", "$312.47", "$64.19", "$273.58", "$376.66", "scs-v1-e2e-second",

@@ -25,9 +25,12 @@ const stored = z.array(z.string().max(64)).max(32);
  */
 type Hold = { hold?: boolean };
 
+/** The kinds of which only one plugin is on at a time: one accounting system, and one place the club's store is. */
+const ONE_AT_A_TIME = new Set<Plugin["kind"]>(["accounting", "store"]);
+
 /**
  * The plugins that are on, as stored in `plugins.on`, in the list's order: keys of plugins not installed are passed
- * over, and of kind "accounting" only the first counts (one accounting system is on at a time). Nothing stored, or a
+ * over, and of kind "accounting" or "store" only the first counts (one accounting system is on at a time, and one store). Nothing stored, or a
  * value that isn't a list, is none on: a new installation starts with none (section 6).
  */
 export async function pluginsOn(tx?: Tx, o: Hold = {}): Promise<Plugin[]> {
@@ -38,7 +41,7 @@ export async function pluginsOn(tx?: Tx, o: Hold = {}): Promise<Plugin[]> {
   const on: Plugin[] = [];
   for (const key of keys.data) {
     const p = INSTALLED.find((x) => x.key === key);
-    if (!p || on.includes(p) || (p.kind === "accounting" && on.some((x) => x.kind === "accounting"))) continue;
+    if (!p || on.includes(p) || (ONE_AT_A_TIME.has(p.kind) && on.some((x) => x.kind === p.kind))) continue;
     on.push(p);
   }
   return on;
@@ -52,6 +55,14 @@ export async function pluginOn(key: string, tx?: Tx): Promise<boolean> {
 /** The accounting plugin that is on, or null when the club keeps no books in the portal. */
 export async function accountingOn(tx?: Tx, o: Hold = {}): Promise<Plugin | null> {
   return (await pluginsOn(tx, o)).find((p) => p.kind === "accounting") ?? null;
+}
+
+/**
+ * The store plugin that is on (the store spec, section 4: Square, Stripe), or null: no store, or the portal's own,
+ * which no plugin holds (src/lib/store/where.ts decides which the club chose).
+ */
+export async function storeProvider(tx?: Tx): Promise<Plugin | null> {
+  return (await pluginsOn(tx)).find((p) => p.kind === "store") ?? null;
 }
 
 /** An installed plugin by its key, on or not (its words and actions read the same either way), or null. */

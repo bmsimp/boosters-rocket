@@ -3,14 +3,15 @@ import { existsSync } from "node:fs";
 import { E2E_DETAILS } from "./details-seed";
 import { parentSessionCookie } from "./parent-session";
 import { PARENT_DIR } from "./parent-routes";
-import { parentNav, phoneTabs } from "../../src/app/components/parent-nav";
+import { parentNav, phoneTabs, withStore } from "../../src/app/components/parent-nav";
 
 // Signed in as the seeded parent (scripts/seed-e2e.ts): Zelda, with the Quetzalcoatl family chosen and a second family
 // she could switch to. Nothing here changes the session or the roster, so both passes of the run find them as seeded.
 // The run has a phone pass and a desktop pass (playwright.config.ts): the tabs lead on a phone, the top nav at 840px and wider.
 // The seeded club keeps its books in QuickBooks, so its parents have the core's tabs and QuickBooks' Payments after Forms
 // (its manifest's slot `parent.tabs`, stage 5's slice P4; tests/unit/parent-nav.test.ts holds the manifest to it).
-const PARENT_NAV = parentNav([{ href: "/payments", label: "Payments", after: "/forms" }]);
+// The seeded club has a store (tests/e2e/store-seed.ts), so the top nav has Store before Family; the phone's bar doesn't.
+const PARENT_NAV = withStore(parentNav([{ href: "/payments", label: "Payments", after: "/forms" }]), true);
 /** The phone's bar: every tab but Family, which is on the initials' page there (the calendar spec's answer 2). */
 const PHONE_TABS = phoneTabs(PARENT_NAV);
 const STUDENTS = ["Xochitl Quetzalcoatl", "Yaretzi Quetzalcoatl"];
@@ -60,23 +61,26 @@ test("Home is headed with the family's name and shows what is to do, its student
   // No placeholder, nothing that has no data yet, and nothing of her second family.
   await expect(page.getByRole("main")).not.toContainText(/will show here|grade|Wolfgang|Second Family/i);
 
-  // On a phone the sections stack in one column: To do, Coming up, the students, the total, the details. At 840px and
-  // wider the lists fill the left column and the total and the details the right, so no column stands empty.
+  // On a phone the sections stack in one column: To do, the club store's card, Coming up, the students, the total, the
+  // details. At 840px and wider the lists fill the left column and the total and the details the right, so no column
+  // stands empty.
   const head = (await page.locator(".home-head").boundingBox())!;
   const boxes = await sections.evaluateAll((all) => all.map((s) => { const r = s.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; }));
-  expect(boxes).toHaveLength(5);
+  expect(boxes).toHaveLength(6);
   expect(Math.min(...boxes.map((b) => b.left))).toBeCloseTo(head.x, 0);
   expect(Math.max(...boxes.map((b) => b.right))).toBeCloseTo(head.x + head.width, 0);
-  const [todoBox, comingBox, studentsBox, moneyBox, detailsBox] = boxes as [typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0]];
+  const [todoBox, storeBox, comingBox, studentsBox, moneyBox, detailsBox] = boxes as [typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0]];
   if (isPhone(page)) {
     for (const box of boxes) { expect(box.left).toBeCloseTo(head.x, 0); expect(box.right).toBeCloseTo(head.x + head.width, 0); }
-    expect(comingBox.top).toBeGreaterThan(todoBox.top);
+    expect(storeBox.top).toBeGreaterThan(todoBox.top);
+    expect(comingBox.top).toBeGreaterThan(storeBox.top);
     expect(studentsBox.top).toBeGreaterThan(comingBox.top);
     expect(moneyBox.top).toBeGreaterThan(studentsBox.top);
   } else {
     expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(2);
     expect(todoBox.left).toBeCloseTo(head.x, 0);
     expect(comingBox.left).toBeCloseTo(todoBox.left, 0);
+    expect(storeBox.left).toBeCloseTo(todoBox.left, 0);
     expect(studentsBox.left).toBeCloseTo(todoBox.left, 0);
     expect(moneyBox.left).toBeGreaterThan(todoBox.right);
     expect(moneyBox.top).toBeCloseTo(todoBox.top, 0);

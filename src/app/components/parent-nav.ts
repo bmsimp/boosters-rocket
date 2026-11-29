@@ -32,3 +32,18 @@ export function parentNav(added: readonly { href: string; label: string; after: 
   }
   return tabs;
 }
+
+/**
+ * The store's link, while the club has one (the store spec, the owner's answer 3): a link of the top nav only, before
+ * Family, and no tab on the phone's bar, which keeps its five; on a phone the store is reached from Home's store card.
+ */
+export const STORE_TAB: ParentTab = { href: "/store", label: "Store", wide: true };
+
+/** The tabs with the store's link, before Family (or last), when `open`. */
+export function withStore(tabs: readonly ParentTab[], open: boolean): ParentTab[] {
+  if (!open || tabs.some((t) => t.href === STORE_TAB.href)) return [...tabs];
+  const at = tabs.findIndex((t) => t.href === "/family");
+  const out = [...tabs];
+  out.splice(at === -1 ? out.length : at, 0, STORE_TAB);
+  return out;
+}

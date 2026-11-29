@@ -8,6 +8,7 @@ import { SecretExpiryWarning } from "./secret-expiry";
 import { SigninResets } from "./signin-resets";
 import { TodayBox } from "./today";
 import { PageHeader } from "@/app/components/ui";
+import { storeHomeLines } from "./store-home";
 
 /**
  * The staff home: what needs doing today, each item to those who hold its permission, then the warnings about the
@@ -20,15 +21,16 @@ export default async function StaffHome() {
   const e = ctx.effective;
   // What the plugins that are on add (the `staff.homeLines` slot, stage 5's slice P3): with none on, nothing.
   const slots = (await pluginsOn()).flatMap((p) => (p.slots["staff.homeLines"] ? [p.slots["staff.homeLines"]] : []));
-  const [today, warnings] = await Promise.all([
+  const [today, warnings, store] = await Promise.all([
     Promise.all(slots.map((s) => s.today(e))).then((l) => l.flat()),
     Promise.all(slots.map((s) => s.warnings(e))).then((l) => l.flat()),
+    can(e, "Store.Orders.Read") ? storeHomeLines() : Promise.resolve([]),
   ]);
   return (
     <main className="wrap single staff-home">
       <PageHeader title={<>Hi, {ctx.name.split(/[ @]/)[0]}</>}
         lede={e.isAdmin ? "You're an admin, so you can open every part of the portal. Start by adding the rest of the board under Staff." : "The menu above shows what you can open."} />
-      <TodayBox plugin={today} forms={can(e, "Forms.Signature.Read")} shifts={can(e, "Volunteer.Event.Read")} />
+      <TodayBox plugin={[...today, ...store]} forms={can(e, "Forms.Signature.Read")} shifts={can(e, "Volunteer.Event.Read")} />
       {seesMailWarning(e) && <MailWarning canFix={can(e, "Settings.Mail.ReadWrite")} />}
       {can(e, "Settings.SignIn.ReadWrite") && <SecretExpiryWarning />}
       <PluginWarnings warnings={warnings} />

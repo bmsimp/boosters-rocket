@@ -57,6 +57,10 @@ const isDynamic = (route: string) => route.includes("[");
  *   "/students/[id]": (family) => ({ id: family.spec.students[0]!.qboId }),
  */
 const PARAMS: Record<string, (family: SeededParent) => Record<string, string | string[]>> = {
+  // The item each family ordered: the catalog is the club's, the same for both, so its page shows neither family's order.
+  "/store/[itemId]": (family) => ({ itemId: family.store!.itemId }),
+  // The family's own paid order: asked for by the other family, it is Not found.
+  "/store/orders/[orderId]": (family) => ({ orderId: family.store!.orderId }),
   // The shift both families are signed up for: the page shows its count and the viewer's own sign-up, never the other's.
   "/volunteer/shifts/[id]": (family) => ({ id: family.volunteer!.shiftId }),
   // The check-in code of the shift both families are on: the page shows the family's own people on it, never the other's.

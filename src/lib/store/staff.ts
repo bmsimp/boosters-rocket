@@ -1,0 +1,188 @@
+// Staff only: the club store for staff (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): where the
+// club's store is, which items families see and in what order, and every family's orders with who picked them up. It
+// reads every family's orders, so no parent code may import it (STAFF_ONLY_IMPORTS in
+// tests/integration/page-guards.test.ts). Every write is one transaction with its audit row.
+import "server-only";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { family, setting, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { writeAudit, type Actor } from "@/lib/audit/log";
+import { recordNameWords } from "@/lib/families/words";
+import type { AppFamilyId } from "@/lib/families/ids";
+import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
+import { leftOf, STORE_WHERE_KEY, type OrderState } from "./rules";
+import { sourceOf, storedWhere, storeWhere } from "./where";
+
+export type StaffOp = { actor: Actor; ip: string | null; permission: string };
+export type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+
+/** The places the club's store can be, as Store settings offers them: each installed store plugin, and no store. */
+export const storePlugins = () => INSTALLED.filter((p) => p.kind === "store");
+
+/** Orders still open, which keep the store from moving: waiting for a payment page, or to pay at the table. */
+async function openOrders(): Promise<number> {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(inArray(storeOrder.state, ["waiting", "table"]));
+  return r?.n ?? 0;
+}
+
+/**
+ * Where the club's store is: "none", "portal" (the portal's own) or an installed store plugin's key, which is turned on
+ * beside it (any other store plugin off), in one transaction with its audit row. Refused, changing nothing, while an order waits for payment.
+ */
+export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
+  const plugin = storePlugins().find((p) => p.key === where);
+  if (where !== "none" && where !== "portal" && !plugin) return { ok: false, errors: ["That isn't a store the portal can use."] };
+  const open = await openOrders();
+  if (open > 0) return { ok: false, errors: [`${open} ${open === 1 ? "order is" : "orders are"} waiting for payment. The store can move once ${open === 1 ? "it is" : "they are"} paid or closed.`] };
+  return db.transaction(async (tx) => {
+    // The store's own setting first, FOR UPDATE: a checkout reads it FOR SHARE (src/lib/store/bag.ts), so one under way
+    // finishes before the count below, and none starts until this commits.
+    await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, STORE_WHERE_KEY)).for("update");
+    const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY)).for("update");
+    const before = await storedWhere(tx);
+    if (before === where) return { ok: true as const, message: "Nothing changed." };
+    const [stillOpen] = await tx.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(inArray(storeOrder.state, ["waiting", "table"]));
+    if ((stillOpen?.n ?? 0) > 0) return { ok: false as const, errors: ["An order is waiting for payment now. Try again once it is paid or closed."] };
+    const stores = new Set(storePlugins().map((p) => p.key));
+    const on = (Array.isArray(row?.value) ? (row.value as unknown[]) : []).filter((k): k is string => typeof k === "string" && !stores.has(k));
+    if (plugin) on.push(plugin.key);
+    await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: on }).onConflictDoUpdate({ target: setting.key, set: { value: on, updatedAt: new Date() } });
+    const value = { where };
+    await tx.insert(setting).values({ key: STORE_WHERE_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
+    await writeAudit({ actor: op.actor, action: "store.where.changed", permission: op.permission, before: { where: before }, after: { where }, ip: op.ip }, tx);
+    return { ok: true as const, message: where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : "The club's store is the portal's own." };
+  });
+}
+
+/** An item as Store items lists it: its sizes, the lowest and highest price, what is left, and whether families see it. */
+export type StaffItem = { id: string; name: string; shown: boolean; sizes: number; low: number; high: number; left: number | null };
+
+/** Every item of the club's store that its source still sells, shown ones first in their order, then the hidden by name. */
+export async function storeItemsForStaff(): Promise<{ source: string | null; items: StaffItem[] }> {
+  const source = sourceOf(await storeWhere());
+  if (!source) return { source: null, items: [] };
+  const items = await db.select().from(storeItem).where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)))
+    .orderBy(desc(storeItem.shown), asc(storeItem.place), asc(storeItem.name), asc(storeItem.id));
+  const options = items.length ? await db.select().from(storeOption).where(and(inArray(storeOption.itemId, items.map((i) => i.id)), isNull(storeOption.goneAt))) : [];
+  return {
+    source,
+    items: items.map((i) => {
+      const mine = options.filter((o) => o.itemId === i.id);
+      const prices = mine.map((o) => o.priceCents);
+      const lefts = mine.map(leftOf);
+      return { id: i.id, name: i.name, shown: i.shown, sizes: mine.length, low: prices.length ? Math.min(...prices) : 0, high: prices.length ? Math.max(...prices) : 0,
+        left: lefts.some((l) => l === null) ? null : lefts.reduce<number>((n, l) => n + (l ?? 0), 0) };
+    }),
+  };
+}
+
+/**
+ * Shows or hides one item, checked again as an item of the club's store that its source still sells: one row of
+ * Store items' bulk press (eachRow(), src/lib/bulk.ts), in its own transaction with its audit row. A newly shown item
+ * goes last among the shown.
+ */
+export async function setItemShown(id: string, shown: boolean, op: StaffOp): Promise<Done> {
+  return db.transaction(async (tx) => {
+    const source = sourceOf(await storeWhere(tx));
+    if (!source) return { ok: false as const, errors: [NO_STORE] };
+    const [row] = await tx.select({ id: storeItem.id, shown: storeItem.shown }).from(storeItem)
+      .where(and(eq(storeItem.id, id), eq(storeItem.source, source), isNull(storeItem.goneAt))).for("update");
+    if (!row) return { ok: false as const, errors: ["It isn't in the store any more."] };
+    if (row.shown === shown) return { ok: false as const, errors: [shown ? "It is already shown." : "It is already hidden."] };
+    const [{ top } = { top: 0 }] = await tx.select({ top: sql<number>`coalesce(max(${storeItem.place}), 0)::int` }).from(storeItem).where(eq(storeItem.source, source));
+    await tx.update(storeItem).set({ shown, ...(shown ? { place: top + 1 } : {}), updatedAt: new Date() }).where(eq(storeItem.id, id));
+    await writeAudit({ actor: op.actor, action: shown ? "store.item.shown" : "store.item.hidden", permission: op.permission, targetType: "store_item", targetId: id, ip: op.ip }, tx);
+    return { ok: true as const, message: shown ? "Shown to families." : "Hidden from families." };
+  });
+}
+
+/** Said when no store is chosen: Store items has nothing to work on. */
+export const NO_STORE = "Choose where the club's store is first.";
+
+/** Moves a shown item one place up or down among the shown items, swapping with its neighbor. */
+export async function moveItem(id: string, way: "up" | "down", op: StaffOp): Promise<Done> {
+  return db.transaction(async (tx) => {
+    const source = sourceOf(await storeWhere(tx));
+    if (!source) return { ok: false as const, errors: [NO_STORE] };
+    const shown = await tx.select({ id: storeItem.id, place: storeItem.place }).from(storeItem)
+      .where(and(eq(storeItem.source, source), eq(storeItem.shown, true), isNull(storeItem.goneAt))).orderBy(asc(storeItem.place), asc(storeItem.name), asc(storeItem.id)).for("update");
+    const at = shown.findIndex((r) => r.id === id);
+    const to = way === "up" ? at - 1 : at + 1;
+    if (at < 0 || to < 0 || to >= shown.length) return { ok: false as const, errors: ["That item can't move that way. Reload the page and try again."] };
+    // Places made 1, 2, 3... first, so two items never share one and the swap is exact.
+    const order = shown.map((r) => r.id);
+    [order[at], order[to]] = [order[to]!, order[at]!];
+    for (let i = 0; i < order.length; i++) await tx.update(storeItem).set({ place: i + 1, updatedAt: new Date() }).where(eq(storeItem.id, order[i]!));
+    await writeAudit({ actor: op.actor, action: "store.item.moved", permission: op.permission, targetType: "store_item", targetId: id, after: { way }, ip: op.ip }, tx);
+    return { ok: true as const, message: way === "up" ? "Moved up." : "Moved down." };
+  });
+}
+
+/** At most this many orders are listed on Store orders at once. */
+export const ORDERS_SHOWN_MAX = 500;
+
+/** Which orders Store orders shows. */
+export type OrdersShown = "waiting" | "ready" | "picked" | "all";
+
+/** An order as Store orders lists it: the family by its record's name, for whom, the items in words, and where it stands. */
+export type StaffOrder = {
+  id: string; familyId: AppFamilyId; familyName: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; paidAt: Date | null;
+  forNames: string; items: string;
+};
+
+/** The orders of every family, by what is shown: oldest first while there is something to do, newest first for All and Picked up. */
+export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder[]> {
+  const where = show === "waiting" ? inArray(storeOrder.state, ["waiting", "table"])
+    : show === "ready" ? and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt))
+      : show === "picked" ? isNotNull(storeOrder.pickedUpAt) : undefined;
+  const newestFirst = show === "all" || show === "picked";
+  const orders = await db.select({ o: storeOrder, familyName: family.name }).from(storeOrder).innerJoin(family, eq(family.id, storeOrder.familyId))
+    .where(where).orderBy(newestFirst ? desc(storeOrder.createdAt) : asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);
+  const lines = orders.length ? await db.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((r) => r.o.id))).orderBy(asc(storeOrderLine.id)) : [];
+  return orders.map(({ o, familyName }) => {
+    const mine = lines.filter((l) => l.orderId === o.id);
+    return {
+      id: o.id, familyId: o.familyId, familyName: recordNameWords(familyName, "family"), state: o.state, pickedUp: o.pickedUpAt !== null,
+      totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt,
+      forNames: [...new Set(mine.map((l) => l.forName))].join(", "),
+      items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "),
+    };
+  });
+}
+
+/** Marks one paid order picked up, checked again as paid and not yet picked up: one row of Store orders' bulk press. */
+export async function markPickedUp(id: string, staffUserId: string, op: StaffOp): Promise<Done> {
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const rows = await tx.update(storeOrder).set({ pickedUpAt: now, pickedUpBy: staffUserId, updatedAt: now })
+      .where(and(eq(storeOrder.id, id), eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt))).returning({ id: storeOrder.id });
+    if (!rows.length) return { ok: false as const, errors: ["It isn't waiting to be picked up any more."] };
+    await writeAudit({ actor: op.actor, action: "store.order.picked_up", permission: op.permission, targetType: "store_order", targetId: id, ip: op.ip }, tx);
+    return { ok: true as const, message: "Marked picked up." };
+  });
+}
+
+/** Undoes one order's picked up mark. */
+export async function undoPickedUp(id: string, op: StaffOp): Promise<Done> {
+  return db.transaction(async (tx) => {
+    const rows = await tx.update(storeOrder).set({ pickedUpAt: null, pickedUpBy: null, updatedAt: new Date() })
+      .where(and(eq(storeOrder.id, id), isNotNull(storeOrder.pickedUpAt))).returning({ id: storeOrder.id });
+    if (!rows.length) return { ok: false as const, errors: ["That order isn't marked picked up. Reload the page."] };
+    await writeAudit({ actor: op.actor, action: "store.order.pickup_undone", permission: op.permission, targetType: "store_order", targetId: id, ip: op.ip }, tx);
+    return { ok: true as const, message: "No longer marked picked up." };
+  });
+}
+
+/** How many items families see in the club's store now, for Settings' Overview. */
+export async function shownItemCount(): Promise<number> {
+  const source = sourceOf(await storeWhere());
+  if (!source) return 0;
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(storeItem).where(and(eq(storeItem.source, source), eq(storeItem.shown, true), isNull(storeItem.goneAt)));
+  return r?.n ?? 0;
+}
+
+/** How many paid orders wait to be handed out, for the staff home. */
+export async function ordersToHandOut(): Promise<number> {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt)));
+  return r?.n ?? 0;
+}

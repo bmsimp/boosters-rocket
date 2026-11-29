@@ -13,6 +13,7 @@ import { hashPassword } from "better-auth/crypto";
 import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE } from "../tests/e2e/messages-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
+import { storeStore } from "../tests/e2e/store-seed";
 import { appRecordsFillStatements } from "../tests/helpers/app-records-fill";
 
 /**
@@ -422,6 +423,9 @@ async function main() {
     await storeMoney(tx, (customer) => recordOf("family", customer, "a family's stored figures"));
     // The club calendar (tests/e2e/calendar-seed.ts): its groups name the app's students.
     await storeCalendar(tx, staff!.id as string, (customer) => recordOf("student", customer, "a calendar group"));
+    // The club store (tests/e2e/store-seed.ts): the portal's own, open, with the Quetzalcoatl family's bag and orders.
+    await storeStore(tx, { zeldaId: p!.id as string, anaId: ana!.id as string, staffId: staff!.id as string,
+      familyOf: (customer) => recordOf("family", customer, "a store order"), studentOf: (customer) => recordOf("student", customer, "a store line") });
     // Staff roster changes waiting to reach QuickBooks, for the Reconciliation page (tests/e2e/roster-writes.spec.ts):
     // one waiting, one stuck, each filed under its family's record, as migration 0034 files them (a parent's change
     // names no student). The worker never runs in this run, and their ids are not numbers, so nothing is ever sent.

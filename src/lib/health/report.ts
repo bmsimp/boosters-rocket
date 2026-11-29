@@ -21,6 +21,8 @@ import { volunteerRemindersLine } from "./job-lines";
 import { pluginsOn } from "@/plugins";
 import { AGENT_LATE_MS, agentBeat, backupRows, sizeWords, type AgentBeat, type BackupRow } from "@/lib/backups/status";
 import { readOffsite } from "@/lib/backups/offsite";
+import { storeWhere } from "@/lib/store/where";
+import { storeJobMark } from "@/lib/store/job";
 import { BUILD_VERSION } from "./version";
 import { env } from "@/env";
 
@@ -34,7 +36,7 @@ import { env } from "@/env";
 export type HealthState = "ok" | "attention" | "off";
 export type HealthLine = {
   key: "database" | "worker" | "cleanup" | "quickbooks" | "money" | "mail" | "forms" | "parents" | "due_reminders" | "backup" | "version"
-    | "buyout_check" | "volunteer_reminders" | "breach_check" | "quickbooks_relay" | "backup_agent" | "backup_offsite";
+    | "buyout_check" | "volunteer_reminders" | "breach_check" | "quickbooks_relay" | "backup_agent" | "backup_offsite" | "store";
   title: string;
   /** "ok": working. "attention": something a person should look at. "off": not set up or switched off, which may be by choice. */
   state: HealthState;
@@ -304,6 +306,25 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   const offsiteLine = backupOffsiteLine(offsite !== null, rows, now);
   if (offsiteLine) lines.push(offsiteLine);
 
+  const storeLine = await storeHealthLine();
+  if (storeLine) lines.push(storeLine);
+
   lines.push({ key: "version", title: "Version", state: "ok", word: "", says: `Running ${BUILD_VERSION}.`, times: [], notes: [], fix: null });
   return lines;
+}
+
+/**
+ * The club store's line (src/lib/store/job.ts), only while the club has a store: whether the worker's read of the
+ * store plugin's items and of orders waiting for payment last worked. Counts and times only.
+ */
+async function storeHealthLine(): Promise<HealthLine | null> {
+  const w = await storeWhere();
+  if (w.kind === "none") return null;
+  const { mark, failing } = await storeJobMark();
+  const where = w.kind === "provider" ? w.plugin.name : "the portal's own store";
+  const verdict: Pick<HealthLine, "state" | "word" | "says"> = failing
+    ? { state: "attention", word: "Needs attention", says: `The last read of the store (${where}) failed. If it keeps failing, check its connection on Settings, Store.` }
+    : mark?.ranAt ? { state: "ok", word: "Working", says: `Reading the store (${where}) every 15 minutes: its items, and orders waiting for payment.` }
+      : { state: "off", word: "Not run yet", says: "The worker reads the store every 15 minutes; it hasn't yet." };
+  return { key: "store", title: "Store", ...verdict, times: [{ label: "Last read", at: mark?.okAt ?? null }], notes: [], fix: { href: "/staff/settings/store", label: "Open Settings, Store" } };
 }
