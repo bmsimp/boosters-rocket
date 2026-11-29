@@ -481,8 +481,15 @@
     {
       "idx": 68,
       "version": "7",
-      "when": 1795965279112,
-      "tag": "0068_web_push",
+      "when": 1795965310638,
+      "tag": "0068_calendar_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795968062507,
+      "tag": "0069_web_push",
       "breakpoints": true
     }
   ]

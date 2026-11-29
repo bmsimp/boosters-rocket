@@ -4,11 +4,11 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: as
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, backupRequest, clubMessage, family, familyMoney, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parentAuthenticator, parentAuthSession, parentBackupCode, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, rateLimitEvent, setting, signinCode, staffAuthSession, staffAuthUser, staffAuthVerification, writeQueue } from "@/lib/db/schema";
+import { accountingLink, auditLog, backupRequest, calendarMail, clubEvent, clubMessage, family, familyMoney, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parentAuthenticator, parentAuthSession, parentBackupCode, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, rateLimitEvent, setting, signinCode, staffAuthSession, staffAuthUser, staffAuthVerification, writeQueue } from "@/lib/db/schema";
 import * as schema from "@/lib/db/schema";
 import { getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
-import { cleanUp, runCleanup, describeCleanup, sweepExpiredChallenges, CHALLENGE_SWEEP_JOB, CLEANED_TABLES, KEPT_TABLES, CLEANUP_JOB, RETIRED_SETTINGS, FINISHED_WRITES_DAYS, HELD_MESSAGE_FILE_HOURS, JOB_HISTORY_DAYS, MESSAGE_MAIL_DAYS, BACKUP_REQUEST_DAYS, REMINDER_CLAIM_DAYS, type CleanupCounts } from "@/lib/jobs/cleanup";
+import { cleanUp, runCleanup, describeCleanup, sweepExpiredChallenges, CHALLENGE_SWEEP_JOB, CLEANED_TABLES, KEPT_TABLES, CLEANUP_JOB, RETIRED_SETTINGS, FINISHED_WRITES_DAYS, HELD_MESSAGE_FILE_HOURS, JOB_HISTORY_DAYS, MESSAGE_MAIL_DAYS, CALENDAR_MAIL_DAYS, BACKUP_REQUEST_DAYS, REMINDER_CLAIM_DAYS, type CleanupCounts } from "@/lib/jobs/cleanup";
 import { CHALLENGE_SWEEP_MARK, markJob, readMark } from "@/lib/jobs/marks";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
@@ -28,7 +28,7 @@ const MONEY_COMPANY = "4620000000000001";
 const NOW = new Date("2026-11-15T12:00:00.000Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms);
 const SEC = 1000, DAY = 86_400_000;
-const NOTHING: CleanupCounts = { staffSessions: 0, parentSessions: 0, signinCodes: 0, signinLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 0, emailChanges: 0, familyMoney: 0, jobRuns: 0, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, backupRequests: 0 };
+const NOTHING: CleanupCounts = { staffSessions: 0, parentSessions: 0, signinCodes: 0, signinLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 0, emailChanges: 0, familyMoney: 0, jobRuns: 0, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, backupRequests: 0 };
 const clean = (now = NOW) => db.transaction((tx) => cleanUp(tx, now));
 
 async function staffSession(id: string, expiresAt: Date) {
@@ -349,6 +349,25 @@ describe("the daily clean-up deletes only what is past use", () => {
     expect(describeCleanup({ ...NOTHING, messageMail: 1 })).toBe("Removed 1 record of a message emailed over 90 days ago.");
   });
 
+  it("calendar mail: rows queued over 90 days ago go, sent or not, a second inside stay, and the event stays", async () => {
+    const sam = await seedStaff({ email: "sam@club.org" });
+    const [e] = await db.insert(clubEvent).values({ seriesId: "00000000-0000-4000-8000-0000000000e1", id: "00000000-0000-4000-8000-0000000000e1", title: "Home game", kind: "game",
+      startsOn: "2026-08-01", endsOn: "2026-08-01", allDay: true, createdBy: sam.id }).returning();
+    const D = CALENDAR_MAIL_DAYS * DAY;
+    const row = (address: string, createdAt: Date, more: Partial<typeof calendarMail.$inferInsert> = {}) =>
+      ({ eventId: e!.id, kind: "cancelled" as const, eventIds: [e!.id], revision: 0, address, createdAt, ...more });
+    await db.insert(calendarMail).values([
+      row("ana@example.com", at(-D - SEC), { status: "sent", sentAt: at(-D) }),
+      row("ben@example.com", at(-D - SEC), { status: "failed", tries: 3, reason: "refused" }),
+      row("cy@example.com", at(-D)),
+      row("dee@example.com", at(-D + SEC)),
+    ]);
+    expect(await clean()).toEqual({ ...NOTHING, calendarMail: 2 });
+    expect((await db.select({ address: calendarMail.address }).from(calendarMail)).map((r) => r.address).sort()).toEqual(["cy@example.com", "dee@example.com"]);
+    expect(await db.select().from(clubEvent)).toHaveLength(1);
+    expect(describeCleanup({ ...NOTHING, calendarMail: 1 })).toBe("Removed 1 record of a club event emailed over 90 days ago.");
+  });
+
   it("requests to the backup service: one finished over 90 days ago goes, one a second inside and one not finished stay", async () => {
     const D = BACKUP_REQUEST_DAYS * DAY;
     await db.insert(backupRequest).values([
@@ -432,7 +451,7 @@ describe("a run of the clean-up", () => {
   it("says what it removed in plain words", () => {
     expect(describeCleanup(NOTHING)).toBe("Nothing to remove.");
     expect(describeCleanup({ ...NOTHING, staffSessions: 1 })).toBe("Removed 1 expired staff session.");
-    expect(describeCleanup({ staffSessions: 2, parentSessions: 1, signinCodes: 3, signinLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 4, emailChanges: 1, familyMoney: 1, jobRuns: 5, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, backupRequests: 0 }))
+    expect(describeCleanup({ staffSessions: 2, parentSessions: 1, signinCodes: 3, signinLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 4, emailChanges: 1, familyMoney: 1, jobRuns: 5, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, backupRequests: 0 }))
       .toBe("Removed 2 expired staff sessions, 1 expired parent session, 3 sign-in codes, 4 rate-limit records, 1 expired email change, 1 set of figures for a family no longer in the roster and 5 old job records.");
     expect(describeCleanup({ ...NOTHING, reminderClaims: 3 })).toBe("Removed 3 reminder records older than a year.");
   });

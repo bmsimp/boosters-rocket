@@ -3,21 +3,22 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { familiesReached, staffClubEvent } from "@/lib/calendar/staff";
 import { groupChoices } from "@/lib/calendar/groups";
+import { eventEmailReach } from "@/lib/calendar/mail";
 import { whenWords } from "@/lib/calendar/rules";
 import { dateWords } from "@/lib/volunteer/clock";
-import { Card, ConfirmDialog, Drawer, KeyValue, LocalTime, Notice, PageHeader } from "@/app/components/ui";
+import { Card, Drawer, KeyValue, LocalTime, Notice, PageHeader } from "@/app/components/ui";
 import { cancelClubEventAction, updateClubEventAction } from "../actions";
 import { EventForm } from "../event-form";
+import { CancelEvent } from "./cancel-event";
 
 export const metadata = { title: "Calendar event" };
 export const dynamic = "force-dynamic";
 
-const CANCEL_WORDS = { label: "Words for families (optional)", maxLength: 500 };
-
 /**
  * One club event as staff see it (spec section 6): its facts, the note for staff, how many families it reaches, and,
  * for staff who may change events, Change this event (a Drawer, `?edit=<id>`) and Cancel this event (a ConfirmDialog,
- * with Cancel this and the later ones for a weekly series). A past or cancelled event can't be changed. Not audited:
+ * with Cancel this and the later ones for a weekly series), each offering "Email the families" while the club allows
+ * email, with how many addresses it goes to. A past or cancelled event can't be changed. Not audited:
  * an event is the same for every family it reaches.
  */
 export default async function StaffCalendarEventPage({ params }: { params: Promise<{ id: string }> }) {
@@ -28,10 +29,12 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
   const mayChange = can(ctx.effective, "Calendar.Event.ReadWrite") && !e.cancelled && !e.past;
   const f = e.facts;
   // The form says how many families each choice reaches: Everyone's count, and the groups' families.
-  const [everyone, groups] = mayChange ? await Promise.all([familiesReached({ id: "", audience: "everyone" }), groupChoices()]) : [0, []];
+  const [everyone, groups, reachOne, reachLater] = mayChange
+    ? await Promise.all([familiesReached({ id: "", audience: "everyone" }), groupChoices(), eventEmailReach([e.id]), e.laterInSeries > 1 ? eventEmailReach(e.laterIds) : null])
+    : [0, [], null, null];
   const change = mayChange ? (
     <Drawer param="edit" value={e.id} label="Change this event" variant="outlined" description="Families it's for see the change on their calendar at once.">
-      <EventForm id="edit-event" reach={everyone} groups={groups} mayAddGroup={can(ctx.effective, "Calendar.Groups.ReadWrite") && can(ctx.effective, "Roster.Read")} save={updateClubEventAction.bind(null, e.id, e.updatedAt)} initial={{
+      <EventForm id="edit-event" reach={everyone} offerEmail={reachOne !== null} groups={groups} mayAddGroup={can(ctx.effective, "Calendar.Groups.ReadWrite") && can(ctx.effective, "Roster.Read")} save={updateClubEventAction.bind(null, e.id, e.updatedAt)} initial={{
         title: f.title, kind: f.kind, startsOn: f.startsOn, endsOn: f.endsOn === f.startsOn ? "" : f.endsOn, allDay: f.allDay, startsAt: f.startsAt ?? "", endsAt: f.endsAt ?? "",
         place: f.place, details: f.details, staffNote: f.staffNote, repeatsUntil: "", audience: e.audience.audience, groupIds: e.audience.groupIds }} />
     </Drawer>
@@ -60,10 +63,10 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
       {mayChange && (
         <Card title="Cancel" titleId="cancel-h" description="It stays on families' calendars, marked Cancelled, until its day has passed.">
           <div className="row-actions">
-            <ConfirmDialog label="Cancel this event" cancelLabel="Keep it on" busyLabel="Cancelling…" reason={CANCEL_WORDS}
+            <CancelEvent label="Cancel this event" cancelLabel="Keep it on" reach={reachOne || null}
               consequence="Families it's for see it marked Cancelled, with your words." act={cancelClubEventAction.bind(null, e.id, false)} />
             {e.laterInSeries > 1 && (
-              <ConfirmDialog label="Cancel this and the later ones" cancelLabel="Keep them on" busyLabel="Cancelling…" reason={CANCEL_WORDS}
+              <CancelEvent label="Cancel this and the later ones" cancelLabel="Keep them on" reach={reachLater || null}
                 consequence={`This one and the ${e.laterInSeries - 1} after it are marked Cancelled for families, with your words.`} act={cancelClubEventAction.bind(null, e.id, true)} />
             )}
           </div>
