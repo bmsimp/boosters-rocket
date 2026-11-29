@@ -4,6 +4,9 @@
 recommendation). Being built in the slices of section 6; the roadmap says which have shipped.
 **Builds on:** `2026-11-28-accounting-plugin-design.md` (the plugin frame, its slots and its rules in AGENTS.md, "Plugins").
 **Mock:** `design/mocks/store/index.html`.
+**Changed by section 9** (the owner's redesign of 2026-11-29, a draft for his approval): with QuickBooks on, the store's
+items are QuickBooks' own products and services, imported, not portal items tied to a QuickBooks product. Where
+section 9 and sections 1 to 6 disagree about the QuickBooks store, section 9 wins once approved.
 
 The owner, 2026-11-29: "My vision is that we're not picking where the store is. It's an integration to where the club
 already has their store. So Square, or Stripe, or if possible it could even be the accounting platform for payment and
@@ -177,10 +180,11 @@ as the suite does); then the providers, each in its own folder and pull request,
 | C2 | **The portal's store, pay at the table.** Add and change an item in the Drawer, photos, stock holds; pay at the table with Mark paid, Cancel and their audit. | A new club with no accounting sells a T-shirt and marks it paid by hand; a parent never sees the staff note. |
 | P1 | **Square** (after C1). Connect, catalog sync, payment links, webhook and read-back. | Against Square's sandbox: an order paid there reads paid for the right family only. |
 | P2 | **Stripe** (after C1). Connect, Products and Prices, the portal's stock counts, Checkout Sessions, webhook and read-back. | Against Stripe's test mode, the same. |
-| P3 | **QuickBooks checkout** (after C2). The store invoice and its void on the queue, the Pay online link, the 15-minute read, the product per item. | Against the Intuit sandbox: an invoice with a Pay link on the family's customer; paid there, the order reads paid; unpaid for 7 days, voided and its stock back. |
+| P3 | **QuickBooks checkout** (after C2). The store invoice and its void on the queue, the Pay online link, the 15-minute read, the product per item (replaced by Q1). | Against the Intuit sandbox: an invoice with a Pay link on the family's customer; paid there, the order reads paid; unpaid for 7 days, voided and its stock back. |
+| Q1 | **The QuickBooks-native store** (section 9; replaces P3's product per item). QuickBooks fills `store.catalog`; Items from QuickBooks with its picker, store details and sizes; Create an item in QuickBooks through the queue; the move of items set up the P3 way. | Against the Intuit sandbox: an item made from the portal appears in QuickBooks with its account and Taxable flag, and the store shows it after the next read; a bag of a taxable and an exempt item makes one invoice that taxes only the first; a P3 item keeps its orders, sizes, photo and stock. |
 | D | **The documents.** AGENTS.md's lists, `docs/agents/store.md`, `docs/conformance.md`, the roadmap, the runbook's checks per provider. | A builder can add a fourth provider from AGENTS.md alone. |
 
-C1 then C2 in order; P1, P2 and P3 in three worktrees at once; D last.
+C1 then C2 in order; P1, P2 and P3 in three worktrees at once; Q1 after P3, once section 9 is approved; D last.
 
 ## 7. Not in this change
 
@@ -196,3 +200,129 @@ the portal posting Square or Stripe sales to QuickBooks (Intuit's own apps do th
 4. A bag now: a family puts several items, sizes and quantities in one bag and checks out once (section 2). **Changed from the recommendation**, which was one item per checkout.
 
 He then approved the spec and the mock (2026-11-29).
+
+## 9. QuickBooks-native store (owner's redesign of 2026-11-29)
+
+**Status:** draft for the owner's approval. **Mock:** screens 4, 6b, 6c and 6d of `design/mocks/store/index.html`.
+
+The owner, 2026-11-29: "when the store is set to use the QuickBooks backing that all items get imported natively
+instead of creating a new product and tying it to QB. This redesign should also give someone with permissions to
+manage store items the ability to create new items in QB that includes marking if the item should be tax exempt."
+
+So QuickBooks becomes a **catalog provider**, as Square is: the store's items are the club's QuickBooks products and
+services, read in, and staff pick which ones families see. Checkout stays as P3 built it, one invoice per bag on the
+family's customer. Staff who manage store items can make a new QuickBooks item from the portal.
+
+### 9.1 What QuickBooks Online's API can and can't do here
+
+From Intuit's Item, Account, Preferences and sales tax documentation (read 2026-11-29), and what the portal already
+reads (`ITEM_QUERY`, `src/plugins/quickbooks/connection/client.ts`; `qbo_item`, `src/plugins/quickbooks/money/items.ts`).
+Each point marked *sandbox* is tried there in Q1 before the code relies on it.
+
+| Need | What QuickBooks has | So the portal |
+|---|---|---|
+| **Item kinds** | `Type` is `Service`, `NonInventory`, `Inventory`, `Category` or `Group` (a bundle). A Service or NonInventory item needs `Name` and `IncomeAccountRef` on create. An Inventory item also needs `TrackQtyOnHand: true`, `QtyOnHand`, `InvStartDate`, `AssetAccountRef` (an Other Current Asset account) and `ExpenseAccountRef` (a Cost of Goods Sold account), and only a company on Plus or Advanced with quantity tracking on can have one (`Preferences.ProductAndServicesPrefs.QuantityOnHand`). | Imports Service, NonInventory and Inventory items. Never offers a Category (never on an invoice line) or a Group (QuickBooks expands a bundle into its parts on the invoice, which the portal's lines and prices wouldn't match). Creates Service and NonInventory items; Inventory only when the company tracks quantity (9.4). |
+| **Price** | `UnitPrice`, a default an invoice line may override. | Uses it as the item's price; a size kept in the portal may have its own (9.3), sent as the line's `UnitPrice`. |
+| **Taxable** | US companies: the item's `Taxable` (true or false). On an invoice line, `SalesItemLineDetail.TaxCodeRef` is the pseudo code `TAX` or `NON`; a line with none is treated as `TAX` and then taxed by the item's own taxability. Companies created since November 2017 use automated sales tax, which works out the rate from the addresses; sales tax is turned on only in QuickBooks, never through the API. `SalesTaxCodeRef` on the item is for companies outside the US. | Sends `Taxable` on create. Sends no `TaxCodeRef` on invoice lines (as P3 does), so QuickBooks taxes each line by the item's flag as it stands at the invoice, not as last read. Reads `Preferences.TaxPrefs.UsingSalesTax`: when sales tax is off the create Drawer says "Sales tax isn't turned on in QuickBooks, so nothing is taxed yet." and still saves the flag. US companies only, as the portal already is. *Sandbox:* the tax on a pickup order whose customer has no shipping address (automated sales tax then uses the company's own address). |
+| **Sizes** | No variants. An item can be a sub-item (`SubItem`, `ParentRef`) of a Category, up to 5 levels (`FullyQualifiedName` "Spirit wear:T-shirt Youth M"). | Sizes are the portal's, either way of 9.3. |
+| **Photos** | The Item entity has no photo field; an image added on QuickBooks' own product screen isn't returned with the item. | Keeps one photo per item, uploaded on Store items as C2's are (`store_photo`). |
+| **Stock** | `QtyOnHand` on Inventory items only. An invoice takes the quantity out when it is made, and its void puts it back. | Uses QuickBooks' count only for a size that is its own Inventory item; the portal counts every other size (9.3). |
+| **Categories** | `Type: Category` items (minor version 4 or later), the parents of other items. | Shows each item's category on Store items and filters by it. The parent's store has no categories (section 7). |
+| **Inactive** | Items are never deleted, only made inactive (`Active: false`). Names are unique among items (6240 for a duplicate), at most 100 characters, no colon. | An item made inactive in QuickBooks is hidden in the store and kept with `gone_at`, as a Square item gone is. Making an item inactive, renaming it or changing its price is done in QuickBooks; the portal reads it at the next read. |
+| **Accounts** | `select * from Account where AccountType = 'Income'` (and `Cost of Goods Sold`, `Other Current Asset` for Inventory). | Reads them for the create Drawer, active ones only, the names drawn as text. |
+
+### 9.2 Where the store is
+
+Store settings' choice gains **QuickBooks Online** while QuickBooks is on: "Your products and services are in
+QuickBooks. Families pay an invoice online." `store.where` takes the value `quickbooks`, which counts only while the
+QuickBooks plugin is on (it stays of kind `accounting`, and fills the store slots beside its books). **The portal's
+store** stays for a club with no accounting, paid at the booster table; with QuickBooks on it isn't offered, so no
+item is sold that the books don't know. A family with no link still pays at the booster table, as in P3. Turning
+QuickBooks off is refused while an order waits to be paid through it (as P3 refuses now); once none waits, it moves
+the store to No store, said in words on the turn-off page before the press (owner-taste rule 5).
+
+### 9.3 Items from QuickBooks (Store items, with the store in QuickBooks)
+
+- **The read.** QuickBooks fills `store.catalog`: its `read()` reads the items (the store job every 15 minutes,
+  paced, and **Read items from QuickBooks** on the page) into `qbo_item`, which gains `description`,
+  `unit_price_cents`, `taxable`, `qty_on_hand`, `parent_name` and `sync_token`; the core's `syncCatalog()` copies them
+  into `store_item` and `store_option` (`source = 'quickbooks'`, `source_id` the item's id), in the roster's company
+  only. New items start hidden; the rules of `syncCatalog()` stand (an empty answer over kept items refused, a read
+  cut short marking nothing gone).
+- **The picker.** Store items lists every item read: photo, name, category, price, Taxable or Tax exempt, in stock,
+  Shown or Hidden, with a search box and a category filter. Show and hide in bulk, and move shown ones up and down, as
+  C1 built. The page's main button is **Create an item in QuickBooks** (9.4); **Read items from QuickBooks** is
+  secondary.
+- **The store's own additions**, per item, in a Drawer from the row (**Change store details**, `?details=<id>`): the
+  photo; a description for families (blank: QuickBooks'); and sizes, one of two ways:
+  - **Sizes here** (the default): one QuickBooks item with sizes the portal keeps ("Youth M", "Adult L"), each with a
+    price (blank: the item's QuickBooks price) and a stock count (blank: not counted). Each size's invoice line is the
+    QuickBooks item at the size's price, with the size in the line's description.
+  - **Sizes are QuickBooks items**, for a club that already has "T-shirt Youth M" and "T-shirt Youth L" in
+    QuickBooks: select them on the table and press **Group 4 items as sizes**; a Drawer names the item ("T-shirt") and
+    each size (prefilled from what follows the names' common start). Each size's line is its own QuickBooks item at
+    its own price. **Ungroup these sizes** gives each its own row again (refused while an order waits on one).
+- **Stock.** A size that is its own QuickBooks Inventory item shows QuickBooks' count, which can't be typed here; what
+  is left is `QtyOnHand` as last read less what orders hold whose invoice isn't made yet (QuickBooks takes out the
+  rest itself, at the invoice). Every other size uses the portal's count, as C2's do.
+- **Tables.** `store_item` and `store_option` as they are; `store_option.source_id` names the QuickBooks item a size
+  sells (the item's own, or the grouped size's). P3's `qbo_store_item` is dropped in Q1 after the move of 9.5. The
+  change-of-company clear now also hides every `quickbooks` item and clears its sizes' `source_id`.
+
+### 9.4 Create an item in QuickBooks
+
+A Drawer from Store items (`?create=item`), for staff with `Store.Items.ReadWrite` (the owner's words: whoever
+manages store items), while the store is in QuickBooks and QuickBooks can take a write.
+
+- **Fields:** Name (1 to 100 characters, no colon; checked against the items last read, a taken one answered with
+  "Name (2)" offered, as roster names are); Price; Description; **Income account** (the active Income accounts; the
+  default is 9.6's question 4); **Sales tax**, a ChoiceGroup with no default: **Taxable** or **Tax exempt**; **What
+  is it?**: Product or Service (`NonInventory` or `Service`), and, only when the company tracks quantity, **Product
+  counted in QuickBooks** (`Inventory`), which adds How many on hand, with QuickBooks' own Inventory Asset and Cost of
+  Goods Sold accounts and today as its start date. Then the store's additions (photo, sizes). One line by the button:
+  "This adds the item to your QuickBooks products and services."
+- **The write**, a sixth kind, named here and in Q1's brief: `qboCreateItem()` (`ITEM_WRITES`), a POST to the item
+  endpoint with `Name`, `Type`, `UnitPrice`, `Description`, `IncomeAccountRef` and `Taxable` (for Inventory also
+  `TrackQtyOnHand`, `QtyOnHand`, `InvStartDate`, `AssetAccountRef`, `ExpenseAccountRef`). It goes through the write
+  queue as `store_item_create` (`docs/agents/quickbooks-writes.md`): queued in the transaction that saves the store's
+  additions and the audit row, tried at once after the commit, marked `sent` before it goes and, before any second
+  try, looked for by its name (unique among items) so it is never made twice. What QuickBooks refuses (a duplicate
+  name 6240, an account gone) is told to the staff member in words and not queued; a refusal the portal made (not
+  connected, another company) is tried again. Every write's rules stand: ids are digits, only the roster's company,
+  a 401 retried once. `tests/unit/quickbooks-writes.test.ts` gains the write and its one caller.
+- **The answer**, in place (`ActionOutcome`): "T-shirt is in QuickBooks. It's hidden in the store until you show
+  it." Its row appears at once from QuickBooks' answer (its id, name, price and Taxable), hidden; or "Saved. It goes
+  to QuickBooks in a moment." while the try waits.
+- **Audit:** `quickbooks.item.create.asked`, `quickbooks.item.created`, `quickbooks.item.create.refused` (name, type,
+  price, the account's name, taxable). `store.item.saved` keeps the store's additions; `store.items.grouped` and
+  `store.items.ungrouped` for 9.3.
+- The check of the portal's requests creates one item ("Boosters Rocket check <date>", Service, $1.00, Tax exempt)
+  and makes it inactive with a sparse update, its own and nobody else's, as it does its customers.
+
+### 9.5 Items set up the P3 way
+
+A club may have portal items each tied to a QuickBooks product (`qbo_store_item`). Q1's migration leaves them as they
+are; the first catalog read after Q1, with the store `portal` and QuickBooks on, moves the store to `quickbooks` in one
+transaction, audited `store.where.changed` (`why: qbo_native`):
+
+- Each portal item tied to a product becomes that QuickBooks item's row: `source` `quickbooks`, `source_id` the
+  product, its sizes kept as **Sizes here** with their prices, stock and holds, and its photo, description, place and
+  Shown kept. Its orders still name it: it is the same row.
+- When two or more portal items were tied to one product (both shirts to "Spirit wear sales"), the first in the
+  store's order becomes it; the others are hidden, keep their rows for their orders, and are listed at the top of
+  Store items: "2 items need their own QuickBooks item", each with **Create it in QuickBooks** (9.4's Drawer,
+  prefilled from its name, price, sizes and photo; the save moves the old row onto the new item).
+- Portal items with no product are hidden and listed the same way.
+- Orders waiting on an invoice are untouched: their `qbo_store_invoice` rows, the 15-minute read and the 7-day void
+  go on as P3 built them.
+
+### 9.6 Open questions for the owner
+
+1. **Sizes:** should sizes be kept in the portal on one QuickBooks item by default, with **Group as sizes** for clubs
+   that already keep one QuickBooks item per size? *Recommended: yes.*
+2. **Stock:** should the portal count stock for every size, except a size that is its own QuickBooks Inventory item,
+   which uses QuickBooks' count? *Recommended: yes.*
+3. **Photos:** should the portal keep one photo per item, uploaded on Store items, since QuickBooks' API gives none?
+   *Recommended: yes.*
+4. **Income account:** should the create Drawer start on the Income account last used for a store item, and on
+   QuickBooks' own "Sales of Product Income" the first time? *Recommended: yes.*
