@@ -9,14 +9,21 @@ import { checkEvent, timeWords, whenOrWhereChanged, whenWords, type EventInput }
 const TODAY = "2026-11-28";
 const input = (over: Partial<EventInput> = {}): EventInput => ({
   title: "  Drumline   practice ", kind: "practice", startsOn: "2026-12-01", endsOn: "", allDay: false, startsAt: "18:00", endsAt: "20:00",
-  place: " Band room ", details: "Bring sticks.\r\n\r\nPickup at the front.  ", staffNote: "", repeatsUntil: "", ...over,
+  place: " Band room ", details: "Bring sticks.\r\n\r\nPickup at the front.  ", staffNote: "", repeatsUntil: "", audience: "everyone", groupIds: [], ...over,
 });
 
 describe("checkEvent", () => {
   it("cleans what was typed and keeps the details' lines", () => {
     expect(checkEvent(input(), TODAY, { repeats: true })).toEqual({ ok: true, repeats: [], value: {
       title: "Drumline practice", kind: "practice", startsOn: "2026-12-01", endsOn: "2026-12-01", allDay: false, startsAt: "18:00", endsAt: "20:00",
-      place: "Band room", details: "Bring sticks.\n\nPickup at the front.", staffNote: "" } });
+      place: "Band room", details: "Bring sticks.\n\nPickup at the front.", staffNote: "" }, audience: { audience: "everyone", groupIds: [] } });
+  });
+  it("takes who it's for: Everyone (any groups sent dropped), or the groups ticked, each once", () => {
+    const g1 = "5d0c2b7e-0000-4000-8000-0000000000a1", g2 = "5d0c2b7e-0000-4000-8000-0000000000a2";
+    expect(checkEvent(input({ groupIds: [g1] }), TODAY, { repeats: true })).toMatchObject({ ok: true, audience: { audience: "everyone", groupIds: [] } });
+    expect(checkEvent(input({ audience: "groups", groupIds: [g1, g2, g1] }), TODAY, { repeats: true })).toMatchObject({ ok: true, audience: { audience: "groups", groupIds: [g1, g2] } });
+    expect(checkEvent(input({ audience: "groups", groupIds: [] }), TODAY, { repeats: true })).toEqual({ ok: false, errors: ["Tick at least one group, or choose Everyone."] });
+    expect(checkEvent(input({ audience: "some" }), TODAY, { repeats: true })).toEqual({ ok: false, errors: ["Choose who it's for."] });
   });
   it("drops the times of an all-day event, and takes a first and last day", () => {
     const r = checkEvent(input({ allDay: true, endsOn: "2026-12-05", startsAt: "", endsAt: "" }), TODAY, { repeats: true });

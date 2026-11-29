@@ -36,6 +36,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Accounting.Link.ReadWrite": "Link families to accounting: see every family's link to the books, with every family's guardians' names and sign-in addresses; make a family in the portal from a QuickBooks customer no family is linked to; and take a name, an inactive customer or an active one, or a student's family from the books into the portal; and, with the permission that changes families, send the portal's name, student's family or inactive status of a difference to QuickBooks",
   "Calendar.Event.Read": "See the club's calendar events, with their notes for staff",
   "Calendar.Event.ReadWrite": "Add, change and cancel the club's calendar events",
+  "Calendar.Groups.ReadWrite": "Keep the groups of students an event can be for: make and rename them, and add or remove students",
   "Messages.Post.ReadWrite": "Post messages to every family, edit your own, and see every message with who it was emailed to",
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
   "Settings.Messages.ReadWrite": "Allow messages to be emailed to families, or stop it",
@@ -49,7 +50,7 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
   { area: "Seasons", permissions: ["Season.Steps.Read", "Season.Steps.ReadWrite", "Season.Progress.Read", "Season.Progress.ReadWrite"] },
   { area: "Forms", permissions: ["Forms.Signature.Read", "Forms.Signature.ReadWrite"] },
   { area: "Volunteering", permissions: ["Volunteer.Event.Read", "Volunteer.Event.ReadWrite", "Volunteer.Credit.ReadWrite"] },
-  { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite"] },
+  { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite", "Calendar.Groups.ReadWrite"] },
   { area: "Money", permissions: ["Finance.Balance.Read"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite"] },
   { area: "Staff and club", permissions: ["Staff.Users.Read", "Settings.Club.Read", "Settings.Club.ReadWrite", "Settings.Emails.ReadWrite"] },
@@ -58,9 +59,11 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
 /**
  * A change whose "see" permission has another name: its pages and actions all need that one too, so the checklist
  * brings it (the roster's changes are made from the roster pages, behind Roster.Read; a family is made from a customer
- * on Reconciliation, a Roster.Read page too; the emails' words are changed on Settings, behind Settings.Club.Read).
+ * on Reconciliation, a Roster.Read page too; the emails' words are changed on Settings, behind Settings.Club.Read; the calendar's groups list every family's
+ * students, behind Roster.Read).
  */
-const SEE_WITH: Partial<Record<Permission, Permission>> = { "Roster.Family.ReadWrite": "Roster.Read", "Accounting.Link.ReadWrite": "Roster.Read", "Settings.Emails.ReadWrite": "Settings.Club.Read" };
+const SEE_WITH: Partial<Record<Permission, Permission>> = { "Roster.Family.ReadWrite": "Roster.Read", "Accounting.Link.ReadWrite": "Roster.Read", "Settings.Emails.ReadWrite": "Settings.Club.Read",
+  "Calendar.Groups.ReadWrite": "Roster.Read" };
 
 /**
  * The permission a ticked one brings with it: a ReadWrite brings its Read (rules.ts gives X.Read to a role that names

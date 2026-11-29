@@ -1,0 +1,72 @@
+"use client";
+import { createContext, startTransition, useActionState, useContext, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { ActionOutcome } from "@/app/components/notice";
+import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
+import { Button, TextInput } from "@/app/components/ui";
+import { PRESS_MAX } from "@/lib/bulk";
+
+// The Groups pages' forms and presses (docs/superpowers/specs/2026-11-29-calendar-design.md, section 6): a group's name
+// in a Drawer (Add a group, Rename this group), Remove from the group on each student's row, and Add students on many
+// at once. Each is given only what it shows: names, and the bound action, which carries the ids.
+type Done = { ok: true; message: string; groupId?: string } | { ok: false; errors: string[] };
+const failed: Done = { ok: false, errors: [ACTION_FAILED] };
+
+/** A group's name: a new group opens its page, where its students are added; a rename says what it did here. */
+export function GroupNameForm({ id, initial, label, save }: { id: string; initial?: string; label: string; save: (name: string) => Promise<Done> }) {
+  const router = useRouter();
+  const [name, setName] = useState(initial ?? "");
+  const [state, run, pending] = useActionState(async () => {
+    const r = await safely(() => save(name), failed);
+    if (r.ok && r.groupId) router.push(`/staff/calendar/groups/${r.groupId}`);
+    return r;
+  }, null);
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
+      <TextInput id={`${id}-name`} label="Name" hint="Such as Drumline, Color guard or Jazz band. Families see it on the group's events." maxLength={60}
+        value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+      {state && <ActionOutcome state={state} />}
+      <p><Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : label}</Button></p>
+    </form>
+  );
+}
+
+// A row's press re-reads the page and its row goes, so the answers are kept above the list, the newest first.
+const Answers = createContext<(r: Done) => void>(() => {});
+
+export function PressAnswers({ children }: { children: ReactNode }) {
+  const [outcomes, setOutcomes] = useState<{ n: number; state: Done }[]>([]);
+  const pressed = useRef(0);
+  const add = (r: Done) => { const n = ++pressed.current; setOutcomes((had) => [{ n, state: r }, ...had]); };
+  return (
+    <Answers.Provider value={add}>
+      {outcomes.map((o) => <ActionOutcome key={o.n} state={o.state} />)}
+      {children}
+    </Answers.Provider>
+  );
+}
+
+/** Remove from the group, on a student's row: the student's name is read out with it, not drawn. */
+export function RemoveStudent({ who, act }: { who: string; act: () => Promise<Done> }) {
+  const add = useContext(Answers);
+  const [pending, start] = useTransition();
+  const press = () => { if (!pending) start(async () => { const r = await safely(() => act(), failed); add(r.ok ? r : { ok: false, errors: r.errors.map((e) => `${who}: ${e}`) }); }); };
+  return (
+    <Button variant="outlined" size="sm" busy={pending} onClick={press}>
+      {pending ? "Removing…" : "Remove from the group"}<span className="visually-hidden">: {who}</span>
+    </Button>
+  );
+}
+
+/** A student the Add students press can take: their id, name and family's name, as the row shows them. */
+export type StudentPick = { id: string; name: string; familyName: string };
+
+export function AddStudentsBulk({ group, rows, act }: { group: string; rows: StudentPick[]; act: (ids: string[]) => Promise<BulkAnswer> }) {
+  const shown = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}, ${r.familyName}` }]));
+  const words = (n: number) => (n === 1 ? "Add 1 student" : `Add ${n} students`);
+  return (
+    <BulkAction rows={shown} cap={PRESS_MAX} label={words} confirmLabel={(n) => `${words(n)} to ${group}`} busyLabel="Adding…" done="Added"
+      description="Their families see this group's events on their calendar at once." act={act} />
+  );
+}
