@@ -864,6 +864,8 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
     await page.screenshot(shot("square-store-settings-connect", info.project.name));
     await page.goto("/staff/settings/square");
     await expect(page.getByRole("heading", { level: 1, name: "Square" })).toBeVisible();
+    // Off in the seed, so tests/e2e/staff-pages.spec.ts can't open it: its sideways check is made here.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await settle(page);
     await page.screenshot(shot("square-settings", info.project.name));
 

@@ -45,7 +45,14 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/settings/parents/setup": ["signins", "welcome", "level"].map((step) => ({ path: `/staff/settings/parents/setup?step=${step}` })),
 };
 
-const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`));
+/**
+ * A plugin's page that is Not found in the seed, where the plugin is off: Square settings, there only while the club's
+ * store is in Square. tests/e2e/screenshots.spec.ts opens it with the store turned to Square, at 390 and 1440, and
+ * checks there that it doesn't scroll sideways.
+ */
+const OFF_IN_SEED = ["/staff/settings/square"];
+
+const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`)).filter((r) => !OFF_IN_SEED.includes(r));
 const visitsOf = (route: string): Visit[] => VISITS[route] ?? (route.includes("[") ? [] : [{ path: route }]);
 
 // A control in the page's accessibility tree, as Playwright writes it, with no name: `- button`, `- link:`, `- textbox`.
