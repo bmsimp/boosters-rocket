@@ -470,13 +470,6 @@
       "when": 1795929887962,
       "tag": "0066_calendar_feed",
       "breakpoints": true
-    },
-    {
-      "idx": 67,
-      "version": "7",
-      "when": 1795964099552,
-      "tag": "0067_calendar_mail",
-      "breakpoints": true
     }
   ]
 }
