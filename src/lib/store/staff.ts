@@ -55,7 +55,7 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
 }
 
 /** An item as Store items lists it: its sizes, the lowest and highest price, what is left, and whether families see it. */
-export type StaffItem = { id: string; name: string; shown: boolean; sizes: number; low: number; high: number; left: number | null };
+export type StaffItem = { id: string; name: string; photoId: string | null; shown: boolean; sizes: number; low: number; high: number; left: number | null };
 
 /** Every item of the club's store that its source still sells, shown ones first in their order, then the hidden by name. */
 export async function storeItemsForStaff(): Promise<{ source: string | null; items: StaffItem[] }> {
@@ -70,7 +70,7 @@ export async function storeItemsForStaff(): Promise<{ source: string | null; ite
       const mine = options.filter((o) => o.itemId === i.id);
       const prices = mine.map((o) => o.priceCents);
       const lefts = mine.map(leftOf);
-      return { id: i.id, name: i.name, shown: i.shown, sizes: mine.length, low: prices.length ? Math.min(...prices) : 0, high: prices.length ? Math.max(...prices) : 0,
+      return { id: i.id, name: i.name, photoId: i.photoId, shown: i.shown, sizes: mine.length, low: prices.length ? Math.min(...prices) : 0, high: prices.length ? Math.max(...prices) : 0,
         left: lefts.some((l) => l === null) ? null : lefts.reduce<number>((n, l) => n + (l ?? 0), 0) };
     }),
   };
@@ -130,11 +130,14 @@ export type StaffOrder = {
   forNames: string; items: string;
 };
 
+/** Which orders each view of Store orders holds (its download the same). */
+export const ordersWhere = (show: OrdersShown) => (show === "waiting" ? inArray(storeOrder.state, ["waiting", "table"])
+  : show === "ready" ? and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt))
+    : show === "picked" ? isNotNull(storeOrder.pickedUpAt) : undefined);
+
 /** The orders of every family, by what is shown: oldest first while there is something to do, newest first for All and Picked up. */
 export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder[]> {
-  const where = show === "waiting" ? inArray(storeOrder.state, ["waiting", "table"])
-    : show === "ready" ? and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt))
-      : show === "picked" ? isNotNull(storeOrder.pickedUpAt) : undefined;
+  const where = ordersWhere(show);
   const newestFirst = show === "all" || show === "picked";
   const orders = await db.select({ o: storeOrder, familyName: family.name }).from(storeOrder).innerJoin(family, eq(family.id, storeOrder.familyId))
     .where(where).orderBy(newestFirst ? desc(storeOrder.createdAt) : asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);

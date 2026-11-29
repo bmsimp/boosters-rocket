@@ -1,7 +1,7 @@
 import { requireStaffPage } from "@/lib/guards";
-import { storedWhere, storeWhere } from "@/lib/store/where";
+import { payWayOf, storedWhere, storeWhere } from "@/lib/store/where";
 import { storePlugins } from "@/lib/store/staff";
-import { Card, LinkButton, Notice } from "@/app/components/ui";
+import { Card, LinkButton } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { WhereForm } from "./where-form";
 import { setStoreWhereAction } from "./actions";
@@ -19,11 +19,14 @@ export default async function StoreSettingsPage() {
   const ctx = await requireStaffPage("Settings.Store.ReadWrite");
   const [w, current] = await Promise.all([storeWhere(), storedWhere()]);
   const plugins = storePlugins();
+  // How families would pay in the portal's own store: through the accounting system that is on, when it takes payment
+  // for an order (slice P3), or at the booster table, where staff mark each order paid (slice C2).
+  const portalPay = await payWayOf({ kind: "portal" });
   const options = [
     ...plugins.map((p) => ({ value: p.key, label: p.name, hint: `Your items, sizes and stock are in ${p.name}. Families pay on ${p.name}.` })),
-    // The portal's own store is offered once its items can be added here (the store spec's slice C2); until then only
-    // while it is already the club's choice.
-    ...(current === "portal" ? [{ value: "portal", label: "The portal's store", hint: "You add items, sizes and stock here. Families pay at the booster table." }] : []),
+    { value: "portal", label: "The portal's store", hint: portalPay?.kind === "accounting"
+      ? `You add items, sizes and stock here. Families pay through ${portalPay.plugin.name}.`
+      : "You add items, sizes and stock here. Families pay at the booster table, and staff mark each order paid." },
     { value: "none", label: "No store", hint: "Families don't see a store." },
   ];
   const known = options.some((o) => o.value === current) ? current : "none";
@@ -31,9 +34,8 @@ export default async function StoreSettingsPage() {
   return (
     <main className="wrap single">
       <SettingsHeader effective={ctx.effective} title="Store" lede="Sell spirit wear, tickets and fundraiser items to your families, from wherever the club already sells them."
-        actions={w.kind !== "none" ? <LinkButton href="/staff/store/items">Choose items to show</LinkButton> : undefined} />
+        actions={w.kind !== "none" ? <LinkButton href={w.kind === "portal" ? "/staff/store/items?add=item" : "/staff/store/items"}>{w.kind === "portal" ? "Add store items" : "Choose items to show"}</LinkButton> : undefined} />
       <Card title="Where is the club's store?" titleId="where-h">
-        {plugins.length === 0 && w.kind === "none" && <Notice tone="info" live="none">No store service is installed in this release yet, so the store stays off.</Notice>}
         <WhereForm options={options} current={known} save={setStoreWhereAction} />
       </Card>
       {w.kind === "provider" && step && <Card title={w.plugin.name} titleId="store-step-h">{step}</Card>}

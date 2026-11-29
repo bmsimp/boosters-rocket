@@ -12,9 +12,18 @@ export function BagIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-/** An item's picture: no photo is kept yet (the store spec's slice C2), so every item shows the store's own mark. `big`: the item's own page, capped so its sizes stay in the first screenful. */
-export function ItemPhoto({ big = false }: { big?: boolean }) {
-  return <span className={big ? "store-photo is-big" : "store-photo"} aria-hidden="true"><BagIcon size={48} /></span>;
+/**
+ * An item's picture: its photo, served by the portal's own route (src/app/(parent)/store/photos/[id]/route.ts), or the
+ * store's own mark for an item with none. Drawn beside the item's name, so it says nothing the name doesn't. `big`: the
+ * item's own page, capped so its sizes stay in the first screenful.
+ */
+export function ItemPhoto({ photoId, big = false }: { photoId: string | null; big?: boolean }) {
+  return (
+    <span className={big ? "store-photo is-big" : "store-photo"} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session and is never cached */}
+      {photoId ? <img src={`/store/photos/${photoId}`} alt="" loading={big ? undefined : "lazy"} /> : <BagIcon size={48} />}
+    </span>
+  );
 }
 
 /** Whom a line is for, inside a sentence: "For Maya", "For the family". */

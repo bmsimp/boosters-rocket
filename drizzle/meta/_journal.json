@@ -498,6 +498,13 @@
       "when": 1795973238734,
       "tag": "0070_club_store",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795975446191,
+      "tag": "0071_store_portal",
+      "breakpoints": true
     }
   ]
 }
