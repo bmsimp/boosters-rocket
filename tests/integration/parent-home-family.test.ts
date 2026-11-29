@@ -261,12 +261,12 @@ describe("Home", () => {
     asParent(a.identity);
     const html = await renderPage(ParentHome);
     // The season ruler, the club's messages (A hasn't read the one message seedTwoFamilies() posts), then the sections
-    // in the order a phone shows them: To do, the students, the total owed, the details.
-    expect([...html.matchAll(/<section class="([^"]+)"/g)].map((m) => m[1])).toEqual(["season", "box box-tonal home-messages", "home-todo", "home-students", "box money", "box details-box"]);
+    // in the order a phone shows them: To do, Coming up (the calendar's slice C2), the students, the total owed, the details.
+    expect([...html.matchAll(/<section class="([^"]+)"/g)].map((m) => m[1])).toEqual(["season", "box box-tonal home-messages", "home-todo", "home-coming-up", "home-students", "box money", "box details-box"]);
     // The family's name stands once, as the page's heading (the Display link's label and the details hold the parent's own name).
     expect(html.split("Alderquist Family")).toHaveLength(2);
     // The open invoices are To do's first rows, each with a compact Pay: the soonest-due one primary, the others secondary.
-    const todo = html.slice(html.indexOf(`<section class="home-todo"`), html.indexOf(`<section class="home-students"`));
+    const todo = html.slice(html.indexOf(`<section class="home-todo"`), html.indexOf(`<section class="home-coming-up"`));
     for (const words of moneyMarkers(FAMILY_A, "open")) expect(html).toContain(words);
     for (const words of moneyMarkers(FAMILY_A, "open").filter((w) => w !== "$14,283.16")) expect(todo).toContain(words);
     expect(todo).toContain(`href="https://connect.intuit.com/t/scs-v1-alderquist-7101"`);
