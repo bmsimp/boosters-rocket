@@ -173,6 +173,14 @@ export async function undoPickedUp(id: string, op: StaffOp): Promise<Done> {
   });
 }
 
+/** How many items families see in the club's store now, for Settings' Overview. */
+export async function shownItemCount(): Promise<number> {
+  const source = sourceOf(await storeWhere());
+  if (!source) return 0;
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(storeItem).where(and(eq(storeItem.source, source), eq(storeItem.shown, true), isNull(storeItem.goneAt)));
+  return r?.n ?? 0;
+}
+
 /** How many paid orders wait to be handed out, for the staff home. */
 export async function ordersToHandOut(): Promise<number> {
   const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt)));

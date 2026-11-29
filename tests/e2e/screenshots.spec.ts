@@ -142,7 +142,9 @@ test("the parent's Home and tabs with no books, for the owner to look at", async
  * on a phone, and Integrations, at each project's width.
  */
 test("the staff menu and Integrations with no books, for the owner to look at", async ({ page }, info) => {
+  // No books and no store: the Money group is all QuickBooks' and the store's (tests/e2e/store-seed.ts opens one).
   await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json({ where: "none" })} WHERE key = 'store.where'`;
   try {
     await page.goto("/staff");
     if (info.project.name === "phone") {
@@ -167,6 +169,7 @@ test("the staff menu and Integrations with no books, for the owner to look at", 
     await page.screenshot(shot("no-books-integrations", info.project.name));
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }
 });
 
@@ -662,7 +665,7 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/store");
     await expect(page.getByRole("heading", { level: 1, name: "Store" })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Marching band T-shirt/ })).toBeVisible();
+    await expect(page.locator(".store-item", { hasText: "Marching band T-shirt" })).toBeVisible();
     await settle(page);
     await page.screenshot(shot(`store-parent-store-${scheme}`, info.project.name));
   }

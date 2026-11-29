@@ -38,7 +38,7 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
   const blocked = lines.filter((l) => l.problem !== null);
   return (
     <>
-      <List label="In your bag">
+      <List label="In your bag" className="store-bag">
         {lines.map((l) => (
           <ListRow key={l.id} title={`${l.itemName}, ${l.optionName}`}
             meta={[`For ${l.forName}`, l.problem?.kind === "unavailable" ? "Not available now" : l.problem?.kind === "short" ? `Only ${l.problem.left} left` : formatMoney(l.priceCents * l.quantity)]}

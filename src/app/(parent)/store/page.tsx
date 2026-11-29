@@ -5,8 +5,8 @@ import { bagPieces, myOrders, shownItems } from "@/lib/store/my-store";
 import { piecesWords, priceFrom } from "@/lib/store/rules";
 import { storeWhere } from "@/lib/store/where";
 import { activeFamilyOf } from "@/lib/families/session-family";
-import { Card, EmptyState, LinkButton, List, ListRow, LocalTime, PageHeader } from "../../components/ui";
-import { BagIcon, ItemPhoto, OrderBadge, money, orderSummary } from "./store-parts";
+import { Card, EmptyState, LinkButton, List, ListRow, LocalTime, PageHeader, StatusBadge } from "../../components/ui";
+import { BagIcon, ItemPhoto, money, orderStatus, orderSummary } from "./store-parts";
 
 export const metadata = { title: "Store" };
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export default async function StorePage() {
                 <ItemPhoto />
                 <span className="store-item-name">{i.name}</span>
                 <span className="store-item-price num">{priceFrom(i.options.map((o) => o.priceCents), money)}</span>
-                {i.soldOut && <span className="store-item-price">Sold out</span>}
+                {i.soldOut && <StatusBadge tone="neutral">Sold out</StatusBadge>}
               </Link>
             </li>
           ))}
@@ -44,9 +44,8 @@ export default async function StorePage() {
         {orders.length === 0 ? <EmptyState title="No orders yet.">Your orders show here once you check out.</EmptyState> : (
           <List label="Your orders">
             {orders.map((o) => (
-              <ListRow key={o.id} href={`/store/orders/${o.id}`} title={orderSummary(o.lines)}
-                meta={[<LocalTime key="at" iso={o.placedAt.toISOString()} dateOnly />, money(o.totalCents)]}
-                trail={<OrderBadge state={o.state} pickedUp={o.pickedUp} />} />
+              <ListRow key={o.id} href={`/store/orders/${o.id}`} title={orderSummary(o.lines)} status={orderStatus(o.state, o.pickedUp)}
+                meta={[<LocalTime key="at" iso={o.placedAt.toISOString()} dateOnly />, money(o.totalCents)]} />
             ))}
           </List>
         )}

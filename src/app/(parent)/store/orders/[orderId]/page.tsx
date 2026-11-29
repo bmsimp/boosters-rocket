@@ -4,7 +4,7 @@ import { myOrder } from "@/lib/store/my-store";
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { checkerName, payWayOf, storeWhere } from "@/lib/store/where";
 import { installedPlugin } from "@/plugins/index";
-import { Card, DataTable, LinkButton, LocalTime, Notice, PageHeader } from "../../../../components/ui";
+import { Card, LinkButton, List, ListRow, LocalTime, Notice, PageHeader } from "../../../../components/ui";
 import { OrderBadge, money } from "../../store-parts";
 import { CheckAgain } from "./check-again";
 import { checkOrderAction } from "../../actions";
@@ -45,12 +45,11 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
       {(order.state === "expired" || order.state === "cancelled") && <Notice tone="info" live="none">This order wasn&apos;t paid, so nothing was charged. Its items went back to the store.</Notice>}
       {order.state === "refunded" && <Notice tone="info" live="none">This order was refunded.</Notice>}
       <Card title="What you ordered" titleId="lines-h">
-        <DataTable caption="What you ordered" captionHidden rows={order.lines.map((l, i) => ({ ...l, key: String(i) }))} rowKey={(l) => l.key} columns={[
-          { key: "item", header: "Item", rowHeader: true, cell: (l) => `${l.itemName}, ${l.optionName}` },
-          { key: "for", header: "For", cell: (l) => l.forName },
-          { key: "qty", header: "How many", numeric: true, cell: (l) => l.quantity },
-          { key: "amount", header: "Amount", numeric: true, cell: (l) => money(l.priceCents * l.quantity) },
-        ]} />
+        <List label="What you ordered">
+          {order.lines.map((l, i) => (
+            <ListRow key={i} title={`${l.itemName}, ${l.optionName}`} meta={[`For ${l.forName}`, `${l.quantity} at ${money(l.priceCents)}`]} amount={money(l.priceCents * l.quantity)} />
+          ))}
+        </List>
         <p className="store-total"><span>{order.state === "paid" || order.state === "refunded" ? "Total paid" : "Total"}</span><span className="num">{money(order.totalCents)}</span></p>
         {order.state !== "table" && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
       </Card>

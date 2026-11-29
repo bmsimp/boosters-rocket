@@ -23,12 +23,16 @@ export function OrderBadge({ state, pickedUp }: { state: OrderState; pickedUp: b
   return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>;
 }
 
-/** "3 T-shirts, Youth M and Adult L, for Maya": an order's lines in one line, for a list row. */
-export function orderSummary(lines: readonly { itemName: string; optionName: string; quantity: number; forName: string }[]): ReactNode {
-  const pieces = lines.reduce((n, l) => n + l.quantity, 0);
+/** An order's state as a list row's status: its tone's icon, and its words at the start of the meta line. */
+export function orderStatus(state: OrderState, pickedUp: boolean): { tone: Tone; words: string } {
+  const w = orderWords(state, pickedUp);
+  return { tone: w.tone as Tone, words: w.words };
+}
+
+/** "Band hoodie and 2 more": an order's items in a few words, for a list row's title. */
+export function orderSummary(lines: readonly { itemName: string }[]): ReactNode {
   const items = [...new Set(lines.map((l) => l.itemName))];
-  const who = [...new Set(lines.map((l) => l.forName))];
-  return `${pieces} ${pieces === 1 ? "piece" : "pieces"}: ${items.join(", ")}, for ${who.join(" and ")}`;
+  return items.length <= 1 ? (items[0] ?? "") : `${items[0]} and ${items.length - 1} more`;
 }
 
 /** An amount, in the club's one way. */
