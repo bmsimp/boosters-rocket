@@ -1,6 +1,6 @@
 # Native apps — design
 
-**Status:** a draft for the owner, 2026-11-29. Nothing is built, and nothing here is decided until he answers section 7.
+**Status:** approved by the owner on 2026-11-29, with his answers in section 7. Web Push (section 6) is being built.
 **Asked for by:** the owner, 2026-11-16 ("Later, if wanted" in the roadmap): the portal on iOS and Android, one day
 as branded native apps per club.
 
@@ -112,16 +112,19 @@ leaves the privacy rules nearly as they are. (b1) puts accounts, reviews and fee
 out. (b2) is the only store path that fits rule 8, at the price of a service we run for every club and our icon on
 the home screen; it buys link capture on iPhones, the one thing (a) can't.
 
-**First step: Web Push for club messages, one slice.** The portal makes its VAPID keys; a parent in the installed app
-gets one button, **Turn on notifications** (on Display, and once after install); a new club message sends a push with
-the club's name and "New message", and nothing else; the subscription is the device's, as above. Then due-date
-reminders and shift reminders, each a slice, each with a switch for the parent. Before the slice: a mock with the real
-words (rule 10).
+**First step: Web Push, all three kinds at once** (the owner's answer 2): club messages, due-date reminders and shift
+reminders ship together. The portal makes its VAPID keys at install and keeps them as secrets that never reach the
+browser; a parent turns notifications on for this device on the Display page, with a choice per kind (Messages, Due
+dates, Shifts); each push goes from the path that already sends that mail, through a queue with backoff, and carries
+a short club-wide line and a link to a portal page, which a press opens. The library is `web-push` (MIT-compatible
+MPL-2.0, Node only), pinned exactly at 3.6.7: 4.0.0 came out on 2026-11-06, ships no types and has had no time to
+settle.
 
-## 7. Open questions for Brian
+## 7. The owner's answers (2026-11-29)
 
-1. May the service worker add a push handler and a notification-click handler that store nothing? Recommended: yes.
-2. Should the first push be club messages only, with due-date and shift reminders after? Recommended: yes.
-3. Is a shared "Boosters Rocket" app with our icon, the club leading inside, acceptable in place of per-club store apps? Recommended: yes, and not before (a) has shipped.
-4. Should per-club store apps be ruled out, since Apple would make each club hold its own developer account? Recommended: yes.
-5. Should the in-app QR scanner stay off the list, with the phone's camera as the way to check in? Recommended: yes, until the shared app brings a native one.
+1. The service worker may gain a `push` handler and a `notificationclick` handler that store nothing; it still
+   caches only `/offline.html`. `AGENTS.md`'s rule and `tests/unit/pwa-static.test.ts` change to match, with the build.
+2. Changed: all notifications at once. Club messages, due-date reminders and shift reminders ship together.
+3. Yes: one shared store app (b2), but later, only after the web app work ships.
+4. So per-club store apps (b1) are ruled out.
+5. Yes: the phone's camera stays the way to check in; no in-app scanner.
