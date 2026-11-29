@@ -159,9 +159,10 @@ its button reads **Order now, pay at the booster table**, and staff see the orde
   served by the portal. A webhook checks its signature first, reads the order back before changing a row, and never
   attaches an order the portal didn't make (a sale at the table) to a family. Tokens are sealed; provider env is
   server-only, read inside the plugin. Every route answers `no-store` and is in `ROUTE_HANDLERS`.
-- **Audit:** `store.where.changed`, `store.connected`, `store.disconnected`, `store.items.shown`,
-  `store.items.hidden`, `store.item.saved`, `store.order.paidByHand`, `store.order.cancelled`,
-  `store.order.pickedUp`, `store.order.pickupUndone`, `store.orders.family.read`.
+- **Audit:** `store.where.changed`, `store.connected`, `store.disconnected`, `store.item.shown` and
+  `store.item.hidden` (one row each, as bulk presses do every row by its own press), `store.item.saved`,
+  `store.order.paidByHand`, `store.order.cancelled`, `store.order.picked_up`, `store.order.pickup_undone`,
+  `store.orders.family.read` (names as built in C1, `docs/agents/store.md`).
 - **Permissions:** `Store.Items.ReadWrite`, `Store.Orders.Read`, `Store.Orders.ReadWrite`, and
   `Settings.Store.ReadWrite` (Admin only).
 
