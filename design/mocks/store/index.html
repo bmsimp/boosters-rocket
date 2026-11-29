@@ -153,7 +153,7 @@
       <tbody>
         <tr><th scope="row">Square</th><td><b>Pay $90.00 on Square</b><span class="when">You'll pay on Square's secure page, then come back here.</span></td></tr>
         <tr><th scope="row">Stripe</th><td><b>Pay $90.00 on Stripe</b><span class="when">You'll pay on Stripe's secure page, then come back here.</span></td></tr>
-        <tr><th scope="row">The portal's, with QuickBooks</th><td><b>Pay $90.00 online</b><span class="when">We'll make an invoice and open its Pay online page. Come back here when you've paid.</span></td></tr>
+        <tr><th scope="row">QuickBooks Online</th><td><b>Pay $90.00 online</b><span class="when">We'll make an invoice and open its Pay online page. Come back here when you've paid.</span></td></tr>
         <tr><th scope="row">The portal's, with no accounting (or a family not linked)</th><td><b>Order now, pay at the booster table</b><span class="when">We'll save your order. Pay when you pick it up.</span></td></tr>
       </tbody>
     </table>
@@ -197,7 +197,7 @@
 
 <!-- Screen 4 -->
 <hr class="mock-rule">
-<p class="mock-caption" id="screen-4"><b>Screen 4. Staff: Settings, Integrations, Store</b> (<code>/staff/settings/store</code>), at 1440 wide. The first thing on the page is where the club's store is. The chosen one's step is drawn under the choice; here the portal's store, with QuickBooks Online on. Nothing leaves the portal until the step's own button is pressed.</p>
+<p class="mock-caption" id="screen-4"><b>Screen 4. Staff: Settings, Integrations, Store</b> (<code>/staff/settings/store</code>), at 1440 wide. The first thing on the page is where the club's store is. The chosen one's step is drawn under the choice; here QuickBooks Online (section 9 of the spec, the owner's redesign): the store's items are the club's QuickBooks products and services. Nothing leaves the portal until the step's own button is pressed.</p>
 <div class="mock-desk">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
   <main class="wrap single" style="max-width: 960px">
@@ -208,17 +208,17 @@
         <div class="choices">
           <label class="choice"><input type="radio" name="where" value="square"><span><b>Square</b><small>Your items, sizes and stock are in Square. Families pay on Square.</small></span></label>
           <label class="choice"><input type="radio" name="where" value="stripe"><span><b>Stripe</b><small>Your products and prices are in Stripe. Families pay on Stripe.</small></span></label>
-          <label class="choice"><input type="radio" name="where" value="portal" checked><span><b>The portal's store</b><small>You add items, sizes and stock here. Families pay through QuickBooks Online.</small></span></label>
+          <label class="choice"><input type="radio" name="where" value="quickbooks" checked><span><b>QuickBooks Online</b><small>Your products and services are in QuickBooks. Families pay an invoice online.</small></span></label>
           <label class="choice"><input type="radio" name="where" value="none"><span><b>No store</b><small>Families don't see a store.</small></span></label>
         </div>
       </fieldset>
       <section class="box-section" aria-labelledby="pay-h" style="margin-top: var(--s5)"><h3 id="pay-h">How families pay</h3>
-        <p>Each order becomes an invoice on the family's customer in QuickBooks, with its Pay online button. The order reads paid when QuickBooks shows it paid.</p>
+        <p>Each order becomes an invoice on the family's customer in QuickBooks, with its Pay online button. QuickBooks adds sales tax on taxable items.</p>
         <dl class="details"><dt>Unpaid orders</dt><dd>Cancelled after 7 days, and their stock returned</dd><dt>Families not linked</dt><dd>Pay at the booster table</dd></dl>
       </section>
-      <div class="box-foot"><button class="btn btn-lg" type="button">Use the portal's store</button></div>
+      <div class="box-foot"><button class="btn btn-lg" type="button">Use QuickBooks Online</button></div>
     </form>
-    <p class="mock-caption" style="padding: 0; margin-inline: 0">With no accounting system on, the same step reads: "Families pay at the booster table. Staff mark each order paid on Store orders." and the button is the same.</p>
+    <p class="mock-caption" style="padding: 0; margin-inline: 0">With no accounting system on, QuickBooks Online isn't offered and <b>The portal's store</b> is: "You add items, sizes and stock here. Families pay at the booster table." With QuickBooks on, the portal's store isn't offered, so nothing is sold that the books don't know.</p>
   </main>
 </div>
 
@@ -286,7 +286,7 @@
   </main>
 </div>
 
-<p class="mock-caption"><b>Add an item</b>, a Drawer from Store items (<code>?add=item</code>), for the portal's store only.</p>
+<p class="mock-caption"><b>Add an item</b>, a Drawer from Store items (<code>?add=item</code>), for the portal's store only, which is offered only with no accounting system on. With QuickBooks, items come from QuickBooks instead (screens 6b to 6d).</p>
 <div class="mock-phone">
   <div class="box sheet-drawer" role="dialog" aria-labelledby="item-h" aria-describedby="item-d">
     <div class="sheet-head"><h2 id="item-h">Add an item</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div>
@@ -300,11 +300,123 @@
         <div class="store-size"><div class="field"><label class="field-label" for="s1n">Size</label><input type="text" id="s1n" value="Youth M"></div><div class="field"><label class="field-label" for="s1p">Price</label><input type="text" inputmode="decimal" id="s1p" value="18.00"></div></div>
         <div class="field"><label class="field-label" for="s1s">Youth M in stock</label><input type="text" inputmode="numeric" id="s1s" value="12"></div>
         <p><button class="btn btn-tonal" type="button">Add a size</button></p>
-        <div class="field"><label class="field-label" for="i-qb">QuickBooks product</label><p class="field-hint">Where the sales go in your books.</p><select id="i-qb"><option selected>Spirit wear sales</option><option>Fundraiser sales</option><option>Ticket sales</option></select></div>
       </form>
     </div>
     <div class="sheet-foot"><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Add this item</button></div>
   </div>
+</div>
+
+<!-- Screen 6b: the QuickBooks-native store (spec section 9) -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-6b"><b>Screen 6b. Staff: Store items, with the store in QuickBooks</b> (spec section 9), at 1440 wide. Every product and service read from QuickBooks, new ones hidden. Staff pick which families see, in bulk. <b>Group 3 items as sizes</b> turns QuickBooks items kept one per size into one store item. A row's name opens <b>Change store details</b> (screen 6c). The page's main button opens <b>Create an item in QuickBooks</b> (screen 6d).</p>
+<div class="mock-desk">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
+  <main class="wrap single" style="max-width: 1280px">
+    <div class="page-head"><div><h1 class="page-title">Store items</h1><p class="lede">Your products and services from QuickBooks. Choose which ones families see.</p></div>
+      <div class="page-actions"><button class="btn btn-outlined btn-lg" type="button">Read items from QuickBooks</button><a class="btn btn-lg" href="#screen-6d">Create an item in QuickBooks</a></div></div>
+    <div class="notice notice-due" role="status" style="margin-top: var(--s4)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.2"></circle><path d="M12 7v6l3.5 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">To do</span> 1 item from before needs its own QuickBooks item: Band hoodie. It's hidden until then.<div class="box-foot"><a class="btn btn-tonal" href="#screen-6d">Create it in QuickBooks</a></div></div></div>
+    <section class="box" aria-labelledby="qitems-h" style="margin-top: var(--s4)"><h2 id="qitems-h" class="visually-hidden">Items from QuickBooks</h2>
+      <div class="toolbar" role="group" aria-label="Find items" style="display:flex; gap: var(--s3); flex-wrap: wrap">
+        <div class="field" style="min-width: 16rem"><label class="field-label" for="q-search">Search</label><input type="search" id="q-search" placeholder="Name"></div>
+        <div class="field"><label class="field-label" for="q-cat">Category</label><select id="q-cat"><option selected>All categories</option><option>Spirit wear</option><option>Tickets</option><option>Fundraisers</option><option>No category</option></select></div>
+      </div>
+      <table class="table">
+        <caption>Items from QuickBooks: 31 items, 3 shown. Read 6 minutes ago.</caption>
+        <thead><tr><th scope="col"><span class="bulk-check"><label><input type="checkbox" aria-label="Select all items"></label></span></th><th scope="col">Item</th><th scope="col">Category</th><th scope="col">Sizes</th><th scope="col" class="t-num">Price</th><th scope="col">Sales tax</th><th scope="col" class="t-num">In stock</th><th scope="col">In the store</th></tr></thead>
+        <tbody>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Marching band T-shirt"></label></span></td><th scope="row"><span class="mock-item"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/></svg></span><a href="#screen-6c">Marching band T-shirt</a></span></th><td>Spirit wear</td><td>4 sizes, kept here</td><td class="t-num">$18.00 to $20.00</td><td>Taxable</td><td class="t-num">41</td>
+            <td><span class="badge badge-done"><svg class="status-icon tone-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M5 8.2l2 2 4-4.2" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Shown</span></td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Winter concert ticket"></label></span></td><th scope="row"><span class="mock-item"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4z"/></svg></span><a href="#screen-6c">Winter concert ticket</a></span></th><td>Tickets</td><td>One size</td><td class="t-num">$8.00</td><td>Tax exempt</td><td class="t-num">112</td>
+            <td><span class="badge badge-done"><svg class="status-icon tone-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M5 8.2l2 2 4-4.2" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Shown</span></td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Booster sweatpants" checked></label></span></td><th scope="row"><span class="mock-item"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3h10l1 18h-4l-2-11-2 11H6z"/></svg></span><a href="#screen-6c">Sweatpants Youth M</a></span></th><td>Spirit wear</td><td>One size</td><td class="t-num">$24.00</td><td>Taxable</td><td class="t-num">9 <span class="when">in QuickBooks</span></td>
+            <td><span class="badge"><svg class="status-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>Hidden</span></td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Sweatpants Youth L" checked></label></span></td><th scope="row"><span class="mock-item"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3h10l1 18h-4l-2-11-2 11H6z"/></svg></span><a href="#screen-6c">Sweatpants Youth L</a></span></th><td>Spirit wear</td><td>One size</td><td class="t-num">$24.00</td><td>Taxable</td><td class="t-num">6 <span class="when">in QuickBooks</span></td>
+            <td><span class="badge"><svg class="status-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>Hidden</span></td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Sweatpants Adult M" checked></label></span></td><th scope="row"><span class="mock-item"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3h10l1 18h-4l-2-11-2 11H6z"/></svg></span><a href="#screen-6c">Sweatpants Adult M</a></span></th><td>Spirit wear</td><td>One size</td><td class="t-num">$26.00</td><td>Taxable</td><td class="t-num">0 <span class="when">in QuickBooks</span></td>
+            <td><span class="badge"><svg class="status-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>Hidden</span></td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select Cookie dough tub"></label></span></td><th scope="row"><span class="mock-item"><span class="mock-thumb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 9h14l-1.5 11h-11z"/></svg></span><a href="#screen-6c">Cookie dough tub</a></span></th><td>Fundraisers</td><td>One size</td><td class="t-num">$16.00</td><td>Taxable</td><td class="t-num">Not counted</td>
+            <td><span class="badge"><svg class="status-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>Hidden</span></td></tr>
+        </tbody>
+      </table>
+      <div class="bulk-bar" role="region" aria-label="Selected items"><span class="bulk-count">3 items selected</span>
+        <div class="bulk-actions"><button class="btn btn-text" type="button">Clear selection</button><button class="btn btn-outlined" type="button">Group 3 items as sizes</button><button class="btn btn-outlined" type="button">Hide 3 items</button><button class="btn" type="button">Show 3 items</button></div></div>
+    </section>
+    <p class="hint">Rename an item, change its price or tax, or make it inactive in QuickBooks. The store shows the change at the next read.</p>
+  </main>
+</div>
+
+<!-- Screen 6c -->
+<p class="mock-caption" id="screen-6c"><b>Screen 6c. Change store details</b>, a Drawer from a row (<code>?details=&lt;id&gt;</code>), on a phone. What the store adds to a QuickBooks item: a photo, words for families, and sizes. Name, price and tax are QuickBooks', shown, not typed. Below it, the Drawer after <b>Group 3 items as sizes</b>.</p>
+<div class="mock-phone">
+  <div class="box sheet-drawer" role="dialog" aria-labelledby="det-h">
+    <div class="sheet-head"><h2 id="det-h">Marching band T-shirt</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div>
+    <div class="sheet-body">
+      <dl class="details"><dt>In QuickBooks</dt><dd>Spirit wear: Marching band T-shirt</dd><dt>Price</dt><dd class="num">$18.00</dd><dt>Sales tax</dt><dd>Taxable</dd></dl>
+      <form class="stack" style="margin-top: var(--s4)">
+        <div class="field"><label class="field-label" for="d-photo">Photo</label><input type="file" id="d-photo" accept="image/*"></div>
+        <div class="field"><label class="field-label" for="d-desc">Words for families</label><p class="field-hint">Leave blank to use QuickBooks' description.</p><textarea id="d-desc" rows="2">Navy cotton tee with this year's show logo on the front.</textarea></div>
+        <fieldset class="checks"><legend>Sizes</legend><p class="hint">Leave a price blank for $18.00. Leave stock blank to not count it.</p></fieldset>
+        <div class="store-size"><div class="field"><label class="field-label" for="d1n">Size</label><input type="text" id="d1n" value="Youth M"></div><div class="field"><label class="field-label" for="d1p">Price</label><input type="text" inputmode="decimal" id="d1p" value=""></div></div>
+        <div class="field"><label class="field-label" for="d1s">Youth M in stock</label><input type="text" inputmode="numeric" id="d1s" value="12"></div>
+        <div class="store-size"><div class="field"><label class="field-label" for="d2n">Size</label><input type="text" id="d2n" value="Adult L"></div><div class="field"><label class="field-label" for="d2p">Price</label><input type="text" inputmode="decimal" id="d2p" value="20.00"></div></div>
+        <div class="field"><label class="field-label" for="d2s">Adult L in stock</label><input type="text" inputmode="numeric" id="d2s" value="9"></div>
+        <p><button class="btn btn-tonal" type="button">Add a size</button></p>
+      </form>
+    </div>
+    <div class="sheet-foot"><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Save store details</button></div>
+  </div>
+</div>
+<div class="mock-phone">
+  <div class="box sheet-drawer" role="dialog" aria-labelledby="grp-h">
+    <div class="sheet-head"><h2 id="grp-h">Group 3 items as sizes</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div>
+    <div class="sheet-body">
+      <p class="sheet-desc">Families see one item with a size for each. Each size stays its own item in QuickBooks, with its price and count.</p>
+      <form class="stack">
+        <div class="field"><label class="field-label" for="g-name">Name in the store</label><input type="text" id="g-name" value="Sweatpants"></div>
+        <div class="field"><label class="field-label" for="g1">Size for "Sweatpants Youth M"</label><input type="text" id="g1" value="Youth M"></div>
+        <div class="field"><label class="field-label" for="g2">Size for "Sweatpants Youth L"</label><input type="text" id="g2" value="Youth L"></div>
+        <div class="field"><label class="field-label" for="g3">Size for "Sweatpants Adult M"</label><input type="text" id="g3" value="Adult M"></div>
+      </form>
+    </div>
+    <div class="sheet-foot"><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Group as sizes</button></div>
+  </div>
+</div>
+
+<!-- Screen 6d -->
+<p class="mock-caption" id="screen-6d"><b>Screen 6d. Create an item in QuickBooks</b>, a Drawer from Store items (<code>?create=item</code>), on a phone. For staff who manage store items. Sales tax has no default: staff choose Taxable or Tax exempt. "Product counted in QuickBooks" is offered only when the club's QuickBooks tracks quantity (Plus or Advanced). Its answer, drawn in place, is under it.</p>
+<div class="mock-phone">
+  <div class="box sheet-drawer" role="dialog" aria-labelledby="cr-h">
+    <div class="sheet-head"><h2 id="cr-h">Create an item in QuickBooks</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div>
+    <div class="sheet-body">
+      <form class="stack">
+        <div class="field"><label class="field-label" for="c-name">Name</label><input type="text" id="c-name" value="Band hoodie"></div>
+        <div class="field"><label class="field-label" for="c-price">Price</label><input type="text" inputmode="decimal" id="c-price" value="32.00"></div>
+        <div class="field"><label class="field-label" for="c-desc">Description</label><textarea id="c-desc" rows="2">Heather gray, show logo on the back.</textarea></div>
+        <div class="field"><label class="field-label" for="c-acct">Income account</label><p class="field-hint">Where its sales go in your books.</p><select id="c-acct"><option selected>Sales of Product Income</option><option>Spirit wear sales</option><option>Fundraiser income</option></select></div>
+        <fieldset class="setting" style="--cols:1"><legend class="field-label">Sales tax</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="c-tax" value="taxable"><span><b>Taxable</b><small>QuickBooks adds sales tax to the invoice.</small></span></label>
+            <label class="choice"><input type="radio" name="c-tax" value="exempt"><span><b>Tax exempt</b><small>No sales tax on this item.</small></span></label>
+          </div></fieldset>
+        <fieldset class="setting" style="--cols:1"><legend class="field-label">What is it?</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="c-type" value="noninv" checked><span><b>Product</b><small>Something families take home. You count stock here, if at all.</small></span></label>
+            <label class="choice"><input type="radio" name="c-type" value="service"><span><b>Service</b><small>A ticket, a fee or a class.</small></span></label>
+            <label class="choice"><input type="radio" name="c-type" value="inv"><span><b>Product counted in QuickBooks</b><small>QuickBooks keeps how many you have.</small></span></label>
+          </div></fieldset>
+        <div class="field"><label class="field-label" for="c-photo">Photo for the store</label><input type="file" id="c-photo" accept="image/*"></div>
+        <fieldset class="checks"><legend>Sizes in the store</legend><p class="hint">Leave empty for one size. You can add sizes later.</p></fieldset>
+        <p><button class="btn btn-tonal" type="button">Add a size</button></p>
+      </form>
+    </div>
+    <div class="sheet-foot"><p class="hint" style="margin:0 auto 0 0">This adds the item to your QuickBooks products and services.</p><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Create in QuickBooks</button></div>
+  </div>
+</div>
+<div class="mock-phone">
+  <main class="wrap single">
+    <div class="notice notice-done" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"></circle><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="var(--tone-soft)" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Done</span> Band hoodie is in QuickBooks. It's hidden in the store until you show it.</div></div>
+    <p class="mock-caption" style="padding:0">If QuickBooks refuses: "QuickBooks already has an item named Band hoodie. Try Band hoodie (2)." If sales tax is off in QuickBooks, the Sales tax choice carries one line: "Sales tax isn't turned on in QuickBooks, so nothing is taxed yet."</p>
+  </main>
 </div>
 
 <!-- Screen 7 -->
