@@ -28,6 +28,7 @@ import { placeWords } from "@/plugins/quickbooks/books/place";
 import type { Cust, Family } from "@/plugins/quickbooks/books/model";
 import { Card, DataTable, EmptyState, KeyValue, LocalTime, Notice, PageHeader, StatusBadge, type Column, type Tone } from "@/app/components/ui";
 import { Elsewhere, SignIns } from "@/app/staff/(app)/roster/[id]/family-parts";
+import { FamilyStoreOrders } from "@/app/staff/(app)/roster/[id]/family-store";
 
 
 /** A customer's own standing in QuickBooks, or that there is none for a record. */
@@ -261,6 +262,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
         money={entry.kind === "family" && fam.active && customer !== null && customer.active && can(ctx.effective, "Finance.Balance.Read")}
         season={entry.kind === "family" && fam.active && can(ctx.effective, "Season.Progress.Read")}
         credit={entry.kind === "family" && fam.active && can(ctx.effective, "Volunteer.Credit.ReadWrite")} />
+      <FamilyStoreOrders ctx={ctx} familyId={familyId} />
       {familyDetails && <FamilyDetails familyId={familyId} details={familyDetails} editable={can(ctx.effective, "Roster.Family.ReadWrite") && fam.active} />}
       <Waiting items={waiting} compare={compareIds} />
       {edit && inQuickBooks && entry.kind === "family" && page.shape?.kind === "layered" && <FamilyChanges shape={page.shape} family={inQuickBooks} edit={edit} cover={cover} inactiveRecords={inactiveRecords} linker={linker} />}

@@ -804,3 +804,29 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
   await settle(page);
   await page.screenshot(shot("store-parent-home", info.project.name));
 });
+
+// The portal's own store, slice C2 (docs/superpowers/specs/2026-11-29-store-plugin-design.md): Change this item's Drawer
+// with the T-shirt's photo, Mark paid's Drawer on an order to pay at the booster table, and the parent's item page with
+// its photo, at each project's width. Nothing is saved or pressed.
+test("the portal's store with a photo and Mark paid, for the owner to look at", async ({ page, context }, info) => {
+  await page.goto(`/staff/store/items?change-item=${E2E_STORE.shirt}`);
+  const editor = page.getByRole("dialog", { name: "Change Marching band T-shirt" });
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole("img", { name: "The item's photo" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-c2-item-editor", info.project.name));
+
+  await page.goto(`/staff/store/orders?show=waiting&mark-paid=${E2E_STORE.ownTable}`);
+  const markPaid = page.getByRole("dialog", { name: "Mark the order paid" });
+  await expect(markPaid).toBeVisible();
+  await expect(markPaid.getByRole("button", { name: "Mark this order paid" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-c2-mark-paid", info.project.name));
+
+  await context.addCookies([parentSessionCookie()]);
+  await page.goto(`/store/${E2E_STORE.shirt}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Marching band T-shirt" })).toBeVisible();
+  await expect(page.locator(`.store-photo img[src="/store/photos/${E2E_STORE.shirtPhoto}"]`)).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-c2-parent-item", info.project.name));
+});
