@@ -804,3 +804,77 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
   await settle(page);
   await page.screenshot(shot("store-parent-home", info.project.name));
 });
+
+/**
+ * The Square store (the store spec's slice P1), for the owner to look at: Store settings' Connect Square step and Square
+ * settings before connecting, Store settings once connected with Disconnect asking first, Store items as Square's item
+ * picker, and the parent's hand-off: the bag's Pay on Square and an order waiting on Square. The seed's portal store is
+ * turned into Square's for this test alone (its items given Square ids, a connection row and a waiting order put in) and
+ * put back after, whatever happens. Nothing calls Square: no press is made but opening the confirm and closing it.
+ */
+test("the Square store, for the owner to look at", async ({ page, context }, info) => {
+  const [where] = await sql`SELECT value FROM setting WHERE key = 'store.where'`;
+  const [on] = await sql`SELECT value FROM setting WHERE key = 'plugins.on'`;
+  const [paid] = await sql`SELECT family_id, placed_by FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const waiting = "57a0e000-0000-4000-8000-0000000000d1";
+  try {
+    await sql`UPDATE setting SET value = ${sql.json({ where: "square" })} WHERE key = 'store.where'`;
+    await sql`UPDATE setting SET value = ${sql.json([...(on!.value as string[]).filter((k) => k !== "square"), "square"])} WHERE key = 'plugins.on'`;
+    await sql`INSERT INTO square_connection (id) VALUES ('singleton') ON CONFLICT (id) DO NOTHING`;
+    await page.goto("/staff/settings/store");
+    await expect(page.getByRole("button", { name: "Connect Square" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("square-store-settings-connect", info.project.name));
+    await page.goto("/staff/settings/square");
+    await expect(page.getByRole("heading", { level: 1, name: "Square" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("square-settings", info.project.name));
+
+    // Connected: the page reads the row, never the token (a stand-in here), and asks Square nothing.
+    await sql`UPDATE square_connection SET token_mode = 'relay', token_environment = 'production', merchant_id = 'MLE2ESELLER', merchant_name = 'FZN Band Boosters',
+      location_id = 'LE2EMAIN', location_name = 'Booster table', access_token_ciphertext = 'not-a-token', access_token_key_id = 'none', connected_at = now()`;
+    await page.goto("/staff/settings/store");
+    await expect(page.getByRole("heading", { name: "Square" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("square-store-settings-connected", info.project.name));
+    await page.getByRole("button", { name: "Disconnect Square" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/square-disconnect-${info.project.name}.png` });
+    await page.getByRole("button", { name: "Keep it connected" }).click();
+
+    // Square's items: the seed's, given Square's ids, so Store items is Square's picker.
+    await sql`UPDATE store_item SET source = 'square', source_id = 'SQITEM' || substr(md5(id::text), 1, 12) WHERE source = 'portal'`;
+    await sql`UPDATE store_option SET source_id = 'SQVAR' || substr(md5(id::text), 1, 12) WHERE item_id IN (SELECT id FROM store_item WHERE source = 'square')`;
+    await page.goto("/staff/store/items");
+    await expect(page.getByRole("heading", { level: 1, name: "Store items" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("square-store-items", info.project.name));
+
+    // The parent's hand-off: the bag's one button, and an order waiting on Square's page.
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, pay_plugin, provider_ref, pay_url, created_at)
+      VALUES (${waiting}, ${paid!.family_id}, ${paid!.placed_by}, 'square', 'waiting', 3800, 'square', 'SQORDERE2E0001', 'https://square.link/u/e2eWaiting', now() - interval '2 minutes')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${waiting}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 1, 1800), (${waiting}, ${E2E_STORE.shirtAdultL}, 'Marching band T-shirt', 'Adult L', 'The family', 1, 2000)`;
+    await context.addCookies([parentSessionCookie()]);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/store/bag");
+      await expect(page.getByRole("button", { name: /^Pay \$[\d.,]+ on Square$/ })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`square-parent-bag-${scheme}`, info.project.name));
+      await page.goto(`/store/orders/${waiting}`);
+      await expect(page.getByText("We're checking with Square.")).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`square-parent-order-waiting-${scheme}`, info.project.name));
+    }
+  } finally {
+    await sql`DELETE FROM store_order_line WHERE order_id = ${waiting}`;
+    await sql`DELETE FROM store_order WHERE id = ${waiting}`;
+    await sql`UPDATE store_option SET source_id = NULL WHERE item_id IN (SELECT id FROM store_item WHERE source = 'square')`;
+    await sql`UPDATE store_item SET source = 'portal', source_id = NULL WHERE source = 'square'`;
+    await sql`DELETE FROM square_connection`;
+    await sql`UPDATE setting SET value = ${sql.json(where!.value as object)} WHERE key = 'store.where'`;
+    await sql`UPDATE setting SET value = ${sql.json(on!.value as string[])} WHERE key = 'plugins.on'`;
+  }
+});
