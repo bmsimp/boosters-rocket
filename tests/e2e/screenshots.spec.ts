@@ -676,3 +676,42 @@ test("Add to my calendar and Settings › Calendar links, for the owner to look 
     await sql`DELETE FROM calendar_feed WHERE parent_id = (SELECT id FROM parent WHERE email = 'zelda@example.com')`;
   }
 });
+
+// The calendar's slice C5: the game's Cancel this event dialog with "Email the families" ticked, and Change this event's
+// Drawer with its box, while the club's email switch is on (turned on for the pictures and put back as it was), and
+// Settings › Emails with the two calendar emails open, at each project's width. Nothing is pressed or saved.
+test("the calendar's email about a cancel or a change, for the owner to look at", async ({ page }, info) => {
+  const [was] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = 'messages.email_allowed'`;
+  await sql`INSERT INTO setting (key, value) VALUES ('messages.email_allowed', ${sql.json({ emailAllowed: true })})
+    ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+  try {
+    await page.goto(`/staff/calendar/${E2E_CALENDAR.game}`);
+    await page.getByRole("button", { name: "Cancel this event" }).click();
+    const dialog = page.getByRole("dialog", { name: "Cancel this event?" });
+    await expect(dialog.getByRole("checkbox", { name: "Email the families" })).toBeChecked();
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/calendar-cancel-email-${info.project.name}.png` });
+    await page.keyboard.press("Escape");
+    await page.goto(`/staff/calendar/${E2E_CALENDAR.game}?edit=${E2E_CALENDAR.game}`);
+    const drawer = page.getByRole("dialog", { name: "Change this event" });
+    await expect(drawer.getByRole("checkbox", { name: "Email the families" })).toBeChecked();
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await drawer.getByRole("checkbox", { name: "Email the families" }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/screenshots/calendar-change-email-${info.project.name}.png` });
+  } finally {
+    if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
+    else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
+  }
+  await page.goto("/staff/settings/emails");
+  await expect(page.getByRole("link", { name: /Event cancelled/ })).toBeVisible();
+  await page.getByRole("link", { name: /Event cancelled/ }).scrollIntoViewIfNeeded();
+  await settle(page);
+  await page.screenshot(shot("emails-list-calendar", info.project.name));
+  for (const [key, title] of [["calendar_event_cancelled", "Event cancelled"], ["calendar_event_changed", "Event changed"]] as const) {
+    await page.goto(`/staff/settings/emails/${key}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page.locator(".rte .rte-fixed").first()).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot(`email-${key.replace(/_/g, "-")}`, info.project.name));
+  }
+});
