@@ -2,7 +2,7 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, Field, TextArea, TextInput } from "@/app/components/ui";
+import { ActionOutcome, Button, Field, Notice, TextArea, TextInput } from "@/app/components/ui";
 import { sizeRow, type ItemStart, type Saved, type SizeRow } from "./rows";
 
 // Add an item and Change this item, for the portal's own store (the store spec, slice C2), inside their Drawer on Store
@@ -98,7 +98,7 @@ export function ItemForm({ start, label, busyLabel, fresh = false, save }: { sta
         {(aria) => <input type="file" accept="image/*" className="file-input" disabled={uploading} {...aria}
           onChange={async (e) => { const input = e.currentTarget; await addPhoto(input.files?.[0]); input.value = ""; }} />}
       </Field>
-      {uploading && <p className="hint" role="status">Adding the photo…</p>}
+      {uploading && <Notice tone="info">Adding the photo…</Notice>}
       {photo && (
         <div className="store-edit-photo">
           {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session */}
