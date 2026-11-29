@@ -11,6 +11,7 @@ import { runSignedFormsJobs } from "@/lib/signed-forms/worker";
 import { REMINDERS_JOB, sendVolunteerReminders } from "@/lib/volunteer/reminders";
 import { DUE_REMINDERS_JOB, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { MESSAGES_MAIL_JOB, sendMessageMail } from "@/lib/messages/mail";
+import { CALENDAR_MAIL_JOB, sendCalendarMail } from "@/lib/calendar/mail";
 import { sendOffsiteCopies } from "@/lib/backups/offsite";
 
 export const OFFSITE_JOB = "backups.offsite_copy";
@@ -90,6 +91,15 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (m.sent + m.failed + m.retrying > 0) ran.push({ job: MESSAGES_MAIL_JOB, ok: m.failed + m.retrying === 0 });
   } catch {
     ran.push({ job: MESSAGES_MAIL_JOB, ok: false });
+  }
+  // The mail about club events staff cancelled or changed (src/lib/calendar/mail.ts): a batch of what a cancel or a change
+  // queued, at each wake, while outgoing mail works and the club allows email. Guarded the same way; in this wake's
+  // answer only when it sent or tried something.
+  try {
+    const c = await sendCalendarMail();
+    if (c.sent + c.failed + c.retrying > 0) ran.push({ job: CALENDAR_MAIL_JOB, ok: c.failed + c.retrying === 0 });
+  } catch {
+    ran.push({ job: CALENDAR_MAIL_JOB, ok: false });
   }
   // Off-site copies of backups (src/lib/backups/offsite.ts): one backup the backup service staged, encrypted and put in
   // the club's storage, while off-site copies are on. Guarded the same way; in this wake's answer only when it tried one.

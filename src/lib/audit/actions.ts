@@ -39,6 +39,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "calendar.group.member.add": "Student added to a calendar group",
   "calendar.group.member.remove": "Student removed from a calendar group",
   "calendar.group.rename": "Calendar group of students renamed",
+  "calendar.mail.sent": "Emails about cancelled or changed club events sent",
   "certificate.activate": "Sign-in certificate put into use",
   "certificate.create": "Sign-in certificate made",
   "certificate.discard": "Unused sign-in certificate discarded",

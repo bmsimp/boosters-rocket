@@ -36,19 +36,26 @@ function weeksOf(from: string, until: string): number {
 /**
  * An event's fields. `initial` fills it for a change, which never repeats. An added event opens its page (the first of
  * a weekly series); a change says what it did here. `reach`: how many families Everyone reaches. `mayAddGroup`: the
- * person may keep groups, so with none yet the form offers the way to add one.
+ * person may keep groups, so with none yet the form offers the way to add one. `emailReach`, for a change while the club
+ * allows email: how many addresses "Email the families" goes to, ticked to begin with; it is sent only for a new day,
+ * time or place, which the server decides.
  */
-export function EventForm({ id, initial, reach, groups, mayAddGroup = false, save }: { id: string; initial?: EventFields; reach: number; groups: GroupOffer[]; mayAddGroup?: boolean; save: (f: EventFields) => Promise<Done> }) {
+export function EventForm({ id, initial, reach, groups, mayAddGroup = false, emailReach = null, save }: {
+  id: string; initial?: EventFields; reach: number; groups: GroupOffer[]; mayAddGroup?: boolean; emailReach?: number | null;
+  save: (f: EventFields, email?: boolean) => Promise<Done>;
+}) {
   const router = useRouter();
   const [f, setF] = useState<EventFields>(initial ?? EMPTY);
   const [weekly, setWeekly] = useState(false);
+  const [email, setEmail] = useState(true);
+  const offersEmail = !!initial && emailReach !== null;
   const set = (k: keyof EventFields) => (e: { target: { value: string } }) => setF((old) => ({ ...old, [k]: e.target.value }));
   const forGroups = f.audience === "groups";
   const sent = (): EventFields => ({ ...f, repeatsUntil: weekly ? f.repeatsUntil : "", ...(f.allDay ? { startsAt: "", endsAt: "" } : {}), groupIds: forGroups ? f.groupIds : [] });
   const tick = (groupId: string, on: boolean) => setF((old) => ({ ...old, groupIds: on ? [...old.groupIds, groupId] : old.groupIds.filter((g) => g !== groupId) }));
   const reaches = forGroups ? new Set(groups.filter((g) => f.groupIds.includes(g.id)).flatMap((g) => g.reaches)).size : reach;
   const [state, run, pending] = useActionState(async () => {
-    const r = await safely(() => save(sent()), failed);
+    const r = await safely(() => (offersEmail ? save(sent(), email) : save(sent())), failed);
     if (r.ok && r.eventId && !initial) router.push(`/staff/calendar/${r.eventId}`);
     return r;
   }, null);
@@ -93,6 +100,10 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, sav
       <TextArea id={`${id}-details`} label="Details for families (optional)" rows={3} maxLength={2000} value={f.details} onChange={set("details")} />
       <TextInput id={`${id}-note`} label="Note for staff (optional)" hint="Families never see this." maxLength={500} value={f.staffNote} onChange={set("staffNote")} autoComplete="off" />
       <p className="hint" aria-live="polite">Goes to {reaches} {reaches === 1 ? "family" : "families"}.</p>
+      {offersEmail && (
+        <Checkbox id={`${id}-email`} label="Email the families" checked={email} onChange={(e) => setEmail(e.target.checked)}
+          hint={`Goes to ${emailReach} ${emailReach === 1 ? "address" : "addresses"}, only if the day, time or place changes.`} />
+      )}
       {state && <ActionOutcome state={state} />}
       <p><Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : label}</Button></p>
     </form>
