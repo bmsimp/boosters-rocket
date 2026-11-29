@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { checkEvent, timeWords, whenOrWhereChanged, whenWords, type EventInput } from "@/lib/calendar/rules";
+import { checkEvent, mailCountWords, shownChanged, timeWords, whenOrWhereChanged, whenWords, type EventFacts, type EventInput } from "@/lib/calendar/rules";
 
 // Club events' pure rules (src/lib/calendar/rules.ts), and how FullCalendar is taken in (the calendar spec, section 7):
 // its MIT packages only, pinned exactly, its parent views only, with nothing that drags, selects or loads by itself.
@@ -68,6 +68,32 @@ describe("an event's time in words", () => {
     expect(whenOrWhereChanged(e, { ...e, startsAt: "19:00:00" })).toBe(false);
     expect(whenOrWhereChanged(e, { ...e, endsAt: "22:00" })).toBe(true);
     expect(whenOrWhereChanged(e, { ...e, place: "Field" })).toBe(true);
+  });
+});
+
+describe("what raises an event's revision, the feed's SEQUENCE", () => {
+  const e: EventFacts & { audience: string; groupIds: string[] } = { title: "Home game", kind: "game", startsOn: "2026-12-04", endsOn: "2026-12-04", allDay: false,
+    startsAt: "18:30:00", endsAt: "21:00:00", place: "Stadium", details: "Wear red.", staffNote: "Bus 14", audience: "groups", groupIds: ["g1", "g2"] };
+  it("is anything a calendar shows of it: its title, kind, details, who it's for, day, time or place", () => {
+    for (const over of [{ title: "Home game vs. Central" }, { kind: "concert" as const }, { details: "Wear blue." }, { audience: "everyone", groupIds: [] }, { groupIds: ["g1"] },
+      { startsOn: "2026-12-05", endsOn: "2026-12-05" }, { startsAt: "19:00" }, { place: "Gym" }]) expect(shownChanged(e, { ...e, ...over }), JSON.stringify(over)).toBe(true);
+  });
+  it("is never the note for staff alone, nor its groups in another order, nor a time written with seconds", () => {
+    expect(shownChanged(e, { ...e, staffNote: "Bus 15" })).toBe(false);
+    expect(shownChanged(e, { ...e, groupIds: ["g2", "g1"] })).toBe(false);
+    expect(shownChanged(e, { ...e, startsAt: "18:30", endsAt: "21:00" })).toBe(false);
+  });
+  it("is emailed about only for a day, time or place", () => {
+    const renamed = { ...e, title: "Renamed", details: "Wear blue." };
+    expect(whenOrWhereChanged(e, renamed)).toBe(false);
+    expect(whenOrWhereChanged(e, { ...e, place: "Gym" })).toBe(true);
+  });
+});
+
+describe("the staff event page's line on the last email", () => {
+  it("says the counts in words, never an address", () => {
+    expect(mailCountWords({ kind: "cancelled", sent: 58, waiting: 2, failed: 1 })).toBe("The cancel email to families: 58 sent, 2 waiting, 1 failed.");
+    expect(mailCountWords({ kind: "changed", sent: 0, waiting: 61, failed: 0 })).toBe("The change email to families: 0 sent, 61 waiting, 0 failed.");
   });
 });
 

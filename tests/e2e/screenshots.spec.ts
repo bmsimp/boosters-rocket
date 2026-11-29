@@ -715,3 +715,28 @@ test("the calendar's email about a cancel or a change, for the owner to look at"
     await page.screenshot(shot(`email-${key.replace(/_/g, "-")}`, info.project.name));
   }
 });
+
+/**
+ * The staff event page's line on the last email to families (the calendar follow-ups of 2026-11-29): a change email
+ * for the practice, 3 sent, 1 waiting (put off well past the run, so no wake sends it) and 1 failed, stored for the
+ * picture and taken away after. Counts alone: the page shows no address.
+ */
+test("the staff event page's line on its last email, for the owner to look at", async ({ page }, info) => {
+  const id = E2E_CALENDAR.practice;
+  const rows = [["sent", 1], ["sent", 2], ["sent", 3], ["queued", 4], ["failed", 5]] as const;
+  await sql`DELETE FROM calendar_mail WHERE event_id = ${id}`;
+  for (const [status, n] of rows) {
+    await sql`INSERT INTO calendar_mail (event_id, kind, event_ids, revision, address, status, tries, sent_at, next_try_at)
+      VALUES (${id}, 'changed', ARRAY[${id}]::uuid[], 0, ${`e2e-shot-${n}@families.example`}, ${status}, ${status === "failed" ? 3 : 0},
+        ${status === "sent" ? sql`now()` : null}, ${status === "queued" ? sql`now() + interval '7 days'` : null})`;
+  }
+  try {
+    await page.goto(`/staff/calendar/${id}`);
+    await expect(page.getByText("The change email to families: 3 sent, 1 waiting, 1 failed.")).toBeVisible();
+    await expect(page.getByText("e2e-shot-1@families.example")).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("calendar-event-email-line", info.project.name));
+  } finally {
+    await sql`DELETE FROM calendar_mail WHERE event_id = ${id}`;
+  }
+});

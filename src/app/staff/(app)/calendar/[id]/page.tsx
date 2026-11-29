@@ -3,8 +3,8 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { familiesReached, staffClubEvent } from "@/lib/calendar/staff";
 import { groupChoices } from "@/lib/calendar/groups";
-import { eventEmailReach } from "@/lib/calendar/mail";
-import { whenWords } from "@/lib/calendar/rules";
+import { eventEmailReach, lastEventMail } from "@/lib/calendar/mail";
+import { mailCountWords, whenWords } from "@/lib/calendar/rules";
 import { dateWords } from "@/lib/volunteer/clock";
 import { Card, Drawer, KeyValue, LocalTime, Notice, PageHeader } from "@/app/components/ui";
 import { cancelClubEventAction, updateClubEventAction } from "../actions";
@@ -18,7 +18,8 @@ export const dynamic = "force-dynamic";
  * One club event as staff see it (spec section 6): its facts, the note for staff, how many families it reaches, and,
  * for staff who may change events, Change this event (a Drawer, `?edit=<id>`) and Cancel this event (a ConfirmDialog,
  * with Cancel this and the later ones for a weekly series), each offering "Email the families" while the club allows
- * email, with how many addresses it goes to. A past or cancelled event can't be changed. Not audited:
+ * email, with how many addresses it goes to; once an email has been queued, how the last one has gone, in counts only
+ * (lastEventMail(): sent, waiting, failed, never an address). A past or cancelled event can't be changed. Not audited:
  * an event is the same for every family it reaches.
  */
 export default async function StaffCalendarEventPage({ params }: { params: Promise<{ id: string }> }) {
@@ -27,6 +28,7 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
   const e = await staffClubEvent(id);
   if (!e) notFound();
   const mayChange = can(ctx.effective, "Calendar.Event.ReadWrite") && !e.cancelled && !e.past;
+  const mailed = await lastEventMail(e.id);
   const f = e.facts;
   // The form says how many families each choice reaches: Everyone's count, and the groups' families.
   const [everyone, groups, reachOne, reachLater] = mayChange
@@ -46,6 +48,7 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
         <Notice tone="info" live="none">Cancelled by {e.cancelledBy}{e.cancelledAt && <> on <LocalTime iso={e.cancelledAt.toISOString()} dateOnly /></>}.
           {e.cancelWords ? ` Families read: “${e.cancelWords}”` : " Families see it marked Cancelled."}</Notice>
       )}
+      {mailed && <Notice tone={mailed.failed > 0 ? "warning" : mailed.waiting > 0 ? "info" : "done"} live="none">{mailCountWords(mailed)}</Notice>}
       <Card title="The event" titleId="event-h">
         <KeyValue items={[
           { key: "when", label: "When", value: whenWords(f) },

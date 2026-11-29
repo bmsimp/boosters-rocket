@@ -361,7 +361,8 @@ describe("who an event is for", () => {
     expect(await titles(a)).toEqual([]);
     expect(await titles(b)).toEqual(["Booster meeting"]);
     const [e] = await db.select().from(clubEvent).where(eq(clubEvent.id, id));
-    expect(e).toMatchObject({ audience: "groups", revision: 0 });
+    // Who it's for is in the feed's words ("Game, for Wrenhallow tubas"), so it raises the revision too.
+    expect(e).toMatchObject({ audience: "groups", revision: 1 });
     const [row] = await audits("calendar.event.update");
     expect(row).toMatchObject({ before: { audience: "everyone", groupIds: [] }, after: { audience: "groups", groupIds: [groupB] } });
     const staffPage = await renderPage(StaffCalendarEventPage, { params: { id } });

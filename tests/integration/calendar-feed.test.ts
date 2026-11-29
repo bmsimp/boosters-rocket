@@ -4,7 +4,7 @@ import { createHash, createHmac } from "node:crypto";
 import { and, asc, eq, inArray, like } from "drizzle-orm";
 import { env } from "@/env";
 import { db } from "@/lib/db/client";
-import { auditLog, calendarFeed, family, guardian, parent, parentAuthSession, rateLimitEvent, requirement, volunteerEvent, volunteerShift } from "@/lib/db/schema";
+import { auditLog, calendarFeed, clubEvent, family, guardian, parent, parentAuthSession, rateLimitEvent, requirement, student, volunteerEvent, volunteerShift } from "@/lib/db/schema";
 import { GET } from "@/app/api/calendar/[file]/route";
 import CalendarPage from "@/app/(parent)/calendar/page";
 import { makeCalendarLinkAction, removeCalendarLinkAction } from "@/app/(parent)/calendar/actions";
@@ -17,7 +17,7 @@ import { daysAfter } from "@/lib/volunteer/clock";
 import { BAND_CAMP, TRIP_DEPOSIT } from "../helpers/season";
 import { resetDb } from "../helpers/db";
 import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";
-import { seedTwoFamilies, type SeededParent } from "../helpers/parent";
+import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 
 /**
  * A family's private calendar link (the calendar spec, section 5; slice C3), the one place family data leaves the
@@ -162,6 +162,85 @@ describe("every refusal is the same answer", () => {
     expect(await db.transaction((tx) => endPersonFeeds(a.identity.parentId, tx))).toBe(1);
     await same(fileOf(a));
     expect((await fetchFeed(fileOf(b))).status).toBe(200);
+  });
+});
+
+/** A file's events by UID: each one's SUMMARY, SEQUENCE and LAST-MODIFIED, the long lines unfolded. */
+function eventsOf(body: string): Map<string, { summary: string; sequence: number; modified: string | null }> {
+  const out = new Map<string, { summary: string; sequence: number; modified: string | null }>();
+  for (const block of body.replace(/\r\n /g, "").split("BEGIN:VEVENT").slice(1)) {
+    const field = (name: string) => new RegExp(`\\r\\n${name}(?:;[^:\\r\\n]*)?:([^\\r\\n]*)`).exec(`\r\n${block}`)?.[1] ?? null;
+    out.set(field("UID")!, { summary: field("SUMMARY")!, sequence: Number(field("SEQUENCE")), modified: field("LAST-MODIFIED") });
+  }
+  return out;
+}
+const feedEvents = async (p: SeededParent) => eventsOf(await (await fetchFeed(fileOf(p))).text());
+const uidOf = (events: Map<string, { summary: string }>, summary: string) => [...events].find(([, e]) => e.summary === summary)?.[0];
+
+describe("a renamed or moved item replaces the copy a calendar app holds", () => {
+  it("gives every item a SEQUENCE, and every one of the portal's own a LAST-MODIFIED", async () => {
+    const all = [...(await feedEvents(a))];
+    // A plugin's date (QuickBooks' invoices, slice C6) has no time of change from its plugin: a SEQUENCE alone.
+    expect(all.filter(([uid]) => uid.startsWith("plugin-")).every(([, e]) => e.sequence === 0 && e.modified === null)).toBe(true);
+    const events = all.filter(([uid]) => !uid.startsWith("plugin-")).map(([, e]) => e);
+    expect(events.length).toBeGreaterThan(3);
+    for (const e of events) {
+      expect(Number.isInteger(e.sequence) && e.sequence >= 0, e.summary).toBe(true);
+      expect(e.modified, e.summary).toMatch(/^\d{8}T\d{6}Z$/);
+    }
+  });
+
+  it("keeps a season due date's UID when staff rename it and move its day, its SEQUENCE gone up, the old title gone", async () => {
+    const before = await feedEvents(a);
+    const uid = uidOf(before, `Payment due: ${TRIP_DEPOSIT}`)!;
+    expect(uid).toMatch(/^due-[0-9a-f]{32}@booster-rocket$/);
+    const today = await clubToday();
+    // As the season's setup saves it: a new title and day, and its updated_at.
+    await db.update(requirement).set({ title: "Spring trip deposit", dueOn: daysAfter(today, 8), updatedAt: new Date(Date.now() + 90_000) }).where(eq(requirement.title, TRIP_DEPOSIT));
+    const after = await feedEvents(a);
+    expect(after.get(uid)).toMatchObject({ summary: "Payment due: Spring trip deposit" });
+    expect(after.get(uid)!.sequence).toBeGreaterThan(before.get(uid)!.sequence);
+    expect(after.get(uid)!.modified).not.toBe(before.get(uid)!.modified);
+    expect(uidOf(after, `Payment due: ${TRIP_DEPOSIT}`)).toBeUndefined();
+    expect(after.size).toBe(before.size);
+  });
+
+  it("raises a club event's and a sign-up's SEQUENCE with their revisions, a cancel one more, under the same UIDs", async () => {
+    const before = await feedEvents(a);
+    const clubUid = `club-event-${a.calendar!.everyoneId}@booster-rocket`;
+    const signupUid = [...before.keys()].find((k) => k.startsWith("volunteer-signup-"))!;
+    expect(before.get(clubUid)!.sequence).toBe(0);
+    const [{ revision }] = await db.select({ revision: volunteerShift.revision }).from(volunteerShift).where(eq(volunteerShift.id, a.volunteer!.shiftId)) as [{ revision: number }];
+    expect(before.get(signupUid)!.sequence).toBe(revision);
+    const later = new Date(Date.now() + 90_000);
+    await db.update(clubEvent).set({ title: "Season opener", revision: 1, updatedAt: later }).where(eq(clubEvent.id, a.calendar!.everyoneId));
+    await db.update(volunteerShift).set({ role: "Snack bar", revision: revision + 1, updatedAt: later }).where(eq(volunteerShift.id, a.volunteer!.shiftId));
+    let after = await feedEvents(a);
+    expect(after.get(clubUid)).toEqual({ summary: "Season opener", sequence: 1, modified: later.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "") });
+    expect(after.get(signupUid)!.summary).toMatch(/signed up: Snack bar$/);
+    expect(after.get(signupUid)!.sequence).toBe(revision + 1);
+    // Cancelled: one more than its revision, as the cancel's email gives it, so the feed is never behind the mail.
+    const [{ by }] = await db.select({ by: clubEvent.createdBy }).from(clubEvent).where(eq(clubEvent.id, a.calendar!.everyoneId)) as [{ by: string }];
+    await db.update(clubEvent).set({ cancelledAt: new Date(), cancelledBy: by }).where(eq(clubEvent.id, a.calendar!.everyoneId));
+    after = await feedEvents(a);
+    expect(after.get(clubUid)).toMatchObject({ summary: "Cancelled: Season opener", sequence: 2 });
+  });
+
+  it("names a due date by no id, and shares a UID with family B only for what both see in the same words", async () => {
+    const [bodyA, bodyB] = await Promise.all([fetchFeed(fileOf(a)).then((r) => r.text()), fetchFeed(fileOf(b)).then((r) => r.text())]);
+    const ids = [...(await db.select({ id: requirement.id }).from(requirement)).map((r) => r.id), ...(await db.select({ id: student.id }).from(student)).map((s) => String(s.id))];
+    for (const id of ids) {
+      expect(bodyA).not.toContain(id);
+      expect(bodyB).not.toContain(id);
+    }
+    const ea = eventsOf(bodyA), eb = eventsOf(bodyB);
+    // A plugin's item is named by its own record (an invoice's id in the books), never the portal's.
+    const shared = [...ea.keys()].filter((uid) => eb.has(uid) && !uid.startsWith("plugin-"));
+    expect(shared.length).toBeGreaterThan(0);
+    for (const uid of shared) {
+      expect(ea.get(uid)!.summary).toBe(eb.get(uid)!.summary);
+      for (const s of [...FAMILY_A.students, ...FAMILY_B.students]) expect(ea.get(uid)!.summary).not.toContain(s.name);
+    }
   });
 });
 

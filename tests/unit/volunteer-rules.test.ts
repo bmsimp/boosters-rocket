@@ -54,6 +54,17 @@ describe("the calendar file", () => {
       "DTSTAMP:20270201T123456Z", "METHOD:PUBLISH", "STATUS:CONFIRMED"]) expect(file).toContain(`\r\n${line}\r\n`);
   });
 
+  it("is written by ical-generator, as the family's calendar link is, and takes itself out again once cancelled", () => {
+    expect(file).toContain("\r\nPRODID:-//Boosters Rocket//Volunteer sign-up//EN\r\n");
+    const at = { signupId: "6d1c2a0e-0000-4000-8000-000000000001", start: new Date("2027-03-01T18:00:00Z"), end: new Date("2027-03-01T21:00:00Z"), stamp: new Date("2027-02-02T00:00:00Z") };
+    const gone = calendarFile({ ...at, revision: 3, summary: "Volunteering: Home game", location: "", description: "", cancelled: true });
+    for (const line of ["METHOD:CANCEL", "STATUS:CANCELLED", "SEQUENCE:3", "UID:volunteer-signup-6d1c2a0e-0000-4000-8000-000000000001@booster-rocket"]) expect(gone).toContain(`\r\n${line}\r\n`);
+    // Staff's words can't break out onto a line of their own.
+    const sly = calendarFile({ ...at, revision: 0, summary: "Car wash\r\nATTENDEE:mailto:x@example.com", location: "Lot\nBEGIN:VALARM", description: "" });
+    expect(sly).not.toMatch(/\r\nATTENDEE/);
+    expect(sly).not.toMatch(/\r\nBEGIN:VALARM/);
+  });
+
   it("escapes text and folds long lines without breaking a character", () => {
     expect(file).toContain("SUMMARY:Volunteering: Home game\\, concessions\\; snacks\r\n");
     expect(file).toContain("LOCATION:North stand\\nGate 3\r\n");
