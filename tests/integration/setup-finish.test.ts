@@ -7,6 +7,7 @@ import { issueSetupCode } from "@/lib/setup/code";
 import { saveMailSettings, patchMailStatus, getStoredMailConfig } from "@/lib/mail/settings";
 import { mailConfigHash } from "@/lib/mail/config-hash";
 import { resetDb, seedStaff } from "../helpers/db";
+import { PUSH_KEYS_KEY } from "@/lib/push/keys";
 
 /** Mail settings saved and a test send recorded, as the setup step leaves them. */
 async function mailWorks() {
@@ -51,7 +52,9 @@ describe("setup finish route", () => {
     expect(location(res)).toBe("/staff");
     expect((await getSetupState()).status).toBe("finished");
     expect(await codeRows()).toHaveLength(0);
-    expect(await actions()).toEqual(["setup.finish"]);
+    // The portal's Web Push keys are made as setup finishes, not at the first Display page or push (docs/agents/push.md).
+    expect(await actions()).toEqual(["setup.finish", "push.keys.made"]);
+    expect(await db.select().from(setting).where(eq(setting.key, PUSH_KEYS_KEY))).toHaveLength(1);
     expect(res.headers.get("set-cookie")).toMatch(/br_setup=;/);
   });
 

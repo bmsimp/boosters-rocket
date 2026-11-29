@@ -14,6 +14,7 @@ import { MESSAGES_MAIL_JOB, sendMessageMail } from "@/lib/messages/mail";
 import { CALENDAR_MAIL_JOB, sendCalendarMail } from "@/lib/calendar/mail";
 import { sendOffsiteCopies } from "@/lib/backups/offsite";
 import { PUSH_JOB, sendPushes } from "@/lib/push/queue";
+import { preparePushKeys } from "@/lib/push/keys";
 import { STORE_JOB, runStoreJob } from "@/lib/store/job";
 
 export const OFFSITE_JOB = "backups.offsite_copy";
@@ -25,6 +26,10 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
   const wake = { at: new Date().toISOString() };
   await db.insert(setting).values({ key: WAKE_KEY, value: wake }).onConflictDoUpdate({ target: setting.key, set: { value: wake, updatedAt: new Date() } });
   const ran: { job: string; ok: boolean }[] = [];
+  // The portal's Web Push keys (src/lib/push/keys.ts): made at the first wake of a new or updated installation, so the
+  // first Display page and the first push never make them; one read once they are kept. It never throws, and stays out
+  // of the wake's answer: the making has its audit row (push.keys.made), and a failure the Health page's push line.
+  await preparePushKeys();
   // Welcomes need the mail settings but not QuickBooks, so they go before the connection check.
   // A throw here (settings, mail config, database) must not stop the token and roster jobs; nothing of it is kept.
   try {

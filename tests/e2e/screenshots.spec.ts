@@ -835,3 +835,32 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
   await settle(page);
   await page.screenshot(shot("store-parent-home", info.project.name));
 });
+
+// Web Push's Health line (the follow-ups to PR #142, docs/agents/push.md): the Notifications line on the Health page,
+// with the keys made (the Display page makes them when the worker hasn't, as no worker runs beside these tests) and one
+// wake's counts of the last day put in as an audit row of its own, taken away after. Light and dark, at each width.
+test("the Health page's Notifications line, for the owner to look at", async ({ page, context }, info) => {
+  const parent = await context.browser()!.newContext();
+  await parent.addCookies([parentSessionCookie()]);
+  const display = await parent.newPage();
+  await display.goto("/display");
+  await expect(display.getByRole("heading", { name: "Notifications" })).toBeVisible();
+  await parent.close();
+  const [row] = await sql<{ id: string }[]>`INSERT INTO audit_log (door, actor_label, action, target_type, after)
+    VALUES ('system', 'web push', 'push.sent', 'push_send', ${sql.json({ sent: 12, failed: 2, retrying: 1, dropped: 0, gone: 1 })}) RETURNING id`;
+  try {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/settings/health");
+      const line = page.locator('li[data-health="push"]');
+      await expect(line).toContainText("Notifications");
+      await expect(line).toContainText("In the last day: 12 sent, 2 tries failed, 1 device that no longer exists removed.");
+      await settle(page);
+      await line.scrollIntoViewIfNeeded();
+      await page.screenshot(shot(`health-push-${scheme}`, info.project.name));
+      await line.screenshot({ path: `test-results/screenshots/health-push-line-${scheme}-${info.project.name}.png` });
+    }
+  } finally {
+    await sql`DELETE FROM audit_log WHERE id = ${row!.id}`;
+  }
+});

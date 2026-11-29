@@ -334,6 +334,26 @@ the server; the password itself never does.
   "Not paid yet" and point to the Payments page. No reminder goes for a payment whose figures are more than 2 days old,
   or that has no invoice yet: check the "Every family's invoices" line if families say they weren't reminded.
 
+## Notifications
+
+Parents who turn notifications on (on the Display page) are told on their phone or computer of club messages, due
+dates and shifts. The line counts the devices with notifications on, those waiting to go, and, in the last day, how
+many were sent, how many tries failed and how many devices that no longer exist were removed.
+
+- **"Not ready."** The portal's notification keys aren't made yet. Normal on a new installation until the worker's
+  first wake, or until setup finishes; the worker makes them at its next wake. If it stays, check the worker line.
+- **"Needs attention"**, "The portal's notification keys were sealed with a settings key it no longer has": the
+  `SETTINGS_ENCRYPTION_KEY` in the env file was changed without keeping the old one. Put the old key back as
+  `SETTINGS_ENCRYPTION_KEY_PREVIOUS` and restart (`docker compose up -d app worker`): at its next wake the worker seals
+  the keys again under the new one. If the old key is lost, whoever maintains the portal removes the setting `push.vapid` and every row of
+  `push_subscription`; the worker makes new keys at its next wake, and parents turn notifications on again.
+- **"Needs attention"**, "Notifications have failed in the last day and none went through": the server can't reach
+  the push services (Google's, Apple's, Mozilla's, Microsoft's) on the internet, or they refuse the portal. Each is
+  tried again after 1, 5, 30 and 120 minutes, then dropped; nothing else in the portal waits for it. Check that the
+  server reaches the internet, and `docker compose logs app`.
+- **Devices that no longer exist removed** is normal: a phone was reset, the app removed, or notifications turned off
+  in the phone's settings, and the push service said so. That device is sent nothing more.
+
 ## Last backup
 
 - **"None recorded."** No backup has reached the portal. Take one now: **Back up now** on Settings, Backups, or
