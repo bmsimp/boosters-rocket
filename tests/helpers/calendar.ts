@@ -29,7 +29,7 @@ export async function seedClubEvent(o: {
 
 /** A group of students, by their customers' ids (the app's records are found for them). */
 export async function seedClubGroup(name: string, studentQboIds: string[], o: { active?: boolean } = {}): Promise<string> {
-  const [g] = await db.insert(clubGroup).values({ name, active: o.active ?? true }).returning({ id: clubGroup.id });
+  const [g] = await db.insert(clubGroup).values({ name, active: o.active ?? true, inactiveSince: o.active === false ? "2026-01-01" : null }).returning({ id: clubGroup.id });
   for (const qboId of studentQboIds) await db.insert(clubGroupMember).values({ groupId: g!.id, studentId: await studentRecord(qboId) });
   return g!.id;
 }

@@ -474,8 +474,22 @@
     {
       "idx": 67,
       "version": "7",
-      "when": 1795963011318,
-      "tag": "0067_club_store",
+      "when": 1795962829884,
+      "tag": "0067_group_inactive",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795965310638,
+      "tag": "0068_calendar_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795969170489,
+      "tag": "0069_club_store",
       "breakpoints": true
     }
   ]

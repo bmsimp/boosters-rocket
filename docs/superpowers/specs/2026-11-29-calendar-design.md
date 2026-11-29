@@ -115,11 +115,14 @@ The feed is privacy-critical. It is the one place family data leaves the portal 
 - **Add an event** and **Change this event**: a Drawer (`?add=event`, `?edit=<id>`) with the fields of section 2.
 - **An event's page** (`/staff/calendar/[id]`): its facts (`KeyValue`), the staff note, who it reaches ("Goes to 48
   families"), **Change this event**, and **Cancel this event**: a ConfirmDialog with the words for families and, while
-  the club's email switch is on (`messagesEmailAllowed()`), **Email families about it**, ticked, with "Goes to 61
+  the club's email switch is on (`messagesEmailAllowed()`), **Email the families**, ticked, with "Goes to 61
   addresses." For a series: **Cancel this one** or **Cancel this and the later ones**. A change of date, time or place
   offers the same box. A past event can't be changed or cancelled.
 - **Groups** (`/staff/calendar/groups`): each group, its students, **Add a group** (Drawer) and **Add students** from
-  the roster with `BulkSelect`; removing a student is a row press. Reads every family's students: staff only.
+  the roster with `BulkSelect`, found by name; removing a student is a row press. Reads every family's students: staff
+  only. A group is never deleted: **Make this group inactive** (a ConfirmDialog saying what happens to its upcoming
+  events) takes it out of new events' "who it's for" and off its events still to come, while its past events keep it;
+  **Make this group active again** puts it back (the brief of 2026-11-29).
 - **The mail** goes to the sign-in address of each guardian who counts at the gate in the families the event is for,
   each address once, queued in the cancel's transaction (`calendar_mail`, as `message_mail`: the switch read again,
   sent by the worker, the club's switch read at each wake), with a cancelled `.ics` attached. Its words are a new

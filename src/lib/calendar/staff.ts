@@ -12,8 +12,10 @@ import type { Permission } from "@/lib/permissions/registry";
 import { isUuid } from "@/lib/seasons/ids";
 import { clubToday } from "@/lib/settings/club";
 import { clockOf } from "@/lib/volunteer/clock";
-import { forWords } from "./audience";
+import { forWords, groupCounts } from "./audience";
 import { groupsOf, groupsStand } from "./groups";
+import { dropChangeMail, queueCancelMail, queueChangeMail } from "./mail";
+import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { CANCEL_WORDS_MAX, KIND_WORDS, checkEvent, daysBetween, isPast, movedBy, whenOrWhereChanged, type Audience, type ClubEventKind, type EventFacts, type EventInput } from "./rules";
 
 export type CalendarOp = { actor: Actor; ip: string | null; permission: Permission };
@@ -76,12 +78,13 @@ export async function listClubEvents(show: Show, today?: string): Promise<StaffE
     cancelled: e.cancelledAt !== null, today: e.startsOn <= day && day <= e.endsOn, weeklyUntil: series.get(e.seriesId) ?? null }));
 }
 
-/** How many families an event reaches now: every active family for Everyone, else those with an active student in one of its active groups. */
+/** How many families an event reaches now: every active family for Everyone, else those with an active student in one of the groups that count for it. */
 export async function familiesReached(e: Pick<EventRow, "id" | "audience">, tx?: Tx): Promise<number> {
   const q = tx ?? db;
   if (e.audience === "everyone") return (await q.select({ n: count() }).from(family).where(eq(family.active, true)))[0]!.n;
   const [r] = await q.select({ n: countDistinct(student.familyId) }).from(clubEventGroup)
-    .innerJoin(clubGroup, and(eq(clubGroup.id, clubEventGroup.groupId), eq(clubGroup.active, true)))
+    .innerJoin(clubEvent, eq(clubEvent.id, clubEventGroup.eventId))
+    .innerJoin(clubGroup, and(eq(clubGroup.id, clubEventGroup.groupId), groupCounts()))
     .innerJoin(clubGroupMember, eq(clubGroupMember.groupId, clubGroup.id))
     .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true)))
     .innerJoin(family, and(eq(family.id, student.familyId), eq(family.active, true)))
@@ -97,6 +100,8 @@ export type StaffEvent = StaffEventRow & {
   addedBy: string; cancelledBy: string | null; cancelledAt: Date | null; cancelWords: string | null;
   /** The events still on in its series from this one on, this one included: more than one offers Cancel this and the later ones. */
   laterInSeries: number;
+  /** Their ids, soonest first, for how many addresses the email about cancelling them would go to. */
+  laterIds: string[];
   /** Who it is for, as stored, for the change form: Everyone, or its groups' ids. */
   audience: Audience;
   reach: number;
@@ -113,14 +118,15 @@ export async function staffClubEvent(id: unknown): Promise<StaffEvent | null> {
   const people = await db.select({ id: staffUser.id, name: staffUser.name, email: staffUser.email }).from(staffUser)
     .where(inArray(staffUser.id, [e.createdBy, ...(e.cancelledBy ? [e.cancelledBy] : [])]));
   const [words, series, reach, groups, later] = await Promise.all([forWords([e]), seriesLast([e.seriesId]), familiesReached(e), groupsOf([e.id], undefined, { activeOnly: true }),
-    db.select({ n: count() }).from(clubEvent).where(and(eq(clubEvent.seriesId, e.seriesId), isNull(clubEvent.cancelledAt), gte(clubEvent.startsOn, e.startsOn), gte(clubEvent.endsOn, today)))]);
+    db.select({ id: clubEvent.id }).from(clubEvent).where(and(eq(clubEvent.seriesId, e.seriesId), isNull(clubEvent.cancelledAt), gte(clubEvent.startsOn, e.startsOn), gte(clubEvent.endsOn, today)))
+      .orderBy(asc(clubEvent.startsOn), asc(clubEvent.id))]);
   return {
     id: e.id, title: e.title, kind: e.kind, kindWords: KIND_WORDS[e.kind], startsOn: e.startsOn, endsOn: e.endsOn, allDay: e.allDay,
     startsAt: e.startsAt && clockOf(e.startsAt), endsAt: e.endsAt && clockOf(e.endsAt), place: e.place, forWords: words.get(e.id) ?? "Everyone",
     cancelled: e.cancelledAt !== null, today: e.startsOn <= today && today <= e.endsOn, weeklyUntil: series.get(e.seriesId) ?? null,
     details: e.details, staffNote: e.staffNote, revision: e.revision, past: isPast(e, today), updatedAt: e.updatedAt.toISOString(),
     addedBy: nameOf(people.find((p) => p.id === e.createdBy)), cancelledBy: e.cancelledBy ? nameOf(people.find((p) => p.id === e.cancelledBy)) : null,
-    cancelledAt: e.cancelledAt, cancelWords: e.cancelWords, laterInSeries: later[0]!.n, reach, facts: factsOf(e),
+    cancelledAt: e.cancelledAt, cancelWords: e.cancelWords, laterInSeries: later.length, laterIds: later.map((r) => r.id), reach, facts: factsOf(e),
     audience: e.audience === "groups" ? { audience: "groups", groupIds: groups.get(e.id) ?? [] } : { audience: "everyone", groupIds: [] },
   };
 }
@@ -154,7 +160,7 @@ export async function createClubEvent(input: EventInput, o: CalendarOp): Promise
  * choice of who it's for takes it off the calendars of families it no longer reaches at once. Only this event changes,
  * even in a series.
  */
-export async function updateClubEvent(id: string, seen: string, input: EventInput, o: CalendarOp): Promise<Done> {
+export async function updateClubEvent(id: string, seen: string, input: EventInput, o: CalendarOp & { email?: boolean }): Promise<Done> {
   const today = await clubToday();
   const [stored] = await db.select({ startsOn: clubEvent.startsOn }).from(clubEvent).where(eq(clubEvent.id, id));
   const checked = checkEvent(input, today, { repeats: false, startedOn: stored?.startsOn });
@@ -175,18 +181,26 @@ export async function updateClubEvent(id: string, seen: string, input: EventInpu
     const [after] = await tx.update(clubEvent).set({ ...checked.value, audience: a.audience, revision: moved ? e.revision + 1 : e.revision, updatedAt: new Date() })
       .where(eq(clubEvent.id, e.id)).returning();
     await setGroups(tx, e.id, a);
+    // Email about it only for a new day, time or place, while the club allows email (read again here) and the box was ticked.
+    const emailed = moved && o.email === true && (await messagesEmailAllowed(tx));
+    const addresses = emailed ? await queueChangeMail(tx, e, after!) : 0;
     await writeAudit({ actor: o.actor, action: "calendar.event.update", permission: o.permission, targetType: "club_event", targetId: e.id, ip: o.ip,
-      before: audited(e, had), after: audited(after!, a.groupIds) }, tx);
-    return { ok: true as const, message: "Saved. Families see the change on their calendar now." };
+      before: audited(e, had), after: { ...audited(after!, a.groupIds), emailed, addresses } }, tx);
+    return { ok: true as const, message: emailed ? `Saved. Families see the change on their calendar now, and ${mailedWords(addresses)}.` : "Saved. Families see the change on their calendar now." };
   });
 }
+
+/** How many addresses an email is going to, in a sentence's end: "62 addresses are being emailed". */
+const mailedWords = (n: number) => (n === 1 ? "1 address is being emailed" : `${n} addresses are being emailed`);
 
 /**
  * Cancels an event, or it and the later ones of its series that are still on (`later`), with words for families
  * (optional). Each stays, marked Cancelled, on families' calendars until its day has passed. A past event can't be
- * cancelled. No email yet (slice C5): the audit row says none was sent.
+ * cancelled. With `email`, while the club allows email (read again in the transaction), one email per address in the
+ * families they are for is queued (./mail.ts); either way, a change's email still queued for them is dropped. Each
+ * audit row says whether it was emailed and to how many addresses.
  */
-export async function cancelClubEvent(id: string, a: { words: string; later: boolean }, o: CalendarOp): Promise<Done<{ cancelled: number }>> {
+export async function cancelClubEvent(id: string, a: { words: string; later: boolean; email?: boolean }, o: CalendarOp): Promise<Done<{ cancelled: number }>> {
   const words = a.words.trim().replace(/[ \t]+/g, " ");
   if (words.length > CANCEL_WORDS_MAX) return refuse(`Make the words for families ${CANCEL_WORDS_MAX} characters or fewer.`);
   const today = await clubToday();
@@ -201,12 +215,20 @@ export async function cancelClubEvent(id: string, a: { words: string; later: boo
       : [e];
     const at = new Date();
     const groups = await groupsOf(rows.map((r) => r.id), tx);
+    const done: EventRow[] = [];
     for (const r of rows) {
       const [after] = await tx.update(clubEvent).set({ cancelledAt: at, cancelledBy: o.actor.id!, cancelWords: words || null, updatedAt: at }).where(eq(clubEvent.id, r.id)).returning();
+      done.push(after!);
+    }
+    await dropChangeMail(tx, done.map((r) => r.id));
+    const emailed = a.email === true && (await messagesEmailAllowed(tx));
+    const addresses = emailed ? await queueCancelMail(tx, done) : 0;
+    for (const [i, r] of rows.entries()) {
       const had = groups.get(r.id) ?? [];
       await writeAudit({ actor: o.actor, action: "calendar.event.cancel", permission: o.permission, targetType: "club_event", targetId: r.id, ip: o.ip,
-        before: audited(r, had), after: { ...audited(after!, had), cancelWords: after!.cancelWords, emailed: false, addresses: 0 } }, tx);
+        before: audited(r, had), after: { ...audited(done[i]!, had), cancelWords: done[i]!.cancelWords, emailed, addresses } }, tx);
     }
-    return { ok: true as const, cancelled: rows.length, message: rows.length === 1 ? "Event cancelled. Families see it marked Cancelled." : `${rows.length} events cancelled. Families see them marked Cancelled.` };
+    const said = rows.length === 1 ? "Event cancelled. Families see it marked Cancelled" : `${rows.length} events cancelled. Families see them marked Cancelled`;
+    return { ok: true as const, cancelled: rows.length, message: emailed ? `${said}, and ${mailedWords(addresses)}.` : `${said}.` };
   });
 }

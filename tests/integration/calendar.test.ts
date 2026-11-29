@@ -201,7 +201,7 @@ describe("a family's calendar: myCalendar() and the event page", () => {
     await moveInCache([FAMILY_A.students[0]!.qboId], FAMILY_B.family.qboId);
     expect(await titles(a)).toEqual([]);
     expect(await titles(b)).toEqual(["Movers practice"]);
-    await db.update(clubGroup).set({ active: false }).where(eq(clubGroup.id, group));
+    await db.update(clubGroup).set({ active: false, inactiveSince: await clubToday() }).where(eq(clubGroup.id, group));
     expect(await titles(b)).toEqual([]);
   });
 
