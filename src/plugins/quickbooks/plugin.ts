@@ -173,6 +173,9 @@ export const quickbooks = {
     // "Payments as of" line, and today's words for saved details, which are sent on to the books.
     "parent.tabs": [{ href: "/payments", label: "Payments", after: "/forms" }],
     "parent.homeCards": async (familyId) => (await import("@/app/(parent)/payments/home-cards")).quickBooksHomeCards(familyId),
+    // The family's calendar (the calendar spec's slice C6): each of its own invoices on the day it is due, in words only,
+    // from the figures last stored, asking QuickBooks nothing.
+    "calendar.items": async (ask) => (await import("@/plugins/quickbooks/money/calendar-items")).invoiceDueDates(ask),
     "parent.contactSaved": async (_familyId, whose) => {
       const { CONTACT_COPY } = await import("@/lib/parents/contact-edits");
       return whose === "family" ? CONTACT_COPY.savedFamily : CONTACT_COPY.saved;

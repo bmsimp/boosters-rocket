@@ -217,6 +217,26 @@ export type SettingsStatus = { status: { tone: "done" | "due" | "neutral"; words
 export type RequirementBoxAsk = { requirementId: string; appliesTo: "family" | "student"; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean };
 
 /**
+ * A date a plugin puts on a family's calendar (slot `calendar.items`, the calendar spec's slice C6): a day, words and
+ * where it opens, and nothing else. No amount, ever: the calendar and its private link carry words only ("Payment due:
+ * Invoice 1042"). `key` is stable from one read to the next (the feed's UID), and unique among the plugin's items; the
+ * core leads it with the plugin's own key.
+ */
+export type PluginCalendarItem = {
+  key: string;
+  /** The day it falls on, YYYY-MM-DD, the club's date. */
+  on: string;
+  title: string;
+  /** What it is, for the row's words: a payment. */
+  kind: "payment";
+  /** Where it stands, with its words: "To pay", "Paid". */
+  state: "todo" | "done";
+  stateWords: string;
+  /** The parent page it opens. */
+  href: string;
+};
+
+/**
  * The places on core screens a plugin fills (section 3, "Slots"). Each takes only what the core gives it. A slot no
  * plugin fills draws nothing, or, where the core has a way of its own, takes the core's. They join here in the slices
  * that make them (P2 to P6).
@@ -292,6 +312,13 @@ export type Slots = {
   "volunteer.requirementOffers": {
     mine(ctx: { familyId: AppFamilyId; parentId: string }): Promise<VolunteerOffer[]>;
   };
+  /**
+   * The family's own dates it adds to the family's calendar (the calendar spec's slice C6): handed the family from the
+   * session (ctx.familyId) or from a calendar link's own row, and the days asked about (YYYY-MM-DD, from and to, both
+   * included), and only while the plugin is on. Only that family's items, words only, never an amount. Parent code: it
+   * runs for the family's pages and its feed alike, and never asks an outside system (a feed is fetched every few minutes).
+   */
+  "calendar.items": (ask: { familyId: AppFamilyId; from: string; to: string }) => Promise<PluginCalendarItem[]>;
   /** The parent bar's tabs it brings (slice P4): Payments, after Forms. None while it is off. */
   "parent.tabs": readonly PluginParentTab[];
   /**

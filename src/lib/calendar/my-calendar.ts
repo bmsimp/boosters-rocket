@@ -3,9 +3,10 @@
 // own row; nothing in an address or a form names one. It reads only while the family's record is active, and only:
 // the club events this family may see (./audience.ts), its own volunteer sign-ups (never who else filled a place), and
 // its season's due dates for the students it covers (loadMySeason(), which drops a requirement covering nobody in the
-// family, title and all). Never another family, a staff note, a waiver's reason, an amount, or who else is in a group
-// or a shift: each item carries a title and words, and the event's own id. It never imports a staff-only module
-// (./staff.ts among them): tests/integration/page-guards.test.ts scans this file.
+// family, title and all); and the dates the plugins that are on add for it (`calendar.items`: QuickBooks' invoice due
+// dates, slice C6), asked of the plugin with this family alone. Never another family, a staff note, a waiver's reason,
+// an amount, or who else is in a group or a shift: each item carries a title and words, and the event's own id. It
+// never imports a staff-only module (./staff.ts among them): tests/integration/page-guards.test.ts scans this file.
 import "server-only";
 import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -17,6 +18,7 @@ import type { LineState } from "@/lib/seasons/progress";
 import { isUuid } from "@/lib/seasons/ids";
 import { clubToday } from "@/lib/settings/club";
 import { clockOf, nextDay } from "@/lib/volunteer/clock";
+import { pluginCalendarItems } from "@/plugins/index";
 import { forWords, seenBy } from "./audience";
 import { KIND_WORDS, type ClubEventKind } from "./rules";
 
@@ -34,7 +36,10 @@ export type ClubItem = Timed & {
 };
 /** A place on a volunteer shift the family holds, taken by the guardian looking ("You") or someone else in the family. */
 export type SignupItem = Timed & { type: "signup"; key: string; title: string; eventName: string; place: string; who: string };
-/** A season requirement's due date, for the family or one of its students, with where it stands in words. */
+/**
+ * A season requirement's due date, for the family or one of its students, or a date a plugin adds (an invoice's, kind
+ * "payment"), with where it stands in words.
+ */
 export type DueItem = Timed & { type: "due"; key: string; title: string; requirementKind: string; state: LineState; stateWords: string; href: string };
 export type CalendarItem = ClubItem | SignupItem | DueItem;
 
@@ -105,19 +110,32 @@ async function dueDatesFor(who: CalendarReader, from: string, to: string): Promi
   });
 }
 
+/**
+ * The dates the plugins that are on add for this family on these days (`calendar.items`), as due dates: words and where
+ * they open. Each is checked again here: a day in range, in the form a day takes, and a key of the plugin's own.
+ */
+async function pluginDatesFor(familyId: AppFamilyId, from: string, to: string): Promise<DueItem[]> {
+  const items = await pluginCalendarItems({ familyId, from, to });
+  return items.filter((i) => /^\d{4}-\d{2}-\d{2}$/.test(i.on) && i.on >= from && i.on <= to).map((i) => ({
+    type: "due" as const, key: `plugin-${i.key}`, title: i.title, requirementKind: i.kind, state: i.state, stateWords: i.stateWords, href: i.href, ...allDayOn(i.on),
+  }));
+}
+
 const order = (a: CalendarItem, b: CalendarItem) =>
   a.startsOn.localeCompare(b.startsOn) || Number(b.allDay) - Number(a.allDay) || (a.startsAt ?? "").localeCompare(b.startsAt ?? "");
 
 /**
  * Everything on this family's calendar that touches the days from `from` to `to` (YYYY-MM-DD, the club's dates), by
- * day: the club events it may see, its own sign-ups and its due dates. Nothing for a family whose record is not active.
+ * day: the club events it may see, its own sign-ups, its due dates and the plugins' dates for it. Nothing for a family
+ * whose record is not active.
  */
 export async function myCalendar(who: CalendarReader, from: string, to: string): Promise<CalendarItem[]> {
   const familyId = await activeFamilyOf(who.familyId);
   if (familyId === null) return [];
   const today = await clubToday();
-  const [club, signups, due] = await Promise.all([clubEventsFor(familyId, from, to, today), signupsFor({ ...who, familyId }, from, to), dueDatesFor({ ...who, familyId }, from, to)]);
-  return [...club, ...signups, ...due].sort(order);
+  const [club, signups, due, plugins] = await Promise.all([clubEventsFor(familyId, from, to, today), signupsFor({ ...who, familyId }, from, to),
+    dueDatesFor({ ...who, familyId }, from, to), pluginDatesFor(familyId, from, to)]);
+  return [...club, ...signups, ...due, ...plugins].sort(order);
 }
 
 /**
