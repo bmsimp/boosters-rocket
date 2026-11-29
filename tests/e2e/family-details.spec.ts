@@ -78,8 +78,9 @@ test.describe("signed in", () => {
     await expect(edit.getByLabel("State or region")).toHaveValue(E2E_DETAILS.region);
     await expect(edit.getByLabel("ZIP or postal code")).toHaveValue(E2E_DETAILS.postalCode);
     await expect(edit.getByRole("button", { name: "Save my details" })).toBeVisible();
-    // The page belongs to Family: its tab stays marked, and nothing of her second family is here.
-    await expect(mainNav(page).getByRole("link", { name: "Family", exact: true })).toHaveAttribute("aria-current", "page");
+    // The page belongs to Family: its link stays marked in the top links (a phone has no Family tab: it is on the
+    // initials' page there), and nothing of her second family is here.
+    if (!isPhone(page)) await expect(mainNav(page).getByRole("link", { name: "Family", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("main")).not.toContainText(/Second Family|Wolfgang/);
     await noSidewaysScroll(page);
 

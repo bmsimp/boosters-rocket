@@ -56,6 +56,7 @@ const RAIL_ICONS: Record<string, ReactNode> = {
   "/staff/seasons": <><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   "/staff/seasons/progress": <path d="M5 12.5l4.5 4.5L19 7.5" />,
   "/staff/forms": <><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></>,
+  "/staff/calendar": <><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /><circle cx="12" cy="15" r="1.6" /></>,
   "/staff/volunteer": <path d="M12 20s-8-4.6-8-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 8 2.4C20 15.4 12 20 12 20z" />,
   "/staff/volunteer/credit": <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   "/staff/balances": <path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3" />,

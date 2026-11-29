@@ -1,0 +1,60 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { staffAction, type StaffCtx } from "@/lib/guards";
+import { isUuid } from "@/lib/seasons/ids";
+import { cancelClubEvent, createClubEvent, updateClubEvent } from "@/lib/calendar/staff";
+import { CANCEL_WORDS_MAX, DETAILS_MAX, type EventInput } from "@/lib/calendar/rules";
+
+// Adding, changing and cancelling the club's events needs the one permission; seeing them needs Calendar.Event.Read.
+const WRITE = "Calendar.Event.ReadWrite" as const;
+type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+const op = (ctx: StaffCtx) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: WRITE });
+// Families see club events on their Calendar and its event pages.
+const refresh = () => { revalidatePath("/staff/calendar", "layout"); revalidatePath("/calendar", "layout"); };
+
+// A server action can be called with any values, not only the ones its page sends: each argument is checked here,
+// before the library sees it. A value no page sends gets one plain refusal.
+const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
+const str = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
+const SHORT = 400, DATE = 10, TIME = 5;
+/** Only the fields named here go on: an object from the browser can carry anything else. */
+function eventOf(v: unknown): EventInput | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const f = v as Record<string, unknown>;
+  if (!(str(f.title, SHORT) && str(f.kind, 20) && str(f.startsOn, DATE) && str(f.endsOn, DATE) && typeof f.allDay === "boolean" && str(f.startsAt, TIME) && str(f.endsAt, TIME)
+    && str(f.place, SHORT) && str(f.details, DETAILS_MAX * 2) && str(f.staffNote, SHORT * 2) && str(f.repeatsUntil, DATE))) return null;
+  return { title: f.title, kind: f.kind, startsOn: f.startsOn, endsOn: f.endsOn, allDay: f.allDay, startsAt: f.startsAt, endsAt: f.endsAt,
+    place: f.place, details: f.details, staffNote: f.staffNote, repeatsUntil: f.repeatsUntil };
+}
+
+/** Adds an event for every family, or one a week until the day given. Answers with the first one's id, for its page. */
+export const createClubEventAction = staffAction(WRITE, async (ctx, fields: unknown): Promise<Done & { eventId?: string }> => {
+  const input = eventOf(fields);
+  if (!input) return NOT_FROM_PAGE;
+  const r = await createClubEvent(input, op(ctx));
+  if (!r.ok) return r;
+  refresh();
+  return { ok: true, message: r.message, eventId: r.eventId };
+});
+
+/**
+ * Changes one event; never a past or cancelled one, and never with a repeat. `seen` is when the event was last saved,
+ * as the page that drew the form read it: a change saved since then is refused, not undone.
+ */
+export const updateClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, seen: unknown, fields: unknown): Promise<Done> => {
+  const input = eventOf(fields);
+  if (!isUuid(eventId) || !str(seen, 40) || !input) return NOT_FROM_PAGE;
+  const r = await updateClubEvent(eventId, seen, input, op(ctx));
+  if (!r.ok) return r;
+  refresh();
+  return r;
+});
+
+/** Cancels one event (`later` false) or it and the later ones of its series, with the words typed for families. */
+export const cancelClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, later: unknown, words: unknown): Promise<Done> => {
+  if (!isUuid(eventId) || typeof later !== "boolean" || !str(words ?? "", CANCEL_WORDS_MAX * 2)) return NOT_FROM_PAGE;
+  const r = await cancelClubEvent(eventId, { words: (words as string | undefined) ?? "", later }, op(ctx));
+  if (!r.ok) return r;
+  refresh();
+  return { ok: true, message: r.message };
+});

@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { StaffTab } from "@/app/staff/(app)/staff-menu";
-import type { ParentTab } from "./parent-nav";
+import { phoneTabs, type ParentTab } from "./parent-nav";
 import { isCurrent } from "./top-nav";
 
 const ICONS: Record<string, ReactNode> = {
   "/": <path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z" />,
+  "/calendar": <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   "/forms": <><path d="M6 3h9l3 3v15H6z" /><path d="M9 13l2 2 4-4" /></>,
   "/payments": <><rect x="3" y="6" width="18" height="12" /><path d="M3 10h18M7 15h3" /></>,
   "/volunteer": <path d="M12 20s-8-4.6-8-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 8 2.4C20 15.4 12 20 12 20z" />,
@@ -38,10 +39,10 @@ function TabBar({ tabs, className }: { tabs: { href: string; label: string; icon
   );
 }
 
-/** The parent's tabs, as the frame works them out on the server (the core's and the plugins' that are on). */
+/** The parent's tabs, as the frame works them out on the server (the core's and the plugins' that are on), but those of the top nav only. */
 export function ParentTabs({ tabs }: { tabs: ParentTab[] }) {
   const path = usePathname();
-  return <TabBar tabs={tabs.map((t) => ({ href: t.href, label: t.label, icon: ICONS[t.href], current: isCurrent(path, t.href) }))} />;
+  return <TabBar tabs={phoneTabs(tabs).map((t) => ({ href: t.href, label: t.label, icon: ICONS[t.href], current: isCurrent(path, t.href) }))} />;
 }
 
 /**

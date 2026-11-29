@@ -1,0 +1,72 @@
+import { notFound } from "next/navigation";
+import { requireStaffPage } from "@/lib/guards";
+import { can } from "@/lib/permissions/effective";
+import { staffClubEvent } from "@/lib/calendar/staff";
+import { whenWords } from "@/lib/calendar/rules";
+import { dateWords } from "@/lib/volunteer/clock";
+import { Card, ConfirmDialog, Drawer, KeyValue, LocalTime, Notice, PageHeader } from "@/app/components/ui";
+import { cancelClubEventAction, updateClubEventAction } from "../actions";
+import { EventForm } from "../event-form";
+
+export const metadata = { title: "Calendar event" };
+export const dynamic = "force-dynamic";
+
+const CANCEL_WORDS = { label: "Words for families (optional)", maxLength: 500 };
+
+/**
+ * One club event as staff see it (spec section 6): its facts, the note for staff, how many families it reaches, and,
+ * for staff who may change events, Change this event (a Drawer, `?edit=<id>`) and Cancel this event (a ConfirmDialog,
+ * with Cancel this and the later ones for a weekly series). A past or cancelled event can't be changed. Not audited:
+ * an event is the same for every family it reaches.
+ */
+export default async function StaffCalendarEventPage({ params }: { params: Promise<{ id: string }> }) {
+  const ctx = await requireStaffPage("Calendar.Event.Read");
+  const { id } = await params;
+  const e = await staffClubEvent(id);
+  if (!e) notFound();
+  const mayChange = can(ctx.effective, "Calendar.Event.ReadWrite") && !e.cancelled && !e.past;
+  const f = e.facts;
+  const change = mayChange ? (
+    <Drawer param="edit" value={e.id} label="Change this event" variant="outlined" description="Families it's for see the change on their calendar at once.">
+      <EventForm id="edit-event" reach={e.reach} save={updateClubEventAction.bind(null, e.id, e.updatedAt)} initial={{
+        title: f.title, kind: f.kind, startsOn: f.startsOn, endsOn: f.endsOn === f.startsOn ? "" : f.endsOn, allDay: f.allDay, startsAt: f.startsAt ?? "", endsAt: f.endsAt ?? "",
+        place: f.place, details: f.details, staffNote: f.staffNote, repeatsUntil: "" }} />
+    </Drawer>
+  ) : undefined;
+  return (
+    <main className="wrap single">
+      <PageHeader title={e.title} back={{ href: "/staff/calendar", label: "Back to Calendar" }} lede={e.kindWords} actions={change} />
+      {e.cancelled && (
+        <Notice tone="info" live="none">Cancelled by {e.cancelledBy}{e.cancelledAt && <> on <LocalTime iso={e.cancelledAt.toISOString()} dateOnly /></>}.
+          {e.cancelWords ? ` Families read: “${e.cancelWords}”` : " Families see it marked Cancelled."}</Notice>
+      )}
+      <Card title="The event" titleId="event-h">
+        <KeyValue items={[
+          { key: "when", label: "When", value: whenWords(f) },
+          { key: "where", label: "Where", value: f.place || "No place given" },
+          { key: "for", label: "For", value: e.forWords },
+          e.weeklyUntil ? { key: "repeats", label: "Repeats", value: `Every week until ${dateWords(e.weeklyUntil)}` } : null,
+          { key: "reach", label: "Goes to", value: `${e.reach} ${e.reach === 1 ? "family" : "families"}` },
+          { key: "added", label: "Added by", value: e.addedBy },
+        ]} />
+        {f.details && <p className="calendar-details">{f.details}</p>}
+      </Card>
+      <Card title="Note for staff" titleId="note-h" description="Families never see this.">
+        <p className="calendar-details">{f.staffNote || "No note."}</p>
+      </Card>
+      {mayChange && (
+        <Card title="Cancel" titleId="cancel-h" description="It stays on families' calendars, marked Cancelled, until its day has passed.">
+          <div className="row-actions">
+            <ConfirmDialog label="Cancel this event" cancelLabel="Keep it on" busyLabel="Cancelling…" reason={CANCEL_WORDS}
+              consequence="Families it's for see it marked Cancelled, with your words." act={cancelClubEventAction.bind(null, e.id, false)} />
+            {e.laterInSeries > 1 && (
+              <ConfirmDialog label="Cancel this and the later ones" cancelLabel="Keep them on" busyLabel="Cancelling…" reason={CANCEL_WORDS}
+                consequence={`This one and the ${e.laterInSeries - 1} after it are marked Cancelled for families, with your words.`} act={cancelClubEventAction.bind(null, e.id, true)} />
+            )}
+          </div>
+        </Card>
+      )}
+      {!e.cancelled && e.past && <Notice tone="info" live="none">This event has passed, so it can&apos;t be changed or cancelled.</Notice>}
+    </main>
+  );
+}

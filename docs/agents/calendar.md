@@ -1,0 +1,25 @@
+# Calendar
+
+What this covers: club events, who each is for, the family's one reader and the parent's Calendar, the staff calendar pages. The spec is `docs/superpowers/specs/2026-11-29-calendar-design.md`; slice C1 is built, C2 to C6 are not (the roadmap). The rules of `AGENTS.md` still apply.
+
+## Club events
+
+- Tables (migration `0065_club_calendar`, none keyed by a QuickBooks id, so a change of company clears nothing here): `club_event` (a title, a kind from `CLUB_EVENT_KINDS` in `src/lib/calendar/kinds.ts`, `starts_on` and `ends_on`, `all_day` or `starts_at` and `ends_at`, `place`, `details` for families, `audience`, `staff_note`, `series_id`, `revision`, `cancelled_at`, `cancelled_by`, `cancel_words`, `created_by`), `club_group` (a name, active), `club_group_member` (a group and the app's student, each `restrict`) and `club_event_group`. Nothing is deleted: a cancelled event stays. `calendar_feed` and `calendar_mail` are slices C3 and C5's.
+- An event's day and times are the club's wall-clock time, read as volunteer times are (`src/lib/volunteer/clock.ts`). A one-day event ends after it starts (`club_event_one_day_ends_after_start`); one over several days lasts at most 31 days.
+- The pure rules are `src/lib/calendar/rules.ts`: `checkEvent()` (every refusal a sentence; a day that has passed refused; a weekly repeat, for an added event only, a year at most), `whenWords()`, `timeWords()`, `whenOrWhereChanged()` (a new day, time or place raises `revision`, the feed's SEQUENCE in slice C3) and `isPast()`.
+- Staff (`src/lib/calendar/staff.ts`, staff only: `STAFF_ONLY_IMPORTS`): `listClubEvents()` (Upcoming, Past, Cancelled), `staffClubEvent()`, `familiesReached()` (a count across every family), `createClubEvent()` (a weekly repeat makes one event a week in one series, `series_id` the first one's id), `updateClubEvent()` and `cancelClubEvent()` (one, or it and the later ones of its series still on), each in one transaction with its audit row (`calendar.event.create`, `.update` with before and after, `.cancel` with `emailed: false` and `addresses: 0` until slice C5). A past event can't be changed or cancelled, a cancelled one can't be changed. Permissions: `Calendar.Event.Read` and `Calendar.Event.ReadWrite` (area Calendar, not Admin-only). Reading the list or an event is not audited. Until slice C4 the form adds Everyone events only.
+
+## Who sees what
+
+- `src/lib/calendar/audience.ts` decides who an event is for, and nothing else does: `seenBy(familyId)` (Everyone, or a group event with an active student of this family in one of its active groups, the student read in the family now, so a student who moves takes their groups with them) and `forWords()` (the groups by name, never who is in them). The caller checks the family's record is active first.
+- `src/lib/calendar/my-calendar.ts` is the one reader (parent code, `PARENT_CODE_ELSEWHERE`): `myCalendar({ familyId, parentId }, from, to)` gives the club events this family may see (a cancelled one until its last day has passed), its own sign-ups (`studentsStillIn()`, never who else filled a place) and its season's due dates from `loadMySeason()` (state as Done, Waived or To do, no amount); `myClubEvent()` finds one event among those the family may see, else null. The family is the session's on a page, and the feed's own row in slice C3; nothing in an address or a form names one. No staff note is ever read into an item.
+
+## The parent's screens
+
+- Calendar (`/calendar`) is a tab after Home (`PARENT_NAV`). Family is a top-nav link only (`wide`): on a phone it is a row on the initials' page (`/display`, `.display-family`), so the bar holds five with Payments on (`phoneTabs()`).
+- The Agenda is FullCalendar 7's list view (`src/app/(parent)/calendar/agenda.tsx`, the only file that imports `@fullcalendar/`), with its Monarch theme as shipped and its palette's custom properties set from our tokens in `calendar.scss`. It is drawn on the server, handed plain items (`AgendaItem`: titles, words, the day and time as the club's wall clock with no zone, read in UTC so they show as given, and the address it opens), loads nothing itself, and has no interaction plugin. `tests/unit/calendar-rules.test.ts` holds the packages to MIT ones pinned exactly and to that one file.
+- An event's page (`/calendar/[id]`): what, when, where, who it's for, details, and Cancelled with the club's words; Not found for any id this family may not see. A due date opens what it is due for (`/forms`, `/volunteer`, or `/season`), a sign-up opens Volunteer.
+
+## Tests
+
+- `seedTwoFamilies()` seeds an Everyone event and, for each family, a group only its first student is in with an event for it, each with a note for staff in `season.staffOnly`; the group's name and its event's title are the family's markers (`tests/helpers/calendar.ts`). `tests/integration/calendar.test.ts` holds the staff writes and the reader; `parent-isolation.test.ts` renders `/calendar` and `/calendar/[id]`. In the browser run, `tests/e2e/calendar-seed.ts`.

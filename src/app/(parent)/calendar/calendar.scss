@@ -1,0 +1,71 @@
+// FullCalendar 7's Monarch theme on our tokens (docs/superpowers/specs/2026-11-29-calendar-design.md, section 7). Its
+// own theme.css is kept as its authors ship it: this sheet only gives its palette's custom properties (the ones its
+// palette files set) our colors, so every club's scheme, dark mode and high contrast follow by themselves, and draws
+// the words we put in each row. No hex color here: tokens only (docs/agents/ui.md).
+
+.calendar-frame {
+  // primary: the club's
+  --fc-monarch-primary: var(--primary);
+  --fc-monarch-primary-foreground: var(--on-primary);
+  --fc-monarch-primary-over: color-mix(in srgb, var(--on-primary) var(--sl-hover), var(--primary));
+  --fc-monarch-primary-down: color-mix(in srgb, var(--on-primary) var(--sl-press), var(--primary));
+  // secondary and tertiary
+  --fc-monarch-secondary: var(--secondary-container);
+  --fc-monarch-secondary-foreground: var(--on-secondary-container);
+  --fc-monarch-secondary-over: color-mix(in srgb, var(--on-secondary-container) var(--sl-hover), var(--secondary-container));
+  --fc-monarch-secondary-down: color-mix(in srgb, var(--on-secondary-container) var(--sl-press), var(--secondary-container));
+  --fc-monarch-tertiary: var(--tertiary);
+  --fc-monarch-tertiary-foreground: var(--on-tertiary);
+  --fc-monarch-tertiary-over: color-mix(in srgb, var(--on-tertiary) var(--sl-hover), var(--tertiary));
+  --fc-monarch-tertiary-down: color-mix(in srgb, var(--on-tertiary) var(--sl-press), var(--tertiary));
+  // calendar content
+  --fc-monarch-event: var(--primary);
+  --fc-monarch-event-contrast: var(--on-primary);
+  --fc-monarch-highlight: color-mix(in srgb, var(--primary-container) 40%, transparent);
+  --fc-monarch-now: var(--late);
+  // controls
+  --fc-monarch-selected: var(--secondary-container);
+  --fc-monarch-selected-foreground: var(--on-secondary-container);
+  --fc-monarch-selected-over: color-mix(in srgb, var(--on-secondary-container) var(--sl-hover), var(--secondary-container));
+  --fc-monarch-selected-down: color-mix(in srgb, var(--on-secondary-container) var(--sl-press), var(--secondary-container));
+  --fc-monarch-outline: var(--focus);
+  // neutral backgrounds, foregrounds and borders
+  --fc-monarch-background: var(--card);
+  --fc-monarch-popover: var(--surface-container-high);
+  --fc-monarch-popover-foreground: var(--on-surface);
+  --fc-monarch-faint: color-mix(in srgb, var(--on-surface) 4%, transparent);
+  --fc-monarch-muted: color-mix(in srgb, var(--on-surface) var(--sl-hover), transparent);
+  --fc-monarch-strong: color-mix(in srgb, var(--on-surface) 16%, transparent);
+  --fc-monarch-stronger: color-mix(in srgb, var(--on-surface) 20%, transparent);
+  --fc-monarch-strongest: color-mix(in srgb, var(--on-surface) 24%, transparent);
+  --fc-monarch-foreground: var(--on-surface);
+  --fc-monarch-strong-foreground: var(--on-surface);
+  --fc-monarch-faint-foreground: var(--on-surface-variant);
+  --fc-monarch-muted-foreground: var(--on-surface-variant);
+  --fc-monarch-border: var(--outline-variant);
+  --fc-monarch-strong-border: var(--outline);
+
+  margin-top: var(--s4);
+  border-radius: var(--shape-l-inc);
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--card-edge);
+  font: var(--body-l);
+  color: var(--on-surface);
+
+  // A row's link: at least a touch target tall, its ring ours.
+  a { color: inherit; text-decoration: none; min-height: var(--target); }
+  a:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: -3px; }
+}
+
+// The words we draw in each row: the time, then what it is, its line of facts and its status label.
+// The row takes the whole of the list's content cell; on a phone the time sits on its own line above what it is.
+.calendar-row { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); align-items: baseline; width: 100%; padding: var(--s1) 0; }
+.calendar-time { flex: 0 0 10rem; color: var(--on-surface-variant); font: var(--body-m); font-variant-numeric: tabular-nums; }
+.calendar-what { flex: 1 1 14rem; display: grid; gap: var(--s1); justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+// Our words in our type sizes, whatever the theme's classes around them set (rem, so the Larger text setting grows them).
+.calendar-what b { font: var(--body-l); font-weight: 600; }
+.calendar-day { font: var(--title-s); text-transform: none; letter-spacing: normal; color: var(--on-surface); }
+.calendar-day-number { font: var(--title-m); }
+.calendar-meta { color: var(--on-surface-variant); font: var(--body-m); }
+.calendar-cancelled b { text-decoration: line-through; text-decoration-thickness: 1px; }

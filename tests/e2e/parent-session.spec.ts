@@ -60,7 +60,10 @@ const OTHER_FAMILIES = ["Rivera", "Okafor", "Lee Family", "Lincoln High", "onerr
   // Staff changes to other families waiting to reach QuickBooks (the write queue): a new student's name.
   "Pat Lee",
   // The Rivera family's refused buy-out (E2E_BUYOUT.refused, tests/e2e/buyout-seed.ts): its id; its requirement's title is above.
-  "8d2e3f1a-6f3f-4000-8000-00000000b0b5"];
+  "8d2e3f1a-6f3f-4000-8000-00000000b0b5",
+  // The club calendar (tests/e2e/calendar-seed.ts): the event for a group only the second family is in, and its group;
+  // and the note for staff on the Everyone game, which no parent page shows.
+  "Tuba sectional", "Zephyr", "Bus 14 is confirmed"];
 
 test("every parent page with a dynamic segment has params to ask for it with", () => {
   const problems = paramsProblems(routes, PARAMS);

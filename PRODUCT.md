@@ -70,7 +70,7 @@ themselves.
   signature tracking, admin-configured season steps holding requirements (forms, payments,
   volunteering, checklist items), volunteer sign-up with shifts, self check-in and paid buy-outs,
   staff permissions, and an audit log.
-- Not v1: messaging, a general events calendar, volunteer waitlists, inventory, medical forms,
+- Not v1: messaging, volunteer waitlists, inventory, medical forms,
   student logins.
 - Many clubs require volunteering per family or per student; requirements must be configurable,
   never hard-coded.

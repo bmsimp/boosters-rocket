@@ -25,6 +25,7 @@ const groups: { label: StaffMenuGroup; links: Rule[] }[] = [
     { href: "/staff/seasons", label: "Seasons", when: holds("Season.Steps.Read") },
     { href: "/staff/seasons/progress", label: "Progress", when: holds("Season.Progress.Read") },
     { href: "/staff/forms", label: "Signed forms", when: holds("Forms.Signature.Read") },
+    { href: "/staff/calendar", label: "Calendar", when: holds("Calendar.Event.Read") },
     { href: "/staff/volunteer", label: "Volunteering", when: holds("Volunteer.Event.Read") },
     { href: "/staff/volunteer/credit", label: "Volunteer credit", when: holds("Volunteer.Credit.ReadWrite") },
   ] },

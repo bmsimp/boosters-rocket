@@ -70,6 +70,8 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
   "/messages/[id]": (family) => ({ id: family.messages!.messageId }),
   // The profile of the staff member who posted it: their name, contact email and messages, the same for every family.
   "/messages/from/[staffId]": (family) => ({ staffId: family.messages!.staffId }),
+  // The club event for a group only this family's student is in: the other family's is Not found.
+  "/calendar/[id]": (family) => ({ id: family.calendar!.groupEventId }),
 };
 
 /** Pages that show nothing about the family, and why. Everything else must show at least one of its own family's markers. */
@@ -89,6 +91,10 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // And the club's messages: A hasn't read the one message (a card, with its title), B has (the quiet line alone).
   "/": (family) => [`${family.spec.family.name}</h1>`, ...rosterOf(family), ...moneyMarkers(family.spec, "open"), ...family.season!.home, ...family.messages!.home],
   "/messages": (family) => [family.messages!.title],
+  // The Everyone event and the family's own group's event, each a link to its page, and the family's name.
+  "/calendar": (family) => [family.spec.family.name, ...family.calendar!.page, `href="/calendar/${family.calendar!.groupEventId}"`],
+  // The family's own group's event: its title and its group, by name.
+  "/calendar/[id]": (family) => [...family.calendar!.markers],
   "/family": (family) => rosterOf(family),
   // The family's name, every invoice's number and amount, the total, and the address behind the Pay button.
   "/payments": (family) => [family.spec.family.name, ...moneyMarkers(family.spec)],

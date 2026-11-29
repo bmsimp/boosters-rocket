@@ -31,6 +31,8 @@ export const PERMISSIONS = [
   "Volunteer.Event.ReadWrite",     // create, change, copy and cancel events and shifts, and set the cancelling cut-off
   "Forms.Signature.Read",          // see who has signed each form, and open and download signed forms with their evidence (the Earlier company archive too)
   "Forms.Signature.ReadWrite",     // remind guardians to sign, set a form's reminder schedule, and start a form that isn't finished again
+  "Calendar.Event.Read",           // see the club's calendar events, their notes for staff and how many families each reaches
+  "Calendar.Event.ReadWrite",      // add, change and cancel the club's calendar events (a band director's role may hold it; not Admin-only)
   "Volunteer.Credit.ReadWrite",    // see a family's volunteer credit, add a missed check-in, remove one, credit volunteering done outside the portal
   "Accounting.Link.ReadWrite",     // link families to accounting: see every family's link to the books (Accounting links, with Roster.Read: every family's guardians' names and sign-in addresses in one list, not audited) and make a family from a QuickBooks customer no family is linked to (open question 1 of the app-owned families spec; not Admin-only, so a treasurer's role can hold it)
   "Messages.Post.ReadWrite",       // see every message staff posted and its mail results, post a message to every family, and edit one's own (club messages; not Admin-only)

@@ -3,6 +3,7 @@ import { pgTable, text, timestamp, boolean, uuid, jsonb, uniqueIndex, index, ine
 import type { PgColumn, PgColumnBuilderBase, PgTableExtraConfigValue } from "drizzle-orm/pg-core";
 import type { AppFamilyId, AppStudentId } from "../families/ids";
 import { MESSAGE_FILE_TYPES } from "../messages/file-types";
+import { CLUB_EVENT_KINDS } from "../calendar/kinds";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -1741,3 +1742,80 @@ export const emailTemplateVersion = pgTable("email_template_version", {
   check("email_template_version_key_shape", sql`${t.emailKey} ~ '^[a-z_]{1,40}$'`),
   check("email_template_version_subject_length", sql`${t.subject} is null or char_length(${t.subject}) between 1 and 200`),
 ]);
+
+// ---- The calendar (docs/superpowers/specs/2026-11-29-calendar-design.md, docs/agents/calendar.md) ----
+// None of these is keyed by a QuickBooks id: a change of company clears nothing here.
+
+/**
+ * Something the club does that staff add to every family's calendar it is for (spec section 2): a practice, a game,
+ * a concert. Its day (`starts_on`, and `ends_on` for one over several days, the same day otherwise) and times are the
+ * club's wall-clock time, read in the club's zone as volunteer times are (src/lib/volunteer/clock.ts); `all_day` has no
+ * times. Who it is for is `audience`: every family whose record is active, or the families with an active student in
+ * one of its groups (`club_event_group`); src/lib/calendar/audience.ts is the one place that decides. `staff_note` is
+ * for staff only: no parent query and no calendar link reads it. A weekly repeat is an event of its own in one series
+ * (`series_id`, the first one's), so one can move or be cancelled alone. `revision` goes up with a new date, time or
+ * place (a calendar file's SEQUENCE). A cancelled event stays, with the words staff wrote for families; nothing is deleted.
+ */
+export const clubEvent = pgTable("club_event", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  seriesId: uuid("series_id").notNull(),
+  title: text("title").notNull(),
+  kind: text("kind", { enum: CLUB_EVENT_KINDS }).notNull(),
+  startsOn: date("starts_on", { mode: "string" }).notNull(),
+  endsOn: date("ends_on", { mode: "string" }).notNull(),
+  allDay: boolean("all_day").notNull(),
+  startsAt: time("starts_at"),
+  endsAt: time("ends_at"),
+  place: text("place").notNull().default(""),
+  details: text("details").notNull().default(""),
+  audience: text("audience", { enum: ["everyone", "groups"] }).notNull().default("everyone"),
+  staffNote: text("staff_note").notNull().default(""),
+  revision: integer("revision").notNull().default(0),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  cancelledBy: uuid("cancelled_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  cancelWords: text("cancel_words"),
+  createdBy: uuid("created_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  index("club_event_starts_on_ix").on(t.startsOn),
+  index("club_event_series_ix").on(t.seriesId, t.startsOn),
+  check("club_event_days", sql`${t.endsOn} >= ${t.startsOn}`),
+  check("club_event_times", sql`(${t.allDay} and ${t.startsAt} is null and ${t.endsAt} is null) or (not ${t.allDay} and ${t.startsAt} is not null and ${t.endsAt} is not null)`),
+  check("club_event_one_day_ends_after_start", sql`${t.allDay} or ${t.endsOn} > ${t.startsOn} or ${t.endsAt} > ${t.startsAt}`),
+  check("club_event_title_length", sql`char_length(${t.title}) between 1 and 120`),
+  check("club_event_cancelled_together", sql`(${t.cancelledAt} is null) = (${t.cancelledBy} is null) and (${t.cancelWords} is null or ${t.cancelledAt} is not null)`),
+  check("club_event_revision", sql`${t.revision} >= 0`),
+]);
+
+/**
+ * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event that is for some families
+ * only (spec section 3). A parent sees a group's name on an event, never who else is in it. An inactive group reaches
+ * nobody. The pages that keep groups are slice C4's.
+ */
+export const clubGroup = pgTable("club_group", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [check("club_group_name_length", sql`char_length(${t.name}) between 1 and 60`)]);
+
+/**
+ * A student in a group: the app's own student, so a student who moves takes their groups with them, and the new family
+ * sees the group's events while the old one doesn't. The student is read active and in the family each time
+ * (src/lib/calendar/audience.ts).
+ */
+export const clubGroupMember = pgTable("club_group_member", {
+  groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
+  studentId: uuid("student_id").notNull().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  addedBy: uuid("added_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("club_group_member_uq").on(t.groupId, t.studentId), index("club_group_member_student_ix").on(t.studentId)]);
+
+/** The groups an event with `audience = 'groups'` is for: it reaches a family with an active student in any of them. */
+export const clubEventGroup = pgTable("club_event_group", {
+  eventId: uuid("event_id").notNull().references(() => clubEvent.id, { onDelete: "restrict" }),
+  groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("club_event_group_uq").on(t.eventId, t.groupId), index("club_event_group_group_ix").on(t.groupId)]);

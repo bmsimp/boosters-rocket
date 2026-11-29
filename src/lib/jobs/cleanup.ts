@@ -95,6 +95,10 @@ export const KEPT_TABLES: Record<string, string> = {
   message_read: "club messages: which messages each parent has read, gone with the person",
   backup_file: "the backups on the server as the backup service last listed its folder: a mirror it rewrites at each look, never past its life",
   email_template_version: "email templates: every saved state of the club's words for an email, never changed, the newest the one sent",
+  club_event: "the club's calendar events: a cancelled one stays, marked so, and nothing is deleted",
+  club_group: "the groups of students staff keep for the calendar, made inactive and never deleted",
+  club_group_member: "which students are in each calendar group",
+  club_event_group: "which groups each calendar event is for",
 };
 
 export const removedInAll = (c: CleanupCounts): number => Object.values(c).reduce((a, b) => a + b, 0);

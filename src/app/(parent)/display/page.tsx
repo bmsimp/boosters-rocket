@@ -2,6 +2,7 @@ import { requireParentPage } from "@/lib/guards";
 import { DisplaySettings } from "./display-settings";
 import { SignOutButton } from "../../components/sign-out-button";
 import { InstallHint } from "../../components/pwa/install-hint";
+import { List, ListRow } from "../../components/ui";
 
 export const metadata = { title: "Display" };
 
@@ -13,6 +14,10 @@ export default async function DisplayPage() {
     <main className="wrap single">
       <h1 className="page-title">Display</h1>
       <p className="lede">Make the portal easier to see and read. Changes apply right away.</p>
+      {/* On a phone Family has no tab (the bar holds five): it is here, under the initials. From 840px it is in the top links. */}
+      <nav className="display-family" aria-label="Your family">
+        <List><ListRow href="/family" title="Family" meta="Your students, guardians and contact details" /></List>
+      </nav>
       <DisplaySettings />
       <InstallHint permanent />
       <section className="box" aria-labelledby="signout-h">

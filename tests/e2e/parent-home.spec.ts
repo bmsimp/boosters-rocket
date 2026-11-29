@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { E2E_DETAILS } from "./details-seed";
 import { parentSessionCookie } from "./parent-session";
 import { PARENT_DIR } from "./parent-routes";
-import { parentNav } from "../../src/app/components/parent-nav";
+import { parentNav, phoneTabs } from "../../src/app/components/parent-nav";
 
 // Signed in as the seeded parent (scripts/seed-e2e.ts): Zelda, with the Quetzalcoatl family chosen and a second family
 // she could switch to. Nothing here changes the session or the roster, so both passes of the run find them as seeded.
@@ -11,10 +11,13 @@ import { parentNav } from "../../src/app/components/parent-nav";
 // The seeded club keeps its books in QuickBooks, so its parents have the core's tabs and QuickBooks' Payments after Forms
 // (its manifest's slot `parent.tabs`, stage 5's slice P4; tests/unit/parent-nav.test.ts holds the manifest to it).
 const PARENT_NAV = parentNav([{ href: "/payments", label: "Payments", after: "/forms" }]);
+/** The phone's bar: every tab but Family, which is on the initials' page there (the calendar spec's answer 2). */
+const PHONE_TABS = phoneTabs(PARENT_NAV);
 const STUDENTS = ["Xochitl Quetzalcoatl", "Yaretzi Quetzalcoatl"];
 const NOT_FOUND = "We can't find that page";
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 840;
 const mainNav = (page: Page) => page.locator(isPhone(page) ? "nav.tabs" : "nav.top-nav");
+const navOf = (page: Page) => (isPhone(page) ? PHONE_TABS : PARENT_NAV);
 const noSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${page.url()} scrolls sideways`).toBe(false);
 
@@ -112,10 +115,10 @@ test("every tab and top-nav link leads to a real page", async ({ page }) => {
   await expect(nav).toBeVisible();
   await expect(page.locator(isPhone(page) ? "nav.top-nav" : "nav.tabs")).toBeHidden();
   const links = nav.getByRole("link");
-  await expect(links).toHaveText(PARENT_NAV.map((n) => n.label));
-  expect(await links.evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual(PARENT_NAV.map((n) => n.href));
+  await expect(links).toHaveText(navOf(page).map((n) => n.label));
+  expect(await links.evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual(navOf(page).map((n) => n.href));
 
-  for (const { href, label } of PARENT_NAV) {
+  for (const { href, label } of navOf(page)) {
     // Asked for directly: a page, not the not-ready page.
     const res = await page.goto(href);
     expect(res?.status(), href).toBe(200);
@@ -134,11 +137,11 @@ test("the tab bar has one column for each tab, across the whole screen", async (
   test.skip(!isPhone(page), "the tabs show on phones only");
   await page.goto("/");
   const boxes = await page.locator("nav.tabs a").evaluateAll((all) => all.map((a) => { const r = a.getBoundingClientRect(); return { left: r.left, width: r.width, top: r.top, height: r.height }; }));
-  expect(boxes).toHaveLength(PARENT_NAV.length);
+  expect(boxes).toHaveLength(PHONE_TABS.length);
   const width = page.viewportSize()!.width;
   boxes.forEach((box, i) => {
-    expect(box.width).toBeCloseTo(width / PARENT_NAV.length, 0);
-    expect(box.left).toBeCloseTo((i * width) / PARENT_NAV.length, 0);
+    expect(box.width).toBeCloseTo(width / PHONE_TABS.length, 0);
+    expect(box.left).toBeCloseTo((i * width) / PHONE_TABS.length, 0);
     expect(box.top).toBe(boxes[0]!.top);
     expect(box.height).toBeGreaterThanOrEqual(48);
   });
@@ -154,7 +157,7 @@ test("five tabs fit a 360px-wide phone: every label inside its own column, nothi
     const text = range.getBoundingClientRect();
     return { box: { left: box.left, right: box.right, height: box.height }, text: { left: text.left, right: text.right } };
   }));
-  expect(tabs).toHaveLength(PARENT_NAV.length);
+  expect(tabs).toHaveLength(PHONE_TABS.length);
   for (const t of tabs) {
     expect(t.text.left).toBeGreaterThanOrEqual(t.box.left - 0.5);
     expect(t.text.right).toBeLessThanOrEqual(t.box.right + 0.5);
@@ -173,7 +176,7 @@ test("a signed-in parent who asks for a page that doesn't exist keeps the club b
     await expect(page.locator("header.bar .club")).toHaveText("E2E Boosters");
     await expect(page.getByRole("link", { name: "Your account and display settings, Zelda Quetzalcoatl" })).toBeVisible();
     await expect(page.getByText("Viewing Quetzalcoatl Family.")).toBeVisible();
-    await expect(mainNav(page).getByRole("link")).toHaveText(PARENT_NAV.map((n) => n.label));
+    await expect(mainNav(page).getByRole("link")).toHaveText(navOf(page).map((n) => n.label));
     await expect(page.locator("body")).not.toContainText(/Second Family|Wolfgang/);
     await noSidewaysScroll(page);
   }
