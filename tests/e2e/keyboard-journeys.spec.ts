@@ -220,7 +220,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
     await expect(bar(page, "Payments")).toBeFocused(); // the frame is kept, and the focus with it
     const pay = page.getByRole("region", { name: "Quetzalcoatl Family" }).getByRole("link", { name: /^Pay \$/ });
     await tabTo(page, pay);
-    await expect(pay).toHaveAccessibleName(/^Pay \$\d+\.\d{2}, invoice /);
+    await expect(pay).toHaveAccessibleName(/^Pay \$\d+\.\d{2}, (.+, )?invoice /); // what it is for first, when the invoice has a title
     expect(new URL((await pay.getAttribute("href"))!).hostname).toMatch(/(^|\.)intuit\.com$/); // not followed: it is Intuit's page
     ringsShown();
   });
