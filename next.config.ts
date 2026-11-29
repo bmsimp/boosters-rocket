@@ -62,6 +62,8 @@ const nextConfig: NextConfig = {
       // Referer, not even the first ones, for the page's own scripts and styles, which go out before the page's
       // <meta name="referrer"> is read. Each replaces the rule above for its own address (a later rule's header wins).
       ...LINK_PAGES.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "no-referrer" }] })),
+      // A family's calendar link carries its token in its address too (src/app/api/calendar/[file]/route.ts).
+      { source: "/api/calendar/:file", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
     ];
   },
   async rewrites() {

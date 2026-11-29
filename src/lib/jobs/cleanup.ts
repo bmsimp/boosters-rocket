@@ -99,6 +99,7 @@ export const KEPT_TABLES: Record<string, string> = {
   club_group: "the groups of students staff keep for the calendar, made inactive and never deleted",
   club_group_member: "which students are in each calendar group",
   club_event_group: "which groups each calendar event is for",
+  calendar_feed: "a guardian's private calendar link for a family: kept while it stands (a new link takes its place in the row), gone when turned off or ended with their guardian row or a sign-in reset",
 };
 
 export const removedInAll = (c: CleanupCounts): number => Object.values(c).reduce((a, b) => a + b, 0);

@@ -15,7 +15,7 @@ import { seedTwoFamilyBuyouts, type FamilyBuyout } from "./buyouts";
 import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
 import { seedTwoFamilyMessages, type FamilyMessages } from "./messages";
-import { seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
+import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
 
 /** The password proveRecently() gives a person who has none: the door helper's (DOOR_PASSWORD, tests/helpers/parent-door.ts). */
 export const PROVEN_PASSWORD = "the parents' long test password";
@@ -267,6 +267,11 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });
   a.calendar = { everyoneId: calendar.everyoneId, ...calendar.a }; a.markers.push(...calendar.a.markers); a.season.staffOnly.push(...calendar.a.staffOnly);
   b.calendar = { everyoneId: calendar.everyoneId, ...calendar.b }; b.markers.push(...calendar.b.markers); b.season.staffOnly.push(...calendar.b.staffOnly);
+  // A calendar link for each family's guardian: its token is its family's alone.
+  for (const p of [a, b]) {
+    p.calendar!.feed = await seedFeed(p.identity.familyId, p.identity.parentId);
+    p.markers.push(p.calendar!.feed.token);
+  }
   return { a, b };
 }
 
