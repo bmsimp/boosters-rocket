@@ -7,6 +7,7 @@ import { parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_STORE } from "./store-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -635,4 +636,51 @@ test("Add to my calendar and Settings › Calendar links, for the owner to look 
   } finally {
     await sql`DELETE FROM calendar_feed WHERE parent_id = (SELECT id FROM parent WHERE email = 'zelda@example.com')`;
   }
+});
+
+// The store core, slice C1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md): the parent's Store with its Bag
+// count and Your orders (light and dark), an item, the Bag with its checkout, an order paid and ready to pick up, and
+// the staff Store items, Store orders and Settings, Store, at each project's width. The seed's store is the portal's
+// own, paid at the booster table: a store plugin's pages are the same but for the pay button's words. Nothing is
+// pressed, so the seed is left as it was.
+test("the store, for the owner to look at", async ({ page, context }, info) => {
+  await page.goto("/staff/store/items");
+  await expect(page.getByRole("heading", { level: 1, name: "Store items" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-staff-items", info.project.name));
+  await page.goto("/staff/store/orders");
+  await expect(page.getByRole("heading", { level: 1, name: "Store orders" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-staff-orders", info.project.name));
+  await page.goto("/staff/settings/store");
+  await expect(page.getByRole("heading", { level: 1, name: "Store" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-staff-settings", info.project.name));
+
+  await context.addCookies([parentSessionCookie()]);
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/store");
+    await expect(page.getByRole("heading", { level: 1, name: "Store" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Marching band T-shirt/ })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot(`store-parent-store-${scheme}`, info.project.name));
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`/store/${E2E_STORE.shirt}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Marching band T-shirt" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-parent-item", info.project.name));
+  await page.goto("/store/bag");
+  await expect(page.getByRole("heading", { level: 1, name: "Your bag" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-parent-bag", info.project.name));
+  await page.goto(`/store/orders/${E2E_STORE.ownPaid}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Your order" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-parent-order", info.project.name));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Club store" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("store-parent-home", info.project.name));
 });

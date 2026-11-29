@@ -4,6 +4,7 @@ import { E2E_EMAIL } from "./email-seed";
 import { E2E_BUYOUT } from "./buyout-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_STORE } from "./store-seed";
 
 /**
  * For a page with a dynamic segment: the params to ask for it with, ids from scripts/seed-e2e.ts. `own` is something of
@@ -28,5 +29,9 @@ export const PARAMS: Record<string, DynamicRouteParams> = {
   // A club event: `own` the practice for the group Xochitl is in, `other` the event for a group only the second family's
   // Wolfgang is in, which the Quetzalcoatl family can't open (404).
   "/calendar/[id]": { own: { id: E2E_CALENDAR.practice }, other: { id: E2E_CALENDAR.other } },
+  // A store item is the club's: `own` one shown, `other` one staff hid (404). An order: the Quetzalcoatl family's paid
+  // one, and the Rivera family's, which it can't open (404).
+  "/store/[itemId]": { own: { itemId: E2E_STORE.shirt }, other: { itemId: E2E_STORE.hidden } },
+  "/store/orders/[orderId]": { own: { orderId: E2E_STORE.ownPaid }, other: { orderId: E2E_STORE.otherPaid } },
   "/messages/from/[staffId]": { own: { staffId: E2E_MESSAGE.posterId }, other: { staffId: "7c1d2f0e-5e2e-4000-8000-00000000e2af" } },
 };

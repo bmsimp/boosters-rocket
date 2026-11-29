@@ -9,7 +9,7 @@ import { staffSessionCookie } from "./staff-session";
 const GROUPS: Record<string, string[]> = {
   Families: ["Roster", "Parents", "Accounting links", "Messages"],
   Season: ["Seasons", "Progress", "Signed forms", "Calendar", "Volunteering", "Volunteer credit"],
-  Money: ["Balances", "Reconciliation"],
+  Money: ["Balances", "Reconciliation", "Store orders", "Store items"],
 };
 const rail = (page: Page) => page.locator("nav.staff-rail");
 const ALL = ["Home", ...Object.values(GROUPS).flat(), "Settings"];

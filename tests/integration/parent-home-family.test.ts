@@ -261,8 +261,9 @@ describe("Home", () => {
     asParent(a.identity);
     const html = await renderPage(ParentHome);
     // The season ruler, the club's messages (A hasn't read the one message seedTwoFamilies() posts), then the sections
-    // in the order a phone shows them: To do, Coming up (the calendar's slice C2), the students, the total owed, the details.
-    expect([...html.matchAll(/<section class="([^"]+)"/g)].map((m) => m[1])).toEqual(["season", "box box-tonal home-messages", "home-todo", "home-coming-up", "home-students", "box money", "box details-box"]);
+    // in the order a phone shows them: To do, Coming up (the calendar's slice C2), the club store's card (the store spec's
+    // slice C1, while the club has a store), the students, the total owed, the details.
+    expect([...html.matchAll(/<section class="([^"]+)"/g)].map((m) => m[1])).toEqual(["season", "box box-tonal home-messages", "home-todo", "home-coming-up", "box", "home-students", "box money", "box details-box"]);
     // The family's name stands once, as the page's heading (the Display link's label and the details hold the parent's own name).
     expect(html.split("Alderquist Family")).toHaveLength(2);
     // The open invoices are To do's first rows, each with a compact Pay: the soonest-due one primary, the others secondary.
