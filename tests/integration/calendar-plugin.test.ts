@@ -6,7 +6,7 @@ import { family, familyMoney, type StoredInvoice } from "@/lib/db/schema";
 import { formatMoney } from "@/lib/cents";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
-import { myCalendar } from "@/lib/calendar/my-calendar";
+import { myCalendar, type DueItem } from "@/lib/calendar/my-calendar";
 import { pluginCalendarItems } from "@/plugins/index";
 import { quickbooks } from "@/plugins/quickbooks/plugin";
 import CalendarPage from "@/app/(parent)/calendar/page";
@@ -44,14 +44,14 @@ describe("QuickBooks' invoice due dates on a family's calendar", () => {
   });
   afterEach(() => vi.restoreAllMocks());
   const range = () => [today, daysAfter(today, 55)] as const;
-  const invoiceItems = async (p: SeededParent) => (await myCalendar(p.identity, ...range())).filter((i) => i.type === "due" && i.key.startsWith("plugin-quickbooks-invoice-"));
+  const invoiceItems = async (p: SeededParent) => (await myCalendar(p.identity, ...range())).filter((i): i is DueItem => i.type === "due" && i.key.startsWith("plugin-quickbooks-invoice-"));
 
   it("puts each of the family's own invoices on its due day, open ones To pay and the paid one Paid, with no amount", async () => {
     const items = await invoiceItems(a);
     expect(items.map((i) => i.title)).toEqual([
       "Payment due: Invoice INV-ALDERQUIST-7103", "Payment due: Invoice INV-ALDERQUIST-7101", "Payment due: Invoice INV-ALDERQUIST-7102",
     ]);
-    expect(items.map((i) => (i.type === "due" ? [i.startsOn, i.stateWords, i.href, i.allDay] : null))).toEqual([
+    expect(items.map((i) => [i.startsOn, i.stateWords, i.href, i.allDay])).toEqual([
       [daysAfter(today, 3), "Paid", "/payments", true], [daysAfter(today, 5), "To pay", "/payments", true], [daysAfter(today, 6), "To pay", "/payments", true],
     ]);
     // No amount, no total and no Pay address, in any field.
