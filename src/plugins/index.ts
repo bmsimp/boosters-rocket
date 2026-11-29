@@ -64,11 +64,13 @@ export async function pluginMenu(tx?: Tx): Promise<PluginMenuEntry[]> {
 
 /**
  * The dates the plugins that are on add to one family's calendar (the slot `calendar.items`, the calendar spec's slice
- * C6), each plugin's in its order, for the days from `from` to `to`. A plugin that is off adds nothing, and is not asked.
+ * C6), each plugin's in its order, for the days from `from` to `to`, each key led by its plugin's ("quickbooks-…"), so
+ * no two plugins' items share one. A plugin that is off adds nothing, and is not asked. One that fails fails the read,
+ * as any part of the calendar does: a calendar quietly missing a due date reads as nothing due.
  */
 export async function pluginCalendarItems(ask: { familyId: AppFamilyId; from: string; to: string }, tx?: Tx): Promise<PluginCalendarItem[]> {
-  const fills = (await pluginsOn(tx)).flatMap((p) => (p.slots["calendar.items"] ? [p.slots["calendar.items"]] : []));
-  return (await Promise.all(fills.map((items) => items(ask)))).flat();
+  const fills = (await pluginsOn(tx)).flatMap((p) => { const items = p.slots["calendar.items"]; return items ? [{ key: p.key, items }] : []; });
+  return (await Promise.all(fills.map(async (f) => (await f.items(ask)).map((i) => ({ ...i, key: `${f.key}-${i.key}` }))))).flat();
 }
 
 /**

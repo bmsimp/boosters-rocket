@@ -545,7 +545,7 @@ test("the calendar, for the owner to look at", async ({ page, context }, info) =
 test("the Agenda with an invoice's due date, for the owner to look at", async ({ page, context }, info) => {
   await context.addCookies([parentSessionCookie()]);
   await page.goto("/calendar");
-  const due = page.getByRole("link", { name: /Payment due: Invoice QZ-1041 for Xochitl Quetzalcoatl/ });
+  const due = page.getByRole("link", { name: /Payment due: Invoice QZ-1041/ });
   await expect(due).toBeVisible();
   // Words only: no amount of the invoice, and nothing of the second family's invoices.
   await expect(page.locator("main")).not.toContainText("$85.00");

@@ -8,6 +8,7 @@ import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { myCalendar } from "@/lib/calendar/my-calendar";
 import { pluginCalendarItems } from "@/plugins/index";
+import { quickbooks } from "@/plugins/quickbooks/plugin";
 import CalendarPage from "@/app/(parent)/calendar/page";
 import { accountingOff, resetDb } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedFamilyMoney, seedSignedInParent, type ParentFamilySpec, type SeededParent } from "../helpers/parent";
@@ -43,7 +44,7 @@ describe("QuickBooks' invoice due dates on a family's calendar", () => {
   });
   afterEach(() => vi.restoreAllMocks());
   const range = () => [today, daysAfter(today, 55)] as const;
-  const invoiceItems = async (p: SeededParent) => (await myCalendar(p.identity, ...range())).filter((i) => i.type === "due" && i.requirementKind === "payment");
+  const invoiceItems = async (p: SeededParent) => (await myCalendar(p.identity, ...range())).filter((i) => i.type === "due" && i.key.startsWith("plugin-quickbooks-invoice-"));
 
   it("puts each of the family's own invoices on its due day, open ones To pay and the paid one Paid, with no amount", async () => {
     const items = await invoiceItems(a);
@@ -85,24 +86,50 @@ describe("QuickBooks' invoice due dates on a family's calendar", () => {
     expect(await myCalendar(a.identity, ...range())).toEqual([]);
   });
 
-  it("asks QuickBooks nothing, even when the stored figures are old", async () => {
+  it("asks QuickBooks nothing and writes nothing, even when the stored figures are old", async () => {
     const fetches = vi.spyOn(globalThis, "fetch");
     await db.update(familyMoney).set({ readAt: new Date(Date.now() - 30 * 86_400_000) });
+    const before = await db.select().from(familyMoney).where(eq(familyMoney.familyId, a.identity.familyId));
     expect((await invoiceItems(a)).length).toBe(3);
     expect(fetches).not.toHaveBeenCalled();
+    // A live read would have stamped its try on the row (failedAt, failedCode) or kept new figures (readAt).
+    expect(await db.select().from(familyMoney).where(eq(familyMoney.familyId, a.identity.familyId))).toEqual(before);
+    expect(before[0]!.failedAt).toBeNull();
+  });
+
+  it("keys each item by its plugin and its invoice, the same at every read", async () => {
+    const keys = (await invoiceItems(a)).map((i) => i.key);
+    expect(keys).toEqual(["plugin-quickbooks-invoice-9003", "plugin-quickbooks-invoice-9001", "plugin-quickbooks-invoice-9002"]);
+    expect((await invoiceItems(a)).map((i) => i.key)).toEqual(keys);
   });
 
   it("adds nothing while QuickBooks is off, and the Agenda shows the dates only while it is on", async () => {
+    const asked = vi.spyOn(quickbooks.slots, "calendar.items");
     asParent(a.identity);
     const on = await renderPage(CalendarPage);
     expect(on).toContain("Payment due: Invoice INV-ALDERQUIST-7101");
     expect(on).toContain("To pay");
     for (const s of [...amounts(FAMILY_A), ...numbers(FAMILY_B)]) expect(on).not.toContain(s);
+    expect(asked).toHaveBeenCalledWith({ familyId: a.identity.familyId, from: today, to: expect.any(String) });
+    asked.mockClear();
     await accountingOff();
     expect(await pluginCalendarItems({ familyId: a.identity.familyId, from: today, to: daysAfter(today, 55) })).toEqual([]);
     expect(await invoiceItems(a)).toEqual([]);
     const off = await renderPage(CalendarPage);
     expect(off).not.toContain("INV-ALDERQUIST");
     expect(off).not.toContain("Payment due");
+    // Off, the plugin is not asked at all.
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("names no one in a title, not even the student an invoice was raised on", async () => {
+    const familyId = await recordOfCustomer(FAMILY_A.family.qboId, "family");
+    const [row] = await db.select().from(familyMoney).where(eq(familyMoney.familyId, familyId));
+    const s = FAMILY_A.students[0]!;
+    const invoices = row!.invoices!.map((i, n) => (n === 0 ? { ...i, customerQboId: s.qboId, forName: s.name } : n === 1 ? { ...i, number: null } : i));
+    await db.update(familyMoney).set({ invoices }).where(eq(familyMoney.familyId, familyId));
+    const items = await invoiceItems(a);
+    expect(items.map((i) => i.title)).toEqual(["Payment due: Invoice INV-ALDERQUIST-7103", "Payment due: Invoice INV-ALDERQUIST-7101", "Payment due"]);
+    expect(JSON.stringify(items)).not.toContain(s.name);
   });
 });

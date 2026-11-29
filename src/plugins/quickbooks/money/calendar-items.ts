@@ -12,12 +12,17 @@ import { storedFigures } from "./family-money";
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * "Payment due: Invoice 1042 for Maya". QuickBooks text (the invoice number, the sub-customer's name) is only ever
- * text: the Agenda draws it as a text node and the feed writes it through its library's escaping.
+ * "Payment due: Invoice 1042", or "Payment due" with no number. No name: the customer an invoice was raised on may be a
+ * parent's, and the calendar names only the family's own students (the owner's answer 4), which QuickBooks' names are
+ * not. QuickBooks text (the number) is only ever text: the Agenda draws it as a text node and the feed writes it
+ * through its library's escaping.
  */
-const titleOf = (i: StoredInvoice) => `Payment due: ${i.number ? `Invoice ${i.number}` : "Invoice"}${i.forName ? ` for ${i.forName}` : ""}`;
+const titleOf = (i: StoredInvoice) => (i.number ? `Payment due: Invoice ${i.number}` : "Payment due");
 
-/** The family's invoices due on the days from `from` to `to` (both included), open ones "To pay" and paid ones "Paid". */
+/**
+ * The family's invoices due on the days from `from` to `to` (both included), open ones "To pay" and paid ones "Paid",
+ * each keyed by the invoice's own id, the same at every read (the feed's UID).
+ */
 export async function invoiceDueDates(ask: { familyId: AppFamilyId; from: string; to: string }): Promise<PluginCalendarItem[]> {
   const figures = await storedFigures(ask.familyId);
   if (!figures) return [];
