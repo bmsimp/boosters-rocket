@@ -2078,3 +2078,44 @@ export const storeOrderLine = pgTable("store_order_line", {
   check("store_order_line_quantity", sql`${t.quantity} between 1 and 20`),
   check("store_order_line_price", sql`${t.priceCents} >= 0`),
 ]);
+
+/**
+ * The Stripe store plugin's connection (src/plugins/stripe/, the store spec's slice P2): one row at most. `way` is how
+ * it was connected: `relay`, through Boosters Rocket's shared Stripe app (Stripe Connect, a Standard account: the
+ * club's own), or `own`, a key the club pasted from its own Stripe account. The key the portal calls Stripe with (the
+ * Connect access token, or the club's key) is sealed under `stripe:key`, and the signing secret of the webhook endpoint
+ * the portal made on the account under `stripe:webhook`; neither is ever shown, returned by a view, logged or audited.
+ * While a connect through Boosters Rocket is under way, `state_hash` holds the hash of its single-use state, for this
+ * staff member, until it expires. `refusal` is why the last connect didn't finish, in a fixed word, for the step to say.
+ * Not keyed by a QuickBooks id. Kept (KEPT_TABLES): it is the connection, cleared by Disconnect.
+ */
+export const stripeConnection = pgTable("stripe_connection", {
+  id: text("id").primaryKey().default("singleton"),
+  way: text("way"),
+  accountId: text("account_id"),
+  accountName: text("account_name"),
+  livemode: boolean("livemode"),
+  keyCiphertext: text("key_ciphertext"),
+  keyKeyId: text("key_key_id"),
+  webhookEndpointId: text("webhook_endpoint_id"),
+  webhookSecretCiphertext: text("webhook_secret_ciphertext"),
+  webhookSecretKeyId: text("webhook_secret_key_id"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
+  connectedBy: uuid("connected_by"),                 // staff_user.id
+  stateHash: text("state_hash"),
+  stateStaffUserId: uuid("state_staff_user_id"),     // staff_user.id
+  stateExpiresAt: timestamp("state_expires_at", { withTimezone: true }),
+  refusal: text("refusal"),
+  refusalAt: timestamp("refusal_at", { withTimezone: true }),
+  updatedAt: updated(),
+}, (t) => [
+  check("stripe_connection_singleton", sql`${t.id} = 'singleton'`),
+  check("stripe_connection_way", sql`${t.way} IS NULL OR ${t.way} IN ('relay', 'own')`),
+  check("stripe_connection_account", sql`${t.accountId} IS NULL OR ${t.accountId} ~ '^acct_[A-Za-z0-9]{1,64}$'`),
+  // Connected means every part of it: the way, the account, its mode and the sealed key, together or not at all.
+  check("stripe_connection_whole", sql`(${t.way} IS NULL) = (${t.accountId} IS NULL) AND (${t.way} IS NULL) = (${t.keyCiphertext} IS NULL)
+    AND (${t.way} IS NULL) = (${t.livemode} IS NULL) AND (${t.keyCiphertext} IS NULL) = (${t.keyKeyId} IS NULL)`),
+  check("stripe_connection_webhook", sql`(${t.webhookSecretCiphertext} IS NULL) = (${t.webhookSecretKeyId} IS NULL)
+    AND (${t.webhookSecretCiphertext} IS NULL) = (${t.webhookEndpointId} IS NULL)`),
+  check("stripe_connection_state", sql`(${t.stateHash} IS NULL) = (${t.stateExpiresAt} IS NULL) AND (${t.stateHash} IS NULL) = (${t.stateStaffUserId} IS NULL)`),
+]);

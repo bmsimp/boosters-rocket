@@ -108,6 +108,7 @@ export const KEPT_TABLES: Record<string, string> = {
   store_option: "each store item's sizes, prices and stock: kept, marked gone, as items are",
   store_order: "a family's store orders, its record of what it bought and paid: kept",
   store_order_line: "each store order's lines, as they were when it was placed: kept with the order",
+  stripe_connection: "the Stripe store's connection to the club's account: kept, cleared by Disconnect",
   store_bag_line: "a family's store bag: kept until the family checks it out or takes a line out",
   calendar_feed: "a guardian's private calendar link for a family: kept while it stands (a new link takes its place in the row), gone when turned off or ended with their guardian row or a sign-in reset",
 };

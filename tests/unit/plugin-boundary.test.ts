@@ -28,6 +28,9 @@ const PLUGIN_ROUTES = [
   "src/app/(parent)/payments/",
   "src/app/(parent)/volunteer/pay-instead/",
   "src/app/api/quickbooks/",
+  // The Stripe store's (the store spec's slice P2): its stock page and presses, and the relay's way back.
+  "src/app/staff/(app)/store/stripe/",
+  "src/app/api/stripe/",
 ];
 
 const under = (file: string, roots: readonly string[]) => roots.some((r) => (r.endsWith("/") ? file.startsWith(r) : file === r));
