@@ -33,41 +33,59 @@ export function checkPhoto(bytes: Uint8Array): PhotoCheck {
 }
 
 /**
- * A JPEG with only what drawing it needs: the segments before the picture data are read one by one, and an
- * application segment is kept only when it is JFIF's (APP0), a color profile (APP2) or Adobe's color flag (APP14);
- * EXIF and XMP (APP1), IPTC (APP13), every other APPn and comments are dropped. From the start of the scan on, the
- * bytes are kept as they are. Null when the segments can't be read.
+ * A JPEG with only what drawing it needs, read marker by marker to its end: an application segment is kept only when it
+ * is JFIF's (APP0), an ICC color profile (APP2 named `ICC_PROFILE`) or Adobe's color flag (APP14); EXIF and XMP
+ * (APP1), IPTC (APP13), a phone's index of further pictures (MPF, in APP2), every other APPn and comments are dropped,
+ * between the scans of a progressive JPEG too. A scan's own data is kept as it is, and nothing after the end marker
+ * (the depth maps, gain maps and videos phones append, each with a camera record of its own). Null when the markers
+ * can't be read or the picture never ends.
  */
 function strippedJpeg(b: Uint8Array): Uint8Array | null {
   const out: Uint8Array[] = [b.subarray(0, 2)];
-  let at = 2;
-  while (at + 4 <= b.length) {
-    if (b[at] !== 0xff) return null;
+  let at = 2, scanned = false;
+  while (at + 2 <= b.length) {
+    if (b[at] !== 0xff) {
+      if (!scanned) return null;
+      // A scan's data: up to the next marker that isn't a stuffed 0xFF00 or a restart marker.
+      let end = at;
+      while (end + 1 < b.length && !(b[end] === 0xff && b[end + 1] !== 0x00 && !(b[end + 1]! >= 0xd0 && b[end + 1]! <= 0xd7))) end++;
+      if (end + 1 >= b.length) return null;
+      out.push(b.subarray(at, end));
+      at = end;
+      continue;
+    }
     const marker = b[at + 1]!;
     if (marker === 0xff) { at++; continue; } // a fill byte
-    if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) return null; // no picture data before these
+    if (marker === 0xd9) { if (!scanned) return null; out.push(b.subarray(at, at + 2)); return join(out); } // the end: nothing after it is kept
+    if (marker >= 0xd0 && marker <= 0xd7) { if (!scanned) return null; out.push(b.subarray(at, at + 2)); at += 2; continue; }
+    if (marker === 0xd8 || marker === 0x01 || marker === 0x00) return null;
+    if (at + 4 > b.length) return null;
     const len = (b[at + 2]! << 8) | b[at + 3]!;
     if (len < 2 || at + 2 + len > b.length) return null;
     const segment = b.subarray(at, at + 2 + len);
-    if (marker === 0xda) { out.push(b.subarray(at)); return endsJpeg(b) ? join(out) : null; } // start of scan: the rest is the picture
-    const app = marker >= 0xe0 && marker <= 0xef;
-    const keep = !(app || marker === 0xfe) || marker === 0xe0 || marker === 0xe2 || marker === 0xee;
-    if (keep) out.push(segment);
+    if (keptSegment(marker, segment)) out.push(segment);
+    if (marker === 0xda) scanned = true;
     at += 2 + len;
   }
   return null;
 }
 
-/** A JPEG ends with its end marker, perhaps followed by padding: anything a phone appends after it is not drawn. */
-const endsJpeg = (b: Uint8Array) => {
-  for (let i = b.length - 2; i >= Math.max(2, b.length - 4096); i--) if (b[i] === 0xff && b[i + 1] === 0xd9) return true;
-  return false;
-};
+const ICC = "ICC_PROFILE\u0000";
+/** Whether a JPEG segment is kept: everything that draws the picture, and of the application segments only APP0, an ICC profile and APP14. */
+function keptSegment(marker: number, segment: Uint8Array): boolean {
+  if (marker === 0xfe) return false; // a comment
+  if (marker < 0xe0 || marker > 0xef) return true;
+  if (marker === 0xe0 || marker === 0xee) return true;
+  return marker === 0xe2 && segment.length >= 4 + ICC.length && [...ICC].every((c, i) => segment[4 + i] === c.charCodeAt(0));
+}
 
-/** The PNG chunks that say where, when or by whom, dropped: text of any kind, EXIF, and the time it was made. */
-const PNG_DROPPED = new Set(["tEXt", "zTXt", "iTXt", "eXIf", "tIME"]);
+/**
+ * The PNG chunks kept: those that draw the picture and its colors, and those of an animated PNG. Anything else, text
+ * of any kind, EXIF, the time it was made, a content credential naming who made it, a program's own chunk, is dropped.
+ */
+const PNG_KEPT = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "cHRM", "gAMA", "iCCP", "sRGB", "sBIT", "pHYs", "acTL", "fcTL", "fdAT"]);
 
-/** A PNG read chunk by chunk to its end, without its text, EXIF and time chunks. Null when its chunks can't be read. */
+/** A PNG read chunk by chunk to its end, keeping only the chunks of PNG_KEPT. Null when its chunks can't be read. */
 function strippedPng(b: Uint8Array): Uint8Array | null {
   const out: Uint8Array[] = [b.subarray(0, 8)];
   let at = 8, first = true;
@@ -77,8 +95,7 @@ function strippedPng(b: Uint8Array): Uint8Array | null {
     const type = String.fromCharCode(b[at + 4]!, b[at + 5]!, b[at + 6]!, b[at + 7]!);
     if (!/^[A-Za-z]{4}$/.test(type) || (first && type !== "IHDR")) return null;
     first = false;
-    const chunk = b.subarray(at, at + 12 + len);
-    if (!PNG_DROPPED.has(type)) out.push(chunk);
+    if (PNG_KEPT.has(type)) out.push(b.subarray(at, at + 12 + len));
     at += 12 + len;
     if (type === "IEND") return join(out);
   }

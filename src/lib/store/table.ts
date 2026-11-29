@@ -17,7 +17,7 @@ import { isCalendarDate } from "@/lib/seasons/progress";
 import { typedCents } from "@/lib/seasons/setup";
 import { clubToday } from "@/lib/settings/club";
 import { moveStock } from "./apply";
-import { orderWords, STORE_NOTE_MAX, type OrderState } from "./rules";
+import { orderWords, sourceText, STORE_NOTE_MAX, type OrderState } from "./rules";
 import { ORDERS_SHOWN_MAX, ordersWhere, type Done, type OrdersShown, type StaffOp } from "./staff";
 
 /** Mark paid's three fields, as the Drawer sends them (the same as payments by hand: src/app/staff/(app)/seasons/paid-forms.tsx). */
@@ -31,8 +31,8 @@ async function checkPaid(input: PaidInput): Promise<{ ok: true; cents: number; p
   if (cents === null || cents > 10_000_000) return { ok: false, errors: ["Enter the amount received in dollars and cents, such as 58 or 58.00."] };
   if (!isCalendarDate(input.paidOn)) return { ok: false, errors: ["Enter the date it was paid as a day on the calendar."] };
   if (input.paidOn > (await clubToday())) return { ok: false, errors: ["The date it was paid can't be in the future."] };
-  const note = input.note.trim();
-  if (note.length > STORE_NOTE_MAX) return { ok: false, errors: [`The note is too long (${STORE_NOTE_MAX} characters at most).`] };
+  if (input.note.trim().length > STORE_NOTE_MAX) return { ok: false, errors: [`The note is too long (${STORE_NOTE_MAX} characters at most).`] };
+  const note = sourceText(input.note, STORE_NOTE_MAX);
   return { ok: true, cents, paidOn: input.paidOn, note: note || null };
 }
 
@@ -48,6 +48,7 @@ export async function markPaidAtTable(orderId: string, input: PaidInput, staffUs
   return db.transaction(async (tx) => {
     const [o] = await tx.select().from(storeOrder).where(and(eq(storeOrder.id, orderId), eq(storeOrder.state, "table"))).for("update");
     if (!o) return { ok: false as const, errors: [NOT_AT_TABLE] };
+    if (checked.paidOn < (await clubToday(o.createdAt))) return { ok: false as const, errors: ["The date it was paid can't be before the order was placed."] };
     if (checked.cents < o.totalCents) return { ok: false as const, errors: [`That's less than the order's total of ${formatMoney(o.totalCents)}. Mark it paid once it's paid in full.`] };
     const now = new Date();
     await moveStock(tx, o.id, true);
