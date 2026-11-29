@@ -23,6 +23,8 @@ import { POST as webhook } from "@/app/api/store/webhook/[key]/route";
 import { STRIPE_AAD } from "@/plugins/stripe/keys";
 import { signatureHolds } from "@/plugins/stripe/webhook";
 import { newRelayKey } from "@/plugins/quickbooks/connection/relay-sign";
+import { QBO_AAD } from "@/plugins/quickbooks/connection/client";
+import { RELAY_KEY_AAD } from "@/plugins/stripe/relay";
 import { resetDb, seedStaff } from "../helpers/db";
 import { FAMILY_A, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedStoreItem, seedStoreOrder, seedStoreWhere } from "../helpers/store";
@@ -358,6 +360,10 @@ describe("checking out on Stripe", () => {
 });
 
 describe("the signature check", () => {
+  it("opens the portal's registration key under the label it is sealed with", () => {
+    expect(RELAY_KEY_AAD).toBe(QBO_AAD.relayKey);
+  });
+
   it("takes any of several v1 signatures, and refuses one a byte off or outside five minutes", () => {
     const body = '{"a":1}', secret = "whsec_test0000000000";
     const good = stub.signed(body, secret);

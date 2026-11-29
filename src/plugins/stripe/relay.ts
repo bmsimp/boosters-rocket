@@ -12,12 +12,13 @@ import "server-only";
 import { db } from "@/lib/db/client";
 import { qboRelay } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
-import { QBO_AAD } from "@/plugins/quickbooks/connection/client";
 import { qboRelayUrl } from "@/plugins/quickbooks/connection/relay-address";
 import { importRelayKey, signedHeaders } from "@/plugins/quickbooks/connection/relay-sign";
 import { field, STRIPE_ID } from "./api";
 
 const TIMEOUT_MS = 15_000;
+/** The label the portal's registration key is sealed under in qbo_relay (QBO_AAD.relayKey; tests/integration/store-stripe.test.ts holds the two together). */
+export const RELAY_KEY_AAD = "qbo:relay-key";
 export const STRIPE_RELAY_PATHS = { start: "/v1/stripe/connect/start", redeem: "/v1/stripe/connect/redeem", deauthorize: "/v1/stripe/deauthorize" } as const;
 const GO_PATH = "/v1/stripe/connect/go/";
 
@@ -38,7 +39,7 @@ async function signedPost(path: string, payload: Record<string, unknown>): Promi
   if (!r?.portalId) throw new StripeRelayError("not_registered");
   let key: CryptoKey;
   try {
-    key = await importRelayKey(secretBox().open({ ciphertext: r.privateKeyCiphertext, keyId: r.privateKeyKeyId }, QBO_AAD.relayKey));
+    key = await importRelayKey(secretBox().open({ ciphertext: r.privateKeyCiphertext, keyId: r.privateKeyKeyId }, RELAY_KEY_AAD));
   } catch {
     throw new StripeRelayError("not_registered");
   }

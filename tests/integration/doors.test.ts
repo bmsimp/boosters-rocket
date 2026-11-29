@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, role, roleAssignment, roleRule } from "@/lib/db/schema";
+import { auditLog, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
+import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
 import { AccessDenied, guardOf } from "@/lib/guards";
 import { can, effectivePermissions } from "@/lib/permissions/effective";
 import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
@@ -46,6 +47,16 @@ async function staffHolding(email: string, include: string[], exclude: string[] 
   return s;
 }
 
+/**
+ * Every installed plugin on (one of each kind, so every one counts): a plugin's action or page refused for being off
+ * would pass here without its own guard ever being asked. resetDb() turns on QuickBooks alone.
+ */
+async function resetWithEveryPlugin() {
+  await resetDb();
+  const keys = INSTALLED.map((p) => p.key);
+  await db.update(setting).set({ value: keys }).where(eq(setting.key, PLUGINS_ON_KEY));
+}
+
 type StaffAction = { file: string; name: string; fn: (...a: never[]) => Promise<unknown>; permission: Permission };
 async function staffActions(): Promise<StaffAction[]> {
   const found: StaffAction[] = [];
@@ -63,7 +74,7 @@ async function staffActions(): Promise<StaffAction[]> {
 describe("invariant 2: every staff action is refused to whoever lacks its permission, before it runs", () => {
   let actions: StaffAction[];
   beforeAll(async () => { actions = await staffActions(); });
-  beforeEach(resetDb);
+  beforeEach(resetWithEveryPlugin);
 
   it("finds the staff actions on disk", () => {
     expect(staffActionModules.length).toBeGreaterThan(5);
@@ -98,7 +109,7 @@ describe("invariant 2: every staff action is refused to whoever lacks its permis
 });
 
 describe("invariant 3: each door's pages refuse the other door's session", () => {
-  beforeEach(resetDb);
+  beforeEach(resetWithEveryPlugin);
 
   it("finds the pages of both doors", () => {
     expect(staffPages.length).toBeGreaterThan(20);
