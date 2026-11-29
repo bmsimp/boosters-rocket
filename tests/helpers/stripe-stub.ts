@@ -34,6 +34,8 @@ export type StripeStub = {
   webhooks: Map<string, { url: string; secret: string; events: string[]; key: string }>;
   /** Refuse to make a webhook endpoint (an address Stripe can't reach). */
   refuseWebhook: boolean;
+  /** Run once before the account is read (GET /v1/account): something changing while a connect is under way. */
+  beforeAccountRead: (() => Promise<void>) | null;
   /** Answer a Session's create with this subtotal instead of the prices' (a price changed at Stripe meanwhile). */
   subtotalOverride: number | null;
   /** The relay's half: registered portals (id to public key), the states it was asked to start, and the deauthorized accounts. */
@@ -78,7 +80,7 @@ function sessionView(s: StubSession, expand: boolean) {
 export async function startStripeStub(): Promise<StripeStub> {
   const grants = new Map<string, { portalState: string; accountId: string; key: string; livemode: boolean }>();
   const stub = {
-    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), refuseWebhook: false, subtotalOverride: null,
+    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), refuseWebhook: false, beforeAccountRead: null, subtotalOverride: null,
     portals: new Map(), started: [], deauthorized: [],
   } as unknown as StripeStub;
   let made = 0;
@@ -116,6 +118,7 @@ export async function startStripeStub(): Promise<StripeStub> {
       stub.calls.push({ verb, path, key: bearer, form, query });
       const acct = bearer ? stub.keys.get(bearer) : undefined;
       if (!acct) return send(res, 401, refused("Invalid API Key provided"));
+      if (verb === "GET" && path === "/v1/account" && stub.beforeAccountRead) { const before = stub.beforeAccountRead; stub.beforeAccountRead = null; await before(); }
       if (verb === "GET" && path === "/v1/account") return send(res, 200, { id: acct.accountId, object: "account", settings: { dashboard: { display_name: acct.name } } });
       if (verb === "POST" && path === "/v1/webhook_endpoints") {
         if (stub.refuseWebhook) return send(res, 400, refused("Invalid URL"));
@@ -185,7 +188,7 @@ export async function startStripeStub(): Promise<StripeStub> {
   stub.reset = () => {
     grants.clear(); made = 0;
     stub.calls.length = 0; stub.keys.clear(); stub.products.length = 0; stub.prices.length = 0; stub.sessions.clear(); stub.webhooks.clear();
-    stub.refuseWebhook = false; stub.subtotalOverride = null; stub.portals.clear(); stub.started.length = 0; stub.deauthorized.length = 0;
+    stub.refuseWebhook = false; stub.beforeAccountRead = null; stub.subtotalOverride = null; stub.portals.clear(); stub.started.length = 0; stub.deauthorized.length = 0;
   };
   stub.close = () => new Promise<void>((r) => server.close(() => r()));
   return stub;

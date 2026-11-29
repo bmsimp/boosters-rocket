@@ -27,6 +27,7 @@ export const square = {
     // What it holds through Boosters Rocket Connect, the core's registration: tokens through the relay, or a connect in progress.
     "connect.holds": {
       name: "Square", settings: { href: "/staff/settings/square", label: "Square settings" },
+      connect: { href: "/staff/settings/square", label: "Connect Square" },
       held: async (tx) => (await import("@/plugins/square/connection")).relayHold(tx),
     },
     "settings.status": async (health) => (await import("@/plugins/square/health")).squareSettingsStatus(health),

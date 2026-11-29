@@ -8,7 +8,7 @@
 //
 // Staff code only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): it carries the account's key.
 import "server-only";
-import { ConnectRelayError, connectRegistered, relayGoAddress, signedRelayPost } from "@/lib/connect/relay";
+import { ConnectRelayError, connectRegistered, relayGoAddress, signedRelayPost, type SignedAs } from "@/lib/connect/relay";
 import { field, STRIPE_ID } from "./api";
 
 export const STRIPE_RELAY_PATHS = { start: "/v1/stripe/connect/start", redeem: "/v1/stripe/connect/redeem", deauthorize: "/v1/stripe/deauthorize" } as const;
@@ -29,10 +29,9 @@ const CODE_OF = {
   busy: "unreachable", unauthorized: "refused", status: "refused",
 } as const;
 
-async function signedPost(path: string, payload: Record<string, unknown>): Promise<{ status: number; body: unknown }> {
+async function signedPost(path: string, payload: Record<string, unknown>): Promise<{ status: number; body: unknown; signedAs: SignedAs }> {
   try {
-    const r = await signedRelayPost(path, payload, { mark: "none" });
-    return { status: r.status, body: r.body };
+    return await signedRelayPost(path, payload, { mark: "none" });
   } catch (e) {
     if (e instanceof ConnectRelayError) throw new StripeRelayError(CODE_OF[e.code]);
     throw e;
@@ -53,7 +52,8 @@ export async function stripeRelayStart(portalState: string): Promise<string> {
 /** A Stripe key the account answers to, of the mode it is in: a secret or restricted key, or a Connect access token (a secret key). */
 export const STRIPE_KEY = /^(?:sk|rk)_(live|test)_[A-Za-z0-9]{10,247}$/;
 
-export type StripeRedeemed = { accountId: string; key: string; livemode: boolean };
+/** `signedAs`: the registration the redemption was signed under, which the store checks is still the portal's. */
+export type StripeRedeemed = { accountId: string; key: string; livemode: boolean; signedAs: SignedAs };
 
 /**
  * Connect, the return: the account and its key for a redemption code, once. The answer must be for this attempt (its
@@ -68,7 +68,7 @@ export async function stripeRelayRedeem(code: string, expect: { portalState: str
   if (typeof accountId !== "string" || !STRIPE_ID.account.test(accountId) || typeof key !== "string" || typeof livemode !== "boolean") throw new StripeRelayError("code");
   const mode = STRIPE_KEY.exec(key)?.[1];
   if (!mode || (mode === "live") !== livemode) throw new StripeRelayError("code");
-  return { accountId, key, livemode };
+  return { accountId, key, livemode, signedAs: r.signedAs };
 }
 
 /**

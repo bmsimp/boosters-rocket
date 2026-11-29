@@ -15,7 +15,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { qboRelay } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { writeAudit, type Actor } from "@/lib/audit/log";
-import { connectHolders } from "@/plugins";
+import { connectHolders, pluginsOn } from "@/plugins";
 import type { ConnectHolds } from "@/plugins/types";
 import { newRelayKey } from "./sign";
 import { CONNECT_KEY_AAD, relayCheck, type RelayCheck } from "./relay";
@@ -80,6 +80,15 @@ async function holdsOf(holders: readonly ConnectHolds[], tx?: Tx): Promise<Regis
 
 /** What holds the registration now, for a page: each service connected, or being connected, through the relay. */
 export const registrationHolds = (): Promise<RegistrationHold[]> => holdsOf(connectHolders());
+
+/**
+ * The services that are on and could connect through the relay, and don't hold the registration yet: each with the way
+ * to its connect, for the ready stage's buttons. `holds`: registrationHolds(), read once by the page.
+ */
+export async function servicesToConnect(holds: readonly RegistrationHold[]): Promise<{ href: string; label: string }[]> {
+  const on = new Set((await pluginsOn()).map((p) => p.key));
+  return connectHolders().filter((h) => on.has(h.key) && !holds.some((x) => x.name === h.name)).map((h) => h.connect);
+}
 
 /**
  * Why the registration can't change just now, or null when it can: a service holds tokens issued through the relay

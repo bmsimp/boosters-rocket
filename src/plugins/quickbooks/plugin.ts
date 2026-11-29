@@ -72,6 +72,7 @@ export const quickbooks = {
     // What it holds through Boosters Rocket Connect, the core's registration: tokens through the relay, or a connect in progress.
     "connect.holds": {
       name: "QuickBooks", settings: { href: "/staff/settings/quickbooks", label: "QuickBooks settings" },
+      connect: { href: "/staff/settings/quickbooks/setup", label: "Connect QuickBooks" },
       // Its Disconnect's acknowledgement (DISCONNECT_WORDS.relayWarning on QuickBooks settings), said where the key waits on it.
       disconnectNote: "Other portals connected to this QuickBooks company through Boosters Rocket may be disconnected too.",
       held: async (tx) => (await import("@/plugins/quickbooks/connection/connection")).relayHold(tx),

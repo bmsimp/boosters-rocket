@@ -146,7 +146,7 @@ export const connectRow = cache(async (): Promise<IntegrationRow> => {
   const { stage } = await registrationView();
   const status: Status = stage === "ready" ? { tone: "done", words: "Registered" }
     : stage === "waiting" ? { tone: "due", words: "Waiting for the id" } : { tone: "neutral", words: "Not registered" };
-  return { key: "connect", item: "connect", name: "Boosters Rocket Connect", does: "Connects the portal through Boosters Rocket's shared apps, so the club needs none of its own.",
+  return { key: "connect", item: "connect", name: "Boosters Rocket Connect", does: "Registers this portal with Boosters Rocket.",
     status, href: "/staff/settings/connect", badge: null, expires: null };
 });
 

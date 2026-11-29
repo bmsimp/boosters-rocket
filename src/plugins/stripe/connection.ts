@@ -17,7 +17,8 @@ import { STRIPE_AAD, stripeKey } from "./keys";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { sourceText, STORE_WHERE_KEY } from "@/lib/store/rules";
 import { field, str, stripeCall, StripeError, STRIPE_ID, STRIPE_VERSION } from "./api";
-import { STRIPE_KEY, StripeRelayError, stripeRelayDeauthorize, stripeRelayRedeem, stripeRelayStart } from "./relay";
+import { STRIPE_KEY, StripeRelayError, stripeRelayDeauthorize, stripeRelayRedeem, stripeRelayStart, type StripeRedeemed } from "./relay";
+import { registrationStands } from "@/lib/connect/relay";
 import type { ConnectHeld } from "@/plugins/types";
 
 const STATE_TTL_MS = 10 * 60_000;
@@ -38,7 +39,7 @@ export const REFUSAL_WORDS = {
   key: "Stripe didn't accept the account's key. Press Connect Stripe again.",
   unreachable: "Couldn't reach Boosters Rocket or Stripe just now. Try again in a few minutes.",
   connected: "Stripe is already connected. Disconnect it first to connect another account.",
-  not_registered: "This portal isn't registered with Boosters Rocket yet. Register it under Settings, Boosters Rocket Connect, or use the club's own Stripe key instead.",
+  not_registered: "This portal isn't registered with Boosters Rocket yet.",
 } as const;
 export type StripeRefusal = keyof typeof REFUSAL_WORDS;
 
@@ -238,7 +239,7 @@ export async function finishRelayConnect(p: { code: string | null; state: string
   };
   if (!spent) return refuse("state");
   if (p.error || !p.code) return refuse("denied");
-  let got: { accountId: string; key: string; livemode: boolean };
+  let got: StripeRedeemed;
   try {
     got = await stripeRelayRedeem(p.code, { portalState: p.state! });
   } catch (e) {
@@ -252,10 +253,15 @@ export async function finishRelayConnect(p: { code: string | null; state: string
   }
   if (account.id !== got.accountId) return refuse("key");
   const webhook = await makeWebhook(got.key);
-  const kept = await db.transaction((tx) => keepConnected(tx, { way: "relay", accountId: got.accountId, name: account.name, livemode: got.livemode, key: got.key, webhook }, op));
-  if (!kept) {
+  // The registration the code was redeemed under must still be the portal's (a key replaced or an id changed since would
+  // leave an account the relay knows under another): locked first, before the connection's row.
+  const kept = await db.transaction(async (tx): Promise<StripeRefusal | null> => {
+    if (!(await registrationStands(tx, got.signedAs))) return "code";
+    return (await keepConnected(tx, { way: "relay", accountId: got.accountId, name: account.name, livemode: got.livemode, key: got.key, webhook }, op)) ? null : "connected";
+  });
+  if (kept !== null) {
     if (webhook) await dropWebhook(got.key, webhook.id);
-    return refuse("connected");
+    return refuse(kept);
   }
   return { ok: true };
 }

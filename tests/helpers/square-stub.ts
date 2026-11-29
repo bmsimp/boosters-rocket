@@ -27,6 +27,8 @@ export type SquareStub = {
   priceDrift: number;
   /** A status every Square API request answers instead, once. */
   failNext: number | null;
+  /** Run once before the seller is read back (/v2/merchants/me): something changing while a connect is under way. */
+  beforeSellerRead: (() => Promise<void>) | null;
   codes: Set<string>;
   /** Boosters Rocket Connect's side: the portal's registered key, the redemption codes it issued, and its forwarding key. */
   relay: { publicKey: string | null; issued: Map<string, { portalState: string; environment: string }>; started: { portal_state: string; environment: string }[] };
@@ -79,7 +81,7 @@ export async function startSquareStub(): Promise<SquareStub> {
     ];
     stub.objects = stubCatalog();
     stub.counts = [{ catalog_object_id: "VARYM", quantity: "12", location_id: STUB_LOCATION }, { catalog_object_id: "VARAL", quantity: "4", location_id: STUB_LOCATION }];
-    stub.orders = new Map(); stub.payments = new Map(); stub.links = new Map(); stub.priceDrift = 0; stub.failNext = null; stub.codes = new Set(["code-from-square-0001"]);
+    stub.orders = new Map(); stub.payments = new Map(); stub.links = new Map(); stub.priceDrift = 0; stub.failNext = null; stub.codes = new Set(["code-from-square-0001"]); stub.beforeSellerRead = null;
     stub.relay = { publicKey: null, issued: new Map(), started: [] };
   };
   fill();
@@ -122,7 +124,11 @@ export async function startSquareStub(): Promise<SquareStub> {
       if (p === "/oauth2/revoke") return json(200, { success: true });
       const auth = String(req.headers.authorization ?? "");
       if (!auth.startsWith("Bearer EAAAstub-access-")) return json(401, { errors: [{ category: "AUTHENTICATION_ERROR", code: "UNAUTHORIZED" }] });
-      if (p === "/v2/merchants/me") return json(200, { merchant: stub.merchant });
+      if (p === "/v2/merchants/me") {
+        const before = stub.beforeSellerRead;
+        stub.beforeSellerRead = null;
+        return void (before ?? (async () => {}))().then(() => json(200, { merchant: stub.merchant }));
+      }
       if (p === "/v2/locations") return json(200, { locations: stub.locations });
       if (p === "/v2/catalog/list") {
         // Two pages, as Square pages a longer catalog.

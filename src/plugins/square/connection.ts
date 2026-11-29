@@ -17,6 +17,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { sourceText } from "@/lib/store/rules";
 import { field, list, squareCall, SquareError, squareHosts, squareId, squareOauth, SQUARE_SCOPES, type SquareEnvironment } from "./api";
 import { relayRedeem, relayRefresh, relayRegistered, relayRevoke, relayStart } from "./relay";
+import { registrationStands, type SignedAs } from "@/lib/connect/relay";
 import type { ConnectHeld } from "@/plugins/types";
 import { tokensFrom, type SquareTokens } from "./tokens";
 
@@ -192,6 +193,7 @@ export type FinishRefusal = "state" | "denied" | "square" | "no_location" | "cur
  * The return from Square (the club's own app) or from the relay: spends the state first, whatever follows (it must be
  * this Admin's, unexpired, and made for the way it came back); then the code is exchanged for tokens, server to server,
  * the seller and its location are read, and everything is stored sealed in one transaction with `store.connected`.
+ * Through the relay, a registration changed since the redemption refuses the store (`state`): the tokens are dropped.
  * Another seller or location than the one connected before is refused while orders wait for payment there.
  */
 export async function completeSquareConnect(q: { code: string | null; state: string | null; error: string | null }, op: SquareOp): Promise<{ ok: true } | { ok: false; reason: FinishRefusal }> {
@@ -208,7 +210,7 @@ export async function completeSquareConnect(q: { code: string | null; state: str
   });
   if (!spent) return refuse("state", op);
   if (q.error !== null || !q.code || q.code.length > 500) return refuse("denied", op);
-  let got: { tokens: SquareTokens; merchantId: string; forwardKey: string | null };
+  let got: { tokens: SquareTokens; merchantId: string; forwardKey: string | null; signedAs?: SignedAs };
   try {
     if (spent.mode === "relay") got = await relayRedeem(q.code, { portalState: q.state!, environment: spent.environment });
     else {
@@ -230,10 +232,13 @@ export async function completeSquareConnect(q: { code: string | null; state: str
   if (typeof seller === "string") return refuse(seller, op);
   const access = seal(got.tokens.accessToken, SQUARE_AAD.access), refresh = seal(got.tokens.refreshToken, SQUARE_AAD.refresh);
   const s = seller;
-  const stored = await db.transaction(async (tx) => {
+  const stored = await db.transaction(async (tx): Promise<FinishRefusal | null> => {
+    // Through the relay, the registration the code was redeemed under must still be the portal's (a key replaced or an
+    // id changed since would leave tokens the relay knows under another): locked first, before the connection's row.
+    if (spent.mode === "relay" && !(got.signedAs && (await registrationStands(tx, got.signedAs)))) return "state";
     const r = await lockedRow(tx);
     // Waiting orders are read back at the seller and location they were made at: neither changes under them.
-    if (r.merchantId && (r.merchantId !== got.merchantId || r.locationId !== s.locationId) && (await waitingSquareOrders(tx)) > 0) return false;
+    if (r.merchantId && (r.merchantId !== got.merchantId || r.locationId !== s.locationId) && (await waitingSquareOrders(tx)) > 0) return "orders_waiting";
     const now = new Date();
     await tx.update(squareConnection).set({
       tokenMode: spent.mode, tokenEnvironment: spent.environment, merchantId: got.merchantId, merchantName: s.name, locationId: s.locationId, locationName: s.locationName,
@@ -244,9 +249,9 @@ export async function completeSquareConnect(q: { code: string | null; state: str
     await writeAudit({ actor: op.actor, action: "store.connected", permission: op.permission, ...TARGET, ip: op.ip,
       before: r.merchantId ? { plugin: SQUARE_KEY, merchantId: r.merchantId, locationId: r.locationId } : null,
       after: { plugin: SQUARE_KEY, mode: spent.mode, environment: spent.environment, merchantId: got.merchantId, locationId: s.locationId } }, tx);
-    return true;
+    return null;
   });
-  return stored ? { ok: true } : refuse("orders_waiting", op);
+  return stored === null ? { ok: true } : refuse(stored, op);
 }
 
 async function refuse(reason: FinishRefusal, op: SquareOp): Promise<{ ok: false; reason: FinishRefusal }> {

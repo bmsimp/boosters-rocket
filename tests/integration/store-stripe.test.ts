@@ -201,6 +201,22 @@ describe("connecting through Boosters Rocket", () => {
     expect((await auditsOf("store.connect.refused")).map((r) => (r.after as { reason: string }).reason)).toEqual(["key", "code"]);
   });
 
+  it("keeps nothing when the registration changed while the connect was under way", async () => {
+    await registered();
+    asStaff(admin);
+    await redirectOf(connectStripeAction());
+    // Between the redemption and the store, the portal's key is replaced (the state was spent, so nothing held it).
+    stub.beforeAccountRead = async () => {
+      const key = await newRelayKey();
+      const sealed = secretBox().seal(key.privateKeyPkcs8, "qbo:relay-key");
+      await db.update(qboRelay).set({ publicKey: key.publicKey, privateKeyCiphertext: sealed.ciphertext, privateKeyKeyId: sealed.keyId, portalId: null });
+    };
+    await back({ code: stub.grantFor(stub.started[0]!, { accountId: "acct_1Connected", key: RELAY_KEY, livemode: true }), state: stub.started[0]! });
+    expect(await row()).toMatchObject({ way: null, accountId: null, keyCiphertext: null, refusal: "code" });
+    expect([...stub.webhooks.values()]).toEqual([]);
+    expect((await auditsOf("store.connected"))).toHaveLength(0);
+  });
+
   it("with no registration, starts nothing and says why", async () => {
     asStaff(admin);
     expect(await redirectOf(connectStripeAction())).toBe("/staff/settings/store");

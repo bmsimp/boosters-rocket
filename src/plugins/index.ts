@@ -128,4 +128,4 @@ export const recordSends = (): RecordSends => INSTALLED.find((p) => p.slots["rec
  * What the installed plugins hold through Boosters Rocket Connect (the slot `connect.holds`), on or not: a plugin turned
  * off may still hold tokens the relay knows by this portal's registration.
  */
-export const connectHolders = (): ConnectHolds[] => INSTALLED.flatMap((p) => { const h = p.slots["connect.holds"]; return h ? [h] : []; });
+export const connectHolders = (): (ConnectHolds & { key: string })[] => INSTALLED.flatMap((p) => { const h = p.slots["connect.holds"]; return h ? [{ ...h, key: p.key }] : []; });

@@ -34,6 +34,7 @@ export const stripe = {
     // What it holds through Boosters Rocket Connect, the core's registration: an account through the relay, or a connect in progress.
     "connect.holds": {
       name: "Stripe", settings: { href: "/staff/settings/store", label: "Store settings" },
+      connect: { href: "/staff/settings/store", label: "Connect Stripe" },
       held: async (tx) => (await import("@/plugins/stripe/connection")).relayHold(tx),
     },
     "store.catalog": {

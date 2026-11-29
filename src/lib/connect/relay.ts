@@ -10,9 +10,9 @@
 // Staff and worker code only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): it opens the portal's
 // private key to sign.
 import { eq, sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
 import { qboRelay, setting } from "@/lib/db/schema";
-import { secretBox } from "@/lib/crypto/secret-box";
+import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
 import { connectRelayUrl } from "./address";
 import { importRelayKey, signedHeaders } from "./sign";
 
@@ -24,6 +24,8 @@ const TIMEOUT_MS = 15_000;
  */
 export const CONNECT_KEY_AAD = "qbo:relay-key";
 export const CHECK_PATH = "/v1/portal/check";
+/** A route of the relay's: `/v1/` and lowercase letters, digits, `_`, `-` and `/`, never `//` or `..`. */
+const RELAY_PATH = /^\/v1(?:\/[a-z0-9_-]+)+$/;
 
 /**
  * When the relay last answered and last failed, and how, for the Health page's line about it (the QuickBooks plugin's,
@@ -88,9 +90,21 @@ async function connectSigner(as?: SignedAs): Promise<Signer> {
   const portalId = as?.portalId ?? r.portalId;
   try {
     return { portalId, publicKey: r.publicKey, key: await importRelayKey(secretBox().open({ ciphertext: r.privateKeyCiphertext, keyId: r.privateKeyKeyId }, CONNECT_KEY_AAD)) };
-  } catch {
-    throw new ConnectRelayError("unreadable");
+  } catch (e) {
+    if (e instanceof SecretBoxError) throw new ConnectRelayError("unreadable");
+    throw e;
   }
+}
+
+/**
+ * Whether the registration a call was signed under (a redemption's `signedAs`) is still the portal's, with qbo_relay
+ * locked to the end of `tx`. A service storing tokens it redeemed through the relay asks this first, before it locks its
+ * own row (the order the registration's own changes take them, src/lib/connect/registration.ts): a key replaced or an
+ * id changed since the redemption would leave tokens the relay knows under a registration the portal no longer has.
+ */
+export async function registrationStands(tx: Tx, as: SignedAs): Promise<boolean> {
+  const [r] = await tx.select({ portalId: qboRelay.portalId, publicKey: qboRelay.publicKey }).from(qboRelay).for("update");
+  return Boolean(r && r.portalId === as.portalId && r.publicKey === as.publicKey);
 }
 
 /**
@@ -106,6 +120,8 @@ export type MarkAs = "all" | "answers" | "none";
  * is signed as the exact bytes sent.
  */
 export async function signedRelayPost(path: string, payload: Record<string, unknown>, o: { as?: SignedAs; mark: MarkAs }): Promise<{ status: 200 | 400; body: unknown; signedAs: SignedAs }> {
+  // Only one of the relay's own routes: a path is appended to its origin, so anything else could name another host.
+  if (!RELAY_PATH.test(path)) throw new Error("Not a Boosters Rocket Connect route.");
   const signer = await connectSigner(o.as);
   const signedAs = { portalId: signer.portalId, publicKey: signer.publicKey };
   const fail = async (code: keyof typeof MARK_WORD): Promise<never> => {

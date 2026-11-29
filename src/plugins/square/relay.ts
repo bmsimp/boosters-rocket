@@ -12,7 +12,7 @@
 // refresh token.
 import "server-only";
 import { createHash } from "node:crypto";
-import { ConnectRelayError, connectPortalId, connectRegistered, relayGoAddress as goAddress, signedRelayPost } from "@/lib/connect/relay";
+import { ConnectRelayError, connectPortalId, connectRegistered, relayGoAddress as goAddress, signedRelayPost, type SignedAs } from "@/lib/connect/relay";
 import { field, squareId, SquareError, type SquareEnvironment } from "./api";
 import { tokensFrom, type SquareTokens } from "./tokens";
 
@@ -42,10 +42,9 @@ const CODE_OF = {
 } as const;
 
 /** One signed POST. Answers the body of a 200 and the status of a 400 (the call decides what it means); throws otherwise. */
-async function signedPost(path: string, payload: Record<string, unknown>): Promise<{ status: 200 | 400; body: unknown }> {
+async function signedPost(path: string, payload: Record<string, unknown>): Promise<{ status: 200 | 400; body: unknown; signedAs: SignedAs }> {
   try {
-    const r = await signedRelayPost(path, payload, { mark: "none" });
-    return { status: r.status, body: r.body };
+    return await signedRelayPost(path, payload, { mark: "none" });
   } catch (e) {
     if (e instanceof ConnectRelayError) throw new SquareError(CODE_OF[e.code]);
     throw e;
@@ -66,7 +65,8 @@ export async function relayStart(environment: SquareEnvironment, portalState: st
 /** Base64url of 32 raw bytes: an Ed25519 public key as the relay writes one. */
 const RAW_KEY = /^[A-Za-z0-9_-]{43}$/;
 
-export type Redeemed = { tokens: SquareTokens; merchantId: string; forwardKey: string };
+/** `signedAs`: the registration the redemption was signed under, which the store checks is still the portal's. */
+export type Redeemed = { tokens: SquareTokens; merchantId: string; forwardKey: string; signedAs: SignedAs };
 
 /**
  * Connect, the return: the seller's tokens for a redemption code, once, with the seller's id and the relay's key for
@@ -81,7 +81,7 @@ export async function relayRedeem(code: string, expect: { portalState: string; e
   const merchantId = squareId(field(r.body, "merchant_id")), forwardKey = field(r.body, "forward_key");
   const tokens = tokensFrom(r.body);
   if (!merchantId || !tokens || typeof forwardKey !== "string" || !RAW_KEY.test(forwardKey)) throw new SquareError("unreadable");
-  return { tokens, merchantId, forwardKey };
+  return { tokens, merchantId, forwardKey, signedAs: r.signedAs };
 }
 
 /** A refresh through the relay, which adds the shared app's secret: new tokens, or `unauthorized` when Square refused the refresh token. */

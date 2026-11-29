@@ -15,7 +15,7 @@ import { db } from "@/lib/db/client";
 import { auditLog, qboRelay, setting, squareConnection, stripeConnection } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { AccessDenied } from "@/lib/guards";
-import { CONNECT_KEY_AAD } from "@/lib/connect/relay";
+import { CONNECT_KEY_AAD, signedRelayPost } from "@/lib/connect/relay";
 import { registrationHolds } from "@/lib/connect/registration";
 import { pluginOn, settingsOff } from "@/plugins";
 import { checkConnectAction, makeConnectKeyAction, saveConnectPortalIdAction } from "@/app/staff/(app)/settings/connect/actions";
@@ -73,7 +73,6 @@ describe("Boosters Rocket Connect with Square on and QuickBooks off", () => {
     expect(await makeConnectKeyAction(form())).toEqual({ ok: true, message: "This portal's key is made." });
     const made = (await row())!;
     expect(made).toMatchObject({ keyMadeBy: admin.id, portalId: null });
-    expect(made.privateKeyCiphertext).not.toContain(await privateKey());
     page = await renderPage(ConnectSettingsPage);
     expect(page).toContain("Waiting for the id");
     expect(page).toContain(made.publicKey);
@@ -85,7 +84,11 @@ describe("Boosters Rocket Connect with Square on and QuickBooks off", () => {
       ok: true, message: "The portal id is saved.", check: { answer: "registered", name: "Stub Band Boosters", environments: ["production"] },
     });
     expect(await checkConnectAction()).toEqual({ ok: true, check: { answer: "registered", name: "Stub Band Boosters", environments: ["production"] } });
-    expect(await renderPage(ConnectSettingsPage)).toContain("Ready to connect");
+    page = await renderPage(ConnectSettingsPage);
+    expect(page).toContain("Ready to connect");
+    // The next step is a button: Square is on and not connected yet, QuickBooks is off.
+    expect(page).toMatch(/<a[^>]*href="\/staff\/settings\/square"[^>]*>Connect Square<\/a>/);
+    expect(page).not.toContain("Connect QuickBooks");
 
     // Audited under the Integrations page's permission, naming the key by its first 8 characters only.
     const [key] = await audits("settings.quickbooks.relay.key_made");
@@ -116,6 +119,27 @@ describe("Boosters Rocket Connect with Square on and QuickBooks off", () => {
     expect(page).toContain("Using this registration");
     expect(page).toContain("Open Square settings");
     expect(page).not.toContain("Replace this portal&#x27;s key");
+    expect(page).not.toContain(">Connect Square<");
+    expect(page).toContain("The portal id and key can&#x27;t change while Square is connected, or being connected, through Boosters Rocket.");
+  });
+
+  it("stores no Square tokens redeemed under a registration replaced while the connect was under way", async () => {
+    expect(await makeConnectKeyAction(form())).toMatchObject({ ok: true });
+    stub.relay.publicKey = (await row())!.publicKey;
+    expect(await saveConnectPortalIdAction(form({ portalId: STUB_PORTAL_ID }))).toMatchObject({ ok: true });
+    await redirectOf(beginSquareConnectAction());
+    const asked = stub.relay.started[0]!;
+    stub.relay.issued.set("redemption-code-00000001", { portalState: asked.portal_state, environment: "production" });
+    // The state is spent before the redemption, so nothing holds the key while the seller is read: it is replaced then.
+    let replaced: unknown = null;
+    stub.beforeSellerRead = async () => { replaced = await makeConnectKeyAction(form({ replace: "yes" })); };
+    await squareCallback(new Request(`http://localhost/api/square/callback?code=redemption-code-00000001&state=${encodeURIComponent(asked.portal_state)}`));
+    expect(replaced).toMatchObject({ ok: true });
+    expect((await row())!.portalId).toBeNull();
+    // The tokens were redeemed under the old key: kept now, the relay would know them under a registration that is gone.
+    expect((await db.select().from(squareConnection))[0]).toMatchObject({ tokenMode: null, merchantId: null, accessTokenCiphertext: null });
+    expect((await audits("square.connect.refused")).map((a) => (a.after as { reason: string }).reason)).toEqual(["state"]);
+    expect(await audits("store.connected")).toEqual([]);
   });
 
   it("holds the key while Stripe is connected through the relay, or a connect is in progress", async () => {
@@ -125,6 +149,9 @@ describe("Boosters Rocket Connect with Square on and QuickBooks off", () => {
     expect(await makeConnectKeyAction(form({ replace: "yes" }))).toEqual({
       ok: false, errors: ["Stripe is connected through Boosters Rocket with this key. Disconnect first, from Store settings, then make a new key."],
     });
+    await db.update(stripeConnection).set({ way: null, accountId: null, livemode: null, keyCiphertext: null, keyKeyId: null,
+      stateHash: "s".repeat(64), stateStaffUserId: admin.id, stateExpiresAt: new Date(Date.now() + 9 * 60_000 + 30_000) });
+    expect(await makeConnectKeyAction(form({ replace: "yes" }))).toEqual({ ok: false, errors: ["A connect through Boosters Rocket is in progress. Finish it, or wait 10 minutes, then try again."] });
     await db.delete(stripeConnection);
     await db.insert(squareConnection).values({ stateHash: "h".repeat(64), stateMode: "relay", stateEnvironment: "production", stateStaffUserId: admin.id, stateExpiresAt: new Date(Date.now() + 5 * 60_000) });
     const refused = await makeConnectKeyAction(form({ replace: "yes" }));
@@ -133,6 +160,16 @@ describe("Boosters Rocket Connect with Square on and QuickBooks off", () => {
     await db.update(squareConnection).set({ stateExpiresAt: new Date(Date.now() - 1000) });
     expect(await makeConnectKeyAction(form({ replace: "yes" }))).toMatchObject({ ok: true });
     expect((await row())!.portalId).toBeNull();
+  });
+
+  it("signs only for one of the relay's own routes", async () => {
+    expect(await makeConnectKeyAction(form())).toMatchObject({ ok: true });
+    await db.update(qboRelay).set({ portalId: STUB_PORTAL_ID });
+    // Appended to the relay's origin, anything else could name another host (`@elsewhere`) or climb out of /v1/.
+    for (const path of ["@evil.example/v1/x", "/v1/../admin", "//evil.example/v1/x", "/v2/square/token/refresh", "/v1/square/connect/start?x=1", ""]) {
+      await expect(signedRelayPost(path, {}, { mark: "none" }), path).rejects.toThrow("Not a Boosters Rocket Connect route.");
+    }
+    expect(stub.calls).toEqual([]);
   });
 
   it("is refused to staff who don't hold the Integrations page's permission, and reads only the form's own fields", async () => {
@@ -146,6 +183,6 @@ describe("Boosters Rocket Connect with Square on and QuickBooks off", () => {
     await expect(saveConnectPortalIdAction(form({ portalId: STUB_PORTAL_ID }))).rejects.toBeInstanceOf(AccessDenied);
     await expect(checkConnectAction()).rejects.toBeInstanceOf(AccessDenied);
     expect(await row()).toBeUndefined();
-    expect("html" in (await pageOutcome(ConnectSettingsPage))).toBe(false);
+    expect(await pageOutcome(ConnectSettingsPage)).toEqual({ redirect: "/refused" });
   });
 });

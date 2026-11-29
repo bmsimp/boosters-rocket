@@ -33,7 +33,7 @@ export type RegistrationWords = {
 /** The words on Settings, Boosters Rocket Connect: the one registration, for whatever the portal connects through it. */
 export const CONNECT_REGISTRATION_WORDS: RegistrationWords = {
   first: "Boosters Rocket connects the portal to QuickBooks, Square and Stripe once it knows this portal. First the portal makes its own key: a public half to send to Boosters Rocket, and a private half that never leaves this server.",
-  ready: "The portal is registered with Boosters Rocket. Connect each service from its own settings.",
+  ready: "The portal is registered with Boosters Rocket. Each service connects from its own settings.",
   environments: { production: "to real accounts", sandbox: "to test accounts" },
   noEnvironment: "Boosters Rocket hasn't allowed it to connect to anything yet. Email support@boostersrocket.com.",
   comeBack: "come back here",
@@ -43,9 +43,12 @@ export const CONNECT_REGISTRATION_WORDS: RegistrationWords = {
 export const namesInWords = (names: readonly string[]): string =>
   names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
-/** Why the waiting stage offers no form: the registration can't change while a connect through the relay holds it. */
-export function registrationHeldWords(names: readonly string[], comeBack: string): string {
-  return `The portal id can't be saved while ${namesInWords(names)} ${names.length > 1 ? "are" : "is"} connected, or being connected, through Boosters Rocket. Finish or end that first, then ${comeBack}.`;
+/**
+ * Why no stage offers a form to change it: the registration can't change while a connect through the relay holds it.
+ * Waiting, it is the id that can't be saved (QuickBooks' words since step 1 first said it); ready, the id and the key.
+ */
+export function registrationHeldWords(names: readonly string[], comeBack: string, stage: "waiting" | "ready" = "waiting"): string {
+  return `${stage === "waiting" ? "The portal id can't be saved" : "The portal id and key can't change"} while ${namesInWords(names)} ${names.length > 1 ? "are" : "is"} connected, or being connected, through Boosters Rocket. Finish or end that first, then ${comeBack}.`;
 }
 
 /** The relay's answer to the check, in words. The registered name is the relay's text: a text child, never markup. */
@@ -71,9 +74,11 @@ export function CheckAnswer({ check, again, checking, words }: { check: RelayChe
  * neither the id nor the key may change (Disconnect first, or let the connect finish), and no stage offers a form to
  * change them.
  */
-export function RelayRegistration({ stage, address, addressFits, publicKey, portalId, mailto, mayChange, heldBy, words, makeKey, saveId, check }: {
+export function RelayRegistration({ stage, address, addressFits, publicKey, portalId, mailto, mayChange, heldBy, words, next = [], makeKey, saveId, check }: {
   stage: RegistrationStage; address: string; addressFits: boolean; publicKey: string | null; portalId: string | null; mailto: string | null; mayChange: boolean;
   heldBy: readonly string[]; words: RegistrationWords;
+  /** Ready: the services to connect next, each a button to its own connect (the Connect page's; step 1 has step 2). */
+  next?: readonly { href: string; label: string }[];
   makeKey: (f: FormData) => Promise<Done>; saveId: (f: FormData) => Promise<PortalIdSaved>; check: () => Promise<Checked>;
 }) {
   const [typed, setTyped] = useState("");
@@ -134,12 +139,14 @@ export function RelayRegistration({ stage, address, addressFits, publicKey, port
       {stage === "ready" && (
         <>
           <p>{words.ready}</p>
+          {next.length > 0 && <div className="row-actions">{next.map((n) => <LinkButton key={n.href} href={n.href}>{n.label}</LinkButton>)}</div>}
           <KeyValue items={[{ key: "id", label: "Portal id", value: <code>{portalId}</code> }]} />
           {copies}
           {https}
           {answer ? <CheckAnswer check={answer} again={again} checking={checking} words={words} />
             : <p><Button variant="outlined" busy={checking} onClick={again}>{checking ? "Checking…" : "Check the registration"}</Button></p>}
           {answer && answer.answer !== "unreachable" && <p><Button variant="text" busy={checking} onClick={again}>{checking ? "Checking…" : "Check again"}</Button></p>}
+          {!mayChange && <Notice tone="info" live="none">{registrationHeldWords(heldBy, words.comeBack, "ready")}</Notice>}
           {mayChange && (
             <div className="row-actions">
               {!https && <Drawer param="portal-id" label="Change the portal id" description="Use the new id from Boosters Rocket's email.">{idForm("New portal id")}</Drawer>}

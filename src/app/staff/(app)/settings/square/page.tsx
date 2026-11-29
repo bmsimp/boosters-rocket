@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 /** Why a connect didn't start or finish, by the fixed code in the address: anything else shows nothing. */
 const WHY: Record<string, string> = {
-  not_registered: "This portal isn't registered with Boosters Rocket yet. Register it under Settings, Boosters Rocket Connect, or connect with the club's own Square app instead.",
+  not_registered: "This portal isn't registered with Boosters Rocket yet.",
   no_app: "Save the club's Square app's keys first.",
   relay: "Boosters Rocket didn't start the connection. Try again in a few minutes.",
   state: "That connection took too long, or was started by someone else. Press Connect Square again.",

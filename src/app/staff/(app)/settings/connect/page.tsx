@@ -1,7 +1,7 @@
 import { requireStaffPage } from "@/lib/guards";
 import { Card, List, ListRow, LinkButton } from "@/app/components/ui";
 import { getClubSettings } from "@/lib/settings/club";
-import { addressFitsRelay, portalAddress, registrationHolds, registrationMailto, registrationView, type RegistrationHold } from "@/lib/connect/registration";
+import { addressFitsRelay, portalAddress, registrationHolds, registrationMailto, registrationView, servicesToConnect, type RegistrationHold } from "@/lib/connect/registration";
 import { IntegrationHead } from "../integration-head";
 import { connectRow } from "../statuses";
 import { CONNECT_REGISTRATION_WORDS, RelayRegistration } from "./registration-form";
@@ -28,14 +28,14 @@ function heldWords(h: RegistrationHold): string {
 export default async function ConnectSettingsPage() {
   await requireStaffPage("Settings.Integrations.ReadWrite");
   const [registration, holds, club, row] = await Promise.all([registrationView(), registrationHolds(), getClubSettings(), connectRow()]);
-  const address = portalAddress();
+  const [address, next] = [portalAddress(), registration.stage === "ready" ? await servicesToConnect(holds) : []];
   return (
     <main className="wrap single">
       <IntegrationHead of="connect" title="Boosters Rocket Connect" status={row.status}
         lede="Register this portal once, and QuickBooks, Square and Stripe can connect through Boosters Rocket's shared apps. The club needs no app of its own." />
       {holds.length > 0 && (
-        <Card title="Using this registration" titleId="connect-held-h"
-          description="The key and the portal id can't change while a service uses them. Disconnect it from its own settings first.">
+        // Why the key and the id can't change is said once, in the registration below; this names who holds them.
+        <Card title="Using this registration" titleId="connect-held-h">
           <List label="Using this registration">
             {holds.map((h) => (
               <ListRow key={h.name} data-held={h.name} title={h.name} meta={h.disconnectNote && h.held === "connected" ? [heldWords(h), h.disconnectNote] : heldWords(h)}
@@ -47,7 +47,7 @@ export default async function ConnectSettingsPage() {
       <Card title="This portal's registration" titleId="connect-reg-h">
         <RelayRegistration stage={registration.stage} address={address} addressFits={addressFitsRelay(address)} publicKey={registration.publicKey}
           portalId={registration.portalId} mailto={registration.publicKey ? registrationMailto({ clubName: club.name, address, publicKey: registration.publicKey }) : null}
-          mayChange={holds.length === 0} heldBy={holds.map((h) => h.name)} words={CONNECT_REGISTRATION_WORDS}
+          mayChange={holds.length === 0} heldBy={holds.map((h) => h.name)} words={CONNECT_REGISTRATION_WORDS} next={next}
           makeKey={makeConnectKeyAction} saveId={saveConnectPortalIdAction} check={checkConnectAction} />
       </Card>
     </main>

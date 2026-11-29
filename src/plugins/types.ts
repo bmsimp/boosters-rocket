@@ -493,6 +493,8 @@ export type ConnectHolds = {
   /** The service's name in a sentence ("QuickBooks"), and the page where it is disconnected. */
   name: string;
   settings: { href: string; label: string };
+  /** Where it is connected, as a button's words ("Connect QuickBooks"), offered once the registration is ready. */
+  connect: { href: string; label: string };
   /** What disconnecting it there ends beyond this portal, in one sentence, where that applies (QuickBooks' shared grant). */
   disconnectNote?: string;
   held(tx?: Tx): Promise<ConnectHeld>;
