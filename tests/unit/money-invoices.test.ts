@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { monthsBefore, openInvoices, paidInvoices, shownInvoices, utcDay } from "@/plugins/quickbooks/money/invoices";
+import { monthsBefore, openInvoices, paidInvoices, shortTitle, shownInvoices, TITLE_MAX, titleOf, utcDay } from "@/plugins/quickbooks/money/invoices";
+import { dueTitle } from "@/plugins/quickbooks/money/calendar-items";
 import { dueState, SOON_DAYS } from "@/lib/due";
 import { DEFAULT_MONEY_SETTINGS, parseMoneySettings } from "@/plugins/quickbooks/money/settings";
 
@@ -14,8 +15,8 @@ describe("QuickBooks' invoices as a parent sees them", () => {
   it("keeps the number, the dates, what is still due in cents, and whose it is", () => {
     const shown = read([inv("1", "10"), inv("2", "12", { TotalAmt: 100, Balance: 40.5, DueDate: undefined })])!;
     expect(shown.invoices).toEqual([
-      { qboId: "1", number: "101", customerQboId: "10", forName: null, date: "2026-11-01", dueDate: "2026-11-22", totalCents: 8500, balanceCents: 8500, currency: "USD", payLink: null , itemQboIds: [] },
-      { qboId: "2", number: "102", customerQboId: "12", forName: "Leo Rivera", date: "2026-11-01", dueDate: null, totalCents: 10000, balanceCents: 4050, currency: "USD", payLink: null , itemQboIds: [] },
+      { qboId: "1", number: "101", customerQboId: "10", forName: null, date: "2026-11-01", dueDate: "2026-11-22", totalCents: 8500, balanceCents: 8500, currency: "USD", payLink: null , itemQboIds: [], title: null },
+      { qboId: "2", number: "102", customerQboId: "12", forName: "Leo Rivera", date: "2026-11-01", dueDate: null, totalCents: 10000, balanceCents: 4050, currency: "USD", payLink: null , itemQboIds: [], title: null },
     ]);
     expect(shown.totalCents).toBe(12550); // the sum of what is still due, not of the invoices' totals
     expect(shown.currency).toBe("USD");
@@ -139,4 +140,58 @@ describe("the freshness window", () => {
     "falls back to five minutes for a stored value that can't be read: %j", (value) => {
       expect(parseMoneySettings(value)).toEqual({ freshSeconds: 300 });
     });
+});
+
+describe("what an invoice is for (its title)", () => {
+  const NOTE = "Club only: Dad lost his job, waive late fee";
+  const sale = (Description: unknown, name?: unknown) => ({ DetailType: "SalesItemLineDetail", Description, Amount: 85, SalesItemLineDetail: { ItemRef: { value: "4101", name } } });
+
+  it("is the message to the customer first, then the first line's product, then its description", () => {
+    expect(titleOf({ CustomerMemo: { value: "Spring trip deposit" }, Line: [sale("Bus and hotel", "Trips:Spring trip")] })).toBe("Spring trip deposit");
+    expect(titleOf({ Line: [sale("Bus and hotel", "Trips:Spring trip")] })).toBe("Spring trip");
+    expect(titleOf({ CustomerMemo: { value: "  \n " }, Line: [sale("Bus and hotel", undefined)] })).toBe("Bus and hotel");
+    expect(titleOf({ Line: [{ DetailType: "GroupLineDetail", GroupLineDetail: { GroupItemRef: { value: "9", name: "Band camp bundle" }, Line: [sale("x", "Shirt")] } }] })).toBe("Band camp bundle");
+    expect(titleOf({ Line: [{ DetailType: "DescriptionOnly", Description: "Thanks for marching", DescriptionLineDetail: {} }, sale("x", "Shirt")] })).toBe("Thanks for marching");
+  });
+
+  it("passes over a subtotal or a discount line, and is null with nothing to say", () => {
+    expect(titleOf({ Line: [{ DetailType: "SubTotalLineDetail", Description: "Subtotal", SubTotalLineDetail: {} }, sale(null, "Uniform fee")] })).toBe("Uniform fee");
+    expect(titleOf({})).toBeNull();
+    expect(titleOf({ Line: "not a list" })).toBeNull();
+    expect(titleOf({ CustomerMemo: "not an object", Line: [{ DetailType: "SubTotalLineDetail" }] })).toBeNull();
+  });
+
+  it("never reads the private note, the club's own, whatever else the invoice has or lacks", () => {
+    expect(titleOf({ PrivateNote: NOTE })).toBeNull();
+    expect(titleOf({ PrivateNote: NOTE, Line: [sale(undefined, undefined)] })).toBeNull();
+    expect(titleOf({ PrivateNote: NOTE, CustomerMemo: { value: "Spring trip deposit" } })).toBe("Spring trip deposit");
+    const shown = read([inv("1", "10", { PrivateNote: NOTE }), inv("2", "10", { PrivateNote: NOTE, Line: [sale("Bus", "Trip")] })])!;
+    expect(shown.invoices.map((i) => i.title)).toEqual([null, "Trip"]);
+    expect(JSON.stringify(shown)).not.toContain("Club only");
+    expect(JSON.stringify(shown)).not.toContain("waive");
+  });
+
+  it("is kept short and on one line, with nothing that can't be seen", () => {
+    expect(shortTitle("\n\n  Spring   trip\tdeposit  \nsecond line")).toBe("Spring trip deposit");
+    expect(shortTitle("Spring‮ trip\u0000 deposit​")).toBe("Spring trip deposit");
+    const long = shortTitle("Deposit for the spring band trip to the state finals in Orlando, with bus and hotel")!;
+    expect(long).toBe("Deposit for the spring band trip to the state finals in…");
+    expect(Array.from(long).length).toBeLessThanOrEqual(TITLE_MAX);
+    const word = shortTitle("x".repeat(80))!;
+    expect(Array.from(word).length).toBe(TITLE_MAX);
+    expect(word.endsWith("…")).toBe(true);
+    // An emoji is never cut in half.
+    expect(shortTitle(`${"a".repeat(58)}\u{1F3BA}\u{1F3BA}\u{1F3BA}`)).toBe(`${"a".repeat(58)}\u{1F3BA}…`);
+    expect(shortTitle("<b>Trip</b> & \"fees\"")).toBe("<b>Trip</b> & \"fees\""); // text, kept as text: React and the feed escape it
+    expect(shortTitle(42)).toBeNull();
+    expect(shortTitle(" ​ ")).toBeNull();
+  });
+
+  it("names the calendar's item with its number, and with neither says only Payment due: never an amount", () => {
+    expect(dueTitle({ title: "Spring trip deposit", number: "1042" })).toBe("Payment due: Spring trip deposit (Invoice 1042)");
+    expect(dueTitle({ title: "Spring trip deposit", number: null })).toBe("Payment due: Spring trip deposit");
+    expect(dueTitle({ title: null, number: "1042" })).toBe("Payment due: Invoice 1042");
+    expect(dueTitle({ number: "1042" })).toBe("Payment due: Invoice 1042"); // a row stored before titles were
+    expect(dueTitle({ title: null, number: null })).toBe("Payment due");
+  });
 });

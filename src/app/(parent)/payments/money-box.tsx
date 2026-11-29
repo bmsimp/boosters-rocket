@@ -26,9 +26,12 @@ export async function MoneyBox({ ctx }: { ctx: Pick<ParentCtx, "familyId"> }) {
   return <MoneySection money={await loadFamilyMoney(ctx.familyId)} more />;
 }
 
-// QuickBooks text (the invoice number, a name) only ever becomes a text node or an attribute value here, through React.
-const invoiceName = (i: StoredInvoice) => `${i.number ? `Invoice ${i.number}` : "Invoice"}${i.forName ? `, ${i.forName}` : ""}`;
-const payName = (i: StoredInvoice) => `${i.number ? `invoice ${i.number}` : "this invoice"}${i.forName ? ` for ${i.forName}` : ""}`;
+// QuickBooks text (the invoice's title and number, a name) only ever becomes a text node or an attribute value here,
+// through React. An invoice with a title (StoredInvoice.title: what it is for, never its PrivateNote) is called by it,
+// its number said on its meta line (numberLine); one with none, or stored before titles were, by its number.
+const invoiceName = (i: StoredInvoice) => `${i.title ?? (i.number ? `Invoice ${i.number}` : "Invoice")}${i.forName ? `, ${i.forName}` : ""}`;
+const numberLine = (i: StoredInvoice) => i.title && i.number && <span className="when">Invoice {i.number}</span>;
+const payName = (i: StoredInvoice) => `${i.title ? `${i.title}, ` : ""}${i.number ? `invoice ${i.number}` : "this invoice"}${i.forName ? ` for ${i.forName}` : ""}`;
 
 /**
  * The note for figures that are not current, on Home over the To do list (where each Pay is paused in place) and in
@@ -61,6 +64,7 @@ export function InvoiceRows({ f, today, buyouts, dates = "one" }: { f: MoneyFigu
         meta={[
           invoice.dueDate ? <DueLine due={invoice.dueDate} today={today} /> : dated,
           dates === "both" && invoice.dueDate && dated,
+          numberLine(invoice),
           buyout && <span className="when">Paying instead of volunteering: {buyout}</span>,
         ]}
         action={invoice.payLink && (f.current ? (
@@ -178,7 +182,7 @@ export function PaidSection({ money, buyouts }: { money: FamilyMoney; buyouts?: 
             const buyout = buyoutTitleOf(buyouts, i);
             return (
               <ListRow key={i.qboId} status={{ tone: "done", words: "Paid" }} title={invoiceName(i)} amount={formatMoney(i.totalCents, i.currency)}
-                meta={[i.date && <span className="when">Invoice date <CalendarDate iso={i.date} /></span>, buyout && <span className="when">Paying instead of volunteering: {buyout}</span>]} />
+                meta={[i.date && <span className="when">Invoice date <CalendarDate iso={i.date} /></span>, numberLine(i), buyout && <span className="when">Paying instead of volunteering: {buyout}</span>]} />
             );
           })}
         </List>

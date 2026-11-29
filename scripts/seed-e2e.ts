@@ -159,20 +159,21 @@ async function main() {
   const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
   // Each invoice names the customer it was raised on (the family itself, or a student under it in the cache above): a
   // stored invoice of a customer who is not the family's is not shown.
-  // `items` are the QuickBooks products and services its lines carry: what a payment requirement is met by.
-  const invoice = (qboId: string, number: string, customerQboId: string, forName: string | null, cents: number, o: { due?: number; paid?: boolean; payLink?: string; items?: string[] } = {}) => ({
+  // `items` are the QuickBooks products and services its lines carry: what a payment requirement is met by. `title` is
+  // what it is for, as a read keeps it (its message to the customer, else its first line's product); none says its number.
+  const invoice = (qboId: string, number: string, customerQboId: string, forName: string | null, cents: number, o: { due?: number; paid?: boolean; payLink?: string; items?: string[]; title?: string } = {}) => ({
     qboId, number, customerQboId, forName, date: day(-30), dueDate: o.due === undefined ? null : day(o.due), totalCents: cents, balanceCents: o.paid ? 0 : cents, currency: "USD", payLink: o.payLink ?? null,
-    itemQboIds: o.items ?? [] });
+    itemQboIds: o.items ?? [], title: o.title ?? null });
   const BAND_FEE_ITEM = "4101";
   const HELP_ITEM = "4102"; // what a volunteer buy-out is billed with (v1 spec §11.5)
   const families = [
     { id: "E2E-FAMILY", total: 18500, invoices: [
       // QZ-1042 is the invoice of the family's volunteer buy-out ("Concession help", below), made by the portal.
       invoice("902", "QZ-1042", "E2E-FAMILY", null, 10000, { due: -20, items: [HELP_ITEM] }), // soonest due first, as a read from QuickBooks stores them
-      invoice("901", "QZ-1041", "E2E-S1", "Xochitl Quetzalcoatl", 8500, { due: 8, payLink: "https://connect.intuit.com/t/scs-v1-e2e-quetzalcoatl-1041" }),
-      invoice("903", "QZ-1017", "E2E-FAMILY", null, 15000, { paid: true, items: [BAND_FEE_ITEM] }) ] }, // the band fee, paid
+      invoice("901", "QZ-1041", "E2E-S1", "Xochitl Quetzalcoatl", 8500, { due: 8, title: "Spring trip deposit", payLink: "https://connect.intuit.com/t/scs-v1-e2e-quetzalcoatl-1041" }),
+      invoice("903", "QZ-1017", "E2E-FAMILY", null, 15000, { paid: true, items: [BAND_FEE_ITEM], title: "Band fee" }) ] }, // the band fee, paid
     { id: "E2E-FAMILY-2", total: 37666, invoices: [
-      invoice("911", "SF-2051", "E2E-S3", "Wolfgang Secondborn", 31247, { due: 8, payLink: "https://connect.intuit.com/t/scs-v1-e2e-second-2051" }),
+      invoice("911", "SF-2051", "E2E-S3", "Wolfgang Secondborn", 31247, { due: 8, title: "Harbor cruise deposit", payLink: "https://connect.intuit.com/t/scs-v1-e2e-second-2051" }),
       invoice("912", "SF-2052", "E2E-FAMILY-2", null, 6419, { due: 40 }),
       invoice("913", "SF-2009", "E2E-FAMILY-2", null, 27358, { paid: true }) ] },
   ];

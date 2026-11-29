@@ -48,6 +48,53 @@ export function itemsOf(lines: unknown): string[] | null {
   return [...found].sort(byNumber);
 }
 
+/** How long an invoice's title may be, in characters: it is said on one line of a calendar and a list. */
+export const TITLE_MAX = 60;
+/** Control characters, and the invisible ones that turn text around or hide it: never kept in a title. */
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
+
+/**
+ * QuickBooks text as a short title: its first line with any words on it, with no control or invisible characters, its
+ * spaces closed up, and cut at a word to TITLE_MAX characters with "…" when longer. Null when nothing is left. Only
+ * ever text: it is drawn as a text node, and the feed writes it through its library's escaping.
+ */
+export function shortTitle(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  for (const raw of v.slice(0, 4000).split(/\r\n|[\r\n\u2028\u2029\u0085]/)) {
+    const line = raw.replace(UNSEEN, " ").replace(/\s+/g, " ").trim();
+    if (!line) continue;
+    const chars = Array.from(line); // by code point, so an emoji is never cut in half
+    if (chars.length <= TITLE_MAX) return line;
+    const cut = chars.slice(0, TITLE_MAX - 1).join("");
+    const atWord = cut.lastIndexOf(" ");
+    return `${(atWord >= TITLE_MAX / 2 ? cut.slice(0, atWord) : cut).trimEnd()}…`;
+  }
+  return null;
+}
+
+/** A product's name as QuickBooks gives it on a line ("Fees:Spring trip deposit" for one in a category): its own part. */
+const itemName = (v: unknown): string | null => {
+  const name = typeof v === "string" ? v.split(":").map((p) => p.trim()).filter(Boolean).at(-1) : undefined;
+  return shortTitle(name);
+};
+
+/**
+ * What an invoice is for, said to the family (StoredInvoice.title): its message to the customer (`CustomerMemo`, which
+ * QuickBooks prints on the invoice the family is sent), else its first line's product name or, with none, that line's
+ * description, both on the invoice too. Lines of other kinds (a subtotal, a discount) are passed over. Never the
+ * invoice's `PrivateNote`: that is the club's own note (a buy-out's carries the portal's marker), and nothing of it is
+ * read here. Null when there is nothing to say.
+ */
+export function titleOf(r: Raw): string | null {
+  const memo = shortTitle((r.CustomerMemo as { value?: unknown } | null | undefined)?.value);
+  if (memo) return memo;
+  if (!Array.isArray(r.Line)) return null;
+  const first = r.Line.find((l): l is Raw => isRow(l) && (isRow(l.SalesItemLineDetail) || isRow(l.GroupLineDetail) || l.DetailType === "DescriptionOnly"));
+  if (!first) return null;
+  const ref = isRow(first.SalesItemLineDetail) ? first.SalesItemLineDetail.ItemRef : isRow(first.GroupLineDetail) ? first.GroupLineDetail.GroupItemRef : null;
+  return itemName((ref as { name?: unknown } | null | undefined)?.name) ?? shortTitle(first.Description);
+}
+
 /** Today as a calendar date, in UTC: only used to decide how far back paid invoices go. */
 export const utcDay = (at: Date = new Date()): string => at.toISOString().slice(0, 10);
 
@@ -93,7 +140,7 @@ export function shownInvoices(raw: unknown[], forNames: ReadonlyMap<string, stri
     const invoice: StoredInvoice = {
       qboId, number: text(r.DocNumber, 50), customerQboId: customer, forName: forNames.get(customer) ?? null, date: day(r.TxnDate), dueDate: day(r.DueDate),
       totalCents, balanceCents: Math.max(balanceCents, 0), currency: currencyOf((r.CurrencyRef as { value?: unknown } | null | undefined)?.value),
-      payLink: balanceCents > 0 ? safePayLink(r.InvoiceLink) : null, itemQboIds,
+      payLink: balanceCents > 0 ? safePayLink(r.InvoiceLink) : null, itemQboIds, title: titleOf(r),
     };
     if (balanceCents > 0) open.push(invoice);
     else if (totalCents > 0 && invoice.date !== null && invoice.date >= since) paid.push(invoice);

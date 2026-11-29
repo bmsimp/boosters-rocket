@@ -33,9 +33,10 @@ export type ParentFamilySpec = {
   students: { qboId: string; name: string }[];
   /**
    * The family's invoices as QuickBooks last gave them (seedFamilyMoney): open unless `paid`, with a Pay button when
-   * `payLink` is set, carrying the QuickBooks products and services in `items` (none unless given).
+   * `payLink` is set, carrying the QuickBooks products and services in `items` (none unless given), and called by
+   * `title` (what it is for, StoredInvoice.title) when given, as a read stores one.
    */
-  invoices?: { number: string; cents: number; paid?: true; payLink?: string; items?: string[] }[];
+  invoices?: { number: string; cents: number; paid?: true; payLink?: string; items?: string[]; title?: string }[];
 };
 
 export type SeededParent = {
@@ -76,7 +77,7 @@ export const FAMILY_A: ParentFamilySpec = {
   students: [{ qboId: "QBO-ALDERQUIST-STUDENT-7003", name: "Aurelio Alderquist" }, { qboId: "QBO-ALDERQUIST-STUDENT-7004", name: "Azalea Alderquist" }],
   invoices: [
     { number: "INV-ALDERQUIST-7101", cents: 713107, payLink: "https://connect.intuit.com/t/scs-v1-alderquist-7101" },
-    { number: "INV-ALDERQUIST-7102", cents: 715209 },
+    { number: "INV-ALDERQUIST-7102", cents: 715209, title: "Alderquist pennant fundraiser" },
     { number: "INV-ALDERQUIST-7103", cents: 717311, paid: true, items: [TRIP_DEPOSIT_ITEM] }, // the trip deposit, paid (tests/helpers/season.ts)
   ],
 };
@@ -86,7 +87,7 @@ export const FAMILY_B: ParentFamilySpec = {
   students: [{ qboId: "QBO-BRACKENMOOR-STUDENT-8003", name: "Barnaby Brackenmoor" }, { qboId: "QBO-BRACKENMOOR-STUDENT-8004", name: "Briseis Brackenmoor" }],
   invoices: [
     { number: "INV-BRACKENMOOR-8201", cents: 824208, payLink: "https://connect.intuit.com/t/scs-v1-brackenmoor-8201", items: [TRIP_DEPOSIT_ITEM] }, // the trip deposit, not paid yet
-    { number: "INV-BRACKENMOOR-8202", cents: 826410 },
+    { number: "INV-BRACKENMOOR-8202", cents: 826410, title: "Brackenmoor jersey order" },
     { number: "INV-BRACKENMOOR-8203", cents: 828612, paid: true },
   ],
 };
@@ -116,13 +117,13 @@ const markRosterCompany = () => db.insert(setting).values({ key: SOURCE_KEY, val
 const owed = (spec: ParentFamilySpec) => (spec.invoices ?? []).filter((i) => !i.paid).reduce((sum, i) => sum + i.cents, 0);
 
 /**
- * What a family's money looks like on a page: each invoice's number and amount, the total owed, and the address behind
+ * What a family's money looks like on a page: each invoice's number, title and amount, the total owed, and the address behind
  * Pay. "open" leaves out what is paid: Home shows what is owed, and the Payments page shows both.
  */
 export function moneyMarkers(spec: ParentFamilySpec, which: "all" | "open" = "all"): string[] {
   const invoices = (spec.invoices ?? []).filter((i) => which === "all" || !i.paid);
   if (!invoices.length) return [];
-  return unique([...invoices.flatMap((i) => [i.number, formatMoney(i.cents), ...(i.payLink ? [i.payLink] : [])]), formatMoney(owed(spec))]);
+  return unique([...invoices.flatMap((i) => [i.number, formatMoney(i.cents), ...(i.payLink ? [i.payLink] : []), ...(i.title ? [i.title] : [])]), formatMoney(owed(spec))]);
 }
 
 /**
@@ -135,6 +136,7 @@ export async function seedFamilyMoney(spec: ParentFamilySpec, o: { readAt?: Date
   const invoices: StoredInvoice[] = (spec.invoices ?? []).map((i, n) => ({
     qboId: String(9001 + n), number: i.number, customerQboId: spec.family.qboId, forName: null, date: "2026-10-01", dueDate: i.paid ? null : "2026-12-01",
     totalCents: i.cents, balanceCents: i.paid ? 0 : i.cents, currency: "USD", payLink: i.payLink ?? null, itemQboIds: i.items ?? [],
+    ...(i.title ? { title: i.title } : {}),
   }));
   const row = { realmId: await getRosterSource(), readAt: o.readAt ?? new Date(), invoices, totalCents: owed(spec), currency: "USD",
     balanceWithJobsCents: o.balanceWithJobsCents === undefined ? owed(spec) : o.balanceWithJobsCents };
