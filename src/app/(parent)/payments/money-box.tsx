@@ -30,7 +30,7 @@ export async function MoneyBox({ ctx }: { ctx: Pick<ParentCtx, "familyId"> }) {
 // through React. An invoice with a title (StoredInvoice.title: what it is for, never its PrivateNote) is called by it,
 // its number said on its meta line (numberLine); one with none, or stored before titles were, by its number.
 const invoiceName = (i: StoredInvoice) => `${i.title ?? (i.number ? `Invoice ${i.number}` : "Invoice")}${i.forName ? `, ${i.forName}` : ""}`;
-const numberLine = (i: StoredInvoice) => i.title && i.number && <span className="when">Invoice {i.number}</span>;
+const numberLine = (i: StoredInvoice) => i.title && i.number && <span className="when invoice-number">Invoice {i.number}</span>;
 const payName = (i: StoredInvoice) => `${i.title ? `${i.title}, ` : ""}${i.number ? `invoice ${i.number}` : "this invoice"}${i.forName ? ` for ${i.forName}` : ""}`;
 
 /**

@@ -618,6 +618,7 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .list-meta .when.soon { color: var(--due); font-weight: 600; }
 .list-meta .when.late { color: var(--late); font-weight: 600; }
 .list-meta .state { display: flex; margin-top: 2px; }
+.list-meta .invoice-number { white-space: nowrap; } /* "Invoice QZ-1041" never splits at its hyphen */
 .list-meta .optional, .list-title .optional, .list-sub-title .optional { color: var(--on-surface-variant); font-weight: 400; }
 /* A row's parts (ListSubRow): indented under its title, on the row's own container, a hairline above each. */
 .list-row.has-sub { flex-wrap: wrap; }

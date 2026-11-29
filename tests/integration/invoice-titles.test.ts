@@ -81,8 +81,8 @@ describe("what an invoice is for, from QuickBooks to the family", () => {
     expect(payments).toContain('<span class="list-title">Marching shoes, Rafferty Riverquill</span>');
     expect(payments).toContain('<span class="list-title">Invoice 1050</span>');
     expect(payments).toContain('<span class="list-title">Band fee for the fall</span>');
-    for (const n of ["1042", "1043", "1017"]) expect(payments).toContain(`<span class="when">Invoice ${n}</span>`);
-    expect(payments).not.toContain('<span class="when">Invoice 1050</span>'); // said once, as its title
+    for (const n of ["1042", "1043", "1017"]) expect(payments).toContain(`<span class="when invoice-number">Invoice ${n}</span>`);
+    expect(payments).not.toContain('<span class="when invoice-number">Invoice 1050</span>'); // said once, as its title
     expect(payments).not.toContain("Please pay by the 1st"); // the message's first line only
     expectNoNote(payments);
 
