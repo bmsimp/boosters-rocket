@@ -502,8 +502,15 @@
     {
       "idx": 71,
       "version": "7",
-      "when": 1795975490351,
-      "tag": "0071_square_store",
+      "when": 1795975446191,
+      "tag": "0071_store_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795984511231,
+      "tag": "0072_square_store",
       "breakpoints": true
     }
   ]

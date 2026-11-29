@@ -1,8 +1,9 @@
 import type postgres from "postgres";
+import { shirtPng } from "./store-photo";
 
 /**
  * The club store scripts/seed-e2e.ts seeds (the store spec, slice C1), with fixed ids so the specs can open each page:
- * the portal's own store, open, with three items shown and one hidden; the Quetzalcoatl family's bag (three lines) and
+ * the portal's own store, open, with three items shown and one hidden, the T-shirt with a photo; the Quetzalcoatl family's bag (three lines) and
  * two orders, one paid and ready to pick up and one to pay at the booster table; and a paid order of the Rivera family,
  * whose total and id the Quetzalcoatl family must never see (OTHER_FAMILIES, tests/e2e/parent-session.spec.ts).
  */
@@ -21,6 +22,8 @@ export const E2E_STORE = {
   ownPaid: "57a0e000-0000-4000-8000-0000000000c1",
   ownTable: "57a0e000-0000-4000-8000-0000000000c2",
   otherPaid: "57a0e000-0000-4000-8000-0000000000c3",
+  /** The T-shirt's photo (slice C2): a PNG drawn by tests/e2e/store-photo.ts. */
+  shirtPhoto: "57a0e000-0000-4000-8000-0000000000d1",
   /** The Rivera family's order total: nine tickets. */
   otherTotal: "$72.00",
 } as const;
@@ -29,11 +32,14 @@ export const E2E_STORE = {
 export async function storeStore(tx: postgres.TransactionSql, o: { zeldaId: string; anaId: string; staffId: string; familyOf: (c: string) => Promise<string>; studentOf: (c: string) => Promise<string> }): Promise<void> {
   const s = E2E_STORE;
   await tx`INSERT INTO setting (key, value) VALUES ('store.where', ${tx.json({ where: "portal" })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  const photo = Buffer.from(shirtPng());
+  await tx`INSERT INTO store_photo (id, held_by, type, size, bytes) VALUES (${s.shirtPhoto}, null, 'png', ${photo.byteLength}, ${photo})`;
   await tx`INSERT INTO store_item (id, source, name, description, shown, place) VALUES
     (${s.shirt}, 'portal', 'Marching band T-shirt', 'Navy cotton tee with this year''s show logo on the front. Runs true to size.', true, 1),
     (${s.hoodie}, 'portal', 'Band hoodie', 'Heavy fleece with the club''s name down one sleeve.', true, 2),
     (${s.ticket}, 'portal', 'Winter concert ticket', 'One seat at the winter concert, Saturday at 2:00 pm.', true, 3),
     (${s.hidden}, 'portal', 'Last year''s scarf', '', false, 4)`;
+  await tx`UPDATE store_item SET photo_id = ${s.shirtPhoto} WHERE id = ${s.shirt}`;
   await tx`INSERT INTO store_option (id, item_id, name, price_cents, stock, held, place) VALUES
     (${s.shirtYouthM}, ${s.shirt}, 'Youth M', 1800, 12, 0, 1),
     (${s.shirtYouthL}, ${s.shirt}, 'Youth L', 1800, 9, 0, 2),

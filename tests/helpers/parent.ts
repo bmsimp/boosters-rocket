@@ -277,8 +277,8 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   }
   // The club store, open: the same two items for both, and each family's own paid order and bag, whose totals are its.
   const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
-  a.store = store.a; a.markers.push(...store.a.markers);
-  b.store = store.b; b.markers.push(...store.b.markers);
+  a.store = store.a; a.markers.push(...store.a.markers); a.season.staffOnly.push(...store.a.staffOnly);
+  b.store = store.b; b.markers.push(...store.b.markers); b.season.staffOnly.push(...store.b.staffOnly);
   return { a, b };
 }
 

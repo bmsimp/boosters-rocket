@@ -15,9 +15,10 @@ const SYSTEM = { door: "system" as const, id: null, label: "store" };
 
 /**
  * What one order's change does to its sizes, in the sizes' id order (the order checkout locks them in): paid takes the
- * pieces out of stock; closed unpaid gives the hold back.
+ * pieces out of stock; closed unpaid gives the hold back. Given the caller's transaction, which has the order locked:
+ * also what staff's Mark paid and Cancel this order do at the booster table (src/lib/store/table.ts).
  */
-async function moveStock(tx: Tx, orderId: string, paid: boolean): Promise<void> {
+export async function moveStock(tx: Tx, orderId: string, paid: boolean): Promise<void> {
   const lines = await tx.select({ optionId: storeOrderLine.optionId, quantity: storeOrderLine.quantity }).from(storeOrderLine)
     .where(eq(storeOrderLine.orderId, orderId)).orderBy(asc(storeOrderLine.optionId));
   for (const l of lines) {

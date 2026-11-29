@@ -31,7 +31,7 @@ export default async function StorePage() {
           {items.map((i) => (
             <li key={i.id}>
               <Link className="store-item" href={`/store/${i.id}`}>
-                <ItemPhoto />
+                <ItemPhoto photoId={i.photoId} />
                 <span className="store-item-name">{i.name}</span>
                 <span className="store-item-price num">{priceFrom(i.options.map((o) => o.priceCents), money)}</span>
                 {i.soldOut && <StatusBadge tone="neutral">Sold out</StatusBadge>}

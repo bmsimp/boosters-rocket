@@ -4,9 +4,13 @@ import { staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { NO_STORE, markPickedUp, moveItem, setItemShown, undoPickedUp } from "@/lib/store/staff";
+import { saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
+import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
+import { MAX_SIZES } from "@/lib/store/rules";
 
 // The club store's staff presses (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): which items
-// families see and their order (Store.Items.ReadWrite), and picking orders up (Store.Orders.ReadWrite). Each argument
+// families see and their order, and adding and changing the portal's own items (Store.Items.ReadWrite); picking orders
+// up, and marking orders paid at the booster table or cancelling them (Store.Orders.ReadWrite). Each argument
 // is checked here, whatever its type says; every id is checked again by the row's own library function, one row at a
 // time, each in its own transaction with its audit row (eachRow()).
 const ITEMS = "Store.Items.ReadWrite" as const;
@@ -15,7 +19,7 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE = { ok: false as const, errors: ["That didn't go through. Reload the page and try again."] };
 const op = (ctx: StaffCtx, permission: string) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission });
 const refreshItems = () => { revalidatePath("/staff/store/items"); revalidatePath("/store", "layout"); };
-const refreshOrders = () => { revalidatePath("/staff/store/orders"); revalidatePath("/staff"); revalidatePath("/store", "layout"); };
+const refreshOrders = () => { revalidatePath("/staff/store/orders"); revalidatePath("/staff"); revalidatePath("/staff/roster", "layout"); revalidatePath("/store", "layout"); };
 
 const showOrHide = (shown: boolean) => staffAction(ITEMS, async (ctx, raw: unknown): Promise<BulkDone> => {
   const ids = idsFrom(raw, isUuid);
@@ -53,6 +57,47 @@ export const markPickedUpAction = staffAction(ORDERS, async (ctx, raw: unknown):
 export const undoPickedUpAction = staffAction(ORDERS, async (ctx, id: unknown): Promise<Done> => {
   if (!isUuid(id)) return NOT_FROM_PAGE;
   const r = await undoPickedUp(id, op(ctx, ORDERS));
+  if (r.ok) refreshOrders();
+  return r;
+});
+
+const str = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
+const only = (v: unknown, keys: readonly string[]): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).every((k) => keys.includes(k));
+const size = (v: unknown): v is SizeInput => only(v, ["id", "name", "price", "stock", "stockWas"])
+  && (v.id === null || isUuid(v.id)) && str(v.name, 400) && str(v.price, 20) && str(v.stock, 20) && (v.stockWas === null || str(v.stockWas, 20));
+/** The item form's fields, as the page sends them: anything else is not from the page. */
+const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "photo", "sizes"])
+  && str(v.name, 1000) && str(v.description, 8000) && (v.photo === null || isUuid(v.photo))
+  && Array.isArray(v.sizes) && v.sizes.length <= MAX_SIZES + 5 && v.sizes.every(size);
+
+/**
+ * Add an item (`itemId` null) or Change this item, for the portal's own store: its words, photo and sizes. Whose photo
+ * it may take is the session's staff member's alone (saveItem()).
+ */
+export const saveItemAction = staffAction(ITEMS, async (ctx, itemId: unknown, input: unknown): Promise<Saved> => {
+  if ((itemId !== null && !isUuid(itemId)) || !item(input)) return NOT_FROM_PAGE;
+  const r = await saveItem(itemId, { name: input.name, description: input.description, photo: input.photo,
+    sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) }, ctx.staffUserId, op(ctx, ITEMS));
+  if (r.ok) refreshItems();
+  return r;
+});
+
+/** Mark paid's three fields, as the Drawer sends them. */
+const paid = (v: unknown): v is PaidInput => only(v, ["amount", "paidOn", "note"]) && str(v.amount, 20) && str(v.paidOn, 10) && str(v.note, 2000);
+
+/** Marks an order waiting at the booster table paid, with the amount received, the date and a note for staff. */
+export const markPaidAction = staffAction(ORDERS, async (ctx, id: unknown, input: unknown): Promise<Done> => {
+  if (!isUuid(id) || !paid(input)) return NOT_FROM_PAGE;
+  const r = await markPaidAtTable(id, { amount: input.amount, paidOn: input.paidOn, note: input.note }, ctx.staffUserId, op(ctx, ORDERS));
+  if (r.ok) refreshOrders();
+  return r;
+});
+
+/** Cancels an order waiting at the booster table: its stock goes back to the store. */
+export const cancelOrderAction = staffAction(ORDERS, async (ctx, id: unknown): Promise<Done> => {
+  if (!isUuid(id)) return NOT_FROM_PAGE;
+  const r = await cancelAtTable(id, ctx.staffUserId, op(ctx, ORDERS));
   if (r.ok) refreshOrders();
   return r;
 });

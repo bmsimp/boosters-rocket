@@ -7,18 +7,18 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { storeBagLine, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { storeBagLine, storeItem, storeOption, storeOrder, storeOrderLine, storePhoto } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { firstName } from "@/lib/parents/first-name";
 import { isUuid } from "@/lib/seasons/ids";
-import { bagStamp, leftOf, offerUpTo, type OrderState } from "./rules";
+import { bagStamp, leftOf, offerUpTo, type OrderState, type StorePhotoType } from "./rules";
 import { sourceOf, type StoreWhere } from "./where";
 
 /** A size as a parent sees it: its name, price, and how many may still be added (`upTo`, 0 when sold out). */
 export type ShopOption = { id: string; name: string; priceCents: number; upTo: number; soldOut: boolean };
 /** An item as a parent sees it: words as text, its sizes in their order, and whether every size is sold out. */
-export type ShopItem = { id: string; name: string; description: string; options: ShopOption[]; soldOut: boolean };
+export type ShopItem = { id: string; name: string; description: string; photoId: string | null; options: ShopOption[]; soldOut: boolean };
 
 const shopOption = (o: { id: string; name: string; priceCents: number; stock: number | null; held: number }): ShopOption => {
   const left = leftOf(o);
@@ -30,7 +30,7 @@ export async function shownItems(w: StoreWhere, tx?: Tx): Promise<ShopItem[]> {
   const source = sourceOf(w);
   if (!source) return [];
   const q = tx ?? db;
-  const items = await q.select({ id: storeItem.id, name: storeItem.name, description: storeItem.description }).from(storeItem)
+  const items = await q.select({ id: storeItem.id, name: storeItem.name, description: storeItem.description, photoId: storeItem.photoId }).from(storeItem)
     .where(and(eq(storeItem.source, source), eq(storeItem.shown, true), isNull(storeItem.goneAt))).orderBy(asc(storeItem.place), asc(storeItem.name), asc(storeItem.id));
   if (items.length === 0) return [];
   const options = await q.select({ id: storeOption.id, itemId: storeOption.itemId, name: storeOption.name, priceCents: storeOption.priceCents, stock: storeOption.stock, held: storeOption.held })
@@ -45,6 +45,19 @@ export async function shownItems(w: StoreWhere, tx?: Tx): Promise<ShopItem[]> {
 export async function shownItem(w: StoreWhere, itemId: unknown, tx?: Tx): Promise<ShopItem | null> {
   if (!isUuid(itemId)) return null;
   return (await shownItems(w, tx)).find((i) => i.id === itemId) ?? null;
+}
+
+/**
+ * An item's photo for a parent: only the photo of an item shown now in the store the club chose, never one a staff
+ * member's form still holds or one of a hidden item. Null for anything else, the same answer whatever it is. The photos
+ * are the club's, the same for every family.
+ */
+export async function shownPhoto(w: StoreWhere, photoId: unknown): Promise<{ type: StorePhotoType; bytes: Buffer } | null> {
+  const source = sourceOf(w);
+  if (!source || !isUuid(photoId)) return null;
+  const [p] = await db.select({ type: storePhoto.type, bytes: storePhoto.bytes }).from(storePhoto).innerJoin(storeItem, eq(storeItem.photoId, storePhoto.id))
+    .where(and(eq(storePhoto.id, photoId), eq(storeItem.source, source), eq(storeItem.shown, true), isNull(storeItem.goneAt)));
+  return p ?? null;
 }
 
 /** Whom a line is for: one of the family's active students by id, or the family itself (null). */

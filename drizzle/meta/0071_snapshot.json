@@ -1,5 +1,5 @@
 {
-  "id": "7a0cb346-c6bd-4dff-acfc-b3a15ced2771",
+  "id": "9388bce7-cb22-4d4a-a3b8-beb745fda095",
   "prevId": "492d9d3b-b238-495a-a32f-fd222d160d8a",
   "version": "7",
   "dialect": "postgresql",
@@ -8090,296 +8090,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.square_connection": {
-      "name": "square_connection",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "'singleton'"
-        },
-        "connect_mode": {
-          "name": "connect_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'relay'"
-        },
-        "environment": {
-          "name": "environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'production'"
-        },
-        "application_id": {
-          "name": "application_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "application_secret_ciphertext": {
-          "name": "application_secret_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "application_secret_key_id": {
-          "name": "application_secret_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "webhook_key_ciphertext": {
-          "name": "webhook_key_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "webhook_key_key_id": {
-          "name": "webhook_key_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state_hash": {
-          "name": "state_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state_mode": {
-          "name": "state_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state_environment": {
-          "name": "state_environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state_staff_user_id": {
-          "name": "state_staff_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state_expires_at": {
-          "name": "state_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "token_mode": {
-          "name": "token_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "token_environment": {
-          "name": "token_environment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "merchant_id": {
-          "name": "merchant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "merchant_name": {
-          "name": "merchant_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "location_id": {
-          "name": "location_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "location_name": {
-          "name": "location_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "access_token_ciphertext": {
-          "name": "access_token_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "access_token_key_id": {
-          "name": "access_token_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "access_expires_at": {
-          "name": "access_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refresh_token_ciphertext": {
-          "name": "refresh_token_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refresh_token_key_id": {
-          "name": "refresh_token_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "relay_forward_key": {
-          "name": "relay_forward_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "connected_at": {
-          "name": "connected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "connected_by": {
-          "name": "connected_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error_at": {
-          "name": "last_error_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "square_connection_singleton": {
-          "name": "square_connection_singleton",
-          "value": "\"square_connection\".\"id\" = 'singleton'"
-        },
-        "square_connection_tokens_together": {
-          "name": "square_connection_tokens_together",
-          "value": "(\"square_connection\".\"token_mode\" is null) = (\"square_connection\".\"access_token_ciphertext\" is null) and (\"square_connection\".\"token_mode\" is null) = (\"square_connection\".\"merchant_id\" is null)"
-        },
-        "square_connection_forward_key": {
-          "name": "square_connection_forward_key",
-          "value": "\"square_connection\".\"relay_forward_key\" is null or \"square_connection\".\"relay_forward_key\" ~ '^[A-Za-z0-9_-]{43}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.square_payment_link": {
-      "name": "square_payment_link",
-      "schema": "",
-      "columns": {
-        "square_order_id": {
-          "name": "square_order_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "payment_link_id": {
-          "name": "payment_link_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "merchant_id": {
-          "name": "merchant_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "location_id": {
-          "name": "location_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "square_payment_link_order_uq": {
-          "name": "square_payment_link_order_uq",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "square_payment_link_order_id_store_order_id_fk": {
-          "name": "square_payment_link_order_id_store_order_id_fk",
-          "tableFrom": "square_payment_link",
-          "tableTo": "store_order",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.staff_auth_account": {
       "name": "staff_auth_account",
       "schema": "",
@@ -9001,6 +8711,12 @@
           "notNull": true,
           "default": "''"
         },
+        "photo_id": {
+          "name": "photo_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "shown": {
           "name": "shown",
           "type": "boolean",
@@ -9059,6 +8775,22 @@
           "method": "btree",
           "with": {}
         },
+        "store_item_photo_uq": {
+          "name": "store_item_photo_uq",
+          "columns": [
+            {
+              "expression": "photo_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "photo_id is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "store_item_shown_ix": {
           "name": "store_item_shown_ix",
           "columns": [
@@ -9087,7 +8819,21 @@
           "with": {}
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "store_item_photo_id_store_photo_id_fk": {
+          "name": "store_item_photo_id_store_photo_id_fk",
+          "tableFrom": "store_item",
+          "tableTo": "store_photo",
+          "columnsFrom": [
+            "photo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -9353,6 +9099,36 @@
           "primaryKey": false,
           "notNull": false
         },
+        "paid_by": {
+          "name": "paid_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_cents": {
+          "name": "paid_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_on": {
+          "name": "paid_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_by": {
+          "name": "cancelled_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "staff_note": {
+          "name": "staff_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9473,6 +9249,32 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "store_order_paid_by_staff_user_id_fk": {
+          "name": "store_order_paid_by_staff_user_id_fk",
+          "tableFrom": "store_order",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "paid_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "store_order_cancelled_by_staff_user_id_fk": {
+          "name": "store_order_cancelled_by_staff_user_id_fk",
+          "tableFrom": "store_order",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "cancelled_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -9494,6 +9296,18 @@
         "store_order_paid_at": {
           "name": "store_order_paid_at",
           "value": "(\"store_order\".\"paid_at\" is null) = (\"store_order\".\"state\" in ('waiting', 'table', 'expired', 'cancelled'))"
+        },
+        "store_order_paid_by_hand": {
+          "name": "store_order_paid_by_hand",
+          "value": "(\"store_order\".\"paid_by\" is null) = (\"store_order\".\"paid_cents\" is null) and (\"store_order\".\"paid_by\" is null) = (\"store_order\".\"paid_on\" is null) and (\"store_order\".\"paid_by\" is null or (\"store_order\".\"state\" in ('paid', 'refunded') and \"store_order\".\"pay_plugin\" is null and \"store_order\".\"paid_cents\" >= 0))"
+        },
+        "store_order_cancelled_by": {
+          "name": "store_order_cancelled_by",
+          "value": "\"store_order\".\"cancelled_by\" is null or \"store_order\".\"state\" = 'cancelled'"
+        },
+        "store_order_staff_note": {
+          "name": "store_order_staff_note",
+          "value": "\"store_order\".\"staff_note\" is null or char_length(\"store_order\".\"staff_note\") between 1 and 500"
         },
         "store_order_picked_up_together": {
           "name": "store_order_picked_up_together",
@@ -9638,6 +9452,92 @@
         "store_order_line_price": {
           "name": "store_order_line_price",
           "value": "\"store_order_line\".\"price_cents\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_photo": {
+      "name": "store_photo",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "held_by": {
+          "name": "held_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bytes": {
+          "name": "bytes",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "uploaded_at": {
+          "name": "uploaded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_photo_held_ix": {
+          "name": "store_photo_held_ix",
+          "columns": [
+            {
+              "expression": "held_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_photo_held_by_staff_user_id_fk": {
+          "name": "store_photo_held_by_staff_user_id_fk",
+          "tableFrom": "store_photo",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "held_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_photo_size": {
+          "name": "store_photo_size",
+          "value": "\"store_photo\".\"size\" between 1 and 5242880"
         }
       },
       "isRLSEnabled": false
