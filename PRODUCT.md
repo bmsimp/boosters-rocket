@@ -24,25 +24,26 @@ e-signatures. Chosen by the project owner. Full architecture in
   They visit a handful of times a season.
 - **Staff**: board members, roster volunteers, band directors. Usually on a laptop, sometimes for
   an hour at a time at the start of a season. They manage families and students, set up seasonal
-  forms and chase unsigned ones, check balances and the reconciliation report, and manage who can
-  do what.
+  forms and chase unsigned ones, check balances and the reconciliation report (or mark payments
+  paid by hand, with no accounting system), and manage who can do what.
 - **Students** never sign in. They appear only as records on their family.
 
 ## Product Purpose
 
 An open-source parent portal for booster clubs and other parent groups that support youth
 programs. It gives each family one private place to see their students, what they owe, and what
-they still need to sign, and gives volunteers one place to manage the roster and forms, while the
-club's books stay in QuickBooks Online.
+they still need to sign, and gives volunteers one place to manage the roster and forms. The club's
+books stay where they are: in QuickBooks Online, or in no accounting system at all, with payments
+tracked by hand.
 
 Success: a parent signs in, sees only their own family, pays an open invoice and signs their
 forms without needing help; a volunteer can tell at a glance who still owes forms or money.
 
 ## Positioning
 
-Free, open-source and self-hosted by each club, built beside QuickBooks Online, which stays the
-club's books: the portal keeps its own families and sign-ins, links each family to its customer
-there, and never replaces the club's accounting. Commercial booster platforms (for example
+Free, open-source and self-hosted by each club. The portal keeps its own families and sign-ins
+and stands on its own. A club that keeps its books in QuickBooks Online turns it on as a plugin:
+the portal links each family to its customer there and never replaces the club's accounting. Commercial booster platforms (for example
 BoosterHub, and Charms, which is being retired) are paid services that hold the club's data
 themselves.
 
@@ -51,8 +52,10 @@ themselves.
 - Every club runs its own copy and rebrands it with its own name, short name and color (a logo
   can't be supplied yet). The first club to use it is meant to be FZN Band Boosters, at
   `portal.fznband.org`; it isn't installed there yet.
-- Money: invoices are raised in QuickBooks. Parents pay on QuickBooks' own hosted payment page,
-  reached from a "Pay" button on each invoice.
+- Money, with QuickBooks on: invoices are raised in QuickBooks. Parents pay on QuickBooks' own
+  hosted payment page, reached from a "Pay" button on each invoice. With no accounting system,
+  staff mark payments paid by hand, or the club doesn't track them in the portal; parents see no
+  invoices and no Pay button.
 - Signatures: forms are signed inside the portal through embedded Documenso signing.
 - Parents sign in with their email and a password, and on a device the portal doesn't know yet it
   also emails them a one-time code; staff sign in with Microsoft or Google.
@@ -62,8 +65,8 @@ themselves.
 
 ## Capabilities and Constraints
 
-- v1: sign-in, a family roster the portal keeps, linked to the club's customers in QuickBooks,
-  balances and open invoices with pay links, parent contact edits, seasonal commitment forms with
+- v1: sign-in, a family roster the portal keeps, linked to the club's customers in QuickBooks
+  when the club uses it, balances and open invoices with pay links (or payments marked by hand), parent contact edits, seasonal commitment forms with
   signature tracking, admin-configured season steps holding requirements (forms, payments,
   volunteering, checklist items), volunteer sign-up with shifts, self check-in and paid buy-outs,
   staff permissions, and an audit log.
@@ -72,8 +75,10 @@ themselves.
 - Many clubs require volunteering per family or per student; requirements must be configurable,
   never hard-coded.
 - One family must never see another family's data; public pages show no family data at all.
-- Terminology: **family** (a household the portal keeps, linked to its customer in
-  QuickBooks), **student** (a child the portal keeps in a family, linked to their own sub-customer),
+- Terminology: **family** (a household the portal keeps, linked to its customer in your books
+  when the club uses one), **student** (a child the portal keeps in a family, linked to their own
+  sub-customer when the books keep one), **your books** (the club's accounting system, in general;
+  a screen names the one that is on, such as "QuickBooks"),
   **guardian** (a person who signs in for a family), **staff**, **season**, **form**.
 - Theming: each club supplies its name, short name and color at runtime, without a code change or
   rebuild. A logo is to follow the same way; it isn't built yet.
@@ -102,8 +107,8 @@ No screenshots, testimonials, customer quotes or usage numbers exist yet. Do not
 1. **A parent never needs help.** Every parent task can be finished on a phone, alone, the first
    time.
 2. **Their family, only.** The interface never hints at other families' existence to a parent.
-3. **QuickBooks is the truth.** The portal shows when figures were last read and never pretends
-   to hold its own version of the books.
+3. **The books are the truth.** While an accounting system is on, the portal shows when figures
+   were last read and never pretends to hold its own version of the books.
 4. **The club, not the software.** Each club's identity leads; the product stays out of the way.
 5. **Kind about money.** Balances are stated plainly and calmly, with the next step one tap away.
 

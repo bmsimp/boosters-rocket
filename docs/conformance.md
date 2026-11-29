@@ -3,7 +3,8 @@
 **Checked:** 2026-11-16, on the branch `slice/conform` (step 7 of `docs/superpowers/plans/2026-11-07-v1-roadmap.md`),
 then brought up to date when step 7's four slices were merged on `parent-portal` the same day, and again when step
 8's six were merged (2026-11-17), and brought up to date for the sign-in release (slice SI-11, 2026-11-20) and for its
-slice SI-9b (2026-11-21, on `signin/si-9b-passkeys-after-address`).
+slice SI-9b (2026-11-21, on `signin/si-9b-passkeys-after-address`), and for stage 5, accounting as a plugin (slice
+P10, 2026-11-28, on `docs/stage5-p10`).
 **Against:** `docs/superpowers/specs/2026-11-06-booster-rocket-v1-design.md` (the v1 spec), as the later specs in that
 folder override it (`2026-11-10-parent-email-code-sign-in-design.md`, `2026-11-10-quickbooks-connection-and-roster-design.md`,
 `2026-11-11-parents-from-quickbooks-design.md`, `2026-11-15-documenso-verification.md`, and for setup
@@ -12,7 +13,8 @@ alone, `docs/superpowers/specs/2026-11-18-app-owned-families-design.md` (section
 and 13), as stage 4 builds it (since its slice M1); and, for signing in, the same spec's section 6 under "Signing in",
 the "Sign-in" entry of section 9, open questions 20 to 36, Appendix A under "Signing in" and Appendix C under "Signing
 in", as the sign-in release built them; and, for how the portal connects to QuickBooks,
-`docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md` (rows 8.1.5 to 8.1.9, 14.7 and 14.9).
+`docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md` (rows 8.1.5 to 8.1.9, 14.7 and 14.9); and,
+for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30).
 
 One row per requirement. **Built** means code and a test that would fail without it. **Partly built** means code with
 no test, or a test that covers only part. **Missing** means no code. **Changed** and **Dropped** mean a later spec or the
@@ -38,11 +40,13 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Owner's decisions of 2026-11-14 | 5 | 0 | 0 | 0 | 0 |
 | App-owned families: the mapping screen | 20 | 0 | 1 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
-| **All** | **206** | **7** | **1** | **15** | **4** |
+| Accounting as a plugin | 23 | 4 | 1 | 2 | 0 |
+| **All** | **229** | **11** | **2** | **17** | **4** |
 
-Nothing the v1 spec asks for is missing outright. The one missing row is the app-owned families spec's, of its
-mapping screen: L.20, which a later slice of stage 4 builds (its row says why it waits). The four owner checks of signing in are
-settled only on real devices, on a real host or by the owner's merge. The seven partly built rows, and what each lacks, are listed at the foot
+Nothing the v1 spec asks for is missing outright. Two rows of later specs are: the app-owned families spec's L.20, of
+its mapping screen, which a later slice of stage 4 builds (its row says why it waits), and the accounting plugin spec's
+A.7, the roles checklist while a plugin is off. The four owner checks of signing in are
+settled only on real devices, on a real host or by the owner's merge. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
 are checked one by one after that.
 
@@ -390,6 +394,10 @@ how each rule is built is `docs/agents/sign-in.md`. The pages are `/sign-in`, `/
 | I.34 | Open question 34: a set-up link works only while the guardian has no password, for 7 days; Resend welcome sends a guardian with a password no link; under Strict the club resends the welcome, and no set-up link is mailed on request | Built | `linkVerdict()`, `LINK_LIFE_MS`, `whichLinkToMail()`; `parents-welcome.test.ts` "a person with a password, or who chose one after being owed, gets the welcome with no link"; `password-request.test.ts` "mails nothing, answering the same, while sign-ins are off, mail isn't working, or the club is at Strict"; `password-links.test.ts` "a set-up link inserts one credential row that verifies" |
 | I.35 | Open question 35: a passkey signs in alone, at both levels | Built | `checkPasskeySignin()`; `passkey-signin.test.ts` "under Strict a passkey alone signs in", "needs no password" |
 | I.36 | Open question 36: a change of sign-in email keeps passkeys and the app and forgets remembered devices; under Strict a staff change of a sign-in email needs the reset's permission and call back | Partly built | `confirmMyEmailChange()` forgets devices and touches no factor; `email-change.test.ts` "the person's own address changes, what the old address held ends" (devices forgotten). No test holds the app and passkeys kept through it, and the staff change of a sign-in email (open question 8) isn't built, so its Strict rule has nothing yet to guard |
+| A.7 | The roles checklist leaving out an off plugin's permissions | An hour | `src/app/staff/(app)/settings/roles/`, `settingsOff()` |
+| A.8 | A core screen that reads the accounting plugin's abilities | Waits for a second accounting plugin that declares fewer | The Families pages' buttons |
+| A.27 | Neutral words for `Roster.Read` and `Roster.Family.ReadWrite` | Minutes, and the owner's look at the words | `src/lib/permissions/words.ts` |
+| A.29, A.30 | The migration comparison and the no-accounting browser journey the spec names | Half a day each | `tests/integration/`, `tests/e2e/` |
 | I.37 | Appendix A's sign-in audit actions (`parent.password.set`, `parent.password.reset_asked`, `signin.password_wrong`, `signin.second_step`, `signin.second_step_wrong`, the passkey, app and backup-code rows, `parent.sessions.end_all`, `parent.signin.reset`, the level in `settings.parents.save`), each with words | Built | `src/lib/audit/actions.ts` (`ACTION_NAMES`); `tests/unit/audit-actions.test.ts` "has a name for each one"; `parents-switches.test.ts` "switches to Strict with the count shown" (the level's row) |
 | I.38 | Appendix A's tripwire: `PARENT_DISABLED_PATHS`, and `parent-door.test.ts`'s list of every path a parent can reach, each library path closed or wrapped by an audited portal route | Built | `src/lib/auth/parent-auth.ts`; `parent-door.test.ts` "leaves a parent only the endpoints the portal uses", "disables every path of the passkey library but its challenge", "keeps Better Auth's password routes shut for a person who has a password" |
 | I.39 | Appendix A's tripwire: `RATE_LIMITS` and its test (password tries per address and per network address, set-up and reset requests, second-step codes) | Built | `src/lib/parents/rate-limit.ts`; `rate-limit.test.ts` "guards against guessing per address, and only against a flood per IP address"; `password-links.test.ts` "pins the two limits" |
@@ -398,6 +406,44 @@ how each rule is built is `docs/agents/sign-in.md`. The pages are `/sign-in`, `/
 | I.42 | Appendix A's tripwire: the clean-up (expired links, codes, remembered devices, unfinished app set-ups, spent backup codes, passkey challenges) | Built | `src/lib/jobs/cleanup.ts`; `cleanup.test.ts` "set-up and reset links", "remembered devices", "authenticator apps", "backup codes", "removes a challenge that ran out a second ago" |
 | I.43 | Appendix A's tripwire: the reset permission has words, and is Admin-only | Built | `src/lib/permissions/registry.ts`, `words.ts`; `tests/unit/permission-words.test.ts` "puts every permission a role may hold in exactly one area, and no Admin-only one in any" |
 | I.44 | Appendix A's tripwire: `parent-a11y.spec.ts` names the sign-in steps and checks every parent page, sign-in settings included; keyboard journeys walk them | Built | `tests/e2e/parent-a11y.spec.ts` "every page under src/app/sign-in is opened here", "every parent page is checked"; `tests/e2e/keyboard-journeys.spec.ts` "Family to Sign-in settings, the password, the emailed code" |
+
+## Accounting as a plugin
+
+`docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (stage 5), with the owner's answers in its section 10.
+Built in slices P1 to P10, merged 2026-11-28 (PRs 118, 120 and 122 to 129). Tests are in `tests/`, named by file.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| A.1 | The core imports nothing under `src/plugins/` but `index.ts` and `types.ts` (section 3) | Built | `tests/unit/plugin-boundary.test.ts` "has the core reach under src/plugins/ only through index.ts and types.ts"; its list of crossings is gone |
+| A.2 | Plugins compiled in, one line each; `plugins.on` says which are on, one accounting system at a time (section 3) | Built | `src/plugins/index.ts` (`INSTALLED`, `pluginsOn()`); `plugins-on.test.ts` "passes over keys that aren't installed, a repeat, and a value that isn't a list" |
+| A.3 | A manifest declares permissions, audit actions, tables, pages, jobs and its Settings item, each with words; every table has one owner and no core table points into a plugin's (sections 3 and 8) | Built | `src/plugins/quickbooks/plugin.ts`; `plugin-manifest.test.ts` "has its permissions in the registry", "each have one owner", "of the core never point into a plugin's" |
+| A.4 | A plugin's pages call `requirePluginPage()`: Not found while it is off (section 3) | Built | `src/lib/guards.ts`; `plugin-off.test.ts` "answer Not found while it is off, even to an Admin"; `page-guards.test.ts` "accepts a plugin's page guarded as its manifest says" |
+| A.5 | While off, the menu, hubs, staff home, Settings, Health and the worker leave it out, and no request leaves the portal (sections 3 and 8) | Built | `plugin-off.test.ts` "has QuickBooks' Today lines and warning while it is on", "has no QuickBooks row on Integrations", "runs none of QuickBooks' jobs while it is off, asking QuickBooks nothing" |
+| A.6 | While off, its guards refuse: its actions and its OAuth returns (section 3) | Built | `pluginAction()`, `pluginParentAction()` in `src/lib/guards.ts`; `invariants.test.ts` "exports only actions of its plugin, refused while it is off"; `turn-off.test.ts` "refuses QuickBooks' own actions, a parent's buy-out press and its OAuth returns" |
+| A.7 | While off, the roles checklist leaves its permissions out, and a saved role keeps them (section 3) | Missing | The checklist shows QuickBooks' permissions whether it is on or not. Its guards refuse while it is off (A.4, A.6), so nothing is reachable |
+| A.8 | A button that needs an optional ability is drawn only while the plugin that is on declares it (section 3) | Partly built | `ACCOUNTING_ABILITIES` in `src/plugins/types.ts`; QuickBooks declares them all, and `plugin-manifest.test.ts` "declares nouns and known abilities"; no core screen reads them yet |
+| A.9 | Slots for what a plugin adds to core screens (section 3): `parent.homeCards`, `parent.tabs`, `parent.contactSaved`, `staff.menu`, `staff.homeLines`, `seasons.paymentSource`, `volunteer.creditSources`, `volunteer.requirementOffers`, `families.howToAdd`, `records.events` | Built | `Slots` in `src/plugins/types.ts`, filled in `src/plugins/quickbooks/plugin.ts`; `plugin-off.test.ts`, `parent-nav.test.ts`, `payments-by-hand.test.ts`, `families-no-books.test.ts`, `record-events.test.ts`. P7 added `families.howToChange`, `records.links`, `records.sends`, `seasons.requirementBoxes`, `settings.status` and `staff.familyPages` |
+| A.10 | `staff.familyPanels(familyId)` on a family's page (section 3) | Changed | Slice P7: `staff.familyPages` draws the whole QuickBooks half of the list and of a family's page (`src/plugins/quickbooks/families/`); with no books the core draws its own (`families-no-books.test.ts` "show a family's students, its changes and its sign-ins") |
+| A.11 | `records.mayMail()`: hold mail while a change of company is half done (section 3) | Changed | No slot of its own: the season lists no families while the books are connected to another company (`recordLinks().connectedToAnotherCompany()` in `src/lib/seasons/subjects.ts`), so no reminder goes |
+| A.12 | A slot handed a family gets `ctx.familyId` from the session; a parent slot's code is parent code (sections 3 and 4) | Built | `parent.homeCards`, `parent.contactSaved` and `volunteer.requirementOffers` take the session's family; `page-guards.test.ts` scans `src/plugins/`; `parent-isolation.test.ts` "with no accounting system on, a parent sees no money and nothing of another family", beside its passes with QuickBooks on |
+| A.13 | Setup's Your books step after Outgoing mail and before First Admin, No accounting system the default, the payments choice under it (section 2, answer 3) | Built | `src/lib/setup/books.ts`; `setup-books.test.ts` "comes after Outgoing mail and before First Admin", "with No accounting system, records none on and the payments choice" |
+| A.14 | With no books, staff add, rename, move and make inactive families and students, and add guardians, each audited, sending nothing (section 2) | Built | `src/lib/families/by-hand.ts`; `families-no-books.test.ts` "add a family, audited, sending nothing", "move a student, with the move's follow-ups" |
+| A.15 | With no books, parents see no Payments tab, money box or "as of" line, and a saved detail says "Saved." (section 2) | Built | `parent-isolation.test.ts` "with no accounting system on, a parent sees no money"; `contact-edits.test.ts` "with no accounting system on, the save says"; `tests/e2e/parent-no-books.spec.ts` "Home shows the family, its students and its details, and no money" |
+| A.16 | "Families with no active student" is always available (section 2) | Built | `settings-parents.test.ts` "offers the active-students option, and puts it in force, whatever the shape names"; `students-rule-kept.test.ts` |
+| A.17 | Track payments by hand: a mark with an amount, a date and a staff note, one or many, undone behind a dialog, each audited; parents read Paid or owed, never the note (section 2a) | Built | `src/lib/seasons/by-hand.ts`, `markPaid()` in `staff-progress.ts`; `payments-by-hand.test.ts` "reads what is owed until marked, then Paid", "undoes a mark", "marks many at once through the selection" |
+| A.18 | Don't track payments: hidden from parents, counting toward no step, none added (section 2a) | Built | `payments-by-hand.test.ts` "hides payment requirements from parents, counts them toward no step, and lets none be added" |
+| A.19 | An optional amount owed; parents read "$150.00 owed" or "Not paid yet" (section 2a) | Built | `requirement.owed_cents` (migration `0064_payments_by_hand`); `payments-by-hand.test.ts` "reads what is owed until marked" |
+| A.20 | With accounting on, payments are met by the books and marks made by hand still count (section 2a) | Built | `payments-by-hand.test.ts` "meets payments by the books, keeps marks made by hand counting, and makes no new mark" |
+| A.21 | `Settings.Integrations.ReadWrite`, Admin only, guards Integrations, turning on and off, and the payments choice (section 3) | Built | `src/lib/permissions/registry.ts`; `payments-by-hand.test.ts` "is refused to staff who aren't Admins"; `turn-off.test.ts` "refuses anything the dialog doesn't send, staff who aren't Admins" |
+| A.22 | Turning off is refused in words while anything is half done, each with where to settle it (section 5) | Built | `canTurnOff()` in `src/plugins/quickbooks/turn-off.ts`; `turn-off.test.ts` "names a change on its way, a buy-out half made and a change of company" |
+| A.23 | Turning off in one transaction: the disconnect, `plugins.on` and the payments choice, and with payments by hand each family the books last showed as paid marked paid ("Paid in QuickBooks"); links and figures kept (section 5, answer 4) | Built | `src/lib/settings/turn-off.ts`; `turn-off.test.ts` "with payments by hand: disconnects, keeps every link and figure, and marks paid"; `tests/e2e/turn-off.spec.ts` |
+| A.24 | While off, a paid buy-out still counts and none is offered (section 5) | Built | `payments-by-hand.test.ts` "offers none, shows no unpaid buy-out, and still counts a paid one" |
+| A.25 | On again: the same company picks up its links and figures; another company needs the switch (section 5, answer 1) | Built | `turn-off.test.ts` "on again with the same company picks up where it left off", "on again with another company is refused without the switch" |
+| A.26 | A club already on QuickBooks: `plugins.on` set where setup is finished, and nothing it sees changes (section 6) | Built | Migration `0062_plugins_on`; `plugins-on.test.ts` "turns QuickBooks on where setup is finished"; the full browser run on the seeded QuickBooks club |
+| A.27 | Core screens name the books in neutral words (decision 3; section 4, "Words") | Partly built | Integrations' Accounting kind, setup's step and the turn-off dialog are neutral (P8, P9). The permission words of `Roster.Read` and `Roster.Family.ReadWrite` (`src/lib/permissions/words.ts`) still name QuickBooks |
+| A.28 | QuickBooks' code behind the boundary, its requests unchanged (section 4) | Built | `src/plugins/quickbooks/`; `quickbooks-writes.test.ts` "finds the QuickBooks code", "scans every module that calls the QuickBooks client" |
+| A.29 | `tests/integration/plugin-migration.test.ts`: a database as today, migrated, then every page and job compared (section 6) | Partly built | Not written. `plugins-on.test.ts` covers the migration, and the unchanged browser and integration runs on a QuickBooks club cover the pages and jobs |
+| A.30 | `tests/e2e/no-accounting.spec.ts`: setup with No accounting system, a family added by hand, a parent signing a form, at 390 and 1440 (section 8) | Partly built | Not written as one journey. `setup-books.test.ts`, `families-no-books.test.ts` and `tests/e2e/parent-no-books.spec.ts` cover its parts |
 
 ## What is partly built or missing, and what it would take
 
