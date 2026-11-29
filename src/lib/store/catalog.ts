@@ -95,7 +95,7 @@ export function checkItem(input: ItemInput): Checked {
   if (typeof input.name === "string" && input.name.trim().length > 200) errors.push("The name is too long (200 characters at most).");
   const description = sourceText(input.description, 4000);
   if (typeof input.description === "string" && input.description.trim().length > 4000) errors.push("The description is too long (4,000 characters at most).");
-  if (input.sizes.length === 0) errors.push("Give the item at least one size. An item with no sizes has one, such as \"One size\".");
+  if (input.sizes.length === 0) errors.push("Give the item at least one size, such as \"One size\".");
   if (input.sizes.length > MAX_SIZES) errors.push(`An item has ${MAX_SIZES} sizes at most.`);
   const seen = new Set<string>();
   const sizes: CheckedSize[] = [];

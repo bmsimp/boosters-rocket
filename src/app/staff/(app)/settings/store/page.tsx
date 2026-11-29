@@ -34,7 +34,7 @@ export default async function StoreSettingsPage() {
   return (
     <main className="wrap single">
       <SettingsHeader effective={ctx.effective} title="Store" lede="Sell spirit wear, tickets and fundraiser items to your families, from wherever the club already sells them."
-        actions={w.kind !== "none" ? <LinkButton href="/staff/store/items">{w.kind === "portal" ? "Add store items" : "Choose items to show"}</LinkButton> : undefined} />
+        actions={w.kind !== "none" ? <LinkButton href={w.kind === "portal" ? "/staff/store/items?add=item" : "/staff/store/items"}>{w.kind === "portal" ? "Add store items" : "Choose items to show"}</LinkButton> : undefined} />
       <Card title="Where is the club's store?" titleId="where-h">
         <WhereForm options={options} current={known} save={setStoreWhereAction} />
       </Card>

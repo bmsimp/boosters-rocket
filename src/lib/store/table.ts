@@ -90,7 +90,7 @@ export async function familyOrdersForStaff(familyId: AppFamilyId): Promise<Famil
 }
 
 /** The CSV's columns: one line for each order's line, so the pickup table can bag each piece for whom it is for. */
-export const ORDERS_CSV_HEADER = ["Order", "Placed (UTC)", "Family", "For", "Item", "Size", "Quantity", "Price", "Order total", "State", "Paid on", "Staff note"];
+export const ORDERS_CSV_HEADER = ["Order", "Placed", "Family", "For", "Item", "Size", "Quantity", "Price", "Order total", "State", "Paid on", "Staff note"];
 
 /**
  * Every order Store orders shows for `show` (at most ORDERS_SHOWN_MAX), oldest first, as CSV lines: a line for each
@@ -105,8 +105,9 @@ export async function ordersCsv(show: OrdersShown): Promise<{ lines: string[]; o
   for (const { o, familyName } of orders) {
     const name = recordNameWords(familyName, "family");
     const state = orderWords(o.state, o.pickedUpAt !== null).words;
+    const placed = await clubToday(o.createdAt);
     for (const l of lines.filter((x) => x.orderId === o.id)) {
-      out.push(csvLine([o.id.slice(0, 8), o.createdAt.toISOString(), name, l.forName, l.itemName, l.optionName, l.quantity, formatMoney(l.priceCents), formatMoney(o.totalCents), state, o.paidOn ?? "", o.staffNote ?? ""]));
+      out.push(csvLine([o.id.slice(0, 8), placed, name, l.forName, l.itemName, l.optionName, l.quantity, formatMoney(l.priceCents), formatMoney(o.totalCents), state, o.paidOn ?? "", o.staffNote ?? ""]));
     }
   }
   return { lines: out, orders: orders.length };

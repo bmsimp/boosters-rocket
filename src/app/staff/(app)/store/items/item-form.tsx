@@ -23,7 +23,7 @@ let made = 0;
 const blankSize = (): SizeRow => ({ key: `new-${++made}`, id: null, name: "", price: "", stock: "", stockWas: null, held: 0 });
 
 /**
- * The photo drawn again on a canvas, at most PHOTO_SIDE on its longest side, as a JPEG on white: upright as the camera
+ * The photo drawn again on a canvas, at most PHOTO_SIDE on its longest side, as a JPEG on white (a PNG as a PNG): upright as the camera
  * meant it, and without the location and the rest of what the camera wrote. Anything the browser can't draw is sent as
  * it is, for the server to accept or refuse.
  */
@@ -36,11 +36,12 @@ async function smaller(file: File): Promise<Blob> {
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const ctx = canvas.getContext("2d");
     if (!ctx) return file;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // A PNG stays a PNG, keeping its see-through parts (a club logo); a photo becomes a JPEG, drawn on white.
+    const png = file.type === "image/png";
+    if (!png) { ctx.fillStyle = "white"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
-    return (await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85))) ?? file;
+    return (await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, png ? "image/png" : "image/jpeg", 0.85))) ?? file;
   } catch {
     return file;
   }
@@ -70,7 +71,7 @@ export function ItemForm({ start, label, busyLabel, fresh = false, save }: { sta
       if (body.size > 5 * 1024 * 1024) { say({ ok: false, errors: ["That photo is over 5 MB. Make it smaller, then add it again."] }); return; }
       const res = await fetch("/staff/store/photos", { method: "POST", body, headers: { "content-type": "application/octet-stream" } });
       const r = (await res.json().catch(() => failed)) as { ok: true; message: string; photo: { id: string } } | { ok: false; errors: string[] };
-      if (r.ok) { setPhoto(r.photo.id); setOutcome(null); } else say(r);
+      if (r.ok) { setPhoto(r.photo.id); say({ ok: true, message: r.message }); } else say(r);
     } catch {
       say(failed);
     } finally {

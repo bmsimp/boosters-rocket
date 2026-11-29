@@ -92,7 +92,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
 function TablePresses({ order, today }: { order: { id: string; familyName: string; items: string; totalCents: number }; today: string }) {
   return (
     <span className="row-actions store-row-buttons">
-      <Drawer param="mark-paid" value={order.id} label={<>Mark paid<span className="visually-hidden">: {order.familyName}</span></>} title="Mark the order paid" size="sm"
+      <Drawer param="mark-paid" value={order.id} label={<>Mark paid<span className="visually-hidden">: {order.familyName}</span></>} title="Mark the order paid" variant="tonal" size="sm"
         description={`${order.familyName}: ${order.items}, ${formatMoney(order.totalCents)}.`}>
         <MarkPaidForm name="this order" amount={(order.totalCents / 100).toFixed(2)} today={today} act={markPaidAction.bind(null, order.id)} />
       </Drawer>

@@ -8,6 +8,7 @@ import { RowPress, ShowHideBulk } from "../store-presses";
 import { hideItemsAction, moveItemAction, saveItemAction, showItemsAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow } from "./rows";
+import { BagIcon } from "@/app/(parent)/store/store-parts";
 
 export const metadata = { title: "Store items" };
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export default async function StoreItemsPage() {
                 { key: "item", header: "Item", rowHeader: true, cell: (i) => (
                   <span className="store-item-cell">
                     {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session */}
-                    {i.photoId ? <img className="store-thumb" src={`/staff/store/photos/${i.photoId}`} alt="" /> : <span className="store-thumb" aria-hidden="true" />}
+                    {i.photoId ? <img className="store-thumb" src={`/staff/store/photos/${i.photoId}`} alt="" /> : <span className="store-thumb" aria-hidden="true"><BagIcon size={20} /></span>}
                     {i.name}
                   </span>
                 ) },
@@ -86,7 +87,7 @@ function AddItem() {
 /** A row's Change: its Drawer holds the item's form, filled with the item as it is now. */
 function ChangeItem({ item }: { item: EditItem }) {
   return (
-    <Drawer param="change-item" value={item.id} label={<>Change<span className="visually-hidden"> {item.name}</span></>} title={`Change ${item.name}`} size="sm">
+    <Drawer param="change-item" value={item.id} label={<>Change this item<span className="visually-hidden">: {item.name}</span></>} title={`Change ${item.name}`} variant="tonal" size="sm">
       <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} label="Save the item" busyLabel="Saving…"
         save={saveItemAction.bind(null, item.id)} />
     </Drawer>
