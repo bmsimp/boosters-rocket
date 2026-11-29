@@ -6,7 +6,7 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "volunteer_checkin_parent" | "volunteer_signup_parent" | "email_request_parent" | "email_confirm_parent" | "buyout_parent"
   | "password_link_ip" | "password_link_token" | "password_ask_email" | "password_ask_ip" | "password_try_email" | "password_try_device"
   | "password_try_ip" | "password_reask_parent" | "password_change_parent" | "signin_settings_parent" | "second_step_parent"
-  | "signin_reset_person";
+  | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent";
 const WINDOW_MS = 15 * 60 * 1000;
 /**
  * Guessing is stopped per code (5 tries, 10 minutes: signin-codes.ts) and per address (3 codes in 15 minutes). The two
@@ -105,6 +105,17 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   // person: each press may make or void an invoice in the club's QuickBooks. A family with a few students chooses for
   // each in a sitting, and may change its mind once or twice; this sits above that.
   buyout_parent: { max: 10, windowMs: 60 * 60 * 1000 },
+  // A family's private calendar link (src/lib/calendar/feed.ts; the calendar spec, section 5). Calendar services fetch
+  // from a few shared addresses, so a link is limited by itself: 60 fetches an hour per link, counted under its keyed
+  // hash (never the token), far more than a service that checks every few hours. Only a fetch that names no link (an
+  // unknown, replaced or turned-off one, or a guess) counts against its IP address, 600 an hour, which bounds the work
+  // one address's misses cause; a full count never shuts out a live link fetched from that address (a service's shared
+  // fetcher), since a token of 32 random bytes can't be guessed whatever the count. Not applied with no address.
+  calendar_feed_token: { max: 60, windowMs: 60 * 60 * 1000 },
+  calendar_feed_miss_ip: { max: 600, windowMs: 60 * 60 * 1000 },
+  // A guardian making a new calendar link or turning theirs off (the Add to my calendar Drawer), counted per person:
+  // each press is a write and an audit row, and nobody needs more than a few in an hour.
+  calendar_link_parent: { max: 10, windowMs: 60 * 60 * 1000 },
 };
 
 /**
