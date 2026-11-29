@@ -36,6 +36,9 @@ async function staffWith(email: string, ...patterns: string[]): Promise<Staff> {
   return s;
 }
 
+/** When an event was last saved, as the page that draws its change form reads it. */
+const seenOf = async (id: string) => (await db.select({ at: clubEvent.updatedAt }).from(clubEvent).where(eq(clubEvent.id, id)))[0]!.at.toISOString();
+
 const form = (over: Partial<EventInput> = {}): EventInput => ({
   title: "Drumline practice", kind: "practice", startsOn: "", endsOn: "", allDay: false, startsAt: "18:00", endsAt: "20:00",
   place: "Band room", details: "Bring sticks.", staffNote: "Mr. Ortiz has the key", repeatsUntil: "", ...over,
@@ -84,24 +87,43 @@ describe("staff add, change and cancel club events", () => {
   it("changes one event, raising its revision only for a new day, time or place, with the before and after audited", async () => {
     const id = await seedClubEvent({ title: "Booster meeting", createdBy: staff.id, inDays: 5, place: "Library" });
     const on = daysAfter(today, 5);
-    expect(await updateClubEventAction(id, form({ title: "Booster meeting (spring)", startsOn: on, place: "Library" }))).toMatchObject({ ok: true });
+    expect(await updateClubEventAction(id, await seenOf(id), form({ title: "Booster meeting (spring)", startsOn: on, place: "Library" }))).toMatchObject({ ok: true });
     expect((await db.select().from(clubEvent).where(eq(clubEvent.id, id)))[0]!.revision).toBe(0);
-    expect(await updateClubEventAction(id, form({ title: "Booster meeting (spring)", startsOn: on, place: "Gym" }))).toMatchObject({ ok: true });
+    expect(await updateClubEventAction(id, await seenOf(id), form({ title: "Booster meeting (spring)", startsOn: on, place: "Gym" }))).toMatchObject({ ok: true });
     expect((await db.select().from(clubEvent).where(eq(clubEvent.id, id)))[0]).toMatchObject({ revision: 1, place: "Gym" });
     const rows = await audits("calendar.event.update");
     expect(rows).toHaveLength(2);
     expect(rows[1]!.before).toMatchObject({ place: "Library" });
     expect(rows[1]!.after).toMatchObject({ place: "Gym", revision: 1 });
     // A repeat is only for an added event.
-    expect(await updateClubEventAction(id, form({ startsOn: on, repeatsUntil: daysAfter(today, 30) }))).toEqual({ ok: false, errors: ["Only a new event can repeat."] });
+    expect(await updateClubEventAction(id, await seenOf(id), form({ startsOn: on, repeatsUntil: daysAfter(today, 30) }))).toEqual({ ok: false, errors: ["Only a new event can repeat."] });
+  });
+
+  it("changes an event that has begun and not ended, keeping its first day, and never moves a first day into the past", async () => {
+    const camp = await seedClubEvent({ title: "Band camp", createdBy: staff.id, on: daysAfter(today, -1), endsOn: daysAfter(today, 2), allDay: true, place: "Field" });
+    const kept = form({ title: "Band camp", startsOn: daysAfter(today, -1), endsOn: daysAfter(today, 2), allDay: true, startsAt: "", endsAt: "", place: "Gym" });
+    expect(await updateClubEventAction(camp, await seenOf(camp), kept)).toMatchObject({ ok: true });
+    expect((await db.select().from(clubEvent).where(eq(clubEvent.id, camp)))[0]).toMatchObject({ place: "Gym", startsOn: daysAfter(today, -1) });
+    expect(await updateClubEventAction(camp, await seenOf(camp), { ...kept, startsOn: daysAfter(today, -2) })).toEqual({ ok: false, errors: ["Choose a day that hasn't passed."] });
+  });
+
+  it("refuses a change made on a form opened before someone else's change, so neither is lost", async () => {
+    const id = await seedClubEvent({ title: "Winter concert", createdBy: staff.id, inDays: 6, place: "Band room" });
+    const opened = await seenOf(id);
+    const on = daysAfter(today, 6);
+    expect(await updateClubEventAction(id, opened, form({ title: "Winter concert", startsOn: on, place: "Gym" }))).toMatchObject({ ok: true });
+    expect(await updateClubEventAction(id, opened, form({ title: "Winter concert", startsOn: on, place: "Band room", details: "New details" }))).toEqual({ ok: false,
+      errors: ["Someone changed this event since you opened it. Reload the page to see it, then make your change again."] });
+    expect((await db.select().from(clubEvent).where(eq(clubEvent.id, id)))[0]).toMatchObject({ place: "Gym", details: "Bring sticks." });
+    expect(await audits("calendar.event.update")).toHaveLength(1);
   });
 
   it("refuses to change or cancel a past event, or to change a cancelled one", async () => {
     const past = await seedClubEvent({ title: "Fall picnic", createdBy: staff.id, on: daysAfter(today, -3) });
-    expect(await updateClubEventAction(past, form({ startsOn: daysAfter(today, 2) }))).toEqual({ ok: false, errors: ["That event has passed, so it can't be changed or cancelled."] });
+    expect(await updateClubEventAction(past, await seenOf(past), form({ startsOn: daysAfter(today, 2) }))).toEqual({ ok: false, errors: ["That event has passed, so it can't be changed or cancelled."] });
     expect(await cancelClubEventAction(past, false, "")).toEqual({ ok: false, errors: ["That event has passed, so it can't be changed or cancelled."] });
     const gone = await seedClubEvent({ title: "Car wash", createdBy: staff.id, inDays: 2, cancelled: { by: staff.id } });
-    expect(await updateClubEventAction(gone, form({ startsOn: daysAfter(today, 2) }))).toEqual({ ok: false, errors: ["That event is cancelled, so it can't be changed."] });
+    expect(await updateClubEventAction(gone, await seenOf(gone), form({ startsOn: daysAfter(today, 2) }))).toEqual({ ok: false, errors: ["That event is cancelled, so it can't be changed."] });
     expect(await audits("calendar.event.update")).toEqual([]);
   });
 
@@ -126,7 +148,7 @@ describe("staff add, change and cancel club events", () => {
     const id = await seedClubEvent({ title: "Winter concert", createdBy: staff.id, inDays: 4, staffNote: "Risers from the gym" });
     asStaff(reader);
     await expect(createClubEventAction(form({ startsOn: daysAfter(today, 2) }))).rejects.toThrow(AccessDenied);
-    await expect(updateClubEventAction(id, form({ startsOn: daysAfter(today, 2) }))).rejects.toThrow(AccessDenied);
+    await expect(updateClubEventAction(id, await seenOf(id), form({ startsOn: daysAfter(today, 2) }))).rejects.toThrow(AccessDenied);
     await expect(cancelClubEventAction(id, false, "")).rejects.toThrow(AccessDenied);
     const list = await renderPage(StaffCalendarPage);
     expect(list).toContain("Winter concert");

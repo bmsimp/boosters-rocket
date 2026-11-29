@@ -22,6 +22,7 @@ const refuse = (...errors: string[]): { ok: false; errors: string[] } => ({ ok: 
 const GONE = "That event isn't there any more. Reload the page.";
 const PAST = "That event has passed, so it can't be changed or cancelled.";
 const CANCELLED = "That event is cancelled, so it can't be changed.";
+const CHANGED_SINCE = "Someone changed this event since you opened it. Reload the page to see it, then make your change again.";
 
 type EventRow = typeof clubEvent.$inferSelect;
 /** An event's facts with its times as "HH:MM", as the form and the rules read them. */
@@ -83,6 +84,8 @@ export async function familiesReached(e: Pick<EventRow, "id" | "audience">, tx?:
 /** One event as staff see it: its facts, the staff note, who added and cancelled it, its series, and how many families it reaches. */
 export type StaffEvent = StaffEventRow & {
   details: string; staffNote: string; revision: number; past: boolean;
+  /** When it was last saved, as the change form must send back: a change saved since is refused, never undone. */
+  updatedAt: string;
   addedBy: string; cancelledBy: string | null; cancelledAt: Date | null; cancelWords: string | null;
   /** The events still on in its series from this one on, this one included: more than one offers Cancel this and the later ones. */
   laterInSeries: number;
@@ -105,7 +108,7 @@ export async function staffClubEvent(id: unknown): Promise<StaffEvent | null> {
     id: e.id, title: e.title, kind: e.kind, kindWords: KIND_WORDS[e.kind], startsOn: e.startsOn, endsOn: e.endsOn, allDay: e.allDay,
     startsAt: e.startsAt && clockOf(e.startsAt), endsAt: e.endsAt && clockOf(e.endsAt), place: e.place, forWords: words.get(e.id) ?? "Everyone",
     cancelled: e.cancelledAt !== null, today: e.startsOn <= today && today <= e.endsOn, weeklyUntil: series.get(e.seriesId) ?? null,
-    details: e.details, staffNote: e.staffNote, revision: e.revision, past: isPast(e, today),
+    details: e.details, staffNote: e.staffNote, revision: e.revision, past: isPast(e, today), updatedAt: e.updatedAt.toISOString(),
     addedBy: nameOf(people.find((p) => p.id === e.createdBy)), cancelledBy: e.cancelledBy ? nameOf(people.find((p) => p.id === e.cancelledBy)) : null,
     cancelledAt: e.cancelledAt, cancelWords: e.cancelWords, laterInSeries: later[0]!.n, reach, facts: factsOf(e),
   };
@@ -131,18 +134,24 @@ export async function createClubEvent(input: EventInput, o: CalendarOp): Promise
 }
 
 /**
- * Changes one event: never a past one or a cancelled one. A new day, time or place raises its revision, so a calendar
+ * Changes one event: never a past one or a cancelled one, and only as it was when the form was opened (`seen`, its
+ * `updated_at`). A new day, time or place raises its revision, so a calendar
  * that holds it takes the new copy. Only this event changes, even in a series.
  */
-export async function updateClubEvent(id: string, input: EventInput, o: CalendarOp): Promise<Done> {
+export async function updateClubEvent(id: string, seen: string, input: EventInput, o: CalendarOp): Promise<Done> {
   const today = await clubToday();
-  const checked = checkEvent(input, today, { repeats: false });
+  const [stored] = await db.select({ startsOn: clubEvent.startsOn }).from(clubEvent).where(eq(clubEvent.id, id));
+  const checked = checkEvent(input, today, { repeats: false, startedOn: stored?.startsOn });
   if (!checked.ok) return checked;
   return db.transaction(async (tx) => {
     const [e] = await tx.select().from(clubEvent).where(eq(clubEvent.id, id)).for("update");
     if (!e) return refuse(GONE);
     if (e.cancelledAt) return refuse(CANCELLED);
     if (isPast(e, today)) return refuse(PAST);
+    // The form was opened on the event as it was then: a change saved since by someone else is never undone unseen.
+    if (e.updatedAt.toISOString() !== seen) return refuse(CHANGED_SINCE);
+    // A first day kept from before today is only the stored one, read again under the lock.
+    if (checked.value.startsOn < today && checked.value.startsOn !== e.startsOn) return refuse("Choose a day that hasn't passed.");
     const moved = whenOrWhereChanged(factsOf(e), checked.value);
     const [after] = await tx.update(clubEvent).set({ ...checked.value, revision: moved ? e.revision + 1 : e.revision, updatedAt: new Date() }).where(eq(clubEvent.id, e.id)).returning();
     await writeAudit({ actor: o.actor, action: "calendar.event.update", permission: o.permission, targetType: "club_event", targetId: e.id, ip: o.ip, before: audited(e), after: audited(after!) }, tx);

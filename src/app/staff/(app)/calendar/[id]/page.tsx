@@ -28,7 +28,7 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
   const f = e.facts;
   const change = mayChange ? (
     <Drawer param="edit" value={e.id} label="Change this event" variant="outlined" description="Families it's for see the change on their calendar at once.">
-      <EventForm id="edit-event" reach={e.reach} save={updateClubEventAction.bind(null, e.id)} initial={{
+      <EventForm id="edit-event" reach={e.reach} save={updateClubEventAction.bind(null, e.id, e.updatedAt)} initial={{
         title: f.title, kind: f.kind, startsOn: f.startsOn, endsOn: f.endsOn === f.startsOn ? "" : f.endsOn, allDay: f.allDay, startsAt: f.startsAt ?? "", endsAt: f.endsAt ?? "",
         place: f.place, details: f.details, staffNote: f.staffNote, repeatsUntil: "" }} />
     </Drawer>

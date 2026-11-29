@@ -56,9 +56,10 @@ export function daysBetween(from: string, to: string): number {
 /**
  * What staff sent for an event, checked and cleaned, with the first day of each week a repeat adds after it. Every
  * refusal is a sentence saying what to put right. `today` is the club's date: a new event, and a changed one, are
- * never in the past.
+ * never in the past. `startedOn`, for a change: the event's first day as it is stored, which may stay where it is
+ * once the event has begun (band camp's Wednesday change of place), so long as its last day hasn't passed.
  */
-export function checkEvent(input: EventInput, today: string, o: { repeats: boolean }): Checked {
+export function checkEvent(input: EventInput, today: string, o: { repeats: boolean; startedOn?: string }): Checked {
   const errors: string[] = [];
   const title = line(input.title), place = line(input.place), details = lines(input.details), staffNote = line(input.staffNote);
   if (!title) errors.push("Give the event a title.");
@@ -72,10 +73,11 @@ export function checkEvent(input: EventInput, today: string, o: { repeats: boole
   const endsOn = input.endsOn === "" ? startsOn : input.endsOn;
   const daysOk = isCalendarDate(startsOn) && isCalendarDate(endsOn);
   if (!isCalendarDate(startsOn)) errors.push("Choose the day it is on.");
-  else if (startsOn < today) errors.push("Choose a day that hasn't passed.");
+  else if (startsOn < today && startsOn !== o.startedOn) errors.push("Choose a day that hasn't passed.");
   if (input.endsOn !== "" && !isCalendarDate(input.endsOn)) errors.push("Choose the last day as a day on the calendar, or leave it empty for one day.");
   else if (daysOk && endsOn < startsOn) errors.push("Make the last day the first day or later.");
   else if (daysOk && daysBetween(startsOn, endsOn) >= DAYS_MAX) errors.push(`Make it last ${DAYS_MAX} days at most.`);
+  else if (daysOk && startsOn < today && startsOn === o.startedOn && endsOn < today) errors.push("Choose a last day that hasn't passed.");
 
   let startsAt: string | null = null, endsAt: string | null = null;
   if (!input.allDay) {
@@ -90,7 +92,8 @@ export function checkEvent(input: EventInput, today: string, o: { repeats: boole
     else if (!isCalendarDate(input.repeatsUntil)) errors.push("Choose the day of the last one as a day on the calendar.");
     else if (isCalendarDate(startsOn) && input.repeatsUntil < daysAfter(startsOn, 7)) errors.push("Make the last one at least a week after the first.");
     else if (isCalendarDate(startsOn)) {
-      for (let week = 1; daysAfter(startsOn, 7 * week) <= input.repeatsUntil; week += 1) repeats.push(daysAfter(startsOn, 7 * week));
+      // Stopped one past the most, so a far-off day costs nothing before it is refused.
+      for (let week = 1; repeats.length < REPEATS_MAX && daysAfter(startsOn, 7 * week) <= input.repeatsUntil; week += 1) repeats.push(daysAfter(startsOn, 7 * week));
       if (repeats.length + 1 > REPEATS_MAX) errors.push("Make the last one within a year of the first.");
     }
   }

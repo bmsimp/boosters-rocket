@@ -37,11 +37,14 @@ export const createClubEventAction = staffAction(WRITE, async (ctx, fields: unkn
   return { ok: true, message: r.message, eventId: r.eventId };
 });
 
-/** Changes one event; never a past or cancelled one, and never with a repeat. */
-export const updateClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, fields: unknown): Promise<Done> => {
+/**
+ * Changes one event; never a past or cancelled one, and never with a repeat. `seen` is when the event was last saved,
+ * as the page that drew the form read it: a change saved since then is refused, not undone.
+ */
+export const updateClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, seen: unknown, fields: unknown): Promise<Done> => {
   const input = eventOf(fields);
-  if (!isUuid(eventId) || !input) return NOT_FROM_PAGE;
-  const r = await updateClubEvent(eventId, input, op(ctx));
+  if (!isUuid(eventId) || !str(seen, 40) || !input) return NOT_FROM_PAGE;
+  const r = await updateClubEvent(eventId, seen, input, op(ctx));
   if (!r.ok) return r;
   refresh();
   return r;
