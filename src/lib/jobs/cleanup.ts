@@ -102,6 +102,8 @@ export const KEPT_TABLES: Record<string, string> = {
   club_group: "the groups of students staff keep for the calendar, made inactive and never deleted",
   club_group_member: "which students are in each calendar group",
   club_event_group: "which groups each calendar event is for",
+  push_subscription: "a device's Web Push subscription, gone with its parent session (ON DELETE CASCADE), so the expired sessions this clean-up removes take theirs",
+  push_send: "pushes waiting to go: the worker removes each once it is sent, has failed for good or is a day old, and they go with their subscription",
   store_item: "the club store's items, the portal's own or copied from its store plugin: one the source stops selling is kept, marked gone, so orders still name it",
   store_option: "each store item's sizes, prices and stock: kept, marked gone, as items are",
   store_order: "a family's store orders, its record of what it bought and paid: kept",

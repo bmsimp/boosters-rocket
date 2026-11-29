@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import nextConfig from "../../next.config";
 import { config as proxyConfig } from "@/proxy";
+import { PUSH_PATH } from "@/lib/push/rules";
 
 const root = path.resolve(__dirname, "../..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -46,6 +47,33 @@ describe("the service worker stores the offline page and nothing else", () => {
   it("removes caches an older worker left, and loads no other script", () => {
     expect(sw).toContain("if (name !== CACHE) await caches.delete(name)");
     expect(sw).not.toMatch(/importScripts|import\s*\(|\bimport\s/);
+  });
+  it("listens for exactly five events: install, activate, fetch, push and notificationclick", () => {
+    const events = [...sw.matchAll(/addEventListener\("([a-z]+)"/g)].map((m) => m[1]);
+    expect(events).toEqual(["install", "activate", "fetch", "push", "notificationclick"]);
+  });
+  it("stores nothing anywhere else: no other cache, no IndexedDB, no storage, and fetches only in install and fetch", () => {
+    expect(sw.match(/caches\.open\(/g)).toHaveLength(1);
+    expect(sw).not.toMatch(/indexedDB|localStorage|sessionStorage|cookieStore|BroadcastChannel|postMessage/);
+    expect(sw.match(/\bfetch\(/g)).toHaveLength(2);
+  });
+  it("a push shows its notification and keeps only a path on this site for the press to open", () => {
+    const push = sw.slice(sw.indexOf(`addEventListener("push"`), sw.indexOf(`addEventListener("notificationclick"`));
+    expect(push).toContain("self.registration.showNotification(");
+    expect(push).toMatch(/PUSH_PATH\.test\(data\.url\) \? data\.url : "\/"/);
+    expect(push).not.toMatch(/caches|fetch\(|respondWith/);
+    // The worker's own test of a path is the server's (src/lib/push/rules.ts), and refuses another host's "//".
+    const source = /const PUSH_PATH = \/(.+)\/;/.exec(sw)?.[1];
+    expect(source).toBe(PUSH_PATH.source);
+    const swPath = new RegExp(source!);
+    for (const bad of ["//intranet", "///x", "https://evil.example", "/a?b", "x"]) expect(swPath.test(bad)).toBe(false);
+    for (const ok of ["/", "/volunteer", "/messages/0f3c1c5e-7f0a-4d43-a3f1-0d6f7b2a1c11"]) expect(swPath.test(ok)).toBe(true);
+  });
+  it("a press opens that path on the portal's own origin and nothing else", () => {
+    const click = sw.slice(sw.indexOf(`addEventListener("notificationclick"`));
+    expect(click).toContain("new URL(path, self.location.origin).href");
+    expect(click).toMatch(/PUSH_PATH\.test\(event\.notification\.data\.url\)/);
+    expect(click).not.toMatch(/caches|fetch\(|respondWith/);
   });
 });
 

@@ -222,7 +222,7 @@ export type RequirementBoxAsk = { requirementId: string; appliesTo: "family" | "
 /**
  * A date a plugin puts on a family's calendar (slot `calendar.items`, the calendar spec's slice C6): a day, words and
  * where it opens, and nothing else. No amount, ever: the calendar and its private link carry words only ("Payment due:
- * Invoice 1042"). `key` is stable from one read to the next (the feed's UID), and unique among the plugin's items; the
+ * Spring trip deposit (Invoice 1042)"). `key` is stable from one read to the next (the feed's UID), and unique among the plugin's items; the
  * core leads it with the plugin's own key.
  */
 export type PluginCalendarItem = {

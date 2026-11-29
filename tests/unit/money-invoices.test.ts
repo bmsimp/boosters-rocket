@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { monthsBefore, openInvoices, paidInvoices, shownInvoices, utcDay } from "@/plugins/quickbooks/money/invoices";
+import { monthsBefore, openInvoices, paidInvoices, shortTitle, shownInvoices, TITLE_MAX, titleOf, utcDay } from "@/plugins/quickbooks/money/invoices";
+import { dueTitle } from "@/plugins/quickbooks/money/calendar-items";
 import { dueState, SOON_DAYS } from "@/lib/due";
 import { DEFAULT_MONEY_SETTINGS, parseMoneySettings } from "@/plugins/quickbooks/money/settings";
 
@@ -14,8 +15,8 @@ describe("QuickBooks' invoices as a parent sees them", () => {
   it("keeps the number, the dates, what is still due in cents, and whose it is", () => {
     const shown = read([inv("1", "10"), inv("2", "12", { TotalAmt: 100, Balance: 40.5, DueDate: undefined })])!;
     expect(shown.invoices).toEqual([
-      { qboId: "1", number: "101", customerQboId: "10", forName: null, date: "2026-11-01", dueDate: "2026-11-22", totalCents: 8500, balanceCents: 8500, currency: "USD", payLink: null , itemQboIds: [] },
-      { qboId: "2", number: "102", customerQboId: "12", forName: "Leo Rivera", date: "2026-11-01", dueDate: null, totalCents: 10000, balanceCents: 4050, currency: "USD", payLink: null , itemQboIds: [] },
+      { qboId: "1", number: "101", customerQboId: "10", forName: null, date: "2026-11-01", dueDate: "2026-11-22", totalCents: 8500, balanceCents: 8500, currency: "USD", payLink: null , itemQboIds: [], title: null },
+      { qboId: "2", number: "102", customerQboId: "12", forName: "Leo Rivera", date: "2026-11-01", dueDate: null, totalCents: 10000, balanceCents: 4050, currency: "USD", payLink: null , itemQboIds: [], title: null },
     ]);
     expect(shown.totalCents).toBe(12550); // the sum of what is still due, not of the invoices' totals
     expect(shown.currency).toBe("USD");
@@ -139,4 +140,100 @@ describe("the freshness window", () => {
     "falls back to five minutes for a stored value that can't be read: %j", (value) => {
       expect(parseMoneySettings(value)).toEqual({ freshSeconds: 300 });
     });
+});
+
+describe("what an invoice is for (its title)", () => {
+  const NOTE = "Club only: Dad lost his job, waive late fee";
+  const sale = (Description: unknown, name?: unknown) => ({ DetailType: "SalesItemLineDetail", Description, Amount: 85, SalesItemLineDetail: { ItemRef: { value: "4101", name } } });
+
+  it("is the message to the customer first, then the first line's product, then its description", () => {
+    expect(titleOf({ CustomerMemo: { value: "Spring trip deposit" }, Line: [sale("Bus and hotel", "Trips:Spring trip")] })).toBe("Spring trip deposit");
+    expect(titleOf({ Line: [sale("Bus and hotel", "Trips:Spring trip")] })).toBe("Spring trip");
+    expect(titleOf({ CustomerMemo: { value: "  \n " }, Line: [sale("Bus and hotel", undefined)] })).toBe("Bus and hotel");
+    expect(titleOf({ Line: [{ DetailType: "GroupLineDetail", GroupLineDetail: { GroupItemRef: { value: "9", name: "Band camp bundle" }, Line: [sale("x", "Shirt")] } }] })).toBe("Band camp bundle");
+    // A line of words alone is often a heading: a product line says it first, and the words only when nothing else does.
+    expect(titleOf({ Line: [{ DetailType: "DescriptionOnly", Description: "Thanks for marching", DescriptionLineDetail: {} }, sale("x", "Shirt")] })).toBe("Shirt");
+    expect(titleOf({ Line: [{ DetailType: "DescriptionOnly", Description: "Thanks for marching", DescriptionLineDetail: {} }, sale(undefined, undefined)] })).toBe("Thanks for marching");
+  });
+
+  it("passes over a message in the words of QuickBooks' default one for the first product line", () => {
+    for (const value of ["Thank you for your business and have a great day!", "Thanks for your support of the band!", "Make checks payable to Lincoln Band Boosters",
+      "Please remit to PO Box 12", "We appreciate your prompt payment.", "Payment due upon receipt", "Net 30"]) {
+      expect(titleOf({ CustomerMemo: { value }, Line: [sale("Bus and hotel", "Trips:Spring trip")] })).toBe("Spring trip");
+    }
+    expect(titleOf({ CustomerMemo: { value: "Thank you for your business" } })).toBeNull();
+    for (const value of ["Spring trip deposit", "Thanksgiving tournament fee", "Fall uniform rental"]) {
+      expect(titleOf({ CustomerMemo: { value }, Line: [sale("x", "Other")] })).toBe(value);
+    }
+  });
+
+  it("passes over a message repeated across the invoices read: on two with different products, or on three or more", () => {
+    const memo = (Id: string, value: string, product: string) => inv(Id, "10", { CustomerMemo: { value }, Line: [sale(undefined, product)] });
+    // The club's own default message, in words no pattern knows: on invoices for different things.
+    const club = read([memo("1", "Go Panthers!", "Band fee"), memo("2", "go panthers!", "Spring trip")])!;
+    expect(club.invoices.map((i) => i.title)).toEqual(["Band fee", "Spring trip"]);
+    // Two parts of one trip with the same message keep it; a third invoice with it makes it the company's.
+    expect(read([memo("1", "Spring trip deposit", "Trip"), memo("2", "Spring trip deposit", "Trip")])!.invoices.map((i) => i.title)).toEqual(["Spring trip deposit", "Spring trip deposit"]);
+    expect(read([memo("1", "Spring trip", "Trip"), memo("2", "Spring trip", "Trip"), memo("3", "Spring trip", "Trip")])!.invoices.every((i) => i.title === "Trip")).toBe(true);
+    // A message on one invoice alone is that invoice's.
+    expect(read([memo("1", "Go Panthers!", "Band fee"), memo("2", "Spring trip deposit", "Trip")])!.invoices.map((i) => i.title)).toEqual(["Go Panthers!", "Spring trip deposit"]);
+  });
+
+  it("passes over a line that says nothing for the next one", () => {
+    expect(titleOf({ Line: [sale("  ", undefined), sale(undefined, "Uniform fee")] })).toBe("Uniform fee");
+    expect(titleOf({ Line: [{ DetailType: "SalesItemLineDetail", SalesItemLineDetail: {} }, sale("Bus seat", undefined)] })).toBe("Bus seat");
+    expect(titleOf({ CustomerMemo: { value: "​" }, Line: [{ DetailType: "DescriptionOnly", Description: "" }, sale(undefined, " : ")] })).toBeNull();
+  });
+
+  it("passes over a subtotal or a discount line, and is null with nothing to say", () => {
+    expect(titleOf({ Line: [{ DetailType: "SubTotalLineDetail", Description: "Subtotal", SubTotalLineDetail: {} }, sale(null, "Uniform fee")] })).toBe("Uniform fee");
+    expect(titleOf({})).toBeNull();
+    expect(titleOf({ Line: "not a list" })).toBeNull();
+    expect(titleOf({ CustomerMemo: "not an object", Line: [{ DetailType: "SubTotalLineDetail" }] })).toBeNull();
+  });
+
+  it("never reads the private note, the club's own, whatever else the invoice has or lacks", () => {
+    expect(titleOf({ PrivateNote: NOTE })).toBeNull();
+    expect(titleOf({ PrivateNote: NOTE, Line: [sale(undefined, undefined)] })).toBeNull();
+    expect(titleOf({ PrivateNote: NOTE, CustomerMemo: { value: "Spring trip deposit" } })).toBe("Spring trip deposit");
+    const shown = read([inv("1", "10", { PrivateNote: NOTE }), inv("2", "10", { PrivateNote: NOTE, Line: [sale("Bus", "Trip")] })])!;
+    expect(shown.invoices.map((i) => i.title)).toEqual([null, "Trip"]);
+    expect(JSON.stringify(shown)).not.toContain("Club only");
+    expect(JSON.stringify(shown)).not.toContain("waive");
+  });
+
+  it("is kept short and on one line, with nothing that can't be seen", () => {
+    expect(shortTitle("\n\n  Spring   trip\tdeposit  \nsecond line")).toBe("Spring trip deposit");
+    expect(shortTitle("Spring‮ trip\u0000 deposit​")).toBe("Spring trip deposit");
+    const long = shortTitle("Deposit for the spring band trip to the state finals in Orlando, with bus and hotel")!;
+    expect(long).toBe("Deposit for the spring band trip to the state finals in…");
+    expect(Array.from(long).length).toBeLessThanOrEqual(TITLE_MAX);
+    const word = shortTitle("x".repeat(80))!;
+    expect(Array.from(word).length).toBe(TITLE_MAX);
+    expect(word.endsWith("…")).toBe(true);
+    // An emoji is never cut in half.
+    expect(shortTitle(`${"a".repeat(58)}\u{1F3BA}\u{1F3BA}\u{1F3BA}`)).toBe(`${"a".repeat(58)}\u{1F3BA}…`);
+    expect(shortTitle("<b>Trip</b> & \"fees\"")).toBe("<b>Trip</b> & \"fees\""); // text, kept as text: React and the feed escape it
+    expect(shortTitle(42)).toBeNull();
+    expect(shortTitle(" ​ ")).toBeNull();
+    // The joiners stay (an emoji family, a word in a script that needs them); tag characters and a lone surrogate go.
+    expect(shortTitle("Family night \u{1F468}‍\u{1F469}‍\u{1F467}")).toBe("Family night \u{1F468}‍\u{1F469}‍\u{1F467}");
+    expect(shortTitle("Trip\u{e0041}\u{e0042} fee")).toBe("Trip fee");
+    expect(shortTitle("Trip \ud800fee")).toBe("Trip fee");
+  });
+
+  it("leaves off the calendar a title that carries an amount, said by its number instead", () => {
+    for (const title of ["Trip deposit $250 due Dec 1", "Dues 45.00", "Dues 45,00", "Fee 30 USD", "Fifty dollars", "€20 shirt", "20€ shirt"]) {
+      expect(dueTitle({ title, number: "1042" })).toBe("Payment due: Invoice 1042");
+    }
+    for (const title of ["Class of 2027 trip", "Spring trip deposit", "Week 3 fees"]) expect(dueTitle({ title, number: "1042" })).toBe(`Payment due: ${title} (Invoice 1042)`);
+  });
+
+  it("names the calendar's item with its number, and with neither says only Payment due: never an amount", () => {
+    expect(dueTitle({ title: "Spring trip deposit", number: "1042" })).toBe("Payment due: Spring trip deposit (Invoice 1042)");
+    expect(dueTitle({ title: "Spring trip deposit", number: null })).toBe("Payment due: Spring trip deposit");
+    expect(dueTitle({ title: null, number: "1042" })).toBe("Payment due: Invoice 1042");
+    expect(dueTitle({ number: "1042" })).toBe("Payment due: Invoice 1042"); // a row stored before titles were
+    expect(dueTitle({ title: null, number: null })).toBe("Payment due");
+  });
 });

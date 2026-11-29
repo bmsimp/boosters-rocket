@@ -21,6 +21,7 @@ import { isCovered, type SubjectId } from "@/lib/seasons/progress";
 import { toRequirement } from "@/lib/seasons/recorded";
 import { loadSeasonFamilies } from "@/lib/seasons/subjects";
 import { getClubSettings } from "@/lib/settings/club";
+import { queueParentPush } from "@/lib/push/queue";
 import { dateWords, daysAfter, reminderDay } from "./clock";
 import { contactWords, shiftWords, volunteerLink } from "./notices";
 import { whoMustWords } from "./rules";
@@ -92,6 +93,8 @@ async function dayBefore(tomorrow: string, now: Date): Promise<{ sent: number; f
     const out = await sendMail(m, { purpose: "volunteer_reminder", actor: ACTOR });
     await settle(id, out.ok);
     if (out.ok) sent++; else failed++;
+    // Once the email has gone, the guardian's devices that chose shifts are told too (docs/agents/push.md).
+    if (out.ok) await queueParentPush(r.s.signedUpBy, "shift", "/volunteer");
   }
   if (sent + failed > 0) await writeAudit({ actor: ACTOR, action: "volunteer.reminders.sent", targetType: "volunteer_reminder", after: { kind: "day_before", onDate: tomorrow, sent, failed } });
   return { sent, failed };
@@ -147,6 +150,8 @@ async function nudges(today: string, now: Date): Promise<{ sent: number; failed:
       const out = await sendMail(volunteerDueMessage(brand, e.email, { dueWords: dateWords(e.dueOn), daysLeft: e.days, items: e.items, link: volunteerLink() }), { purpose: "volunteer_reminder", actor: ACTOR });
       await settle(id, out.ok);
       if (out.ok) sent++; else failed++;
+      // A volunteer requirement's due date is a due date to the parent's choice (docs/agents/push.md).
+      if (out.ok) await queueParentPush(e.parentId, "due", "/volunteer");
     }
   }
   if (sent + failed > 0) await writeAudit({ actor: ACTOR, action: "volunteer.reminders.sent", targetType: "volunteer_reminder", after: { kind: "due", sent, failed } });

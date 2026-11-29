@@ -1,0 +1,65 @@
+// The portal's VAPID key pair (docs/agents/push.md): what Apple's, Google's and Mozilla's push services know this portal
+// by. Made once, the first time the portal needs it, by the portal itself (no account, nothing for a club to set up),
+// and kept in `setting` under PUSH_KEYS_KEY: the public half as it is, the private half sealed with the portal's
+// settings key (src/lib/crypto/secret-box.ts). The private half never leaves the server: only the public half is given
+// to a page, which hands it to the browser's subscribe.
+import "server-only";
+import { eq, sql } from "drizzle-orm";
+import webpush from "web-push";
+import { db } from "@/lib/db/client";
+import { setting } from "@/lib/db/schema";
+import { writeAudit } from "@/lib/audit/log";
+import { secretBox } from "@/lib/crypto/secret-box";
+
+export const PUSH_KEYS_KEY = "push.vapid";
+const AAD = "setting:push.vapid";
+
+type Stored = { publicKey: string; privateCiphertext: string; privateKeyId: string };
+const isStored = (v: unknown): v is Stored => typeof v === "object" && v !== null
+  && typeof (v as Stored).publicKey === "string" && typeof (v as Stored).privateCiphertext === "string" && typeof (v as Stored).privateKeyId === "string";
+
+async function stored(): Promise<Stored | null> {
+  const [row] = await db.select().from(setting).where(eq(setting.key, PUSH_KEYS_KEY));
+  return row && isStored(row.value) ? row.value : null;
+}
+
+/**
+ * Makes the key pair unless one is kept, under a lock so two first calls at once keep one pair: the second finds the
+ * first's. Audited once, when it is made, with no part of either key.
+ */
+async function ensureKeys(): Promise<Stored> {
+  const have = await stored();
+  if (have) return have;
+  const made = webpush.generateVAPIDKeys(); // outside the transaction: no lock is held while it is made
+  const sealed = secretBox().seal(made.privateKey, AAD);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.push_keys'))`);
+    const [row] = await tx.select().from(setting).where(eq(setting.key, PUSH_KEYS_KEY));
+    if (row && isStored(row.value)) return row.value;
+    const value: Stored = { publicKey: made.publicKey, privateCiphertext: sealed.ciphertext, privateKeyId: sealed.keyId };
+    await tx.insert(setting).values({ key: PUSH_KEYS_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
+    await writeAudit({ actor: { door: "system", id: null, label: "web push" }, action: "push.keys.made", targetType: "setting", targetId: PUSH_KEYS_KEY }, tx);
+    return value;
+  });
+}
+
+/** The public half, base64url, for the browser's subscribe. Made first if there is none. */
+export async function pushPublicKey(): Promise<string> {
+  return (await ensureKeys()).publicKey;
+}
+
+/** Both halves, for signing a push. Made first if there is none. */
+export async function pushKeys(): Promise<{ publicKey: string; privateKey: string }> {
+  const s = await ensureKeys();
+  const box = secretBox();
+  const privateKey = box.open({ ciphertext: s.privateCiphertext, keyId: s.privateKeyId }, AAD);
+  // Sealed under the settings key before this one (SETTINGS_ENCRYPTION_KEY_PREVIOUS): sealed again under the current
+  // one, so the pair outlives the old key's removal. Only the row as it was read is replaced.
+  if (s.privateKeyId !== box.currentKeyId) {
+    const again = box.seal(privateKey, AAD);
+    const value: Stored = { publicKey: s.publicKey, privateCiphertext: again.ciphertext, privateKeyId: again.keyId };
+    await db.update(setting).set({ value, updatedAt: new Date() })
+      .where(sql`${setting.key} = ${PUSH_KEYS_KEY} and ${setting.value}->>'privateKeyId' = ${s.privateKeyId}`);
+  }
+  return { publicKey: s.publicKey, privateKey };
+}

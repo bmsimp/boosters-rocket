@@ -9,7 +9,7 @@ What this covers: the club store's core, slice C1 of `docs/superpowers/specs/202
 - Until slice C2 builds the portal's own catalog, Store settings offers the installed store plugins and No store; "The portal's store" is offered only while it is already the club's choice (the e2e seed sets it).
 - How families pay (`payWayOf()`): on the store plugin's page; for the portal's store, through the accounting plugin that is on when it fills `store.checkout` (QuickBooks, slice P3); otherwise at the booster table (`state = 'table'`). `payWords()` gives the checkout button's words and the line by it.
 
-## Tables (migration `0069_club_store`)
+## Tables (migration `0070_club_store`)
 
 `store_item` and `store_option` hold the catalog families see, the portal's own (`source = 'portal'`) or copied from a plugin's (`source` its key, `source_id` its own id); a size's `held` is what open orders hold, and what is left is `stock - held` (`leftOf()`). An item or size the source stops selling is kept with `gone_at`, never deleted, so orders still name it. `store_bag_line` is a family's bag, kept in the portal (never the browser): one line per size and whom it is for. `store_order` and `store_order_line` are a checkout: one order with a line for each bag line, the words and prices as they were. None is keyed by a QuickBooks id. All are kept (`KEPT_TABLES`).
 

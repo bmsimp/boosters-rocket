@@ -35,7 +35,7 @@ test("Home is headed with the family's name and shows what is to do, its student
   await expect(sections.first()).toHaveClass(/home-todo/);
   const todo = page.getByRole("region", { name: "To do" });
   await expect(todo.locator(".invoice-row")).toHaveCount(2);
-  const pay = todo.getByRole("link", { name: "Pay $85.00, invoice QZ-1041 for Xochitl Quetzalcoatl" });
+  const pay = todo.getByRole("link", { name: "Pay $85.00, Spring trip deposit, invoice QZ-1041 for Xochitl Quetzalcoatl" });
   await expect(pay).toHaveAttribute("href", /^https:\/\/connect\.intuit\.com\//);
   expect((await pay.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   await expect(todo).not.toContainText("QZ-1017"); // what was paid is on the Payments page

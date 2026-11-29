@@ -8,6 +8,7 @@ import { checkBody, hasContent, NO_BODY, storedBody, type MessageBody } from "./
 import { isPicture, MESSAGE_FILES_MAX, MESSAGE_HELD_MAX_BYTES, type MessageFileType } from "./file-types";
 import { checkUpload } from "./files";
 import { carryUnsentMail, queueMail } from "./mail";
+import { queueMessagePush } from "@/lib/push/queue";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 
 /**
@@ -246,6 +247,8 @@ export async function postMessage(o: Who & { title: unknown; body: unknown; file
     const [v] = await tx.insert(messageVersion).values({ messageId: m!.id, n: 1, title: title.title, body: body.body, emailed }).returning({ id: messageVersion.id });
     await saveFiles(tx, v!.id, m!.id, list.ids);
     const addresses = emailed ? await queueMail(tx, v!.id) : 0;
+    // Every new message is pushed to the devices that chose messages, emailed or not (docs/agents/push.md).
+    await queueMessagePush(tx, m!.id, false);
     await writeAudit({ actor: o.actor, action: "message.post", permission: POST_PERMISSION, targetType: "message", targetId: m!.id,
       after: { version: 1, files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);
     return { ok: true as const, message: `Posted. Every family can read it in the portal${emailed ? `, and it is being emailed to ${addressWords(addresses)}` : ""}.`, id: m!.id };
@@ -295,6 +298,8 @@ export async function editMessage(o: Who & { messageId: unknown; title: unknown;
     // Email still queued for an earlier version never sends what the message no longer says: dropped, or moved onto this one.
     await carryUnsentMail(tx, messageId, v!.id, emailed);
     const addresses = emailed ? await queueMail(tx, v!.id) : 0;
+    // An edit is pushed only when it is emailed, which marks the message new again for every parent.
+    if (emailed) await queueMessagePush(tx, messageId, true);
     await writeAudit({ actor: o.actor, action: "message.edit", permission: POST_PERMISSION, targetType: "message", targetId: messageId,
       after: { version: n, files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);
     return { ok: true as const, n, message: emailed
