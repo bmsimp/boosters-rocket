@@ -208,7 +208,7 @@ describe("who is mailed: only the families an event is for, read again at the se
     await db.update(student).set({ active: false }).where(eq(student.id, barnaby as never));
     expect(await eventEmailReach([id])).toBe(0);
     await db.update(student).set({ active: true, familyId: b.identity.familyId }).where(eq(student.id, barnaby as never));
-    await db.update(clubGroup).set({ active: false });
+    await db.update(clubGroup).set({ active: false, inactiveSince: today });
     expect(await eventEmailReach([id])).toBe(0);
   });
 
