@@ -1,0 +1,42 @@
+import { notFound } from "next/navigation";
+import { requireParentPage } from "@/lib/guards";
+import { myBag } from "@/lib/store/my-store";
+import { piecesWords } from "@/lib/store/rules";
+import { payWayOf, payWords, storeWhere } from "@/lib/store/where";
+import { activeFamilyOf } from "@/lib/families/session-family";
+import { Card, EmptyState, LinkButton, PageHeader } from "../../../components/ui";
+import { BagLines } from "./bag-lines";
+import { checkoutAction, setBagQuantityAction } from "../actions";
+
+export const metadata = { title: "Your bag" };
+export const dynamic = "force-dynamic";
+
+/**
+ * The family's bag (the store spec, section 2, the owner's answer 4): every line with its quantity to change and
+ * Remove, the total, and one checkout for the whole bag, whose words say where the family will pay. A line no longer
+ * available, or short of stock, says so and must be changed before checkout. The bag is the family's own, read by the
+ * session's family alone; each line's form is given only what it shows and its own id.
+ */
+export default async function BagPage() {
+  const ctx = await requireParentPage("/store/bag");
+  const w = await storeWhere();
+  const way = await payWayOf(w);
+  if (!way || !(await activeFamilyOf(ctx.familyId))) notFound();
+  const bag = await myBag(ctx.familyId, w);
+  const words = payWords(way, bag.totalCents);
+  return (
+    <main className="wrap single">
+      <PageHeader title="Your bag" back={{ href: "/store", label: "Back to the store" }} lede={piecesWords(bag.pieces)} />
+      {bag.lines.length === 0 ? (
+        <Card><EmptyState title="Your bag is empty." action={<LinkButton href="/store">Go to the store</LinkButton>}>Add something from the store, then check out here.</EmptyState></Card>
+      ) : (
+        <Card title="In your bag" titleId="bag-h">
+          <BagLines lines={bag.lines.map((l) => ({ id: l.id, itemName: l.itemName, optionName: l.optionName, forName: l.forName, quantity: l.quantity,
+            priceCents: l.priceCents, upTo: l.upTo, problem: l.problem }))}
+            totalCents={bag.totalCents} ready={bag.ready} button={words.button} line={words.line}
+            setQuantity={setBagQuantityAction} checkout={checkoutAction} />
+        </Card>
+      )}
+    </main>
+  );
+}

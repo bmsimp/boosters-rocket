@@ -3,7 +3,8 @@ import { getClubSettings } from "@/lib/settings/club";
 import { myFamilyNames } from "@/lib/parents/my-family-names";
 import { ClubBar, PageStart, initials } from "./club-bar";
 import { ParentTabs } from "./parent-tabs";
-import { parentNav } from "./parent-nav";
+import { parentNav, withStore } from "./parent-nav";
+import { storeWhere } from "@/lib/store/where";
 import { pluginsOn } from "@/plugins";
 import { PoweredBy } from "./powered-by";
 
@@ -17,8 +18,8 @@ import { PoweredBy } from "./powered-by";
 export async function ParentFrame({ who, children }: { who: Pick<ParentIdentity, "name" | "parentId" | "guardianId" | "families">; children: React.ReactNode }) {
   const many = who.families.length > 1;
   const mine = initials(who.name);
-  const [club, names, on] = await Promise.all([getClubSettings(), many ? myFamilyNames(who.parentId, who.families.map((f) => f.guardianId)) : null, pluginsOn()]);
-  const nav = parentNav(on.flatMap((p) => p.slots["parent.tabs"] ?? []));
+  const [club, names, on, store] = await Promise.all([getClubSettings(), many ? myFamilyNames(who.parentId, who.families.map((f) => f.guardianId)) : null, pluginsOn(), storeWhere()]);
+  const nav = withStore(parentNav(on.flatMap((p) => p.slots["parent.tabs"] ?? [])), store.kind !== "none");
   return (
     <>
       {/* The link's name starts with the initials it shows, so a person who says what they see ("click ZQ") reaches it (WCAG 2.5.3). */}

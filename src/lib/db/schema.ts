@@ -4,6 +4,7 @@ import type { PgColumn, PgColumnBuilderBase, PgTableExtraConfigValue } from "dri
 import type { AppFamilyId, AppStudentId } from "../families/ids";
 import { MESSAGE_FILE_TYPES } from "../messages/file-types";
 import { CLUB_EVENT_KINDS } from "../calendar/kinds";
+import { STORE_ORDER_STATES } from "../store/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -1843,12 +1844,11 @@ export const calendarFeed = pgTable("calendar_feed", {
   uniqueIndex("calendar_feed_family_parent_uq").on(t.familyId, t.parentId),
   uniqueIndex("calendar_feed_token_hash_uq").on(t.tokenHash),
   index("calendar_feed_parent_ix").on(t.parentId),
+]);
+
 // ---- The club store (docs/superpowers/specs/2026-11-29-store-plugin-design.md, docs/agents/store.md) ----
 // The core's own tables, whichever store the club chose (`store.where`, src/lib/store/where.ts). None is keyed by a
 // QuickBooks id: a change of company clears nothing here.
-
-/** Where an order stands: waiting for its payment page, to pay at the booster table, paid, or closed unpaid or refunded. */
-export const STORE_ORDER_STATES = ["waiting", "table", "paid", "expired", "cancelled", "refunded"] as const;
 
 /**
  * An item families may buy (spec section 4). `source` is where it comes from: "portal" for the portal's own store, or

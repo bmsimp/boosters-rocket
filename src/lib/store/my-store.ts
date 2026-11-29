@@ -107,6 +107,8 @@ export async function bagPieces(familyId: AppFamilyId, tx?: Tx): Promise<number>
 /** One of the family's orders, as the family sees it: what, for whom, how much, and where it stands. Never a staff note. */
 export type MyOrder = {
   id: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; paidAt: Date | null; payUrl: string | null;
+  /** The plugin whose payment page it is paid on, for the "we're checking with" line; null at the booster table. */
+  payPluginKey: string | null;
   lines: { itemName: string; optionName: string; forName: string; quantity: number; priceCents: number }[];
 };
 
@@ -117,7 +119,7 @@ async function ordersOf(familyId: AppFamilyId, where: ReturnType<typeof and> | u
   const lines = await q.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((o) => o.id))).orderBy(asc(storeOrderLine.createdAt), asc(storeOrderLine.id));
   return orders.map((o) => ({
     id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt,
-    payUrl: o.state === "waiting" ? o.payUrl : null,
+    payUrl: o.state === "waiting" ? o.payUrl : null, payPluginKey: o.payPlugin,
     lines: lines.filter((l) => l.orderId === o.id).map((l) => ({ itemName: l.itemName, optionName: l.optionName, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents })),
   }));
 }

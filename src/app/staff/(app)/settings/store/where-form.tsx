@@ -1,0 +1,27 @@
+"use client";
+import { startTransition, useActionState, useRef, useState } from "react";
+import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { ActionOutcome, Button, ChoiceGroup } from "@/app/components/ui";
+
+type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+
+/** Where is the club's store?: one choice of the places offered, then the press. Its answer takes the focus. */
+export function WhereForm({ options, current, save }: { options: { value: string; label: string; hint: string }[]; current: string; save: (where: string) => Promise<Done> }) {
+  const [value, setValue] = useState(current);
+  const answer = useRef<HTMLDivElement>(null);
+  const [state, run, pending] = useActionState(async () => {
+    const r = await safely(() => save(value), { ok: false, errors: [ACTION_FAILED] } as Done);
+    requestAnimationFrame(() => answer.current?.focus());
+    return r;
+  }, null);
+  const chosen = options.find((o) => o.value === value);
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
+      <ChoiceGroup name="store-where" legend="Where is the club's store?" legendHidden options={options} value={value} onChange={setValue} cols={1} />
+      {state && <ActionOutcome state={state} ref={answer} />}
+      <p><Button type="submit" size="lg" busy={pending} aria-disabled={value === current || undefined}>
+        {pending ? "Saving…" : value === "none" ? "Turn the store off" : `Use ${chosen?.label ?? "this store"}`}
+      </Button></p>
+    </form>
+  );
+}

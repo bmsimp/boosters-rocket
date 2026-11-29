@@ -99,6 +99,11 @@ export const KEPT_TABLES: Record<string, string> = {
   club_group: "the groups of students staff keep for the calendar, made inactive and never deleted",
   club_group_member: "which students are in each calendar group",
   club_event_group: "which groups each calendar event is for",
+  store_item: "the club store's items, the portal's own or copied from its store plugin: one the source stops selling is kept, marked gone, so orders still name it",
+  store_option: "each store item's sizes, prices and stock: kept, marked gone, as items are",
+  store_order: "a family's store orders, its record of what it bought and paid: kept",
+  store_order_line: "each store order's lines, as they were when it was placed: kept with the order",
+  store_bag_line: "a family's store bag: kept until the family checks it out or takes a line out",
   calendar_feed: "a guardian's private calendar link for a family: kept while it stands (a new link takes its place in the row), gone when turned off or ended with their guardian row or a sign-in reset",
 };
 

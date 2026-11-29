@@ -11,7 +11,7 @@ import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
 import { storeBagLine, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
-import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
+import { asAppStudentId, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { parentActor } from "@/lib/parents/sessions";
 import { isUuid } from "@/lib/seasons/ids";
@@ -34,7 +34,8 @@ const lockBag = (tx: Tx, familyId: AppFamilyId) => tx.execute(sql`select pg_advi
 async function forOf(tx: Tx, familyId: AppFamilyId, forKey: string): Promise<{ id: AppStudentId | null } | null> {
   if (forKey === "family") return { id: null };
   if (!isUuid(forKey)) return null;
-  return (await studentsStillIn(familyId, [forKey as AppStudentId], tx)).has(forKey) ? { id: forKey as AppStudentId } : null;
+  const id = asAppStudentId(forKey);
+  return (await studentsStillIn(familyId, [id], tx)).has(forKey) ? { id } : null;
 }
 
 /**
@@ -154,7 +155,7 @@ export async function checkoutBag(who: Shopper, seenTotal: number): Promise<Chec
     await tx.delete(storeBagLine).where(eq(storeBagLine.familyId, who.familyId));
     await writeAudit({ actor, action: "store.order.placed", targetType: "store_order", targetId: order!.id,
       after: { family: String(who.familyId), source, pay: way.kind === "table" ? "table" : way.plugin.key, totalCents, lines: out.map((l) => ({ option: l.line.optionId, quantity: l.quantity, priceCents: l.priceCents })) }, ip: who.ip }, tx);
-    return { orderId: order!.id, way, lines: out.map(({ line: _l, ...rest }) => rest), totalCents };
+    return { orderId: order!.id, way, lines: out.map((l) => ({ optionSourceId: l.optionSourceId, itemName: l.itemName, optionName: l.optionName, quantity: l.quantity, priceCents: l.priceCents, forName: l.forName })), totalCents };
   });
   if ("ok" in placed) return placed;
   const ownPage = `/store/orders/${placed.orderId}`;

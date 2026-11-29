@@ -11,7 +11,9 @@ export const WAITING_MS = 24 * 3_600_000;
 /** Where the club's store is, as `store.where` holds it: no store, the portal's own, or a store plugin's key. */
 export const STORE_WHERE_KEY = "store.where";
 
-export type OrderState = "waiting" | "table" | "paid" | "expired" | "cancelled" | "refunded";
+/** Where an order stands: waiting for its payment page, to pay at the booster table, paid, or closed unpaid or refunded. */
+export const STORE_ORDER_STATES = ["waiting", "table", "paid", "expired", "cancelled", "refunded"] as const;
+export type OrderState = (typeof STORE_ORDER_STATES)[number];
 
 /** How an order reads to the family and on Store orders. A paid one reads by whether staff marked it picked up. */
 export function orderWords(state: OrderState, pickedUp: boolean): { words: string; tone: "done" | "due" | "info" | "neutral" } {
@@ -47,7 +49,6 @@ export function priceFrom(prices: readonly number[], money: (cents: number) => s
  */
 export function sourceText(v: unknown, max: number): string {
   if (typeof v !== "string") return "";
-  // eslint-disable-next-line no-control-regex
   const clean = v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/[ \t]+/g, " ").trim();
   return clean.length > max ? clean.slice(0, max).trimEnd() : clean;
 }

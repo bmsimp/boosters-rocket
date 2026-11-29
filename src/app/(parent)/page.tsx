@@ -19,6 +19,8 @@ import { myCalendar } from "@/lib/calendar/my-calendar";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { clockIn, comingUp } from "./calendar/items";
 import { HomeComingUp } from "./calendar/coming-up";
+import { storeWhere } from "@/lib/store/where";
+import { HomeStoreCard } from "./store/home-card";
 
 export const metadata = { title: "Home" };
 
@@ -53,6 +55,8 @@ export default async function ParentHome() {
   const messages = family ? await myMessagesSummary(ctx.parentId) : null;
   // What's coming up on the family's calendar (the calendar spec's section 4): its next three items in the Agenda's eight weeks.
   const today = await clubToday();
+  // The club store's card, while the club has a store (the store spec, the owner's answer 3).
+  const storeOpen = family ? (await storeWhere()).kind !== "none" : false;
   const coming = family ? comingUp(await myCalendar({ familyId: ctx.familyId, parentId: ctx.parentId }, today, daysAfter(today, 7 * 8 - 1)), today, clockIn(club.timeZone)) : [];
   if (!family) {
     const first = firstName(ctx.name);
@@ -80,6 +84,7 @@ export default async function ParentHome() {
         <div className="home-lists">
           <HomeToDo money={money} season={season} students={family.students} paymentsByHand={(await paymentTracking()).kind === "byHand"} />
           <HomeComingUp items={coming} today={today} />
+          {storeOpen && <HomeStoreCard familyId={ctx.familyId} />}
           <HomeStudents students={family.students} season={season} />
         </div>
         <div className="home-side">

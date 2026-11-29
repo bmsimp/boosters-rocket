@@ -1,0 +1,72 @@
+"use client";
+import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { formatMoney } from "@/lib/cents";
+import { ActionOutcome, Button, List, ListRow, Notice, Select } from "../../../components/ui";
+
+type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+type Problem = { kind: "unavailable" } | { kind: "short"; left: number } | null;
+type Line = { id: string; itemName: string; optionName: string; forName: string; quantity: number; priceCents: number; upTo: number; problem: Problem };
+const failed = { ok: false as const, errors: [ACTION_FAILED] };
+
+/**
+ * The bag's lines and its checkout. Changing a quantity or pressing Remove saves at once and draws the page again; the
+ * checkout sends the total the page shows, so a price changed since is refused with the new one, then goes where the
+ * server says: the payment page (a full load, on the store's own site) or the order's own page. Every press is
+ * aria-disabled while busy, never disabled.
+ */
+export function BagLines({ lines, totalCents, ready, button, line, setQuantity, checkout }: {
+  lines: Line[]; totalCents: number; ready: boolean; button: string; line: string;
+  setQuantity: (lineId: string, quantity: number) => Promise<Done>;
+  checkout: (seenTotal: number) => Promise<{ ok: true; go: string } | { ok: false; errors: string[] }>;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [answer, setAnswer] = useState<Done | null>(null);
+  const focus = useRef<HTMLDivElement>(null);
+  const say = (r: Done) => { setAnswer(r); requestAnimationFrame(() => focus.current?.focus()); };
+  const change = (id: string, q: number) => { if (!pending) start(async () => { const r = await safely(() => setQuantity(id, q), failed); if (!r.ok) say(r); else setAnswer(null); router.refresh(); }); };
+  const pay = () => {
+    if (pending) return;
+    start(async () => {
+      const r = await safely(() => checkout(totalCents), failed);
+      if (!r.ok) { say(r); router.refresh(); return; }
+      if (/^https?:\/\//.test(r.go)) window.location.assign(r.go); else router.push(r.go);
+    });
+  };
+  const blocked = lines.filter((l) => l.problem !== null);
+  return (
+    <>
+      <List label="In your bag">
+        {lines.map((l) => (
+          <ListRow key={l.id} title={`${l.itemName}, ${l.optionName}`}
+            meta={[`For ${l.forName}`, l.problem?.kind === "unavailable" ? "Not available now" : l.problem?.kind === "short" ? `Only ${l.problem.left} left` : formatMoney(l.priceCents * l.quantity)]}
+            status={l.problem ? { tone: "due", words: l.problem.kind === "unavailable" ? "Not available" : "Not enough left" } : undefined}
+            action={
+              <span className="row-actions">
+                {l.problem?.kind !== "unavailable" && (
+                  <Select id={`bag-${l.id}`} className="store-bag-qty" label={<span className="visually-hidden">How many {l.itemName}, {l.optionName}, for {l.forName}</span>}
+                    value={String(l.quantity)} onChange={(e) => change(l.id, Number(e.target.value))}>
+                    {Array.from({ length: Math.max(l.quantity, l.upTo) }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                  </Select>
+                )}
+                <Button variant="text" size="sm" busy={pending} onClick={() => change(l.id, 0)}>Remove<span className="visually-hidden">: {l.itemName}, {l.optionName}, for {l.forName}</span></Button>
+              </span>
+            } />
+        ))}
+      </List>
+      <p className="store-total"><span>Total</span><span className="num">{formatMoney(totalCents)}</span></p>
+      {blocked.length > 0 && (
+        <Notice tone="warning" live="none">
+          {blocked.length === 1 ? "One line can't be checked out as it is." : `${blocked.length} lines can't be checked out as they are.`} Remove {blocked.length === 1 ? "it" : "them"}, or lower the quantity, to check out.
+        </Notice>
+      )}
+      {answer && <ActionOutcome state={answer} ref={focus} />}
+      <div className="stack">
+        <p><Button size="lg" busy={pending} aria-disabled={!ready || undefined} onClick={() => (ready ? pay() : undefined)}>{pending ? "One moment…" : button}</Button></p>
+        <p className="hint">{line}</p>
+      </div>
+    </>
+  );
+}

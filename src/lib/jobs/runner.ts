@@ -12,6 +12,7 @@ import { REMINDERS_JOB, sendVolunteerReminders } from "@/lib/volunteer/reminders
 import { DUE_REMINDERS_JOB, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { MESSAGES_MAIL_JOB, sendMessageMail } from "@/lib/messages/mail";
 import { sendOffsiteCopies } from "@/lib/backups/offsite";
+import { STORE_JOB, runStoreJob } from "@/lib/store/job";
 
 export const OFFSITE_JOB = "backups.offsite_copy";
 
@@ -98,6 +99,14 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (o.sent + o.failed > 0) ran.push({ job: OFFSITE_JOB, ok: o.failed === 0 });
   } catch {
     ran.push({ job: OFFSITE_JOB, ok: false });
+  }
+  // The club store (src/lib/store/job.ts): every 15 minutes while the club has a store, its plugin's catalog read again
+  // and orders waiting for payment read back. Guarded the same way; in this wake's answer only when it ran.
+  try {
+    const store = await runStoreJob(now);
+    if (store) ran.push({ job: STORE_JOB, ok: store.ok });
+  } catch {
+    ran.push({ job: STORE_JOB, ok: false });
   }
   // The jobs of the plugins that are on (stage 5's slice P3), after the core's: QuickBooks' take-in of contact details,
   // token refresh, roster read, write queue, read of every family's invoices and buy-out check, while it is on

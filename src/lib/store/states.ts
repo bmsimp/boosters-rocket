@@ -11,6 +11,7 @@ import { storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { installedPlugin } from "@/plugins/index";
 import type { StoreOrderState } from "@/plugins/types";
+import type { AppFamilyId } from "@/lib/families/ids";
 import { WAITING_MS } from "./rules";
 
 const SYSTEM = { door: "system" as const, id: null, label: "store" };
@@ -81,9 +82,9 @@ export async function readOrdersAgain(pluginKey: string, providerRefs: readonly 
 }
 
 /** "Check again" on a family's own waiting order: reads that one order again from its plugin. The family is the session's. */
-export async function checkMyOrder(familyId: string, orderId: string): Promise<void> {
+export async function checkMyOrder(familyId: AppFamilyId, orderId: string): Promise<void> {
   const [o] = await db.select({ ref: storeOrder.providerRef, plugin: storeOrder.payPlugin }).from(storeOrder)
-    .where(and(eq(storeOrder.id, orderId), eq(storeOrder.familyId, familyId as never), eq(storeOrder.state, "waiting")));
+    .where(and(eq(storeOrder.id, orderId), eq(storeOrder.familyId, familyId), eq(storeOrder.state, "waiting")));
   if (o?.ref && o.plugin) await readOrdersAgain(o.plugin, [o.ref]);
 }
 

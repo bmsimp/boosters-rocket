@@ -10,6 +10,7 @@ import { apiFailing, formsSummary } from "@/lib/forms/settings";
 import { healthReport } from "@/lib/health/report";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
+import { storeWhere } from "@/lib/store/where";
 import { emailStandings } from "@/lib/mail/template-store";
 import { newestAuditAt } from "@/lib/audit/query";
 import { agentBeat, answering } from "@/lib/backups/status";
@@ -162,6 +163,10 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
   },
   async messages() {
     return (await messagesEmailAllowed()) ? { tone: "done", words: "Emailing on" } : { tone: "neutral", words: "Emailing off" };
+  },
+  async store() {
+    const w = await storeWhere();
+    return w.kind === "none" ? { tone: "neutral", words: "No store" } : w.kind === "portal" ? { tone: "done", words: "The portal's own" } : { tone: "done", words: `In ${w.plugin.name}` };
   },
   async calendar() {
     return (await calendarFeedsAllowed()) ? { tone: "done", words: "Links on" } : { tone: "neutral", words: "Links off" };
