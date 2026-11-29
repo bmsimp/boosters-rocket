@@ -49,16 +49,22 @@ function signup(i: SignupItem, f: FeedFile): ICalEventData {
  * requirement's name and the student's ("Payment due: Spring trip deposit for Maya").
  */
 export function paymentWords(title: string): string {
+  // A plugin's payment (slice C6's invoices) comes already in these words: "Payment due: Invoice 1042".
+  if (/^Payment due(: .+)?$/.test(title)) return title;
   const m = /^(.*) due( for .+)?$/.exec(title);
   return m && m[1]!.trim() !== "" ? `Payment due: ${m[1]}${m[2] ?? ""}` : "Payment due";
 }
 
 /**
- * A due date's UID: a hash of what the item is (its words and its day), the same at every fetch while it stands, and
- * naming nothing; the reader gives a due date no id of its own.
+ * A due date's UID. A plugin's item (key `plugin-<plugin>-<its record>`, slice C6) keeps its key, built from the
+ * record's own id. A season's due date has no id from the reader (its key is a place in a list, which moves when
+ * requirements change), so it is a hash of what it is: its kind, words and day, the same at every fetch while it
+ * stands and naming nothing. A subscribed calendar takes the whole file at each fetch, so a due date renamed or moved
+ * replaces the old one there rather than sitting beside it.
  */
-const dueUid = (i: DueItem): string =>
-  `due-${createHash("sha256").update(`${i.requirementKind}\n${i.title}\n${i.startsOn}`).digest("hex").slice(0, 32)}@booster-rocket`;
+const dueUid = (i: DueItem): string => /^plugin-[a-z0-9-]+$/i.test(i.key) && i.key.length <= 200
+  ? `${i.key}@booster-rocket`
+  : `due-${createHash("sha256").update(`${i.requirementKind}\n${i.title}\n${i.startsOn}`).digest("hex").slice(0, 32)}@booster-rocket`;
 
 function due(i: DueItem, f: FeedFile): ICalEventData {
   return {

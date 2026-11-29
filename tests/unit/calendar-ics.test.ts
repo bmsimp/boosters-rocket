@@ -63,6 +63,17 @@ describe("the family's calendar file", () => {
     expect(feedFile([due({})], F).match(/UID:[^\r]+/)![0]).toBe(feedFile([due({ key: "due-7-f" })], F).match(/UID:[^\r]+/)![0]);
   });
 
+  it("keeps a plugin's invoice in its own words, with a UID from its record and no amount", () => {
+    expect(paymentWords("Payment due: Invoice 1042")).toBe("Payment due: Invoice 1042");
+    expect(paymentWords("Payment due")).toBe("Payment due");
+    const invoice: DueItem = { type: "due", key: "plugin-quickbooks-invoice-9174", title: "Payment due: Invoice 1042", requirementKind: "payment", state: "todo",
+      stateWords: "To pay", href: "/payments", startsOn: "2026-12-12", endsOn: "2026-12-12", allDay: true, startsAt: null, endsAt: null };
+    const out = unfold(feedFile([invoice], F));
+    expect(out).toContain("UID:plugin-quickbooks-invoice-9174@booster-rocket\r\n");
+    expect(out).toContain("SUMMARY:Payment due: Invoice 1042\r\n");
+    expect(out).not.toMatch(/\$\d/);
+  });
+
   it("leaves out an item of a kind it doesn't know", () => {
     const strange = { ...club(), type: "invoice", title: "Spring trip invoice: $250.00 owed" } as unknown as CalendarItem;
     const out = feedFile([strange], F);
