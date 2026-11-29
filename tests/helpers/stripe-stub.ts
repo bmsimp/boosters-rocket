@@ -18,6 +18,8 @@ export type StubProduct = { id: string; name: string; description: string | null
 export type StubSession = {
   id: string; status: "open" | "complete" | "expired"; payment_status: "paid" | "unpaid" | "no_payment_required"; amount_subtotal: number; amount_total: number;
   currency: string; client_reference_id: string | null; url: string | null; livemode: boolean; payment_intent: string | null; refunded: boolean;
+  /** The payment's own status, once there is one: "succeeded", "processing" (a bank debit clearing), "requires_payment_method" (it failed). */
+  piStatus?: string;
   form: Record<string, string>;
 };
 export type StripeCall = { verb: string; path: string; key: string | null; form: Record<string, string>; query: Record<string, string> };
@@ -38,8 +40,9 @@ export type StripeStub = {
   portals: Map<string, string>; started: string[]; deauthorized: string[];
   /** The redemption code the relay would hand the browser back with, for this state and account. */
   grantFor(portalState: string, g: { accountId: string; key: string; livemode: boolean }): string;
-  /** Pays (or refunds) a Session as Stripe would. */
+  /** Pays (or refunds) a Session as Stripe would; a bank debit leaves it complete and unpaid while it clears, or when it fails. */
   pay(id: string, o?: { amountTotal?: number; currency?: string }): void;
+  debit(id: string, outcome: "processing" | "requires_payment_method"): void;
   refund(id: string): void;
   /** A notice as Stripe signs it, with this secret at this time. */
   signed(body: string, secret: string, atMs?: number): string;
@@ -68,7 +71,7 @@ function sessionView(s: StubSession, expand: boolean) {
   const { id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode, refunded, payment_intent } = s;
   return {
     object: "checkout.session", id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode,
-    payment_intent: expand && payment_intent ? { id: payment_intent, object: "payment_intent", latest_charge: { id: `ch_${payment_intent.slice(3)}`, object: "charge", refunded } } : payment_intent,
+    payment_intent: expand && payment_intent ? { id: payment_intent, object: "payment_intent", status: s.piStatus ?? "succeeded", latest_charge: { id: `ch_${payment_intent.slice(3)}`, object: "charge", refunded } } : payment_intent,
   };
 }
 
@@ -169,6 +172,10 @@ export async function startStripeStub(): Promise<StripeStub> {
     s.status = "complete"; s.payment_status = "paid"; s.payment_intent = `pi_${randomBytes(8).toString("hex")}`;
     if (o.amountTotal !== undefined) s.amount_total = o.amountTotal;
     if (o.currency) s.currency = o.currency;
+  };
+  stub.debit = (id, outcome) => {
+    const s = stub.sessions.get(id)!;
+    s.status = "complete"; s.payment_status = "unpaid"; s.payment_intent = `pi_${randomBytes(8).toString("hex")}`; s.piStatus = outcome;
   };
   stub.refund = (id) => { stub.sessions.get(id)!.refunded = true; };
   stub.signed = (body, secret, atMs = Date.now()) => {

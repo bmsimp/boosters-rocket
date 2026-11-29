@@ -481,6 +481,12 @@ function staffOnlyImportProblems(file: string, source = read(file)): string[] {
  */
 const PARENT_CODE_ELSEWHERE = [
   // Web Push: the session's own device (mine.ts), the portal's public key (keys.ts) and the pure rules, read by the Display page.
+  // The Stripe store's key and webhook secret opened to be used, its checkout and the read of where an order stands, which a
+  // family's checkout and Check again reach through the store's slots (the store spec's slice P2): no family's data.
+  "src/plugins/stripe/keys.ts",
+  "src/plugins/stripe/checkout.ts",
+  "src/plugins/stripe/orders.ts",
+  "src/plugins/stripe/api.ts",
   "src/lib/push/mine.ts",
   "src/lib/push/keys.ts",
   "src/lib/push/rules.ts",

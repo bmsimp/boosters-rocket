@@ -8,7 +8,7 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { field, str, stripeCall, STRIPE_ID } from "./api";
-import { stripeKey, webhookSecret } from "./connection";
+import { stripeKey, webhookSecret } from "./keys";
 
 /** How far a notice's time may be from this server's clock: Stripe's own libraries' tolerance. */
 export const TOLERANCE_S = 300;

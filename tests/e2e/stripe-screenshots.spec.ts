@@ -44,7 +44,7 @@ test("the Stripe store, for the owner to look at", async ({ page, context }, inf
     await sql`UPDATE setting SET value = ${sql.json({ where: "stripe" })} WHERE key = 'store.where'`;
     if (!hadRelay) {
       await sql`INSERT INTO qbo_relay (public_key, private_key_ciphertext, private_key_key_id, key_made_at, portal_id, portal_id_saved_at)
-        VALUES (${FAKE_PUBLIC_KEY}, 'unused', 'unused', now(), 'brp_e2e0screenshot0', now())`;
+        VALUES (${FAKE_PUBLIC_KEY}, 'unused', 'unused', now(), 'brp_e2e0screenshot01', now())`;
     }
 
     // 1. Stripe chosen, not connected: Connect Stripe, and the club's own key in its Drawer.
@@ -111,7 +111,7 @@ test("the Stripe store, for the owner to look at", async ({ page, context }, inf
     await sql`DELETE FROM store_option WHERE id IN (${ID.teeYS}, ${ID.teeAL}, ${ID.pinOne})`;
     await sql`DELETE FROM store_item WHERE id IN (${ID.tee}, ${ID.pin})`;
     await sql`DELETE FROM stripe_connection`;
-    if (!hadRelay) await sql`DELETE FROM qbo_relay WHERE portal_id = 'brp_e2e0screenshot0'`;
+    if (!hadRelay) await sql`DELETE FROM qbo_relay WHERE portal_id = 'brp_e2e0screenshot01'`;
     await sql`UPDATE setting SET value = ${sql.json((on?.value ?? []) as string[])} WHERE key = 'plugins.on'`;
     await sql`UPDATE setting SET value = ${sql.json((where?.value ?? { where: "portal" }) as { where: string })} WHERE key = 'store.where'`;
   }

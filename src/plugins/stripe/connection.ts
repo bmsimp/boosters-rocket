@@ -13,13 +13,12 @@ import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
 import { setting, storeOrder, stripeConnection } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
+import { STRIPE_AAD, stripeKey } from "./keys";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { sourceText, STORE_WHERE_KEY } from "@/lib/store/rules";
 import { field, str, stripeCall, StripeError, STRIPE_ID, STRIPE_VERSION } from "./api";
 import { STRIPE_KEY, StripeRelayError, stripeRelayDeauthorize, stripeRelayRedeem, stripeRelayStart } from "./relay";
 
-/** The labels the two secrets are sealed under: one may never be opened as the other. */
-export const STRIPE_AAD = { key: "stripe:key", webhook: "stripe:webhook" } as const;
 const STATE_TTL_MS = 10 * 60_000;
 /** The events the portal's webhook endpoint asks for: a Checkout Session finished, paid later or given up, and a refund. */
 export const WEBHOOK_EVENTS = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed",
@@ -49,6 +48,16 @@ export async function readConnection(tx?: Tx) {
   return row ?? null;
 }
 
+/**
+ * The one row, locked to the end of `tx`: made first, empty, when there is none, so two first connects at once take
+ * turns on it instead of one failing on the other's insert.
+ */
+async function lockedRow(tx: Tx) {
+  await tx.insert(stripeConnection).values({}).onConflictDoNothing();
+  const [row] = await tx.select().from(stripeConnection).for("update");
+  return row!;
+}
+
 /** What Store settings shows of the connection: never a key or a secret. */
 export type StripeView = {
   connected: boolean; way: "relay" | "own" | null; accountId: string | null; accountName: string | null; livemode: boolean | null;
@@ -62,28 +71,6 @@ export async function stripeView(now = Date.now()): Promise<StripeView> {
     connected: Boolean(c?.way), way: (c?.way as StripeView["way"]) ?? null, accountId: c?.accountId ?? null, accountName: c?.accountName ?? null,
     livemode: c?.livemode ?? null, webhook: Boolean(c?.webhookEndpointId), refusal: recent ? REFUSAL_WORDS[c!.refusal as StripeRefusal] : null,
   };
-}
-
-/** The account's key, opened to call Stripe. Throws `unauthorized` while nothing is connected, or the key can't be opened. */
-export async function stripeKey(): Promise<{ key: string; livemode: boolean; accountId: string }> {
-  const c = await readConnection();
-  if (!c?.way || !c.keyCiphertext || !c.keyKeyId || !c.accountId || c.livemode === null) throw new StripeError("unauthorized");
-  try {
-    return { key: secretBox().open({ ciphertext: c.keyCiphertext, keyId: c.keyKeyId }, STRIPE_AAD.key), livemode: c.livemode, accountId: c.accountId };
-  } catch {
-    throw new StripeError("unauthorized");
-  }
-}
-
-/** The webhook endpoint's signing secret, and the mode its events must be of; null while there is none. */
-export async function webhookSecret(): Promise<{ secret: string; livemode: boolean } | null> {
-  const c = await readConnection();
-  if (!c?.way || !c.webhookSecretCiphertext || !c.webhookSecretKeyId || c.livemode === null) return null;
-  try {
-    return { secret: secretBox().open({ ciphertext: c.webhookSecretCiphertext, keyId: c.webhookSecretKeyId }, STRIPE_AAD.webhook), livemode: c.livemode };
-  } catch {
-    return null;
-  }
 }
 
 /** Orders waiting for payment on Stripe: Disconnect waits for them, as moving the store does. */
@@ -131,8 +118,8 @@ type Connecting = { way: "relay" | "own"; accountId: string; name: string | null
  * `store.connected`. Refused while another account is connected (the row taken FOR UPDATE).
  */
 async function keepConnected(tx: Tx, c: Connecting, op: StripeOp): Promise<boolean> {
-  const [row] = await tx.select().from(stripeConnection).for("update");
-  if (row?.way) return false;
+  const row = await lockedRow(tx);
+  if (row.way) return false;
   const box = secretBox();
   const key = box.seal(c.key, STRIPE_AAD.key), hook = c.webhook ? box.seal(c.webhook.secret, STRIPE_AAD.webhook) : null;
   const now = new Date();
@@ -141,8 +128,7 @@ async function keepConnected(tx: Tx, c: Connecting, op: StripeOp): Promise<boole
     webhookEndpointId: c.webhook?.id ?? null, webhookSecretCiphertext: hook?.ciphertext ?? null, webhookSecretKeyId: hook?.keyId ?? null,
     connectedAt: now, connectedBy: op.staffUserId, stateHash: null, stateStaffUserId: null, stateExpiresAt: null, refusal: null, refusalAt: null, updatedAt: now,
   };
-  if (row) await tx.update(stripeConnection).set(set);
-  else await tx.insert(stripeConnection).values(set);
+  await tx.update(stripeConnection).set(set);
   await writeAudit({ actor: op.actor, action: "store.connected", permission: op.permission, ip: op.ip, targetType: "stripe_connection", targetId: "singleton",
     after: { plugin: "stripe", way: c.way, account: c.accountId, livemode: c.livemode, webhook: Boolean(c.webhook) } }, tx);
   return true;
@@ -193,10 +179,8 @@ export async function beginRelayConnect(op: StripeOp): Promise<{ ok: true; url: 
   const now = new Date();
   const set = { stateHash: sha256(state), stateStaffUserId: op.staffUserId, stateExpiresAt: new Date(now.getTime() + STATE_TTL_MS), refusal: null, refusalAt: null, updatedAt: now };
   const begun = await db.transaction(async (tx) => {
-    const [row] = await tx.select().from(stripeConnection).for("update");
-    if (row?.way) return false;
-    if (row) await tx.update(stripeConnection).set(set);
-    else await tx.insert(stripeConnection).values(set);
+    if ((await lockedRow(tx)).way) return false;
+    await tx.update(stripeConnection).set(set);
     return true;
   });
   if (!begun) return { ok: false, reason: "connected" };
@@ -227,9 +211,10 @@ export async function finishRelayConnect(p: { code: string | null; state: string
     return true;
   });
   const refuse = async (reason: StripeRefusal) => {
-    // A state that didn't match leaves any connect in progress as it is; every other refusal is said on the step.
+    // A state that didn't match leaves any connect in progress as it is, and says nothing on the step: anyone could
+    // send an Admin's browser to this address. Every other refusal follows this Admin's own connect, and is said.
     const now = new Date();
-    await db.update(stripeConnection).set({ refusal: reason, refusalAt: now, updatedAt: now });
+    if (reason !== "state") await db.update(stripeConnection).set({ refusal: reason, refusalAt: now, updatedAt: now });
     await writeAudit({ actor: op.actor, action: "store.connect.refused", permission: op.permission, ip: op.ip, targetType: "stripe_connection", targetId: "singleton",
       after: { plugin: "stripe", reason } });
     return { ok: false as const, reason };

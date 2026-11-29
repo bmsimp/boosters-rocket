@@ -8,7 +8,7 @@ import "server-only";
 import { formatMoney } from "@/lib/cents";
 import type { StoreCatalogItem } from "@/plugins/types";
 import { field, int, str, stripeCall, STRIPE_ID } from "./api";
-import { stripeKey } from "./connection";
+import { stripeKey } from "./keys";
 
 /** Pages of 100 read at most: 500 products and 1,000 prices, past which the core marks nothing gone (a cut read). */
 const PRODUCT_PAGES = 5, PRICE_PAGES = 10;

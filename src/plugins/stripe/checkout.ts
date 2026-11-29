@@ -7,7 +7,7 @@
 import "server-only";
 import type { StoreCheckoutAnswer, StoreCheckoutOrder } from "@/plugins/types";
 import { int, str, stripeCall, StripeError, STRIPE_ID } from "./api";
-import { stripeKey } from "./connection";
+import { stripeKey } from "./keys";
 
 /** How long the payment page can be used: a little under Stripe's limit of a day, so it closes before the core's day is up. */
 const PAGE_MS = 23 * 3_600_000;

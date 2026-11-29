@@ -20,7 +20,7 @@ import { installedPlugin, PLUGINS_ON_KEY } from "@/plugins/index";
 import { connectOwnKeyAction, connectStripeAction, disconnectStripeAction, setStripeStockAction } from "@/app/staff/(app)/store/stripe/actions";
 import { GET as callback } from "@/app/api/stripe/callback/route";
 import { POST as webhook } from "@/app/api/store/webhook/[key]/route";
-import { STRIPE_AAD } from "@/plugins/stripe/connection";
+import { STRIPE_AAD } from "@/plugins/stripe/keys";
 import { signatureHolds } from "@/plugins/stripe/webhook";
 import { newRelayKey } from "@/plugins/quickbooks/connection/relay-sign";
 import { resetDb, seedStaff } from "../helpers/db";
@@ -318,6 +318,21 @@ describe("checking out on Stripe", () => {
     stub.sessions.get([...stub.sessions.keys()][0]!)!.status = "expired";
     await readBackOrders();
     expect((await db.select().from(storeOrder).where(eq(storeOrder.id, r.orderId)))[0]!.state).toBe("expired");
+    expect((await db.select().from(storeOption).where(eq(storeOption.id, ys.id)))[0]!.held).toBe(0);
+  });
+
+  it("a bank debit still clearing stays waiting; one that failed gives the stock back, and the worker can close it", async () => {
+    const { ys } = await bagWithTees();
+    const r = await checkoutBag(who(a), await stampOf(a));
+    if (!r.ok) throw new Error("checkout");
+    const id = [...stub.sessions.keys()][0]!;
+    const state = async () => (await db.select().from(storeOrder).where(eq(storeOrder.id, r.orderId)))[0]!.state;
+    stub.debit(id, "processing");
+    await send(notice(sessionEvent("checkout.session.completed", id)));
+    expect(await state()).toBe("waiting");
+    stub.debit(id, "requires_payment_method");
+    await send(notice(sessionEvent("checkout.session.async_payment_failed", id)));
+    expect(await state()).toBe("expired");
     expect((await db.select().from(storeOption).where(eq(storeOption.id, ys.id)))[0]!.held).toBe(0);
   });
 
