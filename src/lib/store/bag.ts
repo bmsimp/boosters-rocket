@@ -124,8 +124,7 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
     await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, STORE_WHERE_KEY)).for("share");
     const w = await storeWhere(tx);
     const source = sourceOf(w);
-    const way = await payWayOf(w, tx);
-    if (!source || !way) return NOT_NOW as { ok: false; errors: string[] };
+    if (!source || !(await payWayOf(w, tx))) return NOT_NOW as { ok: false; errors: string[] };
     await lockBag(tx, who.familyId);
     const lines = await tx.select().from(storeBagLine).where(eq(storeBagLine.familyId, who.familyId)).orderBy(asc(storeBagLine.createdAt), asc(storeBagLine.id));
     if (lines.length === 0) return { ok: false, errors: ["Your bag is empty."] };
@@ -148,6 +147,8 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
       if (r && left !== null && left < wanted) problems.push(left === 0 ? `${r.item.name}, ${r.o.name} is sold out.` : `Only ${left} of ${r.item.name}, ${r.o.name} ${left === 1 ? "is" : "are"} left.`);
     }
     if (problems.length) return { ok: false, errors: [...new Set(problems), "Change your bag, then check out again."] };
+    // How this family pays for these items: the books may take it online, or not (no link, an item with no product there).
+    const way = (await payWayOf(w, tx, { familyId: who.familyId, itemIds: options.map((r) => r.item.id) }))!;
     const out = lines.map((l) => {
       const r = options.find((x) => x.o.id === l.optionId)!;
       return { line: l, optionSourceId: r.o.sourceId, itemName: r.item.name, optionName: r.o.name, quantity: l.quantity, priceCents: r.o.priceCents,
@@ -191,16 +192,18 @@ async function payingOn(placed: Placed, who: Shopper, actor: ReturnType<typeof p
   } catch {
     answer = { ok: false, words: `We couldn't reach ${plugin.name} just now.` };
   }
-  const page = answer.ok ? safePayUrl(answer.url) : null;
+  const page = answer.ok && answer.url !== null ? safePayUrl(answer.url) : null;
+  // No page yet (`url` null: QuickBooks' invoice is still being made): the family goes to the order's own page, which shows it once it is made.
+  const later = answer.ok && answer.url === null;
   const refOk = answer.ok && typeof answer.providerRef === "string" && answer.providerRef.length > 0 && answer.providerRef.length <= 200;
-  if (answer.ok && page && refOk) {
+  if (answer.ok && (page || later) && refOk) {
     const kept = await db.transaction(async (tx) => {
-      const rows = await tx.update(storeOrder).set({ providerRef: answer.providerRef, payUrl: page, updatedAt: new Date() })
+      const rows = await tx.update(storeOrder).set({ providerRef: answer.providerRef, ...(page ? { payUrl: page } : {}), updatedAt: new Date() })
         .where(and(eq(storeOrder.id, placed.orderId), eq(storeOrder.state, "waiting"))).returning({ id: storeOrder.id });
-      if (rows.length) await writeAudit({ actor, action: "store.order.payment_page", targetType: "store_order", targetId: placed.orderId, after: { plugin: plugin.key, providerRef: answer.providerRef }, ip: who.ip }, tx);
+      if (rows.length) await writeAudit({ actor, action: "store.order.payment_page", targetType: "store_order", targetId: placed.orderId, after: { plugin: plugin.key, providerRef: answer.providerRef, page: page !== null }, ip: who.ip }, tx);
       return rows.length > 0;
     });
-    if (kept) return { ok: true, go: page, orderId: placed.orderId };
+    if (kept) return { ok: true, go: page ?? ownPage, orderId: placed.orderId };
   }
   // A page was made but can't be used here: closed at the plugin first, so nothing can be paid on it.
   if (answer.ok && refOk) await plugin.slots["store.orders"]?.cancel(answer.providerRef).catch(() => false);

@@ -27,7 +27,10 @@ export async function checkMyOrder(who: { familyId: AppFamilyId; parentId: strin
     if (take === "first_refusal") await writeAudit({ actor: parentActor({ id: who.parentId, email: who.email }), action: "store.check.limited", ip: who.ip });
     return TOO_MANY;
   }
-  const said = (await installedPlugin(o.plugin)?.slots["store.orders"]?.states([o.ref]))?.get(o.ref);
+  let said;
+  try { said = (await installedPlugin(o.plugin)?.slots["store.orders"]?.states([o.ref]))?.get(o.ref); } catch {
+    return { ok: false, errors: ["We couldn't check just now. Try again in a few minutes."] };
+  }
   if (said && said.state !== "open") await applyOne(o.id, said, now);
   return { ok: true, message: "Checked." };
 }

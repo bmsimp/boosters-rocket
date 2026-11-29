@@ -774,6 +774,20 @@ export type InvoiceCreate = {
   billEmail?: string;
 };
 
+/**
+ * One store order's invoice as it is asked for (the store spec, slice P3): a line per order line, each the QuickBooks
+ * product its item sells to, how many at what price, and the line's words, for the family's own customer; the order's
+ * id in the private note, so the portal can find it again; and the ordering guardian's sign-in address as the bill-to,
+ * which gives the invoice its Pay online link (as a buy-out's does), with `EmailStatus` still NotSet so nothing is emailed.
+ */
+export type StoreInvoiceCreate = {
+  customerQboId: string;
+  lines: readonly { itemQboId: string; quantity: number; unitCents: number; description: string }[];
+  /** The portal's own order id (a uuid). */
+  orderId: string;
+  billEmail: string;
+};
+
 /** A count of cents as QuickBooks writes an amount: dollars, as a number with at most two decimals. The one place cents leave the portal. */
 const qboAmount = (cents: number): number => cents / 100;
 
@@ -821,11 +835,27 @@ export const INVOICE_WRITES = {
     AllowOnlineACHPayment: true, EmailStatus: "NotSet",
     BillEmail: c.billEmail === undefined ? undefined : { Address: c.billEmail },
   }),
+  /**
+   * A store order's invoice (slice P3), NOT YET TRIED AGAINST A REAL QUICKBOOKS COMPANY: the check of the portal's
+   * requests makes one with two lines (`store_invoice_create`, src/plugins/quickbooks/sandbox-check/run.ts), to confirm
+   * that each line keeps its product, quantity, price and words, that `TotalAmt` is their sum before any sales tax
+   * QuickBooks adds, and that `AllowOnlineCreditCardPayment` beside ACH is taken and gives the Pay online link.
+   */
+  storeCreate: (c: StoreInvoiceCreate) => ({
+    CustomerRef: { value: c.customerQboId },
+    Line: c.lines.map((l) => ({ DetailType: "SalesItemLineDetail", Amount: qboAmount(l.quantity * l.unitCents), Description: l.description,
+      SalesItemLineDetail: { ItemRef: { value: l.itemQboId }, Qty: l.quantity, UnitPrice: qboAmount(l.unitCents) } })),
+    PrivateNote: `Boosters Rocket store order ${c.orderId}`,
+    AllowOnlineACHPayment: true, AllowOnlineCreditCardPayment: true, EmailStatus: "NotSet",
+    BillEmail: { Address: c.billEmail },
+  }),
   void: (invoiceId: string, syncToken: string) => ({ Id: invoiceId, SyncToken: syncToken }),
   /** The query parameter that makes a POST of `void`'s body a void (`operation=void`). */
   voidOperation: "void",
   /** What the private note starts with; the buy-out's id follows it. */
   notePrefix: "Booster Rocket buy-out ",
+  /** What a store order's private note starts with; the order's id follows it. */
+  storeNotePrefix: "Boosters Rocket store order ",
   faults: { stale: "5010" },
 } as const;
 
@@ -881,6 +911,17 @@ export async function qboCreateInvoice(c: InvoiceCreate, o: QboRosterWriteOption
   if (!Number.isSafeInteger(c.units) || c.units < 1 || c.units > 1000 || !Number.isSafeInteger(c.unitCents) || c.unitCents < 1 || c.unitCents > 10_000_000) throw new QboError("That amount can't be sent.", "bad_amount");
   if (c.billEmail !== undefined && (typeof c.billEmail !== "string" || c.billEmail.length > 100 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.billEmail))) throw new QboError("That email address can't be sent.", "bad_email");
   return sendInvoiceWrite(INVOICE_WRITES.create(c), false, o);
+}
+
+/** The most lines one store invoice carries: a bag holds no more (MAX_BAG_LINES, src/lib/store/rules.ts). */
+const STORE_LINES_MAX = 30;
+/** Makes one store order's invoice: a line per order line, for the family's customer, carrying the order's id in its private note. */
+export async function qboCreateStoreInvoice(c: StoreInvoiceCreate, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  if (!isQboId(c.customerQboId) || !isUuidText(c.orderId) || c.lines.length < 1 || c.lines.length > STORE_LINES_MAX || !c.lines.every((l) => isQboId(l.itemQboId))) throw badInvoiceId();
+  if (!c.lines.every((l) => Number.isSafeInteger(l.quantity) && l.quantity >= 1 && l.quantity <= 20 && Number.isSafeInteger(l.unitCents) && l.unitCents >= 0 && l.unitCents <= 10_000_000
+    && typeof l.description === "string" && l.description.length >= 1 && l.description.length <= 400)) throw new QboError("That amount can't be sent.", "bad_amount");
+  if (typeof c.billEmail !== "string" || c.billEmail.length > 100 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.billEmail)) throw new QboError("That email address can't be sent.", "bad_email");
+  return sendInvoiceWrite(INVOICE_WRITES.storeCreate(c), false, o);
 }
 
 /** Voids one invoice, from the version just read: QuickBooks keeps it, with nothing to pay. */

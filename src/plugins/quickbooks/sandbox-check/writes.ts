@@ -5,7 +5,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import {
-  environmentOf, isQboId, NO_TOKEN, qboCreateCustomer, qboCreateInvoice, qboMoveCustomer, qboRenameCustomer, qboSetCustomerActive, qboUpdateCustomerContact, qboUpdateCustomerEmail, qboVoidInvoice,
+  environmentOf, isQboId, NO_TOKEN, qboCreateCustomer, qboCreateInvoice, qboCreateStoreInvoice, qboMoveCustomer, qboRenameCustomer, qboSetCustomerActive, qboUpdateCustomerContact, qboUpdateCustomerEmail, qboVoidInvoice,
   type CustomerContactChange,
 } from "@/plugins/quickbooks/connection/client";
 
@@ -162,6 +162,21 @@ export async function checkCreateInvoice(run: CheckRun, i: { studentQboId: strin
   const rowId = await listBeforeCreate(run, "invoice", i.marker);
   return create(run, rowId, () => qboCreateInvoice({ customerQboId: i.studentQboId, itemQboId: i.itemQboId, units: i.units, unitCents: i.unitCents, buyoutId: i.marker,
     ...(i.billEmail !== undefined ? { billEmail: i.billEmail } : {}) }, { ...options(run), mayWait: true }));
+}
+
+/**
+ * A store order's invoice (slice P3) on a family this run made: two lines of the item chosen, for small amounts, each
+ * with its words, the check's marker as the order's id in its note, and the check's own address at example.com as its
+ * bill-to, as a store invoice always carries one.
+ */
+export async function checkCreateStoreInvoice(run: CheckRun, i: { familyQboId: string; itemQboId: string; unitCents: number; marker: string; billEmail: string }): Promise<Record<string, unknown>> {
+  await allowed(run, [{ kind: "family", qboId: i.familyQboId }]);
+  if (!/^[a-z0-9.-]{1,80}@example\.com$/.test(i.billEmail)) throw refused("The check sends no email address but its own, at example.com.", "bad_email");
+  const rowId = await listBeforeCreate(run, "invoice", i.marker);
+  return create(run, rowId, () => qboCreateStoreInvoice({ customerQboId: i.familyQboId, orderId: i.marker, billEmail: i.billEmail, lines: [
+    { itemQboId: i.itemQboId, quantity: 2, unitCents: i.unitCents, description: "Check of the portal's requests, line 1" },
+    { itemQboId: i.itemQboId, quantity: 1, unitCents: i.unitCents, description: "Check of the portal's requests, line 2" },
+  ] }, { ...options(run), mayWait: true }));
 }
 
 /** Voids an invoice the check made, and marks it closed once QuickBooks has voided it. */

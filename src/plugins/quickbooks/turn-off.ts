@@ -3,9 +3,9 @@
 // family's figures and the whole queue (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts). The core's
 // turn-off (src/lib/settings/turn-off.ts) reaches it through the manifest's `on`.
 import "server-only";
-import { and, count, inArray } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { buyout, requirement, writeQueue } from "@/lib/db/schema";
+import { buyout, requirement, storeOrder, writeQueue } from "@/lib/db/schema";
 import type { RequirementFields } from "@/lib/seasons/progress";
 import type { PaidAsRead, TurnOff, TurnOffBlocker } from "@/plugins/types";
 import { getSwitchRecord, ofRosterCompany } from "@/plugins/quickbooks/books/source";
@@ -18,6 +18,7 @@ const SETUP = { href: "/staff/settings/quickbooks/setup", label: "Open QuickBook
 const changes = (n: number) => (n === 1 ? "1 change is" : `${n} changes are`);
 const buyouts = (n: number) => (n === 1 ? "1 volunteer buy-out is" : `${n} volunteer buy-outs are`);
 const them = (n: number) => (n === 1 ? "it" : "them");
+const storeOrders = (n: number) => (n === 1 ? "1 store order is" : `${n} store orders are`);
 
 /**
  * What is half done (section 5, "Decide before"): changes waiting to be sent to QuickBooks or stuck on the way (the
@@ -28,14 +29,18 @@ const them = (n: number) => (n === 1 ? "it" : "them");
  */
 export async function canTurnOff(tx?: Tx): Promise<TurnOffBlocker[]> {
   const q = tx ?? db;
-  const [[writes], [halfBuyouts], switching] = await Promise.all([
+  const [[writes], [halfBuyouts], [storeWaiting], switching] = await Promise.all([
     q.select({ n: count() }).from(writeQueue).where(and(inArray(writeQueue.state, ["waiting", "stuck"]), ofRosterCompany)),
     q.select({ n: count() }).from(buyout).where(inArray(buyout.state, ["being_invoiced", "being_voided", "stuck"])),
+    // A store order waiting for its QuickBooks invoice to be paid (the store spec, slice P3): with QuickBooks off nothing reads it again.
+    q.select({ n: count() }).from(storeOrder).where(and(eq(storeOrder.payPlugin, "quickbooks"), eq(storeOrder.state, "waiting"))),
     getSwitchRecord(tx),
   ]);
   const out: TurnOffBlocker[] = [];
   const w = writes?.n ?? 0, b = halfBuyouts?.n ?? 0;
   if (w > 0) out.push({ key: "writes", words: `${changes(w)} still being sent to QuickBooks. Wait for ${them(w)}, or give ${them(w)} up on Reconciliation, then try again.`, fix: RECONCILIATION });
+  const s = storeWaiting?.n ?? 0;
+  if (s > 0) out.push({ key: "store", words: `${storeOrders(s)} waiting to be paid through QuickBooks. Wait until ${s === 1 ? "it is" : "they are"} paid, or ${s === 1 ? "is" : "are"} cancelled after 7 days unpaid, then try again.`, fix: { href: "/staff/store/orders", label: "Open Store orders" } });
   if (b > 0) out.push({ key: "buyouts", words: `${buyouts(b)} still being invoiced or cancelled in QuickBooks. Wait for ${them(b)}, or settle ${them(b)} on Reconciliation, then try again.`, fix: RECONCILIATION });
   const underWay = switching !== null && ("stored" in switching || new Date(switching.asked.expiresAt).getTime() > Date.now());
   if (underWay) out.push({ key: "switch", words: "A change to a different QuickBooks company is under way. Finish connecting it in QuickBooks setup, then try again.", fix: SETUP });

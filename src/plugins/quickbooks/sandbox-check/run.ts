@@ -18,7 +18,7 @@ import { toCents } from "@/lib/cents";
 import { allAsExpected, EXPECTATIONS, untriedChanges, type ExpectationKey } from "./expectations";
 import { checkReadiness } from "./view";
 import {
-  checkCreateCustomer, checkCreateInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice,
+  checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice,
   closeLostCreate, noteCloseFailed, recordClosed, recordMade, type CheckKind, type CheckRun,
 } from "./writes";
 
@@ -442,7 +442,7 @@ class Check {
     // The invoice: on the check's m.student, with an active product or service from the company's own list.
     const item = this.items.find((i) => i.Active === true && idOf(i) && (i.Type === "Service" || i.Type === "NonInventory"));
     const itemId = item ? idOf(item)! : null;
-    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
+    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
     const studentInvoice = async (): Promise<Raw | null> => {
       const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.student!.id, 1), include: INVOICE_INCLUDE })) ?? [];
       return rows.find((r) => r.Id === m.invoice!.id) ?? null;
@@ -499,6 +499,28 @@ class Check {
       // set" (QuickBooks would email the family), or a link that isn't to QuickBooks' payment page, would be.
       this.set("pay_link_probe", !withEmail || unsafe || emailStatus !== "NotSet" ? "not_as_expected" : "learned",
         { found: withEmail !== null, plainLinked: plainLink !== null, emailLinked: emailLink !== null, emailStatus });
+    });
+    // A store order's invoice (slice P3): on family A, two lines, a bill-to address, both online payment flags. It
+    // notes whether each line came back as sent, the total their sum, and a Pay link; voided at once.
+    if (itemId) await this.step("store_invoice_create", [m.famA], async () => {
+      const inv = await checkCreateStoreInvoice(run, { familyQboId: m.famA!.id, itemQboId: itemId, unitCents: CHECK_UNIT_CENTS, marker: randomUUID(), billEmail: `check-parent-${mark}@example.com` });
+      const id = idOf(inv);
+      const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.famA!.id, 1), include: INVOICE_INCLUDE })) ?? [];
+      const back = id ? rows.find((r) => r.Id === id) ?? null : null;
+      if (id && back && toCents(back.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: id }, tokenOf(back));
+      const lines = (Array.isArray(inv.Line) ? inv.Line : []).filter((l): l is Raw => isRow(l) && isRow(l.SalesItemLineDetail));
+      const detail = (l: Raw | undefined) => (isRow(l?.SalesItemLineDetail) ? l.SalesItemLineDetail : {});
+      const link = typeof back?.InvoiceLink === "string" && back.InvoiceLink.trim() ? back.InvoiceLink.trim() : null;
+      const wrong = [
+        ...(id ? [] : ["Id"]), ...(ref(inv.CustomerRef) === m.famA!.id ? [] : ["CustomerRef"]), ...(lines.length === 2 ? [] : ["Line"]),
+        ...(lines.every((l) => ref(detail(l).ItemRef) === itemId) ? [] : ["ItemRef"]), ...(detail(lines[0]).Qty === 2 && detail(lines[1]).Qty === 1 ? [] : ["Qty"]),
+        ...(lines.every((l) => typeof l.Description === "string" && l.Description.startsWith("Check of the portal's requests")) ? [] : ["Description"]),
+        ...(toCents(inv.TotalAmt) === 3 * CHECK_UNIT_CENTS ? [] : ["TotalAmt"]),
+      ];
+      const emailStatus = typeof back?.EmailStatus === "string" && /^[A-Za-z]{1,20}$/.test(back.EmailStatus) ? back.EmailStatus : "";
+      const unsafe = link !== null && safePayLink(link) === null;
+      this.set("store_invoice_create", wrong.length || !back || unsafe || emailStatus !== "NotSet" ? "not_as_expected" : "as_expected",
+        { wrong, found: back !== null, linked: link !== null, emailStatus });
     });
     await this.step("move", [m.student, m.famB], async () => {
       const before = await this.read(m.student!.id);
