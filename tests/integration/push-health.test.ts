@@ -114,12 +114,12 @@ describe("the Health page's Notifications line", () => {
     await preparePushKeys();
     const { a, b } = await twoDevicesAndAPost();
     expect(await pushOf()).toMatchObject({ state: "ok", word: "Ready",
-      notes: ["2 devices have notifications on. 2 notifications are waiting to go.", "In the last day: 0 sent, 0 tries failed, 0 devices that no longer exist removed."] });
+      notes: ["2 devices have notifications on. 2 notifications are waiting to go.", "In the last day: 0 sent, 0 tries failed, 0 old devices removed."] });
     pushes.answer.set(subFor("device-a").endpoint, "gone");
     await sendPushes();
     const line = await pushOf();
     expect(line).toMatchObject({ state: "ok", word: "Ready",
-      notes: ["1 device has notifications on. 0 notifications are waiting to go.", "In the last day: 1 sent, 0 tries failed, 1 device that no longer exists removed."] });
+      notes: ["1 device has notifications on. 0 notifications are waiting to go.", "In the last day: 1 sent, 0 tries failed, 1 old device removed."] });
     expect(Date.parse(line.times[0]!.at!)).toBeGreaterThan(Date.now() - 60_000);
     const words = JSON.stringify(line);
     for (const p of [a, b]) for (const m of p.markers.filter((x) => x.length >= 4)) expect(words).not.toContain(m);
@@ -136,11 +136,11 @@ describe("the Health page's Notifications line", () => {
     const t0 = new Date();
     await sendPushes(t0);
     // 2 failed tries, none sent: a quiet day's flake is no cause for alarm.
-    expect(await pushOf()).toMatchObject({ state: "ok", notes: [expect.any(String), "In the last day: 0 sent, 2 tries failed, 0 devices that no longer exist removed."] });
+    expect(await pushOf()).toMatchObject({ state: "ok", notes: [expect.any(String), "In the last day: 0 sent, 2 tries failed, 0 old devices removed."] });
     await sendPushes(new Date(t0.getTime() + 60_000));
     await sendPushes(new Date(t0.getTime() + 6 * 60_000));
     expect(await pushOf()).toMatchObject({ state: "attention", word: "Needs attention",
-      notes: ["2 devices have notifications on. 2 notifications are waiting to go.", "In the last day: 0 sent, 6 tries failed, 0 devices that no longer exist removed."] });
+      notes: ["2 devices have notifications on. 2 notifications are waiting to go.", "In the last day: 0 sent, 6 tries failed, 0 old devices removed."] });
     expect((await pushOf()).says).toMatch(/^More notifications failed in the last day than went through\./);
   });
 
@@ -151,7 +151,7 @@ describe("the Health page's Notifications line", () => {
     await db.insert(auditLog).values({ door: "system", actorLabel: "web push", action: "push.sent", targetType: "push_send", after: { sent: 0, failed: 9, retrying: 0, dropped: 0 } });
     await db.update(parentAuthSession).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(parentAuthSession.id, a.identity.sessionId));
     expect(await pushOf()).toMatchObject({ state: "ok",
-      notes: ["1 device has notifications on. 1 notification is waiting to go.", "In the last day: 0 sent, 0 tries failed, 0 devices that no longer exist removed."] });
+      notes: ["1 device has notifications on. 1 notification is waiting to go.", "In the last day: 0 sent, 0 tries failed, 0 old devices removed."] });
   });
 
   it("asks for attention when the keys no longer open", async () => {
@@ -163,6 +163,6 @@ describe("the Health page's Notifications line", () => {
   it("gone devices alone are no failure", () => {
     const day = { sent: 0, failed: 3, retrying: 0, gone: 3 };
     expect(pushLine({ keys: "ready", devices: 0, waiting: 0, day, lastSentAt: null })).toMatchObject({ state: "ok",
-      notes: ["0 devices have notifications on. 0 notifications are waiting to go.", "In the last day: 0 sent, 0 tries failed, 3 devices that no longer exist removed."] });
+      notes: ["0 devices have notifications on. 0 notifications are waiting to go.", "In the last day: 0 sent, 0 tries failed, 3 old devices removed."] });
   });
 });

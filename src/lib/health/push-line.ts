@@ -70,13 +70,13 @@ export function pushLine(h: PushHealth): HealthLine {
   // A try that failed: given up on, or to be tried again. A device that no longer exists is not the portal's failure.
   const failedTries = Math.max(0, h.day.failed - h.day.gone) + h.day.retrying;
   const day = [plural(h.day.sent, "sent", "sent"), plural(failedTries, "try failed", "tries failed"),
-    plural(h.day.gone, "device that no longer exists removed", "devices that no longer exist removed")];
+    plural(h.day.gone, "old device removed", "old devices removed")];
   const notes = [
     `${plural(h.devices, "device has", "devices have")} notifications on. ${plural(h.waiting, "notification is", "notifications are")} waiting to go.`,
     `In the last day: ${day.join(", ")}.`,
   ];
   if (h.keys === "unreadable") return { ...base, state: "attention", word: "Needs attention", notes,
-    says: "The portal's notification keys were sealed with a settings key it no longer has, so no notification can be sent. Put the old key back, or make new keys and ask parents to turn notifications on again." };
+    says: "The portal's notification keys were sealed with a settings key it no longer has, so no notification can be sent. Ask whoever runs the server to put the old settings key back." };
   if (h.keys === "missing") return { ...base, state: "off", word: "Not ready", notes: [],
     says: "The portal's notification keys aren't made yet. The worker makes them at its next wake; until then no notification can be sent." };
   if (failedTries >= PUSH_FAILED_MIN && failedTries > h.day.sent) return { ...base, state: "attention", word: "Needs attention", notes,

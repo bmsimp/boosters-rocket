@@ -352,7 +352,7 @@ many were sent, how many tries failed and how many devices that no longer exist 
   the push services (Google's, Apple's, Mozilla's, Microsoft's) on the internet, or they refuse the portal. Each is
   tried again after 1, 5, 30 and 120 minutes, then dropped; nothing else in the portal waits for it. Check that the
   server reaches the internet, and `docker compose logs app`.
-- **Devices that no longer exist removed** is normal: a phone was reset, the app removed, or notifications turned off
+- **Old devices removed** is normal: a phone was reset, the app removed, or notifications turned off
   in the phone's settings, and the push service said so. That device is sent nothing more.
 
 ## Last backup
