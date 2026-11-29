@@ -14,10 +14,10 @@ vi.mock("@/lib/mail/senders", async () => {
   };
 });
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { asStaff, renderPage } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, calendarMail, clubEvent, clubEventGroup, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
+import { auditLog, calendarMail, clubEvent, clubEventGroup, clubGroup, family, guardian, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { MESSAGES_SETTING } from "@/lib/settings/messages";
@@ -191,6 +191,74 @@ describe("emailing families about a cancelled event", () => {
     expect(await cancelClubEventAction(id, false, "", "yes")).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
     expect(await updateClubEventAction(id, await seenOf(id), form(), 1)).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
     expect((await db.select().from(clubEvent))[0]!.cancelledAt).toBeNull();
+  });
+});
+
+describe("who is mailed: only the families an event is for, read again at the send", () => {
+  it("counts no one in a group made inactive, a student made inactive or one who moved away, and follows a student who moved in", async () => {
+    await allowEmail(true);
+    const id = await bOnlyEvent();
+    expect(await eventEmailReach([id])).toBe(bAll.length);
+    const barnaby = await studentRecord(FAMILY_B.students[0]!.qboId);
+    // The student moves to A: A's addresses now, B's no longer (but Bo, a guardian of A too).
+    const { student } = await import("@/lib/db/schema");
+    await db.update(student).set({ familyId: a.identity.familyId }).where(eq(student.id, barnaby as never));
+    await cancelClubEventAction(id, false, "", true);
+    expect(await addresses()).toEqual(aAll);
+    await db.update(student).set({ active: false }).where(eq(student.id, barnaby as never));
+    expect(await eventEmailReach([id])).toBe(0);
+    await db.update(student).set({ active: true, familyId: b.identity.familyId }).where(eq(student.id, barnaby as never));
+    await db.update(clubGroup).set({ active: false });
+    expect(await eventEmailReach([id])).toBe(0);
+  });
+
+  it("leaves out an inactive family and a guardian row that doesn't count, for Everyone", async () => {
+    await allowEmail(true);
+    const id = await added();
+    await db.update(family).set({ active: false }).where(eq(family.id, b.identity.familyId));
+    await db.update(guardian).set({ status: "disabled" }).where(and(eq(guardian.parentId, a.identity.parentId), eq(guardian.familyId, a.identity.familyId)));
+    await cancelClubEventAction(id, false, "", true);
+    expect(await addresses()).toEqual(aAll.filter((x) => x !== a.spec.parent.email));
+  });
+
+  it("tells each address of a series' cancel only of the events its families are for", async () => {
+    await allowEmail(true);
+    const first = await added({ title: "Drumline practice", kind: "practice", repeatsUntil: daysAfter(today, 3 + 14) });
+    const series = await db.select().from(clubEvent).where(eq(clubEvent.seriesId, first)).orderBy(asc(clubEvent.startsOn));
+    // The second of the three is made for a group only B's student is in, in a room of its own.
+    const g = await createGroupAction("Wrenhallow tubas");
+    if (!g.ok || !g.groupId) expect.fail("the group must be made");
+    await addGroupStudentsAction(g.groupId, [String(await studentRecord(FAMILY_B.students[0]!.qboId))]);
+    const second = series[1]!;
+    expect(await updateClubEventAction(second.id, await seenOf(second.id), form({ title: "Drumline practice", kind: "practice", startsOn: second.startsOn,
+      audience: "groups", groupIds: [g.groupId] }), false)).toMatchObject({ ok: true });
+    await db.update(clubEvent).set({ place: "The secret tuba room" }).where(eq(clubEvent.id, second.id));
+    expect(await cancelClubEventAction(first, true, "", true)).toMatchObject({ ok: true });
+    const rows = await db.select().from(calendarMail);
+    const onlyA = rows.find((r) => r.address === a.spec.parent.email)!;
+    expect(onlyA.eventIds).toEqual([series[0]!.id, series[2]!.id]);
+    expect(rows.find((r) => r.address === b.spec.parent.email)!.eventIds).toEqual(series.map((e) => e.id));
+    await sendCalendarMail();
+    const toA = mail.outbox.find((m) => m.to === a.spec.parent.email)!;
+    expect(toA.text).toContain("These 2 days are cancelled:");
+    expect(toA.text + String(toA.attachments![0]!.content)).not.toContain("secret tuba room");
+    expect(toA.text + String(toA.attachments![0]!.content)).not.toContain(second.id);
+    expect(mail.outbox.find((m) => m.to === b.spec.parent.email)!.text).toContain("These 3 days are cancelled:");
+  });
+
+  it("drops a change's email to families an event is no longer for, when its audience changes before it goes", async () => {
+    await allowEmail(true);
+    const id = await added();
+    await updateClubEventAction(id, await seenOf(id), form({ startsAt: "18:00" }), true);
+    expect(await addresses()).toEqual([...new Set([...aAll, ...bAll])].sort());
+    const g = await createGroupAction("Wrenhallow tubas");
+    if (!g.ok || !g.groupId) expect.fail("the group must be made");
+    await addGroupStudentsAction(g.groupId, [String(await studentRecord(FAMILY_B.students[0]!.qboId))]);
+    // A quiet change of who it's for, the time kept.
+    expect(await updateClubEventAction(id, await seenOf(id), form({ startsAt: "18:00", audience: "groups", groupIds: [g.groupId] }), false)).toMatchObject({ ok: true });
+    await sendCalendarMail();
+    expect(mail.outbox.map((m) => m.to).sort()).toEqual(bAll);
+    expect((await queued()).filter((r) => r.status === "queued")).toEqual([]);
   });
 });
 

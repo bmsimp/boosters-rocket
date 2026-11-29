@@ -39,6 +39,16 @@ describe("the calendar file of a club event's email", () => {
   });
 });
 
+describe("staff text in the calendar file", () => {
+  it("can never start a line of its own: line breaks are escaped, so no property can be added", () => {
+    const f = clubEventMailFile([{ ...E, title: "Game\r\nATTENDEE:mailto:x@evil.example", place: "Gym\nX-INJECTED:1", details: "a\r\nb", cancelWords: "c\nEND:VEVENT" }], { ...at, cancelled: true });
+    const lines = f.split("\r\n").map((l) => l.replace(/^ /, ""));
+    expect(lines.some((l) => /^(ATTENDEE|X-INJECTED)/.test(l))).toBe(false);
+    expect(lines.filter((l) => l === "END:VEVENT")).toHaveLength(1);
+    expect(f).toContain("SUMMARY:Cancelled: Game\\nATTENDEE:mailto:x@evil.example");
+  });
+});
+
 describe("the emails' default words", () => {
   it("Event cancelled: one event, with the club's words, the link, the file and the contact", () => {
     const m = clubEventCancelledMail({ ...B, contact: "t@x.org" }, "a@x.org", { event: "Home game", events: [{ when: "Friday, October 9, 7:00 pm to 9:30 pm", place: "Stadium" }],

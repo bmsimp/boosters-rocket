@@ -83,16 +83,24 @@ export async function dropChangeMail(tx: Tx, eventIds: readonly string[]): Promi
 }
 
 /**
- * Queues the mail of one cancel, in its own transaction: one row per address, naming every event it cancelled (the one
- * pressed first). The caller has read the club's switch in this transaction and the box was ticked. Returns how many.
+ * Each address of these events' families, with the events (in the order given) its families are for. One event of a
+ * series can be for other families than the rest (each is changed alone), so an address is told only of its own.
+ */
+async function eventsByAddress(events: readonly EventRow[], tx?: Tx): Promise<Map<string, EventRow[]>> {
+  const out = new Map<string, EventRow[]>();
+  for (const e of events) for (const address of await recipients([e.id], tx)) out.set(address, [...(out.get(address) ?? []), e]);
+  return out;
+}
+
+/**
+ * Queues the mail of one cancel, in its own transaction: one row per address, naming the events it cancelled that the
+ * address's families are for (in the cancel's order, the first its `event_id`). The caller has read the club's switch
+ * in this transaction and the box was ticked. Returns how many.
  */
 export async function queueCancelMail(tx: Tx, events: readonly EventRow[]): Promise<number> {
-  const [first] = events;
-  if (!first) return 0;
-  const ids = events.map((e) => e.id);
-  const addresses = await recipients(ids, tx);
-  await insertRows(tx, addresses.map((address) => ({ eventId: first.id, kind: "cancelled" as const, eventIds: ids, revision: first.revision, address })));
-  return addresses.length;
+  const by = await eventsByAddress(events, tx);
+  await insertRows(tx, [...by].map(([address, its]) => ({ eventId: its[0]!.id, kind: "cancelled" as const, eventIds: its.map((e) => e.id), revision: its[0]!.revision, address })));
+  return by.size;
 }
 
 /**
@@ -126,14 +134,19 @@ const fileEvent = (e: EventRow): MailFileEvent => ({ id: e.id, revision: e.revis
   startsOn: e.startsOn, endsOn: e.endsOn, allDay: e.allDay, startsAt: e.startsAt && clockOf(e.startsAt), endsAt: e.endsAt && clockOf(e.endsAt), cancelWords: e.cancelWords });
 
 /**
- * What one queued email says, read as the events are now: null when there is nothing left to say, and the row is
- * dropped unsent. A cancel's email names the events it cancelled whose last day hasn't passed; a change's, the event as
- * it is now, unless it has since been cancelled or its last day has passed.
+ * What one queued email says, read as the events are now and for this address: null when there is nothing left to say,
+ * and the row is dropped unsent. Only the events this address's families are for now (`reach`, the queue's own rule
+ * read again: an event made for other groups since, a student moved, a guardian row closed or a person blocked takes
+ * an event out). A cancel's email names those it cancelled whose last day hasn't passed; a change's, the event as it is
+ * now, unless it has since been cancelled or its last day has passed.
  */
-async function mailFor(row: Row, c: Ctx) {
-  const rows = await db.select().from(clubEvent).where(inArray(clubEvent.id, row.eventIds));
-  const events = row.eventIds.map((id) => rows.find((e) => e.id === id)).filter((e): e is EventRow => !!e && !isPast(e, c.today));
-  const link = `${c.appUrl}/calendar/${row.eventId}`;
+async function mailFor(row: Row, c: Ctx, reach: (eventId: string) => Promise<Set<string>>) {
+  const ids: string[] = [];
+  for (const id of row.eventIds) if ((await reach(id)).has(row.address)) ids.push(id);
+  if (ids.length === 0) return null;
+  const rows = await db.select().from(clubEvent).where(inArray(clubEvent.id, ids));
+  const events = ids.map((id) => rows.find((e) => e.id === id)).filter((e): e is EventRow => !!e && !isPast(e, c.today));
+  const link = `${c.appUrl}/calendar/${events[0]?.id ?? row.eventId}`;
   if (row.kind === "cancelled") {
     const cancelled = events.filter((e) => e.cancelledAt);
     const first = cancelled[0];
@@ -161,7 +174,8 @@ async function claim(id: string): Promise<Row | null> {
 /**
  * One wake's share of the calendar's mail, while outgoing mail works and the club allows email (read again at each
  * wake: while it is off every queued email waits, unsent, undropped, its tries as they were). At most MESSAGE_MAIL_BATCH
- * emails that are due, oldest first, each read again before it is sent, with the events as they are then (a cancel's
+ * emails that are due, oldest first, each read again before it is sent, with the events as they are then and only those
+ * the address's families are for then (a cancel's
  * email of events all passed, or a change's of an event since cancelled or passed, is dropped unsent). Only a refusal of
  * the address counts a try, MESSAGE_MAIL_TRIES in all, then failed with its reason; a failure of the mail itself counts
  * none, ends the batch and puts every queued email off (5, 15, then 60 minutes, outageWaitMinutes()). Audited once per
@@ -179,14 +193,17 @@ export async function sendCalendarMail(now: Date = new Date()): Promise<{ sent: 
     if (!due.length) return none;
     const [brand, club, today] = await Promise.all([currentBrand(), getClubSettings(), clubToday(now)]);
     const c: Ctx = { brand, timeZone: club.timeZone, appUrl: env.APP_URL.replace(/\/+$/, ""), today, now };
-    const mails = new Map<string, Awaited<ReturnType<typeof mailFor>>>();
+    // Who each event is for, read once a wake: the email names an event only to an address its families still are.
+    const audiences = new Map<string, Set<string>>();
+    const reach = async (eventId: string) => {
+      if (!audiences.has(eventId)) audiences.set(eventId, new Set(await recipients([eventId])));
+      return audiences.get(eventId)!;
+    };
     let sent = 0, failed = 0, retrying = 0, refused = 0;
     for (const { id } of due) {
       const row = await claim(id);
       if (!row) continue;
-      const key = `${row.kind}:${row.eventIds.join(",")}:${row.wasWhen ?? ""}:${row.wasPlace ?? ""}`;
-      if (!mails.has(key)) mails.set(key, await mailFor(row, c));
-      const m = mails.get(key);
+      const m = await mailFor(row, c, reach);
       if (!m) { await db.delete(calendarMail).where(and(eq(calendarMail.id, id), eq(calendarMail.status, "queued"))); continue; }
       const out = await sendMail(m.build(row.address), { purpose: m.purpose, actor: ACTOR });
       if (out.ok) {
