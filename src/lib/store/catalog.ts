@@ -1,0 +1,179 @@
+// Staff only: the portal's own store's catalog (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3,
+// slice C2): Add an item and Change this item on Store items, with its photo, its sizes, their prices and stock. The
+// photos a form uploads are held by the staff member until the item is saved with one, as a message's files are
+// (docs/agents/messages.md). No parent code may import it (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts):
+// it serves photos still held by a form, and changes what every family can buy. Every write is one transaction with
+// its audit row.
+import "server-only";
+import { and, asc, count, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
+import { storeItem, storeOption, storePhoto } from "@/lib/db/schema";
+import { writeAudit, type Actor } from "@/lib/audit/log";
+import { typedCents } from "@/lib/seasons/setup";
+import { isUuid } from "@/lib/seasons/ids";
+import { checkPhoto } from "./photos";
+import { MAX_PRICE_CENTS, MAX_SIZES, MAX_STOCK, sourceText, type StorePhotoType } from "./rules";
+import type { StaffOp } from "./staff";
+import { storeWhere } from "./where";
+
+/** Who changes items: the page's own permission. */
+export const ITEMS_PERMISSION = "Store.Items.ReadWrite" as const;
+/** The most photos one staff member's forms may hold at once, uploaded and not yet saved with an item. */
+export const PHOTOS_HELD_MAX = 10;
+
+const NOT_PORTAL = "Items are added here only while the club's store is the portal's own.";
+const GONE = "That item isn't in the store any more. Reload the page.";
+
+/** A photo for a staff page: one an item shows, or one this staff member's form holds. Null for anything else. */
+export async function staffPhoto(id: unknown, staffUserId: string): Promise<{ type: StorePhotoType; bytes: Buffer } | null> {
+  if (!isUuid(id)) return null;
+  const [p] = await db.select({ type: storePhoto.type, bytes: storePhoto.bytes, heldBy: storePhoto.heldBy }).from(storePhoto).where(eq(storePhoto.id, id));
+  if (!p) return null;
+  if (p.heldBy === null || p.heldBy === staffUserId) return { type: p.type, bytes: p.bytes };
+  return null;
+}
+
+/**
+ * Keeps one photo for an item form, held by its uploader until the item is saved with it: its type read from its bytes
+ * and its camera data taken out (checkPhoto()), refused when they already hold PHOTOS_HELD_MAX, audited
+ * `store.photo.upload` with its type and size.
+ */
+export async function uploadPhoto(o: { staffUserId: string; actor: Actor; ip: string | null; bytes: Uint8Array }): Promise<{ ok: true; message: string; photo: { id: string } } | { ok: false; errors: string[] }> {
+  const checked = checkPhoto(o.bytes);
+  if (!checked.ok) return { ok: false, errors: [checked.error] };
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.store_photo_held:${o.staffUserId}`}))`);
+    const [held] = await tx.select({ n: count() }).from(storePhoto).where(and(eq(storePhoto.heldBy, o.staffUserId), notNamed()));
+    if ((held?.n ?? 0) >= PHOTOS_HELD_MAX) return { ok: false as const, errors: [`You have ${PHOTOS_HELD_MAX} photos waiting to be saved with an item. Save an item, or try again tomorrow.`] };
+    const [p] = await tx.insert(storePhoto).values({ heldBy: o.staffUserId, type: checked.type, size: checked.bytes.byteLength, bytes: Buffer.from(checked.bytes) }).returning({ id: storePhoto.id });
+    await writeAudit({ actor: o.actor, action: "store.photo.upload", permission: ITEMS_PERMISSION, targetType: "store_photo", targetId: p!.id,
+      after: { type: checked.type, size: checked.bytes.byteLength }, ip: o.ip }, tx);
+    return { ok: true as const, message: "Photo added. Save the item to keep it.", photo: { id: p!.id } };
+  });
+}
+
+/** No item names the photo. */
+const notNamed = () => notExists(db.select({ one: sql`1` }).from(storeItem).where(eq(storeItem.photoId, storePhoto.id)));
+
+/** A size as Change this item draws it: its words, price and stock, and how many orders not yet paid hold. */
+export type EditSize = { id: string; name: string; priceCents: number; stock: number | null; held: number };
+/** An item of the portal's own store as its form draws it. */
+export type EditItem = { id: string; name: string; description: string; photoId: string | null; shown: boolean; sizes: EditSize[] };
+
+/** Every item of the portal's own store that is still sold, with its sizes, for Store items' Change this item. */
+export async function portalItemsForEditing(): Promise<EditItem[]> {
+  const items = await db.select().from(storeItem).where(and(eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).orderBy(asc(storeItem.id));
+  if (items.length === 0) return [];
+  const sizes = await db.select().from(storeOption).where(and(inArray(storeOption.itemId, items.map((i) => i.id)), isNull(storeOption.goneAt)))
+    .orderBy(asc(storeOption.place), asc(storeOption.id));
+  return items.map((i) => ({ id: i.id, name: i.name, description: i.description, photoId: i.photoId, shown: i.shown,
+    sizes: sizes.filter((s) => s.itemId === i.id).map((s) => ({ id: s.id, name: s.name, priceCents: s.priceCents, stock: s.stock, held: s.held })) }));
+}
+
+/** What the form sends for one size: its id when it is already the item's, its words, and the stock it showed (`stockWas`). */
+export type SizeInput = { id: string | null; name: string; price: string; stock: string; stockWas: string | null };
+/** What the form sends for an item: its words, the photo it shows (null for none), and its sizes in their order. */
+export type ItemInput = { name: string; description: string; photo: string | null; sizes: SizeInput[] };
+
+type CheckedSize = { id: string | null; name: string; priceCents: number; stock: number | null; stockWas: number | null; stockTyped: boolean };
+type Checked = { ok: true; name: string; description: string; photo: string | null; sizes: CheckedSize[] } | { ok: false; errors: string[] };
+
+/** A stock count as typed: blank is not counted (null), a whole number up to MAX_STOCK, or undefined for anything else. */
+const typedStock = (raw: string): number | null | undefined => {
+  const t = raw.trim();
+  if (t === "") return null;
+  if (!/^\d{1,6}$/.test(t)) return undefined;
+  const n = Number(t);
+  return n <= MAX_STOCK ? n : undefined;
+};
+
+/** The form's fields, tidied and checked, every problem said in a sentence naming the field. */
+export function checkItem(input: ItemInput): Checked {
+  const errors: string[] = [];
+  const name = sourceText(input.name, 200, { oneLine: true });
+  if (!name) errors.push("Give the item a name.");
+  if (typeof input.name === "string" && input.name.trim().length > 200) errors.push("The name is too long (200 characters at most).");
+  const description = sourceText(input.description, 4000);
+  if (typeof input.description === "string" && input.description.trim().length > 4000) errors.push("The description is too long (4,000 characters at most).");
+  if (input.sizes.length === 0) errors.push("Give the item at least one size, such as \"One size\".");
+  if (input.sizes.length > MAX_SIZES) errors.push(`An item has ${MAX_SIZES} sizes at most.`);
+  const seen = new Set<string>();
+  const sizes: CheckedSize[] = [];
+  input.sizes.forEach((s, i) => {
+    const label = sourceText(s.name, 100, { oneLine: true });
+    const called = label || `Size ${i + 1}`;
+    if (!label) errors.push(`Give size ${i + 1} a name, such as "Youth M" or "One size".`);
+    else if (seen.has(label.toLowerCase())) errors.push(`Two sizes are named "${label}". Give each its own name.`);
+    seen.add(label.toLowerCase());
+    const cents = typedCents(s.price);
+    if (cents === null || cents > MAX_PRICE_CENTS) errors.push(`Enter ${called}'s price in dollars and cents, such as 18 or 18.00, up to $10,000.`);
+    const stock = typedStock(s.stock);
+    if (stock === undefined) errors.push(`Enter how many ${called} are in stock as a whole number, or leave it blank to not count them.`);
+    const was = s.stockWas === null ? null : typedStock(s.stockWas);
+    sizes.push({ id: s.id, name: label, priceCents: cents ?? 0, stock: stock ?? null, stockWas: was ?? null, stockTyped: s.id === null || s.stock.trim() !== (s.stockWas ?? "").trim() });
+  });
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, name, description, photo: input.photo, sizes };
+}
+
+const described = (name: string, description: string, photoId: string | null, sizes: readonly { name: string; priceCents: number; stock: number | null }[]) =>
+  ({ name, descriptionLength: description.length, photo: photoId !== null, sizes: sizes.map((s) => ({ name: s.name, priceCents: s.priceCents, stock: s.stock })) });
+
+/**
+ * Adds an item to the portal's own store (`itemId` null), hidden until staff show it, or changes one: its words, its
+ * photo, and its sizes, a size left out of the form kept for the orders that name it but no longer sold (`gone_at`).
+ * Only while the club's store is the portal's own, and only for an item of it. The photo must be the one the item shows
+ * now, or one this staff member's form holds; a photo the item stops showing is deleted. A size's stock is changed
+ * only where the form's count differs from the one it showed, and refused if the count moved since (an order paid in
+ * the meantime), so a save never undoes a sale. One transaction with its audit row, `store.item.saved`.
+ */
+export type Saved = { ok: true; message: string; itemId: string; sizes: EditSize[] } | { ok: false; errors: string[] };
+
+export async function saveItem(itemId: string | null, input: ItemInput, staffUserId: string, op: StaffOp): Promise<Saved> {
+  const c = checkItem(input);
+  if (!c.ok) return c;
+  return db.transaction(async (tx) => {
+    if ((await storeWhere(tx)).kind !== "portal") return { ok: false as const, errors: [NOT_PORTAL] };
+    const [item] = itemId === null ? [null] : await tx.select().from(storeItem)
+      .where(and(eq(storeItem.id, itemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).for("update");
+    if (item === undefined) return { ok: false as const, errors: [GONE] };
+    if (c.photo !== null && c.photo !== item?.photoId && !(await photoHeld(tx, c.photo, staffUserId))) {
+      return { ok: false as const, errors: ["That photo isn't waiting to be saved any more. Add it again."] };
+    }
+    // The item's sizes, in id order (the order checkout locks them in), so a save and a checkout never wait on each other in turn.
+    const had = item ? await tx.select().from(storeOption).where(and(eq(storeOption.itemId, item.id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update") : [];
+    for (const s of c.sizes) {
+      if (s.id === null) continue;
+      const was = had.find((h) => h.id === s.id);
+      if (!was) return { ok: false as const, errors: [`${s.name} isn't one of this item's sizes any more. Close this and open it again.`] };
+      if (s.stockTyped && was.stock !== s.stockWas) return { ok: false as const, errors: [`The stock of ${was.name} changed since you opened this, as an order came in. Close this and open it again.`] };
+    }
+    const now = new Date();
+    const values = { name: c.name, description: c.description, photoId: c.photo, updatedAt: now };
+    const id = item ? item.id : (await tx.insert(storeItem).values({ source: "portal", sourceId: null, shown: false, place: 0, ...values }).returning({ id: storeItem.id }))[0]!.id;
+    if (item) await tx.update(storeItem).set(values).where(eq(storeItem.id, item.id));
+    if (c.photo !== null) await tx.update(storePhoto).set({ heldBy: null }).where(eq(storePhoto.id, c.photo));
+    if (item?.photoId && item.photoId !== c.photo) await tx.delete(storePhoto).where(eq(storePhoto.id, item.photoId));
+    const kept = new Set(c.sizes.flatMap((s) => (s.id ? [s.id] : [])));
+    for (const h of had) if (!kept.has(h.id)) await tx.update(storeOption).set({ goneAt: now, updatedAt: now }).where(eq(storeOption.id, h.id));
+    let place = 0;
+    for (const s of c.sizes) {
+      place++;
+      if (s.id === null) await tx.insert(storeOption).values({ itemId: id, sourceId: null, name: s.name, priceCents: s.priceCents, stock: s.stock, place });
+      else await tx.update(storeOption).set({ name: s.name, priceCents: s.priceCents, ...(s.stockTyped ? { stock: s.stock } : {}), place, updatedAt: now }).where(eq(storeOption.id, s.id));
+    }
+    const after = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.place));
+    await writeAudit({ actor: op.actor, action: "store.item.saved", permission: op.permission, targetType: "store_item", targetId: id,
+      before: item ? described(item.name, item.description, item.photoId, had) : null, after: described(c.name, c.description, c.photo, after), ip: op.ip }, tx);
+    return { ok: true as const, itemId: id, sizes: after.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents, stock: o.stock, held: o.held })), message: item ? "Saved. Families see the change at once." : "Added. It's hidden until you show it to families." };
+  });
+}
+
+/** A photo this staff member's form holds, that no item shows (locked, so two saves can't both take it). */
+async function photoHeld(tx: Tx, photoId: string, staffUserId: string): Promise<boolean> {
+  if (!isUuid(photoId)) return false;
+  const [p] = await tx.select({ id: storePhoto.id }).from(storePhoto).where(and(eq(storePhoto.id, photoId), eq(storePhoto.heldBy, staffUserId))).for("update");
+  if (!p) return false;
+  const [named] = await tx.select({ id: storeItem.id }).from(storeItem).where(eq(storeItem.photoId, photoId)).limit(1);
+  return !named;
+}

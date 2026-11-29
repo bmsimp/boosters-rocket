@@ -9,6 +9,22 @@ export const MAX_QUANTITY = 20;
 export const MAX_BAG_LINES = 30;
 /** How long an order waits for its payment page before the core closes it unpaid and gives its stock back. */
 export const WAITING_MS = 24 * 3_600_000;
+/** The kinds of photo an item may have, read from its bytes: a picture any browser draws, with nothing in it that runs. */
+export const STORE_PHOTO_TYPES = ["jpeg", "png"] as const;
+export type StorePhotoType = (typeof STORE_PHOTO_TYPES)[number];
+/** The most bytes one item's photo may have (5 MB); the schema's check holds the same number. The form makes a phone's photo smaller first. */
+export const STORE_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+/** The MIME type a photo route sends: built from the stored type, never from anything staff sent. */
+export const STORE_PHOTO_MIME: Readonly<Record<StorePhotoType, string>> = { jpeg: "image/jpeg", png: "image/png" };
+/** The most characters of a staff note on an order (the schema's check holds the same number). */
+export const STORE_NOTE_MAX = 500;
+/** The most sizes one item of the portal's own store has. */
+export const MAX_SIZES = 30;
+/** The most one size of the portal's own store may cost: $10,000.00. */
+export const MAX_PRICE_CENTS = 1_000_000;
+/** The most one size's stock count may be. */
+export const MAX_STOCK = 100_000;
+
 /** Where the club's store is, as `store.where` holds it: no store, the portal's own, or a store plugin's key. */
 export const STORE_WHERE_KEY = "store.where";
 

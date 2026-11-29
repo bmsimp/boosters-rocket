@@ -6,9 +6,10 @@ import type { PluginMenuEntry } from "@/plugins/types";
 import { storeWhere } from "./where";
 
 export async function storeMenu(): Promise<PluginMenuEntry[]> {
-  if ((await storeWhere()).kind === "none") return [];
+  const w = await storeWhere();
+  if (w.kind === "none") return [];
   return [
     { group: "Money", href: "/staff/store/orders", label: "Store orders", about: "What families bought, for whom, and what is still to hand out.", needs: ["Store.Orders.Read"] },
-    { group: "Money", href: "/staff/store/items", label: "Store items", about: "Which items families see in the store, and in what order.", needs: ["Store.Items.ReadWrite"] },
+    { group: "Money", href: "/staff/store/items", label: "Store items", about: w.kind === "portal" ? "Add the items families can buy, and choose which ones they see." : "Which items families see in the store, and in what order.", needs: ["Store.Items.ReadWrite"] },
   ];
 }

@@ -4,7 +4,7 @@ import type { PgColumn, PgColumnBuilderBase, PgTableExtraConfigValue } from "dri
 import type { AppFamilyId, AppStudentId } from "../families/ids";
 import { MESSAGE_FILE_TYPES } from "../messages/file-types";
 import { CLUB_EVENT_KINDS } from "../calendar/kinds";
-import { STORE_ORDER_STATES } from "../store/rules";
+import { STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -1953,6 +1953,25 @@ export const calendarMail = pgTable("calendar_mail", {
 // QuickBooks id: a change of company clears nothing here.
 
 /**
+ * An item's photo, a copy kept in the portal (spec section 4): its type read from the bytes alone (JPEG or PNG), with
+ * what a camera writes about where and when it was taken stripped before it is kept (src/lib/store/photos.ts). Held by
+ * the staff member whose Add an item or Change this item form uploaded it (`held_by`) until the item is saved with it;
+ * then `held_by` is null and an item names it. A held photo no item names is cleared by the daily clean-up after a day,
+ * and a photo an item stops naming is deleted with the save. Served by the portal's own routes, never from elsewhere.
+ */
+export const storePhoto = pgTable("store_photo", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  heldBy: uuid("held_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  type: text("type", { enum: STORE_PHOTO_TYPES }).notNull(),
+  size: integer("size").notNull(),
+  bytes: bytes("bytes").notNull(),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("store_photo_held_ix").on(t.heldBy),
+  check("store_photo_size", sql`${t.size} between 1 and 5242880`),
+]);
+
+/**
  * An item families may buy (spec section 4). `source` is where it comes from: "portal" for the portal's own store, or
  * a store plugin's key, whose catalog the core copies here (`source_id` its own id, null for the portal's), so every
  * parent page reads this table and asks the source nothing. Its words are the source's, stored and drawn as text only.
@@ -1965,6 +1984,7 @@ export const storeItem = pgTable("store_item", {
   sourceId: text("source_id"),
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
+  photoId: uuid("photo_id").references(() => storePhoto.id, { onDelete: "restrict" }),
   shown: boolean("shown").notNull().default(false),
   place: integer("place").notNull().default(0),
   goneAt: timestamp("gone_at", { withTimezone: true }),
@@ -1972,6 +1992,7 @@ export const storeItem = pgTable("store_item", {
   updatedAt: updated(),
 }, (t) => [
   uniqueIndex("store_item_source_uq").on(t.source, t.sourceId).where(sql`source_id is not null`),
+  uniqueIndex("store_item_photo_uq").on(t.photoId).where(sql`photo_id is not null`),
   index("store_item_shown_ix").on(t.source, t.shown, t.place),
   check("store_item_source_shape", sql`${t.source} ~ '^[a-z][a-z0-9-]{0,39}$'`),
   check("store_item_source_id", sql`(${t.source} = 'portal') = (${t.sourceId} is null)`),
@@ -2048,6 +2069,13 @@ export const storeOrder = pgTable("store_order", {
   closedAt: timestamp("closed_at", { withTimezone: true }),
   pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
   pickedUpBy: uuid("picked_up_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  // Paid at the booster table (slice C2): the staff member who marked it paid, the amount received and the club's date.
+  paidBy: uuid("paid_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  paidCents: integer("paid_cents"),
+  paidOn: date("paid_on", { mode: "string" }),
+  // Cancelled by staff at the booster table (slice C2): who.
+  cancelledBy: uuid("cancelled_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  staffNote: text("staff_note"),                       // staff only: never on a parent's page (src/lib/store/my-store.ts)
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
@@ -2058,6 +2086,9 @@ export const storeOrder = pgTable("store_order", {
   index("store_order_state_ix").on(t.state, t.createdAt),
   check("store_order_total", sql`${t.totalCents} >= 0`),
   check("store_order_paid_at", sql`(${t.paidAt} is null) = (${t.state} in ('waiting', 'table', 'expired', 'cancelled'))`),
+  check("store_order_paid_by_hand", sql`(${t.paidBy} is null) = (${t.paidCents} is null) and (${t.paidBy} is null) = (${t.paidOn} is null) and (${t.paidBy} is null or (${t.state} in ('paid', 'refunded') and ${t.payPlugin} is null and ${t.paidCents} >= 0))`),
+  check("store_order_cancelled_by", sql`${t.cancelledBy} is null or ${t.state} = 'cancelled'`),
+  check("store_order_staff_note", sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 500`),
   check("store_order_picked_up_together", sql`(${t.pickedUpAt} is null) = (${t.pickedUpBy} is null) and (${t.pickedUpAt} is null or ${t.state} in ('paid', 'refunded'))`),
 ]);
 

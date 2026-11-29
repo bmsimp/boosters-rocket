@@ -27,7 +27,7 @@ export default async function StoreItemPage({ params }: { params: Promise<{ item
     <main className="wrap single">
       <PageHeader title={item.name} back={{ href: "/store", label: "Back to the store" }}
         lede={<span className="num">{prices.length === 1 ? money(prices[0]!) : `${money(prices[0]!)} to ${money(prices[prices.length - 1]!)}`}</span>} />
-      <ItemPhoto big />
+      <ItemPhoto photoId={item.photoId} big />
       {item.description && <p className="store-description">{item.description}</p>}
       <Card title={item.options.length === 1 ? "How many" : "Choose sizes"} titleId="sizes-h">
         <AddToBag itemName={item.name} options={item.options.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents, upTo: o.upTo, soldOut: o.soldOut }))}
