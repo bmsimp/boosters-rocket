@@ -1,5 +1,5 @@
 import type { StaffCtx } from "@/lib/guards";
-import { FamilyStoreOrders } from "./[id]/family-store";
+import { familyStoreOrders } from "./[id]/family-store";
 import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -107,7 +107,7 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
         addable={fam.active ? null : "This family is inactive in the portal, so nobody can be added to it."} />
       <Elsewhere familyId={familyId} money={false} buyouts={false}
         season={fam.active && can(ctx.effective, "Season.Progress.Read")} credit={fam.active && can(ctx.effective, "Volunteer.Credit.ReadWrite")} />
-      <FamilyStoreOrders ctx={ctx} familyId={familyId} />
+      {await familyStoreOrders({ ctx, familyId })}
     </main>
   );
 }

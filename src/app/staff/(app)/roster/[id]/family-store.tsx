@@ -11,9 +11,10 @@ import { Card, DataTable, LinkButton, LocalTime, StatusBadge, type Tone } from "
  * A family's store orders on its staff page (the store spec, section 3), the same whichever store the club chose and
  * with or without the books: what it ordered, for whom, where each stands, and staff's note on an order paid at the
  * booster table. For staff who may see store orders; drawn only when the family has some, and that read recorded first
- * (`store.orders.family.read`), naming the app's family. The presses are on Store orders.
+ * (`store.orders.family.read`), naming the app's family. The presses are on Store orders. Called and awaited by the page
+ * itself (`{await familyStoreOrders(...)}`), not drawn as an async child, so the page renders in one pass.
  */
-export async function FamilyStoreOrders({ ctx, familyId }: { ctx: StaffCtx; familyId: AppFamilyId }) {
+export async function familyStoreOrders({ ctx, familyId }: { ctx: StaffCtx; familyId: AppFamilyId }) {
   if (!can(ctx.effective, "Store.Orders.Read")) return null;
   const orders = await familyOrdersForStaff(familyId);
   if (orders.length === 0) return null;
