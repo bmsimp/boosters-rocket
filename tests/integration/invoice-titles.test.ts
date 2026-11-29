@@ -53,8 +53,8 @@ async function riverquills(): Promise<void> {
     // The message to the customer names it.
     inv("501", FAMILY, { DocNumber: "1042", CustomerMemo: { value: "Spring trip deposit\nPlease pay by the 1st." }, PrivateNote: NOTES[0], DueDate: daysAfter(today, 4),
       Line: [sale("Bus and hotel", "Trips:Spring trip"), subtotal] }),
-    // With no message, the first line's product, its category left off.
-    inv("502", STUDENT, { DocNumber: "1043", PrivateNote: NOTES[1], DueDate: daysAfter(today, 6), Line: [sale("Black, size 9", "Uniforms:Marching shoes"), subtotal] }),
+    // With only QuickBooks' default message, the first line's product, its category left off.
+    inv("502", STUDENT, { DocNumber: "1043", CustomerMemo: { value: "Thank you for your business and have a great day!" }, PrivateNote: NOTES[1], DueDate: daysAfter(today, 6), Line: [sale("Black, size 9", "Uniforms:Marching shoes"), subtotal] }),
     // Paid, with no product name: the line's description.
     inv("503", FAMILY, { DocNumber: "1017", Balance: 0, TxnDate: today, PrivateNote: NOTES[2], DueDate: daysAfter(today, 2), Line: [sale("Band fee for the fall", undefined)] }),
     // Nothing but a private note: said by its number alone.

@@ -88,10 +88,52 @@ const itemName = (v: unknown): string | null => {
  * alone (`DescriptionOnly`, often a heading) only when no product line says anything. Lines of other kinds (a subtotal,
  * a discount) are never read. Never the invoice's `PrivateNote`: that is the club's own note (a buy-out's carries the
  * portal's marker), and nothing of it is read here. Null when there is nothing to say.
+ *
+ * A message that is not about this invoice is passed over for its lines (the owner's decision of 2026-11-29): one in
+ * the words QuickBooks' default message is written in ("Thank you for your business", STOCK_MESSAGE), or one in
+ * `stock`, the messages shownInvoices() found repeated across the invoices read with it (stockMessages()).
  */
-export function titleOf(r: Raw): string | null {
-  const memo = shortTitle((r.CustomerMemo as { value?: unknown } | null | undefined)?.value);
-  if (memo) return memo;
+export function titleOf(r: Raw, stock: ReadonlySet<string> = new Set()): string | null {
+  const memo = memoOf(r);
+  if (memo && !stock.has(memo.toLowerCase()) && !STOCK_MESSAGE.test(memo)) return memo;
+  return linesTitleOf(r);
+}
+
+/** An invoice's message to the customer as a short title (shortTitle), or null. */
+const memoOf = (r: Raw): string | null => shortTitle((r.CustomerMemo as { value?: unknown } | null | undefined)?.value);
+
+/**
+ * The words a company's default invoice message is written in, which QuickBooks puts on every invoice made with it: a
+ * thank-you, where to send a check, when to pay. Such a message says nothing of what an invoice is for.
+ */
+export const STOCK_MESSAGE = new RegExp([
+  String.raw`\bthank(s| you)\b.*\b(business|support|patronage|order|payment|purchase|prompt)`,
+  String.raw`^(thank(s| you)|we (appreciate|value)|it (was|is) a pleasure|have a (great|nice|good|wonderful))\b`,
+  String.raw`\b(checks?|cheques?) (payable|made out)\b`, String.raw`\bpayable to\b`, String.raw`^(please )?(remit|pay(ment)? (is )?due|make (all )?(checks?|payments?))\b`,
+  String.raw`\b(net ?\d+|due (up)?on receipt)\b`,
+].join("|"), "i");
+
+/**
+ * The messages shown on more than one invoice of this read that a product says differently, or on three or more of
+ * them: a company-wide message (QuickBooks' default one, under words of the club's own), not what any one invoice is for.
+ * Lowercased. Two invoices with the same message and the same product (two parts of one trip) keep it.
+ */
+export function stockMessages(raw: readonly unknown[]): Set<string> {
+  const seen = new Map<string, { count: number; lines: Set<string | null> }>();
+  for (const r of raw) {
+    if (!isRow(r)) continue;
+    const memo = memoOf(r)?.toLowerCase();
+    if (!memo) continue;
+    const s = seen.get(memo) ?? { count: 0, lines: new Set<string | null>() };
+    s.count += 1;
+    s.lines.add(linesTitleOf(r)?.toLowerCase() ?? null);
+    seen.set(memo, s);
+  }
+  return new Set([...seen].filter(([, s]) => s.count >= 3 || (s.count >= 2 && s.lines.size > 1)).map(([memo]) => memo));
+}
+
+/** What an invoice's lines say it is for (titleOf, without its message). */
+function linesTitleOf(r: Raw): string | null {
   if (!Array.isArray(r.Line)) return null;
   const lines = r.Line.filter(isRow);
   for (const line of lines) {
@@ -138,6 +180,7 @@ export const paidInvoices = (invoices: StoredInvoice[]) => invoices.filter((i) =
 export function shownInvoices(raw: unknown[], forNames: ReadonlyMap<string, string | null>, today: string = utcDay()): ShownInvoices | null {
   const since = monthsBefore(today, PAID_MONTHS);
   const open: StoredInvoice[] = [], paid: StoredInvoice[] = [], seen = new Set<string>();
+  const stock = stockMessages(raw);
   for (const r of raw) {
     if (!isRow(r)) return null;
     const qboId = text(r.Id, 32), customer = ref(r.CustomerRef);
@@ -152,7 +195,7 @@ export function shownInvoices(raw: unknown[], forNames: ReadonlyMap<string, stri
     const invoice: StoredInvoice = {
       qboId, number: text(r.DocNumber, 50), customerQboId: customer, forName: forNames.get(customer) ?? null, date: day(r.TxnDate), dueDate: day(r.DueDate),
       totalCents, balanceCents: Math.max(balanceCents, 0), currency: currencyOf((r.CurrencyRef as { value?: unknown } | null | undefined)?.value),
-      payLink: balanceCents > 0 ? safePayLink(r.InvoiceLink) : null, itemQboIds, title: titleOf(r),
+      payLink: balanceCents > 0 ? safePayLink(r.InvoiceLink) : null, itemQboIds, title: titleOf(r, stock),
     };
     if (balanceCents > 0) open.push(invoice);
     else if (totalCents > 0 && invoice.date !== null && invoice.date >= since) paid.push(invoice);

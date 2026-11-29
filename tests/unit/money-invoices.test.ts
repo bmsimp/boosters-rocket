@@ -156,6 +156,29 @@ describe("what an invoice is for (its title)", () => {
     expect(titleOf({ Line: [{ DetailType: "DescriptionOnly", Description: "Thanks for marching", DescriptionLineDetail: {} }, sale(undefined, undefined)] })).toBe("Thanks for marching");
   });
 
+  it("passes over a message in the words of QuickBooks' default one for the first product line", () => {
+    for (const value of ["Thank you for your business and have a great day!", "Thanks for your support of the band!", "Make checks payable to Lincoln Band Boosters",
+      "Please remit to PO Box 12", "We appreciate your prompt payment.", "Payment due upon receipt", "Net 30"]) {
+      expect(titleOf({ CustomerMemo: { value }, Line: [sale("Bus and hotel", "Trips:Spring trip")] })).toBe("Spring trip");
+    }
+    expect(titleOf({ CustomerMemo: { value: "Thank you for your business" } })).toBeNull();
+    for (const value of ["Spring trip deposit", "Thanksgiving tournament fee", "Fall uniform rental"]) {
+      expect(titleOf({ CustomerMemo: { value }, Line: [sale("x", "Other")] })).toBe(value);
+    }
+  });
+
+  it("passes over a message repeated across the invoices read: on two with different products, or on three or more", () => {
+    const memo = (Id: string, value: string, product: string) => inv(Id, "10", { CustomerMemo: { value }, Line: [sale(undefined, product)] });
+    // The club's own default message, in words no pattern knows: on invoices for different things.
+    const club = read([memo("1", "Go Panthers!", "Band fee"), memo("2", "go panthers!", "Spring trip")])!;
+    expect(club.invoices.map((i) => i.title)).toEqual(["Band fee", "Spring trip"]);
+    // Two parts of one trip with the same message keep it; a third invoice with it makes it the company's.
+    expect(read([memo("1", "Spring trip deposit", "Trip"), memo("2", "Spring trip deposit", "Trip")])!.invoices.map((i) => i.title)).toEqual(["Spring trip deposit", "Spring trip deposit"]);
+    expect(read([memo("1", "Spring trip", "Trip"), memo("2", "Spring trip", "Trip"), memo("3", "Spring trip", "Trip")])!.invoices.every((i) => i.title === "Trip")).toBe(true);
+    // A message on one invoice alone is that invoice's.
+    expect(read([memo("1", "Go Panthers!", "Band fee"), memo("2", "Spring trip deposit", "Trip")])!.invoices.map((i) => i.title)).toEqual(["Go Panthers!", "Spring trip deposit"]);
+  });
+
   it("passes over a line that says nothing for the next one", () => {
     expect(titleOf({ Line: [sale("  ", undefined), sale(undefined, "Uniform fee")] })).toBe("Uniform fee");
     expect(titleOf({ Line: [{ DetailType: "SalesItemLineDetail", SalesItemLineDetail: {} }, sale("Bus seat", undefined)] })).toBe("Bus seat");
