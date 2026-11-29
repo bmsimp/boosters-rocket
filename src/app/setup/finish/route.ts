@@ -8,6 +8,7 @@ import { clientIpFrom } from "@/lib/request";
 import { mailWorking } from "@/lib/mail/settings";
 import { booksStepOwed, BOOKS_FIRST_URL } from "@/lib/setup/books";
 import { writeAudit } from "@/lib/audit/log";
+import { preparePushKeys } from "@/lib/push/keys";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,9 @@ export async function GET(req: Request) {
   if (id.email !== state.adminEmail) return refuse("other_email");
   if (!(await effectivePermissions(id.staffUserId)).isAdmin) return refuse("not_admin");
   await finishSetup({ staffUserId: id.staffUserId, email: id.email, ip });
+  // The portal's Web Push keys, made now rather than at the first Display page or push (docs/agents/push.md). It never
+  // throws: a pair it can't make now is made at the worker's next wake.
+  await preparePushKeys();
   const res = to("/staff");
   res.cookies.delete(SETUP_COOKIE);
   return res;

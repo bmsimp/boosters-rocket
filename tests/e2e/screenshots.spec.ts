@@ -835,3 +835,31 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
   await settle(page);
   await page.screenshot(shot("store-parent-home", info.project.name));
 });
+
+// Web Push's Health line (the follow-ups to PR #142, docs/agents/push.md): the Notifications line on the Health page, with
+// the keys made (the Display page makes them when the worker hasn't, as no worker runs beside these tests) and taken
+// away after when this test made them. Light and dark, at each width. Nothing is pressed.
+test("the Health page's Notifications line, for the owner to look at", async ({ page, context }, info) => {
+  const hadKeys = (await sql`SELECT 1 FROM setting WHERE key = 'push.vapid'`).length > 0;
+  const parent = await context.browser()!.newContext();
+  try {
+    await parent.addCookies([parentSessionCookie()]);
+    const display = await parent.newPage();
+    await display.goto("/display");
+    await expect(display.getByRole("heading", { name: "Notifications" })).toBeVisible();
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/settings/health");
+      const line = page.locator('li[data-health="push"]');
+      await expect(line).toContainText("Notifications");
+      await expect(line).toContainText("In the last day:");
+      await settle(page);
+      await line.scrollIntoViewIfNeeded();
+      await page.screenshot(shot(`health-push-${scheme}`, info.project.name));
+      await line.screenshot({ path: `test-results/screenshots/health-push-line-${scheme}-${info.project.name}.png` });
+    }
+  } finally {
+    await parent.close();
+    if (!hadKeys) await sql`DELETE FROM setting WHERE key = 'push.vapid'`;
+  }
+});
