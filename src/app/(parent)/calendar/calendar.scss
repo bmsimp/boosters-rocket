@@ -22,7 +22,7 @@
   --fc-monarch-event: var(--primary);
   --fc-monarch-event-contrast: var(--on-primary);
   --fc-monarch-highlight: color-mix(in srgb, var(--primary-container) 40%, transparent);
-  --fc-monarch-now: var(--late);
+  --fc-monarch-now: var(--primary);
   // controls
   --fc-monarch-selected: var(--secondary-container);
   --fc-monarch-selected-foreground: var(--on-secondary-container);
@@ -76,13 +76,27 @@
 // The Month (FullCalendar's dayGrid). Its toolbar wraps on a phone, so Previous and Next never run off the card.
 .calendar-frame .calendar-toolbar, .calendar-frame .calendar-toolbar > *, .calendar-frame .calendar-toolbar > * > * { flex-wrap: wrap; row-gap: var(--s2); min-width: 0; }
 .calendar-frame .calendar-toolbar > * { flex-shrink: 1; max-width: 100%; }
+// Its buttons are touch targets, with room between Previous and Next; "+2 more" too, in our label size.
+.calendar-frame .calendar-toolbar button { min-height: var(--target); }
+.calendar-frame .calendar-toolbar > * > * { gap: var(--s2); }
+.calendar-frame .calendar-more { display: flex; align-items: center; min-height: var(--target); }
+.calendar-frame .calendar-more, .calendar-frame .calendar-more * { font: var(--label-l); }
+// Today's date is marked in the club's primary (the theme's tertiary): never a color that reads as late.
+.calendar-month {
+  --fc-monarch-tertiary: var(--primary);
+  --fc-monarch-tertiary-foreground: var(--on-primary);
+  --fc-monarch-tertiary-over: color-mix(in srgb, var(--on-primary) var(--sl-hover), var(--primary));
+  --fc-monarch-tertiary-down: color-mix(in srgb, var(--on-primary) var(--sl-press), var(--primary));
+}
+// The days' names in our label size, as written ("Sun"), not in capitals.
+.calendar-weekday { font: var(--label-l); text-transform: none; letter-spacing: normal; color: var(--on-surface-variant); }
 // Each item is a block in its kind's fill and that fill's own ink (set on the item from our tokens), never under our
-// smallest size. On a phone a day is too narrow for its words to wrap well: each item is one line, its title cut short
-// with an ellipsis, its time left to a screen reader ("Cancelled:" and "To do:" stay), and its link still names it in full.
+// smallest size. On a phone a day is narrow: an item's time is left to a screen reader ("Cancelled:" and "To do:" stay)
+// and its title wraps, broken with hyphens where a word is wider than the day.
 .calendar-month-item { display: block; padding: 2px var(--s1); font: var(--label-m); font-weight: 500; white-space: normal; overflow-wrap: break-word; }
 .calendar-look-cancelled .calendar-month-item { text-decoration: line-through; text-decoration-thickness: 1px; }
 @media (max-width: 599px) {
-  .calendar-month-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px; }
+  .calendar-month-item { padding: 2px; hyphens: auto; overflow-wrap: anywhere; }
   .calendar-month-time { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 // The key under the grid: each fill with its words.
@@ -91,6 +105,6 @@
 .calendar-key span::before { content: ""; display: inline-block; width: 0.75rem; height: 0.75rem; margin-right: var(--s2); border-radius: var(--shape-xs);
   vertical-align: -1px; background: var(--key); border: 1px solid var(--outline-variant); }
 .calendar-key-club { --key: var(--secondary-container); }
-.calendar-key-own { --key: var(--primary-container); }
+.calendar-key-own { --key: var(--primary); }
 .calendar-key-due { --key: var(--due-container); }
 .calendar-key-cancelled { --key: var(--neutral-container); }

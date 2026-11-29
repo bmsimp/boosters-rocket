@@ -82,7 +82,7 @@ export type MonthItem = {
 /** Each kind's fill and ink, our tokens by name (never a color value), repeating what its words already say. */
 const LOOK: Record<MonthItem["look"], { color: string; contrastColor: string }> = {
   club: { color: "var(--secondary-container)", contrastColor: "var(--on-secondary-container)" },
-  own: { color: "var(--primary-container)", contrastColor: "var(--on-primary-container)" },
+  own: { color: "var(--primary)", contrastColor: "var(--on-primary)" },
   due: { color: "var(--due-container)", contrastColor: "var(--on-surface)" },
   cancelled: { color: "var(--neutral-container)", contrastColor: "var(--on-surface-variant)" },
 };
@@ -118,6 +118,8 @@ export function Month({ items, today, from, until }: { items: MonthItem[]; today
         fixedWeekCount={false}
         dayMaxEvents={3}
         moreLinkContent={(arg) => `+${arg.num} more`}
+        moreLinkClass="calendar-more"
+        dayHeaderContent={(arg) => <span className="calendar-weekday">{arg.text}</span>}
         displayEventTime={false}
         eventDisplay="block"
         headerToolbarClass="calendar-toolbar"

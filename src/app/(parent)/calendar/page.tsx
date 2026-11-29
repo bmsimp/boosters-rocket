@@ -28,7 +28,7 @@ const VIEWS: { view: View; words: string; href: string }[] = [
 /** Agenda and Month: two links in a connected group, so Back and a shared address both work. */
 function ViewSwitch({ view }: { view: View }) {
   return (
-    <nav className="connected calendar-switch" aria-label="Show">
+    <nav className="connected calendar-switch" aria-label="Calendar view">
       <div className="connected-options">
         {VIEWS.map((v) => (
           <Link key={v.view} className="connected-option" href={v.href} aria-current={v.view === view ? "page" : undefined}>{v.words}</Link>

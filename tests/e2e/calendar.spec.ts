@@ -104,7 +104,7 @@ test("the parent's Month and Home's Coming up", async ({ page, context }) => {
   await context.addCookies([parentSessionCookie()]);
   await page.goto("/calendar");
   const main = page.getByRole("main");
-  await main.getByRole("navigation", { name: "Show" }).getByRole("link", { name: "Month" }).click();
+  await main.getByRole("navigation", { name: "Calendar view" }).getByRole("link", { name: "Month" }).click();
   await expect(page).toHaveURL(/\/calendar\?view=month$/);
   await expect(main.getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "page");
   await expect(main.getByRole("button", { name: "Previous month" })).toBeVisible();
