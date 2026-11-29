@@ -63,7 +63,7 @@ describe("database rate limits", () => {
     // registration night (spec §1 Rate limits). All in 15 minutes.
     const window = { windowMs: 15 * 60 * 1000 };
     const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, buyout_parent,
-      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, ...signIn } = RATE_LIMITS;
+      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, ...signIn } = RATE_LIMITS;
     expect(signIn).toEqual({ code_send_email: { max: 3, ...window }, code_send_ip: { max: 60, ...window }, code_check_ip: { max: 180, ...window },
       // Choosing a password from a set-up or reset link (src/lib/parents/password-set.ts): a flood per IP address, as
       // the code request's, and the tries one link may take (a token can't be guessed).
@@ -83,6 +83,11 @@ describe("database rate limits", () => {
     // A parent's own phone and address (src/lib/parents/contact-edits.ts), counted per person: a handful of saves an
     // hour. Opening the edit page takes no count.
     expect(contact_save_parent).toEqual({ max: 6, windowMs: 60 * 60 * 1000 });
+    // A family's calendar link (src/lib/calendar/feed.ts): 60 fetches an hour per link, misses alone per IP address,
+    // and a guardian's presses on it, 10 an hour.
+    expect(calendar_feed_token).toEqual({ max: 60, windowMs: 60 * 60 * 1000 });
+    expect(calendar_feed_miss_ip).toEqual({ max: 600, windowMs: 60 * 60 * 1000 });
+    expect(calendar_link_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });
     // Opening a form to sign and checking how it stands (src/lib/forms/signing.ts), counted per person: each asks the
     // club's Documenso once. A family signing a dozen forms in a sitting stays well under it.
     expect(form_open_parent).toEqual({ max: 120, ...window });

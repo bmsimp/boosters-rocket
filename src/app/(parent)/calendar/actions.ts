@@ -8,6 +8,7 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const REFUSED: Record<Extract<FeedPress, { ok: false }>["reason"], string> = {
   rate_limited: "That's a lot of changes to your link in a short time. Try again in an hour.",
   feeds_off: "Your club has turned calendar links off for now.",
+  gone: "That didn't go through. Please try again. If it keeps happening, sign out and back in.",
 };
 
 /**
@@ -17,14 +18,14 @@ const REFUSED: Record<Extract<FeedPress, { ok: false }>["reason"], string> = {
  * doesn't take.
  */
 export const makeCalendarLinkAction = parentAction(async (ctx): Promise<Done> => {
-  const r = await makeFeed({ familyId: ctx.familyId, parentId: ctx.parentId, actor: { door: "parent", id: ctx.parentId, label: ctx.email }, ip: ctx.ip });
+  const r = await makeFeed({ familyId: ctx.familyId, parentId: ctx.parentId, sessionId: ctx.sessionId, actor: { door: "parent", id: ctx.parentId, label: ctx.email }, ip: ctx.ip });
   if (!r.ok) return { ok: false, errors: [REFUSED[r.reason]] };
   revalidatePath("/calendar");
   return { ok: true, message: r.made === "replaced" ? "Your new link is ready. Add it to your calendar again." : "Your link is ready." };
 });
 
 export const removeCalendarLinkAction = parentAction(async (ctx): Promise<Done> => {
-  const r = await removeFeed({ familyId: ctx.familyId, parentId: ctx.parentId, actor: { door: "parent", id: ctx.parentId, label: ctx.email }, ip: ctx.ip });
+  const r = await removeFeed({ familyId: ctx.familyId, parentId: ctx.parentId, sessionId: ctx.sessionId, actor: { door: "parent", id: ctx.parentId, label: ctx.email }, ip: ctx.ip });
   if (!r.ok) return { ok: false, errors: [REFUSED[r.reason]] };
   revalidatePath("/calendar");
   return { ok: true, message: "Your link is off. Calendars using it stop updating." };

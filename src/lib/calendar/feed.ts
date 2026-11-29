@@ -15,17 +15,17 @@
 // (guardianRowCounts()). Every refusal is the same answer.
 import "server-only";
 import { createHmac, randomBytes } from "node:crypto";
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, gt, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
-import { calendarFeed, guardian, parent } from "@/lib/db/schema";
+import { calendarFeed, guardian, parent, parentAuthSession } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { getParentSettings, parentDoorClosed } from "@/lib/parents/settings";
-import { rateLimitFull, takeRateLimit } from "@/lib/parents/rate-limit";
+import { takeRateLimit } from "@/lib/parents/rate-limit";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
@@ -62,22 +62,26 @@ export const feedAddress = (token: string): string => `${env.APP_URL.replace(/\/
 export type FeedOwner = { familyId: AppFamilyId; parentId: string };
 
 /**
- * The guardian's own link for this family, opened from its seal, or null when they have none (or its seal can't be
- * opened, after the portal's key was replaced without the old one kept: a new link is then made over it).
+ * The guardian's own link for this family, opened from its seal, or null when they have none, when its seal can't be
+ * opened (the portal's key replaced without the old one kept), or when the token no longer gives the row's hash (the
+ * server secret replaced): a link that would answer nothing is never shown, and Make my calendar link makes a new one
+ * over it.
  */
 export async function myFeedAddress(who: FeedOwner): Promise<string | null> {
   const [row] = await db.select().from(calendarFeed).where(and(eq(calendarFeed.familyId, who.familyId), eq(calendarFeed.parentId, who.parentId)));
   if (!row) return null;
   try {
-    return feedAddress(secretBox().open({ ciphertext: row.tokenCiphertext, keyId: row.tokenKeyId }, feedAad(row.id, row.familyId, row.parentId)));
+    const token = secretBox().open({ ciphertext: row.tokenCiphertext, keyId: row.tokenKeyId }, feedAad(row.id, row.familyId, row.parentId));
+    return hashFeedToken(token) === row.tokenHash ? feedAddress(token) : null;
   } catch (e) {
     if (e instanceof SecretBoxError) return null;
     throw e;
   }
 }
 
-export type FeedPress = { ok: true; made: "created" | "replaced" | "removed" | "none" } | { ok: false; reason: "rate_limited" | "feeds_off" };
-type Op = FeedOwner & { actor: Actor; ip: string | null };
+export type FeedPress = { ok: true; made: "created" | "replaced" | "removed" | "none" } | { ok: false; reason: "rate_limited" | "feeds_off" | "gone" };
+/** A press: whose link, from the session, and the session itself, found again under the person's row. */
+type Op = FeedOwner & { sessionId: string; actor: Actor; ip: string | null };
 
 /** A guardian's presses are counted per person; a full window is audited once. */
 async function pressAllowed(o: Op): Promise<boolean> {
@@ -87,6 +91,24 @@ async function pressAllowed(o: Op): Promise<boolean> {
     await writeAudit({ actor: o.actor, action: "calendar.feed.refused", targetType: "family", targetId: String(o.familyId), after: { code: "rate_limited" }, ip: o.ip });
   }
   return false;
+}
+
+/**
+ * A press's transaction holds the person's row first (as an Admin's reset and a guardian's removal do, so a press waits
+ * for either and never lands after it), then this guardian's link for this family, so two presses are taken in turn;
+ * and finds again that the person isn't blocked, the session that pressed still stands and its guardian row in the
+ * family still counts.
+ */
+async function holdForPress(tx: Tx, o: Op): Promise<boolean> {
+  const [p] = await tx.select({ id: parent.id, blocked: parent.blocked }).from(parent).where(eq(parent.id, o.parentId)).for("update");
+  if (!p || p.blocked) return false;
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`booster.calendar-feed:${String(o.familyId)}:${o.parentId}`}))`);
+  const [session] = await tx.select({ id: parentAuthSession.id }).from(parentAuthSession)
+    .where(and(eq(parentAuthSession.id, o.sessionId), gt(parentAuthSession.expiresAt, new Date())));
+  if (!session) return false;
+  const [g] = await tx.select({ id: guardian.id }).from(guardian)
+    .where(and(eq(guardian.parentId, o.parentId), eq(guardian.familyId, o.familyId), guardianRowCounts(await studentsRuleInForce(tx)))).limit(1);
+  return g !== undefined;
 }
 
 /**
@@ -100,7 +122,7 @@ export async function makeFeed(o: Op): Promise<FeedPress> {
   const token = newFeedToken();
   return db.transaction(async (tx) => {
     // Two presses at once are taken in turn, so the seal always names the row's own id.
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`booster.calendar-feed:${o.familyId}:${o.parentId}`}))`);
+    if (!(await holdForPress(tx, o))) return { ok: false as const, reason: "gone" as const };
     const [old] = await tx.select({ id: calendarFeed.id }).from(calendarFeed)
       .where(and(eq(calendarFeed.familyId, o.familyId), eq(calendarFeed.parentId, o.parentId)));
     const id = old?.id ?? crypto.randomUUID();
@@ -118,6 +140,7 @@ export async function makeFeed(o: Op): Promise<FeedPress> {
 export async function removeFeed(o: Op): Promise<FeedPress> {
   if (!(await pressAllowed(o))) return { ok: false, reason: "rate_limited" };
   return db.transaction(async (tx) => {
+    if (!(await holdForPress(tx, o))) return { ok: false as const, reason: "gone" as const };
     const gone = await tx.delete(calendarFeed).where(and(eq(calendarFeed.familyId, o.familyId), eq(calendarFeed.parentId, o.parentId)))
       .returning({ id: calendarFeed.id });
     if (gone.length === 0) return { ok: true as const, made: "none" as const };
@@ -126,9 +149,13 @@ export async function removeFeed(o: Op): Promise<FeedPress> {
   });
 }
 
-/** Ends every calendar link of a person, in the caller's transaction (an Admin's reset of their sign-in), and says how many. */
-export async function endPersonFeeds(parentId: string, tx: Tx): Promise<number> {
-  return (await tx.delete(calendarFeed).where(eq(calendarFeed.parentId, parentId)).returning({ id: calendarFeed.id })).length;
+/**
+ * Ends a person's calendar links, in the caller's transaction, and says how many: every one (an Admin's reset of their
+ * sign-in), or the one for a family (their guardian row in it closed: closeMembership(), src/lib/parents/membership.ts).
+ */
+export async function endPersonFeeds(parentId: string, tx: Tx, familyId?: AppFamilyId): Promise<number> {
+  return (await tx.delete(calendarFeed).where(and(eq(calendarFeed.parentId, parentId), familyId === undefined ? undefined : eq(calendarFeed.familyId, familyId)))
+    .returning({ id: calendarFeed.id })).length;
 }
 
 /** How many links families hold now: a count only, for Settings. */
@@ -143,8 +170,11 @@ const REFUSED: FeedAnswer = { ok: false };
 const SYSTEM: Actor = { door: "system", id: null, label: "calendar link" };
 
 /**
- * A miss (a token no row holds, or no token at all): counted against the address it came from, and once that count
- * fills, audited once for the window with no person and no token.
+ * A miss (a token no row holds, or no token at all): counted against the address it came from until that count is
+ * full; then nothing more is counted, and the first miss refused is audited once for the window, with no person and no
+ * token. A full count stops nothing but misses: a live link fetched from the same address (a calendar service's shared
+ * fetcher) is still answered, since a token of 32 random bytes can't be guessed whatever the count; the count bounds
+ * the work one address's misses can cause.
  */
 async function miss(ip: string | null, now: Date): Promise<FeedAnswer> {
   if (ip && (await takeRateLimit("calendar_feed_miss_ip", ip, now)) === "first_refusal") {
@@ -168,13 +198,11 @@ async function standing(row: { familyId: AppFamilyId; parentId: string }): Promi
 
 /**
  * Answers a fetch of `/api/calendar/<file>` from `ip`. The address's last part must be a token and `.ics`; the token is
- * looked up by its keyed hash alone. Over its IP address's limit of misses, a request gets the refusal before any
- * lookup; a link over its own limit gets it too, that window's first audited with no person. Not audited otherwise: a
- * fetch is a calendar service, every few hours.
+ * looked up by its keyed hash alone, an index's equality on a value only the server can work out, so how long the
+ * lookup takes says nothing of how near a guess came. A link over its own limit gets the refusal, that window's first
+ * audited with no person. Not audited otherwise: a fetch is a calendar service, every few hours.
  */
 export async function answerFeed(file: unknown, ip: string | null, now = new Date()): Promise<FeedAnswer> {
-  // Full, the window counts nothing more: this take only finds whether its refusal is the first, to audit it once.
-  if (ip && (await rateLimitFull("calendar_feed_miss_ip", ip, now))) return miss(ip, now);
   const token = typeof file === "string" ? FEED_FILE.exec(file)?.[1] : undefined;
   if (!token) return miss(ip, now);
   const hash = hashFeedToken(token);

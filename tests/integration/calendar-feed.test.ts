@@ -1,16 +1,20 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { asParent, renderPage } from "../helpers/signed-in";
 import { createHash, createHmac } from "node:crypto";
-import { and, asc, eq, like } from "drizzle-orm";
+import { and, asc, eq, inArray, like } from "drizzle-orm";
 import { env } from "@/env";
 import { db } from "@/lib/db/client";
-import { auditLog, calendarFeed, family, guardian, parent, rateLimitEvent } from "@/lib/db/schema";
+import { auditLog, calendarFeed, family, guardian, parent, parentAuthSession, rateLimitEvent, requirement, volunteerEvent, volunteerShift } from "@/lib/db/schema";
 import { GET } from "@/app/api/calendar/[file]/route";
 import CalendarPage from "@/app/(parent)/calendar/page";
 import { makeCalendarLinkAction, removeCalendarLinkAction } from "@/app/(parent)/calendar/actions";
 import { endPersonFeeds, hashFeedToken, myFeedAddress } from "@/lib/calendar/feed";
 import { setCalendarFeedsAllowed } from "@/lib/settings/calendar";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
+import { closeMembership } from "@/lib/parents/membership";
+import { clubToday } from "@/lib/settings/club";
+import { daysAfter } from "@/lib/volunteer/clock";
+import { BAND_CAMP, TRIP_DEPOSIT } from "../helpers/season";
 import { resetDb } from "../helpers/db";
 import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";
 import { seedTwoFamilies, type SeededParent } from "../helpers/parent";
@@ -40,6 +44,12 @@ let refusal: Awaited<ReturnType<typeof whole>>;
 beforeEach(async () => {
   await resetDb();
   ({ a, b } = await seedTwoFamilies());
+  // The season's two payments due within the link's window (one tracked by hand, $40 each), and the shared shift on a
+  // day the link reaches, so its file holds due dates and sign-ups for each family too.
+  const today = await clubToday();
+  await db.update(requirement).set({ dueOn: daysAfter(today, 6) }).where(inArray(requirement.title, [TRIP_DEPOSIT, BAND_CAMP]));
+  const [shift] = await db.select({ eventId: volunteerShift.eventId }).from(volunteerShift).where(eq(volunteerShift.id, a.volunteer!.shiftId));
+  await db.update(volunteerEvent).set({ onDate: daysAfter(today, 3) }).where(eq(volunteerEvent.id, shift!.eventId));
   refusal = await whole(await fetchFeed(`${"x".repeat(43)}.ics`, "192.0.2.200"));
 });
 
@@ -59,12 +69,18 @@ describe("a link answers its own family's calendar and nothing else", () => {
     for (const note of [...a.season!.staffOnly, ...b.season!.staffOnly]) expect(body, note).not.toContain(note);
     // Not even its own token: the file names nothing a stranger could fetch it again with.
     expect(body).not.toContain(a.calendar!.feed!.token);
-    expect(body).not.toMatch(/\$\d/);
+    // Its due dates and sign-ups, a payment's in its words alone: never an amount.
+    expect(body).toContain(`SUMMARY:Payment due: ${TRIP_DEPOSIT}`);
+    expect(body).toContain(`SUMMARY:Payment due: ${BAND_CAMP}`);
+    expect(body).toMatch(/SUMMARY:[^\r\n]*signed up: /); // its own place on the shared shift, by whoever of the family holds it
+    expect(body).not.toMatch(/\$\s?\d|\b40\.00\b|4000/);
   });
 
   it("gives family B its own, and nothing of A", async () => {
     const body = await (await fetchFeed(fileOf(b))).text();
     for (const words of b.calendar!.page) expect(body).toContain(words);
+    expect(body).toContain(`SUMMARY:Payment due: ${TRIP_DEPOSIT}`);
+    expect(body).toMatch(/SUMMARY:You're signed up/);
     for (const m of a.markers) expect(body, `A's ${m}`).not.toContain(m);
     for (const note of [...a.season!.staffOnly, ...b.season!.staffOnly]) expect(body, note).not.toContain(note);
   });
@@ -130,6 +146,18 @@ describe("every refusal is the same answer", () => {
     await same(fileOf(b));
   });
 
+  it("ends the link for good when the person's guardian row in the family is closed: a reinstate doesn't bring it back", async () => {
+    await db.transaction(async (tx) => {
+      const [row] = await tx.select().from(guardian).where(and(eq(guardian.parentId, a.identity.parentId), eq(guardian.familyId, a.identity.familyId))).for("update");
+      await closeMembership(tx, row!, { reason: "removed", actor: { door: "staff", id: null, label: "admin@club.example" } });
+    });
+    await same(fileOf(a));
+    await db.update(guardian).set({ status: "active", disabledReason: null }).where(eq(guardian.parentId, a.identity.parentId));
+    await same(fileOf(a));
+    expect(await db.select().from(calendarFeed).where(eq(calendarFeed.parentId, a.identity.parentId))).toEqual([]);
+    expect((await db.select().from(auditLog).where(eq(auditLog.action, "parent.access.ended")))[0]!.after).toMatchObject({ calendarLinksEnded: 1 });
+  });
+
   it("answers the same once an Admin's reset of the person has ended their links", async () => {
     expect(await db.transaction((tx) => endPersonFeeds(a.identity.parentId, tx))).toBe(1);
     await same(fileOf(a));
@@ -137,6 +165,8 @@ describe("every refusal is the same answer", () => {
   });
 });
 
+// A guess can't be helped by timing: the address's token is never compared with anything, only its keyed hash looked up
+// by an index's equality, so how long a lookup takes depends on a value the guesser can't work out. These hold that.
 describe("the token is looked up by its keyed hash alone", () => {
   it("stores neither the token nor an unkeyed hash of it, only the keyed one and a seal", async () => {
     const token = a.calendar!.feed!.token;
@@ -152,6 +182,12 @@ describe("the token is looked up by its keyed hash alone", () => {
     await db.update(calendarFeed).set({ tokenHash: hashFeedToken(other) }).where(eq(calendarFeed.id, a.calendar!.feed!.id));
     expect((await fetchFeed(fileOf(a))).status).toBe(404);
     expect((await fetchFeed(`${other}.ics`)).status).toBe(200);
+  });
+
+  it("shows a guardian no link that would answer nothing: one whose token no longer gives its hash (the server secret replaced)", async () => {
+    expect(await myFeedAddress(a.identity)).toContain(a.calendar!.feed!.token);
+    await db.update(calendarFeed).set({ tokenHash: hashFeedToken("c".repeat(43)) }).where(eq(calendarFeed.id, a.calendar!.feed!.id));
+    expect(await myFeedAddress(a.identity)).toBeNull();
   });
 
   it("never writes a token or its hash to the audit log", async () => {
@@ -187,19 +223,24 @@ describe("the limits", () => {
     expect((await fetchFeed(fileOf(b))).status).toBe(200);
   });
 
-  it("counts only misses against an IP address; once full it answers even a live link with the refusal, and other addresses still get theirs", async () => {
+  it("counts only misses against an IP address, and once full refuses misses alone: a live link from that address is still answered", async () => {
     for (let i = 0; i < 3; i++) expect((await fetchFeed(fileOf(a), "203.0.113.9")).status).toBe(200);
     expect(await db.select().from(rateLimitEvent).where(and(eq(rateLimitEvent.kind, "calendar_feed_miss_ip"), eq(rateLimitEvent.subject, "203.0.113.9")))).toHaveLength(0);
     await fetchFeed(`${"q".repeat(43)}.ics`, "203.0.113.9");
     expect(await db.select().from(rateLimitEvent).where(and(eq(rateLimitEvent.kind, "calendar_feed_miss_ip"), eq(rateLimitEvent.subject, "203.0.113.9")))).toHaveLength(1);
 
     await fill("calendar_feed_miss_ip", IP, RATE_LIMITS.calendar_feed_miss_ip.max - 1);
+    const misses = () => db.select().from(rateLimitEvent).where(and(eq(rateLimitEvent.kind, "calendar_feed_miss_ip"), eq(rateLimitEvent.subject, IP)));
     expect(await whole(await fetchFeed(`${"z".repeat(43)}.ics`))).toEqual(refusal); // the last miss the window holds
-    expect(await whole(await fetchFeed(fileOf(a)))).toEqual(refusal); // refused before any lookup, and audited
-    expect(await whole(await fetchFeed(fileOf(a)))).toEqual(refusal); // and again, not audited again
+    expect(await misses()).toHaveLength(RATE_LIMITS.calendar_feed_miss_ip.max);
+    expect(await whole(await fetchFeed(`${"y".repeat(43)}.ics`))).toEqual(refusal); // refused, counted no more, audited
+    expect(await whole(await fetchFeed(`${"w".repeat(43)}.ics`))).toEqual(refusal); // and again, not audited again
+    expect(await misses()).toHaveLength(RATE_LIMITS.calendar_feed_miss_ip.max);
     expect((await audits()).map((r) => r.after)).toEqual([{ code: "ip_limit" }]);
     expect((await audits())[0]).toMatchObject({ actorId: null, targetId: null, ip: IP });
-    expect((await fetchFeed(fileOf(a), "203.0.113.10")).status).toBe(200);
+    // A calendar service's shared fetcher is never shut out of the live links it holds.
+    expect((await fetchFeed(fileOf(a))).status).toBe(200);
+    expect((await fetchFeed(fileOf(b))).status).toBe(200);
     expect((await fetchFeed(fileOf(a), null)).status).toBe(200);
   });
 });
@@ -228,6 +269,18 @@ describe("Add to my calendar, the guardian's presses", () => {
     expect(await db.select().from(calendarFeed).where(eq(calendarFeed.parentId, b.identity.parentId))).toEqual(before);
     expect((await fetchFeed(fileOf(b))).status).toBe(200);
     expect(JSON.stringify(await feedAudits())).not.toContain(String(b.identity.familyId));
+  });
+
+  it("refuses a press from a session that has ended, or a person blocked, and changes nothing", async () => {
+    const before = await db.select().from(calendarFeed);
+    asParent(a.identity);
+    await db.update(parent).set({ blocked: true }).where(eq(parent.id, a.identity.parentId));
+    for (const press of [makeCalendarLinkAction, removeCalendarLinkAction]) expect(await press()).toMatchObject({ ok: false });
+    await db.update(parent).set({ blocked: false }).where(eq(parent.id, a.identity.parentId));
+    await db.delete(parentAuthSession).where(eq(parentAuthSession.id, a.identity.sessionId));
+    for (const press of [makeCalendarLinkAction, removeCalendarLinkAction]) expect(await press()).toMatchObject({ ok: false });
+    expect(await db.select().from(calendarFeed)).toEqual(before);
+    expect(await feedAudits()).toEqual([]);
   });
 
   it("refuses a new link while the club has links off, and turning one off still works", async () => {

@@ -108,9 +108,9 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   // A family's private calendar link (src/lib/calendar/feed.ts; the calendar spec, section 5). Calendar services fetch
   // from a few shared addresses, so a link is limited by itself: 60 fetches an hour per link, counted under its keyed
   // hash (never the token), far more than a service that checks every few hours. Only a fetch that names no link (an
-  // unknown, replaced or turned-off one, or a guess) counts against its IP address, 600 an hour, and once that is full
-  // the address gets the one answer without a lookup, so guessing is slow while a service's fetches of live links are
-  // never shut out by them. Not applied with no address.
+  // unknown, replaced or turned-off one, or a guess) counts against its IP address, 600 an hour, which bounds the work
+  // one address's misses cause; a full count never shuts out a live link fetched from that address (a service's shared
+  // fetcher), since a token of 32 random bytes can't be guessed whatever the count. Not applied with no address.
   calendar_feed_token: { max: 60, windowMs: 60 * 60 * 1000 },
   calendar_feed_miss_ip: { max: 600, windowMs: 60 * 60 * 1000 },
   // A guardian making a new calendar link or turning theirs off (the Add to my calendar Drawer), counted per person:
@@ -135,17 +135,6 @@ export type RateLimitTake = "taken" | "first_refusal" | "refused";
  */
 export async function takeRateLimit(kind: RateLimitKind, subject: string, now = new Date()): Promise<RateLimitTake> {
   return (await takeRateLimitPlace(kind, subject, now)).take;
-}
-
-/**
- * Whether the window for (kind, subject) is full now, counting nothing: a caller that counts only some events (a
- * calendar link's misses) asks first, and refuses the rest while it is.
- */
-export async function rateLimitFull(kind: RateLimitKind, subject: string, now = new Date()): Promise<boolean> {
-  const { max, windowMs } = RATE_LIMITS[kind];
-  const [{ n }] = (await db.select({ n: count() }).from(rateLimitEvent)
-    .where(and(eq(rateLimitEvent.kind, kind), eq(rateLimitEvent.subject, subject), gt(rateLimitEvent.at, new Date(now.getTime() - windowMs))))) as [{ n: number }];
-  return n >= max;
 }
 
 /**
