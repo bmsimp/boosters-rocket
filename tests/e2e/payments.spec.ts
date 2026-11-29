@@ -37,7 +37,9 @@ test("a parent sees what the family owes, each open invoice, the total and what 
   await expect(lines.nth(1)).not.toContainText("Paying instead of volunteering");
   await expect(lines.nth(0).locator(".list-amount")).toHaveText("$100.00");
   await expect(lines.nth(0).locator(".when.late")).toHaveText(/^Was due \S.*\d{4}$/);
-  await expect(lines.nth(1)).toContainText("Invoice QZ-1041, Xochitl Quetzalcoatl");
+  // Called by what it is for (its stored title), its number on its meta line; QZ-1042 has no title, so its number names it.
+  await expect(lines.nth(1).locator(".list-title")).toHaveText("Spring trip deposit, Xochitl Quetzalcoatl");
+  await expect(lines.nth(1)).toContainText("Invoice QZ-1041");
   await expect(lines.nth(1).locator(".list-amount")).toHaveText("$85.00");
   await expect(lines.nth(1).locator(".when.soon")).toHaveText(/^Due \S.*, in [78] days$/); // 8 by the club's date (UTC here, as the seed counts), or 7 when the run crosses that midnight
   await expect(lines.nth(1)).toContainText("Invoice date ");
@@ -47,6 +49,7 @@ test("a parent sees what the family owes, each open invoice, the total and what 
 
   const paid = page.getByRole("region", { name: "Paid in the last 12 months" });
   await expect(paid.locator(".list-row")).toHaveCount(1);
+  await expect(paid).toContainText("Band fee");
   await expect(paid).toContainText("Invoice QZ-1017");
   await expect(paid.locator(".list-amount")).toHaveText("$150.00");
   await expect(paid.locator(".list-status")).toHaveText("Paid");
@@ -58,7 +61,7 @@ test("Pay is a plain link to QuickBooks' payment page: one per invoice that has 
   await page.goto("/payments");
   const pays = page.locator("a.pay");
   await expect(pays).toHaveCount(1); // the invoice with no link has no button
-  const pay = page.getByRole("link", { name: "Pay $85.00, invoice QZ-1041 for Xochitl Quetzalcoatl" });
+  const pay = page.getByRole("link", { name: "Pay $85.00, Spring trip deposit, invoice QZ-1041 for Xochitl Quetzalcoatl" });
   await expect(pay).toHaveAttribute("href", PAY_LINK);
   await expect(pay).toHaveAttribute("rel", "noopener noreferrer");
   await expect(pay).toHaveAttribute("referrerpolicy", "no-referrer");

@@ -49,7 +49,7 @@ describe("QuickBooks' invoice due dates on a family's calendar", () => {
   it("puts each of the family's own invoices on its due day, open ones To pay and the paid one Paid, with no amount", async () => {
     const items = await invoiceItems(a);
     expect(items.map((i) => i.title)).toEqual([
-      "Payment due: Invoice INV-ALDERQUIST-7103", "Payment due: Invoice INV-ALDERQUIST-7101", "Payment due: Invoice INV-ALDERQUIST-7102",
+      "Payment due: Invoice INV-ALDERQUIST-7103", "Payment due: Invoice INV-ALDERQUIST-7101", "Payment due: Alderquist pennant fundraiser (Invoice INV-ALDERQUIST-7102)",
     ]);
     expect(items.map((i) => [i.startsOn, i.stateWords, i.href, i.allDay])).toEqual([
       [daysAfter(today, 3), "Paid", "/payments", true], [daysAfter(today, 5), "To pay", "/payments", true], [daysAfter(today, 6), "To pay", "/payments", true],
@@ -65,7 +65,11 @@ describe("QuickBooks' invoice due dates on a family's calendar", () => {
     for (const s of [...numbers(FAMILY_B), FAMILY_B.family.qboId]) expect(aText).not.toContain(s);
     for (const s of [...numbers(FAMILY_A), FAMILY_A.family.qboId]) expect(bText).not.toContain(s);
     // B's paid invoice is due first.
-    expect((await invoiceItems(b)).map((i) => i.title)).toEqual(["INV-BRACKENMOOR-8203", "INV-BRACKENMOOR-8201", "INV-BRACKENMOOR-8202"].map((n) => `Payment due: Invoice ${n}`));
+    expect((await invoiceItems(b)).map((i) => i.title)).toEqual(["Payment due: Invoice INV-BRACKENMOOR-8203", "Payment due: Invoice INV-BRACKENMOOR-8201",
+      "Payment due: Brackenmoor jersey order (Invoice INV-BRACKENMOOR-8202)"]);
+    // Nor another family's invoice titles: what each is for is that family's own.
+    expect(aText).not.toContain("Brackenmoor jersey order");
+    expect(bText).not.toContain("Alderquist pennant fundraiser");
   });
 
   it("shows nothing of a stored row that holds an invoice of a customer who isn't the family's", async () => {
@@ -126,7 +130,7 @@ describe("QuickBooks' invoice due dates on a family's calendar", () => {
     const familyId = await recordOfCustomer(FAMILY_A.family.qboId, "family");
     const [row] = await db.select().from(familyMoney).where(eq(familyMoney.familyId, familyId));
     const s = FAMILY_A.students[0]!;
-    const invoices = row!.invoices!.map((i, n) => (n === 0 ? { ...i, customerQboId: s.qboId, forName: s.name } : n === 1 ? { ...i, number: null } : i));
+    const invoices = row!.invoices!.map((i, n) => (n === 0 ? { ...i, customerQboId: s.qboId, forName: s.name } : n === 1 ? { ...i, number: null, title: null } : i));
     await db.update(familyMoney).set({ invoices }).where(eq(familyMoney.familyId, familyId));
     const items = await invoiceItems(a);
     expect(items.map((i) => i.title)).toEqual(["Payment due: Invoice INV-ALDERQUIST-7103", "Payment due: Invoice INV-ALDERQUIST-7101", "Payment due"]);

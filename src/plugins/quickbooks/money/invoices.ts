@@ -48,6 +48,107 @@ export function itemsOf(lines: unknown): string[] | null {
   return [...found].sort(byNumber);
 }
 
+/** How long an invoice's title may be, in characters: it is said on one line of a calendar and a list. */
+export const TITLE_MAX = 60;
+/**
+ * Control characters, a lone half of a surrogate pair, and the invisible ones that turn text around or hide it (the
+ * tag characters among them): never kept in a title. The joiners (U+200C, U+200D) stay: emoji and some scripts need them.
+ */
+const UNSEEN = /[\p{Cc}\p{Cs}\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu;
+
+/**
+ * QuickBooks text as a short title: its first line with any words on it, with no control or invisible characters, its
+ * spaces closed up, and cut at a word to TITLE_MAX characters with "…" when longer. Null when nothing is left. Only
+ * ever text: it is drawn as a text node, and the feed writes it through its library's escaping.
+ */
+export function shortTitle(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  for (const raw of v.split(/\r\n|[\r\n\u2028\u2029\u0085]/)) {
+    const line = raw.replace(UNSEEN, " ").replace(/\s+/g, " ").trim();
+    if (!line) continue;
+    const chars = Array.from(line); // by code point, so an emoji is never cut in half
+    if (chars.length <= TITLE_MAX) return line;
+    const cut = chars.slice(0, TITLE_MAX - 1).join("");
+    const atWord = cut.lastIndexOf(" ");
+    return `${(atWord >= TITLE_MAX / 2 ? cut.slice(0, atWord) : cut).trimEnd()}…`;
+  }
+  return null;
+}
+
+/** A product's name as QuickBooks gives it on a line ("Fees:Spring trip deposit" for one in a category): its own part. */
+const itemName = (v: unknown): string | null => {
+  const name = typeof v === "string" ? v.split(":").map((p) => p.trim()).filter(Boolean).at(-1) : undefined;
+  return shortTitle(name);
+};
+
+/**
+ * What an invoice is for, said to the family (StoredInvoice.title): its message to the customer (`CustomerMemo`, which
+ * QuickBooks prints on the invoice the family is sent), else the first product line's product name or, with none, that
+ * line's description, both on the invoice too (a line that says nothing is passed over for the next); a line of words
+ * alone (`DescriptionOnly`, often a heading) only when no product line says anything. Lines of other kinds (a subtotal,
+ * a discount) are never read. Never the invoice's `PrivateNote`: that is the club's own note (a buy-out's carries the
+ * portal's marker), and nothing of it is read here. Null when there is nothing to say.
+ *
+ * A message that is not about this invoice is passed over for its lines (the owner's decision of 2026-11-29): one in
+ * the words QuickBooks' default message is written in ("Thank you for your business", STOCK_MESSAGE), or one in
+ * `stock`, the messages shownInvoices() found repeated across the invoices read with it (stockMessages()).
+ */
+export function titleOf(r: Raw, stock: ReadonlySet<string> = new Set()): string | null {
+  const memo = memoOf(r);
+  if (memo && !stock.has(memo.toLowerCase()) && !STOCK_MESSAGE.test(memo)) return memo;
+  return linesTitleOf(r);
+}
+
+/** An invoice's message to the customer as a short title (shortTitle), or null. */
+const memoOf = (r: Raw): string | null => shortTitle((r.CustomerMemo as { value?: unknown } | null | undefined)?.value);
+
+/**
+ * The words a company's default invoice message is written in, which QuickBooks puts on every invoice made with it: a
+ * thank-you, where to send a check, when to pay. Such a message says nothing of what an invoice is for.
+ */
+export const STOCK_MESSAGE = new RegExp([
+  String.raw`\bthank(s| you)\b.*\b(business|support|patronage|order|payment|purchase|prompt)`,
+  String.raw`^(thank(s| you)|we (appreciate|value)|it (was|is) a pleasure|have a (great|nice|good|wonderful))\b`,
+  String.raw`\b(checks?|cheques?) (payable|made out)\b`, String.raw`\bpayable to\b`, String.raw`^(please )?(remit|pay(ment)? (is )?due|make (all )?(checks?|payments?))\b`,
+  String.raw`\b(net ?\d+|due (up)?on receipt)\b`,
+].join("|"), "i");
+
+/**
+ * The messages shown on more than one invoice of this read that a product says differently, or on three or more of
+ * them: a company-wide message (QuickBooks' default one, under words of the club's own), not what any one invoice is for.
+ * Lowercased. Two invoices with the same message and the same product (two parts of one trip) keep it.
+ */
+export function stockMessages(raw: readonly unknown[]): Set<string> {
+  const seen = new Map<string, { count: number; lines: Set<string | null> }>();
+  for (const r of raw) {
+    if (!isRow(r)) continue;
+    const memo = memoOf(r)?.toLowerCase();
+    if (!memo) continue;
+    const s = seen.get(memo) ?? { count: 0, lines: new Set<string | null>() };
+    s.count += 1;
+    s.lines.add(linesTitleOf(r)?.toLowerCase() ?? null);
+    seen.set(memo, s);
+  }
+  return new Set([...seen].filter(([, s]) => s.count >= 3 || (s.count >= 2 && s.lines.size > 1)).map(([memo]) => memo));
+}
+
+/** What an invoice's lines say it is for (titleOf, without its message). */
+function linesTitleOf(r: Raw): string | null {
+  if (!Array.isArray(r.Line)) return null;
+  const lines = r.Line.filter(isRow);
+  for (const line of lines) {
+    if (!isRow(line.SalesItemLineDetail) && !isRow(line.GroupLineDetail)) continue;
+    const ref = isRow(line.SalesItemLineDetail) ? line.SalesItemLineDetail.ItemRef : (line.GroupLineDetail as Raw).GroupItemRef;
+    const said = itemName((ref as { name?: unknown } | null | undefined)?.name) ?? shortTitle(line.Description);
+    if (said) return said;
+  }
+  for (const line of lines) {
+    const said = line.DetailType === "DescriptionOnly" ? shortTitle(line.Description) : null;
+    if (said) return said;
+  }
+  return null;
+}
+
 /** Today as a calendar date, in UTC: only used to decide how far back paid invoices go. */
 export const utcDay = (at: Date = new Date()): string => at.toISOString().slice(0, 10);
 
@@ -79,6 +180,7 @@ export const paidInvoices = (invoices: StoredInvoice[]) => invoices.filter((i) =
 export function shownInvoices(raw: unknown[], forNames: ReadonlyMap<string, string | null>, today: string = utcDay()): ShownInvoices | null {
   const since = monthsBefore(today, PAID_MONTHS);
   const open: StoredInvoice[] = [], paid: StoredInvoice[] = [], seen = new Set<string>();
+  const stock = stockMessages(raw);
   for (const r of raw) {
     if (!isRow(r)) return null;
     const qboId = text(r.Id, 32), customer = ref(r.CustomerRef);
@@ -93,7 +195,7 @@ export function shownInvoices(raw: unknown[], forNames: ReadonlyMap<string, stri
     const invoice: StoredInvoice = {
       qboId, number: text(r.DocNumber, 50), customerQboId: customer, forName: forNames.get(customer) ?? null, date: day(r.TxnDate), dueDate: day(r.DueDate),
       totalCents, balanceCents: Math.max(balanceCents, 0), currency: currencyOf((r.CurrencyRef as { value?: unknown } | null | undefined)?.value),
-      payLink: balanceCents > 0 ? safePayLink(r.InvoiceLink) : null, itemQboIds,
+      payLink: balanceCents > 0 ? safePayLink(r.InvoiceLink) : null, itemQboIds, title: titleOf(r, stock),
     };
     if (balanceCents > 0) open.push(invoice);
     else if (totalCents > 0 && invoice.date !== null && invoice.date >= since) paid.push(invoice);

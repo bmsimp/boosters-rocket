@@ -561,6 +561,13 @@ export type StoredInvoice = {
    * requirement is met by. Missing on a row stored before the portal read them: such a row is read again, never guessed at.
    */
   itemQboIds?: string[];
+  /**
+   * What the invoice is for, in the club's own words to the family, short and on one line (titleOf in
+   * src/plugins/quickbooks/money/invoices.ts): its message to the customer, else its first line's product or description.
+   * Never its PrivateNote, the club's own note. QuickBooks text: shown as text only. Null when it has none; missing on a
+   * row stored before the portal read it, which is said by its number until the next read.
+   */
+  title?: string | null;
 };
 
 /**
