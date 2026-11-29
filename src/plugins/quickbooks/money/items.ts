@@ -9,6 +9,7 @@ import { isQboId, qboItems } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
+import { toCents } from "@/lib/cents";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
@@ -21,6 +22,24 @@ const GONE = "That isn't there any more. Reload the page.";
 /** A category groups products in QuickBooks and is never on an invoice line: it is not offered. */
 const NOT_SOLD = new Set(["Category"]);
 const text = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+
+/**
+ * What the club's store reads of an item (the store spec's section 9, slice Q1): its description, price, whether it is
+ * taxable, an Inventory item's count while it tracks one, and its category (what its full name has before the last
+ * colon). Each null when QuickBooks gave nothing usable; its words are QuickBooks text, kept as text.
+ */
+function storeFieldsOf(r: Record<string, unknown>): { description: string; unitPriceCents: number | null; taxable: boolean | null; qtyOnHand: number | null; category: string | null } {
+  const price = toCents(r.UnitPrice);
+  const full = typeof r.FullyQualifiedName === "string" ? r.FullyQualifiedName : "";
+  const qty = typeof r.QtyOnHand === "number" && Number.isFinite(r.QtyOnHand) ? Math.max(0, Math.min(1_000_000, Math.floor(r.QtyOnHand))) : null;
+  return {
+    description: typeof r.Description === "string" ? r.Description.slice(0, 4000) : "",
+    unitPriceCents: price !== null && price >= 0 && price <= 10_000_000 ? price : null,
+    taxable: typeof r.Taxable === "boolean" ? r.Taxable : null,
+    qtyOnHand: r.Type === "Inventory" && r.TrackQtyOnHand === true ? qty : null,
+    category: full.includes(":") ? text(full.slice(0, full.lastIndexOf(":")).replace(/:/g, " › "), 200) : null,
+  };
+}
 
 /** The products and services as last read from the company the roster cache came from, by name. Another company's are never listed. */
 export async function listItems(tx?: Tx): Promise<Item[]> {
@@ -65,7 +84,7 @@ export async function readItems(o: ItemOp & { pace?: () => Promise<void> }): Pro
     const qboId = text(r.Id, 32), type = text(r.Type, 40);
     if (qboId === null || !isQboId(qboId) || seen.has(qboId) || (type !== null && NOT_SOLD.has(type))) return [];
     seen.add(qboId);
-    return [{ qboId, name: text(r.Name, 200) ?? text(r.FullyQualifiedName, 200) ?? `Item ${qboId}`, type, active: r.Active === true || r.Active === "true", realmId, readAt: now }];
+    return [{ qboId, name: text(r.Name, 200) ?? text(r.FullyQualifiedName, 200) ?? `Item ${qboId}`, type, active: r.Active === true || r.Active === "true", realmId, readAt: now, ...storeFieldsOf(r) }];
   });
   return db.transaction(async (tx): Promise<Done> => {
     await tx.execute(sql`select pg_advisory_xact_lock(${ROSTER_LOCK})`);

@@ -4,13 +4,21 @@
 // source no longer sells is kept with `gone_at`, so orders still name it, and is never shown again. A new item starts
 // hidden: staff choose what families see. One audit row of counts for the read. Read by the worker and by Store items'
 // "Read the items again"; it reads no family.
+//
+// What the store adds to a source's items (the store spec's section 9.3, QuickBooks'): an item whose sizes are kept in
+// the portal (`own_sizes`) keeps them as they are, its words still the source's; and a size grouped from one of the
+// source's single items (Group as sizes: its group's `source_id` starts `group-`, each size's is the item's own) takes
+// that item's price and count, its name staff's, the item itself never shown alone again while it is in a group.
 import "server-only";
-import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, like, notInArray, notLike, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { Plugin, StoreCatalogItem } from "@/plugins/types";
 import { sourceText } from "./rules";
+
+/** What a group's `source_id` starts with: an item the store made of several of the source's (Group as sizes). */
+export const GROUP_PREFIX = "group-";
 
 /** At most this many items, and sizes of one item, are kept from one read: a catalog bigger than that is cut, and says so. */
 export const MAX_ITEMS = 500;
@@ -81,12 +89,28 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     const kept = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)));
     if (items.length === 0 && kept.length > 0) return { ok: false as const, why: "empty_answer" };
     const now = new Date();
+    // The sizes the store grouped from the source's single items: each member's id leads to its group's size.
+    const members = await tx.select({ id: storeOption.id, sourceId: storeOption.sourceId }).from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
+      .where(and(eq(storeItem.source, source), isNull(storeItem.goneAt), like(storeItem.sourceId, `${GROUP_PREFIX}%`), isNotNull(storeOption.sourceId)));
+    const memberOf = new Map(members.map((m) => [m.sourceId!, m.id]));
     let added = 0;
     const [{ top } = { top: 0 }] = await tx.select({ top: sql<number>`coalesce(max(${storeItem.place}), 0)::int` }).from(storeItem).where(eq(storeItem.source, source));
     let place = top;
     for (const i of items) {
-      const [had] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, source), eq(storeItem.sourceId, i.sourceId)));
+      const member = memberOf.get(i.sourceId);
+      if (member && i.options.length === 1) {
+        const o = i.options[0]!;
+        await tx.update(storeOption).set({ priceCents: o.priceCents, ...(o.stock === undefined ? { stockAtSource: false } : { stock: o.stock, stockAtSource: o.stock !== null }), goneAt: null, updatedAt: now })
+          .where(eq(storeOption.id, member));
+        continue;
+      }
+      const [had] = await tx.select({ id: storeItem.id, ownSizes: storeItem.ownSizes }).from(storeItem).where(and(eq(storeItem.source, source), eq(storeItem.sourceId, i.sourceId)));
       let itemId = had?.id;
+      if (had?.ownSizes) {
+        // Its sizes are the portal's: only its words are the source's.
+        await tx.update(storeItem).set({ name: i.name, description: i.description, goneAt: null, updatedAt: now }).where(eq(storeItem.id, had.id));
+        continue;
+      }
       if (itemId) {
         await tx.update(storeItem).set({ name: i.name, description: i.description, goneAt: null, updatedAt: now }).where(eq(storeItem.id, itemId));
       } else {
@@ -98,18 +122,23 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       let at = 0;
       for (const o of i.options) {
         at += 1;
-        await tx.insert(storeOption).values({ itemId, sourceId: o.sourceId, name: o.name, priceCents: o.priceCents, stock: o.stock ?? null, place: at })
+        const atSource = o.stock !== undefined && o.stock !== null;
+        await tx.insert(storeOption).values({ itemId, sourceId: o.sourceId, name: o.name, priceCents: o.priceCents, stock: o.stock ?? null, stockAtSource: atSource, place: at })
           .onConflictDoUpdate({ target: [storeOption.itemId, storeOption.sourceId], targetWhere: sql`source_id is not null`,
-            set: { name: o.name, priceCents: o.priceCents, ...(o.stock === undefined ? {} : { stock: o.stock }), place: at, goneAt: null, updatedAt: now } });
+            set: { name: o.name, priceCents: o.priceCents, ...(o.stock === undefined ? { stockAtSource: false } : { stock: o.stock, stockAtSource: atSource }), place: at, goneAt: null, updatedAt: now } });
       }
       if (i.whole) {
         await tx.update(storeOption).set({ goneAt: now, updatedAt: now })
           .where(and(eq(storeOption.itemId, itemId), isNull(storeOption.goneAt), notInArray(storeOption.sourceId, i.options.map((o) => o.sourceId))));
       }
     }
+    // A group is the store's own, never given by the source: only its sizes go, each when its item does.
     const gone = cut ? [] : await tx.update(storeItem).set({ goneAt: now, shown: false, updatedAt: now })
-      .where(and(eq(storeItem.source, source), isNull(storeItem.goneAt), ...(given.size ? [notInArray(storeItem.sourceId, [...given])] : [])))
+      .where(and(eq(storeItem.source, source), isNull(storeItem.goneAt), or(isNull(storeItem.sourceId), notLike(storeItem.sourceId, `${GROUP_PREFIX}%`)),
+        ...(given.size ? [notInArray(storeItem.sourceId, [...given])] : [])))
       .returning({ id: storeItem.id });
+    const goneMembers = [...memberOf].filter(([sourceId]) => !given.has(sourceId)).map(([, id]) => id);
+    if (!cut) for (const id of goneMembers) await tx.update(storeOption).set({ goneAt: now, updatedAt: now }).where(and(eq(storeOption.id, id), isNull(storeOption.goneAt)));
     await writeAudit({ actor, action: "store.catalog.read", after: { source, items: items.length, added, gone: gone.length, skipped } }, tx);
     return { ok: true as const, items: items.length, added, gone: gone.length, skipped };
   });

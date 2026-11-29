@@ -14,8 +14,8 @@ import { isUuid } from "@/lib/seasons/ids";
 import { checkPhoto } from "./photos";
 import { MAX_PRICE_CENTS, MAX_SIZES, MAX_STOCK, sourceText, type StorePhotoType } from "./rules";
 import type { StaffOp } from "./staff";
-import { payWayOf, storeWhere } from "./where";
-import type { Plugin, StoreItemProduct } from "@/plugins/types";
+import { sourceOf, storeWhere } from "./where";
+import { GROUP_PREFIX } from "./sync";
 
 /** Who changes items: the page's own permission. */
 export const ITEMS_PERMISSION = "Store.Items.ReadWrite" as const;
@@ -73,34 +73,8 @@ export async function portalItemsForEditing(): Promise<EditItem[]> {
 
 /** What the form sends for one size: its id when it is already the item's, its words, and the stock it showed (`stockWas`). */
 export type SizeInput = { id: string | null; name: string; price: string; stock: string; stockWas: string | null };
-/**
- * What the form sends for an item: its words, the photo it shows (null for none), and its sizes in their order; and,
- * while the books pay for the store, the product of the books its sales go to (`product`, null for none), left out
- * when the form draws no such field.
- */
-export type ItemInput = { name: string; description: string; photo: string | null; sizes: SizeInput[]; product?: string | null };
-
-/** The books' product field of the item form (slot `store.itemProducts`), while the portal's store is paid through the books. */
-export type ProductField = { label: string; hint: string; choices: StoreItemProduct[]; chosen: Map<string, StoreItemProduct> };
-
-/** The accounting plugin that pays for the portal's own store and keeps a product per item, or null. */
-async function productsPlugin(tx?: Tx): Promise<NonNullable<Plugin["slots"]["store.itemProducts"]> | null> {
-  const w = await storeWhere(tx);
-  if (w.kind !== "portal") return null;
-  const way = await payWayOf(w, tx);
-  return way?.kind === "accounting" ? way.plugin.slots["store.itemProducts"] ?? null : null;
-}
-
-/** The product field for Store items' forms, with each of these items' product; null while the books don't pay for the store. */
-export async function productField(itemIds: readonly string[]): Promise<ProductField | null> {
-  const slot = await productsPlugin();
-  if (!slot) return null;
-  const [choices, chosen] = await Promise.all([slot.choices(), slot.chosen(itemIds)]);
-  return { label: slot.label, hint: slot.hint, choices, chosen };
-}
-
-/** A refusal from the books' product save, which undoes the item's save with it. */
-class ProductRefused extends Error {}
+/** What the form sends for an item: its words, the photo it shows (null for none), and its sizes in their order. */
+export type ItemInput = { name: string; description: string; photo: string | null; sizes: SizeInput[] };
 
 type CheckedSize = { id: string | null; name: string; priceCents: number; stock: number | null; stockWas: number | null; stockTyped: boolean };
 type Checked = { ok: true; name: string; description: string; photo: string | null; sizes: CheckedSize[] } | { ok: false; errors: string[] };
@@ -190,20 +164,111 @@ export async function saveItem(itemId: string | null, input: ItemInput, staffUse
       else await tx.update(storeOption).set({ name: s.name, priceCents: s.priceCents, ...(s.stockTyped ? { stock: s.stock } : {}), place, updatedAt: now }).where(eq(storeOption.id, s.id));
     }
     const after = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.place));
-    // The books' product its sales go to, while the books pay for the store, saved in this transaction (slice P3).
-    let product: { before: string | null; after: string | null } | null = null;
-    const slot = input.product === undefined ? null : await productsPlugin(tx);
-    if (slot) {
-      const p = await slot.save(tx, id, input.product ?? null);
-      if (!p.ok) throw new ProductRefused(p.error);
-      if (p.before !== p.after) product = { before: p.before, after: p.after };
-    }
     await writeAudit({ actor: op.actor, action: "store.item.saved", permission: op.permission, targetType: "store_item", targetId: id,
-      before: item ? { ...described(item.name, item.description, item.photoId, had), ...(product ? { product: product.before } : {}) } : null,
-      after: { ...described(c.name, c.description, c.photo, after), ...(product ? { product: product.after } : {}) }, ip: op.ip }, tx);
+      before: item ? described(item.name, item.description, item.photoId, had) : null,
+      after: described(c.name, c.description, c.photo, after), ip: op.ip }, tx);
     return { ok: true as const, itemId: id, sizes: after.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents, stock: o.stock, held: o.held })), message: item ? "Saved. Families see the change at once." : "Added. It's hidden until you show it to families." };
-  }).catch((e: unknown): Saved => { if (e instanceof ProductRefused) return { ok: false, errors: [e.message] }; throw e; });
+  });
 }
+
+/** A size as Change store details draws it: the portal's words, its price and stock, whether the source counts it, and its holds. */
+export type DetailSize = EditSize & { atSource: boolean };
+/** An item of a source the store adds to, as Change store details draws it (the store spec's section 9.3). */
+export type DetailItem = { id: string; name: string; photoId: string | null; sizesAre: "source" | "here" | "group"; sizes: DetailSize[] };
+
+/** Every item of the club's store that the store adds to (a plugin's with `portalAdditions`), with its sizes, for Change store details. */
+export async function itemsForDetails(): Promise<DetailItem[]> {
+  const w = await storeWhere();
+  if (w.kind !== "provider" || !w.plugin.slots["store.catalog"]?.portalAdditions) return [];
+  const items = await db.select().from(storeItem).where(and(eq(storeItem.source, w.plugin.key), isNull(storeItem.goneAt))).orderBy(asc(storeItem.id));
+  if (items.length === 0) return [];
+  const sizes = await db.select().from(storeOption).where(and(inArray(storeOption.itemId, items.map((i) => i.id)), isNull(storeOption.goneAt)))
+    .orderBy(asc(storeOption.place), asc(storeOption.id));
+  return items.map((i) => ({ id: i.id, name: i.name, photoId: i.photoId,
+    sizesAre: i.sourceId?.startsWith(GROUP_PREFIX) ? "group" as const : i.ownSizes ? "here" as const : "source" as const,
+    sizes: sizes.filter((s) => s.itemId === i.id).map((s) => ({ id: s.id, name: s.name, priceCents: s.priceCents, stock: s.stock, held: s.held, atSource: s.stockAtSource })) }));
+}
+
+const NOT_ADDED_TO = "Store details are kept here only for items from the club's books.";
+
+/**
+ * Change store details (the store spec's section 9.3): what the store adds to one of its source's items, the photo and
+ * the sizes; the name, description and price stay the source's. Only while the store is a plugin's the store adds to,
+ * and only for an item of it.
+ *
+ * - The source's one size (`source`): a save that keeps that one size, its name and price as they are, changes only its
+ *   stock count (none for a size the source counts). Anything more (a size added, renamed or priced) keeps the sizes here
+ *   from then on: the item is `own_sizes`, its one size becomes the portal's (no source id, so the read leaves it), with
+ *   its holds, and the rest are added. Each size's invoice line is then the source's item at the size's own price.
+ * - Sizes kept here (`here`): as the portal's own store's sizes (saveItem()).
+ * - A group (`group`): its sizes' names and stock counts (none for a size the source counts); their prices are the
+ *   source's, and a size is added or taken away by ungrouping and grouping again.
+ *
+ * A size's stock is changed only where the form's count differs from the one it showed, and refused if the count moved
+ * since (an order paid in the meantime). One transaction with its audit row, `store.item.saved`.
+ */
+export async function saveDetails(itemId: string, input: { photo: string | null; sizes: SizeInput[] }, staffUserId: string, op: StaffOp): Promise<Saved> {
+  return db.transaction(async (tx): Promise<Saved> => {
+    const w = await storeWhere(tx);
+    if (w.kind !== "provider" || !w.plugin.slots["store.catalog"]?.portalAdditions) return { ok: false as const, errors: [NOT_ADDED_TO] };
+    const [item] = await tx.select().from(storeItem).where(and(eq(storeItem.id, itemId), eq(storeItem.source, sourceOf(w)!), isNull(storeItem.goneAt))).for("update");
+    if (!item) return { ok: false as const, errors: [GONE] };
+    const c = checkItem({ name: item.name, description: item.description, photo: input.photo, sizes: input.sizes });
+    if (!c.ok) return c;
+    if (c.photo !== null && c.photo !== item.photoId && !(await photoHeld(tx, c.photo, staffUserId))) {
+      return { ok: false as const, errors: ["That photo isn't waiting to be saved any more. Add it again."] };
+    }
+    const had = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, item.id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");
+    for (const s of c.sizes) {
+      if (s.id === null) continue;
+      const was = had.find((h) => h.id === s.id);
+      if (!was) return { ok: false as const, errors: [`${s.name} isn't one of this item's sizes any more. Close this and open it again.`] };
+      if (s.stockTyped && !was.stockAtSource && was.stock !== s.stockWas) return { ok: false as const, errors: [`The stock of ${was.name} changed since you opened this, as an order came in. Close this and open it again.`] };
+    }
+    const group = item.sourceId?.startsWith(GROUP_PREFIX) === true;
+    const one = had.length === 1 ? had[0]! : null;
+    const sameOne = !item.ownSizes && !group && one !== null && c.sizes.length === 1 && c.sizes[0]!.id === one.id
+      && c.sizes[0]!.name === one.name && c.sizes[0]!.priceCents === one.priceCents;
+    if (group && (c.sizes.length !== had.length || c.sizes.some((s) => s.id === null))) {
+      return { ok: false as const, errors: ["A group's sizes are its items. To add or take one away, ungroup the sizes and group them again."] };
+    }
+    const now = new Date();
+    const keepsHere = !group && !sameOne;
+    if (c.photo !== null) await tx.update(storePhoto).set({ heldBy: null }).where(eq(storePhoto.id, c.photo));
+    await tx.update(storeItem).set({ photoId: c.photo, ...(keepsHere ? { ownSizes: true } : {}), updatedAt: now }).where(eq(storeItem.id, item.id));
+    if (item.photoId && item.photoId !== c.photo) await tx.delete(storePhoto).where(eq(storePhoto.id, item.photoId));
+    if (!keepsHere) {
+      let place = 0;
+      for (const s of c.sizes) {
+        place++;
+        const was = had.find((h) => h.id === s.id)!;
+        await tx.update(storeOption).set({ ...(group ? { name: s.name, place } : {}), ...(s.stockTyped && !was.stockAtSource ? { stock: s.stock } : {}), updatedAt: now })
+          .where(eq(storeOption.id, was.id));
+      }
+    } else {
+      // From now on the sizes are the portal's: the source's one size, if kept, loses its source id (its holds and lines stay).
+      const kept = new Set(c.sizes.flatMap((s) => (s.id ? [s.id] : [])));
+      for (const h of had) if (!kept.has(h.id)) await tx.update(storeOption).set({ goneAt: now, updatedAt: now }).where(eq(storeOption.id, h.id));
+      let place = 0;
+      for (const s of c.sizes) {
+        place++;
+        if (s.id === null) await tx.insert(storeOption).values({ itemId: item.id, sourceId: null, name: s.name, priceCents: s.priceCents, stock: s.stock, place });
+        else {
+          const was = had.find((h) => h.id === s.id)!;
+          // A size the source counted keeps its last count as the portal's own from here on.
+          const stock = s.stockTyped ? s.stock : was.stock;
+          await tx.update(storeOption).set({ sourceId: null, stockAtSource: false, name: s.name, priceCents: s.priceCents, stock, place, updatedAt: now }).where(eq(storeOption.id, s.id));
+        }
+      }
+    }
+    const after = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, item.id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.place));
+    await writeAudit({ actor: op.actor, action: "store.item.saved", permission: op.permission, targetType: "store_item", targetId: item.id,
+      before: { ...described(item.name, item.description, item.photoId, had), sizesHere: item.ownSizes },
+      after: { ...described(item.name, item.description, c.photo, after), sizesHere: keepsHere || item.ownSizes }, ip: op.ip }, tx);
+    return { ok: true as const, itemId: item.id, sizes: after.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents, stock: o.stock, held: o.held })), message: "Saved. Families see the change at once." };
+  });
+}
+
 
 /** A photo this staff member's form holds, that no item shows (locked, so two saves can't both take it). */
 async function photoHeld(tx: Tx, photoId: string, staffUserId: string): Promise<boolean> {

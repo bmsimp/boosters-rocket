@@ -11,7 +11,8 @@ import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
 import { leftOf, STORE_WHERE_KEY, type OrderState } from "./rules";
-import { sourceOf, storedWhere, storeWhere } from "./where";
+import { booksCatalog, sourceOf, storedWhere, storeWhere } from "./where";
+import { GROUP_PREFIX } from "./sync";
 
 export type StaffOp = { actor: Actor; ip: string | null; permission: string };
 export type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -26,12 +27,18 @@ async function openOrders(): Promise<number> {
 }
 
 /**
- * Where the club's store is: "none", "portal" (the portal's own) or an installed store plugin's key, which is turned on
- * beside it (any other store plugin off), in one transaction with its audit row. Refused, changing nothing, while an order waits for payment.
+ * Where the club's store is: "none", "portal" (the portal's own), an installed store plugin's key, which is turned on
+ * beside it (any other store plugin off), or the key of the accounting plugin that is on when its own items can be the
+ * store (QuickBooks, the store spec's section 9), which stays on as it is; in one transaction with its audit row.
+ * Refused, changing nothing, while an order waits for payment. The portal's own store isn't offered while books with a
+ * catalog are on (no item is sold that the books don't know), though a club that already has it keeps it.
  */
 export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
   const plugin = storePlugins().find((p) => p.key === where);
-  if (where !== "none" && where !== "portal" && !plugin) return { ok: false, errors: ["That isn't a store the portal can use."] };
+  const books = await booksCatalog();
+  const inBooks = books !== null && books.key === where;
+  if (where !== "none" && where !== "portal" && !plugin && !inBooks) return { ok: false, errors: ["That isn't a store the portal can use."] };
+  if (where === "portal" && books !== null && (await storedWhere()) !== "portal") return { ok: false, errors: [`With ${books.name} on, the club's store is in ${books.name}. Choose ${books.name}.`] };
   const open = await openOrders();
   if (open > 0) return { ok: false, errors: [`${open} ${open === 1 ? "order is" : "orders are"} waiting for payment. The store can move once ${open === 1 ? "it is" : "they are"} paid or closed.`] };
   return db.transaction(async (tx) => {
@@ -50,12 +57,19 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
     const value = { where };
     await tx.insert(setting).values({ key: STORE_WHERE_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
     await writeAudit({ actor: op.actor, action: "store.where.changed", permission: op.permission, before: { where: before }, after: { where }, ip: op.ip }, tx);
-    return { ok: true as const, message: where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : "The club's store is the portal's own." };
+    return { ok: true as const, message: where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : inBooks ? `The club's store is in ${books.name}.` : "The club's store is the portal's own." };
   });
 }
 
-/** An item as Store items lists it: its sizes, the lowest and highest price, what is left, and whether families see it. */
-export type StaffItem = { id: string; name: string; photoId: string | null; shown: boolean; sizes: number; low: number; high: number; left: number | null };
+/**
+ * An item as Store items lists it: its sizes, the lowest and highest price, what is left, and whether families see it;
+ * and how the store holds its sizes (`sizesAre`: the source's one, kept here, or a group of the source's items), its
+ * source's ids (its own and its sizes', for the source's facts), and whether the source counts any of its stock.
+ */
+export type StaffItem = {
+  id: string; name: string; photoId: string | null; shown: boolean; sizes: number; low: number; high: number; left: number | null;
+  sourceId: string | null; sizesAre: "source" | "here" | "group"; sizeSourceIds: string[]; countedAtSource: boolean;
+};
 
 /** Every item of the club's store that its source still sells, shown ones first in their order, then the hidden by name. */
 export async function storeItemsForStaff(): Promise<{ source: string | null; items: StaffItem[] }> {
@@ -71,7 +85,9 @@ export async function storeItemsForStaff(): Promise<{ source: string | null; ite
       const prices = mine.map((o) => o.priceCents);
       const lefts = mine.map(leftOf);
       return { id: i.id, name: i.name, photoId: i.photoId, shown: i.shown, sizes: mine.length, low: prices.length ? Math.min(...prices) : 0, high: prices.length ? Math.max(...prices) : 0,
-        left: lefts.some((l) => l === null) ? null : lefts.reduce<number>((n, l) => n + (l ?? 0), 0) };
+        left: lefts.some((l) => l === null) ? null : lefts.reduce<number>((n, l) => n + (l ?? 0), 0),
+        sourceId: i.sourceId, sizesAre: i.sourceId?.startsWith(GROUP_PREFIX) ? "group" as const : i.ownSizes ? "here" as const : "source" as const,
+        sizeSourceIds: mine.flatMap((o) => (o.sourceId ? [o.sourceId] : [])), countedAtSource: mine.some((o) => o.stockAtSource) };
     }),
   };
 }
@@ -94,6 +110,20 @@ export async function setItemShown(id: string, shown: boolean, op: StaffOp): Pro
     await writeAudit({ actor: op.actor, action: shown ? "store.item.shown" : "store.item.hidden", permission: op.permission, targetType: "store_item", targetId: id, ip: op.ip }, tx);
     return { ok: true as const, message: shown ? "Shown to families." : "Hidden from families." };
   });
+}
+
+/**
+ * The portal's own items from before the store moved into the books (the store spec's section 9.5), still kept for
+ * their orders and not yet made in the books: hidden, each to be made there with Create it in QuickBooks. Only while
+ * the store is a plugin's that the store adds to (`portalAdditions`).
+ */
+export async function itemsFromBefore(): Promise<{ id: string; name: string; priceCents: number; description: string }[]> {
+  const w = await storeWhere();
+  if (w.kind !== "provider" || !w.plugin.slots["store.catalog"]?.portalAdditions) return [];
+  const items = await db.select().from(storeItem).where(and(eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).orderBy(asc(storeItem.name), asc(storeItem.id));
+  if (items.length === 0) return [];
+  const options = await db.select().from(storeOption).where(and(inArray(storeOption.itemId, items.map((i) => i.id)), isNull(storeOption.goneAt))).orderBy(asc(storeOption.place));
+  return items.map((i) => ({ id: i.id, name: i.name, description: i.description, priceCents: options.find((o) => o.itemId === i.id)?.priceCents ?? 0 }));
 }
 
 /** Said when no store is chosen: Store items has nothing to work on. */

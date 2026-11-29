@@ -929,3 +929,122 @@ export async function qboVoidInvoice(invoiceId: string, syncToken: string, o: Qb
   if (!isQboId(invoiceId) || !isSyncToken(syncToken)) throw badInvoiceId();
   return sendInvoiceWrite(INVOICE_WRITES.void(invoiceId, syncToken), true, o);
 }
+
+/* ---- The store's QuickBooks items (the store spec's section 9, slice Q1) ----
+   With the club's store in QuickBooks, its items are QuickBooks' own products and services. Staff who manage store
+   items can make a new one from the portal: the one write to the item endpoint, sent by its own private sender below,
+   and two reads for its form, the accounts its sales may go to and whether the company counts stock and taxes sales. */
+
+/**
+ * The accounts query, exactly as it is sent: the active accounts a new item's sales and, for an item QuickBooks counts,
+ * its stock and cost may go to. NOT YET TRIED AGAINST A REAL QUICKBOOKS COMPANY. The owner's sandbox check must
+ * confirm, with `minorversion` 75, that `AccountType` takes these three values in an `in` list and that each row
+ * carries `Id`, `Name`, `AccountType` and `Active`. Fixed text: nothing a person typed goes into it.
+ */
+export const ACCOUNT_QUERY = (start: number) =>
+  `select * from Account where AccountType in ('Income', 'Cost of Goods Sold', 'Other Current Asset') and Active = true orderby Id startposition ${start} maxresults ${QBO_PAGE}`;
+
+/** The accounts a store item may name, a page at a time, read strictly. */
+export async function qboAccounts(o: QboGetOptions = {}): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  for (let start = 1; ; start += QBO_PAGE) {
+    const page = strictRowsOf(await qboGet("query", { query: ACCOUNT_QUERY(start) }, o), "Account");
+    out.push(...page);
+    if (page.length < QBO_PAGE) return out;
+  }
+}
+
+/**
+ * The company's preferences (`GET /v3/company/<realm>/preferences`): whether it counts stock
+ * (`ProductAndServicesPrefs.QuantityOnHand`, QuickBooks Plus and Advanced) and taxes sales (`TaxPrefs.UsingSalesTax`).
+ * NOT YET TRIED AGAINST A REAL QUICKBOOKS COMPANY: the sandbox check must confirm both fields' names.
+ */
+export async function qboPreferences(o: QboGetOptions = {}): Promise<Record<string, unknown>> {
+  const body = await qboGet("preferences", {}, o);
+  const prefs = isPlainObject(body) ? body.Preferences : null;
+  if (!isPlainObject(prefs)) throw badAnswer();
+  return prefs;
+}
+
+/** A new store item as it is asked for: its words, kind, price, income account and sales tax, and for a counted product its count. */
+export type ItemCreate = {
+  name: string; type: "Service" | "NonInventory" | "Inventory"; priceCents: number; description: string; incomeAccountQboId: string; taxable: boolean;
+  inventory: { qtyOnHand: number; startDate: string; assetAccountQboId: string; expenseAccountQboId: string } | null;
+};
+
+/**
+ * The item write, exactly as it is sent. Built from Intuit's documentation of the Item entity, NOT YET TRIED AGAINST A
+ * REAL QUICKBOOKS COMPANY. The owner's sandbox check must confirm, with `minorversion` 75:
+ *   1. `POST /v3/company/<realm>/item` with `{ Name, Type, UnitPrice, Description, IncomeAccountRef: { value }, Taxable }`
+ *      answers 200 with `{ Item }` holding `Id`, `Name`, `Type`, `UnitPrice`, `Taxable` and `Active: true`, for `Service`
+ *      and `NonInventory`;
+ *   2. that an `Inventory` item also takes `TrackQtyOnHand: true`, `QtyOnHand`, `InvStartDate` (YYYY-MM-DD),
+ *      `AssetAccountRef` and `ExpenseAccountRef`, and is refused by a company that doesn't count stock;
+ *   3. that a name already taken by any item, active or not, is refused with Fault "6240" (`faults.duplicateName`);
+ *   4. that `Taxable` false makes the item's invoice lines untaxed in a company with automated sales tax.
+ * Don't change the body without trying the new one in the sandbox first, and tests/helpers/qbo-stub.ts must follow it.
+ */
+export const ITEM_WRITES = {
+  path: "item",
+  create: (c: ItemCreate) => ({
+    Name: c.name, Type: c.type, UnitPrice: qboAmount(c.priceCents), Description: c.description === "" ? undefined : c.description,
+    IncomeAccountRef: { value: c.incomeAccountQboId }, Taxable: c.taxable,
+    ...(c.inventory === null ? {} : { TrackQtyOnHand: true, QtyOnHand: c.inventory.qtyOnHand, InvStartDate: c.inventory.startDate,
+      AssetAccountRef: { value: c.inventory.assetAccountQboId }, ExpenseAccountRef: { value: c.inventory.expenseAccountQboId } }),
+  }),
+  faults: { duplicateName: "6240" },
+} as const;
+
+/**
+ * Sends the item write and returns the item as QuickBooks now has it. It fails as the other senders do, with the same
+ * codes: NO_TOKEN for a token that couldn't be had (nothing was sent), a 4xx for a refusal (nothing was made), and a
+ * timeout, a lost connection, an unreadable answer or a 5xx when the item may have been made. It refuses at once when
+ * only an Admin can fix the connection, sends nothing to a company other than `o.realmId`, and waits for the connection
+ * row only with `mayWait` (the worker). A 401 is answered by one token refresh and one more try; nothing else twice.
+ */
+async function sendItemWrite(payload: Record<string, unknown>, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  await refuseWhenOnlyAnAdminCanFixIt();
+  const body = JSON.stringify(payload);
+  let force = false, refreshed = false;
+  for (;;) {
+    const token = o.mayWait ? accessToken({ force }) : accessTokenForPage(force);
+    const a = await within(token, o.signal).catch((e: unknown) => { throw e instanceof QboError ? new QboError(e.message, `${NO_TOKEN}${e.code}`, e.tid) : e; });
+    force = false;
+    if (a.realmId !== o.realmId) throw new QboError("A different QuickBooks company is connected.", "other_company");
+    const url = new URL(`${qboEndpoints().api[a.environment]}/v3/company/${encodeURIComponent(a.realmId)}/${ITEM_WRITES.path}`);
+    url.searchParams.set("minorversion", QBO_MINOR_VERSION);
+    const timeout = AbortSignal.timeout(o.timeoutMs ?? TIMEOUT_MS);
+    const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
+    let res: Response;
+    try {
+      res = await fetch(url, { method: "POST", body, headers: { authorization: `Bearer ${a.token}`, accept: "application/json", "content-type": "application/json" },
+        signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" });
+    } catch {
+      throw gaveUp() ? timedOut() : new QboError("Couldn't reach QuickBooks.", "unreachable");
+    }
+    if (res.status === 401 && !refreshed) {
+      refreshed = true; force = true;
+      await res.body?.cancel().catch(() => {});
+      continue;
+    }
+    if (!res.ok) throw new QboError("QuickBooks refused the change.", await refusalCode(res), intuitTid(res));
+    let item: unknown;
+    try { item = ((await res.json()) as { Item?: unknown } | null)?.Item; } catch { throw gaveUp() ? timedOut() : new QboError("QuickBooks sent an answer the portal couldn't read.", "bad_answer"); }
+    if (!isPlainObject(item)) throw new QboError("QuickBooks sent an answer the portal couldn't read.", "bad_answer");
+    return item;
+  }
+}
+
+/** A store item's name as QuickBooks takes one: 1 to 100 characters, no colon (it parts a category from its items), tab or line break. */
+export const isItemName = (v: string): boolean => v.length >= 1 && v.length <= 100 && v === v.trim() && !/[:\t\r\n]/.test(v);
+
+/** Makes one new QuickBooks item for the club's store. */
+export async function qboCreateItem(c: ItemCreate, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  if (!isItemName(c.name) || !["Service", "NonInventory", "Inventory"].includes(c.type) || !isQboId(c.incomeAccountQboId) || typeof c.taxable !== "boolean"
+    || typeof c.description !== "string" || c.description.length > 4000) throw new QboError("That item can't be sent.", "bad_item");
+  if (!Number.isSafeInteger(c.priceCents) || c.priceCents < 0 || c.priceCents > 1_000_000) throw new QboError("That amount can't be sent.", "bad_amount");
+  if ((c.type === "Inventory") !== (c.inventory !== null)) throw new QboError("That item can't be sent.", "bad_item");
+  if (c.inventory && (!isQboId(c.inventory.assetAccountQboId) || !isQboId(c.inventory.expenseAccountQboId) || !/^\d{4}-\d{2}-\d{2}$/.test(c.inventory.startDate)
+    || !Number.isSafeInteger(c.inventory.qtyOnHand) || c.inventory.qtyOnHand < 0 || c.inventory.qtyOnHand > 100_000)) throw new QboError("That item can't be sent.", "bad_item");
+  return sendItemWrite(ITEM_WRITES.create(c), o);
+}

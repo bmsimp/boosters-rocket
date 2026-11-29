@@ -281,8 +281,8 @@ export type StoreCheckoutOrder = {
  */
 export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string };
 
-/** A product a store item's sales go to in the books (slot `store.itemProducts`): its id in the books and its name, as text. */
-export type StoreItemProduct = { value: string; label: string; active: boolean };
+/** What the source says of one of its items, for Store items' table (slot `store.itemFacts`): its category and its sales tax, as text. */
+export type StoreItemFacts = { category: string | null; taxable: boolean | null };
 
 /** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
 export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
@@ -420,6 +420,25 @@ export type Slots = {
   "store.catalog": {
     read(): Promise<StoreCatalogItem[]>;
     manageUrl: string;
+    /**
+     * The store adds its own to the source's items (the store spec's section 9.3, QuickBooks'): a photo kept in the
+     * portal, sizes kept in the portal on one item (`own_sizes`), sizes grouped from the source's items (Group as
+     * sizes), and a stock count for each size the source doesn't count.
+     */
+    portalAdditions?: boolean;
+  };
+  /**
+   * What the source says of its items for Store items' table, by the source's ids (section 9.3): each one's category and
+   * sales tax. Read from what the source last gave, never asked of it while the page draws.
+   */
+  "store.itemFacts": (sourceIds: readonly string[]) => Promise<Map<string, StoreItemFacts>>;
+  /**
+   * Making a new item at the source from Store items (section 9.4, QuickBooks'): the Drawer and its form, a server
+   * component the core draws in the page's head (`from` null), and beside each item from before it is to replace
+   * (`from` that item). Its press is the plugin's own action, which checks everything again.
+   */
+  "store.createItem": {
+    drawer(o: { from: { id: string; name: string; priceCents: number; description: string } | null }): Promise<ReactNode>;
   };
   /**
    * Paying for one order (the store spec, section 4): a payment page for the whole order, made at the source, or a
@@ -429,9 +448,9 @@ export type Slots = {
   "store.checkout": {
     begin(order: StoreCheckoutOrder): Promise<StoreCheckoutAnswer>;
     /**
-     * For an accounting plugin paying for the portal's own store (slice P3): whether this family can pay online for
-     * these items, given the session's family and the items of its bag. False: the family pays at the booster table
-     * (a family with no link to the books, or an item with no product there). Left out: every family can.
+     * For an accounting plugin that is the club's store (QuickBooks, the store spec's section 9): whether this family
+     * can pay online for these items, given the session's family and the items of its bag. False: the family pays at
+     * the booster table (a family with no link to the books, or an item no longer sold there). Left out: every family can.
      */
     offers?(ask: { familyId: AppFamilyId; itemIds: readonly string[] }, tx?: Tx): Promise<boolean>;
   };
@@ -445,18 +464,6 @@ export type Slots = {
     cancel(providerRef: string): Promise<boolean>;
     /** How long an order waits for payment before the core asks `cancel` (QuickBooks' invoice: 7 days). Left out: a day. */
     waitingMs?: number;
-  };
-  /**
-   * The product of the books each item of the portal's own store sells to (slice P3: QuickBooks'), drawn as one more
-   * field of Add an item and Change this item while the accounting plugin that fills it pays for the store. `save` runs
-   * inside the item's save, in its transaction, and answers what changed for its audit row, or a refusal in words.
-   */
-  "store.itemProducts": {
-    label: string;
-    hint: string;
-    choices(): Promise<StoreItemProduct[]>;
-    chosen(itemIds: readonly string[], tx?: Tx): Promise<Map<string, StoreItemProduct>>;
-    save(tx: Tx, itemId: string, value: string | null): Promise<{ ok: true; before: string | null; after: string | null } | { ok: false; error: string }>;
   };
   /**
    * The source's notice that orders changed (the store spec, section 5), served by the core's one route,
