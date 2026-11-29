@@ -36,6 +36,7 @@ export const stripe = {
       name: "Stripe", settings: { href: "/staff/settings/store", label: "Store settings" },
       connect: { href: "/staff/settings/store", label: "Connect Stripe" },
       held: async (tx) => (await import("@/plugins/stripe/connection")).relayHold(tx),
+      connected: async () => (await (await import("@/plugins/stripe/connection")).stripeView()).connected,
     },
     "store.catalog": {
       read: async () => (await import("@/plugins/stripe/catalog")).readStripeCatalog(),

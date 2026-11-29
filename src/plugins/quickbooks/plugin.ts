@@ -76,6 +76,7 @@ export const quickbooks = {
       // Its Disconnect's acknowledgement (DISCONNECT_WORDS.relayWarning on QuickBooks settings), said where the key waits on it.
       disconnectNote: "Other portals connected to this QuickBooks company through Boosters Rocket may be disconnected too.",
       held: async (tx) => (await import("@/plugins/quickbooks/connection/connection")).relayHold(tx),
+      connected: async () => (await (await import("@/plugins/quickbooks/connection/connection")).connectionView()).connected,
     },
     // Its status on Settings (slice P7): the connection, and its Health line.
     "settings.status": async (health) => (await import("@/plugins/quickbooks/settings-status")).quickbooksStatus(health),

@@ -498,6 +498,8 @@ export type ConnectHolds = {
   /** What disconnecting it there ends beyond this portal, in one sentence, where that applies (QuickBooks' shared grant). */
   disconnectNote?: string;
   held(tx?: Tx): Promise<ConnectHeld>;
+  /** Whether it is connected at all, whichever way: the Connect page offers no Connect button for one that is. */
+  connected(): Promise<boolean>;
 };
 
 /**

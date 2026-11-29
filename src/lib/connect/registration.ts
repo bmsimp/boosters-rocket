@@ -82,12 +82,14 @@ async function holdsOf(holders: readonly ConnectHolds[], tx?: Tx): Promise<Regis
 export const registrationHolds = (): Promise<RegistrationHold[]> => holdsOf(connectHolders());
 
 /**
- * The services that are on and could connect through the relay, and don't hold the registration yet: each with the way
+ * The services that are on and could connect through the relay, and aren't connected yet, either way: each with the way
  * to its connect, for the ready stage's buttons. `holds`: registrationHolds(), read once by the page.
  */
 export async function servicesToConnect(holds: readonly RegistrationHold[]): Promise<{ href: string; label: string }[]> {
   const on = new Set((await pluginsOn()).map((p) => p.key));
-  return connectHolders().filter((h) => on.has(h.key) && !holds.some((x) => x.name === h.name)).map((h) => h.connect);
+  const open = connectHolders().filter((h) => on.has(h.key) && !holds.some((x) => x.name === h.name));
+  const connected = await Promise.all(open.map((h) => h.connected()));
+  return open.filter((_, i) => !connected[i]).map((h) => h.connect);
 }
 
 /**
