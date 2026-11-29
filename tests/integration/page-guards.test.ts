@@ -181,6 +181,8 @@ const ROUTE_HANDLERS: Record<string, string> = {
  * A parent page reads through a query that takes ctx.familyId and returns that family alone.
  */
 const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string }[] = [
+  { module: "@/lib/push/queue", names: "all", why: "Web Push's queue and its sending read every device's subscription, of every family" },
+  { module: "@/lib/push/sender", names: "all", why: "it posts to push services; only the worker's queue sends" },
   { module: "@/plugins/quickbooks/books/queries", names: "all", why: "loadRosterPage(), rosterFamilies() and rosterEntry() load every family in the club" },
   { module: "@/lib/parents/directory", names: ["listPeople", "getPerson", "familySignins"], why: "they return other families' names, a family's guardians, or a block reason (see the note at the top of the module)" },
   { module: "@/lib/seasons/setup", names: "all", why: "a requirement's chosen list names other families and students" },
@@ -469,6 +471,10 @@ function staffOnlyImportProblems(file: string, source = read(file)): string[] {
  * A new query module for parent pages is added here, one to a line.
  */
 const PARENT_CODE_ELSEWHERE = [
+  // Web Push: the session's own device (mine.ts), the portal's public key (keys.ts) and the pure rules, read by the Display page.
+  "src/lib/push/mine.ts",
+  "src/lib/push/keys.ts",
+  "src/lib/push/rules.ts",
   "src/lib/parents/my-family.ts",
   "src/lib/parents/contact-edits.ts",
   // A club message's body, checked and drawn: the staff form and pages and the parent pages (club messages, slice 3) read it.

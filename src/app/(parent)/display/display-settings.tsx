@@ -30,7 +30,7 @@ export function DisplaySettings({ title }: { title?: { text: string; id: string 
         { value: "standard", label: "Standard" }, { value: "large", label: "Large", size: "1.1875rem" }, { value: "larger", label: "Larger", size: "1.3125rem" }]} />
       <ChoiceGroup name="motion" legend="Motion" hint="Turn off movement and fades." value={prefs.motion} onChange={set("motion")} cols={2} options={[
         { value: "device", label: "Match my device" }, { value: "reduce", label: "Reduce motion" }]} />
-      <p className="saved-note">Saved on this device. Sign in somewhere else and you can choose again there.</p>
+      <p className="saved-note">Changes apply right away and are saved on this device. Sign in somewhere else and you can choose again there.</p>
     </form>
   );
 }
