@@ -1,0 +1,53 @@
+// The club store's plain rules and words (docs/superpowers/specs/2026-11-29-store-plugin-design.md, docs/agents/store.md):
+// what an order's state reads as, how many of a size may go in a bag, and what a size has left. Pure: no database, no
+// family. Parent code may import it (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts).
+
+/** The most of one size, for one person, a bag line or an order line holds (the table's check says the same). */
+export const MAX_QUANTITY = 20;
+/** The most lines a bag holds: one checkout is one order, and a bag is not a shelf. */
+export const MAX_BAG_LINES = 30;
+/** How long an order waits for its payment page before the core closes it unpaid and gives its stock back. */
+export const WAITING_MS = 24 * 3_600_000;
+/** Where the club's store is, as `store.where` holds it: no store, the portal's own, or a store plugin's key. */
+export const STORE_WHERE_KEY = "store.where";
+
+export type OrderState = "waiting" | "table" | "paid" | "expired" | "cancelled" | "refunded";
+
+/** How an order reads to the family and on Store orders. A paid one reads by whether staff marked it picked up. */
+export function orderWords(state: OrderState, pickedUp: boolean): { words: string; tone: "done" | "due" | "info" | "neutral" } {
+  switch (state) {
+    case "waiting": return { words: "Waiting for payment", tone: "due" };
+    case "table": return { words: "Pay at the booster table", tone: "due" };
+    case "paid": return pickedUp ? { words: "Picked up", tone: "done" } : { words: "Ready to pick up", tone: "info" };
+    case "expired": return { words: "Not paid in time", tone: "neutral" };
+    case "cancelled": return { words: "Cancelled", tone: "neutral" };
+    case "refunded": return { words: "Refunded", tone: "neutral" };
+  }
+}
+
+/** What a size has left for a new bag line or checkout: null when its stock isn't counted. Never below 0. */
+export const leftOf = (o: { stock: number | null; held: number }): number | null => (o.stock === null ? null : Math.max(0, o.stock - o.held));
+
+/** How many of a size the item page offers: up to MAX_QUANTITY, and no more than is left. */
+export const offerUpTo = (o: { stock: number | null; held: number }): number => Math.min(MAX_QUANTITY, leftOf(o) ?? MAX_QUANTITY);
+
+/** "3 pieces", "1 piece". */
+export const piecesWords = (n: number): string => `${n} ${n === 1 ? "piece" : "pieces"}`;
+
+/** The name of an item's lowest price, for its card: "From $18.00" when the sizes differ, the one price otherwise. */
+export function priceFrom(prices: readonly number[], money: (cents: number) => string): string {
+  if (prices.length === 0) return "";
+  const low = Math.min(...prices), high = Math.max(...prices);
+  return low === high ? money(low) : `From ${money(low)}`;
+}
+
+/**
+ * A text from a store's source, made safe to keep: trimmed, its control characters taken out and its runs of blank
+ * space made one, and cut to `max` characters. Kept and drawn as text only; this is about size and tidiness, not markup.
+ */
+export function sourceText(v: unknown, max: number): string {
+  if (typeof v !== "string") return "";
+  // eslint-disable-next-line no-control-regex
+  const clean = v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/[ \t]+/g, " ").trim();
+  return clean.length > max ? clean.slice(0, max).trimEnd() : clean;
+}
