@@ -1,159 +1,181 @@
-# The club store, as a plugin — design
+# The club store: a core with provider plugins — design
 
 **Status:** draft for the owner, 2026-11-29. Nothing built.
 **Builds on:** `2026-11-28-accounting-plugin-design.md` (the plugin frame, its slots and its rules in AGENTS.md, "Plugins").
-**Mock:** `design/mocks/store/index.html` (the parent's store and an item on a phone, the hand-off to checkout and
-back, staff Store settings with Connect, and the orders page).
+**Mock:** `design/mocks/store/index.html`.
 
-The owner wants families to buy spirit wear, fundraiser items and event tickets from the portal, with the store kept
-by an outside service, not built into the app. It comes in as a plugin, as QuickBooks does: the core stands without
-it, and turned off it is not there.
+The owner, 2026-11-29: "My vision is that we're not picking where the store is. It's an integration to where the club
+already has their store. So Square, or Stripe, or if possible it could even be the accounting platform for payment and
+Boosters Rocket holding the inventory data."
 
-## 1. The services compared
+So the portal has one store that families see, and the club says where its store really is: in **Square**, in
+**Stripe**, or in **the portal itself**, with payment through the accounting plugin that is on (or at the booster
+table, with none). The store's screens are core; each provider is a plugin, as QuickBooks is for the books.
 
-What a club of 60 to 300 families would use, with an API the portal can read and hand a family to. Figures are the
-providers' published US prices as of November 2026; each club checks its own.
+## 1. The places a club's store can be
 
-| | **Square** (Online free plan) | **Stripe** (Payment Links, Checkout) | **Shopify** | **Cheddar Up**, school stores |
-|---|---|---|---|---|
-| Cost to a small club | No monthly fee. 3.3% + 30¢ online on the free plan; 2.6% + 15¢ at a table with a Square reader | No monthly fee. 2.9% + 30¢. The nonprofit rate is for donations only, so not for merchandise | Starter ($5 a month, 5% a sale) is closed to new stores; Basic is $29 to $39 a month plus card fees | Free for the club, the payer pays a fee; school-district platforms (MySchoolBucks, RevTrak) are bought by the district |
-| Items | Catalog with photos, sizes (variations), stock counts, categories | Products and prices only; no sizes or stock, a size is its own price | Full catalog with sizes and stock | Forms with items; spirit wear templates |
-| API and embedding | Catalog, Orders, Checkout (payment links) and webhooks; OAuth for a club's account | Products, Checkout Sessions, webhooks; Connect OAuth | Storefront and Admin APIs, Buy Button | No public API |
-| How families pay | Square's hosted checkout page: card, Apple Pay, Google Pay, Cash App | Stripe's hosted checkout page: card, Apple Pay, Google Pay, Link | Shopify's checkout | Its own page |
-| Orders to the treasurer | Square Dashboard and its order emails; the same catalog sells at the booster table | Stripe Dashboard; no pickup or fulfilment view | Shopify admin | Its own reports |
-| Tax | Square adds the sales tax the club sets on each item | Stripe Tax, at 0.5% a sale more, or none | Built in | Mostly none |
-| To QuickBooks | Intuit's own Connect to Square app posts sales receipts and deposits | Intuit's Stripe Connector, or a paid third-party sync | Paid apps | Export by hand |
+Published US prices as of November 2026; each club checks its own.
 
-Not chosen: **Stripe**, cheaper by about 0.4% a sale, but it has no sizes, no stock and no storefront, so staff
-would build every size as its own price, and it sells nothing at the table on game night. **Shopify** costs a monthly
-fee a small club doesn't need, now that Starter is closed. **Cheddar Up**, which many booster clubs use, has no API,
-so the portal could only link to it. Print-on-demand stores (Bonfire, SquadLocker) and ticket services (GoFan,
-Eventbrite) keep their own stores; a club that uses one can post its link in a message.
+| | **Square** | **Stripe** | **The portal's store** |
+|---|---|---|---|
+| Items, sizes, stock | Square's catalog: items, variations (sizes), stock counts, photos | Products with Prices: one Price per size, named by its nickname ("Youth M"). Stripe keeps no stock: counts are the portal's | The portal's: staff add items, sizes, prices, stock and a photo |
+| How families pay | Square's hosted checkout (card, Apple Pay, Google Pay, Cash App), from a payment link made per order | Stripe's hosted Checkout (card, Apple Pay, Google Pay, Link), from a Checkout Session made per order | QuickBooks: an invoice per order with QuickBooks' own Pay online page. No accounting: at the booster table |
+| Paid known by | Square's webhook, and a read-back every 15 minutes | Stripe's webhook, and a read-back every 15 minutes | QuickBooks: the invoice's balance, read every 15 minutes while it is open (as buy-outs are). By hand: staff mark it paid |
+| Tax | Square adds what the club sets on each item | Stripe Tax if the club has turned it on (0.5% a sale more), or none | QuickBooks' sales tax on the invoice, if the item is taxable there. By hand: prices include it |
+| Cost | No monthly fee; 3.3% + 30¢ online on the free plan | No monthly fee; 2.9% + 30¢ (the nonprofit rate is for donations only) | QuickBooks Payments' own rates on the invoice; nothing by hand |
+| To QuickBooks | Intuit's Connect to Square app | Intuit's Stripe Connector, or a paid sync | Already there: the invoice is in the books |
 
-## 2. The recommendation: Square
+Not offered: Shopify (Starter is closed to new stores; Basic is $29 to $39 a month) and Cheddar Up (no public API).
+A later provider is one more plugin of kind `store`.
 
-Start with **Square**. It costs a club nothing until something sells, its catalog already holds what a booster store
-needs (photos, sizes, stock), the same items sell at the concession or booster table with a Square reader many clubs
-already own, it adds the sales tax the treasurer sets, and Intuit's own app posts its sales to QuickBooks, so the
-portal writes nothing to the books. The plugin is `src/plugins/square/`, of kind `integration`; a later provider
-follows the same manifest.
+**What QuickBooks Online can do here**, from its API as the portal already uses it for buy-outs
+(`docs/agents/buyouts.md`, `src/plugins/quickbooks/connection/client.ts`): create an invoice on the family's customer
+with one line per size (each store item names the QuickBooks product its sales go to), online payment on and the
+ordering guardian's sign-in address as `BillEmail`; read it back with `include=invoiceLink`, which gives the Pay online
+link only when online payment is on and the invoice has a `BillEmail` (seen in the sandbox on 2026-11-17; QuickBooks
+Payments must be on in the club's company). A sales receipt records money already received, so it can't be paid
+online: an order is an invoice. QuickBooks has webhooks, but they go to one address per Intuit app, which for clubs on
+Boosters Rocket Connect is the relay; the portal reads instead, as it does for buy-outs: an open store invoice every 15
+minutes, and at once when the family presses Check again. An order left unpaid for 7 days is voided through the
+queue (only with nothing paid, read live first, as a buy-out's void is) and its stock returned.
 
-Tickets: Square sells a ticket as an item (a stock count is the seat count). It has no scanning at the door; a family
-shows its order on the Store page. Real ticketing is out of scope (section 9).
+## 2. What parents see (the same whichever store)
 
-## 3. What parents see
+**Store** (`/store`): the items staff chose, in their order, each a card with photo, name, price ("From $18.00") and
+"Sold out" when every size is. Below, **Your orders**: this family's orders, newest first, with items, total and
+"Waiting for payment", "Pay at the booster table", "Ready to pick up" or "Picked up". Reached from a Store card on
+Home and a top link on desktop (open question 3).
 
-**Store** (`/store`): a page of the items staff chose, in the order staff set, each a card with its photo, name, price
-from the lowest size ("From $18.00"), and "Sold out" when every size is. Below them, **Your orders**: this family's
-orders, newest first, each with its items, total, and "Paid", "Ready to pick up" or "Picked up".
-How it is reached is open question 3; the mock draws a Home card and a desktop top link.
+**An item** (`/store/[itemId]`): photo, name, price and description as text; a quantity for each size ("Sold out"
+sizes disabled); "For" (the family's students, or "The family"); the total. One button, whose words alone change with
+the store: **Pay $58.00 on Square**, **Pay $58.00 on Stripe**, **Pay $58.00 online** (a QuickBooks invoice), or **Order
+now, pay at the booster table** (no accounting). One sentence by it says where they'll pay.
 
-**An item** (`/store/[itemId]`): the photo, name, price and Square's description, as text. A size and quantity
-choice for each size the item has ("Youth M: 1", "Adult L: 2"; a size out of stock is drawn disabled with "Sold out"),
-"For" (the family's students, or "The family"), and the total before tax. The one button, **Pay $54.00 on Square**,
-with one sentence: "You'll pay on Square's secure page, then come back here." Tax is added there.
+**The hand-off.** The press checks item, sizes and stock again on the server, holds the stock, records the order
+("Waiting for payment"), asks the store's plugin for a payment page (`store.checkout`), and sends the browser there.
+Square and Stripe bring the family back to `/store/orders/[orderId]`; QuickBooks' Pay page doesn't, so the order page
+says "Come back here when you've paid." The order page reads "Thank you. Your order is paid." once it is, or "We're
+checking with Square." (or Stripe, or QuickBooks) with **Check again**. Pay at the booster table goes straight to the
+order page: "Your order is saved. Pay at the booster table when you pick it up." An unpaid Square or Stripe order
+expires after a day and its stock is returned.
 
-**The hand-off.** The press checks the item, sizes and stock again on the server, makes a Square payment link for that
-order (Checkout API, with the club's location, the sizes and quantities, and the portal's order reference), records the
-order as "Waiting for payment", and sends the browser to Square's page. Square brings the family back to
-`/store/orders/[orderId]`: "Thank you. Your order is paid." once Square's webhook has said so, or "We're checking
-with Square." with **Check again** until then. A link left unpaid expires after a day and the order is dropped.
+## 3. What staff see
 
-Square holds the receipt and emails it. The portal never shows a card, an address or a phone from Square.
+**Settings, Integrations, Store** (`/staff/settings/store`, an `integration` item, `Settings.Store.ReadWrite`, Admin
+only): first the question **Where is the club's store?**, a ChoiceGroup: Square, Stripe, The portal's store, or No
+store (the default). Choosing one decides before anything leaves the portal (owner-taste rule 5), then shows its
+step: **Connect Square** or **Connect Stripe** (their own sign-in, and back here), or, for the portal's store, how
+families pay: "Through QuickBooks Online: each order becomes an invoice with a Pay online button" while QuickBooks is
+on, else "At the booster table: staff mark orders paid". Changing the choice later is refused while an order waits for
+payment, in words saying how many.
 
-## 4. What staff see
+**Store items** (`/staff/store/items`): every item as a DataTable (photo, name, sizes, price, stock, Shown or Hidden),
+shown and hidden in bulk with the selection, moved up and down on the row. With Square or Stripe, items and prices
+are changed there (**Open Square's item library**), and a new one starts hidden; with Stripe, a size's stock count is
+set here (blank: not counted). With the portal's store, **Add an item** and **Change this item** open a Drawer: name,
+description, photo, sizes with price and stock, and, with QuickBooks on, the QuickBooks product its sales go to.
 
-**Settings, Integrations, Store** (`/staff/settings/store`, an `integration` item): `<IntegrationHead />`, and, while
-not connected, two sentences and **Connect Square** (the club's Square account, through Square's sign-in). Connected:
-the account and location ("FZN Band Boosters, Main location"), a status, **Choose items to show**, and **Disconnect
-Square** behind a ConfirmDialog ("Families stop seeing the store. Orders already paid stay in Square and here.").
+**Store orders** (`/staff/store/orders`, Money group): a DataTable (paid, family, for, items, total, state), filtered
+by Waiting for payment, Ready to pick up, Picked up and All. **Mark 6 orders picked up** in bulk, **Undo picked up**
+behind a confirm. Pay at the table adds **Mark paid** (a Drawer: amount, date, a note for staff, as payments by hand
+are) and **Cancel this order** (returns its stock). **Download orders** gives a CSV for the pickup table. A family's
+page shows its orders; the staff home says "12 store orders to hand out". Refunds are made where the money was taken.
 
-**Store items** (`/staff/store/items`): Square's catalog as a DataTable (photo, name, sizes, price, stock, Shown or
-Hidden). Show and hide are the table's selection (**Show 4 items**, **Hide 2 items**); order is a Move up and Move
-down on the row. Items are added and priced in Square, never here: the page says so in one sentence, with **Open
-Square's item library** (a button that leaves the portal). A new item in Square is hidden until staff show it.
+## 4. The core and the plugins
 
-**Store orders** (`/staff/store/orders`, Money group): orders paid through the portal, as a DataTable (date, family,
-for, items, total, state), filtered by Ready to pick up, Picked up and All. **Mark 6 orders picked up** is the
-table's selection; **Undo picked up** is on the row behind a confirm. **Download orders** gives a CSV for the pickup
-table. A family's page shows its orders in a panel. The staff home says "12 store orders to hand out".
-Refunds are made in Square; the next read shows "Refunded".
+**The core** (`src/lib/store/`, pages under `src/app`) owns: the setting `store.where` (`"none"`, `"portal"` or a
+store plugin's key), the parent pages, Store items, Store orders, the Store settings page and its choice, the
+portal's own catalog, pay at the table and its marks, stock holds, and these tables:
 
-## 5. What the portal stores, and what stays with Square
-
-| The portal stores (tables of the plugin) | Square keeps |
+| Core table | Holds |
 |---|---|
-| `store_connection`: merchant and location ids, the sealed access and refresh tokens, when connected and by whom | The club's account, payouts, bank details |
-| `store_item`: for each shown item, Square's item id, shown, its place, and a copy of its name, description, sizes, prices, stock and photo, read on each sync | The catalog itself: items, prices, sizes, stock, tax rates; staff change them there |
-| `store_order`: the portal's order reference, the family (`family_id`, from the session), the guardian who ordered, Square's order and payment-link ids, sizes and quantities as named, for whom, total in cents, state, paid, picked up and by whom | The payment, the card, the buyer's name, address, phone and email as typed at checkout, tax, refunds, receipts |
+| `store_item` | Name, description, photo (a copy in the portal), shown, place, `source` (`portal` or a plugin key) and the source's id; a QuickBooks product for the portal's store |
+| `store_option` | Each size: name, price in cents, stock (null: not counted), held, the source's id |
+| `store_order` | The portal's reference, `family_id` (from the session, `restrict`), the guardian, for whom, total, state, the source and its ids (link, session, invoice), paid, picked up and by whom, a staff note |
+| `store_order_line` | Size, quantity and price as named at the time |
 
-A photo is copied into the portal at sync and served from it, so a parent page loads nothing from Square. Square's
-words are stored and shown as text only.
+A provider's catalog is copied into `store_item` and `store_option` by its sync, so every parent page reads core
+tables only and no parent page loads anything from a provider. Provider text is stored and drawn as text only.
 
-## 6. Privacy
+**Slots** (new in `Slots`, `src/plugins/types.ts`; the kind `store` joins `PluginKind`, one on at a time):
 
-- **No card data ever touches the portal.** Families pay on Square's hosted page; the portal never embeds Square's
-  payment form, never sees a card number and is outside PCI scope beyond a link. Nothing from checkout comes back but
-  the order's state and total.
-- **The family comes from the session.** The press takes an item id and sizes, never a family: the order is made for
-  `ctx.familyId`, and "For" must be one of that family's students (`studentsStillIn()`). An order id in an address is
-  looked up within the family and answers `notFound()` otherwise. Parent reads take the family id and return that
-  family alone; the staff orders reads are staff-only modules (`STAFF_ONLY_IMPORTS`).
-- **What Square is told.** The order reference (an opaque id) and the sizes; the student's first name only as the
-  "For" line on the order, so the table can hand it out. No email or family name is sent: the family types its own
-  on Square's page.
-- **The webhook** (`/api/store/square/webhook`) checks Square's signature first, answers 404 while the plugin is off,
-  and reads the order back from Square before it changes a row. An order the portal did not make (a sale at the
-  table) is never attached to a family. `no-store` on every answer; listed in `ROUTE_HANDLERS`.
-- **Secrets.** The tokens are sealed as QuickBooks' are; `SQUARE_*` env is server-only, read inside the plugin.
-- Audit rows: `store.connected`, `store.disconnected`, `store.items.shown`, `store.items.hidden`,
-  `store.order.pickedUp`, `store.order.pickupUndone`, and `store.orders.family.read` for a family's panel. A parent
-  buying is not audited as a staff action; the order row is its record.
+| Slot | Who fills it | What it does |
+|---|---|---|
+| `store.catalog` | Square, Stripe | `read()`: items with sizes, prices, stock and photo, by the source's ids; `manageUrl` |
+| `store.checkout` | Square, Stripe; QuickBooks for the portal's store | `begin(order)`: a payment page's address for the order, or a refusal in words. Handed the order's reference, lines (with the source's ids or the QuickBooks product), total and first name for "For"; never a family id from the page |
+| `store.orders` | Square, Stripe, QuickBooks | `states(refs)`: paid, refunded, expired or open for orders of its own; and `cancel(ref)` for an unpaid one |
+| `store.webhook` | Square, Stripe | Checks the provider's signature, then answers which of its orders to read again. Served by one core route, `/api/store/webhook/[key]`, 404 while that plugin is off |
+| `store.connect` | Square, Stripe | The Connect step on Store settings: start, finish (its callback route), disconnect, and the account's name |
 
-## 7. The manifest
+The portal's store with no accounting fills none: the core's own way is pay at the table. `staff.menu`,
+`staff.homeLines`, `staff.familyPages` and `parent.homeCards` are filled by the core's store itself, not by a
+plugin, so the store's screens look the same whichever provider is on.
 
-`src/plugins/square/plugin.ts`, `satisfies Plugin`: key `square`, kind `integration`, name "Square".
+**Square** (`src/plugins/square/`, kind `store`): Connect by Square's OAuth; `store.catalog` from the Catalog API
+(items, variations, images) and Inventory counts; `store.checkout` by the Checkout API's payment link with the order
+(the location, variations and quantities, the portal's reference, the redirect back); `store.orders` and
+`store.webhook` from `payment.updated`, then the order read back. Tables: `square_connection` (sealed tokens,
+merchant and location).
 
-- **Permissions:** `Store.Items.ReadWrite` (choose items), `Store.Orders.Read`, `Store.Orders.ReadWrite` (mark picked
-  up), `Settings.Store.ReadWrite` (connect and disconnect, Admin only). Words and areas in `PERMISSION_WORDS`.
-- **Tables:** `store_connection`, `store_item`, `store_order` (`family_id` points at the core's family, `restrict`).
-- **Pages:** `/store`, `/store/[itemId]`, `/store/orders/[orderId]` (parent); `/staff/store/items`,
-  `/staff/store/orders`, `/staff/settings/store` (staff, through `requirePluginPage("square", …)`).
-- **Jobs:** `square.catalog` (shown items' names, prices, stock and photos, every 15 minutes) and `square.orders`
-  (a backstop for a missed webhook, every 15 minutes: waiting orders read back from Square, expired ones dropped).
-- **Health:** "Square isn't connected", "Square's sign-in has expired: connect again", "The store couldn't read
-  Square's catalog".
-- **Slots it fills:** `parent.tabs` (Store, if open question 3 says so), `parent.homeCards` (the store card),
-  `staff.menu` (Store items, Store orders), `staff.homeLines` (orders to hand out; Square needs attention),
-  `staff.familyPages` (a family's orders), `settings.status`.
-- **No new slot** is needed. Turning it off is the core's turn-off with no carry-over: its pages answer `notFound()`,
-  its jobs stop, the webhook answers 404, and its tables are kept.
+**Stripe** (`src/plugins/stripe/`, kind `store`): Connect by Stripe Connect's OAuth (a Standard account, the club's
+own); `store.catalog` from active Products and their active Prices (a Price's nickname is the size; one Price, "One
+size"); stock is the portal's; `store.checkout` by a Checkout Session per order (`client_reference_id` the portal's
+reference, line items by Price, success and cancel back to the order page). Payment Links the club made by hand are
+not read: they can't carry the portal's order. `store.orders` and `store.webhook` from `checkout.session.completed`,
+`.expired` and `charge.refunded`. Tables: `stripe_connection`.
 
-Turning it on is Settings, Integrations, then Connect. It doesn't take the accounting place: QuickBooks and Square can
-be on together.
+**QuickBooks** fills `store.checkout` and `store.orders` while it is on and the store is the portal's: the invoice and
+its void go through its write queue (new ops beside buy-outs', `store_invoice_create`, `store_invoice_void`), and
+the read every 15 minutes is its job `quickbooks.storeInvoices`. A family with no link gets no QuickBooks checkout:
+its button reads **Order now, pay at the booster table**, and staff see the order as such.
 
-## 8. Slices
+## 5. Privacy
+
+- **No card data ever touches the portal.** Families pay on Square's, Stripe's or QuickBooks' own page; the portal
+  embeds no payment form and receives only an order's state and total.
+- **A family sees its own orders only.** The press takes an item id and quantities, never a family: the order is
+  made for `ctx.familyId`, and "For" must be one of its students (`studentsStillIn()`). An order id in an address
+  is looked up within the family, `notFound()` otherwise. Parent reads take the family id and return that family
+  alone; the staff reads of every order are `STAFF_ONLY_IMPORTS`. The staff note on an order is a staff note:
+  seeded in `seedTwoFamilies()`, and the isolation test fails a parent page that shows it.
+- **What a provider is told.** The portal's reference and the lines; the student's first name as "For". Square and
+  Stripe get no email or family name: the family types its own there. QuickBooks' invoice goes on the family's own
+  customer, with the ordering guardian's sign-in address as `BillEmail`, as a buy-out's does.
+- **Provider text is text**: names, descriptions and sizes never go into HTML, a URL or CSS; photos are copied and
+  served by the portal. A webhook checks its signature first, reads the order back before changing a row, and never
+  attaches an order the portal didn't make (a sale at the table) to a family. Tokens are sealed; provider env is
+  server-only, read inside the plugin. Every route answers `no-store` and is in `ROUTE_HANDLERS`.
+- **Audit:** `store.where.changed`, `store.connected`, `store.disconnected`, `store.items.shown`,
+  `store.items.hidden`, `store.item.saved`, `store.order.paidByHand`, `store.order.cancelled`,
+  `store.order.pickedUp`, `store.order.pickupUndone`, `store.orders.family.read`.
+- **Permissions:** `Store.Items.ReadWrite`, `Store.Orders.Read`, `Store.Orders.ReadWrite`, and
+  `Settings.Store.ReadWrite` (Admin only).
+
+## 6. Slices
+
+The core first, proved with a test plugin from `tests/` (the store kind's slots filled by a fake, replaced from outside
+as the suite does); then the providers, each in its own folder and pull request, built **in parallel**.
 
 | # | Slice | Proves |
 |---|---|---|
-| S1 | **The frame and Connect.** Manifest, tables, permissions, audit words; the Store settings page; Connect and Disconnect with Square's OAuth (open question 2); Health lines. | Off: nothing drawn, no request leaves the portal. On: an Admin connects a Square sandbox account and sees its location. |
-| S2 | **Items.** The catalog sync job, photo copies, Store items with show, hide and order in bulk. | Only shown items are copied; a deleted Square item leaves the store at the next sync. |
-| S3 | **The parent's store.** Store, an item, the hand-off and the return page, the Home card. | Family A's press never makes an order for B; "For" refuses another family's student; isolation runs with the plugin on and off; 390 and 1440. |
-| S4 | **Orders.** The webhook, the backstop job, Your orders, Store orders with picked up in bulk and its undo, the family panel, the home line, the CSV. | A paid order reaches the right family only; a table sale reaches none; a forged webhook changes nothing. |
-| S5 | **The documents.** AGENTS.md's privacy lists, an area document `docs/agents/store.md`, `docs/conformance.md`, the roadmap, the first-install runbook's Square check. | A builder can add a second store provider from AGENTS.md alone. |
+| C1 | **The store core.** The kind `store` and its slots; `store.where`; the core tables; Store settings with the choice; Store items (show, hide, order); the parent's Store, item and order pages, Your orders, the Home card; the hand-off through `store.checkout`; Store orders with picked up in bulk; the webhook route; permissions, audit words, Health lines. | With the test plugin: family A's press never makes an order for B; a forged webhook changes nothing; with No store, nothing is drawn; isolation runs with the store on and off; 390 and 1440. |
+| C2 | **The portal's store, pay at the table.** Add and change an item in the Drawer, photos, stock holds; pay at the table with Mark paid, Cancel and their audit. | A new club with no accounting sells a T-shirt and marks it paid by hand; a parent never sees the staff note. |
+| P1 | **Square** (after C1). Connect, catalog sync, payment links, webhook and read-back. | Against Square's sandbox: an order paid there reads paid for the right family only. |
+| P2 | **Stripe** (after C1). Connect, Products and Prices, the portal's stock counts, Checkout Sessions, webhook and read-back. | Against Stripe's test mode, the same. |
+| P3 | **QuickBooks checkout** (after C2). The store invoice and its void on the queue, the Pay online link, the 15-minute read, the product per item. | Against the Intuit sandbox: an invoice with a Pay link on the family's customer; paid there, the order reads paid; unpaid for 7 days, voided and its stock back. |
+| D | **The documents.** AGENTS.md's lists, `docs/agents/store.md`, `docs/conformance.md`, the roadmap, the runbook's checks per provider. | A builder can add a fourth provider from AGENTS.md alone. |
 
-S1 and S2 may go as one pull request, S3 and S4 as another.
+C1 then C2 in order; P1, P2 and P3 in three worktrees at once; D last.
 
-## 9. Not in this change
+## 7. Not in this change
 
-A store built into the portal; a bag of several items in one checkout (open question 4); shipping (pickup only);
-tickets with scanning at the door; discounts and codes beyond what Square's checkout offers; selling to anyone who
-isn't a signed-in family; a second store provider; the portal posting store sales to QuickBooks (open question 5).
+A bag of several items in one checkout (open question 4); shipping (pickup only); tickets with scanning at the door;
+discount codes beyond what a provider's checkout offers; selling to anyone not signed in; more than one store at once;
+the portal posting Square or Stripe sales to QuickBooks (Intuit's own apps do that).
 
-## 10. Questions for Brian
+## 8. Questions for Brian
 
-1. Start with Square as the store's provider? **Recommended: yes**, for no monthly fee, sizes and stock, and sales at the table.
-2. Connect through a shared Boosters Rocket Square app, as with QuickBooks, so a club never makes a developer account? **Recommended: yes**, with a club's own Square app as the other way.
-3. Where do parents find the store, given the phone bar already holds five tabs? **Recommended: a Store card on Home and a top link on desktop, not a phone tab.**
-4. Is one item per checkout (with several sizes and quantities) enough to start? **Recommended: yes**, with a bag later if clubs ask for it.
-5. Should store sales reach QuickBooks through Intuit's own Connect to Square app, with the portal writing nothing? **Recommended: yes.**
+1. Which provider is built first? **Recommended: the portal's store with QuickBooks checkout**, since your club already uses QuickBooks and it reuses the buy-out invoices; Square and Stripe follow in parallel.
+2. Should Square and Stripe connect through shared Boosters Rocket apps, as QuickBooks does through Connect, so a club never makes a developer account? **Recommended: yes.**
+3. Where do parents find the store, since the phone bar already holds five tabs? **Recommended: a Store card on Home and a top link on desktop, not a phone tab.**
+4. Is one item per checkout (with several sizes and quantities) enough to start? **Recommended: yes**, with a bag later if clubs ask.

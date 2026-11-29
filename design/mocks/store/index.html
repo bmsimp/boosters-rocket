@@ -1,7 +1,7 @@
 <!doctype html>
-<!-- A static mock for the club store plugin (docs/superpowers/specs/2026-11-29-store-plugin-design.md), with the real words.
+<!-- A static mock for the club store, its core and its provider plugins (docs/superpowers/specs/2026-11-29-store-plugin-design.md), with the real words.
      It draws with the portal's own stylesheet, src/app/booster.css, and the default club color (Launch Indigo, the
-     same values design/system/gallery.html carries). Square's checkout page is drawn only as a labelled placeholder.
+     same values design/system/gallery.html carries). A provider's payment page is drawn only as a labelled placeholder.
      Open it from a checkout. Not part of the app. -->
 <html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
 <head>
@@ -48,6 +48,7 @@
 <body>
 
 <!-- Screen 1 -->
+<p class="mock-caption"><b>The parent's screens (1 to 3) are the same whichever store the club chose:</b> Square, Stripe or the portal's own. Only the pay button's words, the line by it and the name on the checking notice change, shown under screen 2. This set is drawn for Square.</p>
 <p class="mock-caption"><b>Screen 1. The parent's Store, on a phone (390 wide).</b> <code>/store</code>. The items staff chose, in their order, each opening its own page. Below, the family's own orders. Reached from a Store card on Home and, from 840px, a Store link in the top bar (open question 3): the phone bar keeps its five tabs.</p>
 <div class="mock-phone">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
@@ -90,7 +91,7 @@
 
 <!-- Screen 2 -->
 <hr class="mock-rule">
-<p class="mock-caption" id="screen-2"><b>Screen 2. An item, on a phone.</b> <code>/store/[itemId]</code>. Photo, name, price and description come from Square and are drawn as text. Sizes and stock are as last read; the press checks them again.</p>
+<p class="mock-caption" id="screen-2"><b>Screen 2. An item, on a phone.</b> <code>/store/[itemId]</code>. Photo, name, price and description come from the store (here Square, copied into the portal) and are drawn as text. Sizes and stock are as last read; the press checks them again and holds the stock.</p>
 <div class="mock-phone">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
   <main class="wrap single">
@@ -115,13 +116,27 @@
     </form>
   </main>
 </div>
+<p class="mock-caption">The same button and line for each store:</p>
+<div class="mock-phone">
+  <main class="wrap single">
+    <table class="table"><caption>The pay button by store</caption>
+      <thead><tr><th scope="col">Store</th><th scope="col">Button, and the line by it</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Square</th><td><b>Pay $58.00 on Square</b><span class="when">You'll pay on Square's secure page, then come back here.</span></td></tr>
+        <tr><th scope="row">Stripe</th><td><b>Pay $58.00 on Stripe</b><span class="when">You'll pay on Stripe's secure page, then come back here.</span></td></tr>
+        <tr><th scope="row">The portal's, with QuickBooks</th><td><b>Pay $58.00 online</b><span class="when">We'll make an invoice and open its Pay online page. Come back here when you've paid.</span></td></tr>
+        <tr><th scope="row">The portal's, with no accounting (or a family not linked)</th><td><b>Order now, pay at the booster table</b><span class="when">We'll save your order. Pay when you pick it up.</span></td></tr>
+      </tbody>
+    </table>
+  </main>
+</div>
 
 <!-- Screen 3 -->
 <hr class="mock-rule">
-<p class="mock-caption" id="screen-3"><b>Screen 3. The hand-off and the way back.</b> The press makes a Square payment link for this order and sends the browser there. Card, Apple Pay and Google Pay are typed on Square's page, never the portal's. Square sends the family back to the order's own page.</p>
-<div class="mock-outside" role="img" aria-label="Square's checkout page, not part of the portal">
-  <b>Square's checkout page</b>
-  <p style="margin-top: var(--s2)">Square's own page and address. The family sees the items, tax and total, and pays with a card, Apple Pay or Google Pay. Square emails the receipt.</p>
+<p class="mock-caption" id="screen-3"><b>Screen 3. The hand-off and the way back.</b> The press asks the store's plugin for a payment page for this order (a Square payment link, a Stripe Checkout Session, or a QuickBooks invoice's Pay online page) and sends the browser there. Cards are typed on that page, never the portal's. Square and Stripe send the family back to the order's own page; with QuickBooks the family comes back by itself.</p>
+<div class="mock-outside" role="img" aria-label="The provider's payment page, not part of the portal">
+  <b>Square's, Stripe's or QuickBooks' payment page</b>
+  <p style="margin-top: var(--s2)">Their own page and address. The family sees the items, tax and total, and pays with a card, Apple Pay or Google Pay (or a bank transfer, on QuickBooks). They email the receipt.</p>
 </div>
 <div class="mock-phone">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
@@ -145,40 +160,65 @@
 <p class="mock-caption">Before Square's word has come in, the same page reads:</p>
 <div class="mock-phone">
   <main class="wrap single">
-    <div class="notice notice-info" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"></circle><path d="M12 11v6M12 7.2v.1" fill="none" stroke="var(--tone-soft)" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Checking</span> We're checking with Square. This takes a few seconds.</div></div>
+    <div class="notice notice-info" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"></circle><path d="M12 11v6M12 7.2v.1" fill="none" stroke="var(--tone-soft)" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Checking</span> We're checking with Square. This takes a few seconds. (With QuickBooks: "We're checking with QuickBooks. It can take a few minutes after you pay.")</div></div>
     <div class="stack" style="margin-top: var(--s3)"><button class="btn btn-tonal" type="button">Check again</button></div>
   </main>
 </div>
 
 <!-- Screen 4 -->
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 4. Staff: Settings, Integrations, Store, not connected</b> (<code>/staff/settings/store</code>), at 1440 wide. Connect sends the Admin to Square's own sign-in and back here.</p>
+<p class="mock-caption" id="screen-4"><b>Screen 4. Staff: Settings, Integrations, Store</b> (<code>/staff/settings/store</code>), at 1440 wide. The first thing on the page is where the club's store is. The chosen one's step is drawn under the choice; here the portal's store, with QuickBooks Online on. Nothing leaves the portal until the step's own button is pressed.</p>
 <div class="mock-desk">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
   <main class="wrap single" style="max-width: 960px">
     <p class="back-to-settings"><a href="#">Back to Integrations</a></p>
-    <div class="page-head integration-head"><div><h1 class="page-title">Store: Square</h1><p class="lede">Sell spirit wear, tickets and fundraiser items to your families. They pay on Square, and you add items and prices there.</p></div></div>
-    <section class="box" aria-labelledby="con-h" style="margin-top: var(--s4)"><h2 id="con-h">Connect your Square account</h2>
-      <p>Use the club's Square account, the one your booster table's reader is on. A free Square account works.</p>
-      <div class="box-foot"><button class="btn btn-lg" type="button">Connect Square</button></div>
-    </section>
+    <div class="page-head integration-head"><div><h1 class="page-title">Store</h1><p class="lede">Sell spirit wear, tickets and fundraiser items to your families, from wherever the club already sells them.</p></div></div>
+    <form class="box" aria-labelledby="where-h" style="margin-top: var(--s4)"><h2 id="where-h">Where is the club's store?</h2>
+      <fieldset class="setting" style="--cols:1"><legend class="visually-hidden">Where is the club's store?</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="where" value="square"><span><b>Square</b><small>Your items, sizes and stock are in Square. Families pay on Square.</small></span></label>
+          <label class="choice"><input type="radio" name="where" value="stripe"><span><b>Stripe</b><small>Your products and prices are in Stripe. Families pay on Stripe.</small></span></label>
+          <label class="choice"><input type="radio" name="where" value="portal" checked><span><b>The portal's store</b><small>You add items, sizes and stock here. Families pay through QuickBooks Online.</small></span></label>
+          <label class="choice"><input type="radio" name="where" value="none"><span><b>No store</b><small>Families don't see a store.</small></span></label>
+        </div>
+      </fieldset>
+      <section class="box-section" aria-labelledby="pay-h" style="margin-top: var(--s5)"><h3 id="pay-h">How families pay</h3>
+        <p>Each order becomes an invoice on the family's customer in QuickBooks, with its Pay online button. The order reads paid when QuickBooks shows it paid.</p>
+        <dl class="details"><dt>Unpaid orders</dt><dd>Cancelled after 7 days, and their stock returned</dd><dt>Families not linked</dt><dd>Pay at the booster table</dd></dl>
+      </section>
+      <div class="box-foot"><button class="btn btn-lg" type="button">Use the portal's store</button></div>
+    </form>
+    <p class="mock-caption" style="padding: 0; margin-inline: 0">With no accounting system on, the same step reads: "Families pay at the booster table. Staff mark each order paid on Store orders." and the button is the same.</p>
   </main>
 </div>
 
 <!-- Screen 5 -->
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 5. The same page, connected.</b> Disconnect opens a confirm dialog, drawn below it.</p>
+<p class="mock-caption" id="screen-5"><b>Screen 5. The step under Square, and under Stripe, before connecting.</b> Each button goes to that service's own sign-in and comes back here. Below them, the page once Square is connected; Disconnect opens a confirm dialog, drawn under it.</p>
+<div class="mock-desk">
+  <main class="wrap single" style="max-width: 960px">
+    <section class="box" aria-labelledby="sq-h"><h2 id="sq-h">Square</h2>
+      <p>Use the club's Square account, the one your booster table's reader is on. A free Square account works.</p>
+      <div class="box-foot"><button class="btn btn-lg" type="button">Connect Square</button></div>
+    </section>
+    <section class="box" aria-labelledby="stp-h"><h2 id="stp-h">Stripe</h2>
+      <p>Use the club's Stripe account. Give each size its own price in Stripe, named by the size. You set stock counts here.</p>
+      <div class="box-foot"><button class="btn btn-lg" type="button">Connect Stripe</button></div>
+    </section>
+  </main>
+</div>
 <div class="mock-desk">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
   <main class="wrap single" style="max-width: 960px">
     <p class="back-to-settings"><a href="#">Back to Integrations</a></p>
-    <div class="page-head integration-head"><div><h1 class="page-title">Store: Square</h1><p class="lede">Sell spirit wear, tickets and fundraiser items to your families. They pay on Square, and you add items and prices there.</p></div>
+    <div class="page-head integration-head"><div><h1 class="page-title">Store</h1><p class="lede">Sell spirit wear, tickets and fundraiser items to your families, from wherever the club already sells them.</p></div>
       <div class="page-actions"><a class="btn btn-lg" href="#screen-6">Choose items to show</a></div></div>
-    <section class="box" aria-labelledby="st-h" style="margin-top: var(--s4)"><h2 id="st-h">Connection</h2>
+    <section class="box" aria-labelledby="st-h" style="margin-top: var(--s4)"><h2 id="st-h">The club's store is in Square</h2>
       <dl class="details"><dt>Account</dt><dd>FZN Band Boosters</dd><dt>Location</dt><dd>Main location</dd><dt>Connected</dt><dd>November 29, 2026, by Dana Lee</dd>
         <dt>Status</dt><dd><span class="status-dot tone-done"><span class="dot" aria-hidden="true"></span>Working. Items read 4 minutes ago.</span></dd><dt>In the store</dt><dd>4 of 23 items shown</dd></dl>
       <div class="box-foot"><button class="btn btn-danger" type="button">Disconnect Square</button></div>
     </section>
+    <p class="hint">To move the store somewhere else, disconnect first. You can't while 2 orders are waiting for payment.</p>
     <div class="box" role="dialog" aria-labelledby="dis-h" style="margin-top: var(--s4); max-width: 520px">
       <div class="sheet-head"><h2 id="dis-h">Disconnect Square?</h2></div>
       <div class="sheet-body"><p>Families stop seeing the store. Orders already paid stay in Square and here.</p></div>
@@ -189,7 +229,7 @@
 
 <!-- Screen 6 -->
 <hr class="mock-rule">
-<p class="mock-caption" id="screen-6"><b>Screen 6. Staff: Store items</b> (<code>/staff/store/items</code>), at 1440 wide. Square's catalog; show and hide in bulk with the table's selection. New Square items start hidden.</p>
+<p class="mock-caption" id="screen-6"><b>Screen 6. Staff: Store items</b> (<code>/staff/store/items</code>), at 1440 wide. The same table for every store. Here the store is in Square: items and prices change there, and new ones start hidden. With Stripe the In stock cell is a count staff set here. With the portal's store the page's button is <b>Add an item</b>, and a row's name opens <b>Change this item</b>, the Drawer drawn under the table.</p>
 <div class="mock-desk">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
   <main class="wrap single" style="max-width: 1280px">
@@ -216,9 +256,30 @@
   </main>
 </div>
 
+<p class="mock-caption"><b>Add an item</b>, a Drawer from Store items (<code>?add=item</code>), for the portal's store only.</p>
+<div class="mock-phone">
+  <div class="box sheet-drawer" role="dialog" aria-labelledby="item-h" aria-describedby="item-d">
+    <div class="sheet-head"><h2 id="item-h">Add an item</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div>
+    <div class="sheet-body">
+      <p id="item-d" class="sheet-desc">It starts hidden. Show it on Store items when it's ready.</p>
+      <form class="stack">
+        <div class="field"><label class="field-label" for="i-name">Name</label><input type="text" id="i-name" value="Marching band T-shirt"></div>
+        <div class="field"><label class="field-label" for="i-desc">Description</label><textarea id="i-desc" rows="2">Navy cotton tee with this year's show logo on the front.</textarea></div>
+        <div class="field"><label class="field-label" for="i-photo">Photo</label><input type="file" id="i-photo" accept="image/*"></div>
+        <fieldset class="checks"><legend>Sizes</legend><p class="hint">Leave stock blank to not count it.</p></fieldset>
+        <div class="store-size"><div class="field"><label class="field-label" for="s1n">Size</label><input type="text" id="s1n" value="Youth M"></div><div class="field"><label class="field-label" for="s1p">Price</label><input type="text" inputmode="decimal" id="s1p" value="18.00"></div></div>
+        <div class="field"><label class="field-label" for="s1s">Youth M in stock</label><input type="text" inputmode="numeric" id="s1s" value="12"></div>
+        <p><button class="btn btn-tonal" type="button">Add a size</button></p>
+        <div class="field"><label class="field-label" for="i-qb">QuickBooks product</label><p class="field-hint">Where the sales go in your books.</p><select id="i-qb"><option selected>Spirit wear sales</option><option>Fundraiser sales</option><option>Ticket sales</option></select></div>
+      </form>
+    </div>
+    <div class="sheet-foot"><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Add this item</button></div>
+  </div>
+</div>
+
 <!-- Screen 7 -->
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 7. Staff: Store orders</b> (<code>/staff/store/orders</code>, Money group), at 1440 wide. Orders paid through the portal. Refunds are made in Square and show here at the next read.</p>
+<p class="mock-caption"><b>Screen 7. Staff: Store orders</b> (<code>/staff/store/orders</code>, Money group), at 1440 wide. The same for every store. Refunds are made where the money was taken and show here at the next read. With pay at the booster table, a Waiting for payment row has <b>Mark paid</b> (a Drawer: amount, date, a note for staff) and <b>Cancel this order</b>.</p>
 <div class="mock-desk">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header>
   <main class="wrap single" style="max-width: 1280px">
@@ -227,6 +288,7 @@
     <section class="box" aria-labelledby="so-h" style="margin-top: var(--s4)"><h2 id="so-h" class="visually-hidden">Orders</h2>
       <div class="toolbar" role="group" aria-label="Show">
         <fieldset class="connected"><legend class="visually-hidden">Show</legend><div class="connected-options">
+          <label class="connected-option"><input type="radio" name="so">Waiting for payment</label>
           <label class="connected-option"><input type="radio" name="so" checked>Ready to pick up</label>
           <label class="connected-option"><input type="radio" name="so">Picked up</label>
           <label class="connected-option"><input type="radio" name="so">All</label></div></fieldset>
