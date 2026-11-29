@@ -17,7 +17,7 @@ import { HomeMessages } from "./messages/message-parts";
 import { paymentTracking } from "@/lib/settings/payments";
 import { myCalendar } from "@/lib/calendar/my-calendar";
 import { daysAfter } from "@/lib/volunteer/clock";
-import { comingUp } from "./calendar/items";
+import { clockIn, comingUp } from "./calendar/items";
 import { HomeComingUp } from "./calendar/coming-up";
 
 export const metadata = { title: "Home" };
@@ -53,7 +53,7 @@ export default async function ParentHome() {
   const messages = family ? await myMessagesSummary(ctx.parentId) : null;
   // What's coming up on the family's calendar (the calendar spec's section 4): its next three items in the Agenda's eight weeks.
   const today = await clubToday();
-  const coming = family ? comingUp(await myCalendar({ familyId: ctx.familyId, parentId: ctx.parentId }, today, daysAfter(today, 7 * 8 - 1))) : [];
+  const coming = family ? comingUp(await myCalendar({ familyId: ctx.familyId, parentId: ctx.parentId }, today, daysAfter(today, 7 * 8 - 1)), today, clockIn(club.timeZone)) : [];
   if (!family) {
     const first = firstName(ctx.name);
     return (

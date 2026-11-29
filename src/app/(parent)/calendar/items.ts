@@ -48,17 +48,24 @@ export function agendaItem(i: CalendarItem): AgendaItem {
 export function monthItem(i: CalendarItem): MonthItem {
   const cancelled = i.type === "club" && i.cancelled;
   const lead = cancelled ? "Cancelled:" : i.type === "due" ? `${i.stateWords}:` : i.allDay ? "All day:" : clockWords(i.startsAt!);
-  const look: MonthItem["look"] = cancelled ? "cancelled" : i.type === "club" ? "club" : i.type === "signup" ? "own" : "due";
-  return { key: keyOf(i), lead, leadIsTime: !cancelled && i.type !== "due", title: i.title, href: hrefOf(i), look, ...whenOf(i) };
+  // A due date already done or waived takes the neutral fill, as a cancelled event does: nothing is due.
+  const look: MonthItem["look"] = cancelled || (i.type === "due" && i.state !== "todo") ? "settled" : i.type === "club" ? "club" : i.type === "signup" ? "own" : "due";
+  return { key: keyOf(i), lead, leadIsTime: !cancelled && i.type !== "due", title: i.title, href: hrefOf(i), look, cancelled, ...whenOf(i) };
 }
 
 /**
- * Home's Coming up: the next three items from today, leaving out a due date already done or waived (nothing is coming
- * for it). A cancelled event stays, marked so: the family should know it is off.
+ * Home's Coming up: the next three items from now, leaving out a due date already done or waived (nothing is coming
+ * for it) and an item that ended earlier today (`today` and `now`, "HH:MM", are the club's date and wall clock). A
+ * cancelled event stays, marked so: the family should know it is off.
  */
-export function comingUp(items: CalendarItem[], count = 3): CalendarItem[] {
-  return items.filter((i) => i.type !== "due" || i.state === "todo").slice(0, count);
+export function comingUp(items: CalendarItem[], today: string, now: string, count = 3): CalendarItem[] {
+  const over = (i: CalendarItem) => !i.allDay && i.endsOn === today && i.endsAt !== null && i.endsAt <= now;
+  return items.filter((i) => (i.type !== "due" || i.state === "todo") && !over(i)).slice(0, count);
 }
+
+/** The club's wall clock now, "HH:MM", in its time zone. */
+export const clockIn = (timeZone: string, at: Date = new Date()): string =>
+  new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
 
 /** The first day of the month `months` after the one `day` is in ("2026-11-28", 2 is "2027-01-01"). */
 export function monthStart(day: string, months = 0): string {

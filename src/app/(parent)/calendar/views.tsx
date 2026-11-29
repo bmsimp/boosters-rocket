@@ -76,7 +76,7 @@ export type MonthItem = {
   lead: string; leadIsTime: boolean;
   title: string;
   start: string; end: string; allDay: boolean;
-  href: string; look: "club" | "own" | "due" | "cancelled";
+  href: string; look: "club" | "own" | "due" | "settled"; cancelled: boolean;
 };
 
 /** Each kind's fill and ink, our tokens by name (never a color value), repeating what its words already say. */
@@ -84,12 +84,12 @@ const LOOK: Record<MonthItem["look"], { color: string; contrastColor: string }> 
   club: { color: "var(--secondary-container)", contrastColor: "var(--on-secondary-container)" },
   own: { color: "var(--primary)", contrastColor: "var(--on-primary)" },
   due: { color: "var(--due-container)", contrastColor: "var(--on-surface)" },
-  cancelled: { color: "var(--neutral-container)", contrastColor: "var(--on-surface-variant)" },
+  settled: { color: "var(--neutral-container)", contrastColor: "var(--on-surface-variant)" },
 };
 
 /** The fills under the grid, each with its words: the key repeats the items' own words, so it is hidden from a screen reader. */
 const KEY: { look: MonthItem["look"]; words: string }[] = [
-  { look: "club", words: "Club event" }, { look: "own", words: "Your sign-up" }, { look: "due", words: "Due date" }, { look: "cancelled", words: "Cancelled" },
+  { look: "club", words: "Club event" }, { look: "own", words: "Your sign-up" }, { look: "due", words: "Due date" }, { look: "settled", words: "Cancelled or done" },
 ];
 
 /**
@@ -123,7 +123,7 @@ export function Month({ items, today, from, until }: { items: MonthItem[]; today
         displayEventTime={false}
         eventDisplay="block"
         headerToolbarClass="calendar-toolbar"
-        events={items.map((i) => ({ id: i.key, title: `${i.lead} ${i.title}`, start: i.start, end: i.end, allDay: i.allDay, url: i.href, className: `calendar-look-${i.look}`, ...LOOK[i.look], extendedProps: { item: i } }))}
+        events={items.map((i) => ({ id: i.key, title: `${i.lead} ${i.title}`, start: i.start, end: i.end, allDay: i.allDay, url: i.href, className: i.cancelled ? `calendar-look-${i.look} calendar-look-cancelled` : `calendar-look-${i.look}`, ...LOOK[i.look], extendedProps: { item: i } }))}
         eventContent={(arg) => {
           const i = arg.event.extendedProps.item as MonthItem;
           return <span className="calendar-month-item"><span className={i.leadIsTime ? "calendar-month-time" : undefined}>{i.lead}</span> {i.title}</span>;

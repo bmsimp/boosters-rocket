@@ -5,7 +5,8 @@ import path from "node:path";
 import { createElement } from "react";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser, setting } from "@/lib/db/schema";
+import { auditLog, clubEvent, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser, setting } from "@/lib/db/schema";
+import { clubToday } from "@/lib/settings/club";
 import { PAYMENTS_SETTING } from "@/lib/settings/payments";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { BAND_CAMP, TRIP_DEPOSIT } from "../helpers/season";
@@ -268,16 +269,26 @@ describe("one family never sees another's data on a parent page", () => {
   // other family's group, its event or any note for staff. Whatever else the address says, it names no family.
   it("shows each family its own Month on /calendar?view=month, and nothing of the other family's", async () => {
     const page = await load(`${PARENT_DIR}/calendar/page.tsx`);
-    for (const [viewer, other] of [[a, b], [b, a]] as const) {
-      asParent(viewer.identity);
-      for (const searchParams of [{ view: "month" }, { view: "month", family: String(other.identity.familyId), id: other.calendar!.groupEventId }]) {
-        const outcome = await pageOutcome(page, { searchParams });
-        if (!("html" in outcome)) expect.fail(`/calendar?view=month ${describeOutcome(outcome)} for ${viewer.spec.family.name}; it must render.`);
-        expect(markersIn(outcome.html, other.markers), `/calendar?view=month for ${viewer.spec.family.name}`).toEqual([]);
-        expect(outcome.html).toMatch(/<a(?=[^>]*aria-current="page")(?=[^>]*href="\/calendar\?view=month")[^>]*>Month<\/a>/);
-        for (const words of [...viewer.calendar!.page, `href="/calendar/${viewer.calendar!.groupEventId}"`]) expect(outcome.html).toContain(words);
-        for (const words of [...viewer.season!.staffOnly, ...a.calendar!.staffOnly, ...b.calendar!.staffOnly]) expect(outcome.html).not.toContain(words);
+    // The Month opens on this month, whose grid may end before the seeded days: the three seeded events are moved to
+    // days every month's grid holds (the 10th, 12th and 14th), and put back after.
+    const month = (await clubToday()).slice(0, 8);
+    const ids = await db.select({ id: clubEvent.id, startsOn: clubEvent.startsOn, endsOn: clubEvent.endsOn, title: clubEvent.title }).from(clubEvent);
+    const seeded = [a.calendar!.page[0]!, a.calendar!.markers[0]!, b.calendar!.markers[0]!].map((title) => ids.find((e) => e.title === title)!);
+    for (const [n, e] of seeded.entries()) await db.update(clubEvent).set({ startsOn: `${month}${10 + 2 * n}`, endsOn: `${month}${10 + 2 * n}` }).where(eq(clubEvent.id, e.id));
+    try {
+      for (const [viewer, other] of [[a, b], [b, a]] as const) {
+        asParent(viewer.identity);
+        for (const searchParams of [{ view: "month" }, { view: "month", family: String(other.identity.familyId), id: other.calendar!.groupEventId }]) {
+          const outcome = await pageOutcome(page, { searchParams });
+          if (!("html" in outcome)) expect.fail(`/calendar?view=month ${describeOutcome(outcome)} for ${viewer.spec.family.name}; it must render.`);
+          expect(markersIn(outcome.html, other.markers), `/calendar?view=month for ${viewer.spec.family.name}`).toEqual([]);
+          expect(outcome.html).toMatch(/<a(?=[^>]*aria-current="page")(?=[^>]*href="\/calendar\?view=month")[^>]*>Month<\/a>/);
+          for (const words of [...viewer.calendar!.page, `href="/calendar/${viewer.calendar!.groupEventId}"`]) expect(outcome.html).toContain(words);
+          for (const words of [...viewer.season!.staffOnly, ...a.calendar!.staffOnly, ...b.calendar!.staffOnly]) expect(outcome.html).not.toContain(words);
+        }
       }
+    } finally {
+      for (const e of seeded) await db.update(clubEvent).set({ startsOn: e.startsOn, endsOn: e.endsOn }).where(eq(clubEvent.id, e.id));
     }
   });
 
