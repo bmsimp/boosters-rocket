@@ -223,6 +223,24 @@ describe("shifts", () => {
     expect(page).toContain("Counts toward: Fall · Volunteer · Hours.");
   });
 
+  it("raises the shifts' revisions for a new event name or role, which a family's calendar link names a sign-up by, emailing no one", async () => {
+    const { eventId, shift } = await shared();
+    const revision = async () => (await db.select({ r: volunteerShift.revision }).from(volunteerShift).where(eq(volunteerShift.id, shift.id)))[0]!.r;
+    const start = await revision();
+    const [e] = await db.select().from(volunteerEvent).where(eq(volunteerEvent.id, eventId));
+    const as = { name: e!.name, onDate: e!.onDate, location: e!.location, description: e!.description, contactName: e!.contactName, contactEmail: e!.contactEmail ?? "" };
+    expect(await updateEventAction(eventId, { ...as, description: "Bring towels." })).toEqual({ ok: true, message: "Saved." });
+    expect(await revision()).toBe(start);
+    expect(await updateEventAction(eventId, { ...as, description: "Bring towels.", name: "Spring car wash" })).toEqual({ ok: true, message: "Saved." });
+    expect(await revision()).toBe(start + 1);
+    const s = { startsAt: "09:00", endsAt: "12:00", places: 4, role: "Rinse crew", requirementIds: [] };
+    expect(await updateShiftAction(shift.id, { ...s, places: 3 })).toEqual({ ok: true, message: "Saved." });
+    expect(await revision()).toBe(start + 1);
+    expect(await updateShiftAction(shift.id, { ...s, places: 3, role: "Soap crew" })).toEqual({ ok: true, message: "Saved." });
+    expect(await revision()).toBe(start + 2);
+    expect(mail.outbox).toEqual([]);
+  });
+
   it("emails the shift's sign-ups when its time changes, and keeps it from having fewer places than people", async () => {
     const { a, b, shift } = await shared();
     const as = { startsAt: "09:00", endsAt: "12:00", places: 4, role: "Rinse crew", requirementIds: [] };

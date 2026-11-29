@@ -119,10 +119,22 @@ export function checkEvent(input: EventInput, today: string, o: { repeats: boole
 /** The same event, moved by a number of days: a repeat of a week. */
 export const movedBy = (e: EventFacts, days: number): EventFacts => ({ ...e, startsOn: daysAfter(e.startsOn, days), endsOn: daysAfter(e.endsOn, days) });
 
-/** Whether two versions of an event differ in what a calendar must take again: the day, the times or the place. */
+/** Whether two versions of an event differ in what families are emailed about: the day, the times or the place. */
 export const whenOrWhereChanged = (a: Pick<EventFacts, "startsOn" | "endsOn" | "allDay" | "startsAt" | "endsAt" | "place">, b: typeof a): boolean =>
   a.startsOn !== b.startsOn || a.endsOn !== b.endsOn || a.allDay !== b.allDay || (a.startsAt && clockOf(a.startsAt)) !== (b.startsAt && clockOf(b.startsAt))
   || (a.endsAt && clockOf(a.endsAt)) !== (b.endsAt && clockOf(b.endsAt)) || a.place !== b.place;
+
+/**
+ * Whether two versions of an event differ in anything a family's calendar shows of it, so its revision (the feed's
+ * SEQUENCE) goes up and a calendar app takes the new copy, renamed or moved, in place of the one it holds: the day,
+ * the times, the place, the title, the kind, the details, or who it's for (its groups' ids, in any order). Never the
+ * note for staff, which no calendar shows.
+ */
+export function shownChanged(a: EventFacts & { audience: string; groupIds: readonly string[] }, b: typeof a): boolean {
+  const groups = (g: readonly string[]) => [...g].sort().join(",");
+  return whenOrWhereChanged(a, b) || a.title !== b.title || a.kind !== b.kind || a.details !== b.details
+    || a.audience !== b.audience || groups(a.groupIds) !== groups(b.groupIds);
+}
 
 type When = Pick<EventFacts, "startsOn" | "endsOn" | "allDay" | "startsAt" | "endsAt">;
 
@@ -142,3 +154,15 @@ export function timeWords(e: When): string {
 
 /** Whether an event's last day is before the club's today: it can no longer be changed or cancelled. */
 export const isPast = (e: Pick<EventFacts, "endsOn">, today: string): boolean => e.endsOn < today;
+
+/**
+ * The staff event page's line on the last email to families about the event (lastEventMail(), ./mail.ts), in counts
+ * only: "The cancel email to families: 58 sent, 2 waiting, 1 failed." An event cancelled with no email whose last was
+ * a change's says so, so the counts never read as the cancel's. Then what to do about it, in one sentence: any failed
+ * address won't be tried again, and while the club's email is off what waits stays waiting.
+ */
+export function mailCountWords(m: { kind: "cancelled" | "changed"; sent: number; waiting: number; failed: number }, o: { eventCancelled?: boolean; emailOff?: boolean } = {}): string {
+  const what = m.kind === "cancelled" ? "The cancel email to families" : o.eventCancelled ? "The change email from before it was cancelled" : "The change email to families";
+  const next = m.failed > 0 ? " Tell anyone it didn't reach another way." : m.waiting > 0 && o.emailOff ? " Email to families is off, so these wait until it's on again." : "";
+  return `${what}: ${m.sent} sent, ${m.waiting} waiting, ${m.failed} failed.${next}`;
+}
