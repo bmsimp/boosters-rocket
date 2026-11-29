@@ -151,7 +151,15 @@ describe("what an invoice is for (its title)", () => {
     expect(titleOf({ Line: [sale("Bus and hotel", "Trips:Spring trip")] })).toBe("Spring trip");
     expect(titleOf({ CustomerMemo: { value: "  \n " }, Line: [sale("Bus and hotel", undefined)] })).toBe("Bus and hotel");
     expect(titleOf({ Line: [{ DetailType: "GroupLineDetail", GroupLineDetail: { GroupItemRef: { value: "9", name: "Band camp bundle" }, Line: [sale("x", "Shirt")] } }] })).toBe("Band camp bundle");
-    expect(titleOf({ Line: [{ DetailType: "DescriptionOnly", Description: "Thanks for marching", DescriptionLineDetail: {} }, sale("x", "Shirt")] })).toBe("Thanks for marching");
+    // A line of words alone is often a heading: a product line says it first, and the words only when nothing else does.
+    expect(titleOf({ Line: [{ DetailType: "DescriptionOnly", Description: "Thanks for marching", DescriptionLineDetail: {} }, sale("x", "Shirt")] })).toBe("Shirt");
+    expect(titleOf({ Line: [{ DetailType: "DescriptionOnly", Description: "Thanks for marching", DescriptionLineDetail: {} }, sale(undefined, undefined)] })).toBe("Thanks for marching");
+  });
+
+  it("passes over a line that says nothing for the next one", () => {
+    expect(titleOf({ Line: [sale("  ", undefined), sale(undefined, "Uniform fee")] })).toBe("Uniform fee");
+    expect(titleOf({ Line: [{ DetailType: "SalesItemLineDetail", SalesItemLineDetail: {} }, sale("Bus seat", undefined)] })).toBe("Bus seat");
+    expect(titleOf({ CustomerMemo: { value: "​" }, Line: [{ DetailType: "DescriptionOnly", Description: "" }, sale(undefined, " : ")] })).toBeNull();
   });
 
   it("passes over a subtotal or a discount line, and is null with nothing to say", () => {
@@ -185,6 +193,17 @@ describe("what an invoice is for (its title)", () => {
     expect(shortTitle("<b>Trip</b> & \"fees\"")).toBe("<b>Trip</b> & \"fees\""); // text, kept as text: React and the feed escape it
     expect(shortTitle(42)).toBeNull();
     expect(shortTitle(" ​ ")).toBeNull();
+    // The joiners stay (an emoji family, a word in a script that needs them); tag characters and a lone surrogate go.
+    expect(shortTitle("Family night \u{1F468}‍\u{1F469}‍\u{1F467}")).toBe("Family night \u{1F468}‍\u{1F469}‍\u{1F467}");
+    expect(shortTitle("Trip\u{e0041}\u{e0042} fee")).toBe("Trip fee");
+    expect(shortTitle("Trip \ud800fee")).toBe("Trip fee");
+  });
+
+  it("leaves off the calendar a title that carries an amount, said by its number instead", () => {
+    for (const title of ["Trip deposit $250 due Dec 1", "Dues 45.00", "Dues 45,00", "Fee 30 USD", "Fifty dollars", "€20 shirt", "20€ shirt"]) {
+      expect(dueTitle({ title, number: "1042" })).toBe("Payment due: Invoice 1042");
+    }
+    for (const title of ["Class of 2027 trip", "Spring trip deposit", "Week 3 fees"]) expect(dueTitle({ title, number: "1042" })).toBe(`Payment due: ${title} (Invoice 1042)`);
   });
 
   it("names the calendar's item with its number, and with neither says only Payment due: never an amount", () => {

@@ -50,8 +50,11 @@ export function itemsOf(lines: unknown): string[] | null {
 
 /** How long an invoice's title may be, in characters: it is said on one line of a calendar and a list. */
 export const TITLE_MAX = 60;
-/** Control characters, and the invisible ones that turn text around or hide it: never kept in a title. */
-const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
+/**
+ * Control characters, a lone half of a surrogate pair, and the invisible ones that turn text around or hide it (the
+ * tag characters among them): never kept in a title. The joiners (U+200C, U+200D) stay: emoji and some scripts need them.
+ */
+const UNSEEN = /[\p{Cc}\p{Cs}\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/gu;
 
 /**
  * QuickBooks text as a short title: its first line with any words on it, with no control or invisible characters, its
@@ -60,7 +63,7 @@ const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a
  */
 export function shortTitle(v: unknown): string | null {
   if (typeof v !== "string") return null;
-  for (const raw of v.slice(0, 4000).split(/\r\n|[\r\n\u2028\u2029\u0085]/)) {
+  for (const raw of v.split(/\r\n|[\r\n\u2028\u2029\u0085]/)) {
     const line = raw.replace(UNSEEN, " ").replace(/\s+/g, " ").trim();
     if (!line) continue;
     const chars = Array.from(line); // by code point, so an emoji is never cut in half
@@ -80,19 +83,28 @@ const itemName = (v: unknown): string | null => {
 
 /**
  * What an invoice is for, said to the family (StoredInvoice.title): its message to the customer (`CustomerMemo`, which
- * QuickBooks prints on the invoice the family is sent), else its first line's product name or, with none, that line's
- * description, both on the invoice too. Lines of other kinds (a subtotal, a discount) are passed over. Never the
- * invoice's `PrivateNote`: that is the club's own note (a buy-out's carries the portal's marker), and nothing of it is
- * read here. Null when there is nothing to say.
+ * QuickBooks prints on the invoice the family is sent), else the first product line's product name or, with none, that
+ * line's description, both on the invoice too (a line that says nothing is passed over for the next); a line of words
+ * alone (`DescriptionOnly`, often a heading) only when no product line says anything. Lines of other kinds (a subtotal,
+ * a discount) are never read. Never the invoice's `PrivateNote`: that is the club's own note (a buy-out's carries the
+ * portal's marker), and nothing of it is read here. Null when there is nothing to say.
  */
 export function titleOf(r: Raw): string | null {
   const memo = shortTitle((r.CustomerMemo as { value?: unknown } | null | undefined)?.value);
   if (memo) return memo;
   if (!Array.isArray(r.Line)) return null;
-  const first = r.Line.find((l): l is Raw => isRow(l) && (isRow(l.SalesItemLineDetail) || isRow(l.GroupLineDetail) || l.DetailType === "DescriptionOnly"));
-  if (!first) return null;
-  const ref = isRow(first.SalesItemLineDetail) ? first.SalesItemLineDetail.ItemRef : isRow(first.GroupLineDetail) ? first.GroupLineDetail.GroupItemRef : null;
-  return itemName((ref as { name?: unknown } | null | undefined)?.name) ?? shortTitle(first.Description);
+  const lines = r.Line.filter(isRow);
+  for (const line of lines) {
+    if (!isRow(line.SalesItemLineDetail) && !isRow(line.GroupLineDetail)) continue;
+    const ref = isRow(line.SalesItemLineDetail) ? line.SalesItemLineDetail.ItemRef : (line.GroupLineDetail as Raw).GroupItemRef;
+    const said = itemName((ref as { name?: unknown } | null | undefined)?.name) ?? shortTitle(line.Description);
+    if (said) return said;
+  }
+  for (const line of lines) {
+    const said = line.DetailType === "DescriptionOnly" ? shortTitle(line.Description) : null;
+    if (said) return said;
+  }
+  return null;
 }
 
 /** Today as a calendar date, in UTC: only used to decide how far back paid invoices go. */

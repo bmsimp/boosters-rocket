@@ -10,18 +10,23 @@ import type { PluginCalendarItem } from "@/plugins/types";
 import { storedFigures } from "./family-money";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Words that look like an amount: a currency sign by a figure, a figure with cents, or a currency named. */
+export const HOLDS_AMOUNT = /[$€£¥¢]\s?\d|\d\s?[$€£¥¢]|\d[.,]\d{2}(?!\d)|\b(?:usd|cad|eur|gbp|aud|dollars?|cents?)\b/i;
 
 /**
  * "Payment due: Spring trip deposit (Invoice 1042)": what the invoice is for in the club's words to the family (its
  * stored title, never its PrivateNote: StoredInvoice.title), and its number. "Payment due: Invoice 1042" with no title
  * (or for a row stored before titles were), "Payment due: Spring trip deposit" with no number, and "Payment due" with
- * neither. No name: the customer an invoice was raised on may be a parent's, and the calendar names only the family's
- * own students (the owner's answer 4), which QuickBooks' names are not. No amount, ever. QuickBooks text (the title, the
+ * neither. A title that carries an amount is left off for the number (HOLDS_AMOUNT): no amount, ever. No name: the
+ * customer an invoice was raised on may be a parent's, and the calendar names only the family's own students (the
+ * owner's answer 4), which QuickBooks' names are not. QuickBooks text (the title, the
  * number) is only ever text: the Agenda draws it as a text node and the feed writes it through its library's escaping.
  */
 export const dueTitle = (i: Pick<StoredInvoice, "number" | "title">): string => {
   const number = i.number ? `Invoice ${i.number}` : null;
-  const what = i.title ? (number ? `${i.title} (${number})` : i.title) : number;
+  // A title is the club's free text: one that carries an amount ("Trip deposit $250") is left off, never an amount here.
+  const title = i.title && !HOLDS_AMOUNT.test(i.title) ? i.title : null;
+  const what = title ? (number ? `${title} (${number})` : title) : number;
   return what ? `Payment due: ${what}` : "Payment due";
 };
 
