@@ -1,12 +1,15 @@
 import { requireParentPage } from "@/lib/guards";
+import { myFeedAddress } from "@/lib/calendar/feed";
 import { myCalendar, type CalendarItem } from "@/lib/calendar/my-calendar";
 import { timeWords } from "@/lib/calendar/rules";
 import { sessionFamily } from "@/lib/families/session-family";
 import { recordNameWords } from "@/lib/families/words";
+import { calendarFeedsAllowed } from "@/lib/settings/calendar";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { daysAfter, nextDay } from "@/lib/volunteer/clock";
 import { PageHeader } from "../../components/ui";
 import { NotSetUpBox } from "../family-boxes";
+import { AddToCalendar } from "./add-to-calendar";
 import { Agenda, type AgendaItem } from "./agenda";
 
 export const metadata = { title: "Calendar" };
@@ -41,10 +44,12 @@ export default async function CalendarPage() {
     return <main className="wrap single"><PageHeader title="Calendar" /><NotSetUpBox treasurerEmail={club.treasurerEmail} /></main>;
   }
   const until = daysAfter(today, 7 * WEEKS);
-  const items = await myCalendar({ familyId: ctx.familyId, parentId: ctx.parentId }, today, daysAfter(until, -1));
+  const who = { familyId: ctx.familyId, parentId: ctx.parentId };
+  const [items, feeds, address] = await Promise.all([myCalendar(who, today, daysAfter(until, -1)), calendarFeedsAllowed(), myFeedAddress(who)]);
   return (
     <main className="wrap single calendar-page">
-      <PageHeader title="Calendar" lede={`Dates for ${recordNameWords(family.name, "family")} and the club's events, for the next eight weeks.`} />
+      <PageHeader title="Calendar" lede={`Dates for ${recordNameWords(family.name, "family")} and the club's events, for the next eight weeks.`}
+        actions={<AddToCalendar address={feeds ? address : null} allowed={feeds} clubName={club.name} />} />
       <Agenda items={items.map(agendaItem)} today={today} until={until} />
     </main>
   );

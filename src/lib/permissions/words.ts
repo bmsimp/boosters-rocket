@@ -36,6 +36,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Accounting.Link.ReadWrite": "Link families to accounting: see every family's link to the books, with every family's guardians' names and sign-in addresses; make a family in the portal from a QuickBooks customer no family is linked to; and take a name, an inactive customer or an active one, or a student's family from the books into the portal; and, with the permission that changes families, send the portal's name, student's family or inactive status of a difference to QuickBooks",
   "Calendar.Event.Read": "See the club's calendar events, with their notes for staff",
   "Calendar.Event.ReadWrite": "Add, change and cancel the club's calendar events",
+  "Settings.Calendar.ReadWrite": "Turn families' calendar links off, or on again",
   "Calendar.Groups.ReadWrite": "Keep the groups of students an event can be for: make and rename them, and add or remove students",
   "Messages.Post.ReadWrite": "Post messages to every family, edit your own, and see every message with who it was emailed to",
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
