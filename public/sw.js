@@ -7,6 +7,10 @@
   cache outlives a sign-out. The only thing stored is /offline.html, which is the same for every club and every person.
   tests/e2e/pwa.spec.ts signs a parent in, browses, and checks that this is all the caches hold.
 
+  Since 2026-11-29 (docs/superpowers/specs/2026-11-29-native-apps-design.md) it also shows a push: the push handler
+  draws the notification the portal sent (a short line and the club's name, never a family's data), and a press on it
+  opens the portal page it names. Neither stores anything: no cache, no page, no data.
+
   Because nothing from the app is stored, there is no old copy of the app for a new worker to disagree with, so a new
   worker takes over at once (skipWaiting, clients.claim).
 */
@@ -43,5 +47,36 @@ self.addEventListener("fetch", (event) => {
       const offline = await caches.match(OFFLINE_URL);
       return offline || Response.error();
     }
+  })());
+});
+
+// A push from the portal: { title, body, url, tag }. Shown as it came, and only a path on this site is kept to open;
+// anything else opens the portal's home. Nothing is stored.
+const PUSH_PATH = /^\/[A-Za-z0-9/_-]{0,200}$/;
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  const title = typeof data.title === "string" && data.title ? data.title.slice(0, 80) : "Your club";
+  const body = typeof data.body === "string" ? data.body.slice(0, 200) : "";
+  const url = typeof data.url === "string" && PUSH_PATH.test(data.url) ? data.url : "/";
+  const tag = typeof data.tag === "string" ? data.tag.slice(0, 64) : undefined;
+  event.waitUntil(self.registration.showNotification(title, { body, tag, icon: "/icons/icon-192.png", data: { url } }));
+});
+
+// A press on a notification: the portal's page it names, in a window of the portal that is open already, or a new one.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = event.notification.data && typeof event.notification.data.url === "string" && PUSH_PATH.test(event.notification.data.url)
+    ? event.notification.data.url : "/";
+  const target = new URL(path, self.location.origin).href;
+  event.waitUntil((async () => {
+    for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
+      if (new URL(client.url).origin === self.location.origin && "focus" in client) {
+        await client.focus();
+        if ("navigate" in client) await client.navigate(target);
+        return;
+      }
+    }
+    await self.clients.openWindow(target);
   })());
 });

@@ -24,6 +24,7 @@ const files = (dir: string): string[] => readdirSync(path.resolve(dir), { recurs
  * and why. A change here is a decision, like an entry in ACTION_NAMES.
  */
 const NOT_AUDITED: Record<string, string> = {
+  "src/lib/push/queue.ts#queueParentPush": "a push queued beside a reminder email whose send is audited by its job (volunteer.reminders.sent, season.due_reminders.sent); the pushes' own sending is audited, push.sent",
   // Caches for the Health page: what an outside service last answered, or what a job last did.
   "src/lib/forms/settings.ts#patchStatus": "a cache: when Documenso last answered, failed or sent a webhook, for the Health page",
   "src/lib/jobs/marks.ts#markJob": "a cache: when the volunteer reminders, the buy-out check, the welcome emails and the sweep of expired passkey challenges last ran, and their counts, for the Health page; what they send or change is audited",

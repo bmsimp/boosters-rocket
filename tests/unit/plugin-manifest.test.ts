@@ -31,6 +31,7 @@ const CORE_TABLES = [
   "message", "message_version", "message_file", "message_version_file", "message_read", "message_mail",
   "backup_request", "backup_file", "email_template_version",
   "club_event", "club_group", "club_group_member", "club_event_group",
+  "push_subscription", "push_send",
 ];
 
 const tables: PgTable[] = (Object.values(schema) as unknown[]).filter((t): t is PgTable => is(t, PgTable));

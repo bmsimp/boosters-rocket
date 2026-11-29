@@ -12,6 +12,7 @@ import { REMINDERS_JOB, sendVolunteerReminders } from "@/lib/volunteer/reminders
 import { DUE_REMINDERS_JOB, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { MESSAGES_MAIL_JOB, sendMessageMail } from "@/lib/messages/mail";
 import { sendOffsiteCopies } from "@/lib/backups/offsite";
+import { PUSH_JOB, sendPushes } from "@/lib/push/queue";
 
 export const OFFSITE_JOB = "backups.offsite_copy";
 
@@ -90,6 +91,14 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (m.sent + m.failed + m.retrying > 0) ran.push({ job: MESSAGES_MAIL_JOB, ok: m.failed + m.retrying === 0 });
   } catch {
     ran.push({ job: MESSAGES_MAIL_JOB, ok: false });
+  }
+  // Web Push (src/lib/push/queue.ts): a batch of the pushes the message posts and the reminders above queued, at each
+  // wake, with its own backoff. It needs neither mail nor QuickBooks; in this wake's answer only when it tried something.
+  try {
+    const p = await sendPushes();
+    if (p.sent + p.failed + p.retrying > 0) ran.push({ job: PUSH_JOB, ok: p.failed + p.retrying === 0 });
+  } catch {
+    ran.push({ job: PUSH_JOB, ok: false });
   }
   // Off-site copies of backups (src/lib/backups/offsite.ts): one backup the backup service staged, encrypted and put in
   // the club's storage, while off-site copies are on. Guarded the same way; in this wake's answer only when it tried one.

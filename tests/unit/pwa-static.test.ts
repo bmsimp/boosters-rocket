@@ -47,6 +47,28 @@ describe("the service worker stores the offline page and nothing else", () => {
     expect(sw).toContain("if (name !== CACHE) await caches.delete(name)");
     expect(sw).not.toMatch(/importScripts|import\s*\(|\bimport\s/);
   });
+  it("listens for exactly five events: install, activate, fetch, push and notificationclick", () => {
+    const events = [...sw.matchAll(/addEventListener\("([a-z]+)"/g)].map((m) => m[1]);
+    expect(events).toEqual(["install", "activate", "fetch", "push", "notificationclick"]);
+  });
+  it("stores nothing anywhere else: no other cache, no IndexedDB, no storage, and fetches only in install and fetch", () => {
+    expect(sw.match(/caches\.open\(/g)).toHaveLength(1);
+    expect(sw).not.toMatch(/indexedDB|localStorage|sessionStorage|cookieStore|BroadcastChannel|postMessage/);
+    expect(sw.match(/\bfetch\(/g)).toHaveLength(2);
+  });
+  it("a push shows its notification and keeps only a path on this site for the press to open", () => {
+    const push = sw.slice(sw.indexOf(`addEventListener("push"`), sw.indexOf(`addEventListener("notificationclick"`));
+    expect(push).toContain("self.registration.showNotification(");
+    expect(push).toMatch(/PUSH_PATH\.test\(data\.url\) \? data\.url : "\/"/);
+    expect(push).not.toMatch(/caches|fetch\(|respondWith/);
+    expect(sw).toContain("const PUSH_PATH = /^\\/[A-Za-z0-9/_-]{0,200}$/;");
+  });
+  it("a press opens that path on the portal's own origin and nothing else", () => {
+    const click = sw.slice(sw.indexOf(`addEventListener("notificationclick"`));
+    expect(click).toContain("new URL(path, self.location.origin).href");
+    expect(click).toMatch(/PUSH_PATH\.test\(event\.notification\.data\.url\)/);
+    expect(click).not.toMatch(/caches|fetch\(|respondWith/);
+  });
 });
 
 describe("the offline page is the same for every club and every person", () => {

@@ -99,6 +99,8 @@ export const KEPT_TABLES: Record<string, string> = {
   club_group: "the groups of students staff keep for the calendar, made inactive and never deleted",
   club_group_member: "which students are in each calendar group",
   club_event_group: "which groups each calendar event is for",
+  push_subscription: "a device's Web Push subscription, gone with its parent session (ON DELETE CASCADE), so the expired sessions this clean-up removes take theirs",
+  push_send: "pushes waiting to go: the worker removes each once it is sent, has failed for good or is a day old, and they go with their subscription",
 };
 
 export const removedInAll = (c: CleanupCounts): number => Object.values(c).reduce((a, b) => a + b, 0);

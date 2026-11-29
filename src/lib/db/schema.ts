@@ -1819,3 +1819,55 @@ export const clubEventGroup = pgTable("club_event_group", {
   groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
   createdAt: created(),
 }, (t) => [uniqueIndex("club_event_group_uq").on(t.eventId, t.groupId), index("club_event_group_group_ix").on(t.groupId)]);
+
+/**
+ * One device's Web Push subscription (docs/superpowers/specs/2026-11-29-native-apps-design.md, section 6): the browser's
+ * push address and keys, held against the parent session that turned it on, and gone with it (`ON DELETE CASCADE`):
+ * signing out, Sign out everywhere, a forgotten device's sessions, a block, a reset, a password change and the clean-up
+ * of expired sessions all end the session row, and with it this one, so a signed-out device is sent nothing. One per
+ * session and one per push address: turning it on again on the same browser replaces the row. `endpoint` is the push
+ * service's address, kept only when its host is a known push service's (src/lib/push/subscription-rules.ts), so the
+ * portal never posts anywhere else. The kinds are the parent's choices on the Display page. Written by the parent's own
+ * presses (src/lib/push/mine.ts) and read for sending by the worker (src/lib/push/queue.ts, staff only).
+ */
+export const pushSubscription = pgTable("push_subscription", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sessionId: text("session_id").notNull().references(() => parentAuthSession.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id").notNull().references(() => parent.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  messages: boolean("messages").notNull().default(true),
+  dueDates: boolean("due_dates").notNull().default(true),
+  shifts: boolean("shifts").notNull().default(true),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("push_subscription_session_uq").on(t.sessionId),
+  uniqueIndex("push_subscription_endpoint_uq").on(t.endpoint),
+  index("push_subscription_parent_ix").on(t.parentId),
+  check("push_subscription_endpoint_length", sql`char_length(${t.endpoint}) <= 1024`),
+]);
+
+/**
+ * One push waiting to go to one subscription: its kind and the portal page a press opens, nothing else. Queued by the
+ * paths that already send the mail (a club message's post, a due-date reminder, a shift's day-before reminder) and sent
+ * by the worker with backoff (src/lib/push/queue.ts). The words are made at sending from the kind and the club's name
+ * alone, so no family's data is ever stored or sent. A row goes once it is sent or has failed for good, or when its
+ * subscription goes; one older than a day is dropped unsent. `message_id` is the club message it is about, so a deleted
+ * message pushes nothing more.
+ */
+export const pushSend = pgTable("push_send", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  subscriptionId: uuid("subscription_id").notNull().references(() => pushSubscription.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["message", "message_update", "due", "shift"] }).notNull(),
+  path: text("path").notNull(),
+  messageId: uuid("message_id").references(() => clubMessage.id, { onDelete: "cascade" }),
+  tries: integer("tries").notNull().default(0),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: created(),
+}, (t) => [
+  index("push_send_due_ix").on(t.nextTryAt),
+  index("push_send_subscription_ix").on(t.subscriptionId),
+  check("push_send_path", sql`${t.path} ~ '^/[A-Za-z0-9/_-]{0,200}$'`),
+]);
