@@ -873,6 +873,9 @@ export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }
   });
 }
 
+/** What staff are told when a store order's invoice write is given up (slice P3). */
+export const STORE_GIVEN_UP = "Given up. Nothing more will be sent for it. If QuickBooks made the invoice, it is on the family's customer there, its note naming the store order: settle it in QuickBooks. The order waits for payment until then.";
+
 /** Why a give-up's note is refused, or null: it says why, in at most NOTE_MAX characters. */
 const noteRefused = (note: string): string | null => (!note ? "Say why, in a few words. The note is kept in the audit log."
   : note.length > NOTE_MAX ? `The note is too long (${NOTE_MAX} characters at most).` : null);
@@ -965,7 +968,9 @@ export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Pr
   // Since stage 3's slice 9c no roster read changes the app's own records: a roster change QuickBooks did make is in its
   // copy of the roster after the next read, but the portal's own family or student keeps what it had, until staff bring
   // it into line from the family's page (a move or a make-inactive QuickBooks has already sends nothing there).
-  return { ok: true as const, message: isBuyoutWrite(item.request) || isStoreWrite(item.request) ? "Given up. Nothing more will be sent for it; if QuickBooks did make the change, the next roster refresh shows it."
+  // A store order's invoice (slice P3): its order waits for payment until it is settled; nothing looks for the invoice again.
+  if (isStoreWrite(item.request)) return { ok: true as const, message: STORE_GIVEN_UP };
+  return { ok: true as const, message: isBuyoutWrite(item.request) ? "Given up. Nothing more will be sent for it; if QuickBooks did make the change, the next roster refresh shows it."
     : `Given up. Nothing more will be sent for it. If QuickBooks did make the change, the roster's copy of QuickBooks shows it after its next read, but the portal's own family or student stays as it was. ${givenUpNext(item)}`.trim() };
 }
 

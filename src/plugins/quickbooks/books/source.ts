@@ -109,6 +109,8 @@ export const GIVEN_UP_FOR_COMPANY_NOTE = "Given up: the club connected a differe
  * change of company clears (stage 4's slice M7a), and nothing else. The same company, or a cache that says no company,
  * keeps it all and answers false. The caller owns the transaction and holds ROSTER_LOCK.
  *
+ * Ended: every live store order invoice of the old company, its invoice left there and its order closed unpaid at its
+ * next read, and each store item's product cleared (src/plugins/quickbooks/store/company-change.ts, the store spec's slice P3).
  * Ended: every unpaid live buy-out, `earlier_company`, nothing sent to QuickBooks, its invoice left in the old company's
  * books for the treasurer (endBuyoutsOfEarlierCompany(), src/plugins/quickbooks/buyouts/company-change.ts); a paid one keeps counting,
  * and so does an invoiced one its family's stored figures show paid, which is marked paid first (slice M7b2).

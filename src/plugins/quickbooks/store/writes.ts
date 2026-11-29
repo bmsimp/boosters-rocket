@@ -149,11 +149,19 @@ async function itemDone(tx: Tx, item: Item, how: "sent" | "found", resultQboId: 
   await writeAudit({ actor, action: "roster.write.done", targetType: "write_queue", targetId: item.id,
     before: { state: item.state, tries: item.tries }, after: { state: "done", how, tries: item.tries + 1, op: item.request.op, ...(resultQboId ? { resultQboId } : {}) } }, tx);
 }
-/** The queue item closed without being sent again. Only while it is still waiting. */
-async function itemClosed(tx: Tx, item: Item, code: string): Promise<void> {
-  await tx.update(writeQueue).set({ state: "given_up", lastCode: short(code), tries: item.tries + 1, lastTriedAt: new Date(), nextTryAt: null, finishedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting")));
+/** The queue item closed without being sent again, with its audit row. Only while it is still waiting. */
+async function itemClosed(tx: Tx, item: Item, code: string, actor: Actor): Promise<void> {
+  const [closed] = await tx.update(writeQueue).set({ state: "given_up", lastCode: short(code), tries: item.tries + 1, lastTriedAt: new Date(), nextTryAt: null, finishedAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting"))).returning({ id: writeQueue.id });
+  if (closed) await writeAudit({ actor, action: "roster.write.refused", targetType: "write_queue", targetId: item.id,
+    before: { state: item.state, tries: item.tries }, after: { state: "given_up", code: short(code), op: item.request.op } }, tx);
 }
+
+/**
+ * Whether a code is QuickBooks' own answer, and not a refusal the portal made before sending anything (not connected,
+ * waiting for an Admin, another company connected), which may go through once the connection is mended.
+ */
+const answerFromQuickBooks = (code: string) => !["other_company", "not_connected", "needs_admin"].includes(classify(code).kind);
 
 /**
  * A try that may go through later: the item waits for its next try, or is stuck once it is old or tried often, and so
@@ -231,7 +239,7 @@ async function voided(item: Item, w: Extract<StoreInvoiceWrite, { op: "store_inv
 /** QuickBooks refused the invoice: not queued. The row is refused, and the order closes unpaid at its next read. */
 async function createRefused(item: Item, r: Row, code: string, actor: Actor): Promise<StoreStep> {
   await db.transaction(async (tx) => {
-    if (await lockForFinish(tx, item)) await itemClosed(tx, item, code);
+    if (await lockForFinish(tx, item)) await itemClosed(tx, item, code, actor);
     const [ended] = await tx.update(qboStoreInvoice).set({ state: "refused", lastCode: short(code), updatedAt: new Date() })
       .where(and(eq(qboStoreInvoice.orderId, r.orderId), inArray(qboStoreInvoice.state, ["being_invoiced", "stuck"]))).returning({ id: qboStoreInvoice.orderId });
     if (ended) await writeAudit({ actor, action: "quickbooks.store_invoice.refused", targetType: "store_order", targetId: r.orderId, before: { state: r.state }, after: { state: "refused", code: short(code), queueId: item.id } }, tx);
@@ -246,7 +254,7 @@ async function createRefused(item: Item, r: Row, code: string, actor: Actor): Pr
  */
 async function voidKept(item: Item, r: Row, flag: NonNullable<Row["flag"]> | null, code: string, actor: Actor): Promise<StoreStep> {
   await db.transaction(async (tx) => {
-    if (await lockForFinish(tx, item)) await itemClosed(tx, item, code);
+    if (await lockForFinish(tx, item)) await itemClosed(tx, item, code, actor);
     const [kept] = await tx.update(qboStoreInvoice).set({ state: "invoiced", ...(flag ? { flag } : {}), lastCode: short(code), updatedAt: new Date() })
       .where(and(eq(qboStoreInvoice.orderId, r.orderId), inArray(qboStoreInvoice.state, ["being_voided", "stuck"]))).returning({ id: qboStoreInvoice.orderId });
     if (kept) await writeAudit({ actor, action: "quickbooks.store_invoice.kept", targetType: "store_order", targetId: r.orderId, before: { state: r.state }, after: { state: "invoiced", flag, code: short(code), queueId: item.id } }, tx);
@@ -272,17 +280,19 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
   const [r] = await db.select().from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, w.orderId));
   if (!r) {
     // No row is ever deleted, so an item naming none names an order the portal never invoiced: nothing is sent for it.
-    await db.transaction(async (tx) => { if (await lockForFinish(tx, item)) await itemClosed(tx, item, "gone"); });
+    await db.transaction(async (tx) => { if (await lockForFinish(tx, item)) await itemClosed(tx, item, "gone", actor); });
     return "refused";
   }
   if (w.op === "store_invoice_create") {
     if (item.sent) {
       let found: Invoice | undefined;
-      try { found = (await invoicesOf([w.customerQboId], item.realmId, o.mayWait)).find((i) => carries(i, r.orderId)); } catch (e) {
+      try { found = (await invoicesOf([w.customerQboId], item.realmId, o.mayWait)).find((i) => carries(i, r.orderId) || (item.resultQboId !== null && i.qboId === item.resultQboId)); } catch (e) {
         if (!(e instanceof QboError)) throw e;
         return tryFailed(item, r, `check_${e.code}`, true, now, actor, e.tid);
       }
       if (found) return created(item, w, r, found, "found", actor, o.mayWait);
+      // An invoice an earlier try kept on the item, not found on the customer now: never made again. Staff look at it.
+      if (item.resultQboId !== null) return tryFailed(item, r, "made_not_found", true, now, actor);
     }
     // Marked as maybe sent before it goes, only while it is still waiting, so whoever takes it next looks for the invoice first.
     const [still] = await db.update(writeQueue).set({ sent: true, updatedAt: new Date() }).where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting")))
@@ -308,7 +318,7 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
   try { invoices = await invoicesOf([w.customerQboId], item.realmId, o.mayWait); } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);
-    if (f.kind !== "retry") return voidKept(item, r, "void_refused", e.code, actor);
+    if (f.kind !== "retry" && answerFromQuickBooks(e.code)) return voidKept(item, r, "void_refused", e.code, actor);
     return tryFailed(item, r, `check_${e.code}`, item.sent, now, actor, e.tid);
   }
   const inv = invoices.find((i) => i.qboId === w.invoiceQboId);
@@ -323,8 +333,8 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);
-    if (f.kind !== "retry") return voidKept(item, r, "void_refused", e.code, actor);
-    return tryFailed(item, r, e.code, item.sent || f.sent, now, actor, e.tid);
+    if (f.kind !== "retry" && answerFromQuickBooks(e.code)) return voidKept(item, r, "void_refused", e.code, actor);
+    return tryFailed(item, r, e.code, item.sent || (f.kind === "retry" && f.sent), now, actor, e.tid);
   }
   return voided(item, w, r, "sent", actor);
 }
@@ -378,7 +388,7 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
       if (lines.length === 0 || lines.some((l) => !products.has(String(l.itemId)))) return null;
       if (lines.reduce((n, l) => n + l.quantity * l.priceCents, 0) !== o.totalCents) return null;
       const [who] = await tx.select({ email: parent.email }).from(parent).where(eq(parent.id, o.placedBy));
-      if (!who) return null;
+      if (!who || who.email.length > 100) return null;
       const actor: Actor = { door: "parent", id: o.placedBy, label: who.email };
       await tx.insert(qboStoreInvoice).values({ orderId: o.id, familyId: o.familyId, customerQboId: customer, realmId, state: "being_invoiced" });
       // The plugin's reference for the order is the order's own id, kept in this transaction, so an order whose invoice is on its way always names it.
@@ -450,10 +460,12 @@ export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<s
   const ids = [...new Set(refs.filter(isUuid))];
   if (ids.length === 0 || !(await pluginOn("quickbooks"))) return out;
   const rows = await db.select().from(qboStoreInvoice).where(inArray(qboStoreInvoice.orderId, ids));
+  const totals = new Map((await db.select({ id: storeOrder.id, totalCents: storeOrder.totalCents }).from(storeOrder).where(inArray(storeOrder.id, ids))).map((o) => [o.id, o.totalCents]));
   const realmId = await writableCompany();
   const toRead = rows.filter((r) => r.invoiceQboId !== null && ["invoiced", "being_voided", "stuck"].includes(r.state));
   const readable = toRead.filter((r) => r.realmId === realmId && isQboId(r.customerQboId));
-  const invoices = readable.length && realmId ? await invoicesOf([...new Set(readable.map((r) => r.customerQboId))], realmId, true) : [];
+  // Never waiting for the connection row: a family pressing Check again is waiting, and the worker reads again in 15 minutes.
+  const invoices = readable.length && realmId ? await invoicesOf([...new Set(readable.map((r) => r.customerQboId))], realmId, false) : [];
   for (const r of rows) {
     if (r.state === "paid") { out.set(r.orderId, { state: "paid", paidCents: null }); continue; }
     if (r.state === "voided" || r.state === "refused" || r.state === "ended") { out.set(r.orderId, { state: "expired", paidCents: null }); continue; }
@@ -468,7 +480,8 @@ export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<s
       await noteRead(r, { state: "voided", why: "voided_in_quickbooks", inv });
       out.set(r.orderId, { state: "expired", paidCents: null });
     } else if (inv.totalCents > 0 && inv.balanceCents <= 0) {
-      await noteRead(r, { state: "paid", why: "paid", inv });
+      // An invoice lowered below the order's total is never read as paid: the core refuses it as short (store.order.paid_short), every time.
+      if (inv.totalCents >= (totals.get(r.orderId) ?? Number.MAX_SAFE_INTEGER)) await noteRead(r, { state: "paid", why: "paid", inv });
       out.set(r.orderId, { state: "paid", paidCents: inv.totalCents });
     } else {
       if (inv.balanceCents < inv.totalCents) await noteRead(r, { flag: "part_paid", link: inv.link, why: "part_paid", inv });
@@ -491,7 +504,8 @@ export async function cancelStoreInvoice(ref: string): Promise<boolean> {
   const [r] = await db.select().from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, ref));
   if (!r) return true;
   if (r.state === "voided" || r.state === "refused" || r.state === "ended") return true;
-  if (r.state === "paid" || r.state === "being_voided" || r.flag !== null) return false;
+  // Nothing is tried while QuickBooks can't take a write (not connected, waiting for an Admin): the order waits for the next run.
+  if (r.state === "paid" || r.state === "being_voided" || r.flag !== null || (await writableCompany()) !== r.realmId) return false;
   if (r.invoiceQboId === null) {
     // Not made yet: given up only while its create never went. One that may have gone is left for the worker to find.
     return db.transaction(async (tx) => {
@@ -509,15 +523,18 @@ export async function cancelStoreInvoice(ref: string): Promise<boolean> {
       return true;
     }).catch((e: unknown) => { if (codeOf(e) === "55P03") return false; throw e; });
   }
-  if (r.state !== "invoiced") return false;
+  // A made invoice, or one whose void was given up or stuck with no write still waiting for it: voided through the queue.
+  if (r.state !== "invoiced" && r.state !== "stuck") return false;
   const item = await db.transaction(async (tx) => {
+    const open = await tx.select({ id: writeQueue.id }).from(writeQueue).where(and(inArray(writeQueue.state, ["waiting", "stuck"]), sql`${writeQueue.request}->>'orderId' = ${r.orderId}`));
+    if (open.length) return null;
     const [moving] = await tx.update(qboStoreInvoice).set({ state: "being_voided", updatedAt: new Date() })
-      .where(and(eq(qboStoreInvoice.orderId, r.orderId), eq(qboStoreInvoice.state, "invoiced"), isNull(qboStoreInvoice.flag))).returning();
+      .where(and(eq(qboStoreInvoice.orderId, r.orderId), inArray(qboStoreInvoice.state, ["invoiced", "stuck"]), isNull(qboStoreInvoice.flag))).returning();
     if (!moving?.invoiceQboId) return null;
     const queued = await queueItem(tx, { op: "store_invoice_void", orderId: r.orderId, invoiceQboId: moving.invoiceQboId, customerQboId: moving.customerQboId },
       { realmId: moving.realmId, familyId: moving.familyId, label: "store order not paid in time", nextTryAt: new Date(Date.now() + LEASE_MS) });
     await writeAudit({ actor: SYSTEM, action: "quickbooks.store_invoice.void_asked", targetType: "store_order", targetId: r.orderId,
-      before: { state: "invoiced", invoiceQboId: moving.invoiceQboId }, after: { state: "being_voided", why: "not_paid_in_time", queueId: queued.id } }, tx);
+      before: { state: r.state, invoiceQboId: moving.invoiceQboId }, after: { state: "being_voided", why: "not_paid_in_time", queueId: queued.id } }, tx);
     return queued;
   });
   if (!item) return false;

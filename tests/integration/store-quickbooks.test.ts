@@ -11,7 +11,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, qboItem, qboStoreInvoice, qboStoreItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
+import { accountingLink, auditLog, qboConnection, qboItem, qboStoreInvoice, qboStoreItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
 import { myBag, myOrder } from "@/lib/store/my-store";
 import { storeWhere } from "@/lib/store/where";
 import { saveItem } from "@/lib/store/catalog";
@@ -168,6 +168,27 @@ describe("checking out the portal's store through QuickBooks", () => {
     await readBackOrders(later(8));
     expect(voids()).toHaveLength(1);
     expect((await orderOf(second.orderId!)).state).toBe("waiting");
+  });
+
+  it("never reads an invoice lowered below the order's total as paid, however often it is read", async () => {
+    const r = await buy(a);
+    Object.assign(stub.invoices.find((i) => String(i.PrivateNote).includes(r.orderId!))!, { TotalAmt: 30, Balance: 0 });
+    await readBackOrders(new Date());
+    await readBackOrders(new Date());
+    expect((await orderOf(r.orderId!)).state).toBe("waiting");
+    expect((await audits("store.order.paid_short")).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("tries no void while only an Admin can mend the connection, and voids once it is mended", async () => {
+    const r = await buy(a);
+    await db.update(qboConnection).set({ lastError: "The connection to QuickBooks needs an Admin (invalid_grant)" });
+    await readBackOrders(later(8));
+    expect(voids()).toHaveLength(0);
+    expect(await invoiceRow(r.orderId!)).toMatchObject({ state: "invoiced", flag: null });
+    await db.update(qboConnection).set({ lastError: null });
+    await readBackOrders(later(8));
+    expect(voids()).toHaveLength(1);
+    expect((await orderOf(r.orderId!)).state).toBe("expired");
   });
 
   it("finds an invoice whose answer was lost before sending it again, and shows its link once found", async () => {
