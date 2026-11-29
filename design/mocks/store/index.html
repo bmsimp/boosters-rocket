@@ -53,7 +53,8 @@
 <div class="mock-phone">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
   <main class="wrap single">
-    <div class="page-head"><div><h1 class="page-title">Store</h1><p class="lede">Spirit wear, tickets and fundraisers. Pick up your order at the booster table.</p></div></div>
+    <div class="page-head"><div><h1 class="page-title">Store</h1><p class="lede">Spirit wear, tickets and fundraisers. Pick up your order at the booster table.</p></div>
+      <div class="page-actions"><a class="btn btn-tonal" href="#screen-bag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" style="width:20px;height:20px"><path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 016 0v2"/></svg>Bag (5)</a></div></div>
     <div class="store-grid">
       <a class="store-item" href="#screen-2"><span class="store-photo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/></svg></span><b>Marching band T-shirt</b><span class="list-meta num">From $18.00</span></a>
       <a class="store-item" href="#"><span class="store-photo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3M8 3c1 2 2.5 3 4 3s3-1 4-3M9 14h6"/></svg></span><b>Band hoodie</b><span class="list-meta num">From $32.00</span></a>
@@ -64,7 +65,7 @@
 
     <section class="box" aria-labelledby="orders-h" style="margin-top: var(--s5)"><h2 id="orders-h">Your orders</h2>
       <ul class="list" aria-label="Your orders">
-        <li class="list-row is-link"><a class="list-link" href="#screen-3"><div class="list-main"><span class="list-title">2 T-shirts, for Maya</span><span class="list-meta">Paid November 28 · <span class="num">$38.95</span></span></div>
+        <li class="list-row is-link"><a class="list-link" href="#screen-3"><div class="list-main"><span class="list-title">3 T-shirts and a hoodie, for Maya and Alex</span><span class="list-meta">Paid November 28 · <span class="num">$97.43</span></span></div>
           <div class="list-trail"><span class="badge badge-info"><svg class="status-icon tone-info" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M8 7.4v3.9M8 4.8v.1" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Ready to pick up</span></div></a></li>
         <li class="list-row is-link"><a class="list-link" href="#"><div class="list-main"><span class="list-title">4 winter concert tickets</span><span class="list-meta">Paid November 12 · <span class="num">$34.60</span></span></div>
           <div class="list-trail"><span class="badge badge-done"><svg class="status-icon tone-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M5 8.2l2 2 4-4.2" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Picked up</span></div></a></li>
@@ -91,7 +92,7 @@
 
 <!-- Screen 2 -->
 <hr class="mock-rule">
-<p class="mock-caption" id="screen-2"><b>Screen 2. An item, on a phone.</b> <code>/store/[itemId]</code>. Photo, name, price and description come from the store (here Square, copied into the portal) and are drawn as text. Sizes and stock are as last read; the press checks them again and holds the stock.</p>
+<p class="mock-caption" id="screen-2"><b>Screen 2. An item, on a phone.</b> Add to bag puts the sizes chosen in the family's bag; the answer is drawn in place. <code>/store/[itemId]</code>. Photo, name, price and description come from the store (here Square, copied into the portal) and are drawn as text. Sizes and stock are as last read; the press checks them again and holds the stock.</p>
 <div class="mock-phone">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
   <main class="wrap single">
@@ -109,11 +110,39 @@
       </div>
       <div class="field" style="margin-top: var(--s4)"><label class="field-label" for="for">For</label><p class="field-hint">We put this name on the bag at pickup.</p>
         <select id="for"><option selected>Maya</option><option>Alex</option><option>The family</option></select></div>
-      <p class="store-total"><span>Total</span><span>$58.00</span></p>
-      <p class="hint">Sales tax is added on Square's page.</p>
-      <div class="stack" style="margin-top: var(--s4)"><button class="btn btn-lg" type="button">Pay $58.00 on Square</button>
-        <p class="hint">You'll pay on Square's secure page, then come back here.</p></div>
+      <p class="store-total"><span>3 shirts</span><span>$58.00</span></p>
+      <div class="stack" style="margin-top: var(--s4)"><button class="btn btn-lg" type="button">Add to bag</button></div>
     </form>
+    <div class="notice notice-done" role="status" style="margin-top: var(--s4)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"></circle><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="var(--tone-soft)" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Done</span> Added 3 T-shirts for Maya to your bag.<div class="box-foot"><a class="btn btn-tonal" href="#screen-bag">Go to your bag</a></div></div></div>
+  </main>
+</div>
+
+<!-- Screen 2b -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-bag"><b>Screen 2b. The bag, on a phone.</b> <code>/store/bag</code>. The family's own, kept in the portal, so both guardians see the same one. Nothing in it is held until checkout. One checkout pays for everything in it, as one order.</p>
+<div class="mock-phone">
+  <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
+  <main class="wrap single">
+    <p class="page-back link-line"><a href="#">Back to the store</a></p>
+    <div class="page-head"><div><h1 class="page-title">Your bag</h1><p class="lede">5 pieces</p></div></div>
+    <section class="box" aria-labelledby="bag-h" style="margin-top: var(--s4)"><h2 id="bag-h" class="visually-hidden">In your bag</h2>
+      <ul class="list" aria-label="In your bag">
+        <li class="list-row"><div class="list-main"><span class="list-title">Marching band T-shirt, Youth M</span><span class="list-meta">For Maya · <span class="num">$18.00</span></span></div>
+          <div class="list-trail"><div class="field"><label class="visually-hidden" for="b1">How many</label><select id="b1"><option>0</option><option selected>1</option><option>2</option></select></div><button class="btn btn-text btn-sm" type="button">Remove</button></div></li>
+        <li class="list-row"><div class="list-main"><span class="list-title">Marching band T-shirt, Adult L</span><span class="list-meta">For Maya · <span class="num">$40.00</span></span></div>
+          <div class="list-trail"><div class="field"><label class="visually-hidden" for="b2">How many</label><select id="b2"><option>1</option><option selected>2</option><option>3</option></select></div><button class="btn btn-text btn-sm" type="button">Remove</button></div></li>
+        <li class="list-row"><div class="list-main"><span class="list-title">Band hoodie, Adult M</span><span class="list-meta">For Alex · <span class="num">$32.00</span></span></div>
+          <div class="list-trail"><div class="field"><label class="visually-hidden" for="b3">How many</label><select id="b3"><option selected>1</option><option>2</option></select></div><button class="btn btn-text btn-sm" type="button">Remove</button></div></li>
+        <li class="list-row"><div class="list-main"><span class="list-title">Cookie dough tub</span><span class="list-meta">For the family</span>
+          <span class="badge badge-due"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg>Not available now</span></div>
+          <div class="list-trail"><button class="btn btn-text btn-sm" type="button">Remove</button></div></li>
+      </ul>
+      <p class="store-total"><span>Total</span><span>$90.00</span></p>
+      <p class="hint">Sales tax is added on Square's page.</p>
+      <div class="notice notice-due" role="status" style="margin-top: var(--s3)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2.2"></circle><path d="M12 7v6l3.5 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Not yet</span> Remove the cookie dough tub to check out. It sold out after you added it.</div></div>
+      <div class="stack" style="margin-top: var(--s4)"><button class="btn btn-lg" type="button" aria-disabled="true">Pay $90.00 on Square</button>
+        <p class="hint">You'll pay on Square's secure page, then come back here.</p></div>
+    </section>
   </main>
 </div>
 <p class="mock-caption">The same button and line for each store:</p>
@@ -122,9 +151,9 @@
     <table class="table"><caption>The pay button by store</caption>
       <thead><tr><th scope="col">Store</th><th scope="col">Button, and the line by it</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Square</th><td><b>Pay $58.00 on Square</b><span class="when">You'll pay on Square's secure page, then come back here.</span></td></tr>
-        <tr><th scope="row">Stripe</th><td><b>Pay $58.00 on Stripe</b><span class="when">You'll pay on Stripe's secure page, then come back here.</span></td></tr>
-        <tr><th scope="row">The portal's, with QuickBooks</th><td><b>Pay $58.00 online</b><span class="when">We'll make an invoice and open its Pay online page. Come back here when you've paid.</span></td></tr>
+        <tr><th scope="row">Square</th><td><b>Pay $90.00 on Square</b><span class="when">You'll pay on Square's secure page, then come back here.</span></td></tr>
+        <tr><th scope="row">Stripe</th><td><b>Pay $90.00 on Stripe</b><span class="when">You'll pay on Stripe's secure page, then come back here.</span></td></tr>
+        <tr><th scope="row">The portal's, with QuickBooks</th><td><b>Pay $90.00 online</b><span class="when">We'll make an invoice and open its Pay online page. Come back here when you've paid.</span></td></tr>
         <tr><th scope="row">The portal's, with no accounting (or a family not linked)</th><td><b>Order now, pay at the booster table</b><span class="when">We'll save your order. Pay when you pick it up.</span></td></tr>
       </tbody>
     </table>
@@ -141,16 +170,17 @@
 <div class="mock-phone">
   <header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">FZ</span><span class="club">FZN Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header>
   <main class="wrap single">
-    <div class="page-head"><div><h1 class="page-title">Your order</h1><p class="lede">November 28, for Maya</p></div></div>
+    <div class="page-head"><div><h1 class="page-title">Your order</h1><p class="lede">November 28, for Maya and Alex</p></div></div>
     <div class="notice notice-done" role="status" style="margin-top: var(--s4)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"></circle><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="var(--tone-soft)" stroke-width="2.2" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Paid</span> Thank you. Your order is paid. Pick it up at the booster table at the next home game.</div></div>
     <section class="box" aria-labelledby="ord-h" style="margin-top: var(--s4)"><h2 id="ord-h">What you ordered</h2>
       <table class="table"><caption class="visually-hidden">Items</caption>
         <thead><tr><th scope="col">Item</th><th scope="col" class="t-num">Amount</th></tr></thead>
         <tbody>
-          <tr><th scope="row">T-shirt, Youth M, 1</th><td class="t-num">$18.00</td></tr>
-          <tr><th scope="row">T-shirt, Adult L, 2</th><td class="t-num">$40.00</td></tr>
-          <tr><td>Sales tax</td><td class="t-num">$4.79</td></tr>
-          <tr><th scope="row">Total paid</th><td class="t-num">$62.79</td></tr>
+          <tr><th scope="row">T-shirt, Youth M, 1, for Maya</th><td class="t-num">$18.00</td></tr>
+          <tr><th scope="row">T-shirt, Adult L, 2, for Maya</th><td class="t-num">$40.00</td></tr>
+          <tr><th scope="row">Band hoodie, Adult M, 1, for Alex</th><td class="t-num">$32.00</td></tr>
+          <tr><td>Sales tax</td><td class="t-num">$7.43</td></tr>
+          <tr><th scope="row">Total paid</th><td class="t-num">$97.43</td></tr>
         </tbody>
       </table>
     </section>
@@ -297,7 +327,7 @@
         <caption>Ready to pick up, oldest first</caption>
         <thead><tr><th scope="col"><span class="bulk-check"><label><input type="checkbox" aria-label="Select all orders"></label></span></th><th scope="col">Paid</th><th scope="col">Family</th><th scope="col">For</th><th scope="col">Items</th><th scope="col" class="t-num">Total</th></tr></thead>
         <tbody>
-          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select the Rivera family's order" checked></label></span></td><td><time>Nov 28</time></td><th scope="row"><a href="#">Rivera</a></th><td>Maya</td><td>T-shirt Youth M ×1, T-shirt Adult L ×2</td><td class="t-num">$62.79</td></tr>
+          <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select the Rivera family's order" checked></label></span></td><td><time>Nov 28</time></td><th scope="row"><a href="#">Rivera</a></th><td>Maya, Alex</td><td>T-shirt Youth M ×1, T-shirt Adult L ×2, Band hoodie Adult M ×1</td><td class="t-num">$97.43</td></tr>
           <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select the Okafor family's order" checked></label></span></td><td><time>Nov 28</time></td><th scope="row"><a href="#">Okafor</a></th><td>Daniel</td><td>Band hoodie Adult M ×1</td><td class="t-num">$34.66</td></tr>
           <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select the Chen family's order"></label></span></td><td><time>Nov 27</time></td><th scope="row"><a href="#">Chen</a></th><td>The family</td><td>Winter concert ticket ×3</td><td class="t-num">$25.98</td></tr>
           <tr><td><span class="bulk-check"><label><input type="checkbox" aria-label="Select the Patel family's order"></label></span></td><td><time>Nov 26</time></td><th scope="row"><a href="#">Patel</a></th><td>Priya</td><td>T-shirt Youth L ×1</td><td class="t-num">$19.49</td></tr>
