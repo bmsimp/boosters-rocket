@@ -11,7 +11,8 @@ import { E2E_CALENDAR } from "./calendar-seed";
  * cancels it with words for families; Zelda sees the second one on her Agenda, the cancelled one marked Cancelled with
  * the club's words on its page, and the seeded events she may see, never the second family's group event or a note
  * for staff. Slice C5: with the club's email switch on (turned on for the pass and put back), the change of place and
- * the cancel each leave "Email the families" ticked, and the email about each is queued for Zelda's address. Each page is checked with axe (contrast is parent-a11y.spec.ts's) and for sideways scrolling.
+ * the cancel each leave "Email the families" ticked, and the email about each is queued for Zelda's address.
+ * Each page is checked with axe (contrast is parent-a11y.spec.ts's) and for sideways scrolling.
  *
  * Both passes read one seed, so each adds events of its own, by a title naming its pass, and removes them after,
  * with their audit rows left as the log keeps them.

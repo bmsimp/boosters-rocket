@@ -115,7 +115,7 @@ The feed is privacy-critical. It is the one place family data leaves the portal 
 - **Add an event** and **Change this event**: a Drawer (`?add=event`, `?edit=<id>`) with the fields of section 2.
 - **An event's page** (`/staff/calendar/[id]`): its facts (`KeyValue`), the staff note, who it reaches ("Goes to 48
   families"), **Change this event**, and **Cancel this event**: a ConfirmDialog with the words for families and, while
-  the club's email switch is on (`messagesEmailAllowed()`), **Email families about it**, ticked, with "Goes to 61
+  the club's email switch is on (`messagesEmailAllowed()`), **Email the families**, ticked, with "Goes to 61
   addresses." For a series: **Cancel this one** or **Cancel this and the later ones**. A change of date, time or place
   offers the same box. A past event can't be changed or cancelled.
 - **Groups** (`/staff/calendar/groups`): each group, its students, **Add a group** (Drawer) and **Add students** from

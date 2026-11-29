@@ -75,6 +75,8 @@ describe("the emails' default words", () => {
     expect(m.text).toContain("When: Fri 6 pm (it was Fri 7 pm)\n\nWhere: Gym\n");
     expect(m.attachments![0]!.contentType).toBe("text/calendar; charset=utf-8; method=PUBLISH");
     const placeGone = clubEventChangedMail(B, "a@x.org", { event: "X", now: { when: "Fri", place: "" }, was: { when: "Fri", place: "Gym" }, link: "https://p/c", calendar: "ICS" });
-    expect(placeGone.text).toContain("Where: Not given (it was Gym)");
+    expect(placeGone.text).toContain("Where: no place now (it was Gym)");
+    const placeNew = clubEventChangedMail(B, "a@x.org", { event: "X", now: { when: "Fri", place: "Gym" }, was: { when: "Fri", place: "" }, link: "https://p/c", calendar: "ICS" });
+    expect(placeNew.text).toContain("Where: Gym (no place was given before)");
   });
 });

@@ -34,7 +34,7 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
     : [0, [], null, null];
   const change = mayChange ? (
     <Drawer param="edit" value={e.id} label="Change this event" variant="outlined" description="Families it's for see the change on their calendar at once.">
-      <EventForm id="edit-event" reach={everyone} emailReach={reachOne} groups={groups} mayAddGroup={can(ctx.effective, "Calendar.Groups.ReadWrite") && can(ctx.effective, "Roster.Read")} save={updateClubEventAction.bind(null, e.id, e.updatedAt)} initial={{
+      <EventForm id="edit-event" reach={everyone} offerEmail={reachOne !== null} groups={groups} mayAddGroup={can(ctx.effective, "Calendar.Groups.ReadWrite") && can(ctx.effective, "Roster.Read")} save={updateClubEventAction.bind(null, e.id, e.updatedAt)} initial={{
         title: f.title, kind: f.kind, startsOn: f.startsOn, endsOn: f.endsOn === f.startsOn ? "" : f.endsOn, allDay: f.allDay, startsAt: f.startsAt ?? "", endsAt: f.endsAt ?? "",
         place: f.place, details: f.details, staffNote: f.staffNote, repeatsUntil: "", audience: e.audience.audience, groupIds: e.audience.groupIds }} />
     </Drawer>
@@ -63,10 +63,10 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
       {mayChange && (
         <Card title="Cancel" titleId="cancel-h" description="It stays on families' calendars, marked Cancelled, until its day has passed.">
           <div className="row-actions">
-            <CancelEvent label="Cancel this event" cancelLabel="Keep it on" reach={reachOne}
+            <CancelEvent label="Cancel this event" cancelLabel="Keep it on" reach={reachOne || null}
               consequence="Families it's for see it marked Cancelled, with your words." act={cancelClubEventAction.bind(null, e.id, false)} />
             {e.laterInSeries > 1 && (
-              <CancelEvent label="Cancel this and the later ones" cancelLabel="Keep them on" reach={reachLater}
+              <CancelEvent label="Cancel this and the later ones" cancelLabel="Keep them on" reach={reachLater || null}
                 consequence={`This one and the ${e.laterInSeries - 1} after it are marked Cancelled for families, with your words.`} act={cancelClubEventAction.bind(null, e.id, true)} />
             )}
           </div>

@@ -498,8 +498,11 @@ export const calendarEventChanged: EmailDef<EventChangedData> = {
   values: (d, b) => ({ ...common(b), event: d.event, when: d.now.when }),
   fixed: [
     { id: "event", label: "when and where, and what they were", render: (o) => {
-      const moved = (label: string, was: string | undefined, now: string) => (was === undefined || was === now ? [`${label}: ${now}`] : [`${label}: ${now} (it was ${was || "not given"})`]);
-      return lines([...moved("When", o.was?.when, o.now.when), ...(o.now.place || o.was?.place ? moved("Where", o.was?.place, o.now.place || "Not given") : [])]);
+      const when = o.was === null || o.was.when === o.now.when ? `When: ${o.now.when}` : `When: ${o.now.when} (it was ${o.was.when})`;
+      const was = o.was?.place ?? o.now.place;
+      const where = was === o.now.place ? (o.now.place ? [`Where: ${o.now.place}`] : [])
+        : !o.now.place ? [`Where: no place now (it was ${was})`] : !was ? [`Where: ${o.now.place} (no place was given before)`] : [`Where: ${o.now.place} (it was ${was})`];
+      return lines([when, ...where]);
     } },
     { id: "link", label: "the link to the calendar", render: (o) => lines([`See it on your family's calendar: ${o.link}`]) },
     calendarLine("The calendar file with this email adds it to your calendar, or replaces the one you had."),

@@ -4,7 +4,7 @@ import { Checkbox, ConfirmDialog, TextArea, type Confirmed } from "@/app/compone
 
 /**
  * Cancel this event (or it and the later ones of its series): a ConfirmDialog with the words for families and, while the
- * club allows email (`reach` a number), "Email the families", ticked, with how many addresses it goes to. Given only what
+ * club allows email and someone would get it (`reach` a number above 0), "Email the families", ticked, with how many addresses it goes to. Given only what
  * it shows: the words on its buttons, the count, and the bound action, which checks every argument and reads the club's
  * switch again.
  */
