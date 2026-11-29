@@ -69,7 +69,9 @@ test("staff add a weekly event, change and cancel one, and the parent sees it on
   await expect(confirm.getByRole("button", { name: "Keep it on" })).toBeFocused();
   await confirm.getByLabel("Words for families (optional)", { exact: true }).fill("Rained out. See you next week.");
   await confirm.getByRole("button", { name: "Cancel this event" }).click();
-  await expect(staff.getByText("Event cancelled. Families see it marked Cancelled.")).toBeVisible();
+  // The page is drawn again for a cancelled event: its notice says so with the words, and Change and Cancel are gone.
+  await expect(staff.getByRole("main")).toContainText("Families read: “Rained out. See you next week.”");
+  await expect(staff.getByRole("link", { name: "Change this event" })).toHaveCount(0);
   const [first] = await sql<{ id: string }[]>`SELECT id FROM club_event WHERE title = ${title} AND cancelled_at IS NOT NULL`;
   const [second] = await sql<{ id: string }[]>`SELECT id FROM club_event WHERE title = ${title} AND cancelled_at IS NULL`;
 
