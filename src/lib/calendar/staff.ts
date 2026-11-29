@@ -12,7 +12,7 @@ import type { Permission } from "@/lib/permissions/registry";
 import { isUuid } from "@/lib/seasons/ids";
 import { clubToday } from "@/lib/settings/club";
 import { clockOf } from "@/lib/volunteer/clock";
-import { forWords } from "./audience";
+import { forWords, groupCounts } from "./audience";
 import { groupsOf, groupsStand } from "./groups";
 import { dropChangeMail, queueCancelMail, queueChangeMail } from "./mail";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
@@ -78,12 +78,13 @@ export async function listClubEvents(show: Show, today?: string): Promise<StaffE
     cancelled: e.cancelledAt !== null, today: e.startsOn <= day && day <= e.endsOn, weeklyUntil: series.get(e.seriesId) ?? null }));
 }
 
-/** How many families an event reaches now: every active family for Everyone, else those with an active student in one of its active groups. */
+/** How many families an event reaches now: every active family for Everyone, else those with an active student in one of the groups that count for it. */
 export async function familiesReached(e: Pick<EventRow, "id" | "audience">, tx?: Tx): Promise<number> {
   const q = tx ?? db;
   if (e.audience === "everyone") return (await q.select({ n: count() }).from(family).where(eq(family.active, true)))[0]!.n;
   const [r] = await q.select({ n: countDistinct(student.familyId) }).from(clubEventGroup)
-    .innerJoin(clubGroup, and(eq(clubGroup.id, clubEventGroup.groupId), eq(clubGroup.active, true)))
+    .innerJoin(clubEvent, eq(clubEvent.id, clubEventGroup.eventId))
+    .innerJoin(clubGroup, and(eq(clubGroup.id, clubEventGroup.groupId), groupCounts()))
     .innerJoin(clubGroupMember, eq(clubGroupMember.groupId, clubGroup.id))
     .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true)))
     .innerJoin(family, and(eq(family.id, student.familyId), eq(family.active, true)))

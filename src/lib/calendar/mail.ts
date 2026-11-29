@@ -20,6 +20,7 @@ import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { MESSAGE_MAIL_BATCH, MESSAGE_MAIL_TRIES, outageWaitMinutes } from "@/lib/messages/mail";
 import { clockOf } from "@/lib/volunteer/clock";
 import { clubEventMailFile, type MailFileEvent } from "./mail-file";
+import { groupCounts } from "./audience";
 import { isPast, whenWords } from "./rules";
 
 export const CALENDAR_MAIL_JOB = "calendar.mail";
@@ -37,8 +38,9 @@ const whenOf = (e: EventRow): string =>
 /**
  * Who the mail about these events goes to: the sign-in address of every person who isn't blocked and has a guardian row
  * that counts at the gate (guardianRowCounts(), the rule club messages' mail and the reminders use) in a family one of
- * the events is for: every family for an Everyone event, else a family with an active student in one of its active
- * groups, the student read in the family now (the rule of ./audience.ts, seenBy()). Each address once.
+ * the events is for: every family for an Everyone event, else a family with an active student in one of the groups
+ * that count for it (groupCounts(): an inactive group reaches no family for an upcoming event), the student read in the
+ * family now (the rule of ./audience.ts, seenBy()). Each address once.
  */
 async function recipients(eventIds: readonly string[], q?: Tx): Promise<string[]> {
   if (eventIds.length === 0) return [];
@@ -48,7 +50,7 @@ async function recipients(eventIds: readonly string[], q?: Tx): Promise<string[]
     .where(and(inArray(clubEvent.id, [...eventIds]), eq(clubEvent.audience, "everyone"))).limit(1)).length > 0;
   const groupFamilies = tx.select({ familyId: student.familyId }).from(clubEventGroup)
     .innerJoin(clubEvent, and(eq(clubEvent.id, clubEventGroup.eventId), eq(clubEvent.audience, "groups")))
-    .innerJoin(clubGroup, and(eq(clubGroup.id, clubEventGroup.groupId), eq(clubGroup.active, true)))
+    .innerJoin(clubGroup, and(eq(clubGroup.id, clubEventGroup.groupId), groupCounts()))
     .innerJoin(clubGroupMember, eq(clubGroupMember.groupId, clubGroup.id))
     .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true)))
     .where(inArray(clubEventGroup.eventId, [...eventIds]));

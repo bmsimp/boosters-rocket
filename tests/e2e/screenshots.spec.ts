@@ -608,6 +608,27 @@ test("the calendar's groups, for the owner to look at", async ({ page }, info) =
   await page.screenshot({ path: `test-results/screenshots/calendar-who-its-for-${info.project.name}.png` });
 });
 
+// Groups made inactive and found by name: a group's Make this group inactive asking first (no press), its Add students
+// found by a name (`?q=`), and an inactive group's page (Jazz band, seeded inactive) with Make this group active again,
+// at each project's width. Nothing is saved: no press is ever selected but Find, which only reads.
+test("a group's Make inactive, its search and an inactive group, for the owner to look at", async ({ page }, info) => {
+  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.ownGroup}?q=wolf`);
+  await expect(page.getByRole("heading", { level: 1, name: "Drumline" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: /Find a student/ })).toHaveValue("wolf");
+  await settle(page);
+  await page.screenshot(shot("calendar-group-search", info.project.name));
+  await page.getByRole("button", { name: "Make this group inactive" }).click();
+  const dialog = page.getByRole("dialog", { name: "Make this group inactive?" });
+  await expect(dialog).toBeVisible();
+  await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await page.screenshot({ path: `test-results/screenshots/calendar-group-inactive-ask-${info.project.name}.png` });
+  await dialog.getByRole("button", { name: "Keep it active" }).click();
+  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.oldGroup}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Jazz band" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("calendar-group-inactive", info.project.name));
+});
+
 // The calendar's slice C3: the parent's Add to my calendar Drawer before a link is made and once it is (the one press
 // this takes; the link is removed again after, so the seed is as it was), with Make a new link's ConfirmDialog open, and
 // Settings › Calendar links, at each project's width.
