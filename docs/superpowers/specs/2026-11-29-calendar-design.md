@@ -1,6 +1,6 @@
 # Calendar — design
 
-**Status:** draft for the owner, 2026-11-29. Nothing is built.
+**Status:** approved by the owner on 2026-11-29, with his answers in section 12. Nothing is built yet.
 **Mock:** `design/mocks/calendar/index.html` (the parent agenda on a phone, the month on a desktop, an event, Add to my
 calendar, the staff Add an event Drawer and the staff calendar list), with the real words.
 **Changes:** `PRODUCT.md`'s "Not v1: … a general events calendar" goes when slice C1 ships.
@@ -85,10 +85,10 @@ The feed is privacy-critical. It is the one place family data leaves the portal 
   the lookup (`token_hash`, HMAC with the portal's secret, as `hashAskedAddress()` keys) and sealed for showing again
   to its own guardian (`token_sealed`, as the relay key is sealed), never in plain text, never in an audit row or a
   log line. One live row per guardian and family (`calendar_feed`: `family_id`, `parent_id`, unique), so one guardian
-  making a new link never stops the other's (open question 3).
+  making a new link never stops the other's (the owner's answer 3).
 - **What it answers.** `myCalendar()` for that family, from 30 days back to a year ahead: club events it may see, its
   own sign-ups, its due dates. No staff note, no amount owed ("Payment due: Spring trip deposit"), no other family, no
-  place counts, no names but the family's own students as its pages show them (open question 4). A cancelled event is
+  place counts, no names but the family's own students as its pages show them (the owner's answer 4). A cancelled event is
   `STATUS:CANCELLED` until its day has passed.
 - **When it answers.** Only while the row stands, the club's switch is on (below), the family's record is active, the
   guardian's row counts at the gate (`guardianRowCounts()`) and the person isn't blocked. Each is read again at every
@@ -143,7 +143,7 @@ The feed is privacy-critical. It is the one place family data leaves the portal 
 as shipped and a thin `calendar.scss` mapping its variables onto ours, as Tiptap is kept (owner-taste rule 9). A test
 fails a premium package in `package.json`. For the feed, **ical-generator** (MIT, no dependencies of its own, monthly
 releases). Pinned with no range: `@fullcalendar/react` 7.1.5, `@fullcalendar/core` 7.1.5, `temporal-polyfill` 1.0.8,
-`ical-generator` 11.1.3 (11.1.4 is under two weeks old today; take it if it is by the build). Open question 1.
+`ical-generator` 11.1.3 (11.1.4 is under two weeks old today; take it if it is by the build). The owner's answer 1.
 
 What the library must not do here: drag, resize or select (no `interaction`), load events by itself from an address
 (the page hands it the family's items, drawn on the server first), or draw HTML from our text. Staff screens stay on
@@ -193,14 +193,14 @@ fills with the family's own invoice due dates, without amounts in the feed.
 
 C1 and C2 can go as one pull request, C3 alone (it is the risky one), C4 to C6 as one.
 
-## 12. Open questions for Brian
+## 12. The owner's answers (2026-11-29)
 
-1. May we add FullCalendar 7's MIT packages and ical-generator, pinned exactly (section 7)? **Recommended: yes.**
-2. Should Calendar take a parent tab after Home, with Family moving to the initials' page on a phone when Payments
-   makes six? **Recommended: yes.**
-3. Should each guardian get their own feed link for the family, so a new link never stops the other guardian's
-   calendar? **Recommended: yes.**
-4. Should the feed leave out amounts owed ("Payment due") while naming the family's own students?
-   **Recommended: yes.**
-5. Should "who it's for" use groups of students that staff keep on the calendar (slice C4), with Everyone until then?
-   **Recommended: yes.**
+He approved the spec and the mock, and answered yes to each question:
+
+1. **Dependencies:** add FullCalendar 7's MIT packages and ical-generator, pinned exactly (section 7), in slice C1
+   (ical-generator may wait for C3).
+2. **The parent tab:** Calendar gets a tab after Home; on a phone, Family moves to the initials' page, so the bar holds
+   five with Payments on. `PARENT_NAV`, `parent-tabs.tsx` and their tests change in C1.
+3. **Feed links:** one per guardian per family.
+4. **The feed's words:** no amounts, only "Payment due"; the family's own students are named.
+5. **Who it's for:** groups of students that staff keep (slice C4), with Everyone only until it ships.
