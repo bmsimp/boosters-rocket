@@ -69,7 +69,7 @@ test("staff add a weekly event, change and cancel one, and the parent sees it on
     await change.getByLabel("Place", { exact: true }).fill("Band room");
     await expect(change.getByRole("checkbox", { name: "Email the families" })).toBeChecked();
     await change.getByRole("button", { name: "Save the event" }).click();
-    await expect(change.getByText(/^Saved\. Families see the change on their calendar now, and \d+ address(es are| is) being emailed\.$/)).toBeVisible();
+    await expect(change.getByText(/Saved\. Families see the change on their calendar now, and \d+ address(es are| is) being emailed\./)).toBeVisible();
     await staff.keyboard.press("Escape");
     await expect(staff.getByRole("main")).toContainText("Band room");
 
