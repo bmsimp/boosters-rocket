@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { ChoiceGroup } from "@/app/components/choice-group";
-import { Button, Checkbox, Select, TextArea, TextInput } from "@/app/components/ui";
+import { Button, Checkbox, LinkButton, Select, TextArea, TextInput } from "@/app/components/ui";
 
 // The Add an event and Change this event form (docs/superpowers/specs/2026-11-29-calendar-design.md, section 6), in a
 // Drawer. As on the season pages, state is the source of truth and the press calls the action, so a refusal keeps what
@@ -35,9 +35,10 @@ function weeksOf(from: string, until: string): number {
 
 /**
  * An event's fields. `initial` fills it for a change, which never repeats. An added event opens its page (the first of
- * a weekly series); a change says what it did here. `reach`: how many families Everyone reaches.
+ * a weekly series); a change says what it did here. `reach`: how many families Everyone reaches. `mayAddGroup`: the
+ * person may keep groups, so with none yet the form offers the way to add one.
  */
-export function EventForm({ id, initial, reach, groups, save }: { id: string; initial?: EventFields; reach: number; groups: GroupOffer[]; save: (f: EventFields) => Promise<Done> }) {
+export function EventForm({ id, initial, reach, groups, mayAddGroup = false, save }: { id: string; initial?: EventFields; reach: number; groups: GroupOffer[]; mayAddGroup?: boolean; save: (f: EventFields) => Promise<Done> }) {
   const router = useRouter();
   const [f, setF] = useState<EventFields>(initial ?? EMPTY);
   const [weekly, setWeekly] = useState(false);
@@ -76,9 +77,10 @@ export function EventForm({ id, initial, reach, groups, save }: { id: string; in
       <TextInput id={`${id}-place`} label="Place" maxLength={200} value={f.place} onChange={set("place")} autoComplete="off" />
       <ChoiceGroup name={`${id}-for`} legend="Who it's for" cols={1} value={f.audience} onChange={(v) => setF((old) => ({ ...old, audience: v }))} options={[
         { value: "everyone", label: "Everyone", hint: "Every family in the club." },
-        { value: "groups", label: "Chosen groups", hint: groups.length === 0 ? "Add a group on the Groups page first." : "Families with a student in a group you tick.",
+        { value: "groups", label: "Chosen groups", hint: groups.length === 0 ? "No groups yet." : "Families with a student in a group you tick.",
           disabled: groups.length === 0 && !forGroups },
       ]} />
+      {groups.length === 0 && mayAddGroup && <p><LinkButton variant="outlined" href="/staff/calendar/groups?add=group">Add a group</LinkButton></p>}
       {forGroups && (
         <fieldset className="checks">
           <legend>Groups</legend>

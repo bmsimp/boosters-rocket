@@ -19,7 +19,7 @@ export default async function CalendarGroupsPage() {
   const mayChange = can(ctx.effective, "Calendar.Groups.ReadWrite");
   const groups = await listGroups();
   const add = mayChange ? (
-    <Drawer param="add" value="group" label="Add a group" variant="filled" description="Then add its students, and choose it as who an event is for.">
+    <Drawer param="add" value="group" label="Add a group" variant="filled" description="Next, add its students. Then choose it for an event.">
       <GroupNameForm id="add-group" label="Add the group" save={createGroupAction} />
     </Drawer>
   ) : undefined;
