@@ -95,3 +95,42 @@ test("staff add a weekly event, change and cancel one, and the parent sees it on
   const other = await parent.goto(`/calendar/${E2E_CALENDAR.other}`);
   expect(other?.status()).toBe(404);
 });
+
+// Slice C2: the Month and Home's Coming up. Zelda switches to Month by its link (Back brings the Agenda again), finds
+// the seeded practice in this month or the next with FullCalendar's own Next month, opens it, and never sees the second
+// family's group event or a note for staff; Home's Coming up lists her next dates, each opening its page, and leads to
+// Calendar. Each page is checked with axe and for sideways scrolling.
+test("the parent's Month and Home's Coming up", async ({ page, context }) => {
+  await context.addCookies([parentSessionCookie()]);
+  await page.goto("/calendar");
+  const main = page.getByRole("main");
+  await main.getByRole("navigation", { name: "Calendar view" }).getByRole("link", { name: "Month" }).click();
+  await expect(page).toHaveURL(/\/calendar\?view=month$/);
+  await expect(main.getByRole("link", { name: "Month" })).toHaveAttribute("aria-current", "page");
+  await expect(main.getByRole("button", { name: "Previous month" })).toBeVisible();
+  await checked(page, "the Month");
+  const practice = main.locator(`a[href="/calendar/${E2E_CALENDAR.practice}"]`);
+  if (await practice.count() === 0) await main.getByRole("button", { name: "Next month" }).click();
+  await expect(practice).toContainText(E2E_CALENDAR.practiceTitle);
+  await expect(practice).toHaveAccessibleName(`6:00 pm ${E2E_CALENDAR.practiceTitle}`);
+  await expect(main).not.toContainText(E2E_CALENDAR.otherTitle);
+  await expect(main).not.toContainText(E2E_CALENDAR.staffNote);
+  await practice.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(E2E_CALENDAR.practiceTitle);
+  await page.goBack({ waitUntil: "commit" });
+  await expect(page).toHaveURL(/\/calendar\?view=month$/);
+  await expect(page.getByRole("button", { name: "Previous month" })).toBeVisible();
+  await page.goBack({ waitUntil: "commit" });
+  await expect(page).toHaveURL(/\/calendar$/);
+  await expect(page.getByRole("main").getByRole("link", { name: "Agenda" })).toHaveAttribute("aria-current", "page");
+
+  await page.goto("/");
+  const coming = page.getByRole("region", { name: "Coming up" });
+  await expect(coming.getByRole("listitem").first()).toBeVisible();
+  await expect(coming).not.toContainText(E2E_CALENDAR.otherTitle);
+  await expect(coming).not.toContainText(E2E_CALENDAR.staffNote);
+  await checked(page, "Home");
+  await coming.getByRole("link", { name: "See the whole calendar" }).click();
+  await expect(page).toHaveURL(/\/calendar$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calendar");
+});

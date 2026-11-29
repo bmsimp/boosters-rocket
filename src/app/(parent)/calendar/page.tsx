@@ -1,55 +1,80 @@
+import Link from "next/link";
 import { requireParentPage } from "@/lib/guards";
 import { myFeedAddress } from "@/lib/calendar/feed";
-import { myCalendar, type CalendarItem } from "@/lib/calendar/my-calendar";
-import { timeWords } from "@/lib/calendar/rules";
+import { myCalendar } from "@/lib/calendar/my-calendar";
 import { sessionFamily } from "@/lib/families/session-family";
 import { recordNameWords } from "@/lib/families/words";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
-import { daysAfter, nextDay } from "@/lib/volunteer/clock";
+import { daysAfter } from "@/lib/volunteer/clock";
 import { PageHeader } from "../../components/ui";
 import { NotSetUpBox } from "../family-boxes";
 import { AddToCalendar } from "./add-to-calendar";
-import { Agenda, type AgendaItem } from "./agenda";
+import { agendaItem, monthItem, monthStart } from "./items";
+import { Agenda, Month } from "./views";
 
 export const metadata = { title: "Calendar" };
 export const dynamic = "force-dynamic";
 
 /** How far ahead the Agenda reaches: the next eight weeks. */
 const WEEKS = 8;
-const DUE_KIND_WORDS: Record<string, string> = { form: "Form", payment: "Payment", volunteer: "Volunteering", checklist: "Checklist" };
-const STATE_TONE = { done: "done", waived: "neutral", todo: "due" } as const;
+/** The months the Month moves between: last month, this one and the eleven after it. */
+const MONTHS_BACK = 1;
+const MONTHS_AHEAD = 12;
 
-/** One item as the Agenda draws it: its words and where it opens, nothing more (every prop reaches the browser). */
-function agendaItem(i: CalendarItem): AgendaItem {
-  const at = (day: string, clock: string | null) => (clock ? `${day}T${clock}:00` : day);
-  const when = { start: at(i.startsOn, i.startsAt), end: i.allDay ? nextDay(i.endsOn) : at(i.endsOn, i.endsAt), allDay: i.allDay, timeWords: timeWords(i) };
-  if (i.type === "club") {
-    return { key: `club-${i.id}`, title: i.title, meta: [i.kindWords, i.place, i.forWords].filter(Boolean).join(" · "), href: `/calendar/${i.id}`,
-      cancelled: i.cancelled, badge: i.cancelled ? { tone: "neutral", words: "Cancelled" } : null, ...when };
-  }
-  if (i.type === "signup") return { key: i.key, title: i.title, meta: [i.eventName, i.place].filter(Boolean).join(" · "), href: "/volunteer", cancelled: false, badge: null, ...when };
-  return { key: i.key, title: i.title, meta: DUE_KIND_WORDS[i.requirementKind] ?? "", href: i.href, cancelled: false, badge: { tone: STATE_TONE[i.state], words: i.stateWords }, ...when };
+type View = "agenda" | "month";
+const VIEWS: { view: View; words: string; href: string }[] = [
+  { view: "agenda", words: "Agenda", href: "/calendar" },
+  { view: "month", words: "Month", href: "/calendar?view=month" },
+];
+
+/** Agenda and Month: two links in a connected group, so Back and a shared address both work. */
+function ViewSwitch({ view }: { view: View }) {
+  return (
+    <nav className="connected calendar-switch" aria-label="Calendar view">
+      <div className="connected-options">
+        {VIEWS.map((v) => (
+          <Link key={v.view} className="connected-option" href={v.href} aria-current={v.view === view ? "page" : undefined}>{v.words}</Link>
+        ))}
+      </div>
+    </nav>
+  );
 }
 
 /**
- * The family's calendar (spec section 4): the Agenda, the next eight weeks by day, with the club's events this family
- * may see, its own volunteer sign-ups and its season's due dates. Each row opens its own page. The family comes from
- * the session and nothing else.
+ * The family's calendar (spec section 4): the Agenda (the default; the next eight weeks by day) or the Month, switched
+ * by links, with the club's events this family may see, its own volunteer sign-ups and its season's due dates. Each
+ * item opens its own page. The family comes from the session and nothing else; the address only says which view.
  */
-export default async function CalendarPage() {
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
   const ctx = await requireParentPage("/calendar");
+  const view: View = (await searchParams).view === "month" ? "month" : "agenda";
   const [family, today, club] = await Promise.all([sessionFamily(ctx.familyId), clubToday(), getClubSettings()]);
   if (!family) {
     return <main className="wrap single"><PageHeader title="Calendar" /><NotSetUpBox treasurerEmail={club.treasurerEmail} /></main>;
   }
-  const until = daysAfter(today, 7 * WEEKS);
   const who = { familyId: ctx.familyId, parentId: ctx.parentId };
-  const [items, feeds, address] = await Promise.all([myCalendar(who, today, daysAfter(until, -1)), calendarFeedsAllowed(), myFeedAddress(who)]);
+  const name = recordNameWords(family.name, "family");
+  // Add to my calendar, the page's main button in either view: the guardian's own link, while the club allows links.
+  const [feeds, address] = await Promise.all([calendarFeedsAllowed(), myFeedAddress(who)]);
+  const add = <AddToCalendar address={feeds ? address : null} allowed={feeds} clubName={club.name} />;
+  if (view === "month") {
+    const from = monthStart(today, -MONTHS_BACK), until = monthStart(today, MONTHS_AHEAD);
+    const items = await myCalendar(who, from, daysAfter(until, -1));
+    return (
+      <main className="wrap single calendar-page">
+        <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events.`} actions={add} />
+        <ViewSwitch view="month" />
+        <Month items={items.map(monthItem)} today={today} from={from} until={until} />
+      </main>
+    );
+  }
+  const until = daysAfter(today, 7 * WEEKS);
+  const items = await myCalendar(who, today, daysAfter(until, -1));
   return (
     <main className="wrap single calendar-page">
-      <PageHeader title="Calendar" lede={`Dates for ${recordNameWords(family.name, "family")} and the club's events, for the next eight weeks.`}
-        actions={<AddToCalendar address={feeds ? address : null} allowed={feeds} clubName={club.name} />} />
+      <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events, for the next eight weeks.`} actions={add} />
+      <ViewSwitch view="agenda" />
       <Agenda items={items.map(agendaItem)} today={today} until={until} />
     </main>
   );
