@@ -355,7 +355,7 @@ describe("the worker", () => {
     const line = async (id: string) => {
       const page = await renderPage(StaffCalendarEventPage, { params: { id } });
       for (const address of everyone) expect(page).not.toContain(address);
-      return /(?:The|Before it was cancelled, the) (?:cancel|change) email to families: [^<]*/.exec(page)?.[0] ?? null;
+      return /The (?:cancel email to families|change email to families|change email from before it was cancelled): [^<]*/.exec(page)?.[0] ?? null;
     };
     const id = await added({ title: "Drumline practice", kind: "practice", repeatsUntil: daysAfter(today, 3 + 14) });
     const later = (await db.select({ id: clubEvent.id }).from(clubEvent).where(eq(clubEvent.seriesId, id)).orderBy(asc(clubEvent.startsOn))).map((e) => e.id);
@@ -369,11 +369,15 @@ describe("the worker", () => {
     // Sent, one address refused three times.
     mail.refuse.add(b.spec.parent.email);
     for (let i = 0; i < 3; i++) await sendCalendarMail();
-    expect(await line(id)).toBe(`The change email to families: ${everyone.length - 1} sent, 0 waiting, 1 failed.`);
+    expect(await line(id)).toBe(`The change email to families: ${everyone.length - 1} sent, 0 waiting, 1 failed. Tell anyone it didn&#x27;t reach another way.`);
     // Then it and the later ones cancelled, the email still to go: the cancel is now the last, on each of their pages.
     mail.refuse.clear();
     expect(await cancelClubEventAction(id, true, "Season over.", true)).toMatchObject({ ok: true });
     for (const e of later) expect(await line(e)).toBe(`The cancel email to families: 0 sent, ${everyone.length} waiting, 0 failed.`);
+    // While the club's email is off, the page says why they wait.
+    await allowEmail(false);
+    expect(await line(id)).toBe(`The cancel email to families: 0 sent, ${everyone.length} waiting, 0 failed. Email to families is off, so these wait until it&#x27;s on again.`);
+    await allowEmail(true);
     await sendCalendarMail();
     expect(await line(later[2]!)).toBe(`The cancel email to families: ${everyone.length} sent, 0 waiting, 0 failed.`);
     // Another event's email is not this one's.
@@ -383,7 +387,7 @@ describe("the worker", () => {
     expect(await updateClubEventAction(other, await seenOf(other), form({ title: "Booster meeting", kind: "meeting", place: "Library" }), true)).toMatchObject({ ok: true });
     await sendCalendarMail();
     expect(await cancelClubEventAction(other, false, "", false)).toMatchObject({ ok: true });
-    expect(await line(other)).toBe(`Before it was cancelled, the change email to families: ${everyone.length} sent, 0 waiting, 0 failed.`);
+    expect(await line(other)).toBe(`The change email from before it was cancelled: ${everyone.length} sent, 0 waiting, 0 failed.`);
   });
 
   it("runs at a wake of the worker", async () => {

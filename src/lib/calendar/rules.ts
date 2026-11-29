@@ -158,10 +158,11 @@ export const isPast = (e: Pick<EventFacts, "endsOn">, today: string): boolean =>
 /**
  * The staff event page's line on the last email to families about the event (lastEventMail(), ./mail.ts), in counts
  * only: "The cancel email to families: 58 sent, 2 waiting, 1 failed." An event cancelled with no email whose last was
- * a change's says so, so the counts never read as the cancel's.
+ * a change's says so, so the counts never read as the cancel's. Then what to do about it, in one sentence: any failed
+ * address won't be tried again, and while the club's email is off what waits stays waiting.
  */
-export function mailCountWords(m: { kind: "cancelled" | "changed"; sent: number; waiting: number; failed: number }, eventCancelled = false): string {
-  const counts = `${m.sent} sent, ${m.waiting} waiting, ${m.failed} failed.`;
-  if (m.kind === "cancelled") return `The cancel email to families: ${counts}`;
-  return eventCancelled ? `Before it was cancelled, the change email to families: ${counts}` : `The change email to families: ${counts}`;
+export function mailCountWords(m: { kind: "cancelled" | "changed"; sent: number; waiting: number; failed: number }, o: { eventCancelled?: boolean; emailOff?: boolean } = {}): string {
+  const what = m.kind === "cancelled" ? "The cancel email to families" : o.eventCancelled ? "The change email from before it was cancelled" : "The change email to families";
+  const next = m.failed > 0 ? " Tell anyone it didn't reach another way." : m.waiting > 0 && o.emailOff ? " Email to families is off, so these wait until it's on again." : "";
+  return `${what}: ${m.sent} sent, ${m.waiting} waiting, ${m.failed} failed.${next}`;
 }

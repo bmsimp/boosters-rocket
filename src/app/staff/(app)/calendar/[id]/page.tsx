@@ -5,6 +5,7 @@ import { familiesReached, staffClubEvent } from "@/lib/calendar/staff";
 import { groupChoices } from "@/lib/calendar/groups";
 import { eventEmailReach, lastEventMail } from "@/lib/calendar/mail";
 import { mailCountWords, whenWords } from "@/lib/calendar/rules";
+import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { dateWords } from "@/lib/volunteer/clock";
 import { Card, Drawer, KeyValue, LocalTime, Notice, PageHeader } from "@/app/components/ui";
 import { cancelClubEventAction, updateClubEventAction } from "../actions";
@@ -29,6 +30,7 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
   if (!e) notFound();
   const mayChange = can(ctx.effective, "Calendar.Event.ReadWrite") && !e.cancelled && !e.past;
   const mailed = await lastEventMail(e.id);
+  const emailOff = mailed !== null && mailed.waiting > 0 && !(await messagesEmailAllowed());
   const f = e.facts;
   // The form says how many families each choice reaches: Everyone's count, and the groups' families.
   const [everyone, groups, reachOne, reachLater] = mayChange
@@ -48,7 +50,7 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
         <Notice tone="info" live="none">Cancelled by {e.cancelledBy}{e.cancelledAt && <> on <LocalTime iso={e.cancelledAt.toISOString()} dateOnly /></>}.
           {e.cancelWords ? ` Families read: “${e.cancelWords}”` : " Families see it marked Cancelled."}</Notice>
       )}
-      {mailed && <Notice tone={mailed.failed > 0 ? "warning" : mailed.waiting > 0 ? "info" : "done"} live="none">{mailCountWords(mailed, e.cancelled)}</Notice>}
+      {mailed && <Notice tone={mailed.failed > 0 ? "warning" : mailed.waiting > 0 ? "info" : "done"} live="none">{mailCountWords(mailed, { eventCancelled: e.cancelled, emailOff })}</Notice>}
       <Card title="The event" titleId="event-h">
         <KeyValue items={[
           { key: "when", label: "When", value: whenWords(f) },

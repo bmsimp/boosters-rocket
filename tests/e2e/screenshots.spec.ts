@@ -738,7 +738,7 @@ test("the staff event page's line on its last email, for the owner to look at", 
   });
   try {
     await page.goto(`/staff/calendar/${id}`);
-    await expect(page.getByText("The change email to families: 3 sent, 1 waiting, 1 failed.")).toBeVisible();
+    await expect(page.getByText("The change email to families: 3 sent, 1 waiting, 1 failed. Tell anyone it didn't reach another way.")).toBeVisible();
     await expect(page.getByText(address(1))).toHaveCount(0);
     await settle(page);
     await page.screenshot(shot("calendar-event-email-line", info.project.name));

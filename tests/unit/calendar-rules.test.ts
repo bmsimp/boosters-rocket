@@ -92,8 +92,11 @@ describe("what raises an event's revision, the feed's SEQUENCE", () => {
 
 describe("the staff event page's line on the last email", () => {
   it("says the counts in words, never an address", () => {
-    expect(mailCountWords({ kind: "cancelled", sent: 58, waiting: 2, failed: 1 })).toBe("The cancel email to families: 58 sent, 2 waiting, 1 failed.");
+    expect(mailCountWords({ kind: "cancelled", sent: 58, waiting: 2, failed: 1 })).toBe("The cancel email to families: 58 sent, 2 waiting, 1 failed. Tell anyone it didn't reach another way.");
     expect(mailCountWords({ kind: "changed", sent: 0, waiting: 61, failed: 0 })).toBe("The change email to families: 0 sent, 61 waiting, 0 failed.");
+    expect(mailCountWords({ kind: "changed", sent: 0, waiting: 61, failed: 0 }, { emailOff: true }))
+      .toBe("The change email to families: 0 sent, 61 waiting, 0 failed. Email to families is off, so these wait until it's on again.");
+    expect(mailCountWords({ kind: "changed", sent: 12, waiting: 0, failed: 0 }, { eventCancelled: true })).toBe("The change email from before it was cancelled: 12 sent, 0 waiting, 0 failed.");
   });
 });
 
