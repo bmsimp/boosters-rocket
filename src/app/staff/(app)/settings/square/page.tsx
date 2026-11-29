@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 /** Why a connect didn't start or finish, by the fixed code in the address: anything else shows nothing. */
 const WHY: Record<string, string> = {
-  not_registered: "This portal isn't registered with Boosters Rocket yet, so it can't connect through Boosters Rocket. Use the club's own Square app, or register first.",
+  not_registered: "This portal isn't registered with Boosters Rocket yet. Connect with the club's own Square app instead.",
   no_app: "Save the club's Square app's keys first.",
   relay: "Boosters Rocket didn't start the connection. Try again in a few minutes.",
   state: "That connection took too long, or was started by someone else. Press Connect Square again.",
@@ -40,13 +40,12 @@ export default async function SquareSettingsPage({ searchParams }: { searchParam
     <main className="wrap single">
       <IntegrationHead of="square" title="Square" status={row?.status ?? { tone: "neutral", words: "Not connected" }}
         lede="The club's store is in Square: its items, sizes and stock are read from Square, and families pay on Square's own page. No card reaches the portal." />
-      <IntegrationHealth here="/staff/settings/square" line={lines.find((l) => l.key === "square")} />
+      {/* Not connected, this page is the fix itself: its head says so, and Health's notice would only say it again. */}
+      {v.connected && <IntegrationHealth here="/staff/settings/square" line={lines.find((l) => l.key === "square")} />}
       {why && <Notice tone="warning">{why}</Notice>}
-      <Card title={v.connected ? "The club's store is in Square" : "Connect Square"} titleId="sq-conn-h">
-        <SquareStep canChange onSquarePage />
-      </Card>
-      <Card title="How the portal connects" titleId="sq-way-h">
-        <ConnectWayForm mode={v.mode} environment={v.environment} locked={Boolean(v.connected)} save={saveSquareWayAction} />
+      {v.connected && <Card title="The club's store is in Square" titleId="sq-conn-h"><SquareStep canChange onSquarePage /></Card>}
+      <Card title="How Square connects" titleId="sq-way-h">
+        <ConnectWayForm mode={v.mode} environment={v.environment} registered={v.registered} locked={Boolean(v.connected)} save={saveSquareWayAction} />
       </Card>
       {v.mode === "own_app" && (
         <Card title="The club's own Square app" titleId="sq-app-h">
@@ -57,6 +56,7 @@ export default async function SquareSettingsPage({ searchParams }: { searchParam
             : <OwnAppForm applicationId={v.ownApp.applicationId} secretSaved={v.ownApp.secretSaved} webhookKeySaved={v.ownApp.webhookKeySaved} save={saveSquareAppAction} />}
         </Card>
       )}
+      {!v.connected && <Card title="Connect Square" titleId="sq-conn-h"><SquareStep canChange onSquarePage /></Card>}
     </main>
   );
 }

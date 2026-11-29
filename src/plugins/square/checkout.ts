@@ -15,6 +15,7 @@ import { field, list, squareCall, SquareError, squareId, usdCents } from "./api"
 import { markSquareFailure, squareSession, type SquareSession } from "./connection";
 
 const NOT_NOW = "Square isn't taking orders just now. Try again in a few minutes.";
+const NOT_CONNECTED = "The club's store can't take payments right now. Please check back later.";
 
 /** Only a page on Square's own hosts is handed back: square.link, or squareup.com and its sandbox. */
 export function squarePayPage(url: unknown): string | null {
@@ -36,7 +37,7 @@ const noteFor = (forName: string) => (forName === "The family" ? "For the family
 export async function beginSquareCheckout(order: StoreCheckoutOrder): Promise<StoreCheckoutAnswer> {
   if (order.lines.length === 0 || order.lines.some((l) => !l.optionSourceId || !squareId(l.optionSourceId))) return { ok: false, words: NOT_NOW };
   let s: SquareSession;
-  try { s = await squareSession(); } catch { return { ok: false, words: NOT_NOW }; }
+  try { s = await squareSession(); } catch (e) { return { ok: false, words: e instanceof SquareError && e.code === "not_connected" ? NOT_CONNECTED : NOT_NOW }; }
   let body: unknown;
   try {
     body = await squareCall({ environment: s.environment, token: s.token, verb: "POST", path: "/v2/online-checkout/payment-links", body: {
@@ -62,7 +63,7 @@ export async function beginSquareCheckout(order: StoreCheckoutOrder): Promise<St
   const why = madeAsAsked(made, order, s);
   if (why) {
     await deleteLink(s, linkId);
-    return { ok: false, words: why === "price" ? "A price changed in Square since the store was last read. Try again in a few minutes." : NOT_NOW };
+    return { ok: false, words: why === "price" ? "A price just changed in Square. Try again in a few minutes." : NOT_NOW };
   }
   try {
     await db.insert(squarePaymentLink).values({ squareOrderId: orderId, paymentLinkId: linkId, orderId: order.reference, merchantId: s.merchantId, locationId: s.locationId });

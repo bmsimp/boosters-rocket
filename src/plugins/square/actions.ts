@@ -51,5 +51,5 @@ export const disconnectSquareAction = pluginAction("square", P, async (ctx): Pro
   const r = await disconnectSquare(op(ctx));
   if (!r.ok) return { ok: false, errors: [r.error] };
   revalidatePath("/staff/settings", "layout");
-  return { ok: true, message: r.revoked ? "Square is disconnected, and Square confirmed it ended the portal's access." : "Square is disconnected here. Square didn't confirm it ended the portal's access. You can end it in your Square account, where its connected apps are listed." };
+  return { ok: true, message: r.revoked ? "Square is disconnected, and Square confirmed it ended the portal's access." : "Square is disconnected here. To be sure, remove the portal from the connected apps in your Square account." };
 });

@@ -240,7 +240,7 @@ describe("checkout", () => {
     await bagged();
     stub.priceDrift = 100;
     const r = await checkoutBag(who(a), (await myBag(a.identity.familyId, await storeWhere())).stamp);
-    expect(r).toEqual({ ok: false, errors: ["A price changed in Square since the store was last read. Try again in a few minutes. Nothing was charged; your bag is as it was."] });
+    expect(r).toEqual({ ok: false, errors: ["A price just changed in Square. Try again in a few minutes. Nothing was charged; your bag is as it was."] });
     expect(stub.calls.some((c) => c.method === "DELETE" && c.path.startsWith("/v2/online-checkout/payment-links/"))).toBe(true);
     expect((await myBag(a.identity.familyId, await storeWhere())).lines).toHaveLength(2);
     expect(await db.select().from(squarePaymentLink)).toEqual([]);
@@ -250,7 +250,7 @@ describe("checkout", () => {
     const item = await seedStoreItem({ name: "Tee", source: "square", sourceId: "ITEMSHIRT", options: [{ name: "Youth M", priceCents: 1800, sourceId: "VARYM" }] });
     await seedBagLine({ familyId: a.identity.familyId, optionId: item.optionIds[0]!, quantity: 1, addedBy: a.identity.parentId });
     const r = await checkoutBag(who(a), (await myBag(a.identity.familyId, await storeWhere())).stamp);
-    expect(r).toEqual({ ok: false, errors: ["Square isn't taking orders just now. Try again in a few minutes. Nothing was charged; your bag is as it was."] });
+    expect(r).toEqual({ ok: false, errors: ["The club's store can't take payments right now. Please check back later. Nothing was charged; your bag is as it was."] });
     expect(squareCalls()).toEqual([]);
   });
 });
@@ -389,7 +389,8 @@ describe("the screens, and Square off", () => {
     asStaff(admin);
     let html = await renderPage(StoreSettingsPage as Page);
     expect(html).toContain("Use the club&#x27;s Square account");
-    expect(html).toContain("Change how Square connects");
+    expect(html).toContain("Set up the club&#x27;s Square app");
+    expect(html).not.toContain("QuickBooks settings");
     await seedSquareConnected();
     await db.update(squareConnection).set({ merchantName: "<script>alert(1)</script> Boosters" });
     html = await renderPage(StoreSettingsPage as Page);

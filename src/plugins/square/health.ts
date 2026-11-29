@@ -8,7 +8,7 @@ import { squareRow } from "./connection";
 
 /** What each recorded failure means, in words an Admin can act on. */
 function failureWords(code: string): string {
-  if (code.endsWith("_unauthorized") || code.endsWith("_forbidden")) return "Square no longer accepts the portal's access. Connect Square again on Settings, Store.";
+  if (code.endsWith("_unauthorized") || code.endsWith("_forbidden")) return "Square no longer accepts the portal's access. Connect Square again.";
   if (code.endsWith("_unreadable")) return "The portal couldn't read Square's answer, or its saved keys can't be opened with this server's encryption key.";
   if (code.endsWith("_busy")) return "Square asked the portal to slow down. It will try again.";
   return "The portal couldn't reach Square. It will try again.";
@@ -16,10 +16,11 @@ function failureWords(code: string): string {
 
 export async function squareHealthLines(): Promise<HealthLine[]> {
   const r = await squareRow();
-  const fix = { href: "/staff/settings/store", label: "Open Settings, Store" };
   if (!r?.tokenMode) {
-    return [{ key: "square", title: "Square", state: "attention", word: "Not connected", says: "The club's store is in Square, but Square isn't connected, so families can't pay for orders.", times: [], notes: [], fix }];
+    return [{ key: "square", title: "Square", state: "attention", word: "Not connected", says: "The club's store is in Square, but Square isn't connected, so families can't pay for orders.", times: [], notes: [],
+      fix: { href: "/staff/settings/square", label: "Connect Square" } }];
   }
+  const fix = { href: "/staff/settings/store", label: "Open Settings, Store" };
   const failing = Boolean(r.lastError && r.lastErrorAt && (!r.connectedAt || r.lastErrorAt > r.connectedAt));
   const through = r.tokenMode === "relay" ? "through Boosters Rocket" : "with the club's own Square app";
   return [{

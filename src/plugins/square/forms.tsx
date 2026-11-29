@@ -29,10 +29,12 @@ const SQUARES = [
 ];
 
 /** How the portal connects, and to which Square: one press saves both. Refused on the server while Square is connected. */
-export function ConnectWayForm({ mode, environment, locked, save }: {
-  mode: "relay" | "own_app"; environment: "production" | "sandbox"; locked: boolean; save: (f: FormData) => Promise<Done>;
+export function ConnectWayForm({ mode, environment, registered, locked, save }: {
+  mode: "relay" | "own_app"; environment: "production" | "sandbox"; registered: boolean; locked: boolean; save: (f: FormData) => Promise<Done>;
 }) {
-  const [way, setWay] = useState(mode), [where, setWhere] = useState(environment);
+  // Through Boosters Rocket needs this portal registered there; until it is, the club's own app is the way.
+  const [way, setWay] = useState(registered || locked ? mode : "own_app"), [where, setWhere] = useState(environment);
+  const ways = WAYS.map((w) => (w.value === "relay" && !registered && !locked ? { ...w, disabled: true, hint: "Needs this portal registered with Boosters Rocket, which it isn't yet." } : w));
   const answer = useRef<HTMLDivElement>(null);
   const [state, run, pending] = useActionState(async () => {
     const f = new FormData(); f.append("mode", way); f.append("environment", where);
@@ -43,11 +45,11 @@ export function ConnectWayForm({ mode, environment, locked, save }: {
   const same = way === mode && where === environment;
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending && !locked) startTransition(() => run()); }}>
-      <ChoiceGroup name="square-way" legend="How the portal connects to Square" options={WAYS} value={way} onChange={(v) => setWay(v === "own_app" ? "own_app" : "relay")} cols={1} />
+      <ChoiceGroup name="square-way" legend="Which way" options={ways} value={way} onChange={(v) => setWay(v === "own_app" ? "own_app" : "relay")} cols={1} />
       <ChoiceGroup name="square-environment" legend="Which Square" options={SQUARES} value={where} onChange={(v) => setWhere(v === "sandbox" ? "sandbox" : "production")} cols={1} />
       {state && <ActionOutcome state={state} ref={answer} />}
       {locked ? <p className="hint">To change these, disconnect Square first.</p>
-        : <p><Button type="submit" variant="tonal" busy={pending} aria-disabled={same || undefined}>{pending ? "Saving…" : "Save how the portal connects"}</Button></p>}
+        : <p><Button type="submit" variant="tonal" busy={pending} aria-disabled={same || undefined}>{pending ? "Saving…" : "Save how Square connects"}</Button></p>}
     </form>
   );
 }

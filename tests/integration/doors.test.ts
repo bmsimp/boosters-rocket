@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, role, roleAssignment, roleRule } from "@/lib/db/schema";
+import { auditLog, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
+import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins";
 import { AccessDenied, guardOf } from "@/lib/guards";
 import { can, effectivePermissions } from "@/lib/permissions/effective";
 import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
@@ -60,10 +61,21 @@ async function staffActions(): Promise<StaffAction[]> {
   return found;
 }
 
+/**
+ * Every installed plugin on, so a plugin's actions and pages reach their permission check (off, they answer Not found
+ * or refuse before it). Of kinds held one at a time (a store), only the first listed counts: a second store plugin's are
+ * checked by its own tests.
+ */
+async function resetWithPluginsOn(): Promise<void> {
+  await resetDb();
+  const keys = INSTALLED.map((p) => p.key);
+  await db.insert(setting).values({ key: PLUGINS_ON_KEY, value: keys }).onConflictDoUpdate({ target: setting.key, set: { value: keys } });
+}
+
 describe("invariant 2: every staff action is refused to whoever lacks its permission, before it runs", () => {
   let actions: StaffAction[];
   beforeAll(async () => { actions = await staffActions(); });
-  beforeEach(resetDb);
+  beforeEach(resetWithPluginsOn);
 
   it("finds the staff actions on disk", () => {
     expect(staffActionModules.length).toBeGreaterThan(5);
@@ -98,7 +110,7 @@ describe("invariant 2: every staff action is refused to whoever lacks its permis
 });
 
 describe("invariant 3: each door's pages refuse the other door's session", () => {
-  beforeEach(resetDb);
+  beforeEach(resetWithPluginsOn);
 
   it("finds the pages of both doors", () => {
     expect(staffPages.length).toBeGreaterThan(20);
