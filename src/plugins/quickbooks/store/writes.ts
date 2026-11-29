@@ -383,7 +383,7 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
       if (customer === null) return null;
       const lines = await tx.select({ itemId: storeOption.itemId, itemName: storeOrderLine.itemName, optionName: storeOrderLine.optionName, forName: storeOrderLine.forName,
         quantity: storeOrderLine.quantity, priceCents: storeOrderLine.priceCents }).from(storeOrderLine).innerJoin(storeOption, eq(storeOption.id, storeOrderLine.optionId))
-        .where(eq(storeOrderLine.orderId, o.id)).orderBy(asc(storeOrderLine.createdAt), asc(storeOrderLine.id));
+        .where(eq(storeOrderLine.orderId, o.id)).orderBy(asc(storeOrderLine.itemName), asc(storeOrderLine.optionName), asc(storeOrderLine.forName), asc(storeOrderLine.id));
       const products = await productsOf(tx, lines.map((l) => String(l.itemId)), realmId);
       if (lines.length === 0 || lines.some((l) => !products.has(String(l.itemId)))) return null;
       if (lines.reduce((n, l) => n + l.quantity * l.priceCents, 0) !== o.totalCents) return null;
