@@ -1022,7 +1022,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
 
     await page.goto("/staff/store/items?create=item");
     const create = page.getByRole("dialog", { name: "Create an item in QuickBooks" });
-    await expect(create.getByText("Sales tax")).toBeVisible();
+    await expect(create.getByRole("group", { name: "Sales tax" })).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-create", info.project.name));
   } finally {

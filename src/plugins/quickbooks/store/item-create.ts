@@ -120,10 +120,14 @@ export async function askItemCreate(a: ItemAsk, o: ItemOp): Promise<Done> {
     await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
     await tx.execute(sql`set local lock_timeout to default`);
     if ((await writableCompany(tx)) !== realmId) return refuse("QuickBooks needs to be connected before an item can be made there. See QuickBooks under Settings.");
-    // One create of a name at a time: a second press, or another staff member's, waits for the first.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_item_create'), hashtext(lower(${c.write.name})))`);
+    const w = await storeWhere(tx);
+    if (w.kind !== "provider" || w.plugin.key !== "quickbooks") return refuse("Items are made in QuickBooks here only while the club's store is in QuickBooks.");
+    // One create at a time for a name, and for an item from before: a second press, or another staff member's, waits for
+    // the first, then finds it on its way.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_item_create'), 0)`);
     const [waiting] = await tx.select({ id: writeQueue.id }).from(writeQueue).where(and(inArray(writeQueue.state, ["waiting", "stuck"]),
-      sql`${writeQueue.request}->>'op' = 'store_item_create'`, sql`lower(${writeQueue.request}->>'name') = lower(${c.write.name})`)).limit(1);
+      sql`${writeQueue.request}->>'op' = 'store_item_create'`,
+      sql`(lower(${writeQueue.request}->>'name') = lower(${c.write.name}) or (${c.write.fromItemId}::text is not null and ${writeQueue.request}->>'fromItemId' = ${c.write.fromItemId}::text))`)).limit(1);
     if (waiting) return refuse(`${c.write.name} is already on its way to QuickBooks. It shows here once QuickBooks has it.`);
     if (c.write.fromItemId !== null) {
       const [from] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.id, c.write.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt)));
@@ -219,13 +223,22 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
     await tx.insert(qboItem).values({ qboId: got.qboId, name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
       taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, category: null, realmId: item.realmId, readAt: now })
       .onConflictDoUpdate({ target: qboItem.qboId, set: { name: got.name, active: true, realmId: item.realmId, readAt: now } });
-    const [already] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.sourceId, got.qboId)));
+    let [already] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.sourceId, got.qboId)));
+    const [from] = w.fromItemId === null ? [] : await tx.select({ id: storeItem.id }).from(storeItem)
+      .where(and(eq(storeItem.id, w.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).for("update");
+    if (already && from) {
+      // A read of QuickBooks got there first and made it a row of its own, hidden and new: that row is ended, so the item
+      // from before, with its sizes, photo and orders, is the one that becomes it.
+      await tx.update(storeOption).set({ sourceId: null, goneAt: now, updatedAt: now }).where(eq(storeOption.itemId, already.id));
+      await tx.update(storeItem).set({ sourceId: sql`'ended-' || ${storeItem.id}::text`, shown: false, goneAt: now, updatedAt: now }).where(eq(storeItem.id, already.id));
+      already = undefined;
+    }
     let storeItemId = already?.id ?? null;
-    if (!already && w.fromItemId !== null) {
+    if (!already && from) {
       // The item from before becomes it: the same row, so its sizes, prices, stock, photo and orders stay; its sizes are kept here.
-      const [from] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, name: got.name, updatedAt: now })
-        .where(and(eq(storeItem.id, w.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).returning({ id: storeItem.id });
-      storeItemId = from?.id ?? null;
+      const [moved] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, name: got.name, updatedAt: now })
+        .where(and(eq(storeItem.id, from.id), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).returning({ id: storeItem.id });
+      storeItemId = moved?.id ?? null;
     }
     if (storeItemId === null) {
       const [{ top } = { top: 0 }] = await tx.select({ top: sql<number>`coalesce(max(${storeItem.place}), 0)::int` }).from(storeItem).where(eq(storeItem.source, "quickbooks"));
@@ -270,6 +283,9 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);
     if (f.kind === "retry") return tryFailed(item, e.code, item.sent || f.sent, now, actor, e.tid);
+    // A name taken, after a try that may have made it: it may be this very item, under a name QuickBooks tidied. It is
+    // not given up as a refusal: it waits, and the next try looks for it again, or staff settle it on Reconciliation.
+    if (f.kind === "duplicate" && item.sent) return tryFailed(item, e.code, true, now, actor, e.tid);
     // A refusal the portal made itself, before anything was sent, may go through once the connection is mended.
     if (f.kind === "not_connected" || f.kind === "needs_admin" || f.kind === "other_company") return tryFailed(item, e.code, item.sent, now, actor, e.tid);
     return refused(item, w, e.code, actor);

@@ -10,9 +10,10 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 });
 
 import { readFileSync } from "node:fs";
+import { AccessDenied } from "@/lib/guards";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, qboItem, qboStoreInvoice, setting, storeItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
+import { accountingLink, auditLog, qboItem, qboStoreInvoice, setting, storeItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
 import { syncCatalog } from "@/lib/store/sync";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
 import { saveDetails } from "@/lib/store/catalog";
@@ -249,13 +250,31 @@ describe("Create an item in QuickBooks", () => {
     expect((await askItemCreate(ask(), op())).ok).toBe(false); // the name is QuickBooks' now
   });
 
+  it("makes one item from before once: a read between a lost answer and its retry never parts it from its sizes", async () => {
+    await seedStoreWhere("quickbooks");
+    const lone = await seedStoreItem({ name: "Car magnet", shown: false, options: [{ name: "Small", priceCents: 500, stock: 3 }, { name: "Large", priceCents: 700 }] });
+    stub.loseItemAnswer = true;
+    expect((await askItemCreate(ask({ name: "Car magnet", fromItemId: lone.itemId }), op())).ok).toBe(true);
+    // A second press for the same item, under another name, finds the first on its way.
+    expect(await askItemCreate(ask({ name: "Magnet", fromItemId: lone.itemId }), op())).toMatchObject({ ok: false });
+    await syncCatalog(quickbooks); // the read makes the new item a row of its own
+    await db.update(writeQueue).set({ nextTryAt: new Date(Date.now() - 1000) });
+    await runWriteQueue(new Date(Date.now() + 60_000));
+    expect(itemPosts()).toHaveLength(1);
+    const made = stub.items.find((i) => i.Name === "Car magnet")!;
+    expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ source: "quickbooks", sourceId: String(made.Id), ownSizes: true });
+    expect((await optionsOf(lone.itemId)).map((o) => o.name)).toEqual(["Small", "Large"]);
+    const live = await db.select().from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.name, "Car magnet"), sql`${storeItem.goneAt} is null`));
+    expect(live.map((i) => i.id)).toEqual([lone.itemId]);
+  });
+
   it("is refused while QuickBooks is off, and to staff without the store items permission", async () => {
     const stranger = await staffWith("stranger@club.example", ["Store.Orders.Read"]);
     asStaff(stranger);
-    await expect(createStoreItemAction(null, { name: "X", price: "1", description: "", incomeAccount: "80", tax: "exempt", kind: "product", onHand: "" })).rejects.toThrow();
+    await expect(createStoreItemAction(null, { name: "X", price: "1", description: "", incomeAccount: "80", tax: "exempt", kind: "product", onHand: "" })).rejects.toBeInstanceOf(AccessDenied);
     asStaff(keeper);
     await accountingOff();
-    await expect(createStoreItemAction(null, { name: "X", price: "1", description: "", incomeAccount: "80", tax: "exempt", kind: "product", onHand: "" })).rejects.toThrow();
+    await expect(createStoreItemAction(null, { name: "X", price: "1", description: "", incomeAccount: "80", tax: "exempt", kind: "product", onHand: "" })).rejects.toBeInstanceOf(AccessDenied);
     expect(itemPosts()).toEqual([]);
   });
 });
@@ -279,6 +298,7 @@ describe("items set up the P3 way, and a change of company", () => {
     const tee = await seedStoreItem({ name: "Band T-shirt", place: 1, options: [{ name: "Youth M", priceCents: 1800, stock: 5, held: 1 }, { name: "Adult L", priceCents: 2000 }] });
     const tee2 = await seedStoreItem({ name: "Old T-shirt", place: 2, options: [{ name: "One size", priceCents: 1500 }] });
     const lone = await seedStoreItem({ name: "Car magnet", place: 3, options: [{ name: "One size", priceCents: 500 }] });
+    await db.insert(qboItem).values({ qboId: "11", name: "Marching band T-shirt", type: "NonInventory", active: true, unitPriceCents: 1800, realmId: MONEY_REALM });
     await runMove([[tee.itemId, "11"], [tee2.itemId, "11"]]);
     expect((await storeWhere()).kind).toBe("provider");
     const moved = (await db.select().from(storeItem).where(eq(storeItem.id, tee.itemId)))[0]!;
@@ -293,6 +313,28 @@ describe("items set up the P3 way, and a change of company", () => {
     expect(await renderPage(StoreItemsPage)).toContain("2 items from before need their own QuickBooks Online item");
     expect((await askItemCreate(ask({ name: "Car magnet", fromItemId: lone.itemId }), op())).ok).toBe(true);
     expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ source: "quickbooks", ownSizes: true });
+  });
+
+  it("leaves an item tied to a product QuickBooks no longer sells as the portal's, hidden, to be made again", async () => {
+    await seedStoreWhere("portal");
+    await db.insert(qboItem).values([{ qboId: "12", name: "Gift set", type: "Group", active: true, realmId: MONEY_REALM }, { qboId: "11", name: "Old tee", type: "NonInventory", active: false, realmId: MONEY_REALM }]);
+    const bundle = await seedStoreItem({ name: "Gift set", options: [{ name: "One size", priceCents: 4000 }] });
+    const old = await seedStoreItem({ name: "Old tee", options: [{ name: "One size", priceCents: 1500 }] });
+    await runMove([[bundle.itemId, "12"], [old.itemId, "11"]]);
+    for (const id of [bundle.itemId, old.itemId]) expect((await db.select().from(storeItem).where(eq(storeItem.id, id)))[0]).toMatchObject({ source: "portal", shown: false, goneAt: null });
+  });
+
+  it("never sells a size QuickBooks counts at the booster table", async () => {
+    await syncCatalog(quickbooks);
+    const pants = (await storeRow("13"))!;
+    await db.update(storeItem).set({ shown: true }).where(eq(storeItem.id, pants.id));
+    const a = await seedSignedInParent(RIVERA);
+    await db.delete(accountingLink).where(eq(accountingLink.familyId, a.identity.familyId));
+    asParent(a.identity);
+    expect((await addToBagAction(pants.id, [{ optionId: (await optionsOf(pants.id))[0]!.id, quantity: 1 }], "family")).ok).toBe(true);
+    const r = await checkoutAction((await myBag(a.identity.familyId, await storeWhere())).stamp);
+    expect(r).toEqual({ ok: false, errors: ["Sweatpants Youth M, One size can't be paid for at the booster table. Remove it to check out, or ask the club."] });
+    expect(await db.select().from(storeOrder)).toEqual([]);
   });
 
   it("does nothing to a portal store with no QuickBooks", async () => {

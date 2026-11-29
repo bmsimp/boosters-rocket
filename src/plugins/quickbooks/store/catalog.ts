@@ -40,27 +40,30 @@ export type StoreBooks = z.infer<typeof books>;
  * changes nothing.
  */
 export async function readStoreCatalog(): Promise<StoreCatalogItem[]> {
+  // What invoiced orders hold is read before QuickBooks is: an order invoiced while QuickBooks answers is then counted
+  // out by QuickBooks only, so the count can come out lower for a read, never higher.
+  const invoiced = await invoicedHeld();
   const read = await readItems({ actor: ACTOR, ip: null });
   if (!read.ok) throw new Error("quickbooks_items_read_failed");
   const realmId = await getRosterSource();
   if (realmId === null) throw new Error("quickbooks_no_roster");
   await readStoreBooks(realmId).catch(() => undefined);
   const items = await db.select().from(qboItem).where(and(eq(qboItem.realmId, realmId), eq(qboItem.active, true), inArray(qboItem.type, [...SOLD_TYPES])));
-  const invoiced = await invoicedHeld();
-  return items.filter((i) => isQboId(i.qboId)).map((i) => ({
+  // An item with no price in QuickBooks isn't offered: it would sell for nothing.
+  return items.filter((i) => isQboId(i.qboId) && i.unitPriceCents !== null).map((i) => ({
     sourceId: i.qboId, name: i.name, description: i.description,
-    options: [{ sourceId: i.qboId, name: "One size", priceCents: i.unitPriceCents ?? 0,
+    options: [{ sourceId: i.qboId, name: "One size", priceCents: i.unitPriceCents!,
       ...(i.type === "Inventory" && i.qtyOnHand !== null ? { stock: i.qtyOnHand + (invoiced.get(i.qboId) ?? 0) } : {}) }],
   }));
 }
 
-/** How many of each QuickBooks item open orders hold whose invoice QuickBooks has made (and so already counted out). */
+/** How many of each QuickBooks item open orders hold whose invoice QuickBooks has made (and so already counted out); never one being voided, which QuickBooks may have put back already. */
 async function invoicedHeld(): Promise<Map<string, number>> {
   const rows = await db.select({ qboId: storeOption.sourceId, n: sql<number>`sum(${storeOrderLine.quantity})::int` }).from(storeOrderLine)
     .innerJoin(storeOrder, eq(storeOrder.id, storeOrderLine.orderId)).innerJoin(storeOption, eq(storeOption.id, storeOrderLine.optionId))
     .innerJoin(storeItem, eq(storeItem.id, storeOption.itemId)).innerJoin(qboStoreInvoice, eq(qboStoreInvoice.orderId, storeOrder.id))
     .where(and(eq(storeItem.source, "quickbooks"), isNotNull(storeOption.sourceId), eq(storeOrder.state, "waiting"), isNotNull(qboStoreInvoice.invoiceQboId),
-      inArray(qboStoreInvoice.state, ["invoiced", "being_voided", "stuck"])))
+      inArray(qboStoreInvoice.state, ["invoiced", "stuck"])))
     .groupBy(storeOption.sourceId);
   return new Map(rows.map((r) => [r.qboId!, r.n]));
 }

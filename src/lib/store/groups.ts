@@ -39,6 +39,8 @@ export async function groupItems(itemIds: readonly string[], name: string, sizeN
     const w = await storeWhere(tx);
     if (w.kind !== "provider" || !w.plugin.slots["store.catalog"]?.portalAdditions) return refuse("Items are grouped as sizes only in a store from the club's books.");
     const source = w.plugin.key;
+    // The catalog read's own lock (src/lib/store/sync.ts): a read under way finishes first, and none sees half a group.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
     const items = await tx.select().from(storeItem).where(and(inArray(storeItem.id, ids), eq(storeItem.source, source), isNull(storeItem.goneAt))).orderBy(asc(storeItem.id)).for("update");
     if (items.length !== ids.length) return refuse(CHANGED);
     if (items.some((i) => i.ownSizes || i.sourceId === null || i.sourceId.startsWith(GROUP_PREFIX))) return refuse("Only single items can be grouped as sizes: not one with sizes of its own, and not a group.");
@@ -77,6 +79,7 @@ export async function ungroupItem(groupId: string, op: StaffOp): Promise<Done> {
     const w = await storeWhere(tx);
     if (w.kind !== "provider" || !w.plugin.slots["store.catalog"]?.portalAdditions) return refuse("Items are grouped as sizes only in a store from the club's books.");
     const source = w.plugin.key;
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
     const [group] = await tx.select().from(storeItem).where(and(eq(storeItem.id, groupId), eq(storeItem.source, source), isNull(storeItem.goneAt))).for("update");
     if (!group || !group.sourceId?.startsWith(GROUP_PREFIX)) return refuse("That isn't a group of sizes any more. Reload the page.");
     const sizes = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, group.id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");

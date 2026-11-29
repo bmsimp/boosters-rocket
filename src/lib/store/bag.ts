@@ -149,6 +149,12 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
     if (problems.length) return { ok: false, errors: [...new Set(problems), "Change your bag, then check out again."] };
     // How this family pays for these items: the books may take it online, or not (no link, an item with no product there).
     const way = (await payWayOf(w, tx, { familyId: who.familyId, itemIds: options.map((r) => r.item.id) }))!;
+    // A size its source counts (a QuickBooks Inventory item) is sold only through the source's own payment: a sale at the
+    // booster table would never reach its count there, and the next read would offer the pieces again.
+    if (way.kind === "table") {
+      const counted = options.filter((r) => r.o.stockAtSource);
+      if (counted.length) return { ok: false, errors: [...new Set(counted.map((r) => `${r.item.name}, ${r.o.name} can't be paid for at the booster table. Remove it to check out, or ask the club.`))] };
+    }
     const out = lines.map((l) => {
       const r = options.find((x) => x.o.id === l.optionId)!;
       return { line: l, optionSourceId: r.o.sourceId, itemName: r.item.name, optionName: r.o.name, quantity: l.quantity, priceCents: r.o.priceCents,
