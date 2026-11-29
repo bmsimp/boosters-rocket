@@ -7,6 +7,7 @@ import { AccessDenied } from "@/lib/guards";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { myCalendar, myClubEvent } from "@/lib/calendar/my-calendar";
+import { groupChoices } from "@/lib/calendar/groups";
 import type { EventInput } from "@/lib/calendar/rules";
 import { addGroupStudentsAction, createGroupAction, removeGroupStudentAction, renameGroupAction } from "@/app/staff/(app)/calendar/groups/actions";
 import { createClubEventAction, updateClubEventAction } from "@/app/staff/(app)/calendar/actions";
@@ -147,6 +148,11 @@ describe("staff keep groups of students", () => {
     expect(page).not.toContain("Remove from the group");
     expect(page).not.toContain("Add students");
     expect(await renderPage(CalendarGroupsPage)).not.toContain("Add a group");
+    // Keeping groups without seeing the roster: every write refused, as the guard refuses.
+    asStaff(await staffWith("keeper@club.example", "Calendar.Groups.ReadWrite"));
+    await expect(createGroupAction("Jazz band")).rejects.toThrow(AccessDenied);
+    await expect(addGroupStudentsAction(id, [String(await studentRecord(FAMILY_A.students[0]!.qboId))])).rejects.toThrow(AccessDenied);
+    await expect(removeGroupStudentAction(id, String(await studentRecord(FAMILY_A.students[0]!.qboId)))).rejects.toThrow(AccessDenied);
     // Someone who keeps events but may not see every family's students has no way to the groups' pages.
     asStaff(await staffWith("director2@club.example", "Calendar.Event.ReadWrite"));
     expect(await pageOutcome(CalendarGroupsPage)).toEqual({ redirect: "/refused" });
@@ -229,6 +235,12 @@ describe("who an event is for", () => {
     const html = await renderPage(StaffCalendarPage, { searchParams: { add: "event" } });
     expect(html).toContain("Who it&#x27;s for");
     expect(html).toContain("Chosen groups");
-    expect(html).toContain("Wrenhallow tubas (1 student)");
+    // The ticks are drawn once Chosen groups is chosen, from groupChoices(): names, counts and families as bare numbers.
+    const groupA = await made("Quillfeather flutes");
+    await addGroupStudentsAction(groupA, [String(await studentRecord(FAMILY_A.students[0]!.qboId)), String(await studentRecord(FAMILY_A.students[1]!.qboId))]);
+    const choices = await groupChoices();
+    expect(choices.map((g) => [g.name, g.students, g.reaches.length])).toEqual([["Quillfeather flutes", 2, 1], ["Wrenhallow tubas", 1, 1]]);
+    expect(new Set(choices.flatMap((g) => g.reaches)).size).toBe(2);
+    expect(JSON.stringify(choices)).not.toContain(String(a.identity.familyId));
   });
 });

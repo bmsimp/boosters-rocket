@@ -112,7 +112,7 @@ export async function staffClubEvent(id: unknown): Promise<StaffEvent | null> {
   const today = await clubToday();
   const people = await db.select({ id: staffUser.id, name: staffUser.name, email: staffUser.email }).from(staffUser)
     .where(inArray(staffUser.id, [e.createdBy, ...(e.cancelledBy ? [e.cancelledBy] : [])]));
-  const [words, series, reach, groups, later] = await Promise.all([forWords([e]), seriesLast([e.seriesId]), familiesReached(e), groupsOf([e.id]),
+  const [words, series, reach, groups, later] = await Promise.all([forWords([e]), seriesLast([e.seriesId]), familiesReached(e), groupsOf([e.id], undefined, { activeOnly: true }),
     db.select({ n: count() }).from(clubEvent).where(and(eq(clubEvent.seriesId, e.seriesId), isNull(clubEvent.cancelledAt), gte(clubEvent.startsOn, e.startsOn), gte(clubEvent.endsOn, today)))]);
   return {
     id: e.id, title: e.title, kind: e.kind, kindWords: KIND_WORDS[e.kind], startsOn: e.startsOn, endsOn: e.endsOn, allDay: e.allDay,

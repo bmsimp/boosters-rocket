@@ -1,12 +1,12 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { staffAction, type StaffCtx } from "@/lib/guards";
+import { requireStaffActionAlso, staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { GROUP_GONE, GROUP_NAME_MAX, addGroupStudent, createGroup, removeGroupStudent, renameGroup } from "@/lib/calendar/groups";
 
-// Keeping the calendar's groups of students needs the one permission (its pages need Roster.Read too: they list every
-// family's students, and the roles checklist brings it).
+// Keeping the calendar's groups of students needs the one permission, and Roster.Read, the pages' own (they list every
+// family's students, and an answer names a student), checked first and refused as the guard refuses.
 const WRITE = "Calendar.Groups.ReadWrite" as const;
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const op = (ctx: StaffCtx) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: WRITE });
@@ -19,6 +19,7 @@ const nameOk = (v: unknown): v is string => typeof v === "string" && v.length <=
 
 /** Makes a group. Answers with its id, for its page. */
 export const createGroupAction = staffAction(WRITE, async (ctx, name: unknown): Promise<Done & { groupId?: string }> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
   if (!nameOk(name)) return NOT_FROM_PAGE;
   const r = await createGroup(name, op(ctx));
   if (!r.ok) return r;
@@ -27,6 +28,7 @@ export const createGroupAction = staffAction(WRITE, async (ctx, name: unknown): 
 });
 
 export const renameGroupAction = staffAction(WRITE, async (ctx, groupId: unknown, name: unknown): Promise<Done> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
   if (!isUuid(groupId) || !nameOk(name)) return NOT_FROM_PAGE;
   const r = await renameGroup(groupId, name, op(ctx));
   if (r.ok) refresh();
@@ -35,6 +37,7 @@ export const renameGroupAction = staffAction(WRITE, async (ctx, groupId: unknown
 
 /** Takes one student out of the group: the row's own press. */
 export const removeGroupStudentAction = staffAction(WRITE, async (ctx, groupId: unknown, studentId: unknown): Promise<Done> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
   if (!isUuid(groupId) || !isUuid(studentId)) return NOT_FROM_PAGE;
   const r = await removeGroupStudent(groupId, studentId, op(ctx));
   if (r.ok) refresh();
@@ -46,6 +49,7 @@ export const removeGroupStudentAction = staffAction(WRITE, async (ctx, groupId: 
  * own audit row, so one refused (made inactive since) never undoes another. A group gone stops the rest.
  */
 export const addGroupStudentsAction = staffAction(WRITE, async (ctx, groupId: unknown, studentIds: unknown): Promise<BulkDone> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
   const ids = idsFrom(studentIds, isUuid);
   if (!isUuid(groupId) || !ids) return NOT_FROM_PAGE;
   const o = op(ctx);

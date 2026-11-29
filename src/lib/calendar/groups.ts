@@ -37,11 +37,12 @@ async function checkName(tx: Tx, raw: string, not?: string): Promise<{ ok: true;
 /** One group of the list: its name and how many active students are in it. */
 export type GroupRow = { id: string; name: string; students: number };
 
-/** The club's groups, by name, each with its count of active students. Not audited: it names no student. */
+/** The club's groups, by name, each with its count of active students in active families. Not audited: it names no student. */
 export async function listGroups(): Promise<GroupRow[]> {
-  const rows = await db.select({ id: clubGroup.id, name: clubGroup.name, students: sql<number>`count(${student.id})::int` }).from(clubGroup)
+  const rows = await db.select({ id: clubGroup.id, name: clubGroup.name, students: sql<number>`count(${family.id})::int` }).from(clubGroup)
     .leftJoin(clubGroupMember, eq(clubGroupMember.groupId, clubGroup.id))
     .leftJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true)))
+    .leftJoin(family, and(eq(family.id, student.familyId), eq(family.active, true)))
     .where(eq(clubGroup.active, true)).groupBy(clubGroup.id).orderBy(asc(sql`lower(${clubGroup.name})`), asc(clubGroup.id));
   return rows;
 }
@@ -174,12 +175,16 @@ export async function groupsStand(tx: Tx, ids: readonly string[]): Promise<boole
   return rows.length === new Set(ids).size;
 }
 
-/** The groups each of these events is for, active or not, as stored: what a change form starts from and an audit row keeps. */
-export async function groupsOf(eventIds: readonly string[], tx?: Tx): Promise<Map<string, string[]>> {
+/**
+ * The groups each of these events is for, as stored, active or not (what an audit row keeps), or only the active ones
+ * (`activeOnly`: what a change form starts from, since it offers only those).
+ */
+export async function groupsOf(eventIds: readonly string[], tx?: Tx, o: { activeOnly?: boolean } = {}): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (eventIds.length === 0) return out;
   const rows = await (tx ?? db).select({ eventId: clubEventGroup.eventId, groupId: clubEventGroup.groupId }).from(clubEventGroup)
-    .where(inArray(clubEventGroup.eventId, [...eventIds])).orderBy(asc(clubEventGroup.groupId));
+    .innerJoin(clubGroup, eq(clubGroup.id, clubEventGroup.groupId))
+    .where(and(inArray(clubEventGroup.eventId, [...eventIds]), o.activeOnly ? eq(clubGroup.active, true) : undefined)).orderBy(asc(clubEventGroup.groupId));
   for (const r of rows) out.set(r.eventId, [...(out.get(r.eventId) ?? []), r.groupId]);
   return out;
 }
