@@ -540,6 +540,20 @@ test("the calendar, for the owner to look at", async ({ page, context }, info) =
   await page.screenshot(shot("calendar-parent-cancelled", info.project.name));
 });
 
+// The calendar's slice C6: the parent's Agenda with QuickBooks' due date of the family's own invoice QZ-1041 (seeded due
+// in 8 days, scripts/seed-e2e.ts), in words only, at each project's width, scrolled to it.
+test("the Agenda with an invoice's due date, for the owner to look at", async ({ page, context }, info) => {
+  await context.addCookies([parentSessionCookie()]);
+  await page.goto("/calendar");
+  const due = page.getByRole("link", { name: /Payment due: Invoice QZ-1041 for Xochitl Quetzalcoatl/ });
+  await expect(due).toBeVisible();
+  // Words only: no amount of the invoice, and nothing of the second family's invoices.
+  await expect(page.locator("main")).not.toContainText("$85.00");
+  await expect(page.locator("main")).not.toContainText("SF-2051");
+  await settle(page);
+  await page.screenshot(shot("calendar-parent-invoice-due", info.project.name));
+});
+
 // The calendar's slice C4: the Groups page, a group's page (its students, and everyone else to add with bulk select,
 // one row ticked so the floating toolbar shows), and "Who it's for" in the Add an event Drawer with Chosen groups
 // chosen and a group ticked, at each project's width. Nothing is saved: no press is ever selected.

@@ -1,6 +1,6 @@
 # Calendar
 
-What this covers: club events, who each is for, the family's one reader and the parent's Calendar, the staff calendar pages. The spec is `docs/superpowers/specs/2026-11-29-calendar-design.md`; slices C1 and C4 are built, C2, C3, C5 and C6 are not (the roadmap). The rules of `AGENTS.md` still apply.
+What this covers: club events, who each is for, the family's one reader and the parent's Calendar, the staff calendar pages. The spec is `docs/superpowers/specs/2026-11-29-calendar-design.md`; slices C1, C4 and C6 are built, C2, C3 and C5 are not (the roadmap). The rules of `AGENTS.md` still apply.
 
 ## Club events
 
@@ -17,7 +17,12 @@ What this covers: club events, who each is for, the family's one reader and the 
 ## Who sees what
 
 - `src/lib/calendar/audience.ts` decides who an event is for, and nothing else does: `seenBy(familyId)` (Everyone, or a group event with an active student of this family in one of its active groups, the student read in the family now, so a student who moves takes their groups with them) and `forWords()` (the groups by name, never who is in them). The caller checks the family's record is active first.
-- `src/lib/calendar/my-calendar.ts` is the one reader (parent code, `PARENT_CODE_ELSEWHERE`): `myCalendar({ familyId, parentId }, from, to)` gives the club events this family may see (a cancelled one until its last day has passed), its own sign-ups (`studentsStillIn()`, never who else filled a place) and its season's due dates from `loadMySeason()` (state as Done, Waived or To do, no amount); `myClubEvent()` finds one event among those the family may see, else null. The family is the session's on a page, and the feed's own row in slice C3; nothing in an address or a form names one. No staff note is ever read into an item.
+- `src/lib/calendar/my-calendar.ts` is the one reader (parent code, `PARENT_CODE_ELSEWHERE`): `myCalendar({ familyId, parentId }, from, to)` gives the club events this family may see (a cancelled one until its last day has passed), its own sign-ups (`studentsStillIn()`, never who else filled a place) and its season's due dates from `loadMySeason()` (state as Done, Waived or To do, no amount); `myClubEvent()` finds one event among those the family may see, else null. The family is the session's on a page, and the feed's own row in slice C3; nothing in an address or a form names one. No staff note is ever read into an item. It also gives the dates the plugins that are on add for the family (below).
+
+## Plugin dates
+
+- The slot `calendar.items` (`src/plugins/types.ts`, `PluginCalendarItem`): a plugin that is on is handed the family (the reader's, from the session or the feed's row) and the days asked about, and answers that family's own dates as words, a day and where each opens: no amount, ever. The core reads it through `pluginCalendarItems()` (`src/plugins/index.ts`), only for the plugins that are on (one that is off is not asked), and `myCalendar()` checks each day again and draws it as a due date (`type: "due"`, `requirementKind` the item's kind, key `plugin-<its key>`, stable for the feed's UID).
+- QuickBooks fills it with each of the family's own invoices on its due day (`src/plugins/quickbooks/money/calendar-items.ts`): "Payment due: Invoice 1042" (with " for <name>" on a student's or parent's sub-customer, as the Payments page names it), "To pay" while open and "Paid" once paid, opening `/payments`. It reads the stored figures only (`storedFigures()` in `family-money.ts`, by `loadFamilyMoney()`'s rules: the family's own link in the roster's company, an active record, a shape that holds, and a row holding no invoice of a customer the cache no longer puts in the family) and never asks QuickBooks, since a calendar service fetches the feed every few minutes. With QuickBooks off nothing is added. `tests/integration/calendar-plugin.test.ts`.
 
 ## The parent's screens
 
@@ -27,4 +32,4 @@ What this covers: club events, who each is for, the family's one reader and the 
 
 ## Tests
 
-- `seedTwoFamilies()` seeds an Everyone event and, for each family, a group only its first student is in with an event for it, each with a note for staff in `season.staffOnly`; the group's name and its event's title are the family's markers (`tests/helpers/calendar.ts`). `tests/integration/calendar.test.ts` holds the staff writes and the reader; `tests/integration/calendar-groups.test.ts` the groups' writes and pages, Who it's for, and a group's event kept from every other family on its Agenda and its event page; `parent-isolation.test.ts` renders `/calendar` and `/calendar/[id]`. In the browser run, `tests/e2e/calendar-seed.ts`.
+- `seedTwoFamilies()` seeds an Everyone event and, for each family, a group only its first student is in with an event for it, each with a note for staff in `season.staffOnly`; the group's name and its event's title are the family's markers (`tests/helpers/calendar.ts`). `tests/integration/calendar.test.ts` holds the staff writes and the reader; `tests/integration/calendar-groups.test.ts` the groups' writes and pages, Who it's for, and a group's event kept from every other family on its Agenda and its event page; `parent-isolation.test.ts` renders `/calendar` and `/calendar/[id]`; `calendar-plugin.test.ts` the invoice due dates, on and off, and family A never given B's. In the browser run, `tests/e2e/calendar-seed.ts`.

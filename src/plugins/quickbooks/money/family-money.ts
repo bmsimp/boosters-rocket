@@ -336,22 +336,35 @@ export async function loadFamilyMoney(familyId: AppFamilyId, o: { timeoutMs?: nu
   return { ...shown, today: await clubToday() };
 }
 
+// The family's customer is found through its own link on each load, never carried from one to the next; the customers
+// whose invoices may show are those of that customer (mayShow checks every stored invoice against them). A family with
+// no active record has no figures to show (its name is still the cache's, as before); one with no link has neither. An
+// active family the portal can tell has no link (familyLinkState(): `none`, told from `unknown` by the roster's company
+// and the connection, never by the lookup's silence alone) is `notConnected`, decided before the shape is asked about:
+// with no link there are no invoices of its own whatever the shape. Nothing is read from QuickBooks and nothing is
+// written for it.
+async function loadStored(familyId: AppFamilyId) {
+  const [active, link, holds] = await Promise.all([activeFamilyOf(familyId), familyLinkState(familyId), shapeHolds()]);
+  if (link.state !== "linked") return { shows: false, notConnected: active !== null && link.state === "none", row: undefined, source: null, family: null, familyName: null };
+  if (!holds) return { shows: false, notConnected: false, row: undefined, source: null, family: null, familyName: null };
+  const [source, family] = await Promise.all([getRosterSource(), familyCustomers(link.customerId)]);
+  const row = active === null ? undefined : await storedRow(familyId);
+  return { shows: active !== null, notConnected: false, row, source, family, familyName: family?.familyName ?? null };
+}
+
+/**
+ * The figures last stored for one family (`familyId` from the session, or from a calendar link's own row), by the same
+ * rules as loadFamilyMoney(), without asking QuickBooks and writing nothing: null whenever loadFamilyMoney() would show
+ * none from what is stored. For the family's calendar (the slot `calendar.items`), which a calendar service may fetch
+ * every few minutes: a fetch must never cost a call to the books.
+ */
+export async function storedFigures(familyId: AppFamilyId): Promise<MoneyFigures | null> {
+  const stored = await loadStored(familyId);
+  return stored.shows ? figuresOf(stored.row, stored.source, stored.family, false) : null;
+}
+
 async function figuresToShow(familyId: AppFamilyId, o: { timeoutMs?: number }): Promise<Omit<FamilyMoney, "today">> {
-  // The family's customer is found through its own link on each load, never carried from one to the next; the
-  // customers whose invoices may show are those of that customer (mayShow checks every stored invoice against them).
-  // A family with no active record has no figures to show (its name is still the cache's, as before); one with no link
-  // has neither. An active family the portal can tell has no link (familyLinkState(): `none`, told from `unknown` by the
-  // roster's company and the connection, never by the lookup's silence alone) is `notConnected`, decided before the
-  // shape is asked about: with no link there are no invoices of its own whatever the shape. Nothing is read from
-  // QuickBooks and nothing is written for it.
-  const load = async () => {
-    const [active, link, holds] = await Promise.all([activeFamilyOf(familyId), familyLinkState(familyId), shapeHolds()]);
-    if (link.state !== "linked") return { shows: false, notConnected: active !== null && link.state === "none", row: undefined, source: null, family: null, familyName: null };
-    if (!holds) return { shows: false, notConnected: false, row: undefined, source: null, family: null, familyName: null };
-    const [source, family] = await Promise.all([getRosterSource(), familyCustomers(link.customerId)]);
-    const row = active === null ? undefined : await storedRow(familyId);
-    return { shows: active !== null, notConnected: false, row, source, family, familyName: family?.familyName ?? null };
-  };
+  const load = () => loadStored(familyId);
   const [stored, settings] = await Promise.all([load(), getMoneySettings()]);
   const answer = (from: { familyName: string | null; notConnected: boolean }, figures: MoneyFigures | null) =>
     ({ familyName: from.familyName, figures, notConnected: from.notConnected });

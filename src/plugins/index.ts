@@ -6,7 +6,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
-import { PLUGINS_ON_KEY, type Plugin, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
+import type { AppFamilyId } from "@/lib/families/ids";
+import { PLUGINS_ON_KEY, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
 import { quickbooks } from "./quickbooks/plugin";
 
 /** Every plugin in this release, one line each. */
@@ -59,6 +60,15 @@ export const installedPlugin = (key: string): Plugin | null => INSTALLED.find((p
 /** The staff menu's entries of the plugins that are on (the `staff.menu` slot, slice P3), each plugin's in its order. */
 export async function pluginMenu(tx?: Tx): Promise<PluginMenuEntry[]> {
   return (await pluginsOn(tx)).flatMap((p) => p.slots["staff.menu"] ?? []);
+}
+
+/**
+ * The dates the plugins that are on add to one family's calendar (the slot `calendar.items`, the calendar spec's slice
+ * C6), each plugin's in its order, for the days from `from` to `to`. A plugin that is off adds nothing, and is not asked.
+ */
+export async function pluginCalendarItems(ask: { familyId: AppFamilyId; from: string; to: string }, tx?: Tx): Promise<PluginCalendarItem[]> {
+  const fills = (await pluginsOn(tx)).flatMap((p) => (p.slots["calendar.items"] ? [p.slots["calendar.items"]] : []));
+  return (await Promise.all(fills.map((items) => items(ask)))).flat();
 }
 
 /**
