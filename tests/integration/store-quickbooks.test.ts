@@ -90,7 +90,7 @@ describe("checking out the portal's store through QuickBooks", () => {
     await fill(a);
     const bag = await renderPage(BagPage);
     expect(bag).toContain("Pay $48.00 online");
-    expect(bag).toContain("QuickBooks&#x27;s secure page");
+    expect(bag).toContain("QuickBooks&#x27; secure page");
     const r = await buy(a, { filled: true });
     expect(r.ok).toBe(true);
     expect(r.go).toBe(`/store/orders/${r.orderId}`);
@@ -125,7 +125,7 @@ describe("checking out the portal's store through QuickBooks", () => {
 
     // The order's own page is the Pay online step, with the invoice's link as its button.
     const page = await renderPage(StoreOrderPage, { params: { orderId: r.orderId! } });
-    expect(page).toContain("Pay online");
+    expect(page).toContain("Pay $48.00 online");
     expect(page).toContain(order.payUrl!.replaceAll("&", "&amp;"));
     expect(page).toContain("Check again");
   });

@@ -91,7 +91,7 @@ function productStart(p: ProductField | null, itemId: string | null): ProductSta
   if (!p) return undefined;
   const own = itemId === null ? undefined : p.chosen.get(itemId);
   const choices = p.choices.map((c) => ({ value: c.value, label: c.label }));
-  if (own && !choices.some((c) => c.value === own.value)) choices.unshift({ value: own.value, label: `${own.label} (not active in QuickBooks)` });
+  if (own && !choices.some((c) => c.value === own.value)) choices.unshift({ value: own.value, label: `${own.label} (no longer active)` });
   return { label: p.label, hint: p.hint, choices, value: own?.value ?? null };
 }
 

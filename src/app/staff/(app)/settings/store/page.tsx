@@ -41,8 +41,7 @@ export default async function StoreSettingsPage() {
       {w.kind === "provider" && step && <Card title={w.plugin.name} titleId="store-step-h">{step}</Card>}
       {w.kind === "portal" && portalPay?.kind === "accounting" && (
         <Card title={`Paid through ${portalPay.plugin.name}`} titleId="store-books-h">
-          <p>Each order becomes an invoice on the family&apos;s {portalPay.plugin.nouns?.customer ?? "customer"} in {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}, with its Pay online button. The order reads paid when {portalPay.plugin.nouns?.books ?? portalPay.plugin.name} shows it paid, and an order unpaid after 7 days is cancelled and its invoice voided.</p>
-          <p className="hint">A family not linked to {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}, or an item with no {portalPay.plugin.nouns?.books ?? portalPay.plugin.name} product, pays at the booster table instead.</p>
+          <p>Families pay each order online, on an invoice in {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}. A family not linked to {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}, or an item with no {portalPay.plugin.nouns?.books ?? portalPay.plugin.name} product, pays at the booster table.</p>
         </Card>
       )}
     </main>

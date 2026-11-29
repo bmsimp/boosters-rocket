@@ -892,7 +892,7 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
 
     await context.addCookies([parentSessionCookie()]);
     await page.goto(`/store/orders/${waiting}`);
-    await expect(page.getByRole("link", { name: "Pay online" })).toHaveAttribute("href", "https://connect.intuit.com/t/scs-v1-e2e-screenshot");
+    await expect(page.getByRole("link", { name: "Pay $36.00 online" })).toHaveAttribute("href", "https://connect.intuit.com/t/scs-v1-e2e-screenshot");
     await settle(page);
     await page.screenshot(shot("store-p3-pay-online", info.project.name));
     await page.goto(`/store/orders/${paid}`);

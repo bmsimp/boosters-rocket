@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
 import { myOrder } from "@/lib/store/my-store";
 import { activeFamilyOf } from "@/lib/families/session-family";
-import { checkerName, payWayOf, storeWhere } from "@/lib/store/where";
+import { checkerName, payWayOf, possessive, storeWhere } from "@/lib/store/where";
 import { installedPlugin } from "@/plugins/index";
 import { Card, LinkButton, List, ListRow, ListTotal, LocalTime, Notice, PageHeader } from "../../../../components/ui";
 import { OrderBadge, forWords, money } from "../../store-parts";
@@ -38,9 +38,9 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
       {order.state === "table" && <Notice tone="info" live="none">Your order is saved. Pay at the booster table when you pick it up.</Notice>}
       {order.state === "waiting" && byInvoice && order.payUrl && (
         <Notice tone="info" live="none" title="Pay online" titleId="pay-h">
-          Your invoice from the club is ready. Pay it on {books}&apos;s secure page, then come back here. It can take a few minutes after you pay for this page to say so.
+          Your invoice is ready. Pay it on {possessive(books)} secure page; it can take a few minutes for this page to show it paid.
           <div className="box-foot">
-            <LinkButton href={order.payUrl}>Pay online</LinkButton>
+            <LinkButton href={order.payUrl}>Pay {money(order.totalCents)} online</LinkButton>
             <CheckAgain check={checkOrderAction.bind(null, order.id)} />
           </div>
         </Notice>

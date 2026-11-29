@@ -40,7 +40,7 @@ export async function canTurnOff(tx?: Tx): Promise<TurnOffBlocker[]> {
   const w = writes?.n ?? 0, b = halfBuyouts?.n ?? 0;
   if (w > 0) out.push({ key: "writes", words: `${changes(w)} still being sent to QuickBooks. Wait for ${them(w)}, or give ${them(w)} up on Reconciliation, then try again.`, fix: RECONCILIATION });
   const s = storeWaiting?.n ?? 0;
-  if (s > 0) out.push({ key: "store", words: `${storeOrders(s)} waiting to be paid through QuickBooks. Wait until ${s === 1 ? "it is" : "they are"} paid, or ${s === 1 ? "is" : "are"} cancelled after 7 days unpaid, then try again.`, fix: { href: "/staff/store/orders", label: "Open Store orders" } });
+  if (s > 0) out.push({ key: "store", words: `${storeOrders(s)} waiting to be paid through QuickBooks. Wait until ${s === 1 ? "it's" : "they're"} paid, or for ${s === 1 ? "it" : "them"} to be cancelled after 7 days unpaid, then try again.`, fix: { href: "/staff/store/orders", label: "Open Store orders" } });
   if (b > 0) out.push({ key: "buyouts", words: `${buyouts(b)} still being invoiced or cancelled in QuickBooks. Wait for ${them(b)}, or settle ${them(b)} on Reconciliation, then try again.`, fix: RECONCILIATION });
   const underWay = switching !== null && ("stored" in switching || new Date(switching.asked.expiresAt).getTime() > Date.now());
   if (underWay) out.push({ key: "switch", words: "A change to a different QuickBooks company is under way. Finish connecting it in QuickBooks setup, then try again.", fix: SETUP });
