@@ -165,13 +165,14 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
 7. **Step 5, first Admin.** Enter the name and the email of the person who will be Admin, **Save name and email**,
    and sign in as them with Microsoft or Google. Setup closes and the staff home opens: you are signed in as the Admin.
 8. Open **Settings** in the staff menu, then **Health**. Every line should be there;
-   [Health page warnings](health-warnings.md) says what each one means. QuickBooks, Forms and parent sign-ins say "Not
-   set up" or "Off" until the next steps; the password breach check says "Not used yet" until a parent chooses a
-   password.
+   [Health page warnings](health-warnings.md) says what each one means. QuickBooks (when step 4 chose it), Forms and
+   parent sign-ins say "Not set up" or "Off" until the next steps; with no accounting system there is no QuickBooks
+   line; the password breach check says "Not used yet" until a parent chooses a password.
 
 ## 7. The rest of the set-up
 
-1. QuickBooks: [Intuit](intuit.md). The usual way is through Boosters Rocket: register the portal by email
+1. QuickBooks, when step 4 chose it (with no accounting system, skip to 2): [Intuit](intuit.md). The usual way is
+   through Boosters Rocket: register the portal by email
    ([Connect through Boosters Rocket](intuit.md#connect-through-boosters-rocket)), which needs the portal's `APP_URL` to
    start with `https://`, and leave `QBO_RELAY_URL` unset in `deploy/.env`. A club with an Intuit app of its own uses
    parts 1 to 4 there instead.
@@ -180,8 +181,16 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
    (switched on once outgoing mail works), **2. Welcome emails**, and **3. Sign-in level**. A club starts at
    Standard: a password, and on a phone or computer the portal doesn't know yet, a code emailed to the guardian, or
    their own passkey or authenticator app. Strict, which asks every guardian for a passkey or an authenticator app,
-   is for later, once most guardians have one (the counts are on step 3, and on **Parents**). Do this once QuickBooks
-   has read the roster. A guardian is
+   is for later, once most guardians have one (the counts are on step 3, and on **Parents**). Do this once the
+   families are in the portal.
+
+   With no accounting system: under **Families** in the staff menu, add each family with **Add the family**, then on
+   its page add its students (**Add a student**) and its guardians (**Add a guardian**). Each saves at once and sends
+   nothing anywhere. With payments tracked by hand, staff mark a family paid on each payment's progress page under
+   **Season**. To start keeping the books in QuickBooks later: **Settings**, **Integrations**, **Turn on QuickBooks
+   Online**, then item 1 above; its families are then linked on **Accounting links**.
+
+   With QuickBooks, do this once QuickBooks has read the roster. A guardian is
    added on their family's page, and a fresh installation has no families yet: a read of QuickBooks brings no
    customer into the portal's own families by itself. Bring the families in from **Accounting links**, under
    **Families** in the staff menu: under **Customers with no family**, **Propose families from the books** proposes a

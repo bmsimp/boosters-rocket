@@ -72,6 +72,15 @@ Rules:
 - Motion: springs (`--spring-fast`, `--spring-default`, CSS `linear()` curves) for things that move (a button's corner on press, sheets and the dialog arriving, the tab pill, the floating toolbar); color and opacity on M3's standard easing (`--effects`, 150ms), never bouncing. Text never moves while it is read. Reduced motion (the device's or `data-motion="reduce"`): nothing moves at all.
 - State layers: hover washes the content color over the container at 8%, press at 10% (`--sl-hover`, `--sl-press`), mixed into the fill with `color-mix()` so the result is a solid color whose contrast can be measured.
 
+## A plugin's parts on a screen
+
+A plugin (`AGENTS.md`, "Plugins") draws on core screens only through its slots, from the same primitives as everything else.
+- The core decides where a slot's part goes and draws the frame around it: a Home card, a menu entry and its hub line, a staff home line or warning, a requirement page's box, a Settings row. The plugin gives the contents, as server components given only what they show.
+- With the plugin off, its parts are not there: no empty card, no "turned off" line, no disabled button. Where the core has a way of its own (the Families pages with no books), it draws that instead.
+- Core screens name the books in neutral words: "your books", the plugin's `name` ("QuickBooks Online"), its `nouns` ("customer"). Its own screens (QuickBooks' Settings pages and their steps) keep its words.
+- Its Settings page is an integration's: it starts with `<IntegrationHead />`, has the one Configure button, and its status is the `settings.status` slot. On Integrations a row with a logo and an action puts the action under its words on a phone (the accounting system's Turn on row).
+- Turning an accounting system off is a `ConfirmDialog` that asks the payments choice in a `ChoiceGroup`, its Cancel named for keeping things as they are (`cancelLabel`, "Keep it on"). While something is half done it shows a warning `Notice`, "Not yet", with each thing waiting and a `LinkButton` to where to settle it, and no turn-off button.
+
 ## Tokens
 
 Section 1 of `booster.css`; the fixed colors are mirrored in `src/lib/theme/palette.ts` (ratios for every pair and mode are in the gallery's Contrast section, and the seed picker there shows any club's scheme).

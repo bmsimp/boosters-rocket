@@ -112,9 +112,9 @@ export type AccountingAbility = (typeof ACCOUNTING_ABILITIES)[number];
 export type BooksNouns = { books: string; customer: string; customers: string };
 
 /**
- * A permission the plugin brings. Its words and area are in src/lib/permissions/words.ts and its name in the registry
- * (src/lib/permissions/registry.ts) until the plugin's code moves behind the boundary (slice P7): then they join the
- * registry from here at build.
+ * A permission the plugin brings, named here with whether it is Admin-only. Its name is in the registry
+ * (src/lib/permissions/registry.ts, and ADMIN_ONLY when it is) and its words and area in src/lib/permissions/words.ts,
+ * as every permission's; tests/unit/plugin-manifest.test.ts holds the two to each other.
  */
 export type PluginPermission = { name: Permission; adminOnly: boolean };
 
@@ -332,8 +332,8 @@ export type Slots = {
 };
 
 /**
- * One manifest per plugin, in src/plugins/<key>/plugin.ts. Slice P1 declared what exists today; the slots, jobs' runs and
- * Health lines joined it in slice P3, and turning off joins it in P9.
+ * One manifest per plugin, in src/plugins/<key>/plugin.ts, and one line in INSTALLED (./index.ts). AGENTS.md's "New
+ * plugin" checklist says what each part needs.
  */
 export type Plugin = {
   key: string;

@@ -1,7 +1,7 @@
 # Accounting as a plugin — design
 
-**Status:** approved by the owner on 2026-11-28, with his answers in section 10. Built in the slices of section 7.
-**Stage:** stage 5 of the app-owned families rework (`docs/superpowers/plans/2026-11-07-v1-roadmap.md`, "Not started").
+**Status:** approved by the owner on 2026-11-28, with his answers in section 10. Built and merged on 2026-11-28 in the slices of section 7 (the roadmap names their pull requests).
+**Stage:** stage 5 of the app-owned families rework (`docs/superpowers/plans/2026-11-07-v1-roadmap.md`, "Done").
 **Overrides, once built:** section 7 of `2026-11-18-app-owned-families-design.md` ("The accounting interface") and its
 stage 5 lines in sections 9 and Appendix C. Where they speak of an interface in the core, this spec puts a plugin
 outside it. The abilities that section lists stay, declared by the plugin.
