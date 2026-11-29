@@ -355,7 +355,7 @@ describe("the worker", () => {
     const line = async (id: string) => {
       const page = await renderPage(StaffCalendarEventPage, { params: { id } });
       for (const address of everyone) expect(page).not.toContain(address);
-      return /The (?:cancel|change) email to families: [^<]*/.exec(page)?.[0] ?? null;
+      return /(?:The|Before it was cancelled, the) (?:cancel|change) email to families: [^<]*/.exec(page)?.[0] ?? null;
     };
     const id = await added({ title: "Drumline practice", kind: "practice", repeatsUntil: daysAfter(today, 3 + 14) });
     const later = (await db.select({ id: clubEvent.id }).from(clubEvent).where(eq(clubEvent.seriesId, id)).orderBy(asc(clubEvent.startsOn))).map((e) => e.id);
@@ -379,6 +379,11 @@ describe("the worker", () => {
     // Another event's email is not this one's.
     const other = await added({ title: "Booster meeting", kind: "meeting" });
     expect(await line(other)).toBeNull();
+    // Changed with an email, then cancelled with none: the change's counts, said to be from before the cancel.
+    expect(await updateClubEventAction(other, await seenOf(other), form({ title: "Booster meeting", kind: "meeting", place: "Library" }), true)).toMatchObject({ ok: true });
+    await sendCalendarMail();
+    expect(await cancelClubEventAction(other, false, "", false)).toMatchObject({ ok: true });
+    expect(await line(other)).toBe(`Before it was cancelled, the change email to families: ${everyone.length} sent, 0 waiting, 0 failed.`);
   });
 
   it("runs at a wake of the worker", async () => {

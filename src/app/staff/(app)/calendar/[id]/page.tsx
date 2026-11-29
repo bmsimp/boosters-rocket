@@ -48,7 +48,7 @@ export default async function StaffCalendarEventPage({ params }: { params: Promi
         <Notice tone="info" live="none">Cancelled by {e.cancelledBy}{e.cancelledAt && <> on <LocalTime iso={e.cancelledAt.toISOString()} dateOnly /></>}.
           {e.cancelWords ? ` Families read: “${e.cancelWords}”` : " Families see it marked Cancelled."}</Notice>
       )}
-      {mailed && <Notice tone={mailed.failed > 0 ? "warning" : mailed.waiting > 0 ? "info" : "done"} live="none">{mailCountWords(mailed)}</Notice>}
+      {mailed && <Notice tone={mailed.failed > 0 ? "warning" : mailed.waiting > 0 ? "info" : "done"} live="none">{mailCountWords(mailed, e.cancelled)}</Notice>}
       <Card title="The event" titleId="event-h">
         <KeyValue items={[
           { key: "when", label: "When", value: whenWords(f) },
