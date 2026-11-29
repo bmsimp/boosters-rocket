@@ -32,14 +32,22 @@ const groups: { label: StaffMenuGroup; links: Rule[] }[] = [
   { label: "Money", links: [] },
 ];
 
-/** A group's pages with the plugins' joined in: each after the entry it names, or at the group's end. */
+/**
+ * A group's pages with the plugins' joined in: each after the entry it names, or at the group's end. An entry that
+ * names one joined later in the list (a store plugin's page after the store's own) waits for it, then goes after it.
+ */
 function withPlugins(label: StaffMenuGroup, core: readonly Rule[], plugin: PluginEntries): Rule[] {
   const out = [...core];
-  for (const p of plugin.filter((x) => x.group === label)) {
+  const put = (p: PluginEntries[number], at: number) => {
     const rule: Rule = { href: p.href, label: p.label, when: (e) => p.needs.every((n) => can(e, n)) };
-    const at = p.after === undefined ? -1 : out.findIndex((r) => r.href === p.after);
     if (at < 0) out.push(rule); else out.splice(at + 1, 0, rule);
+  };
+  const waiting: PluginEntries[number][] = [];
+  for (const p of plugin.filter((x) => x.group === label)) {
+    const at = p.after === undefined ? -1 : out.findIndex((r) => r.href === p.after);
+    if (at < 0 && p.after !== undefined && plugin.some((x) => x.href === p.after)) waiting.push(p); else put(p, at);
   }
+  for (const p of waiting) put(p, out.findIndex((r) => r.href === p.after));
   return out;
 }
 

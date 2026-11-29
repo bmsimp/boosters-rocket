@@ -178,7 +178,11 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
   },
   async store() {
     const w = await storeWhere();
-    return w.kind === "none" ? { tone: "neutral", words: "No store" } : w.kind === "portal" ? { tone: "done", words: "The portal's own" } : { tone: "done", words: `In ${w.plugin.name}` };
+    if (w.kind === "none") return { tone: "neutral", words: "No store" };
+    if (w.kind === "portal") return { tone: "done", words: "The portal's own" };
+    // A store plugin chosen but not connected yet: families can't pay until it is.
+    const connected = (await w.plugin.slots["store.connect"]?.status())?.connected ?? true;
+    return connected ? { tone: "done", words: `In ${w.plugin.name}` } : { tone: "due", words: "Not connected" };
   },
   async calendar() {
     return (await calendarFeedsAllowed()) ? { tone: "done", words: "Links on" } : { tone: "neutral", words: "Links off" };
