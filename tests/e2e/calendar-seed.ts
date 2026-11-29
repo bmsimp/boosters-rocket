@@ -15,6 +15,8 @@ export const E2E_CALENDAR = {
   other: "ca1e0000-0000-4000-8000-0000000000a5",
   ownGroup: "ca1e0000-0000-4000-8000-0000000000b1",
   otherGroup: "ca1e0000-0000-4000-8000-0000000000b2",
+  /** A group made inactive three weeks ago, with no students: offered for no event, listed under Inactive groups. */
+  oldGroup: "ca1e0000-0000-4000-8000-0000000000b3",
   gameTitle: "Home game vs. Central",
   practiceTitle: "Drumline practice",
   meetingTitle: "Booster meeting",
@@ -27,6 +29,7 @@ export const E2E_CALENDAR = {
 export async function storeCalendar(tx: postgres.TransactionSql, staffId: string, studentOf: (customer: string) => Promise<string>): Promise<void> {
   const c = E2E_CALENDAR;
   await tx`INSERT INTO club_group (id, name) VALUES (${c.ownGroup}, 'Drumline'), (${c.otherGroup}, ${c.otherGroupName})`;
+  await tx`INSERT INTO club_group (id, name, active, inactive_since) VALUES (${c.oldGroup}, 'Jazz band', false, current_date - 21)`;
   await tx`INSERT INTO club_group_member (group_id, student_id) VALUES (${c.ownGroup}, ${await studentOf("E2E-S1")}), (${c.otherGroup}, ${await studentOf("E2E-S3")})`;
   await tx`INSERT INTO club_event (id, series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, place, details, audience, staff_note, created_by) VALUES
     (${c.game}, ${c.game}, ${c.gameTitle}, 'game', current_date + 2, current_date + 2, false, '19:00', '21:30', 'Panther Stadium',

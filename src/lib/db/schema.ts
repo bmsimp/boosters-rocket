@@ -1790,16 +1790,22 @@ export const clubEvent = pgTable("club_event", {
 
 /**
  * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event that is for some families
- * only (spec section 3). A parent sees a group's name on an event, never who else is in it. An inactive group reaches
- * nobody. The pages that keep groups are slice C4's.
+ * only (spec section 3). A parent sees a group's name on an event, never who else is in it. An inactive group is
+ * offered for no new event and reaches nobody on an event still to come; an event whose last day was before
+ * `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was. The pages that
+ * keep groups are slice C4's.
  */
 export const clubGroup = pgTable("club_group", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   active: boolean("active").notNull().default(true),
+  inactiveSince: date("inactive_since", { mode: "string" }),
   createdAt: created(),
   updatedAt: updated(),
-}, (t) => [check("club_group_name_length", sql`char_length(${t.name}) between 1 and 60`)]);
+}, (t) => [
+  check("club_group_name_length", sql`char_length(${t.name}) between 1 and 60`),
+  check("club_group_inactive_since", sql`${t.active} = (${t.inactiveSince} is null)`),
+]);
 
 /**
  * A student in a group: the app's own student, so a student who moves takes their groups with them, and the new family
