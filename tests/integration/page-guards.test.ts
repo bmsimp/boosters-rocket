@@ -158,6 +158,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/api/auth/parent/[...all]/route.ts": "Better Auth's own handler for the parent door; the routes a parent doesn't need answer 404 (PARENT_DISABLED_PATHS in src/lib/auth/parent-auth.ts, tests/integration/parent-door.test.ts).",
   "src/app/api/auth/staff/[...all]/route.ts": "Better Auth's own handler for the staff door (src/lib/auth/staff-auth.ts).",
   "src/app/api/documenso/webhook/route.ts": "The secret Documenso sends in X-Documenso-Secret, compared in constant time; without it, a bare 404. A message is only a hint: the handler stores what Documenso's API says about the portal's own request, never what the body says, and answers with no data (tests/integration/forms-webhook.test.ts).",
+  "src/app/api/calendar/[file]/route.ts": "A family's private calendar link, fetched by a calendar service with no session: its guard is its token, 32 random bytes looked up by its keyed hash alone (answerFeed(), src/lib/calendar/feed.ts), answered only while its row stands, the club's switch is on, parent sign-ins are on, the person isn't blocked, the family's record is active and the person's guardian row in it counts at the gate, each read at every fetch, and only with that family's items from the one reader. 60 fetches an hour per link, and misses limited per IP address. Every refusal the same 404, byte for byte; text/calendar, no-store, no-referrer, noindex, nosniff and a fixed file name (tests/integration/calendar-feed.test.ts).",
   "src/app/api/health/route.ts": "Public on purpose: answers only {ok: true} or {ok: false} (tests/integration/health.test.ts).",
   "src/app/api/internal/worker/route.ts": "The worker's token (isWorkerRequest); without it, a bare 404 (tests/integration/jobs-runner.test.ts).",
   "src/app/api/quickbooks/callback/route.ts": "Not found while QuickBooks is off (tests/integration/turn-off.test.ts), then a staff session with Settings.QuickBooks.ReadWrite, checked in the handler, and the state value from the connect step (tests/integration/quickbooks-connection.test.ts).",
@@ -581,6 +582,11 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/calendar/audience.ts",
   "src/lib/calendar/rules.ts",
   "src/lib/calendar/kinds.ts",
+  // A family's private calendar link (slice C3): its tokens, its answer and its file, for the one family and guardian
+  // the session or the link's own row names, and the club's switch for links.
+  "src/lib/calendar/feed.ts",
+  "src/lib/calendar/ics.ts",
+  "src/lib/settings/calendar.ts",
 ];
 
 /**
