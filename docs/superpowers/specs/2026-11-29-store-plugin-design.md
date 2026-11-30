@@ -372,6 +372,9 @@ QuickBooks is busy, and 1,000 items or more take another request each 1,000. Sta
   - **Too low:** while an invoice the portal voids is under way or stuck. And for as long as its order stays open, when
     a create that may have reached QuickBooks was given up: its pieces may be taken off twice. Nothing in the portal
     closes such an order or links its invoice yet. It never oversells.
+  - **Too low, too:** while an open order's invoice is missing from QuickBooks at the last check (deleted, or moved to
+    another customer): its pieces are taken off until it is found or the order closes, and nothing in the portal closes
+    it. A restock still shows.
   - **Too high:** an order paid at the booster table, placed before its size became one QuickBooks counts. Its pieces
     are taken off only until it is marked paid: then staff have to take them out of QuickBooks' count, or they are sold
     again. The portal doesn't say so yet.
@@ -380,16 +383,21 @@ QuickBooks is busy, and 1,000 items or more take another request each 1,000. Sta
   - Something sold in QuickBooks after it answers and before the portal's invoice is made is a sale the portal can't
     see, as in any store with two tills.
   - It takes as given that no checkout's transaction lasts 10 minutes, which nothing enforces.
-- **Answers out of order.** Each answer is dated by when it was asked for. An older one never takes the place of a
-  newer one's items, sizes or counts. Nothing is kept of an answer from a company no longer connected.
+- **Answers out of order.** Each answer is dated by when it was asked for. An older one doesn't
+  take the place of a newer one's. What can still slip through, until the next read, with no effect on checkout's
+  count: two store reads whose lists were asked for in the other order from their looks at the orders, or a money run
+  between a store read's two saves, can leave older words, prices or removals in the store. Nothing is kept of an
+  answer from a company no longer connected, unless it was switched away and back during one read. A later accounts
+  read that fails drops an earlier one still under way.
 - **The first item shown after a gap.** With nothing shown the prices can be a day old, so pressing Show first reads the
   items when the last try is more than an hour old (longer after failures). If that fails, the item is still shown.
 - **Trying a create again** reads that one item, by its id when QuickBooks gave one and by its exact name otherwise,
   never the whole list. If that read fails, nothing is sent. An item found by name is taken only when it is active and
-  its kind, price, sales tax and accounts are what was asked for; any other waits for staff, and nothing more is sent. Neither
+  its kind, price, sales tax and accounts are what was asked for; any other, the same item
+  changed since among them, waits for staff, who say which it is, and nothing more is sent. Neither
   query, nor the by-id reads above, has been tried against a real QuickBooks company.
 - **The stock accounts** are only the ones named Inventory Asset and Cost of Goods Sold, never another of the same
-  kind. With either missing, or renamed, a product QuickBooks counts can't be made. Both names are checked again before
+  kind. With either missing, renamed, or with two by one name, a product QuickBooks counts can't be made. Both names are checked again before
   each send, as the income account's is.
 - **Preferences that can't be read** keep what that company last said. With nothing kept, a product QuickBooks counts
   can't be made, and staff read that QuickBooks hasn't said, not that it doesn't count stock.

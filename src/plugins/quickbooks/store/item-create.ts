@@ -100,7 +100,10 @@ async function checkAsk(a: ItemAsk, realmId: string): Promise<{ ok: true; write:
   if (a.kind === "counted" && a.fromItemId !== null) errors.push("This item's stock is counted here. Choose Product or Service.");
   else if (a.kind === "counted") {
     // QuickBooks' own two, by the names it gives them: never another account of the same kind, as staff don't choose these.
-    const named = (type: BooksAccount["type"], name: string) => books.accounts.find((x) => x.type === type && x.name.toLowerCase() === name.toLowerCase());
+    const named = (type: BooksAccount["type"], name: string) => {
+      const all = books.accounts.filter((x) => x.type === type && x.name.toLowerCase() === name.toLowerCase());
+      return all.length === 1 ? all[0] : undefined; // two by one name (sub-accounts): never a guess
+    };
     const assetAccount = named("Other Current Asset", "Inventory Asset"), costAccount = named("Cost of Goods Sold", "Cost of Goods Sold");
     const onHand = a.onHand.trim();
     if (books.tracksQuantity === null) errors.push("QuickBooks hasn't said whether it counts stock. Press Read items from QuickBooks, then try again.");
@@ -200,11 +203,12 @@ async function accountsStand(w: StoreItemWrite, realmId: string, mayWait: boolea
 const OTHER_ITEM = "other_item";
 /**
  * Whether an item found by this name is the one this create asked for: active, and of its kind, price, sales tax and
- * accounts. Another (one the treasurer made, say) is never taken for it, and nothing more is sent.
+ * accounts (QuickBooks may answer not taxable where sales tax is off: not tried). Any other, one the treasurer made or
+ * this one changed since, is never taken for it: nothing more is sent, and staff say which it is.
  */
-function isWhatWasAsked(raw: Record<string, unknown>, w: StoreItemWrite): boolean {
+function isWhatWasAsked(raw: Record<string, unknown>, w: StoreItemWrite, salesTaxOff: boolean): boolean {
   const ref = (key: string) => (raw[key] as { value?: unknown } | null | undefined)?.value;
-  return raw.Active !== false && raw.Type === w.type && toCents(raw.UnitPrice) === w.priceCents && (typeof raw.Taxable !== "boolean" || raw.Taxable === w.taxable)
+  return raw.Active !== false && raw.Type === w.type && toCents(raw.UnitPrice) === w.priceCents && (typeof raw.Taxable !== "boolean" || raw.Taxable === w.taxable || (salesTaxOff && !raw.Taxable))
     && ref("IncomeAccountRef") === w.incomeAccountQboId
     && (w.inventory === null || (raw.TrackQtyOnHand === true && ref("AssetAccountRef") === w.inventory.assetAccountQboId && ref("ExpenseAccountRef") === w.inventory.expenseAccountQboId));
 }
@@ -331,9 +335,12 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
       if (!(e instanceof QboError)) throw e;
       return tryFailed(item, `check_${e.code}`, true, now, actor, e.tid);
     }
-    const found = all.find((r) => (item.resultQboId !== null ? r.Id === item.resultQboId : typeof r.Name === "string" && r.Name.trim().toLowerCase() === w.name.toLowerCase()));
-    if (found && (item.resultQboId !== null || isWhatWasAsked(found, w))) return made(item, w, found, "found", actor, clock!.at);
-    if (found) return refused(item, w, OTHER_ITEM, actor, false);
+    const matches = all.filter((r) => (item.resultQboId !== null ? r.Id === item.resultQboId : typeof r.Name === "string" && r.Name.trim().toLowerCase() === w.name.toLowerCase()));
+    const kept = await storeBooks();
+    const salesTaxOff = kept?.realmId === item.realmId && kept.salesTax === false;
+    const found = item.resultQboId !== null ? matches[0] : matches.find((r) => isWhatWasAsked(r, w, salesTaxOff));
+    if (found) return made(item, w, found, "found", actor, clock!.at);
+    if (matches.length > 0) return refused(item, w, OTHER_ITEM, actor, false);
     if (item.resultQboId !== null) return tryFailed(item, "made_not_found", true, now, actor);
   }
   try {

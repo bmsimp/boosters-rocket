@@ -12,10 +12,9 @@ import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { toCents } from "@/lib/cents";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { LIST_KEY } from "./run-keys";
 import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 
-/** When the list kept was asked for, and the company it is of. */
-const LIST_KEY = "quickbooks.items.read";
 export type ItemOp = { actor: Actor; ip: string | null; permission?: string };
 export type Item = { qboId: string; name: string; type: string | null; active: boolean };
 type Done = { ok: true; count?: number } | { ok: false; errors: string[] };

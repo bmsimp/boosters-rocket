@@ -12,7 +12,7 @@
 //   - waiting, its create perhaps sent, or its invoice kept since QuickBooks was asked: may be in it or not (`sure` false);
 //   - waiting, its invoice being voided, voided or stuck: QuickBooks may have put it back (a create that may have gone
 //     and was then given up is taken off until its order is closed, so the count stays low: never an oversell);
-//   - waiting, its invoice missing from QuickBooks at the last check: as one that may be in it or not;
+//   - waiting, its invoice missing from QuickBooks at the last check: likewise, until it is found or the order closes;
 //   - paid since QuickBooks was asked, with no invoice kept before: may not be in it (`sure` false);
 //   - open and not paid through QuickBooks (at the booster table, ordered before QuickBooks counted the size): no
 //     invoice ever takes it out.
@@ -23,7 +23,8 @@
 //
 // Two answers can come back in either order, so each is kept with when it was asked for, by the database's clock
 // (`qbo_item.read_at`), and the newer one is used: with an older `before` it comes out lower, if anything. A time ahead
-// of the database's clock (one put back) counts as out of date.
+// of the database's clock (one put back) counts as out of date, and a
+// higher kept count never beats a lower answer.
 //
 // Parent code: checkout asks QuickBooks for the counted items of one bag. What it reads of other families' orders is
 // how many pieces they hold together, as `held` is, and which orders, which never leave the server. It imports nothing
@@ -98,7 +99,7 @@ export async function countsLeft(tx: Tx, before: StoreCountsBefore, answer: Stor
       if (p.state === "waiting" || p.state === "table") takeOff(true);
     } else if (p.state === "waiting") {
       if (was && p.flag !== "missing" && (p.invoice === "invoiced" || p.invoice === "paid")) continue;
-      const stands = p.invoice === null || p.invoice === "being_invoiced" || p.invoice === "invoiced" || p.invoice === "paid";
+      const stands = p.flag !== "missing" && (p.invoice === null || p.invoice === "being_invoiced" || p.invoice === "invoiced" || p.invoice === "paid");
       takeOff(!stands || (p.invoiceId === null && !p.sent));
     } else if (p.state === "paid" || p.state === "refunded") {
       if (!was && (open.has(p.order) || (p.recent && !closed.has(p.order)))) takeOff(false);
@@ -106,8 +107,11 @@ export async function countsLeft(tx: Tx, before: StoreCountsBefore, answer: Stor
   }
   for (const id of ids) {
     const count = newer.has(id) ? newer.get(id)! : answer.counts.get(id)!;
+    // A kept count above this answer's may be one from before the clock was put back: the lower decides, and isn't kept.
+    const here = answer.counts.get(id)!;
+    if (count !== null && count > here) unsure.add(id);
     if (count === null) continue; // a newer answer says QuickBooks doesn't count it any more
-    out.set(id, { left: Math.max(0, count - (off.get(id) ?? 0)), sure: !unsure.has(id) });
+    out.set(id, { left: Math.max(0, Math.min(count, here) - (off.get(id) ?? 0)), sure: !unsure.has(id) });
   }
   return out;
 }

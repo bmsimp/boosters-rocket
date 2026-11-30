@@ -509,9 +509,9 @@ describe("a counted size at checkout", () => {
     expect(await leftAfter(() => invoiceOf(id, { state: "stuck" }))).toEqual({ left: 3, sure: true });
     await invoiceOf(id, { state: "invoiced" });
     await invoiceOf(id, { flag: "missing" }); // gone from QuickBooks at the last check, so maybe put back
-    expect(await leftAfter(nothing)).toEqual({ left: 3, sure: false });
+    expect(await leftAfter(nothing)).toEqual({ left: 3, sure: true }); // low, and kept, so a restock still reaches families
     await invoiceOf(id, { flag: null });
-    expect(await leftAfter(() => invoiceOf(id, { flag: "missing" }))).toEqual({ left: 3, sure: false });
+    expect(await leftAfter(() => invoiceOf(id, { flag: "missing" }))).toEqual({ left: 3, sure: true });
     await invoiceOf(id, { flag: null });
     expect(await leftAfter(() => paid(id))).toEqual({ left: 5, sure: true });
 
@@ -570,6 +570,30 @@ describe("a counted size at checkout", () => {
     stub.items.find((i) => i.Id === "13")!.QtyOnHand = 2;
     expect(await checkout()).toMatchObject({ ok: false, errors: [expect.stringContaining("Only 2 of Sweatpants"), expect.any(String)] });
     expect(await db.select().from(storeOrder)).toEqual([]);
+  });
+
+  it("a missing invoice never freezes its item: a restock shows at the next read, and the flag goes once it is found", async () => {
+    const id = await order("invoiced");
+    const invoiceQboId = (await db.select().from(qboStoreInvoice))[0]!.invoiceQboId!;
+    await db.update(storeOrder).set({ providerRef: id }).where(eq(storeOrder.id, id));
+    stub.invoices = [];
+    await runStoreJob(new Date(START));
+    expect((await db.select().from(qboStoreInvoice))[0]!.flag).toBe("missing");
+    stub.items.find((i) => i.Id === "13")!.QtyOnHand = 25;
+    await syncCatalog(quickbooks);
+    expect(await left("13")).toBe(23);
+    stub.invoices = [{ Id: invoiceQboId, SyncToken: "0", CustomerRef: { value: RIVERA.family.qboId }, TotalAmt: 48, Balance: 48, PrivateNote: `Boosters Rocket store order ${id}` }];
+    await runStoreJob(new Date(START + 15 * MIN));
+    expect((await db.select().from(qboStoreInvoice))[0]!.flag).toBeNull();
+    await syncCatalog(quickbooks);
+    expect(await left("13")).toBe(25);
+  });
+
+  it("a higher kept count never beats a lower answer, even one that looks newer", async () => {
+    const before = await countsBefore();
+    const [{ at }] = await db.execute<{ at: string }>(sql`select clock_timestamp()::text as at`) as unknown as [{ at: string }];
+    await db.update(qboItem).set({ qtyOnHand: 5, readAt: sql`clock_timestamp()` }).where(eq(qboItem.qboId, "13"));
+    expect((await db.transaction((tx) => countsLeft(tx, before, { at, scope: MONEY_REALM, counts: new Map([["13", 4]]) }))).get("13")).toEqual({ left: 4, sure: false });
   });
 
   it("two families' checkouts at once never sell more than QuickBooks has", async () => {
@@ -680,6 +704,26 @@ describe("a create and the reads around it", () => {
       expect((await db.select().from(writeQueue))[0], JSON.stringify(odd)).toMatchObject({ state: "stuck", lastCode: "other_item" });
       expect(await db.select().from(storeItem).where(eq(storeItem.sourceId, "88"))).toEqual([]);
     }
+  });
+
+  it("finds its own item among others of the name, and one QuickBooks says isn't taxable where sales tax is off", async () => {
+    stub.preferences = { ProductAndServicesPrefs: { QuantityOnHand: true }, TaxPrefs: { UsingSalesTax: false } };
+    await syncCatalog(quickbooks);
+    stub.loseItemAnswer = true;
+    expect((await askItemCreate({ ...ASK, tax: "taxable" }, op())).ok).toBe(true);
+    const own = stub.items.find((i) => i.Name === "Band hoodie")!;
+    own.Taxable = false;
+    stub.items = [ITEM("88", "Band hoodie", { UnitPrice: 5 }), ...stub.items];
+    await db.update(writeQueue).set({ nextTryAt: new Date(Date.now() - 1000) });
+    await runWriteQueue(new Date(Date.now() + MIN));
+    expect((await db.select().from(writeQueue))[0]).toMatchObject({ state: "done", resultQboId: String(own.Id) });
+  });
+
+  it("makes no counted product while two accounts have a stock account's name", async () => {
+    stub.accounts.push({ Id: "83", Name: "Inventory Asset", AccountType: "Other Current Asset", Active: true });
+    await syncCatalog(quickbooks);
+    expect((await askItemCreate({ ...ASK, kind: "counted", onHand: "4" }, op())).ok).toBe(false);
+    expect(await db.select().from(writeQueue)).toEqual([]);
   });
 
   it("makes a product QuickBooks counts only on its own two stock accounts, by name, checked again before it is sent", async () => {

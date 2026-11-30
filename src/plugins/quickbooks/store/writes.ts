@@ -449,6 +449,7 @@ async function keepPayLink(tx: Tx, orderId: string, link: string): Promise<void>
 const READ_ACTIONS = {
   paid: "quickbooks.store_invoice.paid", voided_in_quickbooks: "quickbooks.store_invoice.voided_in_quickbooks",
   missing: "quickbooks.store_invoice.missing", part_paid: "quickbooks.store_invoice.part_paid", link: "quickbooks.store_invoice.link",
+  found: "quickbooks.store_invoice.found",
 } as const;
 async function noteRead(r: Row, to: { state?: StoreInvoiceState; flag?: NonNullable<Row["flag"]>; link?: string | null; why: keyof typeof READ_ACTIONS; inv: Invoice }): Promise<void> {
   await db.transaction(async (tx) => {
@@ -459,13 +460,15 @@ async function noteRead(r: Row, to: { state?: StoreInvoiceState; flag?: NonNulla
     // The order's own page learns the link whenever the row has one and the order doesn't yet (keepPayLink() changes nothing otherwise).
     const known = link ?? now.payUrl;
     if (known && to.link !== undefined) await keepPayLink(tx, r.orderId, known);
-    if (!to.state && !flag && !link) return;
-    await tx.update(qboStoreInvoice).set({ ...(to.state ? { state: to.state } : {}), ...(flag ? { flag } : {}), ...(link ? { payUrl: link } : {}), updatedAt: new Date() })
+    // Back in QuickBooks after a check that didn't find it: no longer missing, so its order can close as any other.
+    const found = to.why === "found" && now.flag === "missing";
+    if (!to.state && !flag && !link && !found) return;
+    await tx.update(qboStoreInvoice).set({ ...(to.state ? { state: to.state } : {}), ...(flag ? { flag } : found ? { flag: null } : {}), ...(link ? { payUrl: link } : {}), updatedAt: new Date() })
       .where(eq(qboStoreInvoice.orderId, r.orderId));
-    if (to.state || flag) {
+    if (to.state || flag || found) {
       if (to.state) await markMoneyStale(tx, r.familyId);
       await writeAudit({ actor: SYSTEM, action: READ_ACTIONS[to.why], targetType: "store_order", targetId: r.orderId,
-        before: { state: r.state, flag: r.flag }, after: { state: to.state ?? r.state, flag: flag ?? now.flag, invoiceQboId: to.inv.qboId, totalCents: to.inv.totalCents, balanceCents: to.inv.balanceCents } }, tx);
+        before: { state: r.state, flag: r.flag }, after: { state: to.state ?? r.state, flag: found ? null : flag ?? now.flag, invoiceQboId: to.inv.qboId, totalCents: to.inv.totalCents, balanceCents: to.inv.balanceCents } }, tx);
     }
   });
 }
@@ -498,6 +501,7 @@ export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<s
       out.set(r.orderId, { state: "open", paidCents: null });
       continue;
     }
+    if (r.flag === "missing") await noteRead(r, { why: "found", inv });
     if (inv.totalCents === 0 && r.state !== "being_voided") {
       await noteRead(r, { state: "voided", why: "voided_in_quickbooks", inv });
       out.set(r.orderId, { state: "expired", paidCents: null });
