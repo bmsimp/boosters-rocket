@@ -346,7 +346,8 @@ of the portal's requests doesn't make an item yet.
 
 The move of 9.5 is built as the owner changed it on 2026-11-30: the upgrade (`0076_store_qbo_native`, columns only)
 leaves every item as it is, no background read and no press of **Read items from QuickBooks** moves anything, and only
-**Move this store to QuickBooks** does, at the foot of the review on Store items. Deploying never moves a club's store.
+**Move this store to QuickBooks** (or **Move this store and hide 2 items**) does, at the foot of the review, a page of its own that
+Store items leads to (**Review moving this store**). Deploying never moves a club's store.
 Until staff confirm, the store and its checkout are P3's, unchanged, its QuickBooks invoices included. Where 9.5 left a
 choice, or the lead decided on 2026-11-30:
 
@@ -354,9 +355,10 @@ choice, or the lead decided on 2026-11-30:
   name (and QuickBooks' description, where the item has none), those that would be hidden and why, and the hidden ones
   left behind and why; that families pay for what moves as they do now; and that it can't be undone. The press sends
   back a digest of all of that. The server works the list out again from the press's own new read, under the locks, and
-  moves nothing unless it is the same: staff are then told to check the new list. Whenever the list changes while the
-  review is open, whatever changed it, the press is gone until staff say they have checked the new one. It takes the same permission and the
-  same limits as Read items.
+  moves nothing unless it is the same: staff are then told to check the new list. Whenever the page is drawn with another
+  list, whatever changed it, the press is gone until staff say they have checked the new one. It takes the same
+  permission and the same limits as Read items. The review was first a Drawer, which a refresh of the page could hold
+  open (2026-11-30). Leaving the page doesn't cancel a press, and it says so.
 
 - **The one exception, for the owner to see before the merge:** an item whose product that read shows can't be sold
   (inactive, missing, of a kind the store doesn't sell, or **with no price above 0**, as a generic "Spirit wear sales"
@@ -367,7 +369,7 @@ choice, or the lead decided on 2026-11-30:
   description kept is the store's own (9.3's description for families, blank for QuickBooks').
 - **A confirmed press is refused** when the read lists nothing to sell, when families see items now and would see
   none, or when there are items, hidden ones included, and none would move. A store with no items can be moved. The
-  review isn't offered either while that is so, and Store items says why.
+  review then has no press, and it and Store items say why.
 - **It isn't offered** to a club that chose its store since the upgrade, or turned QuickBooks on (or back on) since with
   the portal's store. 9.5 doesn't say what to do there, so nothing is moved and Store items says why. An Admin may then
   choose QuickBooks in Store settings, which brings none of the items along.

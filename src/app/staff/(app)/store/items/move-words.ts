@@ -1,4 +1,15 @@
-import type { MoveBlock, MoveRow } from "@/lib/store/books-move";
+import type { MoveBlock, MovePlan, MoveRow } from "@/lib/store/books-move";
+
+/** The first line of the list of what would move, on the page that moves the store. */
+export const MOVE_TOP = "move-top";
+
+/** That the portal's store moves into the books only when staff confirm it, and what stands in the way, in at most two sentences. */
+export function notMovedWords(books: string, canRead: boolean, plan: MovePlan | null, onItems: boolean): string {
+  const only = "It moves only when staff confirm it, and that can't be undone.";
+  if (!canRead) return `${only} First, an Admin needs to connect ${books} and read the roster, on its page in Settings.`;
+  if (!plan) return `${only} Press Read items from ${books}${onItems ? "" : " on Store items"} to see what would move.`;
+  return `${only} ${plan.blocked ? blockWords(plan.blocked, books) : "Until then, families use this store as they do now."}`;
+}
 
 /** Why the portal's store can't be moved into the books as things stand (src/lib/store/books-move.ts), and what to do: one sentence. */
 export function blockWords(why: MoveBlock, books: string): string {

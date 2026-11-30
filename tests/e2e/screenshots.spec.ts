@@ -1158,10 +1158,10 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`INSERT INTO setting (key, value) VALUES ('quickbooks.items.read', ${sql.json({ realmId: REALM, at: new Date().toISOString() })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
     await page.goto("/staff/store/items");
     await expect(page.getByText("Moving now would leave families with no items")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Review the move to QuickBooks" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Review moving this store" })).toHaveCount(0);
     await settle(page);
     await page.screenshot(shot("store-q1-move-blocked", info.project.name));
-    // One item tied to a priced product (one no store item is yet), and one to the same: staff review the move, which says what becomes of each item, before its press.
+    // One item tied to a priced product (one no store item is yet), and one to the same: Store items leads to the page that moves the store.
     await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, taxable, category, realm_id) VALUES ('9206', 'Spirit wear sales', 'NonInventory', true, 1800, true, 'Sales', ${REALM})`;
     await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9206', ${REALM}), (${E2E_STORE.hoodie}, '9206', ${REALM})`;
     for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [1440, 1920] : [390]) {
@@ -1172,17 +1172,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       await expect(page.getByText("Would be hidden by the move")).toHaveCount(2);
       await settle(page);
       await page.screenshot(shot(`store-q1-move-ready${name}`, info.project.name));
-      await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
-      const review = page.getByRole("dialog", { name: "Move this store to QuickBooks" });
-      await expect(review.getByRole("heading", { name: "1 item will move" })).toBeVisible();
-      await drawerShot(review, `store-q1-move-review${name}`);
-      const go = review.getByRole("button", { name: "Move this store and hide 2 items" });
-      await go.scrollIntoViewIfNeeded();
-      await drawerShot(review, `store-q1-move-review-end${name}`);
-      const b = await go.evaluate((el) => ({ tall: Math.round(el.getBoundingClientRect().height), round: parseFloat(getComputedStyle(el).borderTopLeftRadius) >= el.getBoundingClientRect().height / 2, clipped: el.scrollWidth > el.clientWidth + 1 }));
-      expect.soft(b, `the press at ${width}px, ${textSize} text`).toMatchObject({ round: true, clipped: false });
-      expect.soft(b.tall).toBeGreaterThanOrEqual(48);
-      expect.soft(await review.evaluate((el) => el.scrollWidth - el.clientWidth), `the review's sideways scroll at ${width}px, ${textSize} text`).toBeLessThanOrEqual(0);
+      await expect(page.getByRole("link", { name: "Review moving this store" })).toHaveAttribute("href", "/staff/store/items/move"); // its own page: store-move.spec.ts
     }
     await page.setViewportSize(size);
     // QuickBooks turned off and on again since: the move isn't offered, and staff read why.

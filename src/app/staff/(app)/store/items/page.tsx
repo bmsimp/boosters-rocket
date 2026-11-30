@@ -4,14 +4,13 @@ import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
 import { booksCatalog, possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
-import { booksToMoveInto, movePlan, moveState, type MovePlan } from "@/lib/store/books-move";
+import { booksToMoveInto, movePlan, moveState } from "@/lib/store/books-move";
 import { paceState } from "@/lib/store/pace";
-import { MoveDrawer } from "./move-drawer";
-import { blockWords, failedWords } from "./move-words";
+import { failedWords, notMovedWords } from "./move-words";
 import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, type EditItem, type ProductField } from "@/lib/store/catalog";
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
-import type { Plugin, StoreItemFacts } from "@/plugins/types";
+import type { StoreItemFacts } from "@/plugins/types";
 import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
 import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
@@ -56,7 +55,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const into = w.kind === "portal" ? await booksToMoveInto() : null;
   const canRead = into ? (await into.slots["store.catalog"]!.pace!.scope()) !== null : false;
   const plan = into && canRead ? await movePlan(into) : null;
-  const notMoved = into ? notMovedWords(into, canRead, plan) : null;
+  const notMoved = into ? notMovedWords(into.nouns?.books ?? into.name, canRead, plan, true) : null;
   const intoPace = into && canRead ? await paceState(into) : null;
   const wouldHide = new Set(plan && !plan.blocked ? plan.rows.filter((r) => r.shown && r.outcome !== "moves").map((r) => r.id) : []);
   // One its move isn't offered for, as someone chose since (Store settings, or QuickBooks turned on): staff read why.
@@ -127,7 +126,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       {notMoved && into && (
         <Notice tone="info" live="none" title={`This store hasn't moved to ${into.nouns?.books ?? into.name} yet`} titleId="not-moved-h">
           {notMoved}
-          {plan && !plan.blocked && <div className="box-foot"><MoveDrawer plan={plan} books={into.nouns?.books ?? into.name} /></div>}
+          {plan && !plan.blocked && <div className="box-foot"><LinkButton variant="tonal" plain href="/staff/store/items/move">Review moving this store</LinkButton></div>}
         </Notice>
       )}
       {into && intoPace?.failed && (
@@ -221,14 +220,6 @@ function productStart(p: ProductField | null, itemId: string | null): ProductSta
 async function leftInPortal(): Promise<{ books: string; why: "chosen" | "books_turned_on" } | null> {
   const books = await booksCatalog(), move = await moveState();
   return books?.slots["store.catalog"]?.portalLinks && (move?.state === "left" || move?.state === "moved") ? { books: books.nouns?.books ?? books.name, why: move.state === "left" ? move.why : "chosen" } : null;
-}
-
-/** That the portal's store moves into the books only when staff confirm it, and what stands in the way, in at most two sentences. */
-function notMovedWords(into: Plugin, canRead: boolean, plan: MovePlan | null): string {
-  const books = into.nouns?.books ?? into.name, only = "It moves only when staff confirm it, and that can't be undone.";
-  if (!canRead) return `${only} First, an Admin needs to connect ${books} and read the roster, on its page in Settings.`;
-  if (!plan) return `${only} Press Read items from ${books} to see what would move.`;
-  return `${only} ${plan.blocked ? blockWords(plan.blocked, books) : "Until then, families use this store as they do now."}`;
 }
 
 /** Add an item, the page's main press with the portal's own store: its Drawer holds the item's form, empty. */

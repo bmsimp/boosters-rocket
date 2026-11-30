@@ -24,7 +24,7 @@ const ORDERS = "Store.Orders.ReadWrite" as const;
 type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE = { ok: false as const, errors: ["That didn't go through. Reload the page and try again."] };
 const op = (ctx: StaffCtx, permission: string) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission });
-const refreshItems = () => { revalidatePath("/staff/store/items"); revalidatePath("/store", "layout"); };
+const refreshItems = () => { revalidatePath("/staff/store/items"); revalidatePath("/staff/store/items/move"); revalidatePath("/store", "layout"); };
 const refreshOrders = () => { revalidatePath("/staff/store/orders"); revalidatePath("/staff"); revalidatePath("/staff/roster", "layout"); revalidatePath("/store", "layout"); };
 
 const showOrHide = (shown: boolean) => staffAction(ITEMS, async (ctx, raw: unknown): Promise<BulkDone> => {
@@ -166,9 +166,9 @@ export const moveStoreAction = staffAction(ITEMS, async (ctx, seen: unknown): Pr
   }
   const o = op(ctx, ITEMS), name = into.nouns?.books ?? into.name;
   const r = await moveStoreNow(into, o.actor, { seen, permission: o.permission, ip: o.ip });
+  refreshItems(); // every answer, a limit's too, brings the list as it is now
   // The save's answer can be lost after it was kept, or a colleague's press come first: only the store itself says it didn't move.
   if ((r.ok && r.moved) || (await storedWhere()) === into.key) {
-    refreshItems();
     revalidatePath("/staff/settings/store");
     return storeIsIn(name);
   }
@@ -176,7 +176,6 @@ export const moveStoreAction = staffAction(ITEMS, async (ctx, seen: unknown): Pr
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {
     return { ok: true, status: "waiting", message: `Nothing moved, as ${name} was read less than a minute ago. Wait ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"} before you try again.` };
   }
-  refreshItems();
   if (!r.ok) return { ok: false, errors: [`${failedWords(r.why, name).slice(0, -1)}, so nothing moved. Try again in a little while.`] };
   if (r.refused === "changed") return { ok: false, errors: ["Nothing moved, as the move's list has changed."] };
   if (r.refused) return { ok: false, errors: [`Nothing moved. ${blockWords(r.refused, name)}`] };

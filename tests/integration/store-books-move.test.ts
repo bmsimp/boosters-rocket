@@ -5,7 +5,7 @@ import path from "node:path";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { asParent, asStaff, renderPage } from "../helpers/signed-in";
+import { asParent, asStaff, pageOutcome, renderPage, revalidatedPaths } from "../helpers/signed-in";
 
 // QuickBooks is the stub here, never Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
@@ -40,6 +40,7 @@ import { moveStoreAction, readItemsAction } from "@/app/staff/(app)/store/action
 import { addToBagAction, checkoutAction } from "@/app/(parent)/store/actions";
 import { failedWords } from "@/app/staff/(app)/store/items/move-words";
 import StoreItemsPage from "@/app/staff/(app)/store/items/page";
+import MoveStorePage from "@/app/staff/(app)/store/items/move/page";
 import { scratchDatabase } from "../setup/database-url";
 import { dropScratchDatabase, makeScratchDatabase } from "../setup/worker-databases";
 import { accountingOff, resetDb } from "../helpers/db";
@@ -74,6 +75,8 @@ const moveAfter = async (then: () => Promise<unknown>) => {
   const spy = vi.spyOn(catalog, "read").mockImplementation(async (o) => { const items = await real(o); await then(); return items; });
   try { return await move(); } finally { spy.mockRestore(); }
 };
+/** Store items' way to the page that moves the store: a plain link, which no refresh can hold up. */
+const REVIEW = 'href="/staff/store/items/move">Review moving this store</a>';
 const pressOf = (seen: string) => ({ seen, permission: "Store.Items.ReadWrite", ip: null });
 /** The save of staff's confirmed press of the plan they were shown (`seen`). */
 const press = (seen: string) => syncCatalog(quickbooks, actor(), { asked: true, press: pressOf(seen) });
@@ -217,7 +220,7 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("QuickBooks has no product or service with a price, so add one there, then read the items again.");
-    expect(html).not.toContain("Review the move to QuickBooks");
+    expect(html).not.toContain("Review moving this store");
   });
 
   it("never leaves families an empty store: when nothing they see would be left, the press is refused, and moves it once something would be", async () => {
@@ -229,7 +232,7 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("Moving now would leave families with no items, so first choose a priced QuickBooks product for an item they see");
-    expect(html).not.toContain("Review the move to QuickBooks");
+    expect(html).not.toContain("Review moving this store");
     stub.items[0]!.UnitPrice = 10;
     expect(await move()).toMatchObject({ ok: true, moved: true });
     expect(await where()).toEqual({ where: "quickbooks" });
@@ -266,7 +269,7 @@ describe("until the store moves", () => {
     expect(html).toContain("This store&#x27;s items can&#x27;t be moved to QuickBooks");
     expect(html).toContain("QuickBooks was turned on, or back on, after this store was set up. An Admin can choose QuickBooks in Store settings, but these items won&#x27;t move with it.");
     expect(html).not.toContain("hasn&#x27;t moved to QuickBooks yet");
-    expect(html).not.toContain("Review the move to QuickBooks");
+    expect(html).not.toContain("Review moving this store");
     // A press left open on an old page moves nothing either.
     expect(await moveStoreAction("0".repeat(64))).toEqual({ ok: false, errors: ["This store can't be moved from here any more, so nothing moved. Reload the page to see where it is now."] });
     expect(await everything()).toBe(was);
@@ -326,7 +329,7 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const before = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(before).toContain("Press Read items from QuickBooks to see what would move.");
-    expect(before).not.toContain("Review the move to QuickBooks");
+    expect(before).not.toContain("Review moving this store");
     stub.items.find((i) => i.Id === "72")!.UnitPrice = 0;
     const seen = await look();
     const plan = (await movePlan(quickbooks))!;
@@ -336,10 +339,12 @@ describe("until the store moves", () => {
       [lone.itemId]: ["no_product", null, null, null, null], [second.itemId]: ["shared", "Spirit wear sales", null, "Band T-shirt", null],
       [scarf.itemId]: ["no_product", null, null, null, null], [pin.itemId]: ["moves", "Pin sales", null, null, "Enamel, one inch."],
     });
-    const html = await renderPage(StoreItemsPage, { searchParams: { move: "store" } });
-    for (const words of ["Review the move to QuickBooks", "2 items will move", "New name, from its product: Spirit wear sales", "New name, from its product: Pin sales (in Pins)", "names come from QuickBooks and can only be changed there", "families will read the one in QuickBooks: “Enamel, one inch.”",
+    const html = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(html).toContain(REVIEW);
+    const review = await renderPage(MoveStorePage);
+    for (const words of ["Back to Store items", "2 items will move", "New name, from its product: Spirit wear sales", "New name, from its product: Pin sales (in Pins)", "names come from QuickBooks and can only be changed there", "families will read the one in QuickBooks: “Enamel, one inch.”",
       "3 items will be hidden", "Its product, Fundraiser sales, has no price in QuickBooks", "Its product, Spirit wear sales, goes to Band T-shirt", "No QuickBooks product",
-      "1 item already hidden will be left behind", "Items left behind can&#x27;t be linked later", "2 items will move and 3 will be hidden. This happens at once and can&#x27;t be undone.", "Move this store and hide 3 items"]) expect(html, words).toContain(words);
+      "1 item already hidden will be left behind", "Items left behind can&#x27;t be linked later", "2 items will move and 3 will be hidden. This happens at once and can&#x27;t be undone.", "Once the move starts, leaving this page doesn&#x27;t cancel it.", "Move this store and hide 3 items"]) expect(review, words).toContain(words);
     expect(html.match(/Would be hidden by the move/g)).toHaveLength(3);
     const shown = (await db.select().from(storeItem).where(eq(storeItem.shown, true))).map((i) => i.id);
     expect(await press(seen)).toMatchObject({ ok: true, moved: true });
@@ -889,7 +894,7 @@ describe("no read but staff's confirmed press moves the store", () => {
     for (let t = 0; t < 3; t++) await runStoreJob(new Date(START + t * 25 * HOUR));
     expect(await where()).toEqual({ where: "portal" });
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage, { searchParams: { move: "store" } })).toContain("There are no items to move.");
+    expect(await renderPage(MoveStorePage)).toContain("There are no items to move.");
     expect(await move()).toMatchObject({ ok: true, moved: true });
     expect(await where()).toEqual({ where: "quickbooks" });
     expect((await db.select().from(storeItem)).map((i) => [i.source, i.shown])).toEqual([["quickbooks", false], ["quickbooks", false]]);
@@ -914,7 +919,7 @@ describe("no read but staff's confirmed press moves the store", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("None of your items would move, so first choose a priced QuickBooks product for at least one");
-    expect(html).not.toContain("Review the move to QuickBooks");
+    expect(html).not.toContain("Review moving this store");
     expect(await moveStoreAction((await movePlan(quickbooks))!.digest)).toEqual({ ok: false, errors: ["Nothing moved. None of your items would move, so first choose a priced QuickBooks product for at least one, with Change this item."] });
     expect(await everything()).toBe(hidden);
   });
@@ -1013,7 +1018,8 @@ describe("staff's confirmed press", () => {
     "with no token mode and a token that is %s, sends nothing to anyone with no limit in the way, though the page offers it", async (_what, token) => {
       const seen = await look();
       await db.update(qboConnection).set({ tokenMode: null, ...token });
-      expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("Review the move to QuickBooks");
+      expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain(REVIEW);
+      expect(await renderPage(MoveStorePage)).toContain("Move this store and hide 1 item");
       const sent = vi.spyOn(globalThis, "fetch");
       try {
         for (const pressed of [() => moveStoreAction(seen), () => readItemsAction()]) {
@@ -1116,5 +1122,93 @@ describe("staff's confirmed press", () => {
     await db.update(qboStoreItem).set({ itemQboId: "99999" }).where(eq(qboStoreItem.itemId, cap.itemId));
     expect(await move()).toMatchObject({ ok: true, moved: true });
     expect(await itemRow(cap.itemId)).toMatchObject({ sourceId: "99999", name: "Cap sales", description: "Adjustable.", goneAt: null });
+  });
+});
+
+describe("the page that moves the store", () => {
+  beforeEach(() => asStaff(keeper));
+  const PRESS = /Move this store (and hide \d+ items?|to QuickBooks)<\/button>/;
+
+  it("is only for staff who may move it, and Not found with no books to move into, where the action moves nothing either", async () => {
+    const seen = await look(), was = await everything();
+    expect(await renderPage(MoveStorePage)).toMatch(PRESS);
+    asStaff(await staffWith("orders@club.example", ["Store.Orders.ReadWrite"]));
+    expect(await pageOutcome(MoveStorePage)).toEqual({ redirect: "/refused" });
+    await expect(moveStoreAction(seen)).rejects.toBeInstanceOf(AccessDenied);
+    asStaff(keeper);
+    await accountingOff();
+    expect(await pageOutcome(MoveStorePage)).toEqual({ notFound: true });
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).not.toContain("/staff/store/items/move");
+    const from = stub.apiCalls().length;
+    expect((await moveStoreAction(seen)).ok).toBe(false);
+    expect(stub.apiCalls().length).toBe(from);
+    expect(await everything()).toBe(was);
+  });
+
+  it("changes nothing and asks nothing when it is opened, in any state", async () => {
+    await look();
+    const rows = async () => JSON.stringify([await everything(), await db.select().from(setting).orderBy(asc(setting.key)), await db.select().from(auditLog).orderBy(asc(auditLog.id)), await db.select().from(qboItem).orderBy(asc(qboItem.qboId))]);
+    const sent = vi.spyOn(globalThis, "fetch");
+    try {
+      for (const change of [async () => undefined, () => db.delete(qboStoreItem), () => db.update(storeItem).set({ shown: false }), () => db.delete(setting).where(eq(setting.key, "quickbooks.items.read"))]) {
+        await change();
+        const was = await rows();
+        await renderPage(MoveStorePage);
+        expect(await rows()).toBe(was);
+      }
+      expect(sent).not.toHaveBeenCalled();
+    } finally { sent.mockRestore(); }
+  });
+
+  it.each<[string, () => Promise<unknown>, string]>([
+    ["no list has been read yet", () => db.delete(setting).where(eq(setting.key, "quickbooks.items.read")), "Press Read items from QuickBooks on Store items to see what would move."],
+    ["nothing families see would be left", () => db.delete(qboStoreItem), "Moving now would leave families with no items"],
+    ["none of its items would move", async () => { await db.delete(qboStoreItem); await db.update(storeItem).set({ shown: false }); }, "None of your items would move"],
+    ["QuickBooks can't be read", () => db.update(qboConnection).set({ lastError: "Intuit no longer accepts this connection. Connect QuickBooks again. (invalid_grant)" }), "First, an Admin needs to connect QuickBooks and read the roster"],
+    ["QuickBooks was turned on since", () => db.insert(setting).values({ key: "store.books_move", value: { state: "left", why: "books_turned_on", at: "" } }), "This store&#x27;s items can&#x27;t be moved to QuickBooks. Store items says why."],
+    ["it is another store", () => db.update(setting).set({ value: { where: "square" } }).where(eq(setting.key, "store.where")), "This store isn&#x27;t the portal&#x27;s own, so there is nothing to move to QuickBooks."],
+    ["it has moved", async () => { expect(await move()).toMatchObject({ moved: true }); }, "This store is in QuickBooks already, so there is nothing to move."],
+  ])("says so, with no press and no list, when %s", async (_what, change, words) => {
+    await look();
+    expect(await renderPage(MoveStorePage)).toMatch(PRESS);
+    await change();
+    const html = await renderPage(MoveStorePage);
+    expect(html).toContain(words);
+    expect(html).toContain('<a href="/staff/store/items">Back to Store items</a>');
+    expect(html).not.toMatch(PRESS);
+    expect(html).not.toContain("will move</span>");
+    expect(html).not.toContain("will be hidden");
+    expect(html).not.toContain("leaving this page");
+  });
+
+  it("is drawn again with every answer of its press, and says where the store is", async () => {
+    const drawn = async (seen: string) => {
+      const from = revalidatedPaths().length;
+      const r = await moveStoreAction(seen);
+      expect(revalidatedPaths().slice(from)).toEqual(expect.arrayContaining(["/staff/store/items", "/staff/store/items/move"]));
+      return r;
+    };
+    const again = () => db.execute(sql`update setting set value = value - 'staffAt' where key = 'store.catalog.pace.quickbooks'`);
+    const seen = await look();
+    stub.failItems = true;
+    expect((await drawn(seen)).ok).toBe(false); // a read that fails
+    expect(await renderPage(MoveStorePage)).toContain("The last read of QuickBooks didn&#x27;t work");
+    expect(await drawn(seen)).toMatchObject({ ok: true, status: "waiting" }); // a limit
+    stub.failItems = false;
+    await again();
+    await db.update(storeItem).set({ name: "Fridge magnet" }).where(eq(storeItem.id, lone.itemId));
+    expect(await drawn(seen)).toEqual({ ok: false, errors: ["Nothing moved, as the move's list has changed."] }); // a changed list
+    expect(await renderPage(MoveStorePage)).toContain("Fridge magnet");
+    await again();
+    const links = await db.select().from(qboStoreItem);
+    await db.delete(qboStoreItem);
+    expect(await drawn(seen)).toMatchObject({ ok: false, errors: [expect.stringContaining("Moving now would leave families with no items")] }); // a refusal
+    expect(await renderPage(MoveStorePage)).not.toMatch(PRESS);
+    await db.insert(qboStoreItem).values(links);
+    await again();
+    expect(await drawn((await movePlan(quickbooks))!.digest)).toEqual({ ok: true, message: "The store is in QuickBooks now. Check which items families see." });
+    expect(await renderPage(MoveStorePage)).toContain("This store is in QuickBooks already, so there is nothing to move.");
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("Items from QuickBooks");
+    expect(await moves()).toHaveLength(1);
   });
 });

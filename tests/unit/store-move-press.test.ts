@@ -16,7 +16,7 @@ const SYNC_CALLERS = ["src/app/api/stripe/callback/route.ts", "src/app/staff/(ap
 
 describe("the store's move into the books", () => {
   it("has one caller at each step: the staff action, staff's read, and that read's save", () => {
-    expect(using(/\bmoveStoreAction\b/)).toEqual(["src/app/staff/(app)/store/actions.ts", "src/app/staff/(app)/store/items/move-drawer.tsx", "src/lib/store/books-move.ts", "src/lib/store/pace.ts"]); // the last two name it in their notes
+    expect(using(/\bmoveStoreAction\b/)).toEqual(["src/app/staff/(app)/store/actions.ts", "src/app/staff/(app)/store/items/move/page.tsx", "src/lib/store/books-move.ts", "src/lib/store/pace.ts"]); // the last two name it in their notes
     expect(using(/\bmoveStoreNow\b/)).toEqual(["src/app/staff/(app)/store/actions.ts", "src/lib/store/pace.ts", "src/lib/store/sync.ts"]); // sync.ts's note
     expect(using(/\bmoveIntoBooks\b/)).toEqual(["src/lib/store/books-move.ts", "src/lib/store/sync.ts"]);
     // The copy's own callers, under whatever name: a new one is read for a press it might give. None but these may import it.
