@@ -124,13 +124,17 @@ export function MoveStore({ books, hides, seen, act }: { books: string; hides: n
   const answer = useRef<HTMLDivElement>(null);
   const unsaid = useRef<Done | null>(null); // an answer that would go with the Drawer
   const busy = useRef(false), openNow = useRef(open);
+  const promised = useRef(false); // the page says the answer will show there, so it does, wherever else it is drawn
   // Closed, nothing is being looked at: opened again, it starts on the list as it is then.
   if (!open && !pending && (checked !== seen || state !== null)) { setChecked(seen); setState(null); }
   useEffect(() => {
     openNow.current = open;
     if (!open) {
       unsaid.current = null;
-      if (busy.current) sayOnPage?.({ ok: true, status: "waiting", message: "The move is still being checked. Its answer will show here." });
+      if (busy.current) {
+        promised.current = true;
+        sayOnPage?.({ ok: true, status: "waiting", message: "The move is still being checked. Its answer will show here." });
+      }
     }
     return () => { openNow.current = false; };
   }, [open, sayOnPage]);
@@ -144,8 +148,10 @@ export function MoveStore({ books, hides, seen, act }: { books: string; hides: n
       const r = await safely(() => act(checked), { ok: false, errors: ["We couldn't confirm whether the store moved. Reload the page to see where it is now."] } as Done);
       busy.current = false;
       setState(r);
-      if ((r.ok && !r.status) || !openNow.current) sayOnPage?.(r);
-      else { unsaid.current = r; requestAnimationFrame(() => answer.current?.focus()); }
+      const here = openNow.current && !(r.ok && !r.status);
+      if (!here || promised.current) sayOnPage?.(r);
+      promised.current = false;
+      if (here) { unsaid.current = r; requestAnimationFrame(() => answer.current?.focus()); }
       router.refresh();
     });
   };
@@ -154,7 +160,7 @@ export function MoveStore({ books, hides, seen, act }: { books: string; hides: n
     <>
       {state && <ActionOutcome state={state} ref={answer} />}
       {checked === seen
-        ? <p><Button id={goId} size="lg" busy={pending} onClick={press}>{pending ? "Moving…" : label}</Button></p>
+        ? <p><Button id={goId} size="lg" className="store-move-press" busy={pending} onClick={press}>{pending ? "Moving…" : label}</Button></p>
         : <Notice tone="warning" title="This list has changed" titleId="move-changed-h" level={3}>
           Check every item in the new list above before you move the store.
           <div className="box-foot">

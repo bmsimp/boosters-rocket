@@ -166,18 +166,19 @@ export const moveStoreAction = staffAction(ITEMS, async (ctx, seen: unknown): Pr
   }
   const o = op(ctx, ITEMS), name = into.nouns?.books ?? into.name;
   const r = await moveStoreNow(into, o.actor, { seen, permission: o.permission, ip: o.ip });
+  // The save's answer can be lost after it was kept, or a colleague's press come first: only the store itself says it didn't move.
+  if ((r.ok && r.moved) || (await storedWhere()) === into.key) {
+    refreshItems();
+    revalidatePath("/staff/settings/store");
+    return storeIsIn(name);
+  }
   if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `Nothing moved, as ${name} is being read already. Try again in a minute.` };
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {
     return { ok: true, status: "waiting", message: `Nothing moved, as ${name} was read less than a minute ago. Wait ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"} before you try again.` };
   }
   refreshItems();
-  // The save's answer can be lost after it was kept, or a colleague's press come first: only the store itself says it didn't move.
-  if ((r.ok && r.moved) || (await storedWhere()) === into.key) {
-    revalidatePath("/staff/settings/store");
-    return storeIsIn(name);
-  }
   if (!r.ok) return { ok: false, errors: [`${failedWords(r.why, name).slice(0, -1)}, so nothing moved. Try again in a little while.`] };
-  if (r.refused === "changed") return { ok: false, errors: ["Nothing moved, as this list has changed."] };
+  if (r.refused === "changed") return { ok: false, errors: ["Nothing moved, as the move's list has changed."] };
   if (r.refused) return { ok: false, errors: [`Nothing moved. ${blockWords(r.refused, name)}`] };
   return MOVE_NOT_OFFERED;
 });

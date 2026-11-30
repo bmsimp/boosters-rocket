@@ -48,7 +48,7 @@ export function MoveDrawer({ plan, books }: { plan: MovePlan; books: string }) {
         </>}
         {left.length > 0 && (
           <Notice tone="warning" live="none" title="Items left behind can't be linked later" titleId="behind-h" level={3}>
-            After the move, you can only create them in {books} as new products, under names it doesn&apos;t use. To move one instead, first give it a priced product of its own, or add a price in {books} and read the items again.
+            After the move, you can only create them in {books} as new products, under names it doesn&apos;t use. To move one instead, first choose a priced product of its own with Change this item, or add a price in {books} and read the items again.
           </Notice>
         )}
         <MoveStore books={books} hides={hidden.length} seen={plan.digest} act={moveStoreAction} />

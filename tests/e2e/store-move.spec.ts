@@ -79,6 +79,29 @@ test("the press confirms only a list staff have checked, whatever the answer dre
       await expect(page.getByRole("dialog").getByText("Hoodie, once more", { exact: true })).toBeVisible();
       await expect(go).toBeVisible();
       await expect(changed).toHaveCount(0);
+
+      // Closed while the press runs, opened again before it is refused, and closed again: the page has the answer it promised.
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      await page.route("**/staff/store/items*", async (route) => {
+        if (route.request().method() === "POST") await gate;
+        await route.continue();
+      });
+      await limited("too_soon");
+      const refused = "Nothing moved, as QuickBooks was read less than a minute ago.";
+      const checking = page.getByText("The move is still being checked. Its answer will show here.");
+      await go.click();
+      await page.keyboard.press("Escape");
+      await expect(checking).toBeVisible();
+      await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
+      await limited("too_soon"); // a minute from now, however long that took
+      release();
+      await expect(page.getByRole("dialog").getByText(refused)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(checking).toHaveCount(0);
+      await expect(page.getByText(refused)).toBeVisible();
+      await page.unrouteAll({ behavior: "wait" });
       expect((await sql`SELECT value FROM setting WHERE key = 'store.where'`)[0]!.value).toEqual({ where: "portal" });
     });
   } finally {

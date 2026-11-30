@@ -974,7 +974,7 @@ describe("staff's confirmed press", () => {
     const seen = await look();
     await change();
     const was = await everything();
-    expect(await moveStoreAction(seen)).toEqual({ ok: false, errors: ["Nothing moved, as this list has changed."] });
+    expect(await moveStoreAction(seen)).toEqual({ ok: false, errors: ["Nothing moved, as the move's list has changed."] });
     expect(await everything()).toBe(was);
     expect(await moves()).toEqual([]);
     const now = (await movePlan(quickbooks))!.digest; // the new list, from the press's own read
@@ -1001,7 +1001,7 @@ describe("staff's confirmed press", () => {
       expect(await moveStoreAction(bad as never)).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
     }
     expect(stub.apiCalls().length).toBe(from); // none of those asks anything
-    expect(await moveStoreAction("f".repeat(64))).toMatchObject({ ok: false, errors: ["Nothing moved, as this list has changed."] });
+    expect(await moveStoreAction("f".repeat(64))).toMatchObject({ ok: false, errors: ["Nothing moved, as the move's list has changed."] });
     expect(await everything()).toBe(was);
     asStaff(await staffWith("orders@club.example", ["Store.Orders.ReadWrite"]));
     await expect(moveStoreAction(seen)).rejects.toBeInstanceOf(AccessDenied);
@@ -1071,6 +1071,23 @@ describe("staff's confirmed press", () => {
     try {
       expect(await moveStoreAction(seen)).toEqual({ ok: true, message: "The store is in QuickBooks now. Check which items families see." });
     } finally { spy.mockRestore(); }
+    expect(await moves()).toHaveLength(1);
+  });
+
+  it("says where the store is when a colleague's move comes first, even where a limit stops this press", async () => {
+    const seen = await look();
+    const scope = vi.spyOn(quickbooks.slots["store.catalog"].pace, "scope").mockImplementationOnce(async () => { // between this press's first look and its limit
+      expect(await press(seen)).toMatchObject({ ok: true, moved: true });
+      await db.insert(setting).values({ key: "store.catalog.pace.quickbooks", value: { scope: MONEY_REALM, triedAt: new Date().toISOString(), failures: 0, failed: false, okAt: null, staffAt: new Date().toISOString() } })
+        .onConflictDoUpdate({ target: setting.key, set: { value: { scope: MONEY_REALM, triedAt: new Date().toISOString(), failures: 0, failed: false, okAt: null, staffAt: new Date().toISOString() } } });
+      return MONEY_REALM;
+    });
+    const from = stub.apiCalls().length;
+    try {
+      expect(await moveStoreAction(seen)).toEqual({ ok: true, message: "The store is in QuickBooks now. Check which items families see." });
+      expect(scope).toHaveBeenCalled();
+    } finally { scope.mockRestore(); }
+    expect(stub.apiCalls().slice(from).filter((c) => /from Item\b/.test(c.query.get("query") ?? ""))).toHaveLength(1); // the colleague's alone
     expect(await moves()).toHaveLength(1);
   });
 

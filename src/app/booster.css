@@ -1125,6 +1125,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
+.btn-lg.store-move-press { padding-block: var(--s2); } /* its words may take two lines, and still not touch its edges */
 /* The QuickBooks store's table, the widest there is: its row buttons stack in their one cell while there is a rail.
    Where that still leaves no room, its words wrap between words (never inside a figure) and its columns sit closer, so
    it never runs past its card (measured in tests/e2e/screenshots.spec.ts). */
