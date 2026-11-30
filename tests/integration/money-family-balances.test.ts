@@ -9,8 +9,9 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, familyMoney, qboConnection, setting, type CustomerCheck } from "@/lib/db/schema";
+import { accountingLink, auditLog, familyMoney, qboConnection, setting, type CustomerCheck } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
+import { SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
 import { setRosterSource } from "@/plugins/quickbooks/books/source";
 import { qboFamilyBalances } from "@/plugins/quickbooks/connection/client";
 import { loadFamilyMoney, readFamilyForRun } from "@/plugins/quickbooks/money/family-money";
@@ -18,6 +19,7 @@ import { RUN_KEY, runMoneyJob } from "@/plugins/quickbooks/money/sweep";
 import { resetDb, seedStaff } from "../helpers/db";
 import { unlinkThroughThePress } from "../helpers/links";
 import { connectCompany, familyRecordOf, invoiceQueries, moneyRow, setFreshSeconds, stubInvoice as inv } from "../helpers/money";
+import { referenceRun } from "../helpers/money-reference";
 import { startQboStub, type QboStub, type StubCall } from "../helpers/qbo-stub";
 import { addToCache, fam, par, seedShape, stu } from "../helpers/roster-cache";
 
@@ -91,6 +93,49 @@ describe("one family at a time", () => {
       expect(ids.length).toBeGreaterThan(0);
       expect(new Set(ids.map((id) => id.slice(0, 2))).size, q).toBe(1);
     }
+  });
+
+  it("names only a family's own linked customers in each kind of club: a family under another, others under a family, a grouping customer, and nobody for a family with no record", async () => {
+    await seedShape();
+    const others = { active: false };
+    await addToCache([
+      fam("10", "Family 10"), stu("11", "Student 11", "10"), par("12", "Parent 12", "10", null), stu("13", "Inactive 13", "10", others),
+      fam("20", "Nested in 10", { parentQboId: "10" }), stu("21", "Student 21", "20"),
+      { qboId: "14", displayName: "A sponsor under 10", typeQboId: "M", parentQboId: "10" }, stu("111", "Under a student", "11"),
+      { qboId: "90", displayName: "A group of families", typeQboId: "M" }, fam("30", "Family 30", { parentQboId: "90" }), stu("31", "Student 31", "30"), stu("91", "Under the group", "90"),
+    ]);
+    await connectCompany(stub);
+    stub.quirks.balances = true;
+    const under = (id: string) => ({ ParentRef: { value: id } });
+    stub.customers = [{ Id: "10" }, { Id: "11", ...under("10") }, { Id: "12", ...under("10") }, { Id: "13", ...under("10"), Active: false }, { Id: "20", ...under("10") }, { Id: "21", ...under("20") },
+      { Id: "14", ...under("10") }, { Id: "111", ...under("11") }, { Id: "90" }, { Id: "30", ...under("90") }, { Id: "31", ...under("30") }, { Id: "91", ...under("90") }];
+    stub.invoices = [inv("1", "11"), inv("2", "21"), inv("3", "31"), inv("4", "14"), inv("5", "91")];
+    await run();
+    stub.calls.length = 0;
+    await run();
+    const idsIn = (qs: (string | null)[]) => qs.map((q) => [...q!.matchAll(/'(\d+)'/g)].map((m) => m[1]!));
+    expect(idsIn(balances())).toEqual([["10", "11", "12"], ["20", "21"], ["30", "31"]]);
+    expect(idsIn(invoiceQueries(stub))).toEqual(idsIn(balances()));
+    expect(byId()).toEqual([]);
+    // A family whose link was taken away is asked nothing about, and nor is anyone once the club's shape is gone.
+    await db.delete(accountingLink).where(eq(accountingLink.familyId, await family("20")));
+    stub.calls.length = 0;
+    await run();
+    expect(idsIn(balances())).toEqual([["10", "11", "12"], ["30", "31"]]);
+    await db.delete(setting).where(eq(setting.key, SHAPE_KEY));
+    stub.calls.length = 0;
+    expect(await run()).toEqual({ ran: false });
+    expect(stub.apiCalls()).toEqual([]);
+  });
+
+  it("in a flat club asks for no balances in a query: each family is one customer", async () => {
+    await seedShape({ kind: "flat", memberTypeIds: ["M"] });
+    await addToCache([{ qboId: "10", displayName: "Member 10", typeQboId: "M" }, { qboId: "11", displayName: "Under a member", typeQboId: "M", parentQboId: "10" }, { qboId: "20", displayName: "Another", typeQboId: "V" }]);
+    await connectCompany(stub);
+    stub.quirks.balances = true;
+    stub.customers = [{ Id: "10" }, { Id: "11", ParentRef: { value: "10" } }, { Id: "20" }];
+    for (let i = 0; i < 2; i++) { stub.calls.length = 0; await run(); }
+    expect([balances(), byId()]).toEqual([[], ["10", "11"]]);
   });
 
   it("reads a family of one customer by id, which costs the same", async () => {
@@ -211,6 +256,17 @@ describe("it may only confirm that there is still no difference", () => {
     await run();
     expect([balances().length, byId()]).toEqual([2, ["10", "101", "102"]]);
     expect(await moneyRow("10")).toMatchObject({ currency: null, balanceWithJobsCents: 11_500 });
+    // Once the other currency's is paid there is a total again, but the last check never compared one.
+    stub.invoices.find((i) => i.Id === "10002")!.Balance = 0;
+    Object.assign(books("102"), { Balance: 0, BalanceWithJobs: 0 });
+    books("10").BalanceWithJobs = 85;
+    stub.calls.length = 0;
+    await run();
+    expect([balances().length, byId()]).toEqual([2, ["10", "101", "102"]]);
+    expect(await moneyRow("10")).toMatchObject({ currency: "USD", balanceWithJobsCents: 8_500 });
+    stub.calls.length = 0;
+    await run();
+    expect([balances().length, byId()]).toEqual([3, []]);
   });
 
   it("a new difference is read by id before it is recorded, stays by id while it is on record, and is cleared by id", async () => {
@@ -250,6 +306,20 @@ describe("it may only confirm that there is still no difference", () => {
     expect(await audits("money.balance_mismatch")).toHaveLength(1);
   });
 
+  it("the known risk ends once a parent's page has found the total different: the next run reads by id, however the query answers", async () => {
+    await threeFamilies();
+    Object.assign(books("10"), { Balance: 65, BalanceWithJobs: 95 });
+    stub.onQuery = (q, rows) => (of10(q) ? rows.map((r) => (r.Id === "10" ? { ...r, Balance: 85, BalanceWithJobs: 115 } : r)) : rows);
+    await run();
+    expect(amountsOf(await moneyRow("10"))[0]).toEqual(["10", 8_500, 8_500, "USD"]);
+    await setFreshSeconds(0);
+    expect((await loadFamilyMoney(await family("10"))).figures!.credit).toBe(true);
+    stub.calls.length = 0;
+    await run();
+    expect([balances().length, byId()]).toEqual([2, ["10", "101", "102"]]);
+    expect(amountsOf(await moneyRow("10"))[0]).toEqual(["10", 6_500, 8_500, "USD"]);
+  });
+
   it("a payment between the invoices and the balances is read by id, as ever", async () => {
     await threeFamilies();
     stub.onApiRequest = (c) => { if (of10(queryOf(c))) Object.assign(books("10"), { Balance: 0, BalanceWithJobs: 30 }); };
@@ -259,34 +329,121 @@ describe("it may only confirm that there is still no difference", () => {
   });
 });
 
-describe("a query that fails as a read by id may", () => {
-  it.each<[string, number, () => void]>([
-    ["a server error", 2, () => { stub.onQuery = (q, rows) => (of10(q) ? { status: 503, body: {} } : rows); }],
-    ["too many requests", 2, () => { stub.onQuery = (q, rows) => (of10(q) ? { status: 429, body: {} } : rows); }],
-    ["a token refused, and refused again once refreshed", 2, () => { stub.onQuery = (q, rows) => (of10(q) ? { status: 401, body: {} } : rows); }],
-    ["no answer", 1, () => { stub.onApiRequest = (c) => { stub.dropApi = of10(queryOf(c)); }; }],
-  ])("%s: the invoices are kept with no check, as when a read by id fails, nothing more is asked about it, and the next check is by id", async (_what, tries, fail) => {
+describe("a query that isn't answered", () => {
+  /** How many times each failure is sent, at most, for one read: the one retry is for a server error, as for every read. */
+  const FAILS: [string, number, (fails: (c: StubCall) => boolean) => void][] = [
+    ["a server error", 2, (fails) => { stub.onApiRequest = (c) => { if (fails(c)) stub.failNext = 1; }; }],
+    ["no answer", 1, (fails) => { stub.onApiRequest = (c) => { stub.dropApi = fails(c); }; }],
+  ];
+  const isRecord = (c: StubCall) => /\/customer\/\d+$/.test(c.path);
+  const about10 = (c: StubCall) => of10(queryOf(c));
+  const of10ById = (c: StubCall) => /\/customer\/10[12]?$/.test(c.path);
+  const mended = () => { stub.onQuery = null; stub.onApiRequest = null; stub.dropApi = false; stub.failNext = 0; stub.calls.length = 0; };
+
+  it.each(FAILS)("%s, with reads by id working: the check is made by id, whole, in the same run, and never missed in the next", async (_what, tries, fail) => {
     await threeFamilies();
     stub.invoices.push(inv("10009", "10"));
-    fail();
+    Object.assign(books("10"), { Balance: 150, BalanceWithJobs: 180 }); // a $20 credit, new
+    fail(about10);
     expect(await run()).toEqual({ ran: true, finished: true, ok: true });
-    expect([balances().length, byId()]).toEqual([tries + 2, []]);
-    expect(await moneyRow("10")).toMatchObject({ totalCents: 20_000, balanceWithJobsCents: null, checkedAt: null, customerChecks: null, failedAt: null });
-    expect(await lastRun()).toEqual({ families: 3, read: 3, couldNotRead: 0 });
-    stub.onQuery = null; stub.onApiRequest = null; stub.dropApi = false;
+    expect([balances().length, byId()]).toEqual([tries + 2, ["10", "101", "102"]]);
+    expect(await moneyRow("10")).toMatchObject({ totalCents: 20_000, balanceWithJobsCents: 18_000, failedAt: null });
+    expect(amountsOf(await moneyRow("10"))).toEqual([["10", 15_000, 17_000, "USD"], ["101", 0, 0, "USD"], ["102", 3_000, 3_000, "USD"]]);
+    expect(await audits("money.balance_mismatch")).toHaveLength(1);
+    // With no difference, the query is asked again and fails again in each run, and the check is made in each.
     Object.assign(books("10"), { Balance: 170, BalanceWithJobs: 200 });
-    stub.calls.length = 0;
+    for (let i = 0; i < 4; i++) {
+      await run();
+      expect((await moneyRow("10"))!.customerChecks, `run ${i}`).toHaveLength(3);
+      expect((await moneyRow("10"))!.checkedAt, `run ${i}`).not.toBeNull();
+    }
+    expect(await lastRun()).toEqual({ families: 3, read: 3, couldNotRead: 0 });
+  });
+
+  it.each(FAILS)("%s, and the same for the first read by id: it stops there, nothing more is asked, and what is kept is what a failed read by id leaves", async (_what, tries, fail) => {
+    await threeFamilies();
+    stub.invoices.push(inv("10009", "10"));
+    fail((c) => about10(c) || of10ById(c));
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    expect([balances().length, byId()]).toEqual([tries + 2, Array.from({ length: tries }, () => "10")]);
+    const now = (await moneyRow("10"))!;
+    expect(now).toMatchObject({ totalCents: 20_000, balanceWithJobsCents: null, checkedAt: null, customerChecks: null, failedAt: null, failedCode: null });
+    expect(await lastRun()).toEqual({ families: 3, read: 3, couldNotRead: 0 });
+    // The run as it was leaves the same, with the same failure of its first read by id.
+    await referenceRun();
+    const before = (await moneyRow("10"))!;
+    const kept = (r: typeof now) => [r.invoices, r.totalCents, r.currency, r.balanceWithJobsCents, r.customerChecks, r.checkedAt, r.failedAt, r.failedCode, r.mismatchAuditedAt];
+    expect(kept(now)).toEqual(kept(before));
+    // And the next check is by id alone: with none on record, nothing says the query may be used.
+    mended();
+    Object.assign(books("10"), { Balance: 170, BalanceWithJobs: 200 });
     await run();
     expect([balances().length, byId()]).toEqual([2, ["10", "101", "102"]]);
   });
 
-  it("an answer that takes too long", async () => {
+  it.each(FAILS)("%s, and the same for a later read by id: it stops there, with the family's own balance kept as ever", async (_what, tries, fail) => {
     await threeFamilies();
-    stub.onApiRequest = (c) => (isBalances(queryOf(c)) ? new Promise((r) => setTimeout(r, 1_500)) : undefined);
+    fail((c) => about10(c) || c.path.endsWith("/customer/101"));
+    await run();
+    expect([balances().length, byId()]).toEqual([tries + 2, ["10", ...Array.from({ length: tries }, () => "101")]]);
+    expect(await moneyRow("10")).toMatchObject({ balanceWithJobsCents: 11_500, customerChecks: null, checkedAt: null });
+  });
+
+  it.each([["too many requests", 429], ["a token refused, and refused again once refreshed", 401]])("%s: no read by id follows, the invoices are kept with no check, and the next check is by id", async (_what, status) => {
+    await threeFamilies();
+    stub.onQuery = (q, rows) => (of10(q) ? { status, body: {} } : rows);
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    expect([balances().length, byId()]).toEqual([4, []]); // twice for 10, as each of these is for every read
+    expect(await moneyRow("10")).toMatchObject({ totalCents: 11_500, balanceWithJobsCents: null, checkedAt: null, customerChecks: null, failedAt: null });
+    mended();
+    await run();
+    expect([balances().length, byId()]).toEqual([2, ["10", "101", "102"]]);
+  });
+
+  it("too many requests at the first read by id, after a server error: it stops there", async () => {
+    await threeFamilies();
+    stub.onQuery = (q, rows) => (of10(q) ? { status: 503, body: {} } : rows);
+    stub.onApiRequest = (c) => { if (of10ById(c)) stub.rateLimitNext = 1; };
+    await run();
+    expect([balances().length, byId()]).toEqual([4, ["10", "10"]]);
+    expect((await moneyRow("10"))!.customerChecks).toBeNull();
+  });
+
+  it.each([[false, ["10", "101", "102"]], [true, ["10"]]])("an answer that takes too long, with reads by id as slow: %s", async (slow, asked) => {
+    await threeFamilies();
+    stub.onApiRequest = (c) => (isBalances(queryOf(c)) || (slow && isRecord(c)) ? new Promise((r) => setTimeout(r, 1_500)) : undefined);
     expect(await readFamilyForRun(await family("10"), "10", { pace: async () => {}, timeoutMs: 500 })).toEqual({ ok: true });
-    expect([balances().length, byId()]).toEqual([1, []]);
-    expect(await moneyRow("10")).toMatchObject({ totalCents: 11_500, customerChecks: null });
+    expect([balances().length, byId()]).toEqual([1, asked]);
+    const row = (await moneyRow("10"))!;
+    expect([row.totalCents, row.customerChecks?.length ?? null]).toEqual([11_500, slow ? null : 3]);
     await stub.idle();
+  });
+
+  it("the wake's time run out between the query and the reads by id: the family in hand is finished, and the next wake starts after it", async () => {
+    await threeFamilies();
+    const real = Date.now.bind(Date);
+    let ahead = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
+    try {
+      stub.onQuery = (q, rows) => { if (!of10(q)) return rows; ahead = 5 * 60_000; return { status: 503, body: {} }; };
+      expect(await run()).toEqual({ ran: true, finished: false, ok: true });
+    } finally { clock.mockRestore(); }
+    expect(byId()).toEqual(["10", "101", "102"]);
+    expect((await moneyRow("10"))!.customerChecks).toHaveLength(3);
+    expect((await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value).toMatchObject({ after: "10", read: 1, failed: 0 });
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    expect(invoiceQueries(stub).map((q) => /'(\d+)'/.exec(q!)![1])).toEqual(["10", "20", "30"]);
+  });
+
+  it("keeps the gentle pace between the query, its retry and each read by id", async () => {
+    await threeFamilies();
+    const at: number[] = [];
+    stub.onApiRequest = () => { at.push(Date.now()); };
+    stub.onQuery = (q, rows) => (of10(q) ? { status: 503, body: {} } : rows);
+    await run({ paceMs: 150 });
+    expect(stub.peakApi).toBe(1);
+    expect(at).toHaveLength(10); // six, the retry, and three by id
+    expect(Math.min(...at.slice(1).map((t, i) => t - at[i]!))).toBeGreaterThanOrEqual(100);
   });
 
   it("one refused token is refreshed and the query sent again", async () => {

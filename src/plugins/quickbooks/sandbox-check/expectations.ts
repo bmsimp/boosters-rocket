@@ -355,6 +355,7 @@ export const NOT_RUN_WORDS: Record<string, string> = {
   no_item: "Not tried: the company has no active product or service to put on an invoice.",
   no_invoices: "Not tried: no invoice came back to look at.",
   no_customers: "Not tried: the company has no customer to ask about.",
+  no_families: "Not tried: the portal doesn't know of families with two or more customers in this company.",
   no_family_balance: "Not tried: no family with two or more customers has a balance to compare.",
   no_types: "Not tried: the company has no active customer type to make the check's records with. Add one in QuickBooks, then run the check again.",
   roster_busy: "Not tried: the portal was reading the roster from QuickBooks just then. Run the check again in a minute.",

@@ -11,7 +11,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, guardian, qboCheckRecord, qboCheckRun, qboConnection, qboCustomer } from "@/lib/db/schema";
+import { accountingLink, auditLog, guardian, qboCheckRecord, qboCheckRun, qboConnection, qboCustomer, setting } from "@/lib/db/schema";
 import { runCheckAction } from "@/app/staff/(app)/settings/quickbooks/check/actions";
 import CheckRequestsPage from "@/app/staff/(app)/settings/quickbooks/check/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
@@ -24,9 +24,11 @@ import {
 } from "@/plugins/quickbooks/sandbox-check/writes";
 import { healthReport } from "@/lib/health/report";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
+import { setRosterSource } from "@/plugins/quickbooks/books/source";
 import { beginSwitchConnect, completeConnect, disconnect } from "@/plugins/quickbooks/connection/connection";
 import { resetDb, seedStaff } from "../helpers/db";
-import { startQboStub, type QboStub } from "../helpers/qbo-stub";
+import { FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { REALM, staffWith, WORKER } from "../helpers/roster-writes";
 import { holdTheRosterLock } from "../helpers/reconcile";
 import { checkCompany, lastRun, readInvoice, recordsOf } from "../helpers/sandbox-check";
@@ -158,11 +160,12 @@ describe("one family's balances in one request", () => {
   type Row = Record<string, unknown>;
   const isBalances = (q: string) => q.startsWith("select Id, Balance, ");
   const asked = () => stub.apiCalls().map((c) => c.query.get("query") ?? "").filter(isBalances);
+  const { familyTypeId: FAMILY, studentTypeId: STUDENT, parentTypeId: PARENT } = FZN_SHAPE;
   /** The check's company, with two families that owe: 700 (four customers, none inactive) and 800 (six, one inactive). */
   async function twoFamilies() {
     await checkCompany(stub);
     const of = (family: number, size: number) => Array.from({ length: size }, (_, i) => ({ Id: String(family + i), DisplayName: `Private Person ${family + i}`, Active: family + i !== 803, SyncToken: "0",
-      ...(i ? { ParentRef: { value: String(family) } } : {}), Balance: i === 1 ? 43.21 : 0, BalanceWithJobs: i < 2 ? 43.21 : 0 }));
+      CustomerTypeRef: { value: i === 0 ? FAMILY : i % 2 ? STUDENT : PARENT }, ...(i ? { ParentRef: { value: String(family) } } : {}), Balance: i === 1 ? 43.21 : 0, BalanceWithJobs: i < 2 ? 43.21 : 0 }));
     stub.customers.push(...of(700, 4), ...of(800, 6));
     stub.quirks.balances = false;
   }
@@ -209,6 +212,53 @@ describe("one family's balances in one request", () => {
     stub.customers = owed;
     stub.onApiRequest = (c) => { if (isBalances(c.query.get("query") ?? "")) for (const x of stub.customers) Object.assign(x, { Balance: 0, BalanceWithJobs: 0 }); };
     expect(await result()).toMatchObject({ outcome: "not_run", code: "no_family_balance", learned: {} });
+  });
+
+  /** Every id the step asked about, in its query or by id. */
+  const idsAsked = () => asked().map((q) => [...q.matchAll(/'(\d+)'/g)].map((m) => m[1]!));
+  const person = (Id: string, type: string | null, parent: string | null, extra: Row = {}) => ({ Id, DisplayName: `Private Person ${Id}`, Active: true, SyncToken: "0",
+    ...(type ? { CustomerTypeRef: { value: type } } : {}), ...(parent ? { ParentRef: { value: parent } } : {}), Balance: 43.21, BalanceWithJobs: 43.21, ...extra });
+
+  it.each<[string, () => Row[], string[]]>([
+    ["a family under another, which is never asked about with it", () => [person("700", FAMILY, null), person("701", STUDENT, "700"), person("702", FAMILY, "700", { Active: false }), person("703", STUDENT, "700")], ["700", "701", "703"]],
+    ["a family under another, with its own student", () => [person("700", FAMILY, null), person("702", FAMILY, "700"), person("703", STUDENT, "702")], ["702", "703"]],
+    ["customers of other types, or none, or under a student", () => [person("700", FAMILY, null), person("701", PARENT, "700"), person("702", "4", "700", { Active: false }), person("703", null, "700", { Active: false }), person("704", STUDENT, "701", { Active: false })], ["700", "701"]],
+    ["a customer used only to group families, with an inactive family and student under it", () => [person("600", "4", null), person("601", FAMILY, "600", { Active: false }), person("602", STUDENT, "600", { Active: false }), person("700", FAMILY, "600"), person("701", STUDENT, "700")], ["700", "701"]],
+    ["an untyped customer used to group families", () => [person("600", null, null), person("601", STUDENT, "600", { Active: false }), person("602", FAMILY, "600", { Active: false }), person("700", FAMILY, "600"), person("701", STUDENT, "700")], ["700", "701"]],
+    ["an inactive family, whose students aren't anyone's", () => [person("600", FAMILY, null, { Active: false }), person("601", STUDENT, "600"), person("700", FAMILY, null), person("701", STUDENT, "700"), person("702", STUDENT, "700")], ["700", "701", "702"]],
+  ])("asks about one family's own customers alone, with %s", async (_what, customers, expected) => {
+    await checkCompany(stub);
+    stub.quirks.balances = false;
+    stub.customers.push(...customers());
+    const r = await result();
+    expect(idsAsked()).toEqual([expected]);
+    expect(r).toMatchObject({ outcome: "as_expected", learned: { compared: expected.length, differ: 0 } });
+  });
+
+  it.each<[string, () => unknown]>([
+    ["no shape", () => db.delete(setting).where(eq(setting.key, SHAPE_KEY))],
+    ["a flat shape, where a family is one customer", () => db.update(setting).set({ value: { kind: "flat", memberTypeIds: [FAMILY, STUDENT] } }).where(eq(setting.key, SHAPE_KEY))],
+    ["a shape of another company's roster", () => db.transaction((tx) => setRosterSource(tx, "9130000000000999"))],
+  ])("isn't tried, and asks about nobody, with %s", async (_what, change) => {
+    await twoFamilies();
+    await change();
+    expect(await result()).toMatchObject({ outcome: "not_run", code: "no_families", learned: {} });
+    expect(asked()).toEqual([]);
+    expect(notRunWords("no_families")).toBe("Not tried: the portal doesn't know of families with two or more customers in this company.");
+  });
+
+  it("never asks about a family with a customer listed twice, as in two families", async () => {
+    await twoFamilies();
+    stub.customers.push({ ...stub.customers.find((c) => c.Id === "803")!, ParentRef: { value: "700" } });
+    expect(await result()).toMatchObject({ outcome: "not_run", code: "no_family_balance" });
+    expect(asked()).toEqual([]);
+  });
+
+  it("doesn't pass when what was owed is paid part way through the reads by id, so that only zeros were the same", async () => {
+    await twoFamilies();
+    stub.onApiRequest = (c) => { if (c.path.endsWith("/customer/801")) for (const x of stub.customers) Object.assign(x, { Balance: 0, BalanceWithJobs: 0 }); };
+    expect(await result()).toMatchObject({ outcome: "not_run", code: "no_family_balance", learned: {} });
+    expect(asked()).toHaveLength(2); // the difference, looked at once more
   });
 
   it("isn't tried when the list of customers, which says who is in a family, wasn't as expected", async () => {

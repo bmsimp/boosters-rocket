@@ -122,6 +122,40 @@ describe("the requests a run makes, each counted once", () => {
     expect(await made()).toEqual({ invoices: 159, balances: 159, byId: 570, all: 888 });
   });
 
+  it("every balances query failing: with reads by id working, and with every balance read failing (a day later too), beside the run as it was", async () => {
+    await seedClub(stub, 159, 570);
+    const stored = await db.select().from(familyMoney);
+    const again = async () => { await db.delete(familyMoney); await db.insert(familyMoney).values(stored); await made(); };
+    stub.onQuery = (q, rows) => (isBalances(q) ? { status: 503, body: {} } : rows);
+    for (let i = 0; i < 3; i++) {
+      await run();
+      expect(await made()).toEqual({ invoices: 159, balances: 318, byId: 570, all: 1_047 }); // each query and its retry
+    }
+    expect((await db.select().from(familyMoney)).every((r) => r.customerChecks !== null && r.checkedAt !== null)).toBe(true); // and no check missed
+    await again();
+    stub.onQuery = null;
+    stub.onApiRequest = (c) => { stub.dropApi = isBalances(queryOf(c)); };
+    await run();
+    expect(await made()).toEqual({ invoices: 159, balances: 159, byId: 570, all: 888 }); // no answer is never sent again
+    // Every balance read, the query and those by id, answered with a server error, while invoices are answered.
+    await again();
+    stub.dropApi = false;
+    stub.onApiRequest = (c) => { if (isBalances(queryOf(c)) || /\/customer\/\d+$/.test(c.path)) stub.failNext = 1; };
+    await run();
+    expect(await made()).toEqual({ invoices: 159, balances: 318, byId: 318, all: 795 }); // one failed read by id, and its retry, for each family
+    await run();
+    expect(await made()).toEqual({ invoices: 159, balances: 0, byId: 318, all: 477 }); // with no check on record, by id alone
+    await again();
+    await referenceRun();
+    expect(await made()).toEqual({ invoices: 159, balances: 0, byId: 318, all: 477 });
+    // And with no connection at all the run stops at its first family's invoices, as ever.
+    await again();
+    stub.onApiRequest = null;
+    stub.dropApi = true;
+    expect(await run()).toMatchObject({ ok: false });
+    expect(await made()).toEqual({ invoices: 1, balances: 0, byId: 0, all: 1 });
+  });
+
   it.each<[string, () => void]>([
     ["a server error and its second try", () => { let n = 2; stub.onQuery = (q, rows) => (isBalances(q) && n-- > 0 ? { status: 500, body: {} } : rows); }],
     ["too many requests, once", () => { let n = 1; stub.onQuery = (q, rows) => (isBalances(q) && n-- > 0 ? { status: 429, body: {} } : rows); }],

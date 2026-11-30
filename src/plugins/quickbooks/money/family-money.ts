@@ -160,8 +160,12 @@ async function checkCustomers(familyQboId: string, family: FamilyCustomers, invo
   return { checks, balanceWithJobsCents };
 }
 
-/** QuickBooks refused the balances query, or its answer couldn't be read: the customers are read by id. Anything else is a failure of that read, as one by id is. */
-const QUERY_UNUSABLE = new Set(["http_400", "http_413", "http_414", "fault", "bad_answer"]);
+/**
+ * The balances query was refused, its answer couldn't be read, or it got none (no answer in time, a lost connection or
+ * a server error, after the one retry every read has): the customers are read by id. Not for a 401 or a 429, which are
+ * about every request: more would only make them worse.
+ */
+const readByIdAfter = (code: string): boolean => ["http_400", "http_413", "http_414", "fault", "bad_answer", "timeout", "unreachable"].includes(code) || /^http_5\d\d$/.test(code);
 
 /**
  * That check, in one query for the family's own customers where it can only say what the last one did: that every
@@ -170,9 +174,10 @@ const QUERY_UNUSABLE = new Set(["http_400", "http_413", "http_414", "fault", "ba
  * - there is one customer, which costs the same;
  * - the last check doesn't say, for each customer, that it agreed, or the family's total didn't (a difference on
  *   record is changed or cleared only by reads by id; with no finished check there is no telling whether there was one);
- * - the query is refused, its answer isn't exactly those customers, or anything in it differs: a balance, the total, or
- *   a currency from the one last read by id.
- * A query that fails as a read by id may (no answer, a server error, too many requests) ends the check as one does.
+ * - the query is refused or not answered (readByIdAfter()), its answer isn't exactly those customers, or anything in it
+ *   differs: a balance, the total, or a currency from the one last read by id. The first read by id that fails ends the
+ *   check, so a query that QuickBooks didn't answer costs at most one more failed read.
+ * Any other failure of the query ends the check, as the same failure of a read by id does.
  */
 async function checkForRun(familyQboId: string, family: FamilyCustomers, shown: Figures & { invoices: StoredInvoice[] }, comparable: boolean,
   before: MoneyRow | undefined, o: QboGetOptions): Promise<Check> {
@@ -182,12 +187,12 @@ async function checkForRun(familyQboId: string, family: FamilyCustomers, shown: 
   const last = before && before.realmId === o.realmId ? before : null;
   const currencies = new Map((last?.customerChecks ?? []).map((c) => [c.customerQboId, c.currency]));
   const agreed = last !== null && ids.every((id) => currencies.has(id)) && differing(last.customerChecks).length === 0 && !totalDiffers(last)
-    && !(comparable && (last.balanceWithJobsCents === null || shown.currency === null));
+    && !(comparable && (last.balanceWithJobsCents === null || last.currency === null || shown.currency === null));
   if (ids.length === 1 || !agreed) return byId();
   let balances: Awaited<ReturnType<typeof qboFamilyBalances>>;
   try { balances = await qboFamilyBalances(ids, o); } catch (e) {
     if (!(e instanceof QboError)) throw e;
-    return QUERY_UNUSABLE.has(e.code) ? byId() : { checks: null, balanceWithJobsCents: null };
+    return readByIdAfter(e.code) ? byId() : { checks: null, balanceWithJobsCents: null };
   }
   if (balances === null) return byId();
   const found = await check(async (id) => balances.get(id) ?? null);

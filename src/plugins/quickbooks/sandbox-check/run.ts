@@ -11,6 +11,7 @@ import {
   qboCustomerById, qboFamilyBalances, qboCustomerTypes, qboGet, qboInvoices, qboItems, qboQueryAll, type CustomerAddress,
 } from "@/plugins/quickbooks/connection/client";
 import { getShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { clubToday } from "@/lib/settings/club";
 import { CONTACT_FIELDS } from "@/lib/parents/contact-fields";
 import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
@@ -263,17 +264,29 @@ class Check {
 
   /**
    * The worker's query for one family's balances (checkForRun() in src/plugins/quickbooks/money/family-money.ts), beside
-   * each of the same customers read by id. The family is a customer and those directly under it, with a balance to
-   * compare (zeros would match an answer that is always zero), one with an inactive customer first, and then the
-   * smallest. A difference is looked at once more, since one may have been paid or billed between the reads. Counts only are kept.
+   * each of the same customers read by id. The family is told as the portal tells one (customersOf() in
+   * src/plugins/quickbooks/money/stored.ts): an active customer of the family type with its own students and parents,
+   * here inactive ones too, and nobody else under it. It isn't tried unless the club's shape is layered and is this
+   * company's; a family with a customer listed twice is never asked about. Of the families with a balance to compare
+   * (zeros would match an answer that is always zero), one with an inactive customer goes first, and then the smallest.
+   * A difference is looked at once more, since one may have been paid or billed between the reads. Counts only are kept.
    */
   private async familyBalances(): Promise<void> {
     if (this.results.get("customers")?.outcome !== "as_expected") return this.set("family_balances", "not_run", {}, "needs_earlier");
-    const families = new Map<string, Raw[]>(this.customers.flatMap((c) => { const id = idOf(c); return id ? [[id, [c]]] : []; }));
-    for (const c of this.customers) if (idOf(c)) families.get(ref(c.ParentRef) ?? "")?.push(c);
+    const shape = await getShape();
+    if (shape?.kind !== "layered" || (await getRosterSource()) !== this.run.realmId) return this.set("family_balances", "not_run", {}, "no_families");
+    const listed = new Map<string, number>();
+    for (const c of this.customers) listed.set(String(c.Id), (listed.get(String(c.Id)) ?? 0) + 1);
+    const typeOf = (c: Raw) => ref(c.CustomerTypeRef);
+    const families = new Map<string, Raw[]>(this.customers.flatMap((c) => { const id = idOf(c); return id && c.Active === true && typeOf(c) === shape.familyTypeId ? [[id, [c]]] : []; }));
+    for (const c of this.customers) {
+      const type = typeOf(c);
+      if (idOf(c) && type !== null && (type === shape.studentTypeId || type === shape.parentTypeId)) families.get(ref(c.ParentRef) ?? "")?.push(c);
+    }
     const inactive = (f: Raw[]) => f.filter((c) => c.Active === false).length;
     const amounts = (c: Raw | null | undefined) => [toCents(c?.Balance), toCents(c?.BalanceWithJobs)];
-    const [family] = [...families.values()].filter((f) => f.length > 1 && f.length <= 50 && f.some((c) => amounts(c).some((cents) => cents)))
+    const [family] = [...families.values()]
+      .filter((f) => f.length > 1 && f.length <= 50 && f.every((c) => listed.get(String(c.Id)) === 1) && f.some((c) => amounts(c).some((cents) => cents)))
       .sort((a, b) => Number(inactive(b) > 0) - Number(inactive(a) > 0) || a.length - b.length);
     if (!family) return this.set("family_balances", "not_run", {}, "no_family_balance");
     await this.step("family_balances", [true], async () => {
@@ -283,6 +296,7 @@ class Check {
         const together = await qboFamilyBalances(ids, { reason: "check", signal: this.run.signal, realmId: this.run.realmId });
         if (together === null) return this.set("family_balances", "not_as_expected", { incomplete: true });
         differ = 0;
+        owing = false;
         for (const id of ids) {
           const alone = await this.read(id), one = together.get(id);
           owing ||= amounts(alone).some((cents) => cents);
