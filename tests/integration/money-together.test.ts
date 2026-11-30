@@ -44,7 +44,7 @@ const run = (o: Parameters<typeof runMoneyJob>[0] = {}) => runMoneyJob({ paceMs:
 const audits = async (action: string) => (await db.select().from(auditLog).orderBy(asc(auditLog.id))).filter((r) => r.action === action);
 const lastAudit = async () => (await db.select().from(auditLog).orderBy(asc(auditLog.id))).filter((r) => r.action.startsWith("money.read_all")).at(-1)!.after as Row;
 /** What that run kept from reading families together, taken out of what the rest of it says. */
-const rest = ({ readTogether: _readTogether, ...said }: Row) => said;
+const rest = (said: Row) => Object.fromEntries(Object.entries(said).filter(([key]) => key !== "readTogether"));
 const queryOf = (c: StubCall) => c.query.get("query") ?? "";
 const isBalances = (q: string) => q.startsWith("select Id, Balance, BalanceWithJobs, CurrencyRef from Customer");
 const isTogether = (q: string) => /from Invoice/.test(q) && q.includes("'10'") && q.includes("'402'");
