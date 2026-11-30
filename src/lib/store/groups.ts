@@ -60,6 +60,7 @@ export async function groupItems(itemIds: readonly string[], name: string, sizeN
     // Only the photo the group takes leaves its item: the others stay on theirs, for an ungroup.
     if (photo) await tx.update(storeItem).set({ photoId: null }).where(and(inArray(storeItem.id, ids), eq(storeItem.photoId, photo)));
     const [group] = await tx.insert(storeItem).values({ source, sourceId: `${GROUP_PREFIX}${randomUUID()}`, name: title, description: inOrder[0]!.description,
+      ownDescription: inOrder.find((i) => i.ownDescription !== "")?.ownDescription ?? "",
       photoId: photo, shown, place: firstShown.length ? Math.min(...firstShown) : top + 1 }).returning({ id: storeItem.id });
     for (let k = 0; k < inOrder.length; k++) {
       await tx.update(storeOption).set({ itemId: group!.id, name: sizes[k]!, place: k + 1, updatedAt: now }).where(eq(storeOption.id, oneOf.get(inOrder[k]!.id)!.id));

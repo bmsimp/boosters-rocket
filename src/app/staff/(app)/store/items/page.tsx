@@ -1,16 +1,17 @@
 import { requireStaffPage } from "@/lib/guards";
+import { can } from "@/lib/permissions/effective";
 import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
 import { booksCatalog, possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
-import { booksToMoveInto, moveState } from "@/lib/store/books-move";
+import { booksToMoveInto, hiddenByMove, moveState } from "@/lib/store/books-move";
 import { paceState } from "@/lib/store/pace";
 import { failedWords, waitWords } from "./move-words";
 import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, type EditItem, type ProductField } from "@/lib/store/catalog";
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
 import type { Plugin, StoreItemFacts } from "@/plugins/types";
-import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
+import { GroupBulk, ReadAndMove, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
 import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow, type ProductStart } from "./rows";
@@ -52,7 +53,9 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const products = w.kind === "portal" ? await productField(items.map((i) => i.id)) : null;
   const noProduct = products ? shown.filter((i) => !products.chosen.get(i.id)?.active).length : 0;
   const into = w.kind === "portal" ? await booksToMoveInto() : null;
-  const notMoved = into ? await notMovedWords(into) : null;
+  const canRead = into ? (await into.slots["store.catalog"]!.pace!.scope()) !== null : false;
+  const notMoved = into ? await notMovedWords(into, canRead) : null;
+  const willHide = into ? await hiddenByMove(into) : null;
   // One that never moves by itself, as someone chose since (Store settings, or QuickBooks turned on): staff read why.
   const left = w.kind === "portal" && !into ? await leftInPortal() : null;
   const price = (i: StaffItem) => (i.low === i.high ? formatMoney(i.low) : `${formatMoney(i.low)} to ${formatMoney(i.high)}`);
@@ -83,7 +86,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     ...(adds ? [{ key: "tax", header: "Sales tax", cell: taxOf }] : []),
     { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.sizes === 0 ? "None" : i.countedAtSource === "none" ? i.left : <>{i.left}<span className="when">{i.countedAtSource === "all" ? "In" : "Some in"} {books}</span></>) },
     { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Can&apos;t be sold now</StatusBadge>
-      : <StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>) },
+      : <><StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>{willHide?.has(i.id) && <span className="when">Hidden by the move</span>}</>) },
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
       return e ? <ChangeItem item={e} product={productStart(products, e.id)} /> : null;
@@ -114,7 +117,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
           </>
           : catalog?.manageUrl && w.kind === "provider" ? <LinkButton variant="outlined" plain href={catalog.manageUrl}>Open {w.plugin.name}&apos;s item list</LinkButton>
           : w.kind === "portal" ? <>
-            {into && <RowPress label={`Read items from ${into.nouns?.books ?? into.name}`} busyLabel="Reading…" who="" variant="outlined" size="lg" onPage act={readItemsAction} />}
+            {into && canRead && <ReadAndMove books={into.nouns?.books ?? into.name} act={readItemsAction} />}
             <AddItem product={productStart(products, null)} />
           </> : undefined} />}>
       {w.kind === "none" && <Notice tone="info" live="none">The club has no store yet. An Admin chooses where it is on <a href="/staff/settings/store">Settings, Store</a>.</Notice>}
@@ -123,12 +126,13 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       )}
       {left && (
         <Notice tone="info" live="none" title={`This store doesn't move to ${left.books} by itself`} titleId="stays-h">
-          {left.why === "books_turned_on" ? `${left.books} was turned on after this store was set up` : "This store was chosen in Store settings"}, so an Admin chooses there if it should move. Choosing {left.books} doesn&apos;t bring these items along.
+          {left.why === "books_turned_on" ? `${left.books} was turned on after this store was set up.` : "This store was chosen in Store settings."} An Admin can choose {left.books} there, but these items won&apos;t move with it.
+          {can(ctx.effective, "Settings.Store.ReadWrite") && <div className="box-foot"><LinkButton variant="tonal" href="/staff/settings/store">Open Store settings</LinkButton></div>}
         </Notice>
       )}
       {noProduct > 0 && products && (
         <Notice tone="warning" live="none" title={`${noProduct === 1 ? "1 item has" : `${noProduct} items have`} no ${products.label}`} titleId="no-product-h">
-          Families pay for {noProduct === 1 ? "it" : "them"} at the booster table, not online. Choose one with Change this item.
+          Families pay for {noProduct === 1 ? "it" : "them"} at the booster table, not online. {noProduct === 1 ? "Choose one" : "Choose a product for each one"} with Change this item.
         </Notice>
       )}
       {create && await create.open({ e: ctx.effective })}
@@ -209,14 +213,14 @@ async function leftInPortal(): Promise<{ books: string; why: "chosen" | "books_t
 }
 
 /** Why the portal's store hasn't moved into the books yet, and what comes next, in at most two sentences. */
-async function notMovedWords(into: Plugin): Promise<string> {
+async function notMovedWords(into: Plugin, canRead: boolean): Promise<string> {
   const books = into.nouns?.books ?? into.name;
-  const [move, pace, scope] = await Promise.all([moveState(), paceState(into), into.slots["store.catalog"]!.pace!.scope()]);
-  if (scope === null) return `An Admin needs to connect ${books}, or its families need to be read, first. Until then, families see this store as it is.`;
-  // A read that has failed since says nothing of whether the last good one's reason still holds: it is said first.
-  if (pace?.failed) return `${failedWords(pace.why, books)} It's tried again later${move?.state === "waits" ? `; the last good read said: ${waitWords(move.why, books)}` : ", and until then families see this store as it is."}`;
+  const [move, pace] = await Promise.all([moveState(), paceState(into)]);
+  if (!canRead) return `An Admin needs to connect ${books} and read the roster, on its page in Settings. Until then, families see this store as it is.`;
+  // The last good read's reason may no longer hold once a later one has failed: only the failure is said.
+  if (pace?.failed) return `${failedWords(pace.why, books)} It's tried again later, and until then families see this store as it is.`;
   if (move?.state === "waits") return waitWords(move.why, books);
-  return `The next good read of ${books} moves it, unless that would leave families with no items. Items without a product that can be sold are then hidden.`;
+  return `The next good read moves one item for each priced ${books} product, under its ${books} name, and hides the rest. Nothing moves if families would see no items.`;
 }
 
 /** Add an item, the page's main press with the portal's own store: its Drawer holds the item's form, empty. */
@@ -242,10 +246,10 @@ function ChangeItem({ item, product }: { item: EditItem; product?: ProductStart 
 function ChangeDetails({ item, books }: { item: DetailItem; books: string }) {
   return (
     <Drawer param="details" value={item.id} label={<>Change store details<span className="visually-hidden">: {item.name}</span></>} title={item.name} variant="tonal" size="sm"
-      description={item.sizesAre === "here" ? `Its name and sales tax come from ${books}. Its sizes, prices and stock are kept here.`
-        : item.sizesAre === "group" ? `Each size's price and sales tax come from ${books}. Here you change the photo, size names and any stock kept here.`
-        : item.sizes.some((s) => s.atSource) ? `Its name, price, sales tax and stock come from ${books}. Here you add a photo and sizes.`
-        : `Its name, price and sales tax come from ${books}. Here you add a photo, sizes and stock.`}>
+      description={item.sizesAre === "here" ? `Its name and sales tax come from ${books}. Its description, sizes, prices and stock are kept here.`
+        : item.sizesAre === "group" ? `Each size's price and sales tax come from ${books}. Here you change the description, photo, size names and any stock kept here.`
+        : item.sizes.some((s) => s.atSource) ? `Its name, price, sales tax and stock come from ${books}. Here you add a description, photo and sizes.`
+        : `Its name, price and sales tax come from ${books}. Here you add a description, photo, sizes and stock.`}>
       <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} details={{ sizesAre: item.sizesAre, booksName: books, booksOf: possessive(books) }}
         label="Save store details" busyLabel="Saving…" save={saveDetailsAction.bind(null, item.id)} />
     </Drawer>

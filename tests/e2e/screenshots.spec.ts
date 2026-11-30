@@ -1118,6 +1118,13 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
         const r = b.getBoundingClientRect();
         return { label: (b.textContent ?? "").slice(0, 40), round: parseFloat(getComputedStyle(b).borderTopLeftRadius) >= r.height / 2, tall: Math.round(r.height), clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 };
       }));
+      // The tick box for every row is there to see and press wherever the table has its row boxes' column or cards.
+      if (width >= 840) {
+        const all = await page.locator(".store-table thead .bulk-check label").boundingBox();
+        expect.soft(all && Math.min(all.width, all.height) >= 48 && all.x >= 0, `the select-all box at ${width}px, ${textSize} text: ${JSON.stringify(all)}`).toBe(true);
+        const lefts = await page.locator(".store-table .bulk-check input").evaluateAll((boxes) => [...new Set(boxes.map((b) => Math.round(b.getBoundingClientRect().left)))]);
+        expect.soft(lefts.length === 1 || Math.max(...lefts) - Math.min(...lefts) <= 1, `the tick boxes in one line at ${width}px, ${textSize} text: ${lefts}`).toBe(true);
+      }
       expect.soft(buttons.length, "row buttons").toBeGreaterThan(6);
       expect.soft(buttons.filter((b) => !b.round || b.tall < 48 || b.clipped), `row buttons at ${width}px, ${textSize} text`).toEqual([]);
       if (textSize !== "standard" && [390, 1200, 1440, 1920].includes(width)) await page.screenshot(shot(`store-q1-grouped-${textSize}-${width}`, info.project.name));
@@ -1140,8 +1147,16 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
     await page.goto("/staff/store/items");
     await expect(page.getByText("This store hasn't moved to QuickBooks yet")).toBeVisible();
+    const openMove = page.getByRole("button", { name: "Read items and move this store" });
     await settle(page);
     await page.screenshot(shot("store-q1-not-moved", info.project.name));
+    if (await openMove.count()) {
+      await openMove.click();
+      const confirm = page.getByRole("dialog", { name: /Read items and move this store/ });
+      await expect(confirm).toBeVisible();
+      await drawerShot(confirm, "store-q1-move-confirm");
+      await confirm.getByRole("button", { name: "Cancel" }).click();
+    }
     await sql`UPDATE setting SET value = ${sql.json({ where: "quickbooks" })} WHERE key = 'store.where'`;
 
     await page.goto("/staff/settings/store");
@@ -1151,7 +1166,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
     await page.goto("/staff/settings/store");
     await page.getByRole("radio", { name: /^QuickBooks Online/ }).check();
-    await expect(page.getByText("Your current items leave the store until you create them in QuickBooks Online.")).toBeVisible();
+    await expect(page.getByText("Wait for the move on Store items to keep items that can move.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-move", info.project.name));
   } finally {

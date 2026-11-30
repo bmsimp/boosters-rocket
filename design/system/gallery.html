@@ -1149,11 +1149,19 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
    side under their labels and its buttons on a line of their own, fully round and each on one line. */
 @media (min-width: 840px) and (max-width: 1919.98px) {
   :root:is([data-text="large"], [data-text="larger"]) .store-table {
-    &, caption, tbody, tr, th, td { display: block; }
-    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    &, caption, thead, tbody, tr, th, td { display: block; }
+    thead { position: static; width: auto; height: auto; clip: auto; overflow: visible; }
+    thead tr { position: relative; background: var(--surface-container-highest); }
+    thead th.t-check { box-sizing: border-box; width: calc(var(--box-pad, 0px) + 56px); height: auto; border: 0; padding: var(--s3) 0 var(--s3) var(--box-pad, 0px); } /* as wide as a row's, so their boxes are in one line */
+    thead th:not(.t-check) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     tbody tr { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--s3) var(--s4);
       padding: var(--s4) var(--box-pad, 0px) var(--s4) calc(var(--box-pad, 0px) + 3.5rem); border-top: 1px solid var(--outline-variant); }
     tbody tr:has(.bulk-check input:checked) { background: var(--secondary-container); color: var(--on-secondary-container); }
+    @media (hover: hover) {
+      tbody tr:hover { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--card)); }
+      tbody tr:has(.bulk-check input:checked):hover { background: color-mix(in srgb, var(--on-secondary-container) var(--sl-hover), var(--secondary-container)); }
+    }
+    tbody tr > *, tbody tr:hover > * { background: none; }
     tbody :is(th, td) { height: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
     tbody .t-check { position: absolute; top: var(--s4); left: var(--box-pad, 0px); }
     tbody th[scope="row"], tbody td.t-quiet { grid-column: 1 / -1; }

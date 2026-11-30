@@ -1,4 +1,5 @@
 import { requireStaffPage } from "@/lib/guards";
+import { booksToMoveInto } from "@/lib/store/books-move";
 import { booksCatalog, payWayOf, storedWhere, storeWhere } from "@/lib/store/where";
 import { storePlugins } from "@/lib/store/staff";
 import { Card, LinkButton } from "@/app/components/ui";
@@ -33,8 +34,11 @@ export default async function StoreSettingsPage() {
   ];
   // Leaving the portal's own store while books with a catalog are on is one way: said before the press.
   const noWayBack = books && current === "portal" ? `You can't choose the portal's store again while ${books.name} is on.` : undefined;
+  const into = await booksToMoveInto(); // the store is to move into them by itself
   const offered = options.map((o) => ({ ...o, warn: o.value === "portal" || !noWayBack ? undefined
-    : o.value === books!.key ? `Your current items leave the store until you create them in ${books!.name}. ${noWayBack}` : noWayBack }));
+    : o.value === books!.key ? (into ? `Wait for the move on Store items to keep items that can move. Choosing ${books!.name} now leaves them all behind, and you can't go back while ${books!.name} is on.`
+      : `Your current items leave the store, and none of them moves with it. ${noWayBack}`) : noWayBack,
+    warnLink: into && o.value === books!.key ? { href: "/staff/store/items", label: "Open Store items" } : undefined }));
   const known = options.some((o) => o.value === current) ? current : "none";
   const step = w.kind === "provider" ? await w.plugin.slots["store.connect"]?.step({ canChange: true }) : null;
   return (

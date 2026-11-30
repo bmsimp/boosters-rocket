@@ -97,10 +97,29 @@ export function Ungroup({ name, shown, empty, act }: { name: string; shown: bool
   return (
     <ConfirmDialog label={empty ? "Remove this group" : "Ungroup these sizes"} context={name} title={empty ? `Remove ${name}?` : `Ungroup ${name}?`} variant={empty ? "danger" : "text"} size="sm"
       busyLabel={empty ? "Removing…" : "Ungrouping…"} answerHere={sayOnPage === null}
-      consequence={empty ? "The group and its photo are removed, and its items come back separately, hidden, if they can be sold again." : `The group's name and size names are removed, and ${shown ? "families see each size as its own item" : "each size is its own hidden item"}.`}
+      consequence={empty ? "The group, its description and its photo are removed, and its items come back separately, hidden, if they can be sold again." : `The group's name, description and size names are removed, and ${shown ? "families see each size as its own item" : "each size is its own hidden item"}.`}
       act={async () => {
         const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
         if (r.ok) { sayOnPage?.(r); router.refresh(); }
+        return r;
+      }} />
+  );
+}
+
+/**
+ * Read items from the books while the portal's store is still to move into them: the read may move it, so it says so
+ * first, behind a confirm. Its answer is drawn under the page's head.
+ */
+export function ReadAndMove({ books, act }: { books: string; act: () => Promise<Done> }) {
+  const router = useRouter();
+  const sayOnPage = usePageAnswer();
+  return (
+    <ConfirmDialog label="Read items and move this store" title={`Read items and move this store to ${books}?`} variant="outlined" size="lg" busyLabel="Reading…" answerHere={sayOnPage === null}
+      consequence={`If the read works, the store may move to ${books} and hide items that can't move, and you can't move it back while ${books} is on.`}
+      act={async () => {
+        const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
+        if (r.ok) sayOnPage?.(r);
+        router.refresh();
         return r;
       }} />
   );

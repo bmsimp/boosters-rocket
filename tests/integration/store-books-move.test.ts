@@ -18,7 +18,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, qboConnection, qboItem, qboStoreInvoice, qboStoreItem, setting, storeBagLine, storeItem, storeOption, storeOrder, storePhoto } from "@/lib/db/schema";
-import { booksToMoveInto, moveState } from "@/lib/store/books-move";
+import { booksToMoveInto, hiddenByMove, moveState } from "@/lib/store/books-move";
 import { checkoutBag } from "@/lib/store/bag";
 import { saveItem } from "@/lib/store/catalog";
 import { runStoreJob } from "@/lib/store/job";
@@ -160,7 +160,7 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("This store hasn&#x27;t moved to QuickBooks yet");
-    expect(html).toContain("QuickBooks&#x27; items couldn&#x27;t be read or saved. It&#x27;s tried again later");
+    expect(html).toContain("The items couldn&#x27;t be read from QuickBooks or saved. It&#x27;s tried again later");
     stub.failItems = false;
     // A list cut short: its first page comes, its second fails, and nothing of it is used.
     stub.items = [...stub.items, ...Array.from({ length: 1000 }, (_, n) => ITEM(String(2000 + n), `Item ${n}`))];
@@ -181,7 +181,7 @@ describe("until the store moves", () => {
     expect(stub.apiCalls().length).toBe(from);
     expect(await everything()).toBe(was);
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("An Admin needs to connect QuickBooks, or its families need to be read, first.");
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("An Admin needs to connect QuickBooks and read the roster, on its page in Settings.");
   });
 
   it("an empty list moves nothing: one that says nothing over a kept list, and one with nothing to sell", async () => {
@@ -204,7 +204,7 @@ describe("until the store moves", () => {
     expect(await move()).toMatchObject({ ok: true, waits: "would_be_empty" });
     expect(await everything()).toBe(was);
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("so moving would empty the store.");
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("Moving now would leave families with no items, so nothing moved.");
     stub.items[0]!.UnitPrice = 10;
     expect(await move()).toMatchObject({ ok: true });
     expect(await where()).toEqual({ where: "quickbooks" });
@@ -237,7 +237,7 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("This store doesn&#x27;t move to QuickBooks by itself");
-    expect(html).toContain("QuickBooks was turned on after this store was set up, so an Admin chooses there if it should move.");
+    expect(html).toContain("QuickBooks was turned on after this store was set up. An Admin can choose QuickBooks there, but these items won&#x27;t move with it.");
     await db.update(setting).set({ value: { state: "left", why: "chosen", at: "" } }).where(eq(setting.key, "store.books_move"));
     expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("This store was chosen in Store settings");
     // Chosen again after it had moved: it still says so.
@@ -257,10 +257,29 @@ describe("until the store moves", () => {
     expect(await move()).toMatchObject({ ok: true, waits: "would_be_empty" });
     stub.failItems = true;
     expect((await staff()).ok).toBe(false);
-    // Both are said: that the last read failed, and what the last good one said.
-    const both = await renderPage(StoreItemsPage, { searchParams: {} });
-    expect(both).toContain("couldn&#x27;t be read or saved. It&#x27;s tried again later; the last good read said:");
-    expect(both).toContain("Choose one with Change this item, then read the items again.");
+    // Only the failure is said: the last good read's reason may no longer hold.
+    const failed = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(failed).toContain("The items couldn&#x27;t be read from QuickBooks or saved. It&#x27;s tried again later");
+    expect(failed).not.toContain("Moving now would leave families with no items");
+  });
+
+  it("marks just what the move would hide, by the move's own rule, only once a whole list has been read", async () => {
+    const second = await seedStoreItem({ name: "Second tee", place: 7, options: [{ name: "One size", priceCents: 1500 }] });
+    await link(second.itemId, "71"); // shares the first one's product
+    expect(await hiddenByMove(quickbooks)).toBeNull(); // the list kept has no prices yet
+    asStaff(keeper);
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).not.toContain("Hidden by the move");
+    stub.items.find((i) => i.Id === "72")!.UnitPrice = 0;
+    expect((await readItems({ reason: "staff", actor: actor(), ip: null })).ok).toBe(true);
+    const said = await hiddenByMove(quickbooks);
+    expect(said).toEqual(new Set([cap.itemId, lone.itemId, second.itemId]));
+    const html = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(html.match(/Hidden by the move/g)).toHaveLength(3);
+    expect(html).toContain("Read items and move this store");
+    const shown = (await db.select().from(storeItem).where(eq(storeItem.shown, true))).map((i) => i.id);
+    expect((await move()).ok).toBe(true);
+    const still = new Set((await db.select().from(storeItem).where(eq(storeItem.shown, true))).map((i) => i.id));
+    expect(new Set(shown.filter((id) => !still.has(id)))).toEqual(said);
   });
 
   it("says each way a read can end in its own words", () => {
@@ -268,7 +287,7 @@ describe("until the store moves", () => {
       "QuickBooks needs an Admin to connect it, or a change of company is under way.",
       ...Array(3).fill("QuickBooks was read, but the store couldn't be changed just then."),
       "Another QuickBooks company was connected while the items were being read.",
-      ...Array(3).fill("QuickBooks' items couldn't be read or saved.")]);
+      ...Array(3).fill("The items couldn't be read from QuickBooks or saved.")]);
   });
 
   it("never moves a club that chose a place for its store since, before the read or while it is made", async () => {

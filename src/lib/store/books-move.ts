@@ -25,7 +25,7 @@ import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
-import { PLUGINS_ON_KEY, type Plugin } from "@/plugins/types";
+import { PLUGINS_ON_KEY, type Plugin, type StorePortalLink } from "@/plugins/types";
 import { STORE_WHERE_KEY } from "./rules";
 import { booksCatalog, storedWhere } from "./where";
 
@@ -83,6 +83,34 @@ export async function lockForMove(tx: Tx, plugin: Plugin): Promise<boolean> {
   return (await booksToMoveInto(tx))?.key === plugin.key;
 }
 
+/** The portal's items in the store's own order, the database's: shown first, by place, name and id. */
+const portal = and(eq(storeItem.source, "portal"), isNull(storeItem.goneAt));
+const inStoreOrder = (q: Tx | typeof db) => q.select().from(storeItem).where(portal).orderBy(desc(storeItem.shown), asc(storeItem.place), asc(storeItem.name), asc(storeItem.id));
+
+/** Which items become which product: the first in the store's order of those tied to each product that can be sold. */
+function becoming(items: readonly { id: string }[], links: ReadonlyMap<string, StorePortalLink>): Map<string, string> {
+  const becomes = new Map<string, string>(), taken = new Set<string>();
+  for (const i of items) {
+    const link = links.get(i.id);
+    if (!link?.sold || taken.has(link.product)) continue;
+    taken.add(link.product);
+    becomes.set(i.id, link.product);
+  }
+  return becomes;
+}
+
+/**
+ * Of the items families see, those the move would hide as things stand in the list last read, for Store items to say
+ * before it; null until a whole list has been read (what a product's price is isn't known before).
+ */
+export async function hiddenByMove(books: Plugin): Promise<Set<string> | null> {
+  const items = await inStoreOrder(db);
+  const links = await books.slots["store.catalog"]?.portalPreview?.(items.map((i) => i.id)) ?? null;
+  if (links === null) return null;
+  const becomes = becoming(items, links);
+  return new Set(items.filter((i) => i.shown && !becomes.has(i.id)).map((i) => i.id));
+}
+
 /**
  * The move, inside the save of a good read and under its locks: `sold` is every product the read says can be sold, and
  * `scope` the company it read. Answers why it waits, with nothing changed but that being kept, or null once moved.
@@ -91,24 +119,15 @@ export async function moveIntoBooks(tx: Tx, plugin: Plugin, o: { scope: string; 
   const at = new Date().toISOString();
   const wait = async (why: MoveWait): Promise<MoveWait> => { await keep(tx, { state: "waits", why, at }); return why; };
   // Held in id order, then taken in the store's own order, the database's: shown first, by place, name and id.
-  const portal = and(eq(storeItem.source, "portal"), isNull(storeItem.goneAt));
   await tx.select({ id: storeItem.id }).from(storeItem).where(portal).orderBy(asc(storeItem.id)).for("update");
-  const items = await tx.select().from(storeItem).where(portal).orderBy(desc(storeItem.shown), asc(storeItem.place), asc(storeItem.name), asc(storeItem.id));
+  const items = await inStoreOrder(tx);
   const ids = items.map((i) => i.id);
   const links = await plugin.slots["store.catalog"]!.portalLinks!(tx, o.scope, ids);
-  const becomes = new Map<string, string>(); // item to product, one item a product
-  const taken = new Set<string>();
-  let shared = 0, cantBeSold = 0;
-  for (const i of items) {
-    const link = links.get(i.id);
-    if (!link) continue;
-    const { product } = link;
-    if (o.sold.has(product) !== link.sold) return "read_again"; // a newer list says otherwise: before anything is written
-    if (!o.sold.has(product)) { cantBeSold += 1; continue; }
-    if (taken.has(product)) { shared += 1; continue; }
-    taken.add(product);
-    becomes.set(i.id, product);
-  }
+  // A newer list says otherwise of one: before anything is written. From here the read and the list are one.
+  for (const link of links.values()) if (o.sold.has(link.product) !== link.sold) return "read_again";
+  const becomes = becoming(items, links);
+  const taken = new Set(becomes.values());
+  const cantBeSold = items.filter((i) => links.get(i.id)?.sold === false).length, shared = links.size - cantBeSold - becomes.size;
   if (o.sold.size === 0) return wait("nothing_to_sell"); // after the two have been seen to agree
   if (taken.size > 0) {
     const [there] = await tx.select({ id: storeItem.id }).from(storeItem)

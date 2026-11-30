@@ -482,6 +482,8 @@ export type Slots = {
      * of the portal's store into the books (src/lib/store/books-move.ts). Only books the store moves into have it.
      */
     portalLinks?(tx: Tx, scope: string, itemIds: readonly string[]): Promise<Map<string, StorePortalLink>>;
+    /** The same for these items now, in the list last kept, outside any transaction: null until a whole list of this company has been read. */
+    portalPreview?(itemIds: readonly string[]): Promise<Map<string, StorePortalLink> | null>;
     /**
      * Whether the store may move into these books now, held so until the transaction ends (QuickBooks: connected to this
      * company, needing no Admin, with no change of company asked for). Asked after `pace.still()`, before the store's locks.

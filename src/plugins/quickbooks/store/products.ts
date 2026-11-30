@@ -4,15 +4,16 @@
 // services as last read (`qbo_item`, src/plugins/quickbooks/money/items.ts), in the company the roster was read from;
 // their names are QuickBooks text, drawn as text only.
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { qboItem, qboStoreItem } from "@/lib/db/schema";
+import { qboItem, qboStoreItem, setting } from "@/lib/db/schema";
 import type { StoreItemProduct, StorePortalLink } from "@/plugins/types";
 import { sourceText } from "@/lib/store/rules";
 import { SOLD_TYPES } from "./catalog";
 import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { listItems } from "@/plugins/quickbooks/money/items";
+import { LIST_KEY } from "@/plugins/quickbooks/money/run-keys";
 
 /** QuickBooks' active products and services, as last read, for the field's list. */
 export async function productChoices(): Promise<StoreItemProduct[]> {
@@ -65,4 +66,14 @@ export async function portalLinks(tx: Tx, realmId: string, itemIds: readonly str
   return new Map(rows.filter((r) => isQboId(r.product)).map((r) => [String(r.itemId),
     { product: r.product, sold: r.active === true && (SOLD_TYPES as readonly (string | null)[]).includes(r.type) && (r.price ?? 0) > 0
       && sourceText(r.name ?? "", 200, { oneLine: true }) !== "" }])); // the core takes no item whose name is empty once tidied (cleanItem())
+}
+
+/** The same, for staff to see before the move. Null until this company's whole list has been read since prices are kept (`LIST_KEY`). */
+export async function portalPreview(itemIds: readonly string[]): Promise<Map<string, StorePortalLink> | null> {
+  return db.transaction(async (tx) => {
+    const realmId = await getRosterSource(tx);
+    if (realmId === null) return null;
+    const [list] = await tx.select({ key: setting.key }).from(setting).where(and(eq(setting.key, LIST_KEY), sql`${setting.value}->>'realmId' = ${realmId}`));
+    return list ? portalLinks(tx, realmId, itemIds) : null;
+  });
 }
