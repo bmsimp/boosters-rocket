@@ -162,7 +162,7 @@ test("a press runs once, however it is pressed, and says it is running", async (
     await m.go.evaluate((el: HTMLElement) => { el.click(); el.click(); });
     await answers.asked;
     await expect(m.moving).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByText("Once the move starts, leaving this page doesn't cancel it.")).toBeVisible();
+    await expect(page.getByText("The move can't be undone, and leaving this page doesn't cancel it once it starts.")).toBeVisible();
     await m.moving.focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");

@@ -3,7 +3,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { booksToMoveInto, movePlan, type MoveRow } from "@/lib/store/books-move";
 import { paceState } from "@/lib/store/pace";
 import { booksCatalog, storedWhere } from "@/lib/store/where";
-import { Card, List, ListRow, Notice, PageHeader } from "@/app/components/ui";
+import { Card, LinkButton, List, ListRow, Notice, PageHeader } from "@/app/components/ui";
 import { moveStoreAction } from "../../actions";
 import { failedWords, leftWords, MOVE_TOP, notMovedWords, productOf } from "../move-words";
 import { MoveConfirm } from "./move-confirm";
@@ -45,12 +45,14 @@ export default async function MoveStorePage() {
   const first = { id: MOVE_TOP, tabIndex: -1 };
   return (
     <main className="wrap single">
-      <p className="back-to-settings"><a href="/staff/store/items">Back to Store items</a></p>
-      <PageHeader title={`Move this store to ${books}`}
-        lede={!ready ? undefined : rows.length === 0 ? "Families see the change at once. It can't be undone."
-          : `${items(moves.length)} will move${hidden.length > 0 ? ` and ${hidden.length} will be hidden` : ""}. This happens at once and can't be undone.`} />
+      <div>{/* so the page head keeps no room of its own for the way back, a plain link above it */}
+        <p className="back-to-settings"><a href="/staff/store/items">Back to Store items</a></p>
+        <PageHeader title={`Move this store to ${books}`}
+          lede={!ready ? undefined : rows.length === 0 ? "Families see the change at once. It can't be undone."
+            : `${items(moves.length)} will move${hidden.length > 0 ? ` and ${hidden.length} will be hidden` : ""}. This happens at once and can't be undone.`} />
+      </div>
       <MoveConfirm books={books} hides={hidden.length} seen={ready?.digest ?? null} act={moveStoreAction}>
-        {why !== null && <Notice tone="info" live="none">{why}</Notice>}
+        {why !== null && <Notice tone="info" live="none">{why}<div className="box-foot"><LinkButton variant="tonal" plain href="/staff/store/items">Open Store items</LinkButton></div></Notice>}
         {pace?.failed && (
           <Notice tone="warning" live="none" title={`The last read of ${books} didn't work`} titleId="read-failed-h">
             {failedWords(pace.why, books)}{ready && " What would move may be out of date."}

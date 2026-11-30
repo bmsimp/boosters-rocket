@@ -45,7 +45,7 @@ export function MoveConfirm({ books, hides, seen, act, children }: {
       {state && <ActionOutcome state={state} ref={answer} />}
       {moved && <div className="box-foot"><LinkButton size="lg" plain href="/staff/store/items">Open Store items</LinkButton></div>}
       {!moved && (pending || (seen !== null && checked === seen)) && <div className="stack">
-        <p className="hint">Once the move starts, leaving this page doesn&apos;t cancel it.</p>
+        <p className="hint">The move can&apos;t be undone, and leaving this page doesn&apos;t cancel it once it starts.</p>
         <p><Button id={go} size="lg" className="store-move-press" busy={pending} onClick={press}>{pending ? "Moving…" : label}</Button></p>
       </div>}
       {!moved && !pending && seen !== null && checked !== seen && (

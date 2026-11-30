@@ -344,7 +344,7 @@ describe("until the store moves", () => {
     const review = await renderPage(MoveStorePage);
     for (const words of ["Back to Store items", "2 items will move", "New name, from its product: Spirit wear sales", "New name, from its product: Pin sales (in Pins)", "names come from QuickBooks and can only be changed there", "families will read the one in QuickBooks: “Enamel, one inch.”",
       "3 items will be hidden", "Its product, Fundraiser sales, has no price in QuickBooks", "Its product, Spirit wear sales, goes to Band T-shirt", "No QuickBooks product",
-      "1 item already hidden will be left behind", "Items left behind can&#x27;t be linked later", "2 items will move and 3 will be hidden. This happens at once and can&#x27;t be undone.", "Once the move starts, leaving this page doesn&#x27;t cancel it.", "Move this store and hide 3 items"]) expect(review, words).toContain(words);
+      "1 item already hidden will be left behind", "Items left behind can&#x27;t be linked later", "2 items will move and 3 will be hidden. This happens at once and can&#x27;t be undone.", "The move can&#x27;t be undone, and leaving this page doesn&#x27;t cancel it once it starts.", "Move this store and hide 3 items"]) expect(review, words).toContain(words);
     expect(html.match(/Would be hidden by the move/g)).toHaveLength(3);
     const shown = (await db.select().from(storeItem).where(eq(storeItem.shown, true))).map((i) => i.id);
     expect(await press(seen)).toMatchObject({ ok: true, moved: true });
