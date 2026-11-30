@@ -42,9 +42,10 @@ installation with. `docker compose ps` shows what is running, and `docker compos
   the connection was ended. An Admin reconnects: [reconnecting QuickBooks](quickbooks-reconnect.md#the-same-company).
 - **"Needs attention"**, with one of these notes:
   - "The QuickBooks connection couldn't be refreshed" or "expires within 30 days": reconnect the same company.
-  - "The last roster refresh failed": the note gives Intuit's reason. The worker tries again 15 minutes after each
-    failure, whatever the read is for; **Refresh** on the Roster page works after 5. Changes that need the roster read
-    first wait for a good read and lose no tries. If it repeats, check that the Intuit app's keys
+  - "The last roster refresh failed": the note gives Intuit's reason. After a failed roster
+    read, the worker waits 15 minutes before trying again; you can press **Refresh** on the Roster page after 5 minutes.
+    Changes that need a fresh roster wait for a successful read, and the wait doesn't use up any of their tries. If it
+    repeats, check that the Intuit app's keys
     are still valid on the developer site, then reconnect. A refresh only stores QuickBooks' customer list: it changes
     none of the portal's own families, students or sign-ins, so while it fails the portal goes on as it was, with
     families seeing their invoices as last read. (An older run may still give a reason that is the portal's own: "The
@@ -172,14 +173,6 @@ Rocket nothing. The worker renews the connection at least once a day, so while c
   stopped; if it keeps stopping, look at the QuickBooks line.
 - **"... finished more than 2 days ago."** It should run daily: check the worker line.
 
-## Calls to QuickBooks
-
-This line never warns and there is nothing to fix. It estimates how many times the portal read the club's real books in
-a way Intuit counts, over the last 30 full days and so far this month, and what most of those reads were for. Days and
-months run on UTC. Until 30 full days have been counted, it says how many have. It is an estimate, and Intuit's own
-count decides: the portal can miss a few seconds of calls when its server restarts, and leaves out calls that got no
-answer, which Intuit may still have counted. Changes sent to QuickBooks and calls to a sandbox company aren't included.
-
 ## Buy-out invoices
 
 The check of each volunteer buy-out's invoice that follows the daily read of every family's invoices: a paid one is
@@ -196,6 +189,15 @@ holds under the family, is flagged for the club.
   private note reads "Booster Rocket buy-out". For a student QuickBooks holds under another family, or inactive, put
   the student back in QuickBooks if that was a mistake, or void the invoice there and close the buy-out. The flag goes
   by itself once a later check finds the invoice where it belongs, its student back under the family.
+
+## Calls to QuickBooks
+
+This line never warns, and there is nothing to fix. It shows about how many times the portal read the club's real books
+in a way Intuit counts, in the last 30 full days and so far this month, with what most of those reads were for. Days and
+months run on UTC, so near midnight "this month" can differ from the club's. Until 30 full days have been counted, it
+says how many have. If counting began this month, the month's figure starts then too. The portal can miss a few seconds
+of calls when its server restarts, and it leaves out calls that got no answer, which Intuit may still have counted, so
+Intuit's own count decides. Changes sent to QuickBooks and calls to a sandbox company aren't included.
 
 ## Outgoing mail
 

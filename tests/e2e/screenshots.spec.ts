@@ -1075,7 +1075,7 @@ test("the Health page's line about calls to QuickBooks, for the owner to look at
   };
   await sql`DELETE FROM qbo_call_count`;
   try {
-    await look("none", "hasn't counted any calls");
+    await look("none", "No calls to QuickBooks have been counted yet.");
     await reads(6);
     await look("5-days", "in the 5 full days counted so far");
     await sql`DELETE FROM qbo_call_count`;

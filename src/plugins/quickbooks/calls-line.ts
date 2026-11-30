@@ -13,10 +13,10 @@ export const METERED_KINDS = ["query", "record", "company_info", "preferences", 
 export const ESTIMATE_DAYS = 30;
 const TOP_REASONS = 3;
 
-/** Each reason as the line names it, after "mostly for". */
+/** Each reason as the line names it, after "mostly for": alone or in a list, so each ends in its own noun and none runs into the next. */
 export const REASON_WORDS: Record<QboCallReason, string> = {
-  money_run: "the daily read of every family's invoices", parent: "parents' pages", staff: "staff pages", roster: "the roster",
-  write_queue: "changes waiting for QuickBooks", store_items: "store items", store_orders: "store orders", check: "the check of the portal's requests",
+  money_run: "family invoice reads", parent: "parents' pages", staff: "staff pages", roster: "roster reads",
+  write_queue: "QuickBooks change checks", store_items: "store items", store_orders: "store orders", check: "portal request checks",
 };
 
 export type CallEstimate = {
@@ -61,14 +61,15 @@ export function aboutWords(n: number): string {
 
 const listed = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
-/** The estimate in at most two sentences. */
+/** The estimate in at most two sentences, each reason beside the figure it explains. */
 export function estimateWords(e: CallEstimate): string {
-  const theirs = "Days and months are UTC, and Intuit's own count decides.";
-  if (!e.counted) return "The portal hasn't counted any calls to QuickBooks yet. Intuit's own count decides.";
-  const mostly = e.reasons.length ? `, mostly for ${listed(e.reasons.map((r) => REASON_WORDS[r]))}` : "";
-  if (e.days === 0) return `Reads of QuickBooks that Intuit meters: ${aboutWords(e.thisMonth)} so far this month, with no full day counted yet${mostly}. ${theirs}`;
+  const theirs = "The portal's count is only about right, and Intuit's own count decides.";
+  if (!e.counted) return `No calls to QuickBooks have been counted yet. ${theirs}`;
+  const mostly = e.reasons.length ? ` (mostly for ${listed(e.reasons.map((r) => REASON_WORDS[r]))})` : "";
+  // "counted this month": the counting may have begun partway through it.
+  if (e.days === 0) return `Calls to read the club's real books: ${aboutWords(e.thisMonth)} counted this month${mostly}, with no full days counted yet. ${theirs}`;
   const span = e.days === ESTIMATE_DAYS ? `the last ${ESTIMATE_DAYS} full days` : e.days === 1 ? "the 1 full day counted so far" : `the ${e.days} full days counted so far`;
-  return `Reads of QuickBooks that Intuit meters: ${aboutWords(e.inDays)} in ${span} and ${aboutWords(e.thisMonth)} so far this month${mostly}. ${theirs}`;
+  return `Calls to read the club's real books: ${aboutWords(e.inDays)} in ${span}${mostly} and ${aboutWords(e.thisMonth)} counted this month. ${theirs}`;
 }
 
 /** The line, with no state word and nothing to fix: it reports, and never asks anyone to act. */

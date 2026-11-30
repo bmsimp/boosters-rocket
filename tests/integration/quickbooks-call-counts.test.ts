@@ -359,7 +359,7 @@ describe("the Health page's estimate", () => {
 
   it("says nothing is counted yet", async () => {
     expect(await callEstimate(NOW)).toEqual({ counted: false, days: 0, inDays: 0, thisMonth: 0, reasons: [] });
-    expect((await callsLine(NOW)).says).toBe("The portal hasn't counted any calls to QuickBooks yet. Intuit's own count decides.");
+    expect((await callsLine(NOW)).says).toBe("No calls to QuickBooks have been counted yet. The portal's count is only about right, and Intuit's own count decides.");
   });
 
   it("counts only successful production reads: no write, refusal, unanswered call or sandbox call", async () => {
@@ -391,8 +391,8 @@ describe("the Health page's estimate", () => {
     await row(1, 200, { reason: "roster" }); // nothing on the three days between
     await row(0, 40);
     expect(await callEstimate(NOW)).toEqual({ counted: true, days: 5, inDays: 500, thisMonth: 5540, reasons: ["money_run", "roster"] });
-    expect((await callsLine(NOW)).says).toBe("Reads of QuickBooks that Intuit meters: about 500 in the 5 full days counted so far and about 5,500 so far this month, "
-      + "mostly for the daily read of every family's invoices and the roster. Days and months are UTC, and Intuit's own count decides.");
+    expect((await callsLine(NOW)).says).toBe("Calls to read the club's real books: about 500 in the 5 full days counted so far (mostly for family invoice reads and roster reads) "
+      + "and about 5,500 counted this month. The portal's count is only about right, and Intuit's own count decides.");
     expect(await callEstimate(new Date("2026-11-23T23:00:00Z"))).toMatchObject({ days: 0, thisMonth: 5000, reasons: ["money_run"] });
     expect(await callEstimate(new Date("2026-11-24T23:00:00Z"))).toMatchObject({ days: 0 });
     expect(await callEstimate(new Date("2026-11-25T00:00:00Z"))).toMatchObject({ days: 1, inDays: 300 });
@@ -403,7 +403,7 @@ describe("the Health page's estimate", () => {
     await row(2, 600_000);
     const line = await callsLine(NOW);
     expect(line).toMatchObject({ key: "quickbooks_calls", state: "ok", word: "", times: [], notes: [], fix: null });
-    expect(line.says).toContain("about 600,000 in the last 30 full days and about 600,000 so far this month");
+    expect(line.says).toContain("about 600,000 in the last 30 full days (mostly for family invoice reads) and about 600,000 counted this month");
     const reasons = [...QBO_CALL_REASONS];
     for (const e of [{ counted: false, days: 0 }, { counted: true, days: 0 }, { counted: true, days: 1 }, { counted: true, days: 29 }, { counted: true, days: 30 }]) {
       for (const some of [[], reasons.slice(0, 1), reasons.slice(0, 3)]) for (const n of [0, 7, 1_234_567]) {
@@ -411,6 +411,7 @@ describe("the Health page's estimate", () => {
         expect(says.match(/[.!?](\s|$)/g)!.length, says).toBeLessThanOrEqual(2);
         expect(says).toContain("Intuit's own count decides");
         expect(says).not.toMatch(/\$|500,000|limit|allowance|bill\b|cost|price|warn/i);
+        expect(says).toMatch(/\babout\b/);
         expect(says).not.toMatch(/undefined|NaN/);
       }
     }
