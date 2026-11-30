@@ -37,6 +37,7 @@ import { readItems } from "@/plugins/quickbooks/money/items";
 import { beginStoreCheckout } from "@/plugins/quickbooks/store/writes";
 import { readItemsAction } from "@/app/staff/(app)/store/actions";
 import { addToBagAction, checkoutAction } from "@/app/(parent)/store/actions";
+import { failedWords } from "@/app/staff/(app)/store/items/move-words";
 import StoreItemsPage from "@/app/staff/(app)/store/items/page";
 import { scratchDatabase } from "../setup/database-url";
 import { dropScratchDatabase, makeScratchDatabase } from "../setup/worker-databases";
@@ -159,7 +160,7 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("This store hasn&#x27;t moved to QuickBooks yet");
-    expect(html).toContain("QuickBooks couldn&#x27;t be read. It&#x27;s tried again later");
+    expect(html).toContain("QuickBooks&#x27; items couldn&#x27;t be read or saved. It&#x27;s tried again later");
     stub.failItems = false;
     // A list cut short: its first page comes, its second fails, and nothing of it is used.
     stub.items = [...stub.items, ...Array.from({ length: 1000 }, (_, n) => ITEM(String(2000 + n), `Item ${n}`))];
@@ -236,9 +237,12 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("This store doesn&#x27;t move to QuickBooks by itself");
-    expect(html).toContain("QuickBooks was turned on after it was set up");
+    expect(html).toContain("QuickBooks was turned on after this store was set up, so an Admin chooses there if it should move.");
     await db.update(setting).set({ value: { state: "left", why: "chosen", at: "" } }).where(eq(setting.key, "store.books_move"));
-    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("Its place was chosen in Store settings");
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("This store was chosen in Store settings");
+    // Chosen again after it had moved: it still says so.
+    await db.update(setting).set({ value: { state: "moved", at: "" } }).where(eq(setting.key, "store.books_move"));
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("This store was chosen in Store settings");
   });
 
   it("says what stopped it, and what to do about a wait before a later read that failed", async () => {
@@ -253,7 +257,18 @@ describe("until the store moves", () => {
     expect(await move()).toMatchObject({ ok: true, waits: "would_be_empty" });
     stub.failItems = true;
     expect((await staff()).ok).toBe(false);
-    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("Choose one with Change this item, then read the items again.");
+    // Both are said: that the last read failed, and what the last good one said.
+    const both = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(both).toContain("couldn&#x27;t be read or saved. It&#x27;s tried again later; the last good read said:");
+    expect(both).toContain("Choose one with Change this item, then read the items again.");
+  });
+
+  it("says each way a read can end in its own words", () => {
+    expect(["not_ready", "busy", "read_again", "cut_off", "moved", "read_failed", "threw", null].map((w) => failedWords(w, "QuickBooks"))).toEqual([
+      "QuickBooks needs an Admin to connect it, or a change of company is under way.",
+      ...Array(3).fill("QuickBooks was read, but the store couldn't be changed just then."),
+      "Another QuickBooks company was connected while the items were being read.",
+      ...Array(3).fill("QuickBooks' items couldn't be read or saved.")]);
   });
 
   it("never moves a club that chose a place for its store since, before the read or while it is made", async () => {
@@ -594,7 +609,7 @@ describe("the move", () => {
     expect(await moveState()).toMatchObject({ state: "moved" });
   });
 
-  it("leaves the rows in a state with no way back by the setting alone (that older code isn't run here): no shown item of the portal's: there is no way back by the setting alone", async () => {
+  it("leaves no way back by the setting alone (the older code isn't run here): the portal's store has no shown item", async () => {
     expect((await move()).ok).toBe(true);
     // main's storeWhere() knows "portal", "none" and a store plugin's key; "quickbooks" is none of them (kind accounting).
     expect(await where()).toEqual({ where: "quickbooks" });

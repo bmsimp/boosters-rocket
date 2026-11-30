@@ -102,8 +102,9 @@ async function lastBooksTry(tx?: Tx): Promise<z.infer<typeof tried> | null> {
 /**
  * Reads the accounts and preferences again when they are due: staff pressed for it, they were never read from this
  * company, or the last try was a day ago or more. Each try is kept first, as failed, so one that fails or is cut off
- * waits for the next day, a staff member's press or another company, never the next wake. It never throws: the items
- * just read stand either way, and what didn't work is said by booksProblem().
+ * waits for the next day, a staff member's press or another company, never the next wake. What QuickBooks doesn't
+ * give never stops the items just read, and booksProblem() says it. It throws only where a staff member's try couldn't
+ * be begun at all.
  */
 async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date; signal?: AbortSignal }): Promise<void> {
   const id = randomUUID();
@@ -120,7 +121,10 @@ async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date
     if (!o.asked && since !== null && since < BOOKS_EVERY_MS) return false;
     await keep("accounts", tx);
     return true;
-  }).catch(() => false); // not had in time: tried with the next read
+  }).catch((e: unknown) => {
+    if (o.asked) throw e; // staff pressed for these too: their press says it didn't work, and can be pressed again
+    return false; // the worker's items stand, and its next read tries these
+  });
   if (!mine) return;
   try {
     const read = await readStoreBooks(realmId, o);

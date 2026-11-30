@@ -123,7 +123,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       )}
       {left && (
         <Notice tone="info" live="none" title={`This store doesn't move to ${left.books} by itself`} titleId="stays-h">
-          {left.why === "books_turned_on" ? `${left.books} was turned on after it was set up` : "Its place was chosen in Store settings"}, so an Admin decides. Choosing {left.books} there doesn&apos;t bring these items along.
+          {left.why === "books_turned_on" ? `${left.books} was turned on after this store was set up` : "This store was chosen in Store settings"}, so an Admin chooses there if it should move. Choosing {left.books} doesn&apos;t bring these items along.
         </Notice>
       )}
       {noProduct > 0 && products && (
@@ -202,10 +202,10 @@ function productStart(p: ProductField | null, itemId: string | null): ProductSta
   return { label: p.label, hint: p.hint, choices, value: own?.value ?? null };
 }
 
-/** The books the portal's store could have moved into, and why it never does by itself; null when that isn't so. */
+/** The books the portal's store could have moved into, and why it never does by itself (one chosen again after it moved among them); null when that isn't so. */
 async function leftInPortal(): Promise<{ books: string; why: "chosen" | "books_turned_on" } | null> {
   const books = await booksCatalog(), move = await moveState();
-  return books?.slots["store.catalog"]?.portalLinks && move?.state === "left" ? { books: books.nouns?.books ?? books.name, why: move.why } : null;
+  return books?.slots["store.catalog"]?.portalLinks && (move?.state === "left" || move?.state === "moved") ? { books: books.nouns?.books ?? books.name, why: move.state === "left" ? move.why : "chosen" } : null;
 }
 
 /** Why the portal's store hasn't moved into the books yet, and what comes next, in at most two sentences. */
@@ -213,8 +213,9 @@ async function notMovedWords(into: Plugin): Promise<string> {
   const books = into.nouns?.books ?? into.name;
   const [move, pace, scope] = await Promise.all([moveState(), paceState(into), into.slots["store.catalog"]!.pace!.scope()]);
   if (scope === null) return `An Admin needs to connect ${books}, or its families need to be read, first. Until then, families see this store as it is.`;
-  if (move?.state === "waits") return waitWords(move.why, books); // what to do first, whatever a later read came to
-  if (pace?.failed) return `${failedWords(pace.why, books)} It's tried again later, and until then families see this store as it is.`;
+  // A read that has failed since says nothing of whether the last good one's reason still holds: it is said first.
+  if (pace?.failed) return `${failedWords(pace.why, books)} It's tried again later${move?.state === "waits" ? `; the last good read said: ${waitWords(move.why, books)}` : ", and until then families see this store as it is."}`;
+  if (move?.state === "waits") return waitWords(move.why, books);
   return `The next good read of ${books} moves it, unless that would leave families with no items. Items without a product that can be sold are then hidden.`;
 }
 

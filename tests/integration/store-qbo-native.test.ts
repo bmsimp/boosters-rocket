@@ -17,7 +17,7 @@ import { syncCatalog } from "@/lib/store/sync";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
 import { saveDetails } from "@/lib/store/catalog";
 import { storeWhere } from "@/lib/store/where";
-import { myBag } from "@/lib/store/my-store";
+import { myBag, shownItems } from "@/lib/store/my-store";
 import { setStoreWhere } from "@/lib/store/staff";
 import { sizeNamesOf } from "@/lib/store/size-names";
 import { quickbooks } from "@/plugins/quickbooks/plugin";
@@ -329,6 +329,16 @@ describe("Create an item in QuickBooks", () => {
     expect((await askItemCreate(ask(), op())).ok).toBe(false); // the name is QuickBooks' now
   });
 
+  it.each([["left as it was", "Sticks to any car."], ["changed", "Now in two sizes."], ["cleared", ""]])(
+    "shows families an item from before with the description staff sent, %s, after later reads too", async (_what, description) => {
+      await seedStoreWhere("quickbooks");
+      const lone = await seedStoreItem({ name: "Car magnet", description: "Sticks to any car.", shown: true, options: [{ name: "Small", priceCents: 500, stock: 3 }] });
+      expect((await askItemCreate(ask({ name: "Car magnet", description, fromItemId: lone.itemId }), op())).ok).toBe(true);
+      await syncCatalog(quickbooks);
+      await db.update(storeItem).set({ shown: true }).where(eq(storeItem.id, lone.itemId));
+      expect((await shownItems(await storeWhere())).find((i) => i.id === lone.itemId)!.description).toBe(description);
+    });
+
   it("makes one item from before once: a read between a lost answer and its retry never parts it from its sizes", async () => {
     await seedStoreWhere("quickbooks");
     const lone = await seedStoreItem({ name: "Car magnet", description: "Sticks to any car.", shown: true, options: [{ name: "Small", priceCents: 500, stock: 3 }, { name: "Large", priceCents: 700 }] });
@@ -344,7 +354,7 @@ describe("Create an item in QuickBooks", () => {
     await runWriteQueue(new Date(Date.now() + 60_000));
     expect(itemPosts()).toHaveLength(1);
     const made = stub.items.find((i) => i.Name === "Car magnet")!;
-    expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ ownDescription: "Sticks to any car.", source: "quickbooks", sourceId: String(made.Id), ownSizes: true, shown: false });
+    expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ ownDescription: "Gray, logo on the back.", source: "quickbooks", sourceId: String(made.Id), ownSizes: true, shown: false });
     expect((await optionsOf(lone.itemId)).map((o) => o.name)).toEqual(["Small", "Large"]);
     const live = await db.select().from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.name, "Car magnet"), sql`${storeItem.goneAt} is null`));
     expect(live.map((i) => i.id)).toEqual([lone.itemId]);

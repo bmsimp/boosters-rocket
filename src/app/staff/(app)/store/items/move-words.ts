@@ -8,12 +8,12 @@ export function waitWords(why: MoveWait, books: string): string {
 }
 
 /**
- * Why a read didn't work (SyncResult's `why`), said for what it was: the books weren't read, or they were and the store
- * couldn't be changed.
+ * Why a read didn't work (SyncResult's `why`): the books were read and the store couldn't be changed, where that is
+ * known; otherwise that they couldn't be read or saved, which may be either.
  */
 export function failedWords(why: string | null, books: string): string {
   if (why === "not_ready") return `${books} needs an Admin to connect it, or a change of company is under way.`;
   if (why === "busy" || why === "read_again" || why === "cut_off") return `${books} was read, but the store couldn't be changed just then.`;
   if (why === "moved") return `Another ${books} company was connected while the items were being read.`;
-  return `${books} couldn't be read.`;
+  return `${books}'s items couldn't be read or saved.`.replace("s's", "s'");
 }

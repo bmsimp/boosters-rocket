@@ -54,7 +54,8 @@ export async function saveProduct(tx: Tx, itemId: string, value: string | null):
 /**
  * The product each of these items is tied to in this company, and whether the newest list kept says it can be sold, as
  * the store's catalog does (./catalog.ts): for the move of section 9.5, which needs its own read to say the same. Given
- * a transaction that holds the roster lock, which a whole list's save takes alone, and the catalog's lock comes before any other change, so it can't change meanwhile.
+ * a transaction that holds the roster lock, and the catalog's: a whole list's save takes the first alone and a new item's the second, so no item's name, kind, price
+ * or active flag changes meanwhile (checkout changes only a count, which says nothing of this).
  */
 export async function portalLinks(tx: Tx, realmId: string, itemIds: readonly string[]): Promise<Map<string, StorePortalLink>> {
   if (itemIds.length === 0) return new Map();

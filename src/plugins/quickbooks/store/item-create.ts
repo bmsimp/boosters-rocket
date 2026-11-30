@@ -290,7 +290,7 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
       .onConflictDoUpdate({ target: qboItem.qboId, ...(askedAt === null ? {} : { setWhere: sql`(${qboItem.readAt} < ${askedAt}::timestamptz or ${qboItem.readAt} > clock_timestamp())` }), set: { name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
         taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, realmId: item.realmId, readAt } });
     let [already] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.sourceId, got.qboId)));
-    const [from] = w.fromItemId === null ? [] : await tx.select({ id: storeItem.id, description: storeItem.description }).from(storeItem)
+    const [from] = w.fromItemId === null ? [] : await tx.select({ id: storeItem.id }).from(storeItem)
       .where(and(eq(storeItem.id, w.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).for("update");
     if (already && from) {
       // A read of QuickBooks got there first and made it a row of its own, hidden and new: that row is ended, so the item
@@ -302,7 +302,7 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
     let storeItemId = already?.id ?? null;
     if (!already && from) {
       // The item from before becomes it: the same row, so its sizes, prices, stock, photo and orders stay; its sizes are kept here.
-      const [moved] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, ownDescription: from.description, shown: false, name: got.name, updatedAt: now })
+      const [moved] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, ownDescription: w.description, shown: false, name: got.name, updatedAt: now })
         .where(and(eq(storeItem.id, from.id), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).returning({ id: storeItem.id });
       storeItemId = moved?.id ?? null;
     }
