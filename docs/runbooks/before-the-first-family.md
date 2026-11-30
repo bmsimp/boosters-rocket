@@ -117,7 +117,7 @@ the club's real books it only reads.
 
 1. **On the proof-of-concept host** (connected to the Intuit sandbox), as an Admin, open Settings, QuickBooks, **Check
    the portal's requests**, and select **Run the check**. It takes a minute or two.
-   **Pass:** **The last check** says "Every request tried answered as the portal expects", against "An Intuit sandbox company
+   **Pass:** **The last check** says "Every request the check tried got the expected answer", against "An Intuit sandbox company
    (reads and changes)"; no row under **Changing (sandbox only)** reads "Not tried"; and Health's QuickBooks line says
    when the requests were last checked. A "Noted" row is a fact the check recorded, not a failure: "Pay links on
    invoices" is noted when the check's own invoice comes back without a Pay link, and "A Pay link on a buy-out
@@ -681,7 +681,7 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
    **If not:**
    [Health page warnings, every family's invoices](health-warnings.md#every-familys-invoices), and that page's entry
    for the line. Its requests are counted on only once **Check the portal's requests** has shown **Invoices for 50
-   customers in one request** and **Every active customer's balance in one request** as expected on the club's books
+   customers in one request** and **Every active customer's balance, read together** as expected on the club's books
    (with changes off, it only reads). A club with fewer than
    50 customers, or where nobody owes anything, reads **Not tried** for the first: go by the second day's read. The second day's read, not the first, is the one that reads families together:
    in the audit log, its row's `readTogether` should be nearly all of its `read`.
