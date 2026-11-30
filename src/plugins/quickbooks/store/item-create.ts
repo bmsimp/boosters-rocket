@@ -47,7 +47,7 @@ export const isItemWrite = (w: { op: string }): w is StoreItemWrite => w.op === 
 /** The words Create an item in QuickBooks answers with. */
 export const ITEM_COPY = {
   made: (name: string) => `${name} is in QuickBooks. It's hidden in the store until you show it.`,
-  waiting: "Saved. It goes to QuickBooks in a moment. It shows here, hidden, once QuickBooks has it.",
+  waiting: "Saved. It goes to QuickBooks in a moment, then shows here, hidden. Until then, this page says it's on its way.",
   taken: (name: string, free: string) => `QuickBooks already has an item named ${name}. Try ${free}.`,
   refused: (code: string) => `QuickBooks didn't take the item. Check its name, price and account, then try again. (${code})`,
   noBooks: "Read items from QuickBooks first, so the portal knows your accounts.",
@@ -61,6 +61,15 @@ async function writableCompany(tx?: Tx): Promise<string | null> {
 
 /** Whether an item could be made in QuickBooks now, for the Drawer: its form is drawn only then. */
 export const canCreateItems = async (): Promise<boolean> => (await writableCompany()) !== null;
+
+/** The items asked for and not yet in QuickBooks, oldest first, for Store items: on their way, or stuck on Reconciliation. */
+export async function openItemCreates(): Promise<{ id: string; name: string; stuck: boolean }[]> {
+  const realmId = await getRosterSource();
+  if (realmId === null) return [];
+  const rows = await db.select({ id: writeQueue.id, request: writeQueue.request, state: writeQueue.state }).from(writeQueue)
+    .where(and(eq(writeQueue.realmId, realmId), inArray(writeQueue.state, ["waiting", "stuck"]), sql`${writeQueue.request}->>'op' = 'store_item_create'`)).orderBy(writeQueue.createdAt);
+  return rows.flatMap((r) => (isItemWrite(r.request) ? [{ id: r.id, name: r.request.name, stuck: r.state === "stuck" }] : []));
+}
 
 /** A name free among QuickBooks' items as last read: "Name (2)", "Name (3)"... */
 async function freeName(name: string, realmId: string): Promise<string> {
@@ -86,7 +95,9 @@ async function checkAsk(a: ItemAsk, realmId: string): Promise<{ ok: true; write:
   const income = books.accounts.find((x) => x.id === a.incomeAccount && x.type === "Income");
   if (!income) errors.push("Choose the income account its sales go to.");
   let inventory: StoreItemWrite["inventory"] = null;
-  if (a.kind === "counted") {
+  // An item from before keeps its own sizes and stock, counted here: QuickBooks' count would never reach them.
+  if (a.kind === "counted" && a.fromItemId !== null) errors.push("This item's stock is counted here. Choose Product or Service.");
+  else if (a.kind === "counted") {
     const asset = books.accounts.filter((x) => x.type === "Other Current Asset"), cost = books.accounts.filter((x) => x.type === "Cost of Goods Sold");
     const assetAccount = asset.find((x) => /inventory asset/i.test(x.name)) ?? asset[0], costAccount = cost.find((x) => /cost of goods sold/i.test(x.name)) ?? cost[0];
     const onHand = a.onHand.trim();
@@ -128,9 +139,10 @@ export async function askItemCreate(a: ItemAsk, o: ItemOp): Promise<Done> {
     // One create at a time for a name, and for an item from before: a second press, or another staff member's, waits for
     // the first, then finds it on its way.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_item_create'), 0)`);
-    const [waiting] = await tx.select({ id: writeQueue.id }).from(writeQueue).where(and(inArray(writeQueue.state, ["waiting", "stuck"]),
+    const [waiting] = await tx.select({ id: writeQueue.id, state: writeQueue.state }).from(writeQueue).where(and(inArray(writeQueue.state, ["waiting", "stuck"]),
       sql`${writeQueue.request}->>'op' = 'store_item_create'`,
       sql`(lower(${writeQueue.request}->>'name') = lower(${c.write.name}) or (${c.write.fromItemId}::text is not null and ${writeQueue.request}->>'fromItemId' = ${c.write.fromItemId}::text))`)).limit(1);
+    if (waiting?.state === "stuck") return refuse(`${c.write.name} was asked for before and needs a look on Reconciliation first.`);
     if (waiting) return refuse(`${c.write.name} is already on its way to QuickBooks. It shows here once QuickBooks has it.`);
     if (c.write.fromItemId !== null) {
       const [from] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.id, c.write.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt)));
@@ -179,14 +191,18 @@ async function tryFailed(item: Item, code: string, sent: boolean, now: Date, act
   return { step: went ? next.state : "stuck", code };
 }
 
-/** QuickBooks refused the item: not queued. The item is closed with its audit rows; nothing is made in the store. */
-async function refused(item: Item, w: StoreItemWrite, code: string, actor: Actor): Promise<{ step: ItemStep; code: string }> {
+/**
+ * QuickBooks refused the item; nothing is made in the store. At the press (`told`) the staff member reads why, so the
+ * queue's item is closed. On the worker's try nobody is there to tell: it is stuck, and stays on Reconciliation and
+ * Store items until someone settles it, still marked as maybe sent, so trying it again looks for the item first.
+ */
+async function refused(item: Item, w: StoreItemWrite, code: string, actor: Actor, told: boolean): Promise<{ step: ItemStep; code: string }> {
   await db.transaction(async (tx) => {
     if (!(await lockForFinish(tx, item))) return;
-    await tx.update(writeQueue).set({ state: "given_up", lastCode: short(code), tries: item.tries + 1, lastTriedAt: new Date(), nextTryAt: null, finishedAt: new Date(), updatedAt: new Date() })
+    await tx.update(writeQueue).set({ state: told ? "given_up" : "stuck", lastCode: short(code), tries: item.tries + 1, lastTriedAt: new Date(), nextTryAt: null, finishedAt: told ? new Date() : null, updatedAt: new Date() })
       .where(eq(writeQueue.id, item.id));
     await writeAudit({ actor, action: "roster.write.refused", targetType: "write_queue", targetId: item.id,
-      before: { state: item.state, tries: item.tries }, after: { state: "given_up", code: short(code), op: w.op } }, tx);
+      before: { state: item.state, tries: item.tries }, after: { state: told ? "given_up" : "stuck", code: short(code), op: w.op } }, tx);
     await writeAudit({ actor, action: "quickbooks.item.create.refused", targetType: "write_queue", targetId: item.id, after: { ...described(w), code: short(code) } }, tx);
   });
   return { step: "refused", code };
@@ -291,7 +307,7 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
     if (f.kind === "duplicate" && item.sent) return tryFailed(item, e.code, true, now, actor, e.tid);
     // A refusal the portal made itself, before anything was sent, may go through once the connection is mended.
     if (f.kind === "not_connected" || f.kind === "needs_admin" || f.kind === "other_company") return tryFailed(item, e.code, item.sent, now, actor, e.tid);
-    return refused(item, w, e.code, actor);
+    return refused(item, w, e.code, actor, !o.mayWait);
   }
   return made(item, w, answer, "sent", actor);
 }

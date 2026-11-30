@@ -9,7 +9,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { storeItem, storeOption } from "@/lib/db/schema";
+import { storeItem, storeOption, storePhoto } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { MAX_SIZES, sourceText } from "./rules";
 import type { Done, StaffOp } from "./staff";
@@ -43,7 +43,7 @@ export async function groupItems(itemIds: readonly string[], name: string, sizeN
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
     const items = await tx.select().from(storeItem).where(and(inArray(storeItem.id, ids), eq(storeItem.source, source), isNull(storeItem.goneAt))).orderBy(asc(storeItem.id)).for("update");
     if (items.length !== ids.length) return refuse(CHANGED);
-    if (items.some((i) => i.ownSizes || i.sourceId === null || i.sourceId.startsWith(GROUP_PREFIX))) return refuse("Only single items can be grouped as sizes: not one with sizes of its own, and not a group.");
+    if (items.some((i) => i.ownSizes || i.sourceId === null || i.sourceId.startsWith(GROUP_PREFIX))) return refuse("Groups, and items with sizes kept here, can't be grouped as sizes.");
     const options = await tx.select().from(storeOption).where(and(inArray(storeOption.itemId, ids), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");
     const oneOf = new Map<string, typeof options[number]>();
     for (const i of items) {
@@ -57,7 +57,8 @@ export async function groupItems(itemIds: readonly string[], name: string, sizeN
     const [{ top } = { top: 0 }] = await tx.select({ top: sql<number>`coalesce(max(${storeItem.place}), 0)::int` }).from(storeItem).where(eq(storeItem.source, source));
     const firstShown = inOrder.filter((i) => i.shown).map((i) => i.place);
     const photo = inOrder.find((i) => i.photoId !== null)?.photoId ?? null;
-    if (photo) await tx.update(storeItem).set({ photoId: null }).where(inArray(storeItem.id, ids));
+    // Only the photo the group takes leaves its item: the others stay on theirs, for an ungroup.
+    if (photo) await tx.update(storeItem).set({ photoId: null }).where(and(inArray(storeItem.id, ids), eq(storeItem.photoId, photo)));
     const [group] = await tx.insert(storeItem).values({ source, sourceId: `${GROUP_PREFIX}${randomUUID()}`, name: title, description: inOrder[0]!.description,
       photoId: photo, shown, place: firstShown.length ? Math.min(...firstShown) : top + 1 }).returning({ id: storeItem.id });
     for (let k = 0; k < inOrder.length; k++) {
@@ -95,7 +96,13 @@ export async function ungroupItem(groupId: string, op: StaffOp): Promise<Done> {
       back.push(memberId);
     }
     await tx.update(storeItem).set({ goneAt: now, shown: false, photoId: null, updatedAt: now }).where(eq(storeItem.id, group.id));
-    if (group.photoId && back[0]) await tx.update(storeItem).set({ photoId: group.photoId }).where(eq(storeItem.id, back[0]));
+    if (group.photoId && back.length) {
+      // The group's photo goes to the first of its items with none (each other item has kept its own).
+      const bare = await tx.select({ id: storeItem.id }).from(storeItem).where(and(inArray(storeItem.id, back), isNull(storeItem.photoId)));
+      const to = back.find((id) => bare.some((b) => b.id === id));
+      if (to) await tx.update(storeItem).set({ photoId: group.photoId }).where(eq(storeItem.id, to));
+      else await tx.delete(storePhoto).where(eq(storePhoto.id, group.photoId));
+    }
     await writeAudit({ actor: op.actor, action: "store.items.ungrouped", permission: op.permission, targetType: "store_item", targetId: group.id, ip: op.ip,
       before: { name: group.name, sizes: sizes.map((s) => s.name) }, after: { items: back } }, tx);
     return { ok: true as const, message: `Ungrouped. Each size is its own item again, with its name from the club's books.` };

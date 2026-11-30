@@ -21,12 +21,14 @@ export async function CreateItemDrawer({ from, e }: { from: { id: string; name: 
   const label = from ? <>Create it in QuickBooks<span className="visually-hidden">: {from.name}</span></> : "Create an item in QuickBooks";
   return (
     <Drawer param={from ? "create-from" : "create"} value={from ? from.id : "item"} label={label} title={from ? `Create ${from.name} in QuickBooks` : "Create an item in QuickBooks"}
-      variant={from ? "tonal" : "filled"} size={from ? "sm" : "lg"} description={from ? "Its photo, sizes and orders stay as they are." : "It's hidden in the store until you show it."}>
+      variant={from ? "tonal" : "filled"} size={from ? "sm" : "lg"} description={from ? "Its photo, sizes, prices, stock and orders stay as they are." : "It's hidden in the store until you show it."}>
       {!open
         ? <Notice tone="warning" live="none">QuickBooks can&apos;t take a new item until it&apos;s connected again.{can(e, "Settings.QuickBooks.ReadWrite")
             ? <div className="box-foot"><LinkButton variant="tonal" href="/staff/settings/quickbooks">Open QuickBooks settings</LinkButton></div> : " Ask an Admin."}</Notice>
-        : !books || income.length === 0
-        ? <Notice tone="info" live="none">Read items from QuickBooks first, so the portal knows your income accounts.</Notice>
+        : !books
+        ? <Notice tone="info" live="none">QuickBooks&apos; accounts haven&apos;t been read yet. Press Read items from QuickBooks, then open this again.</Notice>
+        : income.length === 0
+        ? <Notice tone="info" live="none">QuickBooks has no active income account. Add one there, then press Read items from QuickBooks.</Notice>
         : <CreateItemForm accounts={income} startAccount={start} countsStock={books.tracksQuantity === true} salesTaxOff={books.salesTax === false}
             start={from ? { name: from.name.slice(0, 100).replace(/:/g, " "), price: (from.priceCents / 100).toFixed(2), description: from.description } : null} fresh={!from}
             save={createStoreItemAction.bind(null, from ? from.id : null)} />}

@@ -189,6 +189,7 @@ export const quickbooks = {
     "store.itemFacts": async (ids) => (await import("@/plugins/quickbooks/store/catalog")).storeItemFacts(ids),
     "store.createItem": {
       drawer: async (o) => (await import("@/plugins/quickbooks/store/create-drawer")).CreateItemDrawer(o),
+      open: async (o) => (await import("@/plugins/quickbooks/store/open-creates")).OpenItemCreates(o),
     },
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/quickbooks/store/writes")).beginStoreCheckout(order),

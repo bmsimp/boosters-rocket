@@ -119,9 +119,10 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
   const w = await storeWhere();
   if (w.kind !== "provider") return { ok: false, errors: [NO_STORE] };
   const r = await syncCatalog(w.plugin, op(ctx, ITEMS).actor);
-  if (!r.ok) return { ok: false, errors: [`${w.plugin.name} couldn't be asked for its items just now. Try again in a little while.`] };
+  const name = w.plugin.nouns?.books ?? w.plugin.name;
+  if (!r.ok) return { ok: false, errors: [`${name} couldn't be asked for its items just now. Try again in a little while. If it keeps happening, an Admin can check ${name} under Settings.`] };
   refreshItems();
-  return { ok: true, message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${w.plugin.name}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.` };
+  return { ok: true, message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.` };
 });
 
 /** Mark paid's three fields, as the Drawer sends them. */

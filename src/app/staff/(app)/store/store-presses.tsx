@@ -3,7 +3,7 @@ import { useId, useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ActionOutcome, Button, Sheet, TextInput, useBulkSelection } from "@/app/components/ui";
+import { ActionOutcome, Button, ConfirmDialog, Sheet, TextInput, useBulkSelection } from "@/app/components/ui";
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { PRESS_MAX } from "@/lib/bulk";
 import { sizeNamesOf } from "@/lib/store/size-names";
@@ -31,7 +31,7 @@ export function ShowHideBulk({ rows, show, hide }: { rows: Row[]; show: (ids: st
  * names' common start. One press groups them; the server checks every id again.
  */
 export function GroupBulk({ rows, books, act }: {
-  rows: Row[]; books: string;
+  rows: (Row & { shown: boolean; photo: boolean })[]; books: string;
   act: (ids: string[], name: string, sizes: string[]) => Promise<Done>;
 }) {
   const b = useBulkSelection();
@@ -44,7 +44,7 @@ export function GroupBulk({ rows, books, act }: {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [sizes, setSizes] = useState<string[]>([]);
-  const [shownRows, setShownRows] = useState<Row[]>([]);
+  const [shownRows, setShownRows] = useState<typeof rows>([]);
   const [state, setState] = useState<Done | null>(null);
   const [pending, start] = useTransition();
   const label = (n: number) => `Group ${n} ${n === 1 ? "item" : "items"} as sizes`;
@@ -61,7 +61,7 @@ export function GroupBulk({ rows, books, act }: {
     });
   };
   // Offered only for two or more items ticked that can all be sizes; the open Sheet stays while its press runs.
-  if (!open && tickedCount >= 2 && chosen.length !== tickedCount) return <span>Only items with one size can be grouped.</span>;
+  if (!open && tickedCount >= 2 && chosen.length !== tickedCount) return <span>Groups, and items with sizes kept here, can&apos;t be grouped as sizes.</span>;
   if (!open && chosen.length < 2) return null;
   return (
     <>
@@ -78,10 +78,27 @@ export function GroupBulk({ rows, books, act }: {
             <TextInput key={r.id} id={`${id}-size-${r.id}`} label={`Size for “${r.name}”`} maxLength={100} value={sizes[i] ?? ""}
               onChange={(e) => setSizes((all) => all.map((v, k) => (k === i ? e.target.value : v)))} />
           ))}
+          {shownRows.some((r) => r.shown) && shownRows.some((r) => !r.shown) && <p className="hint">Families will see every size, including items hidden now.</p>}
+          {shownRows.filter((r) => r.photo).length > 1 && <p className="hint">Families see the first photo. The others come back if you ungroup.</p>}
           {state && !state.ok && <ActionOutcome state={state} />}
         </div>
       </Sheet>
     </>
+  );
+}
+
+/** Ungroup a group's sizes, behind a confirm that says what families will see; its answer is drawn under the page's head. */
+export function Ungroup({ name, shown, act }: { name: string; shown: boolean; act: () => Promise<Done> }) {
+  const router = useRouter();
+  const sayOnPage = usePageAnswer();
+  return (
+    <ConfirmDialog label="Ungroup these sizes" context={name} title={`Ungroup ${name}?`} variant="text" size="sm" busyLabel="Ungrouping…" answerHere={sayOnPage === null}
+      consequence={`The group's name and size names are removed, and ${shown ? "families see each size as its own item" : "each size is its own hidden item"}.`}
+      act={async () => {
+        const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
+        if (r.ok) { sayOnPage?.(r); router.refresh(); }
+        return r;
+      }} />
   );
 }
 

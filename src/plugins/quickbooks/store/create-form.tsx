@@ -28,9 +28,9 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
   const answer = useRef<HTMLDivElement>(null);
   const set = (k: keyof Fields) => (v: string) => setF((old) => ({ ...old, [k]: v }));
   const kinds = [
-    { value: "product", label: "Product", hint: "Something families take home. Add its stock later with Change store details." },
+    { value: "product", label: "Product", hint: start ? "Something families take home." : "Something families take home. Add its stock later with Change store details." },
     { value: "service", label: "Service", hint: "A ticket, a fee or a class." },
-    ...(countsStock ? [{ value: "counted", label: "Product counted in QuickBooks", hint: "QuickBooks keeps how many you have." }] : []),
+    ...(countsStock && !start ? [{ value: "counted", label: "Product counted in QuickBooks", hint: "QuickBooks keeps how many you have." }] : []),
   ];
   function submit() {
     if (pending) return;
@@ -47,7 +47,7 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <TextInput id={`${id}-name`} label="Name" required maxLength={100} value={f.name} onChange={(e) => set("name")(e.target.value)} />
-      <TextInput id={`${id}-price`} label="Price" inputMode="decimal" maxLength={12} value={f.price} onChange={(e) => set("price")(e.target.value)} />
+      <TextInput id={`${id}-price`} label="Price" hint={start ? "The price in QuickBooks. Families pay each size's price from the old store." : undefined} inputMode="decimal" maxLength={12} value={f.price} onChange={(e) => set("price")(e.target.value)} />
       <TextArea id={`${id}-desc`} label="Description (optional)" rows={2} maxLength={4000} value={f.description} onChange={(e) => set("description")(e.target.value)} />
       <Select id={`${id}-income`} label="Income account" hint="Where its sales go in your books." value={f.incomeAccount} onChange={(e) => set("incomeAccount")(e.target.value)}>
         {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}

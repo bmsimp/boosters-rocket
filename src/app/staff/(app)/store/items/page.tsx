@@ -7,7 +7,7 @@ import { itemsForDetails, portalItemsForEditing, type DetailItem, type EditItem 
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
 import type { StoreItemFacts } from "@/plugins/types";
-import { GroupBulk, RowPress, ShowHideBulk } from "../store-presses";
+import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
 import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow } from "./rows";
@@ -84,7 +84,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       return (
         <span className="row-actions store-row-buttons">
           {d && <ChangeDetails item={d} books={books} />}
-          {i.sizesAre === "group" && <RowPress label="Ungroup these sizes" busyLabel="Ungrouping…" who={i.name} onPage act={ungroupItemAction.bind(null, i.id)} />}
+          {i.sizesAre === "group" && <Ungroup name={i.name} shown={i.shown} act={ungroupItemAction.bind(null, i.id)} />}
           {at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
           {at >= 0 && at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
         </span>
@@ -101,13 +101,15 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
           : catalog?.manageUrl && w.kind === "provider" ? <LinkButton variant="outlined" plain href={catalog.manageUrl}>Open {w.plugin.name}&apos;s item list</LinkButton>
           : w.kind === "portal" ? <AddItem /> : undefined} />}>
       {w.kind === "none" && <Notice tone="info" live="none">The club has no store yet. An Admin chooses where it is on <a href="/staff/settings/store">Settings, Store</a>.</Notice>}
+      {create && await create.open({ e: ctx.effective })}
       {before.length > 0 && (
         <Notice tone="warning" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "needs a" : "need a"} ${books} item`} titleId="before-h">
-          {before.length === 1 ? "It's" : "They're"} hidden, and listed below the items.
+          {before.length === 1 ? "It's" : "They're"} hidden until then.
+          <div className="box-foot"><LinkButton variant="tonal" href="#old-items-h">{before.length === 1 ? "See the item" : `See the ${before.length} items`}</LinkButton></div>
         </Notice>
       )}
       {w.kind !== "none" && (
-        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.`}>
+        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` Items with no price in ${books} aren't listed.` : ""}`}>
           {adds && items.length > 0 && (
             <form method="get" action="/staff/store/items" role="search">
               <Toolbar label="Filter the items">
@@ -128,7 +130,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
             <BulkSelect pageIds={listed.map((i) => i.id)} noun={{ one: "item", many: "items" }}
               actions={<>
                 <ShowHideBulk rows={listed.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />
-                {adds && <GroupBulk rows={listed.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name }))} books={books} act={groupItemsAction} />}
+                {adds && <GroupBulk rows={listed.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name, shown: i.shown, photo: i.photoId !== null }))} books={books} act={groupItemsAction} />}
               </>}>
               <DataTable caption="Store items, shown ones first in the order families see them" captionHidden rows={listed} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={columns} />
             </BulkSelect>
@@ -136,7 +138,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
         </Card>
       )}
       {before.length > 0 && (
-        <Card title="Items from the portal's old store" titleId="old-items-h" description={`After you create each one in ${books}, choose Show to put it back in the store.`}>
+        <Card title="Items from the portal's old store" titleId="old-items-h" description={`After you create each one in ${books}, tick it in the items above to show it to families.`}>
           <List label="Items from the portal's old store" className="store-before">
             {before.map((b) => <ListRow key={b.id} title={b.name} action={createFrom.get(b.id)} />)}
           </List>
@@ -182,6 +184,8 @@ function ChangeDetails({ item, books }: { item: DetailItem; books: string }) {
   return (
     <Drawer param="details" value={item.id} label={<>Change store details<span className="visually-hidden">: {item.name}</span></>} title={item.name} variant="tonal" size="sm"
       description={item.sizesAre === "here" ? `Its name and sales tax come from ${books}. Its sizes, prices and stock are kept here.`
+        : item.sizesAre === "group" ? `Each size's price and sales tax come from ${books}. Here you change the photo, size names and any stock kept here.`
+        : item.sizes.some((s) => s.atSource) ? `Its name, price, sales tax and stock come from ${books}. Here you add a photo and sizes.`
         : `Its name, price and sales tax come from ${books}. Here you add a photo, sizes and stock.`}>
       <ItemForm start={{ name: item.name, description: "", photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} details={{ sizesAre: item.sizesAre, booksName: books, booksOf: possessive(books) }}
         label="Save store details" busyLabel="Saving…" save={saveDetailsAction.bind(null, item.id)} />

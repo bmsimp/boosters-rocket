@@ -59,7 +59,8 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
       <ListTotal label="Total" amount={formatMoney(totalCents)} />
       {blocked.length > 0 && (
         <Notice tone="warning" live="none">
-          {blocked.length === 1 ? "One line can't be checked out as it is." : `${blocked.length} lines can't be checked out as they are.`} Remove {blocked.length === 1 ? "it" : "them"}, or lower the quantity, to check out.
+          {blocked.length === 1 ? "One line can't be checked out as it is." : `${blocked.length} lines can't be checked out as they are.`} Remove {blocked.length === 1 ? "it" : "them"}
+          {blocked.some((l) => l.problem?.kind === "short") ? ", or lower the quantity where fewer are left," : ""} to check out{blocked.some((l) => l.problem?.kind === "online_only") ? ", or ask the club" : ""}.
         </Notice>
       )}
       {answer && <ActionOutcome state={answer} ref={focus} />}

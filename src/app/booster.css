@@ -1114,6 +1114,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
   padding-bottom: var(--s3); border-bottom: 1px solid var(--outline-variant); }
 .store-edit-size > .field:first-child { grid-column: 1 / -1; }
 .store-edit-remove { justify-self: start; }
+.field > .store-fixed { font: var(--body-l); display: flex; align-items: center; min-height: 56px; overflow-wrap: anywhere; } /* as tall as the fields beside it */
 @media (min-width: 600px) { .store-edit-size { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; } .store-edit-size > .field:first-child { grid-column: auto; } }
 .store-sizes { display: grid; gap: var(--s2); margin-top: var(--s3); }
 .store-size { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: var(--s3); align-items: center; min-height: 56px; }

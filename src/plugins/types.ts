@@ -440,6 +440,8 @@ export type Slots = {
    */
   "store.createItem": {
     drawer(o: { from: { id: string; name: string; priceCents: number; description: string } | null; e: Effective }): Promise<ReactNode>;
+    /** The items asked for and not yet at the source, or stuck on the way, drawn on Store items; nothing when there are none. */
+    open(o: { e: Effective }): Promise<ReactNode>;
   };
   /**
    * Paying for one order (the store spec, section 4): a payment page for the whole order, made at the source, or a

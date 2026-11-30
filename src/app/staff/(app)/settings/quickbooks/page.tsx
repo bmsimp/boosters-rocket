@@ -1,3 +1,4 @@
+import { sourceOf, storeWhere } from "@/lib/store/where";
 import { Card, KeyValue, LinkButton, Notice } from "@/app/components/ui";
 import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
@@ -153,7 +154,7 @@ export default async function QuickBooksSettingsPage({ searchParams }: { searchP
       <Card title="Turn off" titleId="qbo-off-h">
         <p>For a club that no longer keeps its books in QuickBooks.</p>
         {mayTurnOff
-          ? <TurnOff blockers={blockers} relay={conn.connected && conn.tokenMode === "relay"} drawnFor={conn.connected ? conn.tokenMode ?? "none" : "none"}
+          ? <TurnOff blockers={blockers} hasStore={sourceOf(await storeWhere()) === "quickbooks"} relay={conn.connected && conn.tokenMode === "relay"} drawnFor={conn.connected ? conn.tokenMode ?? "none" : "none"}
               act={turnOffAccountingAction.bind(null, "quickbooks")} />
           : <p className="hint">Only an Admin can turn QuickBooks off.</p>}
       </Card>
