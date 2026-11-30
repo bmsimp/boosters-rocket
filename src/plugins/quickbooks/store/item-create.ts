@@ -200,15 +200,17 @@ async function accountsStand(w: StoreItemWrite, realmId: string, mayWait: boolea
   });
 }
 
-const OTHER_ITEM = "other_item";
+/** Why an item of this name isn't taken for the one asked for, each with its own next step for staff (Reconciliation). */
+type NotIt = "other_item" | "item_in_category" | "item_tax" | "items_alike";
 /**
  * Whether an item found by this name is the one this create asked for: active, and of its kind, price, sales tax and
  * accounts, and in no category, as the portal sends none. Any other, one the treasurer made or
- * this one changed since, is never taken for it: nothing more is sent, and staff say which it is.
+ * this one changed since, is never taken for it: nothing more is sent, and staff say which it is. `but` leaves out one
+ * check, to say that it alone is what differs.
  */
-function isWhatWasAsked(raw: Record<string, unknown>, w: StoreItemWrite): boolean {
+function isWhatWasAsked(raw: Record<string, unknown>, w: StoreItemWrite, but?: "category" | "tax"): boolean {
   const ref = (key: string) => (raw[key] as { value?: unknown } | null | undefined)?.value;
-  return raw.Active !== false && !raw.ParentRef && raw.SubItem !== true && raw.Type === w.type && toCents(raw.UnitPrice) === w.priceCents && (typeof raw.Taxable !== "boolean" || raw.Taxable === w.taxable)
+  return raw.Active !== false && (but === "category" || (!raw.ParentRef && raw.SubItem !== true)) && raw.Type === w.type && toCents(raw.UnitPrice) === w.priceCents && (but === "tax" || typeof raw.Taxable !== "boolean" || raw.Taxable === w.taxable)
     && ref("IncomeAccountRef") === w.incomeAccountQboId
     && (w.inventory === null || (raw.TrackQtyOnHand === true && ref("AssetAccountRef") === w.inventory.assetAccountQboId && ref("ExpenseAccountRef") === w.inventory.expenseAccountQboId));
 }
@@ -339,7 +341,11 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
     const asked = item.resultQboId !== null ? matches : matches.filter((r) => isWhatWasAsked(r, w));
     const found = asked.length === 1 ? asked[0] : undefined; // never a choice between two
     if (found) return made(item, w, found, "found", actor, clock!.at);
-    if (matches.length > 0) return refused(item, w, OTHER_ITEM, actor, false);
+    if (matches.length > 0) {
+      const why: NotIt = asked.length > 1 ? "items_alike" : matches.some((r) => isWhatWasAsked(r, w, "category")) ? "item_in_category"
+        : matches.some((r) => isWhatWasAsked(r, w, "tax")) ? "item_tax" : "other_item";
+      return refused(item, w, why, actor, false);
+    }
     if (item.resultQboId !== null) return tryFailed(item, "made_not_found", true, now, actor);
   }
   try {

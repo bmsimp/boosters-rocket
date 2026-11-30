@@ -701,7 +701,7 @@ describe("a create and the reads around it", () => {
       const from = stub.apiCalls().length;
       await runWriteQueue(new Date(Date.now() + MIN));
       expect(stub.apiCalls().slice(from).filter((c) => c.method === "POST"), JSON.stringify(odd)).toEqual([]);
-      expect((await db.select().from(writeQueue))[0], JSON.stringify(odd)).toMatchObject({ state: "stuck", lastCode: "other_item" });
+      expect((await db.select().from(writeQueue))[0], JSON.stringify(odd)).toMatchObject({ state: "stuck", lastCode: "Taxable" in odd ? "item_tax" : "other_item" });
       expect(await db.select().from(storeItem).where(eq(storeItem.sourceId, "88"))).toEqual([]);
     }
   });
@@ -723,10 +723,10 @@ describe("a create and the reads around it", () => {
       return { own, row: (await db.select().from(writeQueue))[0]! };
     };
     await syncCatalog(quickbooks);
-    const stuck = { state: "stuck", lastCode: "other_item" };
-    expect((await lost((own) => [own, { ...own, Id: "88" }])).row).toMatchObject(stuck);
-    expect((await lost((own) => [{ ...own, SubItem: true, ParentRef: { value: "7" } }])).row).toMatchObject(stuck);
-    expect((await lost((own) => [{ ...own, Taxable: false }])).row).toMatchObject(stuck); // even where sales tax is off
+    const stuck = (lastCode: string) => ({ state: "stuck", lastCode });
+    expect((await lost((own) => [own, { ...own, Id: "88" }])).row).toMatchObject(stuck("items_alike"));
+    expect((await lost((own) => [{ ...own, SubItem: true, ParentRef: { value: "7" } }])).row).toMatchObject(stuck("item_in_category"));
+    expect((await lost((own) => [{ ...own, Taxable: false }])).row).toMatchObject(stuck("item_tax")); // even where sales tax is off
     const found = await lost((own) => [ITEM("88", "Band hoodie", { UnitPrice: 5 }), own]);
     expect(found.row).toMatchObject({ state: "done", resultQboId: String(found.own.Id) });
   });

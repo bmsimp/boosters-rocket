@@ -1101,7 +1101,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE store_option SET stock_at_source = false, price_cents = 12500 WHERE item_id = ${ids.group} AND source_id = '9204'`;
     await sql`UPDATE store_item SET name = 'Sweatshirts' WHERE id = ${ids.group}`;
     const size = page.viewportSize()!;
-    for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [840, 1200, 1280, 1440, 1600] : [size.width]) {
+    for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [840, 1200, 1280, 1440, 1599, 1600, 1919, 1920, 2560] : [size.width]) {
       await page.setViewportSize({ width, height: size.height });
       await page.goto("/staff/store/items");
       await expect(page.getByText("Can't be sold now")).toBeVisible();
