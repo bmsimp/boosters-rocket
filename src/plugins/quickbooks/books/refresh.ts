@@ -7,6 +7,7 @@ import { environmentOf, qboQueryAll, qboCustomerTypes } from "@/plugins/quickboo
 import { failureWords, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { billingAddressOf } from "@/lib/parents/contact-fields";
 import { noteAddressesKept } from "@/plugins/quickbooks/books/contact-take-in";
+import { noteRosterTry, rosterReadMayGo, rosterTryRecorded } from "./refresh-ask";
 import { getShape, shapeTypeIds, ROSTER_LOCK, NO_ADDRESS_COLUMNS } from "./shape";
 import { clearRosterOfOtherCompanyLocked, getRosterSource, getSwitchRecord, storedSwitchOf, ROSTER_JOB, setRosterSource } from "./source";
 
@@ -39,7 +40,7 @@ const TYPES_REFUSED = /^(http_400|http_403|fault)$/;
 
 export type RefreshResult =
   | { ok: true; customers: number; types: number }
-  | { ok: false; reason: "running" | "not_connected" | "too_soon" | "failed"; error?: string };
+  | { ok: false; reason: "running" | "not_connected" | "too_soon" | "waiting" | "failed"; error?: string };
 
 type Raw = Record<string, unknown>;
 const text = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -94,8 +95,13 @@ export function customerRow(c: Raw, named: Set<string>, now: Date) {
  * well-formed one (the client reads strictly, and anything else is a failed read), and never over a cache of the same
  * company that holds customers. QuickBooks makes a customer inactive and never deletes one, so a company that had
  * customers still has them; an answer with none is recorded as a failed run (`no_customers`) and the cache stays.
+ *
+ * `automatic`: the worker's own read, at that wake's time. It keeps the one wait after a try that failed
+ * (rosterReadMayGo()), asked under the roster lock, where no other read of any process can be under way: while it
+ * waits, nothing is asked or recorded (`waiting`). Every read, whoever starts it, is noted before its first request
+ * (noteRosterTry()), so one that can't record its own failure starts that wait too.
  */
-export async function refreshRoster(o: { startedBy: string; actor: Actor; ip: string | null; manual?: boolean }): Promise<RefreshResult> {
+export async function refreshRoster(o: { startedBy: string; actor: Actor; ip: string | null; manual?: boolean; automatic?: Date }): Promise<RefreshResult> {
   const c = await getConnection();
   if (!c?.realmId || !c.refreshTokenCiphertext) return { ok: false, reason: "not_connected" };
   const realmId = c.realmId; // the company this run reads; the cache is saved only if it is still the connected one
@@ -107,9 +113,11 @@ export async function refreshRoster(o: { startedBy: string; actor: Actor; ip: st
   return db.transaction(async (tx): Promise<RefreshResult> => {
     const [lock] = (await tx.execute(sql`select pg_try_advisory_xact_lock(${ROSTER_LOCK}) as locked`)) as unknown as { locked: boolean }[];
     if (!lock?.locked) return { ok: false, reason: "running" };
+    if (o.automatic && !(await rosterReadMayGo(o.automatic, tx))) return { ok: false, reason: "waiting" };
     const [run] = await tx.insert(jobRun).values({ job: ROSTER_JOB, startedBy: o.startedBy }).returning();
     const fail = async (detail: string, code: string): Promise<RefreshResult> => {
       await tx.update(jobRun).set({ finishedAt: new Date(), outcome: "failed", detail }).where(eq(jobRun.id, run!.id));
+      await rosterTryRecorded(tx);
       await writeAudit({ actor: o.actor, action: "roster.refresh.failed", targetType: "job_run", targetId: String(run!.id), after: { code }, ip: o.ip }, tx);
       return { ok: false, reason: "failed", error: detail };
     };
@@ -123,15 +131,16 @@ export async function refreshRoster(o: { startedBy: string; actor: Actor; ip: st
       const s = await getSwitchRecord(tx);
       if (!storedSwitchOf(s, from, realmId)) return fail(NOT_SWITCHED_WORDS, "roster_company");
     }
+    await noteRosterTry(run!.startedAt);
     let types: Raw[] = [], customers: Raw[], typesRefused = false;
     try {
       try {
-        types = await qboCustomerTypes();
+        types = await qboCustomerTypes({ reason: "roster" });
       } catch (e) {
         if (!(e instanceof QboError && TYPES_REFUSED.test(e.code))) throw e;
         typesRefused = true; // told apart from a refusal of everything by the customer query below
       }
-      customers = await qboQueryAll("Customer", "Active in (true, false)");
+      customers = await qboQueryAll("Customer", "Active in (true, false)", { reason: "roster" });
     } catch (e) {
       // Only a QboError's own fixed sentence and code are kept; anything else gets a fixed sentence.
       return e instanceof QboError ? fail(failureWords(e), e.code) : fail("The roster couldn't be read. (unexpected)", "unexpected");
@@ -188,6 +197,7 @@ export async function refreshRoster(o: { startedBy: string; actor: Actor; ip: st
         : fail("The roster couldn't be saved. (save_failed)", "save_failed");
     }
     await tx.update(jobRun).set({ finishedAt: new Date(), outcome: "ok", detail: `${customerRows.length} customers, ${typeRows.length} customer types` }).where(eq(jobRun.id, run!.id));
+    await rosterTryRecorded(tx);
     await writeAudit({ actor: o.actor, action: "roster.refresh", targetType: "job_run", targetId: String(run!.id),
       after: { customers: customerRows.length, types: typeRows.length }, ip: o.ip }, tx);
     return { ok: true, customers: customerRows.length, types: typeRows.length };

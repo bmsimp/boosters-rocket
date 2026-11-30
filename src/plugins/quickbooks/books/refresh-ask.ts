@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { jobRun, setting } from "@/lib/db/schema";
-import { ROSTER_JOB } from "@/plugins/quickbooks/books/source";
+import { ROSTER_JOB, ROSTER_TRY_KEY } from "@/plugins/quickbooks/books/source";
 
 /**
  * A request that the worker read the roster again at its next wake, rather than at the daily time. Asked by the staff
@@ -11,27 +11,61 @@ import { ROSTER_JOB } from "@/plugins/quickbooks/books/source";
  * (src/lib/jobs/runner.ts).
  *
  * The ask is only a time. It is answered by a successful refresh that started after it; a refresh that failed is tried
- * again after the worker's usual wait, as a failed daily one is. A later ask moves the time on, so the refresh that
- * answers it is one that read QuickBooks after the change.
+ * again after the one wait every read the worker starts keeps (rosterReadMayGo()), whatever asked for it. A later ask
+ * moves the time on, so the refresh that answers it is one that read QuickBooks after the change.
  */
 export const ROSTER_ASK_KEY = "roster.refresh_asked";
-const RETRY_MS = 15 * 60_000;
+/** How long the worker waits after a roster read that failed before it tries another, whatever the next one is for. */
+export const ROSTER_RETRY_MS = 15 * 60_000;
 
 export async function askForRosterRefresh(tx: Tx, now = new Date()): Promise<void> {
   const value = { at: now.toISOString() };
   await tx.insert(setting).values({ key: ROSTER_ASK_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: now } });
 }
 
-/** True when a refresh was asked for and no successful one has started since, and the last try is old enough to try again. */
+/**
+ * Keeps when this roster read starts asking QuickBooks (`at`, its run's own start), committed on its own before the
+ * first request: the run's row is in the read's transaction, so one that rolls back or is cut off leaves no row, and
+ * only this says that QuickBooks was asked. The run that is recorded, good or failed, takes it away in the same
+ * transaction (rosterTryRecorded()). Called holding the roster lock, so two reads never write it at once; when it can't
+ * be kept it throws, and nothing is asked.
+ */
+export async function noteRosterTry(at: Date): Promise<void> {
+  const value = { at: at.toISOString() };
+  await db.insert(setting).values({ key: ROSTER_TRY_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
+}
+
+/** Takes the note away, in the transaction that records the run: the run says what there is to say from then on. */
+export async function rosterTryRecorded(tx: Tx): Promise<void> {
+  await tx.delete(setting).where(eq(setting.key, ROSTER_TRY_KEY));
+}
+
+/**
+ * Whether the worker may read the roster now, the one rule of every read it starts (the daily one, an ask, the take-in
+ * of contact details, a queued write that needs one): not for ROSTER_RETRY_MS after a try that came to nothing, whoever
+ * started it and whatever has been asked for since. A try came to nothing when the last run failed, or when a
+ * note of one was left behind (noteRosterTry(): it was cut off, or rolled back). After a good read there is no wait at all,
+ * so the first try is prompt. Asked again by refreshRoster() under the roster lock, so two processes keep one wait. A
+ * staff member's Refresh and a connect keep their own limits, and count here like any other try.
+ */
+export async function rosterReadMayGo(now = new Date(), tx: Tx | typeof db = db): Promise<boolean> {
+  const [last] = await tx.select({ startedAt: jobRun.startedAt, outcome: jobRun.outcome }).from(jobRun).where(eq(jobRun.job, ROSTER_JOB)).orderBy(desc(jobRun.id)).limit(1);
+  const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, ROSTER_TRY_KEY));
+  const raw = (row?.value as { at?: unknown } | undefined)?.at;
+  const noted = typeof raw === "string" && !Number.isNaN(Date.parse(raw)) ? Date.parse(raw) : -Infinity;
+  const failed = last?.outcome === "failed" ? last.startedAt.getTime() : -Infinity;
+  return now.getTime() - Math.max(failed, noted) >= ROSTER_RETRY_MS;
+}
+
+/** True when a refresh was asked for, no successful one has started since, and the worker may read now (rosterReadMayGo()). */
 export async function rosterRefreshAsked(now = new Date()): Promise<boolean> {
   const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, ROSTER_ASK_KEY));
   const raw = (row?.value as { at?: unknown } | undefined)?.at;
   const at = typeof raw === "string" ? Date.parse(raw) : NaN;
   if (Number.isNaN(at)) return false;
   // Strictly after, as the write queue reads the same ask (src/plugins/quickbooks/writes/queue.ts): a refresh that started in the
-  // ask's own millisecond may have read QuickBooks before the change, so it neither answers the ask nor counts as a try.
+  // ask's own millisecond may have read QuickBooks before the change, so it doesn't answer the ask.
   const [lastOk] = await db.select({ startedAt: jobRun.startedAt }).from(jobRun).where(and(eq(jobRun.job, ROSTER_JOB), eq(jobRun.outcome, "ok"))).orderBy(desc(jobRun.id)).limit(1);
   if (lastOk && lastOk.startedAt.getTime() > at) return false;
-  const [last] = await db.select({ startedAt: jobRun.startedAt }).from(jobRun).where(eq(jobRun.job, ROSTER_JOB)).orderBy(desc(jobRun.id)).limit(1);
-  return !last || last.startedAt.getTime() <= at || now.getTime() - last.startedAt.getTime() >= RETRY_MS;
+  return rosterReadMayGo(now);
 }

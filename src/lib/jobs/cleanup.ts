@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { backupRequest, calendarMail, familyMoney, formReminderClaim, formReminderRound, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, rateLimitEvent, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
+import { backupRequest, calendarMail, familyMoney, formReminderClaim, formReminderRound, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { RATE_LIMITS, type RateLimitKind } from "@/lib/parents/rate-limit";
 import { CODE_TTL_MS, RESEND_AFTER_MS } from "@/lib/parents/signin-codes";
@@ -23,6 +23,8 @@ export const MESSAGE_MAIL_DAYS = 90;
 export const CALENDAR_MAIL_DAYS = 90;
 /** A request to the backup service (back up, a download, a restore, an off-site copy) is kept this long after it finished. */
 export const BACKUP_REQUEST_DAYS = 90;
+/** The counts of calls to QuickBooks (a UTC day's, with no one and nothing named) are kept this many days. */
+export const CALL_COUNT_DAYS = 90;
 const CLEANUP_ACTOR: Actor = { door: "system", id: null, label: "worker" };
 /**
  * Settings whose feature is gone, so nothing reads, writes or expires them any more: their life ended with the feature,
@@ -36,7 +38,7 @@ export const RETIRED_SETTINGS: readonly string[] = [];
 export type CleanupCounts = {
   staffSessions: number; parentSessions: number; signinCodes: number; signinLinks: number; unfinishedAuthenticators: number; spentBackupCodes: number; rememberedDevices: number; rateLimitEvents: number;
   emailChanges: number; familyMoney: number; jobRuns: number; reminderClaims: number; writeQueue: number; verifications: number; retiredSettings: number;
-  heldMessageFiles: number; messageMail: number; calendarMail: number; backupRequests: number; heldStorePhotos: number;
+  heldMessageFiles: number; messageMail: number; calendarMail: number; backupRequests: number; heldStorePhotos: number; callCounts: number;
 };
 const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   staffSessions: ["expired staff session", "expired staff sessions"], parentSessions: ["expired parent session", "expired parent sessions"],
@@ -57,6 +59,7 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   calendarMail: ["record of a club event emailed over 90 days ago", "records of club events emailed over 90 days ago"],
   backupRequests: ["request to the backup service finished over 90 days ago", "requests to the backup service finished over 90 days ago"],
   heldStorePhotos: ["photo uploaded for a store item and never saved", "photos uploaded for store items and never saved"],
+  callCounts: ["count of calls to QuickBooks older than 90 days", "counts of calls to QuickBooks older than 90 days"],
 };
 
 /**
@@ -66,7 +69,7 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
  */
 export const CLEANED_TABLES = ["staff_auth_session", "parent_auth_session", "signin_code", "parent_signin_token", "parent_authenticator", "parent_backup_code", "parent_device", "rate_limit_event", "parent_email_change", "family_money", "job_run",
   "form_reminder_claim", "form_reminder_round", "requirement_reminder", "write_queue", "staff_auth_verification", "parent_auth_verification",
-  "message_file", "message_mail", "calendar_mail", "backup_request", "store_photo"] as const;
+  "message_file", "message_mail", "calendar_mail", "backup_request", "store_photo", "qbo_call_count"] as const;
 export const KEPT_TABLES: Record<string, string> = {
   staff_auth_user: "Better Auth's staff accounts", staff_auth_account: "Better Auth's staff accounts",
   parent_auth_user: "Better Auth's parent accounts", parent_auth_account: "Better Auth's parent accounts",
@@ -169,6 +172,7 @@ export function describeCleanup(c: CleanupCounts): string {
  *   stays, and its audit rows say whether it was emailed and to how many addresses.
  * - Requests to the backup service finished more than BACKUP_REQUEST_DAYS ago: the page shows only the latest of each
  *   kind, and the audit log keeps who asked. One not finished stays.
+ * - The counts of calls to QuickBooks of UTC days more than CALL_COUNT_DAYS ago, whether QuickBooks is on or not.
  * - Better Auth's verification rows of both doors (a staff sign-in's state while it is at Microsoft or Google) whose
  *   `expires_at` has passed: Better Auth refuses them already, and leaves them behind.
  *
@@ -264,7 +268,8 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
   const backupRequests = n(await tx.delete(backupRequest).where(lt(backupRequest.finishedAt, new Date(now.getTime() - BACKUP_REQUEST_DAYS * 86_400_000)))
     .returning({ id: backupRequest.id }));
 
-  return { staffSessions, parentSessions, signinCodes, signinLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, backupRequests, heldStorePhotos };
+  const callCounts = n(await tx.delete(qboCallCount).where(lt(qboCallCount.day, new Date(now.getTime() - CALL_COUNT_DAYS * 86_400_000).toISOString().slice(0, 10))).returning({ day: qboCallCount.day }));
+  return { staffSessions, parentSessions, signinCodes, signinLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, backupRequests, heldStorePhotos, callCounts };
 }
 
 /**

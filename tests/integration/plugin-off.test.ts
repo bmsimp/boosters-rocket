@@ -128,11 +128,11 @@ describe("Settings", () => {
 });
 
 describe("Health", () => {
-  const QUICKBOOKS_LINES = ["quickbooks", "quickbooks_relay", "money", "buyout_check"];
+  const QUICKBOOKS_LINES = ["quickbooks", "quickbooks_relay", "money", "buyout_check", "quickbooks_calls"];
 
   it("has QuickBooks' lines after the clean-up while it is on, and none of them while it is off", async () => {
     const on = (await healthReport()).map((l) => l.key);
-    expect(on.slice(0, 6)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check"]);
+    expect(on.slice(0, 7)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check", "quickbooks_calls"]);
     await accountingOff();
     const off = (await healthReport()).map((l) => l.key);
     for (const k of QUICKBOOKS_LINES) expect(off, k).not.toContain(k);

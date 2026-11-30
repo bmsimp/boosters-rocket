@@ -50,7 +50,7 @@ describe("resetDb", () => {
   it("covers every table the schema declares", async () => {
     // The list comes from the database, so this can only fail if a table is declared outside the public schema, where
     // resetDb would not see it.
-    const declared = Object.values(schema).filter(isTable).map((t) => getTableName(t)).sort();
+    const declared = (Object.values(schema) as unknown[]).filter(isTable).map((t) => getTableName(t)).sort();
     const inDatabase = Object.keys(await rowCounts()).sort();
     expect(declared.length).toBeGreaterThan(20);
     expect(inDatabase).toEqual(declared);

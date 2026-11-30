@@ -102,6 +102,9 @@ export async function resetDb() {
 
 /** Empties every table except the built-in Admin role, removes custom roles, and starts identity columns again from 1. */
 export async function emptyDb() {
+  // Counts of QuickBooks calls an earlier test left waiting in memory (src/plugins/quickbooks/connection/call-counts.ts) go
+  // with its rows, so their save never reaches the next test's tables.
+  (globalThis as unknown as Record<symbol, { counts: Map<string, unknown> } | undefined>)[Symbol.for("boosters-rocket.qbo-call-counts")]?.counts.clear();
   const statements = await emptyEverything();
   // A DO block is one statement and one transaction, whatever protocol the driver speaks.
   await db.execute(sql.raw(`DO $reset$ BEGIN ${statements}; END $reset$`));

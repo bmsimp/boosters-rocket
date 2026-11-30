@@ -534,7 +534,7 @@ async function finishConnect(mode: QboMode, p: IntuitReturn, o: ConnectOp): Prom
   // 4. The company's name, for people. The connection stands even if this read fails.
   let companyName: string | null = null;
   try {
-    const info = (await qboGet(`companyinfo/${encodeURIComponent(realmId)}`)) as { CompanyInfo?: { CompanyName?: unknown } };
+    const info = (await qboGet(`companyinfo/${encodeURIComponent(realmId)}`, {}, { reason: "staff" })) as { CompanyInfo?: { CompanyName?: unknown } };
     if (typeof info.CompanyInfo?.CompanyName === "string") companyName = info.CompanyInfo.CompanyName.slice(0, 200);
   } catch (e) {
     if (!(e instanceof QboError)) throw e;

@@ -8,7 +8,7 @@ import { jobRun } from "@/lib/db/schema";
 import { jobDue as due } from "@/lib/jobs/due";
 import { BUYOUT_CHECK_MARK, markJob } from "@/lib/jobs/marks";
 import { runMoneyAndItems } from "@/plugins/quickbooks/money-job";
-import { rosterRefreshAsked } from "@/plugins/quickbooks/books/refresh-ask";
+import { rosterReadMayGo, rosterRefreshAsked } from "@/plugins/quickbooks/books/refresh-ask";
 import { TAKE_IN_JOB, takeInAsksForARead, takeInContactDetails } from "@/plugins/quickbooks/books/contact-take-in";
 import { MONEY_JOB } from "@/plugins/quickbooks/money/sweep";
 import { refreshRoster, ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
@@ -53,12 +53,15 @@ export async function runQuickBooksJobs(now: Date): Promise<JobRan[]> {
   // Daily, or sooner when a staff roster write asked for one (refresh-ask.ts),
   // or while the take-in of contact details waits for a read that keeps the billing addresses: at the first wake of this
   // build, whatever the build before it answered, then at most once an hour (takeInAsksForARead(), asked first so that
-  // every read made while it waits counts toward its hour).
-  const forTakeIn = await takeInAsksForARead(now);
-  if (forTakeIn || (await due(ROSTER_JOB, now)) || (await rosterRefreshAsked(now))) {
-    const r = await refreshRoster({ startedBy: "worker", actor: WORKER_ACTOR, ip: null });
-    if (r.ok || r.reason === "failed") ran.push({ job: ROSTER_JOB, ok: r.ok });
-  }
+  // every read made while it waits counts toward its hour). Whatever it is for, none is made within 15 minutes of one
+  // that failed (rosterReadMayGo(), refresh-ask.ts): that is asked before the take-in claims its hour, so the wait never
+  // spends a claim. Guarded, so a read that throws never stops the queue.
+  try {
+    if ((await rosterReadMayGo(now)) && ((await takeInAsksForARead(now)) || (await due(ROSTER_JOB, now)) || (await rosterRefreshAsked(now)))) {
+      const r = await refreshRoster({ startedBy: "worker", actor: WORKER_ACTOR, ip: null, automatic: now });
+      if (r.ok || r.reason === "failed") ran.push({ job: ROSTER_JOB, ok: r.ok });
+    }
+  } catch { ran.push({ job: ROSTER_JOB, ok: false }); }
   // Staff roster writes waiting to reach QuickBooks (src/plugins/quickbooks/writes/queue.ts), after the roster: a write that may already
   // have been made is looked for in a roster read since its last try. Guarded, so a failure never stops the money job.
   try { const q = await runWriteQueue(now); if (q.ran) ran.push({ job: WRITE_QUEUE_JOB, ok: q.ok }); } catch { ran.push({ job: WRITE_QUEUE_JOB, ok: false }); }

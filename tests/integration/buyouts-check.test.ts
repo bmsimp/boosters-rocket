@@ -572,7 +572,7 @@ describe("connecting a different company", () => {
     // The connection is another company's now, so the client refuses the read before sending anything (other_company).
     await db.update(qboConnection).set({ realmId: "2222" });
     stub.calls.length = 0;
-    await sendBuyoutWrite(claimed, new Date(), { mayWait: true });
+    await sendBuyoutWrite(claimed, new Date(), { reason: "staff", mayWait: true });
     expect(stub.apiCalls()).toEqual([]);
     expect(await row(b.id)).toMatchObject({ ...ended, invoiceQboId: "9408", lastCode: null });
     expect(await answeredRow("volunteer.buyout.kept_after_ending", b.id)).toEqual([]);
@@ -637,11 +637,11 @@ describe("connecting a different company", () => {
     const create = await createFor(creating), voidIt = await voidFor(voiding);
     expect(await clearRosterOfOtherCompany("2222", admin)).toBe(true);
     stub.calls.length = 0;
-    expect(await sendBuyoutWrite(create, new Date(), { mayWait: true })).toBe("stuck");
+    expect(await sendBuyoutWrite(create, new Date(), { reason: "staff", mayWait: true })).toBe("stuck");
     expect(stub.apiCalls()).toEqual([]);
     expect(await item(create.id)).toMatchObject({ state: "given_up", sent: false });
     // The void reads the invoice first, as every void does, and then sends nothing.
-    expect(await sendBuyoutWrite(voidIt, new Date(), { mayWait: true })).toBe("stuck");
+    expect(await sendBuyoutWrite(voidIt, new Date(), { reason: "staff", mayWait: true })).toBe("stuck");
     expect(stub.apiCalls().filter((c) => c.method === "POST")).toEqual([]);
     expect(stub.invoices[0]).toMatchObject({ Id: "9404", TotalAmt: 100 });
     expect(await row(creating.id)).toMatchObject(ended);
@@ -770,7 +770,7 @@ describe("connecting a different company", () => {
     const first = await createFor(b);
     let release = await holdRosterLock();
     // The try made at once (mayWait false) fails past its wait (lock_not_available), which the guardian reads as on its way.
-    expect(pgCode(await sendBuyoutWrite(first, new Date(), { mayWait: false }).catch((e: unknown) => e))).toBe("55P03");
+    expect(pgCode(await sendBuyoutWrite(first, new Date(), { reason: "staff", mayWait: false }).catch((e: unknown) => e))).toBe("55P03");
     const made = String(stub.invoices[0]!.Id);
     expect(await item(first.id)).toMatchObject({ state: "waiting", sent: true, resultQboId: made });
     expect(await row(b.id)).toMatchObject({ state: "being_invoiced", invoiceQboId: null });
@@ -783,7 +783,7 @@ describe("connecting a different company", () => {
     // The same, with a change of company's clear after the read: the item, given up, still names the invoice.
     const second = await createFor(c);
     release = await holdRosterLock();
-    expect(pgCode(await sendBuyoutWrite(second, new Date(), { mayWait: false }).catch((e: unknown) => e))).toBe("55P03");
+    expect(pgCode(await sendBuyoutWrite(second, new Date(), { reason: "staff", mayWait: false }).catch((e: unknown) => e))).toBe("55P03");
     const madeToo = String(stub.invoices[1]!.Id);
     await release(true);
     expect(await item(second.id)).toMatchObject({ state: "given_up", note: NOTE, sent: true, resultQboId: madeToo });
