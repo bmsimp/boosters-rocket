@@ -370,7 +370,7 @@ const customersAs = (f: FamilyCustomers) => JSON.stringify([f.othersUnder, [...f
  * buy-out's or a move's stale mark, a change of shape, the clear of a change of company): each is either seen here, or
  * waits until this is kept and then marks or deletes it.
  */
-export async function keepBatchedRead(b: BatchedRead): Promise<ReadOutcome | "changed"> {
+export async function keepBatchedRead(b: BatchedRead): Promise<(ReadOutcome & { version: string }) | "changed"> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${familyLock(b.familyId)})`);
     const [stored] = await tx.select({ row: familyMoney, version: rowVersion }).from(familyMoney).where(eq(familyMoney.familyId, b.familyId)).for("update");
@@ -378,8 +378,21 @@ export async function keepBatchedRead(b: BatchedRead): Promise<ReadOutcome | "ch
     if ((await customerOfFamily(b.familyId, tx)) !== b.familyQboId || (await moneyCompany(tx)) !== b.realmId) return "changed";
     const family = await familyCustomers(b.familyQboId, tx);
     if (!family || customersAs(family) !== customersAs(b.family) || (await balanceCoversTheSame(b.familyQboId, family, tx)) !== b.comparable) return "changed";
-    return keepRead(tx, b.familyId, stored.row, b.read, { kind: "run", askedAt: b.askedAt, checkedAt: b.checkedAt });
+    const outcome = await keepRead(tx, b.familyId, stored.row, b.read, { kind: "run", askedAt: b.askedAt, checkedAt: b.checkedAt });
+    // The row's version as this leaves it, read before anyone else can write it.
+    const [kept] = await tx.select({ version: rowVersion }).from(familyMoney).where(eq(familyMoney.familyId, b.familyId));
+    return { ...outcome, version: kept!.version };
   });
+}
+
+/**
+ * Whether a family's row is still as keepBatchedRead() left it, and the family still linked to the same customer: not
+ * once its row was written again or deleted (a page load, an unlink, a change of shape or of company).
+ */
+export async function keptAs(familyId: AppFamilyId, familyQboId: string, version: string): Promise<boolean> {
+  if ((await customerOfFamily(familyId)) !== familyQboId) return false;
+  const [row] = await db.select({ version: rowVersion }).from(familyMoney).where(eq(familyMoney.familyId, familyId));
+  return row?.version === version;
 }
 
 /** Two page loads for one family in this process share one read: the second waits for the first and shows what it brought. */

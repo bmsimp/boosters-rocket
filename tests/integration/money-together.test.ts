@@ -12,7 +12,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { auditLog, familyMoney, jobRun, qboConnection, qboCustomer, setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { invoiceDueDates } from "@/plugins/quickbooks/money/calendar-items";
-import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
+import { loadFamilyMoney, RETRY_AFTER_FAILURE_MS } from "@/plugins/quickbooks/money/family-money";
 import { ALONE_AFTER_BAD_MS, MONEY_JOB, MOST_AGAIN, RUN_KEY, runMoneyJob, WAKE_RESERVE_MS } from "@/plugins/quickbooks/money/sweep";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
 import { linksOfCustomers } from "@/plugins/quickbooks/links/links";
@@ -21,7 +21,7 @@ import { connectCompany, familyRecordOf, invoiceQueries, moneyRow, setFreshSecon
 import { MONEY_REALM } from "../helpers/parent";
 import { startQboStub, type QboStub, type StubCall } from "../helpers/qbo-stub";
 import { addToCache, fam, par, seedShape, stu } from "../helpers/roster-cache";
-import { unlinkThroughThePress } from "../helpers/links";
+import { relinkFamily, unlinkThroughThePress } from "../helpers/links";
 
 /**
  * The worker's read of many families together (src/plugins/quickbooks/money/sweep.ts, kept by keepBatchedRead()): that
@@ -198,7 +198,7 @@ describe("no family ever gets another's", () => {
     await run(); asked();
   }
   const isSecondQuery = (q: string) => q.includes("'5050'") && q.split("','").length > 3;
-  const savedBatch = async () => ((await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value as { batch?: { refused: string[] } }).batch;
+  const savedBatch = async () => ((await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value as { batch?: { refused: { id: string; version: string }[] } }).batch;
 
   it("a refused answer is stamped at once, and a run that stops before its families keeps them apart in the next one", async () => {
     await threeQueries();
@@ -232,7 +232,8 @@ describe("no family ever gets another's", () => {
       expect(await run()).toEqual({ ran: true, finished: false, ok: true });
     } finally { clock.mockRestore(); }
     const expected = await Promise.all(Array.from({ length: 50 }, (_, i) => family(String(5038 + i))));
-    expect([...(await savedBatch())!.refused].sort()).toEqual(expected.map(String).sort());
+    expect((await savedBatch())!.refused.map((r) => r.id).sort()).toEqual(expected.map(String).sort());
+    for (const r of (await savedBatch())!.refused) expect([Object.keys(r).sort(), r.version]).toEqual([["id", "version"], expect.stringMatching(/^\d+$/)]);
     // Every id kept is one of the portal's own (above), and the rest of it is counts: nothing QuickBooks sent.
     const counts = Object.fromEntries(Object.entries((await savedBatch())!).filter(([key]) => key !== "refused"));
     expect(counts).toEqual({ most: 50, failed: 1, again: 0, bad: 1, kept: 0, off: null });
@@ -242,6 +243,47 @@ describe("no family ever gets another's", () => {
     for (const id of ["'5038'", "'5050'", "'5087'"]) expect(invoiceQueries(stub).join(" ")).not.toContain(id);
     expect(await lastAudit()).toMatchObject({ families: 114, read: 64, couldNotRead: 50 });
     expect(await savedBatch()).toBeUndefined();
+  });
+
+  it("a refusal saved for a later wake is dropped for a family relinked, or read by its page, since: it is read for what it is now", async () => {
+    await threeQueries();
+    await setFreshSeconds(0);
+    const real = Date.now.bind(Date);
+    let ahead = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
+    try {
+      stub.onQuery = (q, rows) => {
+        if (isSecondQuery(q)) return [...rows, inv("9001", "999")];
+        if (isBalances(q) && stub.apiCalls().some((c) => queryOf(c).includes("'5109'"))) { ahead = 5 * 60_000; return { status: 500, body: {} }; }
+        return rows;
+      };
+      expect(await run()).toEqual({ ran: true, finished: false, ok: true });
+    } finally { clock.mockRestore(); }
+    stub.onQuery = null;
+    const relinked = await family("5050"), paged = await family("5060");
+    await relinkFamily(relinked, { qboId: "6000", name: "The New Customer", typeQboId: "F" });
+    stub.customers.push({ Id: "6000" });
+    stub.invoices.push(inv("7001", "6000"), inv("7002", "5060", { Balance: 40 }));
+    // A page asks again once the wait after a failed try, the refusal's stamp, is over.
+    const later = vi.spyOn(Date, "now").mockImplementation(() => real() + RETRY_AFTER_FAILURE_MS + 5_000);
+    try { expect((await loadFamilyMoney(paged)).figures).toMatchObject({ totalCents: 4000 }); } finally { later.mockRestore(); }
+    stub.invoices.find((i) => i.Id === "7002")!.Balance = 30;
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    expect(await db.select().from(familyMoney).where(eq(familyMoney.familyId, relinked))).toMatchObject([{ totalCents: 8500, failedCode: null }]);
+    expect((await moneyRow("5060"))!.totalCents).toBe(3000);
+    // The 48 others are counted; so is 5050, a customer with no family now.
+    expect(await lastAudit()).toMatchObject({ families: 115, read: 66, couldNotRead: 49, passedOverWithNoRecord: 1 });
+  });
+
+  it("with the rows deleted by a change of shape after an answer was refused, its families are read, not counted as refused", async () => {
+    await threeQueries();
+    let deleted = false;
+    stub.onQuery = (q, rows) => (isSecondQuery(q) ? [...rows, inv("9001", "999")] : rows);
+    stub.onApiRequest = async (c) => { if (!deleted && queryOf(c).includes("'5109'")) { deleted = true; await db.delete(familyMoney); } };
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    expect(deleted).toBe(true);
+    expect(await lastAudit()).toMatchObject({ families: 114, read: 114, couldNotRead: 0 });
+    expect(await moneyRow("5050")).toMatchObject({ totalCents: 0, failedAt: null });
   });
 
   it("with the first answer refused and then QuickBooks out of reach, its families are counted and the run stops at the next one, as it would have", async () => {
