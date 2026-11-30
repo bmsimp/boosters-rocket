@@ -243,8 +243,8 @@ the store to No store, said in words on the turn-off page before the press (owne
 
 ### 9.3 Items from QuickBooks (Store items, with the store in QuickBooks)
 
-- **The read.** QuickBooks fills `store.catalog`: its `read()` reads the items (the store job every 15 minutes,
-  paced, and **Read items from QuickBooks** on the page) into `qbo_item`, which gains `description`,
+- **The read.** QuickBooks fills `store.catalog`: its `read()` reads the items (the store job, as often as
+  9.8 says, and **Read items from QuickBooks** on the page) into `qbo_item`, which gains `description`,
   `unit_price_cents`, `taxable`, `qty_on_hand`, `parent_name` and `sync_token`; the core's `syncCatalog()` copies them
   into `store_item` and `store_option` (`source = 'quickbooks'`, `source_id` the item's id), in the roster's company
   only. New items start hidden; the rules of `syncCatalog()` stand (an empty answer over kept items refused, a read
@@ -336,3 +336,31 @@ families"); a size kept here has a price of its own, starting at QuickBooks' pri
 item in QuickBooks holds only QuickBooks' fields, and the photo and sizes are added with Change store details once it is
 made; turning QuickBooks off leaves no store (the store reads as none), rather than moving the setting; and the check
 of the portal's requests doesn't make an item yet.
+
+### 9.8 How often QuickBooks is read (2026-11-30)
+
+Every club on Boosters Rocket Connect shares one Intuit app, and Intuit meters its reads (500,000 free a month for all
+of them together; creates and updates aren't metered). The lead asked for fewer reads after the read-cost review of
+2026-11-29. What the store reads:
+
+| What | When |
+|---|---|
+| Items (one request a 1,000) | By the worker, at most once an hour while an item is shown to families, and once a day while none is. At once when staff press **Read items from QuickBooks**, and at the store job's next run for another company or once QuickBooks can be read again. |
+| Accounts and preferences | With an item read, at most once a day, whether the last try worked or not. At once for another company, and when staff press **Read items from QuickBooks**. |
+| A failed item read | Tried again after 1, 2, 4, then every 6 hours (a day, while nothing is shown). The worker's try is one request, never sent twice. It changes nothing in the store, and Health says it failed until one works. |
+| Create an item in QuickBooks | One read, of the accounts it names alone, just before each send: an account no longer active, of another kind, or (the income account) of another name refuses it, with nothing sent. The sales tax is what staff chose. The made item is kept from QuickBooks' answer, with no read after it. |
+| A checkout with a size QuickBooks counts | One read, of those items alone, just before the order is taken. Nothing more for any other bag. |
+| Orders waiting for payment | Every 15 minutes, as before, ahead of the items and apart from them. |
+
+- **Counted stock.** QuickBooks takes an invoice for more than it has, so a count an hour old could sell what the
+  club had already sold elsewhere. Checkout asks for the counts itself, and what the family reads before then may be
+  up to an hour old (longer while reads fail). If QuickBooks can't be asked, nothing is ordered or held, and the bag
+  stays as it was. An item QuickBooks no longer counts or sells can't be ordered.
+- **The store's own orders.** A count is saved holding the sizes' rows. It adds back only what an order holds that was
+  invoiced before QuickBooks was asked and still waits for payment, and takes off what an order paid meanwhile that
+  wasn't: so a count can come out too low until the next one, never too high
+  (`src/plugins/quickbooks/store/counts.ts`).
+- **An item made during a read** may be missing from that read's answer. It is kept, in the store and in QuickBooks'
+  stored list.
+- Square's and Stripe's stores, and the portal's own, are read as before: the timing is `store.catalog`'s `pace`,
+  which only QuickBooks' fills.

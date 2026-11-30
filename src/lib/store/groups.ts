@@ -96,7 +96,8 @@ export async function ungroupItem(groupId: string, op: StaffOp): Promise<Done> {
       back.push(memberId);
     }
     await tx.update(storeItem).set({ goneAt: now, shown: false, photoId: null, updatedAt: now }).where(eq(storeItem.id, group.id));
-    if (group.photoId && back.length) {
+    if (group.photoId && back.length === 0) await tx.delete(storePhoto).where(eq(storePhoto.id, group.photoId));
+    else if (group.photoId) {
       // The group's photo goes to the first of its items with none (each other item has kept its own).
       const bare = await tx.select({ id: storeItem.id }).from(storeItem).where(and(inArray(storeItem.id, back), isNull(storeItem.photoId)));
       const to = back.find((id) => bare.some((b) => b.id === id));
@@ -105,6 +106,6 @@ export async function ungroupItem(groupId: string, op: StaffOp): Promise<Done> {
     }
     await writeAudit({ actor: op.actor, action: "store.items.ungrouped", permission: op.permission, targetType: "store_item", targetId: group.id, ip: op.ip,
       before: { name: group.name, sizes: sizes.map((s) => s.name) }, after: { items: back } }, tx);
-    return { ok: true as const, message: `Ungrouped. Each size is its own item again, with its name from the club's books.` };
+    return { ok: true as const, message: back.length > 0 ? "Ungrouped. Each size is its own item again, with its name from the club's books." : "Removed. Its items come back separately, hidden, if they can be sold again." };
   });
 }

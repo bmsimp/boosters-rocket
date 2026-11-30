@@ -21,7 +21,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney, toCents } from "@/lib/cents";
 import { sourceText } from "@/lib/store/rules";
 import { storeWhere } from "@/lib/store/where";
-import { isItemName, isQboId, qboCreateItem, qboItems, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { isItemName, isQboId, qboAccountsById, qboCreateItem, qboItems, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
 import { errorNeedsAdmin, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rules";
@@ -50,6 +50,7 @@ export const ITEM_COPY = {
   waiting: "Saved. It goes to QuickBooks in a moment, then shows here, hidden. Until then, this page says it's on its way.",
   taken: (name: string, free: string) => `QuickBooks already has an item named ${name}. Try ${free}.`,
   refused: (code: string) => `QuickBooks didn't take the item. Check its name, price and account, then try again. (${code})`,
+  accounts: "The accounts changed in QuickBooks since they were read, so nothing was made. Press Read items from QuickBooks, then choose the income account again.",
   noBooks: "Read items from QuickBooks first, so the portal knows your accounts.",
 } as const;
 
@@ -63,12 +64,12 @@ async function writableCompany(tx?: Tx): Promise<string | null> {
 export const canCreateItems = async (): Promise<boolean> => (await writableCompany()) !== null;
 
 /** The items asked for and not yet in QuickBooks, oldest first, for Store items: on their way, or stuck on Reconciliation. */
-export async function openItemCreates(): Promise<{ id: string; name: string; stuck: boolean }[]> {
+export async function openItemCreates(): Promise<{ id: string; name: string; stuck: boolean; fromItemId: string | null }[]> {
   const realmId = await getRosterSource();
   if (realmId === null) return [];
   const rows = await db.select({ id: writeQueue.id, request: writeQueue.request, state: writeQueue.state }).from(writeQueue)
     .where(and(eq(writeQueue.realmId, realmId), inArray(writeQueue.state, ["waiting", "stuck"]), sql`${writeQueue.request}->>'op' = 'store_item_create'`)).orderBy(writeQueue.createdAt);
-  return rows.flatMap((r) => (isItemWrite(r.request) ? [{ id: r.id, name: r.request.name, stuck: r.state === "stuck" }] : []));
+  return rows.flatMap((r) => (isItemWrite(r.request) ? [{ id: r.id, name: r.request.name, stuck: r.state === "stuck", fromItemId: r.request.fromItemId }] : []));
 }
 
 /** A name free among QuickBooks' items as last read: "Name (2)", "Name (3)"... */
@@ -159,7 +160,7 @@ export async function askItemCreate(a: ItemAsk, o: ItemOp): Promise<Done> {
   try { r = await sendItemCreate(queued, new Date(), { mayWait: false, actor: o.actor }); } catch { r = { step: "waiting" }; }
   if (r.step === "done") return { ok: true, message: ITEM_COPY.made(c.write.name) };
   if (r.step === "refused") {
-    return refuse(r.code === "fault_6240" ? ITEM_COPY.taken(c.write.name, await freeName(c.write.name, realmId)) : ITEM_COPY.refused(r.code ?? "refused"));
+    return refuse(r.code === ACCOUNTS_CHANGED ? ITEM_COPY.accounts : r.code === "fault_6240" ? ITEM_COPY.taken(c.write.name, await freeName(c.write.name, realmId)) : ITEM_COPY.refused(r.code ?? "refused"));
   }
   return { ok: true, message: ITEM_COPY.waiting };
 }
@@ -175,6 +176,22 @@ async function lockForFinish(tx: Tx, item: Item): Promise<boolean> {
   await tx.execute(sql`set local lock_timeout to default`);
   const [now] = await tx.select({ state: writeQueue.state }).from(writeQueue).where(eq(writeQueue.id, item.id)).for("update");
   return now?.state === "waiting";
+}
+
+const ACCOUNTS_CHANGED = "accounts_changed";
+/**
+ * Whether the accounts this item names are still what they were when staff chose: each active and of its kind, and the
+ * income account still by the name they chose it by. The copy the form was drawn from may be a day old or more, so
+ * QuickBooks is asked for these alone, just before each send, a worker's too.
+ */
+async function accountsStand(w: StoreItemWrite, realmId: string, mayWait: boolean): Promise<boolean> {
+  const need = new Map([[w.incomeAccountQboId, "Income"], ...(w.inventory ? [[w.inventory.assetAccountQboId, "Other Current Asset"], [w.inventory.expenseAccountQboId, "Cost of Goods Sold"]] as const : [])]);
+  const rows = await qboAccountsById([...need.keys()], { realmId, timeoutMs: READ_TIMEOUT_MS, ...(mayWait ? {} : { failFast: true }) });
+  return [...need].every(([id, type]) => {
+    const a = rows.find((r) => r.Id === id);
+    return a !== undefined && a.Active !== false && a.AccountType === type
+      && (id !== w.incomeAccountQboId || (typeof a.Name === "string" && a.Name.trim().slice(0, 200) === w.incomeAccountName));
+  });
 }
 
 /** A try that may go through later: the item waits for its next try, or is stuck once it is old or tried often. */
@@ -241,7 +258,8 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
     const stock = counted ? (got.qtyOnHand ?? w.inventory!.qtyOnHand) : null;
     await tx.insert(qboItem).values({ qboId: got.qboId, name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
       taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, category: null, realmId: item.realmId, readAt: now })
-      .onConflictDoUpdate({ target: qboItem.qboId, set: { name: got.name, active: true, realmId: item.realmId, readAt: now } });
+      .onConflictDoUpdate({ target: qboItem.qboId, set: { name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
+        taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, realmId: item.realmId, readAt: now } });
     let [already] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.sourceId, got.qboId)));
     const [from] = w.fromItemId === null ? [] : await tx.select({ id: storeItem.id }).from(storeItem)
       .where(and(eq(storeItem.id, w.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).for("update");
@@ -290,6 +308,12 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
     const found = all.find((r) => (item.resultQboId !== null && r.Id === item.resultQboId) || (typeof r.Name === "string" && r.Name.trim().toLowerCase() === w.name.toLowerCase()));
     if (found) return made(item, w, found, "found", actor);
     if (item.resultQboId !== null) return tryFailed(item, "made_not_found", true, now, actor);
+  }
+  try {
+    if (!(await accountsStand(w, item.realmId, o.mayWait))) return refused(item, w, ACCOUNTS_CHANGED, actor, !o.mayWait);
+  } catch (e) {
+    if (!(e instanceof QboError)) throw e;
+    return tryFailed(item, `check_${e.code}`, item.sent, now, actor, e.tid); // nothing sent by this try
   }
   // Marked as maybe sent before it goes, only while it is still waiting, so whoever takes it next looks for it first.
   const [still] = await db.update(writeQueue).set({ sent: true, updatedAt: new Date() }).where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting"))).returning({ id: writeQueue.id });

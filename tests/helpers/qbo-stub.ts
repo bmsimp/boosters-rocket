@@ -44,6 +44,10 @@ export type QboStub = {
   preferences: Record<string, unknown> | null;
   itemFault: string | null;
   loseItemAnswer: boolean;
+  failItems: boolean;           // answer every Item query with HTTP 500
+  failAccounts: boolean;        // answer every Account query with HTTP 500
+  /** Run while a read of the whole item list is being answered; the rows it gives back are that answer. */
+  beforeItemsAnswer: (() => Promise<Record<string, unknown>[]>) | null;
   oddItemAnswer: { body: unknown } | null;
   rateLimitNext: number;        // answer this many API requests, from the next one, with HTTP 429
   failNext: number;             // answer this many API requests, from the next one, with HTTP 500
@@ -182,7 +186,7 @@ export async function startQboStub(): Promise<QboStub> {
     void answer().finally(() => { if (--open === 0) for (const wake of waitingForIdle.splice(0)) wake(); });
   };
   const stub = { calls: [], customers: [], types: [], companyName: "Stub Boosters", codes: new Set(), accessTokens: new Set(), refreshTokens: new Set(),
-    invoices: [], items: [], accounts: [], preferences: null, itemFault: null, loseItemAnswer: false, oddItemAnswer: null, refuseInQuery: false, oddInvoiceAnswer: null, oddRosterAnswer: null, rateLimitNext: 0, failNext: 0, apiDelayMs: 0, peakApi: 0,
+    invoices: [], items: [], accounts: [], preferences: null, itemFault: null, loseItemAnswer: false, failItems: false, failAccounts: false, beforeItemsAnswer: null, oddItemAnswer: null, refuseInQuery: false, oddInvoiceAnswer: null, oddRosterAnswer: null, rateLimitNext: 0, failNext: 0, apiDelayMs: 0, peakApi: 0,
     otherNames: [], inactiveTakesChildren: false, updateFault: null, beforeUpdate: null, loseUpdateAnswer: false, updateServerFault: null, dropApi: false, dropToken: false, onApiRequest: null,
     invoiceFault: null, loseInvoiceAnswer: false, beforeVoid: null, quirks: defaultQuirks(),
     failToken: null, failQueryFrom: null, tid: null, nullQueryBody: false, failRevoke: false, revokeDelayMs: 0, tokenDelayMs: 0, queryDelayMs: 0, companyInfoDelayMs: 0, refreshExpiresIn: 8_640_000 } as unknown as QboStub;
@@ -399,6 +403,10 @@ export async function startQboStub(): Promise<QboStub> {
         // An entity the stub doesn't hold is refused, as QuickBooks refuses a query it can't parse: never the customer list.
         if (!["Customer", "CustomerType", "Invoice", "Item", "Account"].includes(entity)) return json(400, { Fault: { Error: [{ Message: "QueryParserError" }] } });
         let matched: Record<string, unknown>[];
+        // `where Id in ('1', '2')` (BY_ID_QUERY): those alone, and only the active ones, as any query with no Active asked for.
+        const inIds = /where Id in \(([^)]*)\)/i.exec(q)?.[1];
+        const byIds = (rows: Record<string, unknown>[]) => (inIds === undefined ? rows
+          : rows.filter((r) => [...inIds.matchAll(/'([^']*)'/g)].some((m) => m[1] === String(r.Id)) && r.Active !== false));
         if (entity === "Invoice") {
           // The two filters the portal sends: CustomerRef in ('1','2') and CustomerRef = '1'. Any other invoice query is refused.
           const list = /where CustomerRef in \(([^)]*)\)/i.exec(q)?.[1], one = /where CustomerRef = '([^']*)'/i.exec(q)?.[1];
@@ -410,10 +418,12 @@ export async function startQboStub(): Promise<QboStub> {
           matched = stub.invoices.filter((i) => ids.has(String((i.CustomerRef as { value?: unknown } | undefined)?.value)))
             .map((i) => (withLink ? i : Object.fromEntries(Object.entries(i).filter(([field]) => field !== "InvoiceLink"))));
         } else if (entity === "Account") {
-          matched = stub.accounts;
+          if (stub.failAccounts) return json(500, {});
+          matched = byIds(stub.accounts);
         } else if (entity === "Item") {
           if (stub.oddItemAnswer) return json(200, stub.oddItemAnswer.body);
-          matched = stub.items;
+          if (stub.failItems) return json(500, {});
+          matched = inIds === undefined && stub.beforeItemsAnswer ? await stub.beforeItemsAnswer() : byIds(stub.items);
         } else {
           const odd = stub.oddRosterAnswer ?? {};
           if (entity === "Customer" && "customers" in odd) return json(200, odd.customers);
@@ -443,7 +453,7 @@ export async function startQboStub(): Promise<QboStub> {
     stub.otherNames = []; stub.inactiveTakesChildren = false; stub.updateFault = null; stub.beforeUpdate = null; stub.loseUpdateAnswer = false; stub.updateServerFault = null; stub.dropApi = false; stub.dropToken = false; stub.onApiRequest = null;
     stub.invoiceFault = null; stub.loseInvoiceAnswer = false; stub.beforeVoid = null; stub.quirks = defaultQuirks();
     issued = 0; queries = 0; stub.calls.length = 0; stub.customers = []; stub.types = []; stub.companyName = "Stub Boosters";
-    stub.invoices = []; stub.items = []; stub.accounts = []; stub.preferences = null; stub.itemFault = null; stub.loseItemAnswer = false; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
+    stub.invoices = []; stub.items = []; stub.accounts = []; stub.preferences = null; stub.itemFault = null; stub.loseItemAnswer = false; stub.failItems = false; stub.failAccounts = false; stub.beforeItemsAnswer = null; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
     stub.codes.clear(); stub.accessTokens.clear(); stub.refreshTokens.clear(); stub.failToken = null; stub.failQueryFrom = null; stub.tid = null; stub.nullQueryBody = false; stub.failRevoke = false; stub.revokeDelayMs = 0; stub.tokenDelayMs = 0; stub.queryDelayMs = 0; stub.companyInfoDelayMs = 0; stub.refreshExpiresIn = 8_640_000;
   };
   stub.close = () => new Promise<void>((r) => server.close(() => r()));

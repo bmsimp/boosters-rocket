@@ -10,7 +10,7 @@
 // source's single items (Group as sizes: its group's `source_id` starts `group-`, each size's is the item's own) takes
 // that item's price and count, its name staff's, the item itself never shown alone again while it is in a group.
 import "server-only";
-import { and, eq, isNotNull, isNull, like, notInArray, notLike, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, like, notInArray, notLike, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -60,12 +60,19 @@ export type SyncResult = { ok: true; items: number; added: number; gone: number;
  * gives at all is marked gone: one it gave but that couldn't be read this time is left as it was, shown or not, and a
  * read cut at MAX_ITEMS marks nothing gone.
  */
-export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system", id: null, label: "store" }): Promise<SyncResult> {
+export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system", id: null, label: "store" }, o: { asked?: boolean; now?: Date } = {}): Promise<SyncResult> {
   const catalog = plugin.slots["store.catalog"];
   if (!catalog) return { ok: false, why: "no_catalog" };
+  const source = plugin.key;
+  // Read before the source is asked: how open orders stand, for its counts; and, for a paced catalog, the items here
+  // now. One added or given its source's id while the source answers (an item staff have just made there) may be
+  // missing from an answer that began before it, and the next read is a long time off: it is never marked gone by this one.
+  const before = await catalog.counts?.before();
+  const here = catalog.pace ? new Set((await db.select({ id: storeItem.id, sourceId: storeItem.sourceId }).from(storeItem)
+    .where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)))).map((r) => `${r.id}:${r.sourceId}`)) : null;
   let read: StoreCatalogItem[];
   try {
-    read = await catalog.read();
+    read = await catalog.read({ asked: o.asked ?? false, now: o.now ?? new Date() });
   } catch {
     return { ok: false, why: "read_failed" };
   }
@@ -82,13 +89,20 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
   }
   const cut = read.length > MAX_ITEMS;
   skipped += Math.max(0, read.length - MAX_ITEMS);
-  const source = plugin.key;
   return db.transaction(async (tx) => {
     // One read at a time per source: a second waits, then reads what the first left.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
-    const kept = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)));
+    const kept = await tx.select({ id: storeItem.id, sourceId: storeItem.sourceId }).from(storeItem).where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)));
     if (items.length === 0 && kept.length > 0) return { ok: false as const, why: "empty_answer" };
     const now = new Date();
+    if (catalog.counts && before) {
+      // The sizes are held in id order, as checkout and a payment hold them, so what open orders hold can't change
+      // between working out each count and saving it.
+      await tx.select({ id: storeOption.id }).from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
+        .where(eq(storeItem.source, source)).orderBy(asc(storeOption.id)).for("update", { of: storeOption });
+      const add = await catalog.counts.toAdd(tx, before);
+      for (const i of items) for (const op of i.options) if (typeof op.stock === "number") op.stock = Math.max(0, op.stock + (add.get(op.sourceId) ?? 0));
+    }
     // The sizes the store grouped from the source's single items: each member's id leads to its group's size.
     const members = await tx.select({ id: storeOption.id, sourceId: storeOption.sourceId }).from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
       .where(and(eq(storeItem.source, source), isNull(storeItem.goneAt), like(storeItem.sourceId, `${GROUP_PREFIX}%`), isNotNull(storeOption.sourceId)));
@@ -133,9 +147,10 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       }
     }
     // A group is the store's own, never given by the source: only its sizes go, each when its item does.
+    const since = here === null ? [] : kept.filter((k) => !here.has(`${k.id}:${k.sourceId}`)).map((k) => k.id);
     const gone = cut ? [] : await tx.update(storeItem).set({ goneAt: now, shown: false, updatedAt: now })
       .where(and(eq(storeItem.source, source), isNull(storeItem.goneAt), or(isNull(storeItem.sourceId), notLike(storeItem.sourceId, `${GROUP_PREFIX}%`)),
-        ...(given.size ? [notInArray(storeItem.sourceId, [...given])] : [])))
+        ...(given.size ? [notInArray(storeItem.sourceId, [...given])] : []), ...(since.length ? [notInArray(storeItem.id, since)] : [])))
       .returning({ id: storeItem.id });
     const goneMembers = [...memberOf].filter(([sourceId]) => !given.has(sourceId)).map(([, id]) => id);
     if (!cut) for (const id of goneMembers) await tx.update(storeOption).set({ goneAt: now, updatedAt: now }).where(and(eq(storeOption.id, id), isNull(storeOption.goneAt)));

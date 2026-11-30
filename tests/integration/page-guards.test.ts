@@ -203,6 +203,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/read-back", names: "all", why: "the read-back of every family's orders from the plugins they were paid through, for the webhook and the worker" },
+  { module: "@/lib/store/pace", names: "all", why: "when a store plugin's catalog is read, for the worker and staff (section 9.8)" },
   { module: "@/lib/store/groups", names: "all", why: "Group as sizes and Ungroup: they change what every family can buy (the store spec, slice Q1)" },
   { module: "@/plugins/quickbooks/store/catalog", names: "all", why: "the read of the club's whole QuickBooks item list and its accounts, for the worker and staff (slice Q1)" },
   { module: "@/plugins/quickbooks/store/item-create", names: "all", why: "Create an item in QuickBooks: a write to the books, through the queue (slice Q1)" },
@@ -556,6 +557,7 @@ const PARENT_CODE_ELSEWHERE = [
   "src/plugins/quickbooks/buyouts/writes.ts",
   // The portal store's QuickBooks checkout (the store spec, slice P3): reached by the parent's checkout and Check again.
   "src/plugins/quickbooks/store/writes.ts",
+  "src/plugins/quickbooks/store/counts.ts",
   "src/app/components/parent-frame.tsx",
   "src/app/not-found.tsx",
   // What a set-up or reset link's page and action run for a visitor with no session (the pages and their action are

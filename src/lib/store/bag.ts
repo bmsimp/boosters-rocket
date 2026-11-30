@@ -17,7 +17,8 @@ import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { parentActor } from "@/lib/parents/sessions";
 import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney } from "@/lib/cents";
-import { forChoices } from "./my-store";
+import type { StoreCountsBefore } from "@/plugins/types";
+import { forChoices, myBag } from "./my-store";
 import { bagStamp, leftOf, MAX_BAG_LINES, MAX_QUANTITY, STORE_WHERE_KEY } from "./rules";
 import { payWayOf, sourceOf, storeWhere, type PayWay } from "./where";
 
@@ -110,6 +111,31 @@ export type CheckoutDone = { ok: true; go: string; orderId: string } | { ok: fal
 
 type Placed = { orderId: string; way: PayWay; lines: { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[]; totalCents: number };
 
+/** Said when a counted size's count couldn't be had: nothing is ordered, and the bag stays as it is. Never why. */
+const NO_COUNT = "We couldn't check how many are left just now, so nothing was ordered. Your bag is as you left it. Try again in a few minutes.";
+type Fresh = { before: StoreCountsBefore; counts: Map<string, number> };
+
+/**
+ * The source's own counts, now, of the sizes in this family's bag that it counts (QuickBooks' Inventory items): its
+ * catalog is read too seldom for them, and QuickBooks takes an order for more than it has. Asked outside any
+ * transaction, and only for a bag that could go as it is, paid through the source: any other is refused anyway, with
+ * nothing asked. Null when the source couldn't be asked; undefined when there was nothing to ask.
+ */
+async function freshCountsFor(who: Shopper, seenStamp: string): Promise<Fresh | null | undefined> {
+  const w = await storeWhere();
+  const source = w.kind === "provider" ? w.plugin.slots["store.catalog"]?.counts : undefined;
+  if (!source) return undefined;
+  const bag = await myBag(who.familyId, w);
+  if (!bag.ready || bag.stamp !== seenStamp) return undefined;
+  const counted = await db.select({ sourceId: storeOption.sourceId }).from(storeBagLine).innerJoin(storeOption, eq(storeOption.id, storeBagLine.optionId))
+    .where(and(eq(storeBagLine.familyId, who.familyId), eq(storeOption.stockAtSource, true)));
+  const ids = [...new Set(counted.flatMap((c) => (c.sourceId ? [c.sourceId] : [])))];
+  if (ids.length === 0 || (await payWayOf(w, undefined, { familyId: who.familyId, itemIds: bag.lines.map((l) => l.itemId) }))?.kind !== "accounting") return undefined;
+  const before = await source.before();
+  const counts = await source.fresh(ids);
+  return counts === null ? null : { before, counts };
+}
+
 /**
  * Checks out the family's whole bag as one order. `seenStamp` is the bag's stamp as the Bag page drew it (bagStamp()):
  * a line or a price that changed since refuses the press, with the total as it now stands, rather than charging what
@@ -124,6 +150,8 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
     if (take === "first_refusal") await writeAudit({ actor, action: "store.checkout.limited", ip: who.ip });
     return { ok: false, errors: ["You've tried to check out several times in a short while. Try again in a little while."] };
   }
+  const fresh = await freshCountsFor(who, seenStamp);
+  if (fresh === null) return { ok: false, errors: [NO_COUNT] };
   const placed = await db.transaction(async (tx): Promise<Placed | { ok: false; errors: string[] }> => {
     if (!(await activeFamilyOf(who.familyId, tx))) return NOT_NOW as { ok: false; errors: string[] };
     await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, STORE_WHERE_KEY)).for("share");
@@ -141,6 +169,18 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
     const wantedOf = new Map<string, number>();
     for (const l of lines) wantedOf.set(l.optionId, (wantedOf.get(l.optionId) ?? 0) + l.quantity);
     const problems: string[] = [];
+    // The counts just read, with what open orders hold now, kept whatever becomes of this checkout: they are the newest.
+    const countsOf = w.kind === "provider" ? w.plugin.slots["store.catalog"]?.counts : undefined;
+    if (countsOf && fresh) {
+      const add = await countsOf.toAdd(tx, fresh.before);
+      for (const r of options) {
+        if (!r.o.stockAtSource || r.o.sourceId === null) continue;
+        const count = fresh.counts.get(r.o.sourceId);
+        if (count === undefined) { problems.push(`${r.item.name} isn't available now.`); continue; }
+        r.o.stock = Math.max(0, count + (add.get(r.o.sourceId) ?? 0));
+        await tx.update(storeOption).set({ stock: r.o.stock, updatedAt: new Date() }).where(eq(storeOption.id, r.o.id));
+      }
+    }
     for (const l of lines) {
       const r = options.find((x) => x.o.id === l.optionId);
       const forKey = l.forStudentId === null ? "family" : String(l.forStudentId);
@@ -160,6 +200,8 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
       const counted = options.filter((r) => r.o.stockAtSource);
       if (counted.length) return { ok: false, errors: [...new Set(counted.map((r) => `${r.item.name}, ${r.o.name} can't be paid for at the booster table. Remove it to check out, or ask the club.`))] };
     }
+    // The bag, or how this family pays, changed since the counts were asked for: never an order on an old count.
+    if (countsOf && !fresh && options.some((r) => r.o.stockAtSource)) return { ok: false, errors: ["Your bag changed since you opened it. Check it, then check out again."] };
     const out = lines.map((l) => {
       const r = options.find((x) => x.o.id === l.optionId)!;
       return { line: l, optionSourceId: r.o.sourceId, itemName: r.item.name, optionName: r.o.name, quantity: l.quantity, priceCents: r.o.priceCents,

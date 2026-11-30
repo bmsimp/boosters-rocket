@@ -281,6 +281,31 @@ export type StoreCheckoutOrder = {
  */
 export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string };
 
+/** How often a catalog is read by the worker, for a source whose reads are metered. Each is the least time between tries. */
+export type StorePace = {
+  /** While at least one of its items is shown to families. */
+  shownMs: number;
+  /** While none is. */
+  hiddenMs: number;
+  /** The longest wait after failures in a row, each wait twice the last (never less than the two above). */
+  failedMaxMs: number;
+  /** What would be read now (QuickBooks: the company, while it can be read; null otherwise): when it differs from the last try's, it is read at once. */
+  scope(): Promise<string | null>;
+};
+
+/** The store's open orders as they stood before a source was asked for its counts: their ids never leave the server. */
+export type StoreCountsBefore = { at: string; invoiced: readonly string[]; notInvoiced: readonly string[] };
+/**
+ * How a source's counts and the portal's holds fit together. `before` is read before the source is asked; `toAdd`, in
+ * the transaction that saves the counts and holds their sizes' rows, is what to add to each (or take off); `fresh` asks
+ * the source for these items alone, at checkout: those it counts and sells now, or null when it couldn't be asked.
+ */
+export type StoreCounts = {
+  before(): Promise<StoreCountsBefore>;
+  toAdd(tx: Tx, before: StoreCountsBefore): Promise<Map<string, number>>;
+  fresh(sourceIds: readonly string[]): Promise<Map<string, number> | null>;
+};
+
 /** What the source says of one of its items, for Store items' table (slot `store.itemFacts`): its category and its sales tax, as text. */
 export type StoreItemFacts = { category: string | null; taxable: boolean | null };
 
@@ -418,7 +443,14 @@ export type Slots = {
    * staff change items and prices at the source.
    */
   "store.catalog": {
-    read(): Promise<StoreCatalogItem[]>;
+    /** `asked`: staff pressed for it; otherwise it is the worker's. `now` is the read's own time. */
+    read(o: { asked: boolean; now: Date }): Promise<StoreCatalogItem[]>;
+    /** How often the worker reads it (src/lib/store/pace.ts). Left out: at every store job, every 15 minutes. */
+    pace?: StorePace;
+    /** For a source that takes an order's pieces out of its count before the portal lets go of them (QuickBooks): how its counts and the portal's holds fit together. Left out: `stock` as given. */
+    counts?: StoreCounts;
+    /** What part of the last read didn't work, in words for the staff member who pressed for it; null when all of it did. */
+    problem?(): Promise<string | null>;
     manageUrl: string;
     /**
      * The store adds its own to the source's items (the store spec's section 9.3, QuickBooks'): a photo kept in the

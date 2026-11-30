@@ -72,7 +72,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "price", header: "Price", numeric: true, cell: (i) => (i.sizes === 0 ? "None" : price(i)) },
     ...(adds ? [{ key: "tax", header: "Sales tax", cell: taxOf }] : []),
     { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.sizes === 0 ? "None" : i.countedAtSource === "none" ? i.left : <>{i.left}<span className="when">{i.countedAtSource === "all" ? "In" : "Some in"} {books}</span></>) },
-    { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Not in {books} now</StatusBadge>
+    { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Can&apos;t be sold now</StatusBadge>
       : <StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>) },
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
@@ -81,13 +81,13 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "actions", header: "Actions", quiet: true, cell: (i) => {
       const d = i.sizes > 0 ? details.get(i.id) : undefined; // a group whose items are all gone has only Ungroup
       const at = shown.findIndex((s) => s.id === i.id);
-      if (!d && at < 0 && i.sizesAre !== "group") return null;
+      if (!d && (filtered || at < 0) && i.sizesAre !== "group") return null;
       return (
         <span className="row-actions store-row-buttons">
           {d && <ChangeDetails item={d} books={books} />}
-          {i.sizesAre === "group" && <Ungroup name={i.name} shown={i.shown} act={ungroupItemAction.bind(null, i.id)} />}
-          {at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
-          {at >= 0 && at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
+          {i.sizesAre === "group" && <Ungroup name={i.name} shown={i.shown} empty={i.sizes === 0} act={ungroupItemAction.bind(null, i.id)} />}
+          {!filtered && at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
+          {!filtered && at >= 0 && at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
         </span>
       );
     } },
@@ -104,13 +104,13 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       {w.kind === "none" && <Notice tone="info" live="none">The club has no store yet. An Admin chooses where it is on <a href="/staff/settings/store">Settings, Store</a>.</Notice>}
       {create && await create.open({ e: ctx.effective })}
       {before.length > 0 && (
-        <Notice tone="info" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "isn't" : "aren't"} in ${books}`} titleId="before-h">
+        <Notice tone="info" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "isn't" : "aren't"} linked to ${books}`} titleId="before-h">
           {before.length === 1 ? "Create it only if you still sell it. It stays hidden until you show it." : "Create only the ones you still sell. They stay hidden until you show them."}
           <div className="box-foot"><LinkButton variant="tonal" href="#old-items-h">{before.length === 1 ? "See the item" : `See the ${before.length} items`}</LinkButton></div>
         </Notice>
       )}
       {w.kind !== "none" && (
-        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` Items with no price in ${books} aren't listed.` : ""}`}>
+        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` Items with no price in ${books} aren't listed, unless their prices are kept here.` : ""}`}>
           {adds && items.length > 0 && (
             <form method="get" action="/staff/store/items" role="search">
               <Toolbar label="Filter the items">

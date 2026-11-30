@@ -1,5 +1,6 @@
 // The worker's store job (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 4): every 15 minutes, while
-// the club's store is a plugin's (Square, Stripe), the catalog is read again into the core's tables, and orders waiting
+// the club's store is a plugin's (Square, Stripe; QuickBooks' own less often, at its pace: ./pace.ts, after the orders),
+// the catalog is read again into the core's tables, and orders waiting
 // for payment (and recently paid ones, for refunds) are read back from the plugin each was paid through. For the portal's
 // own store only the read-back runs, for orders paid through the books. Its mark keeps counts and times, for the Health
 // page's store line; never a family, a name or an id.
@@ -8,6 +9,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storeOrder } from "@/lib/db/schema";
 import { failedLast, markJob, readMark, type JobMark } from "@/lib/jobs/marks";
+import { paceState, readCatalogWhenDue } from "./pace";
 import { syncCatalog } from "./sync";
 import { readBackOrders } from "./read-back";
 import { storeWhere } from "./where";
@@ -39,7 +41,8 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
   try {
     let failed = 0;
     const counts: Record<string, number> = {};
-    if (w.kind === "provider" && (await w.plugin.slots["store.connect"]?.status())?.connected !== false) {
+    const paced = w.kind === "provider" && w.plugin.slots["store.catalog"]?.pace ? w.plugin : null;
+    if (w.kind === "provider" && !paced && (await w.plugin.slots["store.connect"]?.status())?.connected !== false) {
       const read = await syncCatalog(w.plugin);
       if (read.ok) Object.assign(counts, { items: read.items, added: read.added, gone: read.gone });
       else if (read.why !== "no_catalog") failed += 1;
@@ -47,6 +50,15 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
     const back = await readBackOrders(now);
     counts.ordersChanged = back.changed;
     failed += back.failed;
+    if (paced) {
+      // Read when its own pace says, after the orders, so nothing it does holds them up. While its last read is one
+      // that failed, the mark goes on saying so between tries; once a read has worked since, the mark says that.
+      const read = await readCatalogWhenDue(paced, now).catch(() => ({ ok: false as const, why: "threw" }));
+      const state = await paceState(paced);
+      if (read?.ok) Object.assign(counts, { items: read.items, added: read.added, gone: read.gone });
+      else if (read !== null || (state?.failures ?? 0) > 0) failed += 1;
+      else if (state?.okAt && state.okAt > ((await readMark(STORE_MARK))?.failedAt ?? state.okAt)) counts.items = state.items;
+    }
     await markJob(STORE_MARK, { counts, failed }, now);
     return { ok: failed === 0 };
   } catch {

@@ -121,7 +121,7 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
  * the same, src/lib/store/bag.ts), so its line says so first, and is out of the total.
  */
 export function bagAtTable(bag: MyBag): MyBag {
-  const lines = bag.lines.map((l): BagLine => (l.problem === null && l.onlineOnly ? { ...l, problem: { kind: "online_only" } } : l));
+  const lines = bag.lines.map((l): BagLine => (l.problem?.kind !== "unavailable" && l.onlineOnly ? { ...l, problem: { kind: "online_only" } } : l));
   const going = lines.filter((l) => l.problem === null);
   return { ...bag, lines, totalCents: going.reduce((n, l) => n + l.priceCents * l.quantity, 0), ready: lines.length > 0 && going.length === lines.length };
 }

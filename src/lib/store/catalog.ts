@@ -270,7 +270,8 @@ export async function saveDetails(itemId: string, input: { photo: string | null;
     await writeAudit({ actor: op.actor, action: "store.item.saved", permission: op.permission, targetType: "store_item", targetId: item.id,
       before: { ...described(item.name, item.description, item.photoId, had), sizesHere: item.ownSizes },
       after: { ...described(item.name, item.description, c.photo, after), sizesHere: keepsHere || item.ownSizes }, ip: op.ip }, tx);
-    return { ok: true as const, itemId: item.id, sizes: after.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents, stock: o.stock, held: o.held })), message: "Saved. Families see the change at once." };
+    return { ok: true as const, itemId: item.id, sizes: after.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents, stock: o.stock, held: o.held })),
+      message: item.shown ? "Saved. Families see the change at once." : "Saved. It's hidden until you show it to families." };
   });
 }
 

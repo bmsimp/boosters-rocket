@@ -116,6 +116,8 @@ describe("Items from QuickBooks", () => {
     const piano = (await storeRow("21"))!, stickers = (await storeRow("22"))!;
     const one = async (id: string) => (await optionsOf(id))[0]!;
     const p = await one(piano.id), k = await one(stickers.id);
+    const hidden = await saveDetails(piano.id, { photo: null, sizes: [{ id: p.id, name: p.name, price: "25000.00", stock: "", stockWas: "" }] }, keeper.id, op());
+    expect(hidden).toMatchObject({ ok: true, message: "Saved. It's hidden until you show it to families." });
     expect((await saveDetails(piano.id, { photo: null, sizes: [{ id: p.id, name: p.name, price: "25000.00", stock: "1", stockWas: "" }] }, keeper.id, op())).ok).toBe(true);
     expect(await one(piano.id)).toMatchObject({ sourceId: "21", priceCents: 2_500_000, stock: 1 });
     expect((await saveDetails(stickers.id, { photo: null, sizes: [{ id: k.id, name: k.name, price: "1.00", stock: "250000", stockWas: "250000" }] }, keeper.id, op())).ok).toBe(true);
@@ -303,7 +305,7 @@ describe("Create an item in QuickBooks", () => {
     const made = stub.items.find((i) => i.Name === "Band hoodie")!;
     expect((await optionsOf((await storeRow(String(made.Id)))!.id))[0]).toMatchObject({ stock: 40, stockAtSource: true });
     stub.preferences = { ProductAndServicesPrefs: { QuantityOnHand: false }, TaxPrefs: { UsingSalesTax: true } };
-    await syncCatalog(quickbooks);
+    await syncCatalog(quickbooks, undefined, { asked: true }); // as staff press Read items: the preferences are read again
     expect((await askItemCreate(ask({ name: "Cap", kind: "counted", onHand: "4" }), op())).ok).toBe(false);
   });
 
@@ -391,9 +393,23 @@ describe("items set up the P3 way, and a change of company", () => {
     await syncCatalog(quickbooks);
     expect((await optionsOf(tee.itemId)).filter((o) => !o.goneAt)).toHaveLength(2);
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage)).toContain("2 items from the portal&#x27;s old store aren&#x27;t in QuickBooks");
+    expect(await renderPage(StoreItemsPage)).toContain("2 items from the portal&#x27;s old store aren&#x27;t linked to QuickBooks");
     expect((await askItemCreate(ask({ name: "Car magnet", fromItemId: lone.itemId }), op())).ok).toBe(true);
     expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ source: "quickbooks", ownSizes: true });
+  });
+
+  it("keeps an item whose prices are kept here on sale when QuickBooks' price is 0 or none, after the move and later", async () => {
+    await seedStoreWhere("portal");
+    stub.items.find((i) => i.Id === "11")!.UnitPrice = 0;
+    await db.insert(qboItem).values({ qboId: "11", name: "Spirit wear sales", type: "NonInventory", active: true, unitPriceCents: 0, realmId: MONEY_REALM });
+    const tee = await seedStoreItem({ name: "Band T-shirt", place: 1, options: [{ name: "Youth M", priceCents: 1800, stock: 5 }] });
+    await runMove([[tee.itemId, "11"]]);
+    for (const price of [0, undefined]) {
+      stub.items.find((i) => i.Id === "11")!.UnitPrice = price;
+      await syncCatalog(quickbooks);
+      expect((await db.select().from(storeItem).where(eq(storeItem.id, tee.itemId)))[0]).toMatchObject({ shown: true, goneAt: null });
+      expect((await optionsOf(tee.itemId)).map((o) => [o.name, o.priceCents, o.stock])).toEqual([["Youth M", 1800, 5]]);
+    }
   });
 
   it("leaves an item tied to a product QuickBooks no longer sells as the portal's, hidden, to be made again", async () => {

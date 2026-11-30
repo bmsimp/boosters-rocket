@@ -944,6 +944,24 @@ export async function qboVoidInvoice(invoiceId: string, syncToken: string, o: Qb
 export const ACCOUNT_QUERY = (start: number) =>
   `select * from Account where AccountType in ('Income', 'Cost of Goods Sold', 'Other Current Asset') and Active = true orderby Id startposition ${start} maxresults ${QBO_PAGE}`;
 
+/**
+ * Some items, or some accounts, by id, exactly as it is sent: the counts of the counted items in one bag, just before
+ * its order is taken, and the accounts a new item names, just before it is sent. NOT YET TRIED AGAINST A REAL QUICKBOOKS
+ * COMPANY: the sandbox check must confirm, with `minorversion` 75, that `Id in ('1','2')` is accepted for both and
+ * answers active rows only. The ids are digits, checked before any query text is built.
+ */
+export const BY_ID_QUERY = (entity: "Item" | "Account", ids: readonly string[]) => `select * from ${entity} where Id in (${ids.map((id) => `'${id}'`).join(", ")}) startposition 1 maxresults ${QBO_PAGE}`;
+/** The most a by-id read names: a bag's lines (MAX_BAG_LINES). */
+const BY_ID_MAX = 30;
+async function byId(entity: "Item" | "Account", ids: readonly string[], o: QboGetOptions): Promise<Record<string, unknown>[]> {
+  if (ids.length === 0 || ids.length > BY_ID_MAX || !ids.every(isQboId)) throw new QboError("That isn't a QuickBooks record.", "bad_id");
+  return strictRowsOf(await qboGet("query", { query: BY_ID_QUERY(entity, ids) }, o), entity);
+}
+/** These products and services, in one read: those QuickBooks still has active. */
+export const qboItemsById = (ids: readonly string[], o: QboGetOptions = {}) => byId("Item", ids, o);
+/** These accounts, in one read: those QuickBooks still has active. */
+export const qboAccountsById = (ids: readonly string[], o: QboGetOptions = {}) => byId("Account", ids, o);
+
 /** The accounts a store item may name, a page at a time, read strictly. */
 export async function qboAccounts(o: QboGetOptions = {}): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];

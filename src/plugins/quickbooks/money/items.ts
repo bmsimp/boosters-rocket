@@ -1,7 +1,7 @@
 // Staff only: QuickBooks' products and services, read for staff to choose what a payment requirement is met by
 // (v1 spec §10.2), and the choice itself. Every write is one transaction with its audit row.
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { qboItem, requirement } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -62,17 +62,21 @@ export async function itemsReadAt(): Promise<string | null> {
  * keep never replaces a stored list that holds items, as the roster refresh never believes an empty roster over one
  * that holds customers: a company doesn't lose every product at once, and the requirements would then name them by
  * number. Staff press for it (Read the list from QuickBooks); the worker's daily read of every family also asks, at
- * its own pace (`pace`, src/plugins/quickbooks/money-job.ts).
+ * its own pace (`pace`, src/plugins/quickbooks/money-job.ts), and so does the store's (src/plugins/quickbooks/store/catalog.ts;
+ * `retry` false: a failed request isn't sent again).
  */
-export async function readItems(o: ItemOp & { pace?: () => Promise<void> }): Promise<Done> {
+export async function readItems(o: ItemOp & { pace?: () => Promise<void>; retry?: boolean }): Promise<Done> {
   const c = await getConnection();
   const realmId = await getRosterSource();
   if (!c?.realmId || !c.refreshTokenCiphertext || realmId === null || realmId !== c.realmId) {
     return refuse("QuickBooks needs to be connected, and its roster read, before its products and services can be listed. See QuickBooks under Settings.");
   }
+  // An item kept while QuickBooks answers (one the portal has just made there, or another read's) may be missing from
+  // this answer, which began before it: only what was here before is replaced by it.
+  const here = (await db.select({ qboId: qboItem.qboId }).from(qboItem).where(eq(qboItem.realmId, realmId))).map((r) => r.qboId);
   let raw: Record<string, unknown>[];
   try {
-    raw = await qboItems({ realmId, retry: true, ...(o.pace ? { pace: o.pace } : {}) });
+    raw = await qboItems({ realmId, retry: o.retry ?? true, ...(o.pace ? { pace: o.pace } : {}) });
   } catch (e) {
     const code = e instanceof QboError ? e.code : "unexpected";
     await writeAudit({ actor: o.actor, action: "money.items.read.failed", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { code } });
@@ -96,8 +100,8 @@ export async function readItems(o: ItemOp & { pace?: () => Promise<void> }): Pro
         return refuse("QuickBooks answered with no products or services, though the portal has a list read from it before. The list was kept as it was. Try again in a little while. (no_items)");
       }
     }
-    await tx.delete(qboItem);
-    for (let i = 0; i < rows.length; i += 500) await tx.insert(qboItem).values(rows.slice(i, i + 500));
+    await tx.delete(qboItem).where(here.length > 0 ? or(ne(qboItem.realmId, realmId), inArray(qboItem.qboId, here)) : ne(qboItem.realmId, realmId));
+    for (let i = 0; i < rows.length; i += 500) await tx.insert(qboItem).values(rows.slice(i, i + 500)).onConflictDoNothing();
     await writeAudit({ actor: o.actor, action: "money.items.read", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { items: rows.length } }, tx);
     return { ok: true, count: rows.length };
   });

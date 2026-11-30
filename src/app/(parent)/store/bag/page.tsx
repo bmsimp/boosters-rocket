@@ -27,7 +27,8 @@ export default async function BagPage() {
   // How this family pays for what is in its bag: online through the books, or at the booster table (no link, or an item with no product there).
   const way = (await payWayOf(w, undefined, { familyId: ctx.familyId, itemIds: payable.map((l) => l.itemId) }))!;
   const bag = payable.length > 0 && way.kind === "table" ? bagAtTable(held) : held;
-  const words = payable.length > 0 ? payWords(way, bag.totalCents) : { button: "Check out", line: "" };
+  const canGo = bag.lines.some((l) => l.problem?.kind !== "unavailable" && l.problem?.kind !== "online_only");
+  const words = canGo ? payWords(way, bag.totalCents) : { button: "Check out", line: "" };
   return (
     <main className="wrap single">
       <PageHeader title="Your bag" back={{ href: "/store", label: "Back to the store" }} lede={piecesWords(bag.pieces)} />

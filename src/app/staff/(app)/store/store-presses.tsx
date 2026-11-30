@@ -64,7 +64,7 @@ export function GroupBulk({ rows, books, act }: {
   };
   // Offered only for two or more items ticked that can all be sizes; the open Sheet stays while its press runs.
   if (!open && tickedCount >= 2 && chosen.length !== tickedCount) return <span>Groups, and items with sizes kept here, can&apos;t be grouped as sizes.</span>;
-  if (!open && chosen.length > MAX_SIZES) return <span>An item has {MAX_SIZES} sizes at most.</span>;
+  if (!open && chosen.length > MAX_SIZES) return <span>To group items as sizes, tick {MAX_SIZES} or fewer.</span>;
   if (!open && chosen.length < 2) return null;
   return (
     <>
@@ -91,12 +91,13 @@ export function GroupBulk({ rows, books, act }: {
 }
 
 /** Ungroup a group's sizes, behind a confirm that says what families will see; its answer is drawn under the page's head. */
-export function Ungroup({ name, shown, act }: { name: string; shown: boolean; act: () => Promise<Done> }) {
+export function Ungroup({ name, shown, empty, act }: { name: string; shown: boolean; empty: boolean; act: () => Promise<Done> }) {
   const router = useRouter();
   const sayOnPage = usePageAnswer();
   return (
-    <ConfirmDialog label="Ungroup these sizes" context={name} title={`Ungroup ${name}?`} variant="text" size="sm" busyLabel="Ungrouping…" answerHere={sayOnPage === null}
-      consequence={`The group's name and size names are removed, and ${shown ? "families see each size as its own item" : "each size is its own hidden item"}.`}
+    <ConfirmDialog label={empty ? "Remove this group" : "Ungroup these sizes"} context={name} title={empty ? `Remove ${name}?` : `Ungroup ${name}?`} variant="text" size="sm"
+      busyLabel={empty ? "Removing…" : "Ungrouping…"} answerHere={sayOnPage === null}
+      consequence={empty ? "The group and its photo are removed. Its items come back separately, hidden, if they can be sold again." : `The group's name and size names are removed, and ${shown ? "families see each size as its own item" : "each size is its own hidden item"}.`}
       act={async () => {
         const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
         if (r.ok) { sayOnPage?.(r); router.refresh(); }
