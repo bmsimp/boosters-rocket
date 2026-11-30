@@ -296,7 +296,13 @@ class Check {
         const shown = shownInvoices(list, new Map([[id, null]]));
         return JSON.stringify([list.map((i) => i.Id).sort(), shown && { ...shown, invoices: shown.invoices.map((i) => ({ ...i, payLink: i.payLink !== null })) }]);
       };
-      for (const id of compare) if (said(id, await qboInvoices([id], o)) !== said(id, split.get(id)!)) differ++;
+      let found = 0; // invoices to compare: two empty answers would match and show nothing
+      for (const id of compare) {
+        const alone = await qboInvoices([id], o), together = split.get(id)!;
+        found += alone.length + together.length;
+        if (said(id, alone) !== said(id, together)) differ++;
+      }
+      if (found === 0) return this.set("invoices_batch", "not_run", {}, "none_to_compare");
       this.set("invoices_batch", differ ? "not_as_expected" : "as_expected", { invoices: rows.length, asked: asked.length, compared: compare.length, differ });
     });
 

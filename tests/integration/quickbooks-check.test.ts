@@ -136,7 +136,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       for (const id of ids) expect(stub.customers.some((c) => c.Id === id)).toBe(true);
       expect(posts()).toEqual([]);
       expect(JSON.stringify(r.results)).not.toMatch(/Private Person|8007|8008|8009|"90[0-9]"|8500/);
-      expect(EXPECTATIONS.find((x) => x.key === "invoices_batch")!.learned(byKey.invoices_batch!.learned)).toContain("and the 3 customers also asked about alone had the same ones both times.");
+      expect(EXPECTATIONS.find((x) => x.key === "invoices_batch")!.learned(byKey.invoices_batch!.learned)).toContain("and the 3 customers also asked about alone had the same invoices and details both times.");
       expect(EXPECTATIONS.find((x) => x.key === "customer_balances")!.learned(byKey.customer_balances!.learned)).toContain("and the 3 compared by ID matched.");
     });
 
@@ -179,8 +179,30 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       expect(lastCheckWords(await lastCheck())).not.toContain("got the expected answer");
       asStaff(admin);
       const row = /Every active customer(?:&#x27;|')s balance, read together[\s\S]*?<\/tr>/.exec(await renderPage(CheckRequestsPage))![0];
-      expect(row).toContain("pages that didn&#x27;t line up, twice. A record may have changed between them, so run the check again.");
-      expect(row).not.toContain("change to the portal");
+      expect(row).toContain("pages that didn&#x27;t line up, twice. A record may have changed between them, so run the check again; if this keeps happening, tell whoever maintains the portal.");
+      expect(row).not.toContain("This is a change to the portal");
+    });
+
+    it("isn't as expected on two empty answers: a balance with no invoice, as a journal entry leaves, shows nothing", async () => {
+      await bigCompany();
+      stub.quirks.balances = false;
+      for (const c of stub.customers) Object.assign(c, { Balance: 0, BalanceWithJobs: 0 });
+      for (const id of ["907", "908", "909"]) Object.assign(stub.customers.find((c) => c.Id === id)!, { Balance: 20, BalanceWithJobs: 20 });
+      stub.invoices = stub.invoices.filter((i) => !String(i.Id).startsWith("800"));
+      await run(false);
+      expect((await lastRun()).byKey.invoices_batch).toMatchObject({ outcome: "not_run", code: "none_to_compare" });
+      expect(notRunWords("none_to_compare")).toBe("Not tried: the customers compared had no invoices.");
+    });
+
+    it("says a record may have changed, not that the portal must, when reads made at different times differ", async () => {
+      await bigCompany();
+      stub.onQuery = (q, rows) => (isBatch(q) ? rows.map((r) => ({ ...r, Line: undefined })) : rows);
+      await run(false);
+      asStaff(admin);
+      const row = /Invoices for 50 customers in one request[\s\S]*?<\/tr>/.exec(await renderPage(CheckRequestsPage))![0];
+      expect(row).toContain("The daily read could miss an invoice or show it wrong.");
+      expect(row).toContain("A record may have changed during the check, so run it again");
+      expect(row).not.toContain("This is a change to the portal");
     });
 
     it("count a customer that came back without a balance once, and say nothing of what they owe", () => {

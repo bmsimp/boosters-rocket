@@ -54,7 +54,7 @@ export function codeWords(code: unknown): string {
   return CODE_WORDS[code] ?? `an answer the portal calls "${code}"`;
 }
 const CODE_WORDS: Record<string, string> = {
-  pages_moved: "pages that didn't line up, twice. A record may have changed between them, so run the check again",
+  pages_moved: "pages that didn't line up, twice. A record may have changed between them, so run the check again; if this keeps happening, tell whoever maintains the portal",
   accepted: "acceptance: it made the change",
   bad_answer: "an answer the portal couldn't read",
   fault: "a refusal sent as if it had worked",
@@ -107,8 +107,8 @@ export const EXPECTATIONS = [
     expects: "QuickBooks answers with only those customers' invoices, each once, and the same ones it gives for a customer asked about alone.",
     learned: (l) => `${plural(num(l.invoices), "invoice", "invoices")} came back for ${plural(num(l.asked), "customer", "customers")}${yes(l.unsure)
       ? ", and at least one couldn't be matched safely to one customer"
-      : num(l.differ) ? `, and ${num(l.differ)} of ${num(l.compared)} asked about alone had different ones`
-        : `, and ${num(l.compared) === 1 ? "the 1 customer also asked about alone had the same ones" : `the ${num(l.compared)} customers also asked about alone had the same ones`} both times`}.`,
+      : num(l.differ) ? `, and ${num(l.differ)} of ${num(l.compared)} asked about alone had different invoices or invoice details`
+        : `, and ${num(l.compared) === 1 ? "the 1 customer also asked about alone had the same invoices and details" : `the ${num(l.compared)} customers also asked about alone had the same invoices and details`} both times`}.`,
     ifNot: (l) => yes(l.unsure) ? "The daily read could leave some families' figures out of date." : num(l.differ) ? "The daily read could miss an invoice or show it wrong."
       : "The daily read may need more requests.", codeChange: true,
     where: "qboInvoicesOfBatch() in src/plugins/quickbooks/connection/client.ts and src/plugins/quickbooks/money/sweep.ts",
@@ -374,6 +374,7 @@ export const NOT_RUN_WORDS: Record<string, string> = {
   no_customers: "Not tried: the company has no customer to ask about.",
   too_few_customers: "Not tried: it needs 50 customers to ask about, and the company has fewer.",
   none_owing: "Not tried: no active customer has an open balance to compare. Run the check again when a customer has one.",
+  none_to_compare: "Not tried: the customers compared had no invoices.",
   no_types: "Not tried: the company has no active customer type to make the check's records with. Add one in QuickBooks, then run the check again.",
   roster_busy: "Not tried: the portal was reading the roster from QuickBooks just then. Run the check again in a minute.",
   stopped: "Not tried: the check stopped before it got here.",
