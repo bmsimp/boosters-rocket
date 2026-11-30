@@ -36,9 +36,9 @@ What this covers: amounts, a family's figures, the money cache, Balances and the
     | One family newly linked; 16 | 321; 360 |
     | Five families with a new difference; with one on record | 338; 333 |
     | Every balances query refused, in each run (159 more than before) | 888 |
-    | Every balances query with no answer, and reads by id working | not yet measured |
-    | Every balances query a 5xx, and reads by id working, in each run (its retry too) | not yet measured |
-    | Every balance read a 5xx, the query and those by id, with invoices answered: the first run; the next; before | not yet measured |
+    | Every balances query with no answer (a lost connection), and reads by id working, in each run | 888 |
+    | Every balances query a 5xx, and reads by id working, in each run (its retry too: 318 more than before) | 1,047 |
+    | Every balance read a 5xx, the query and those by id, with invoices answered: the first run; the next; before, in each | 795; 477; 477 |
     | 10 families of 36 customers; 1,000 of 3,600 (before: 46; 4,600) | 20; 2,000 |
 
     The products read after a whole run are one more. A month of daily runs (`money-month.test.ts`, with its assumptions about the club's books) is **9,671** when quiet and **5,498** in the first month, with about five families linked a day. Parents' pages are counted apart. Pages of more than 1,000 invoices, retries, differences and failed checks add to these.
