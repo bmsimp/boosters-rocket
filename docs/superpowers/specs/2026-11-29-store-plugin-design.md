@@ -356,7 +356,7 @@ choice, or the lead decided on 2026-11-30:
   left behind and why; that families pay for what moves as they do now; and that it can't be undone. The press sends
   back a digest of all of that. The server works the list out again from the press's own new read, under the locks, and
   moves nothing unless it is the same: staff are then told to check the new list. Whenever the page is drawn with another
-  list, whatever changed it, the press is gone until staff say they have checked the new one. It takes the same
+  list, whatever changed it, the press is gone until staff tick that they have checked the new one. It takes the same
   permission and the same limits as Read items. The review was first a Drawer, which a refresh of the page could hold
   open (2026-11-30). Leaving the page doesn't cancel a press, and it says so.
 

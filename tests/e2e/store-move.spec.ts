@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_STORE } from "./store-seed";
@@ -55,7 +55,8 @@ const on = (page: Page) => ({
   go: page.getByRole("button", { name: "Move this store and hide 2 items" }),
   moving: page.getByRole("button", { name: "Moving…" }),
   changed: page.getByText("This list has changed"),
-  checked: page.getByRole("button", { name: "I've checked the new list" }),
+  box: page.getByRole("checkbox", { name: "I've checked the new list" }),
+  words: page.locator("label", { hasText: "I've checked the new list" }),
   back: page.getByRole("link", { name: "Back to Store items" }),
   /** The answer, where the focus is. */
   answer: page.locator("main .notice:focus"),
@@ -121,12 +122,14 @@ test("the press confirms only a list staff have checked, and each answer has the
       await expect(page.getByText(name, { exact: true })).toBeVisible(); // the new list, with the answer
       await expect(m.changed).toBeVisible();
       await expect(m.go).toHaveCount(0);
-      if (why === "too_soon") await pictures(page, "changed", info.project.name);
+      await expect(m.box).not.toBeChecked();
+      await pictures(page, why === "too_soon" ? "changed" : "changed-again", info.project.name);
       await page.getByRole("button", { name: "Go to the top of the list" }).click();
       await expect(page.locator("#move-top")).toBeFocused();
-      await m.checked.click();
-      await expect(m.changed).toHaveCount(0);
-      await expect(m.go).toBeFocused(); // the press that takes its place
+      await m.box.check();
+      await expect(m.go).toBeVisible();
+      await expect(m.box).toBeFocused();
+      if (why === "too_soon") await pictures(page, "ticked", info.project.name);
     }
   });
 });
@@ -146,8 +149,158 @@ test("a list that changes just after an answer takes the press away until it is 
     await expect(page.getByText("Hoodie, since the answer", { exact: true })).toBeVisible();
     await expect(m.changed).toBeVisible();
     await expect(m.go).toHaveCount(0);
+    await expect(m.box).not.toBeChecked();
     await expect(m.answer).toContainText(TOO_SOON); // and the answer is still there, with the focus
     await page.unrouteAll({ behavior: "wait" });
+  });
+});
+
+/** Counts this page's presses that reach the network. */
+function presses(page: Page) {
+  const sent = { n: 0 };
+  page.on("request", (r) => { if (r.method() === "POST" && new URL(r.url()).pathname === MOVE) sent.n += 1; });
+  return sent;
+}
+const toBottom = (page: Page) => page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+/** The page at its bottom, as an answer left it: with a list that changed, not yet checked. */
+async function changedList(page: Page) {
+  await openMove(page);
+  await limited("too_soon");
+  await rename("Hoodie, renamed");
+  await on(page).go.click();
+  await expect(on(page).answer).toContainText(TOO_SOON);
+  await expect(on(page).changed).toBeVisible();
+  await toBottom(page);
+}
+/** The middle of something, on the screen. */
+async function middle(of: Locator) {
+  const r = (await of.boundingBox())!;
+  return [r.x + r.width / 2, r.y + r.height / 2] as const;
+}
+type Slip = (page: Page, of: Locator) => Promise<void>;
+const MOUSE: Record<string, Slip> = {
+  "a double click": async (_page, of) => { await of.dblclick(); },
+  "two quick clicks at one point": async (page, of) => { const [x, y] = await middle(of); await page.mouse.click(x, y); await page.mouse.click(x, y); },
+  "two quick double clicks at one point": async (page, of) => { const [x, y] = await middle(of); await page.mouse.dblclick(x, y); await page.mouse.dblclick(x, y); },
+};
+/** A key held down repeats its keydown, then is let go once. */
+const held = (key: string): Slip => async (page, of) => { await of.focus(); for (let i = 0; i < 6; i++) await page.keyboard.down(key); await page.keyboard.up(key); };
+const KEYS: Record<string, Slip> = {
+  "Enter twice": async (page, of) => { await of.focus(); await page.keyboard.press("Enter"); await page.keyboard.press("Enter"); },
+  "a held Enter": held("Enter"),
+  "a held Space": held("Space"),
+};
+const SLIPS: { name: string; of: "box" | "words"; slip: Slip }[] = [
+  ...Object.entries(MOUSE).flatMap(([name, slip]) => (["box", "words"] as const).map((of) => ({ name: `${name} on the ${of}`, of, slip }))),
+  ...Object.entries(KEYS).map(([name, slip]) => ({ name: `${name} on the box`, of: "box" as const, slip })),
+];
+for (const { name, of, slip } of SLIPS) {
+  test(`${name} never reaches the press, which then runs once on its own`, async ({ page }) => {
+    await movable(async () => {
+      const m = on(page), ticks = name.startsWith("a held Space"); // one press of the key, however long
+      await changedList(page);
+      const sent = presses(page);
+      await slip(page, m[of]);
+      await expect(m.box).toBeChecked({ checked: ticks });
+      await expect(m.box).toBeFocused();
+      await expect(m.go).toHaveCount(ticks ? 1 : 0);
+      await expect(m.moving).toHaveCount(0);
+      expect(sent.n).toBe(0);
+      // Had the slip started a press, however late its request, this one's would be the second.
+      await m.box.setChecked(true);
+      await m.go.click();
+      await expect(m.moving).toHaveCount(0);
+      await expect(m.answer).toContainText(TOO_SOON);
+      expect(sent.n).toBe(1);
+    });
+  });
+}
+
+for (const tick of ["one click on the box", "one click on the words", "one Space on the box"] as const) {
+  test(`${tick} ticks it, moves and sends nothing, and a double click on the press then runs it once`, async ({ page }) => {
+    await movable(async () => {
+      const m = on(page);
+      await changedList(page);
+      const sent = presses(page);
+      const scrolled = await page.evaluate(() => window.scrollY), place = await m.box.boundingBox();
+      if (tick === "one Space on the box") { await m.box.focus(); await page.keyboard.press("Space"); }
+      else { const [x, y] = await middle(tick === "one click on the box" ? m.box : m.words); await page.mouse.click(x, y); }
+      await expect(m.box).toBeChecked();
+      await expect(m.box).toBeFocused();
+      await expect(m.go).toBeVisible();
+      await expect(page.getByText(TOO_SOON)).toBeVisible(); // the answer stays, so nothing moves
+      expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+      expect(await m.box.boundingBox()).toEqual(place);
+      expect(sent.n).toBe(0);
+      const answers = await hold(page, "answers");
+      await m.go.dblclick();
+      await answers.asked;
+      await expect(m.moving).toBeVisible();
+      answers.letGo();
+      await expect(m.answer).toContainText(TOO_SOON);
+      expect(sent.n).toBe(1);
+      await page.unrouteAll({ behavior: "wait" });
+    });
+  });
+}
+
+test("the last answer goes when the next press starts, which keeps the focus until its own is drawn", async ({ page }) => {
+  await movable(async () => {
+    const m = on(page);
+    await changedList(page);
+    await m.box.check();
+    const answers = await hold(page, "answers");
+    await m.go.focus();
+    await page.keyboard.press("Enter");
+    await answers.asked;
+    await expect(page.getByText(TOO_SOON)).toHaveCount(0);
+    await expect(m.moving).toBeFocused();
+    answers.letGo();
+    await expect(m.answer).toContainText(TOO_SOON);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+});
+
+test("every change unticks the box, one back to an earlier list too", async ({ page }) => {
+  await movable(async () => {
+    const m = on(page), [{ name: first }] = await sql<[{ name: string }]>`SELECT name FROM store_item WHERE id = ${E2E_STORE.hoodie}`;
+    await openMove(page);
+    await expect(m.changed).toHaveCount(0);
+    for (const name of ["Hoodie, renamed", first, "Hoodie, renamed", first]) {
+      await rename(name);
+      await refresh(page);
+      await expect(page.getByText(name, { exact: true })).toBeVisible();
+      await expect(m.changed).toBeVisible();
+      await expect(m.box).not.toBeChecked();
+      await expect(m.go).toHaveCount(0);
+      await m.box.check();
+      await expect(m.go).toBeVisible();
+    }
+  });
+});
+
+test("the press is drawn below the box, its words and their notice, at every width and text size", async ({ page }, info) => {
+  await movable(async () => {
+    const m = on(page), size = page.viewportSize()!, notice = page.locator("main .notice", { has: m.box });
+    await changedList(page);
+    for (const width of info.project.name === "desktop" ? [840, 1440, 1920] : [320, 390]) for (const text of ["standard", "large", "larger"]) {
+      await page.setViewportSize({ width, height: size.height });
+      await page.evaluate((t) => { document.documentElement.dataset.text = t; }, text);
+      await toBottom(page);
+      const [box, words, around] = [(await m.box.boundingBox())!, (await m.words.boundingBox())!, (await notice.boundingBox())!];
+      const [x, y] = await middle(m.box);
+      await page.mouse.click(x, y);
+      await expect(m.box).toBeChecked();
+      const press = (await m.go.boundingBox())!;
+      const where = `${width}px, ${text} text: box ${box.y} to ${box.y + box.height}, words to ${words.y + words.height}, notice to ${around.y + around.height}, press from ${press.y}`;
+      info.annotations.push({ type: "place", description: where });
+      console.log(`PLACE ${where}`);
+      expect.soft(Math.min(box.height, words.height), where).toBeGreaterThanOrEqual(48);
+      for (const r of [box, words, around]) expect.soft(press.y, where).toBeGreaterThanOrEqual(r.y + r.height);
+      expect.soft(await m.box.boundingBox(), where).toEqual(box);
+      await m.box.uncheck();
+    }
+    await page.setViewportSize(size);
   });
 });
 
