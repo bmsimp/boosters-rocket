@@ -59,6 +59,9 @@ async function writableCompany(tx?: Tx): Promise<string | null> {
   return c?.realmId && c.refreshTokenCiphertext && !errorNeedsAdmin(c.lastError) && source === c.realmId ? source : null;
 }
 
+/** Whether an item could be made in QuickBooks now, for the Drawer: its form is drawn only then. */
+export const canCreateItems = async (): Promise<boolean> => (await writableCompany()) !== null;
+
 /** A name free among QuickBooks' items as last read: "Name (2)", "Name (3)"... */
 async function freeName(name: string, realmId: string): Promise<string> {
   const taken = new Set((await db.select({ name: qboItem.name }).from(qboItem).where(eq(qboItem.realmId, realmId))).map((r) => r.name.toLowerCase()));
@@ -236,7 +239,7 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
     let storeItemId = already?.id ?? null;
     if (!already && from) {
       // The item from before becomes it: the same row, so its sizes, prices, stock, photo and orders stay; its sizes are kept here.
-      const [moved] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, name: got.name, updatedAt: now })
+      const [moved] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, shown: false, name: got.name, updatedAt: now })
         .where(and(eq(storeItem.id, from.id), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).returning({ id: storeItem.id });
       storeItemId = moved?.id ?? null;
     }

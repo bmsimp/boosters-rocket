@@ -1,7 +1,9 @@
 import "server-only";
-import { Drawer, Notice } from "@/app/components/ui";
+import { Drawer, LinkButton, Notice } from "@/app/components/ui";
+import { can, type Effective } from "@/lib/permissions/effective";
 import { lastIncomeAccount, storeBooks } from "./catalog";
 import { CreateItemForm } from "./create-form";
+import { canCreateItems } from "./item-create";
 import { createStoreItemAction } from "./item-actions";
 
 /**
@@ -12,15 +14,18 @@ import { createStoreItemAction } from "./item-actions";
  * to start on (the owner's answer 4: the last one used, else QuickBooks' own Sales of Product Income), and whether the
  * company counts stock and taxes sales.
  */
-export async function CreateItemDrawer({ from }: { from: { id: string; name: string; priceCents: number; description: string } | null }) {
-  const [books, last] = await Promise.all([storeBooks(), lastIncomeAccount()]);
+export async function CreateItemDrawer({ from, e }: { from: { id: string; name: string; priceCents: number; description: string } | null; e: Effective }) {
+  const [books, last, open] = await Promise.all([storeBooks(), lastIncomeAccount(), canCreateItems()]);
   const income = (books?.accounts ?? []).filter((a) => a.type === "Income").map((a) => ({ id: a.id, name: a.name }));
   const start = income.find((a) => a.id === last)?.id ?? income.find((a) => /^sales of product income$/i.test(a.name))?.id ?? income[0]?.id ?? "";
   const label = from ? <>Create it in QuickBooks<span className="visually-hidden">: {from.name}</span></> : "Create an item in QuickBooks";
   return (
     <Drawer param={from ? "create-from" : "create"} value={from ? from.id : "item"} label={label} title={from ? `Create ${from.name} in QuickBooks` : "Create an item in QuickBooks"}
       variant={from ? "tonal" : "filled"} size={from ? "sm" : "lg"} description={from ? "Its photo, sizes and orders stay as they are." : "It's hidden in the store until you show it."}>
-      {!books || income.length === 0
+      {!open
+        ? <Notice tone="warning" live="none">QuickBooks can&apos;t take a new item until it&apos;s connected again.{can(e, "Settings.QuickBooks.ReadWrite")
+            ? <div className="box-foot"><LinkButton variant="tonal" href="/staff/settings/quickbooks">Open QuickBooks settings</LinkButton></div> : " Ask an Admin."}</Notice>
+        : !books || income.length === 0
         ? <Notice tone="info" live="none">Read items from QuickBooks first, so the portal knows your income accounts.</Notice>
         : <CreateItemForm accounts={income} startAccount={start} countsStock={books.tracksQuantity === true} salesTaxOff={books.salesTax === false}
             start={from ? { name: from.name.slice(0, 100).replace(/:/g, " "), price: (from.priceCents / 100).toFixed(2), description: from.description } : null} fresh={!from}

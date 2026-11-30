@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
-import { myBag } from "@/lib/store/my-store";
+import { bagAtTable, myBag } from "@/lib/store/my-store";
 import { piecesWords } from "@/lib/store/rules";
 import { payWayOf, payWords, storeWhere } from "@/lib/store/where";
 import { activeFamilyOf } from "@/lib/families/session-family";
@@ -21,9 +21,10 @@ export default async function BagPage() {
   const ctx = await requireParentPage("/store/bag");
   const w = await storeWhere();
   if (!(await payWayOf(w)) || !(await activeFamilyOf(ctx.familyId))) notFound();
-  const bag = await myBag(ctx.familyId, w);
+  const held = await myBag(ctx.familyId, w);
   // How this family pays for what is in its bag: online through the books, or at the booster table (no link, or an item with no product there).
-  const way = (await payWayOf(w, undefined, { familyId: ctx.familyId, itemIds: bag.lines.map((l) => l.itemId) }))!;
+  const way = (await payWayOf(w, undefined, { familyId: ctx.familyId, itemIds: held.lines.filter((l) => l.problem === null).map((l) => l.itemId) }))!;
+  const bag = way.kind === "table" ? bagAtTable(held) : held;
   const words = payWords(way, bag.totalCents);
   return (
     <main className="wrap single">

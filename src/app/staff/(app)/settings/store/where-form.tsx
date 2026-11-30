@@ -5,8 +5,8 @@ import { ActionOutcome, Button, ChoiceGroup } from "@/app/components/ui";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 
-/** Where is the club's store?: one choice of the places offered, then the press. Its answer takes the focus. */
-export function WhereForm({ options, current, save }: { options: { value: string; label: string; hint: string }[]; current: string; save: (where: string) => Promise<Done> }) {
+/** `warn` is what follows from a choice, said by the button before the press. Where is the club's store?: one choice of the places offered, then the press. Its answer takes the focus. */
+export function WhereForm({ options, current, save }: { options: { value: string; label: string; hint: string; warn?: string }[]; current: string; save: (where: string) => Promise<Done> }) {
   const [value, setValue] = useState(current);
   const answer = useRef<HTMLDivElement>(null);
   const [state, run, pending] = useActionState(async () => {
@@ -19,6 +19,7 @@ export function WhereForm({ options, current, save }: { options: { value: string
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
       <ChoiceGroup name="store-where" legend="Where is the club's store?" legendHidden options={options} value={value} onChange={setValue} cols={1} />
       {state && <ActionOutcome state={state} ref={answer} />}
+      {value !== current && chosen?.warn && <p className="hint">{chosen.warn}</p>}
       <p><Button type="submit" size="lg" busy={pending} aria-disabled={value === current || undefined}>
         {pending ? "Saving…" : value === "none" ? "Turn the store off" : `Use ${(chosen?.label ?? "this store").replace(/^The /, "the ")}`}
       </Button></p>

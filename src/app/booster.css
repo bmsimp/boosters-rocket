@@ -418,7 +418,8 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
 @media (max-width: 1599.98px) { .table .t-quiet .btn { white-space: normal; text-wrap: balance; max-width: 16rem; } }
 /* A row's Remove (or Reinstate) is its own action at the row's end, on the row's first line. */
 .table .row-change { margin-top: 0; justify-items: end; }
-.table a:not(.btn):not(.matrix-link) { display: inline-flex; align-items: center; min-height: var(--target); margin: -12px 0; color: var(--primary); font-weight: 600; } /* a 48px tap target, sized from the line, without a taller row */
+.table dialog { font: var(--body-l); } /* a row's drawer reads as any drawer, not as a cell */
+.table a:not(.btn):not(.matrix-link):not(dialog a) { display: inline-flex; align-items: center; min-height: var(--target); margin: -12px 0; color: var(--primary); font-weight: 600; } /* a 48px tap target, sized from the line, without a taller row */
 @media (hover: hover) { .table tbody tr:not(.t-group):hover > * { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--card)); } }
 .table tbody tr:has(.bulk-check input:checked) > * { background: var(--secondary-container); color: var(--on-secondary-container); }
 .table tbody tr:has(.bulk-check input:checked) .when { color: inherit; }
@@ -1122,8 +1123,8 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-total .num { font-variant-numeric: tabular-nums lining-nums; }
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
-.store-row-buttons .btn { white-space: nowrap; }
-.table .t-quiet .store-move .btn { white-space: nowrap; } /* two short words stay on one line at every width */
+.table .t-quiet .store-row-buttons .btn:not(dialog *) { white-space: nowrap; max-width: none; } /* the buttons stack in their one cell instead */
+@media (max-width: 599.98px) { .store-before > .list-row { flex-wrap: wrap; } .store-before .list-trail { flex: 1 0 100%; } }
 .store-bag > .list-row { flex-wrap: wrap; }
 .store-bag .list-trail { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
 .store-bag .list-row:not(:has(.status-lead)) .list-trail { padding-left: 0; }

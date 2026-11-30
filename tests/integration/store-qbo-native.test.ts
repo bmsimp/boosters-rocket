@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { AccessDenied } from "@/lib/guards";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, qboItem, qboStoreInvoice, setting, storeItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
+import { accountingLink, auditLog, qboConnection, qboItem, qboStoreInvoice, setting, storeBagLine, storeItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
 import { syncCatalog } from "@/lib/store/sync";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
 import { saveDetails } from "@/lib/store/catalog";
@@ -28,6 +28,8 @@ import { createStoreItemAction } from "@/plugins/quickbooks/store/item-actions";
 import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { addToBagAction, checkoutAction } from "@/app/(parent)/store/actions";
+import BagPage from "@/app/(parent)/store/bag/page";
+import StoreItemPage from "@/app/(parent)/store/[itemId]/page";
 import StoreItemsPage from "@/app/staff/(app)/store/items/page";
 import { accountingOff, resetDb } from "../helpers/db";
 import { RIVERA, connectCompany } from "../helpers/money";
@@ -106,6 +108,22 @@ describe("Items from QuickBooks", () => {
     expect(html).toContain("In QuickBooks");
   });
 
+  it("finds items by name and category, and says when a group's sizes are taxed differently", async () => {
+    await syncCatalog(quickbooks);
+    asStaff(keeper);
+    const rows = async (searchParams: Record<string, string>) => {
+      const html = await renderPage(StoreItemsPage, { searchParams });
+      return ["Marching band T-shirt", "Winter concert ticket", "Sweatpants Youth M"].filter((n) => html.includes(`Select ${n}`));
+    };
+    expect(await rows({})).toHaveLength(3);
+    expect(await rows({ q: "TICKET" })).toEqual(["Winter concert ticket"]);
+    expect(await rows({ category: "Spirit wear" })).toEqual(["Marching band T-shirt"]);
+    expect(await rows({ category: ":none" })).toEqual(["Winter concert ticket", "Sweatpants Youth M"]);
+    expect(await renderPage(StoreItemsPage, { searchParams: { q: "nothing here" } })).toContain("No item matches that.");
+    await groupItems([(await storeRow("12"))!.id, (await storeRow("13"))!.id], "Night out", ["Ticket", "Youth M"], op());
+    expect(await renderPage(StoreItemsPage, { searchParams: { q: "Night out" } })).toContain("Varies by size");
+  });
+
   it("gives back to QuickBooks' count what open orders hold whose invoice QuickBooks has made", async () => {
     await syncCatalog(quickbooks);
     const pants = (await optionsOf((await storeRow("13"))!.id))[0]!;
@@ -159,12 +177,12 @@ describe("Group as sizes, and sizes kept here", () => {
     stub.items.find((i) => i.Id === "11")!.UnitPrice = 30;
     await syncCatalog(quickbooks);
     expect((await optionsOf(shirt.id)).filter((s) => !s.goneAt).map((s) => [s.name, s.sourceId, s.priceCents, s.stock])).toEqual([["Youth M", null, 1800, 12], ["Adult L", null, 2000, null]]);
-    // A single item's stock alone changes nothing else.
+    // A single item's one size takes a stock count alone: its name and price stay QuickBooks', whatever is sent.
     const ticket = (await storeRow("12"))!;
     const [seat] = await optionsOf(ticket.id);
-    expect((await saveDetails(ticket.id, { photo: null, sizes: [{ id: seat!.id, name: "One size", price: "8.00", stock: "100", stockWas: "" }] }, keeper.id, op())).ok).toBe(true);
+    expect((await saveDetails(ticket.id, { photo: null, sizes: [{ id: seat!.id, name: "Cheap seat", price: "1.00", stock: "100", stockWas: "" }] }, keeper.id, op())).ok).toBe(true);
     expect((await storeRow("12"))!.ownSizes).toBe(false);
-    expect((await optionsOf(ticket.id))[0]).toMatchObject({ sourceId: "12", stock: 100 });
+    expect((await optionsOf(ticket.id))[0]).toMatchObject({ sourceId: "12", name: "One size", priceCents: 800, stock: 100 });
   });
 
   it("bills each size's own QuickBooks item: the item for sizes kept here at the size's price, the member for a group", async () => {
@@ -211,6 +229,16 @@ describe("Create an item in QuickBooks", () => {
     expect(html).toMatch(/<option value="80" selected="">Spirit wear sales<\/option>/);
   });
 
+  it("draws no form while QuickBooks can't take an item, and offers its settings only to someone who can open them", async () => {
+    await db.update(qboConnection).set({ lastError: "Intuit no longer accepts this connection. Connect QuickBooks again. (invalid_grant)" });
+    asStaff(keeper);
+    const html = await renderPage(StoreItemsPage, { searchParams: { create: "item" } });
+    expect(html).toContain("take a new item until it&#x27;s connected again.");
+    expect(html).toContain("Ask an Admin.");
+    expect(html).not.toContain("Income account");
+    expect(html).not.toContain("Open QuickBooks settings");
+  });
+
   it("asks staff to choose the sales tax, and refuses a name QuickBooks has, offering a free one", async () => {
     expect(await askItemCreate(ask({ tax: "" }), op())).toEqual({ ok: false, errors: ["Choose Taxable or Tax exempt."] });
     expect(await askItemCreate(ask({ name: "Winter Concert Ticket" }), op())).toEqual({ ok: false, errors: ["QuickBooks already has an item named Winter Concert Ticket. Try Winter Concert Ticket (2)."] });
@@ -252,7 +280,7 @@ describe("Create an item in QuickBooks", () => {
 
   it("makes one item from before once: a read between a lost answer and its retry never parts it from its sizes", async () => {
     await seedStoreWhere("quickbooks");
-    const lone = await seedStoreItem({ name: "Car magnet", shown: false, options: [{ name: "Small", priceCents: 500, stock: 3 }, { name: "Large", priceCents: 700 }] });
+    const lone = await seedStoreItem({ name: "Car magnet", shown: true, options: [{ name: "Small", priceCents: 500, stock: 3 }, { name: "Large", priceCents: 700 }] });
     stub.loseItemAnswer = true;
     expect((await askItemCreate(ask({ name: "Car magnet", fromItemId: lone.itemId }), op())).ok).toBe(true);
     // A second press for the same item, under another name, finds the first on its way.
@@ -262,7 +290,7 @@ describe("Create an item in QuickBooks", () => {
     await runWriteQueue(new Date(Date.now() + 60_000));
     expect(itemPosts()).toHaveLength(1);
     const made = stub.items.find((i) => i.Name === "Car magnet")!;
-    expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ source: "quickbooks", sourceId: String(made.Id), ownSizes: true });
+    expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ source: "quickbooks", sourceId: String(made.Id), ownSizes: true, shown: false });
     expect((await optionsOf(lone.itemId)).map((o) => o.name)).toEqual(["Small", "Large"]);
     const live = await db.select().from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.name, "Car magnet"), sql`${storeItem.goneAt} is null`));
     expect(live.map((i) => i.id)).toEqual([lone.itemId]);
@@ -331,7 +359,17 @@ describe("items set up the P3 way, and a change of company", () => {
     const a = await seedSignedInParent(RIVERA);
     await db.delete(accountingLink).where(eq(accountingLink.familyId, a.identity.familyId));
     asParent(a.identity);
-    expect((await addToBagAction(pants.id, [{ optionId: (await optionsOf(pants.id))[0]!.id, quantity: 1 }], "family")).ok).toBe(true);
+    const size = (await optionsOf(pants.id))[0]!.id;
+    // Said on the item's own page, and refused there, before anything is in the bag.
+    expect(await renderPage(StoreItemPage, { params: { itemId: pants.id } })).toContain("be paid for at the booster table");
+    expect(await addToBagAction(pants.id, [{ optionId: size, quantity: 1 }], "family"))
+      .toEqual({ ok: false, errors: ["Sweatpants Youth M, One size can't be paid for at the booster table. Ask the club about it."] });
+    // One put in the bag while the family could pay online is said on the Bag, out of its total, and refused at checkout.
+    await db.insert(storeBagLine).values({ familyId: a.identity.familyId, optionId: size, forStudentId: null, quantity: 1, addedBy: a.identity.parentId });
+    const bag = await renderPage(BagPage);
+    expect(bag).toContain("be paid for at the booster table");
+    expect(bag).toContain("One line can&#x27;t be checked out as it is.");
+    expect(bag).not.toContain("$24.00");
     const r = await checkoutAction((await myBag(a.identity.familyId, await storeWhere())).stamp);
     expect(r).toEqual({ ok: false, errors: ["Sweatpants Youth M, One size can't be paid for at the booster table. Remove it to check out, or ask the club."] });
     expect(await db.select().from(storeOrder)).toEqual([]);

@@ -61,6 +61,11 @@ export async function addToBag(who: Shopper, itemId: string, picks: readonly { o
     const options = await tx.select().from(storeOption)
       .where(and(eq(storeOption.itemId, item.id), inArray(storeOption.id, wanted.map((p) => p.optionId)), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");
     if (options.length !== wanted.length) return GONE;
+    // A size its source counts is never sold at the booster table (checkout says the same, below).
+    const counted = options.find((o) => o.stockAtSource);
+    if (counted && (await payWayOf(w, tx, { familyId: who.familyId, itemIds: [item.id] }))?.kind === "table") {
+      return { ok: false, errors: [`${item.name}, ${counted.name} can't be paid for at the booster table. Ask the club about it.`] };
+    }
     const lines = await tx.select().from(storeBagLine).where(eq(storeBagLine.familyId, who.familyId));
     const sameFor = (l: typeof lines[number]) => (l.forStudentId === null ? forWhom.id === null : String(l.forStudentId) === String(forWhom.id));
     const newLines = wanted.filter((p) => !lines.some((l) => l.optionId === p.optionId && sameFor(l))).length;

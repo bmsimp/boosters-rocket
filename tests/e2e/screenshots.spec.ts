@@ -1041,11 +1041,26 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     const details = page.getByRole("dialog", { name: "Spirit tee" });
     await expect(details.getByLabel("In stock")).toBeVisible();
     await drawerShot(details, "store-q1-details");
+    await details.getByRole("button", { name: "Add a size" }).click();
+    await expect(details.getByText("Once saved, prices and stock for these sizes are kept here")).toBeVisible();
+    await details.getByRole("button", { name: "Save store details" }).scrollIntoViewIfNeeded();
+    await drawerShot(details, "store-q1-details-sizes");
 
     await page.goto("/staff/store/items?create=item");
     const create = page.getByRole("dialog", { name: "Create an item in QuickBooks" });
     await expect(create.getByRole("group", { name: "Sales tax" })).toBeVisible();
     await drawerShot(create, "store-q1-create");
+
+    await page.goto("/staff/settings/store");
+    await expect(page.getByRole("heading", { name: "Where is the club's store?" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-settings", info.project.name));
+    await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
+    await page.goto("/staff/settings/store");
+    await page.getByRole("radio", { name: /^QuickBooks Online/ }).check();
+    await expect(page.getByText("Your current items leave the store until you create them in QuickBooks Online.")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-settings-move", info.project.name));
   } finally {
     await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket})`;
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket})`;

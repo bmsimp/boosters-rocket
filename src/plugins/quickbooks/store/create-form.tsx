@@ -2,6 +2,7 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { usePageAnswer } from "@/app/components/page-answer";
 import { ActionOutcome, Button, ChoiceGroup, Select, TextArea, TextInput } from "@/app/components/ui";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -19,6 +20,7 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
 }) {
   const id = useId();
   const router = useRouter();
+  const sayOnPage = usePageAnswer();
   const blank = (): Fields => ({ name: start?.name ?? "", price: start?.price ?? "", description: start?.description ?? "", incomeAccount: startAccount, tax: "", kind: "product", onHand: "" });
   const [f, setF] = useState<Fields>(blank);
   const [outcome, setOutcome] = useState<Done | null>(null);
@@ -26,7 +28,7 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
   const answer = useRef<HTMLDivElement>(null);
   const set = (k: keyof Fields) => (v: string) => setF((old) => ({ ...old, [k]: v }));
   const kinds = [
-    { value: "product", label: "Product", hint: "Something families take home. You can count its stock here." },
+    { value: "product", label: "Product", hint: "Something families take home. Add its stock later with Change store details." },
     { value: "service", label: "Service", hint: "A ticket, a fee or a class." },
     ...(countsStock ? [{ value: "counted", label: "Product counted in QuickBooks", hint: "QuickBooks keeps how many you have." }] : []),
   ];
@@ -37,6 +39,7 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
       setOutcome(r);
       requestAnimationFrame(() => answer.current?.focus());
       if (!r.ok) return;
+      if (!fresh) sayOnPage?.(r); // its row, and this Drawer with it, go once the item is made
       if (fresh) setF({ ...blank(), incomeAccount: f.incomeAccount });
       router.refresh();
     });

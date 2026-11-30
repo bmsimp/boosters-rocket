@@ -54,7 +54,7 @@ async function smaller(file: File): Promise<Blob> {
 
 /** `fresh`: Add an item, whose fields empty once it is added, ready for the next. */
 export function ItemForm({ start, details, label, busyLabel, fresh = false, save }: {
-  start: ItemStart; details?: { sizesAre: "source" | "here" | "group"; booksName: string }; label: string; busyLabel: string; fresh?: boolean; save: Save;
+  start: ItemStart; details?: { sizesAre: "source" | "here" | "group"; booksName: string; booksOf: string }; label: string; busyLabel: string; fresh?: boolean; save: Save;
 }) {
   const id = useId();
   const router = useRouter();
@@ -66,6 +66,9 @@ export function ItemForm({ start, details, label, busyLabel, fresh = false, save
   const [outcome, setOutcome] = useState<Done | null>(null);
   const [pending, startSaving] = useTransition();
   const answer = useRef<HTMLDivElement>(null);
+  // The books' one size, as it is: its name and price are the books'. A second size keeps them all here from the save on.
+  const booksOne = details?.sizesAre === "source" && sizes.length === 1 && sizes[0]!.id !== null;
+  const startsHere = details?.sizesAre === "source" && !booksOne;
   const say = (d: Done) => { setOutcome(d); requestAnimationFrame(() => answer.current?.focus()); };
   const change = (key: string, field: "name" | "price" | "stock") => (e: { target: { value: string } }) =>
     setSizes((all) => all.map((s) => (s.key === key ? { ...s, [field]: e.target.value } : s)));
@@ -93,7 +96,7 @@ export function ItemForm({ start, details, label, busyLabel, fresh = false, save
       say(r.ok ? { ok: true, message: r.message } : r);
       if (!r.ok) return;
       if (fresh) { setName(""); setDescription(""); setPhoto(null); setSizes([{ ...blankSize(), name: "One size" }]); }
-      else setSizes(r.sizes.map((x) => ({ ...sizeRow(x), atSource: sizes.find((s) => s.id === x.id)?.atSource ?? false })));
+      else setSizes(r.sizes.map((x) => ({ ...sizeRow(x), atSource: !startsHere && (sizes.find((s) => s.id === x.id)?.atSource ?? false) })));
       router.refresh();
     });
   }
@@ -120,11 +123,11 @@ export function ItemForm({ start, details, label, busyLabel, fresh = false, save
           : details?.sizesAre === "source" ? "Add sizes to sell it in more than one size. Leave stock blank to not count it." : "Leave stock blank to not count it."}</p>
         {sizes.map((s, i) => (
           <div key={s.key} className="store-edit-size">
-            <TextInput id={`${id}-${s.key}-name`} label={`Size ${i + 1}`} maxLength={100} value={s.name} onChange={change(s.key, "name")} />
+            <TextInput id={`${id}-${s.key}-name`} label={`Size ${i + 1}`} maxLength={100} value={s.name} onChange={change(s.key, "name")} readOnly={booksOne || undefined} />
             <TextInput id={`${id}-${s.key}-price`} label="Price" inputMode="decimal" maxLength={12} value={s.price} onChange={change(s.key, "price")}
-              readOnly={details?.sizesAre === "group" || undefined} hint={details?.sizesAre === "group" ? `${details.booksName}'s price` : undefined} />
-            <TextInput id={`${id}-${s.key}-stock`} label="In stock" inputMode="numeric" maxLength={6} value={s.stock} onChange={change(s.key, "stock")} readOnly={s.atSource || undefined}
-              hint={s.atSource ? `Counted in ${details?.booksName ?? "the books"}` : s.held > 0 ? `${s.held} in orders not paid yet` : undefined} />
+              readOnly={details?.sizesAre === "group" || booksOne || undefined} hint={details && (details.sizesAre === "group" || booksOne) ? `${details.booksOf} price` : undefined} />
+            <TextInput id={`${id}-${s.key}-stock`} label="In stock" inputMode="numeric" maxLength={6} value={s.stock} onChange={change(s.key, "stock")} readOnly={(s.atSource && !startsHere) || undefined}
+              hint={s.atSource && !startsHere ? `Counted in ${details?.booksName ?? "the books"}` : s.held > 0 ? `${s.held} in orders not paid yet` : undefined} />
             {sizes.length > 1 && details?.sizesAre !== "group" && (
               <Button variant="text" size="sm" className="store-edit-remove" onClick={() => setSizes((all) => all.filter((x) => x.key !== s.key))}>
                 Remove<span className="visually-hidden"> {s.name || `size ${i + 1}`}</span>
@@ -134,6 +137,7 @@ export function ItemForm({ start, details, label, busyLabel, fresh = false, save
         ))}
         {sizes.length < 30 && details?.sizesAre !== "group" && <p><Button variant="tonal" onClick={() => setSizes((all) => [...all, blankSize(all[0]?.price ?? "")])}>Add a size</Button></p>}
       </fieldset>
+      {startsHere && <p className="hint">Once saved, prices and stock for these sizes are kept here and no longer follow {details!.booksName}.</p>}
       {outcome && <ActionOutcome state={outcome} ref={answer} />}
       <p><Button type="submit" size="lg" busy={pending || uploading}>{pending ? busyLabel : label}</Button></p>
     </form>

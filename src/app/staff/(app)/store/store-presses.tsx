@@ -2,6 +2,7 @@
 import { useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { usePageAnswer } from "@/app/components/page-answer";
 import { ActionOutcome, Button, Sheet, TextInput, useBulkSelection } from "@/app/components/ui";
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { PRESS_MAX } from "@/lib/bulk";
@@ -37,6 +38,8 @@ export function GroupBulk({ rows, books, act }: {
   const router = useRouter();
   const ticked = (id: string) => (b.selection.allMatching ? !b.selection.except.has(id) : b.selection.ids.has(id));
   const chosen = rows.filter((r) => b.pageIds.includes(r.id) && ticked(r.id));
+  const tickedCount = b.pageIds.filter(ticked).length;
+  const sayOnPage = usePageAnswer();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [sizes, setSizes] = useState<string[]>([]);
@@ -52,32 +55,28 @@ export function GroupBulk({ rows, books, act }: {
     if (pending) return;
     start(async () => {
       const r = await safely(() => act(shownRows.map((x) => x.id), name, sizes), { ok: false, errors: [ACTION_FAILED] } as Done);
-      setState(r);
-      if (r.ok) { b.untick(shownRows.map((x) => x.id)); setOpen(false); router.refresh(); }
+      if (!r.ok) setState(r);
+      if (r.ok) { sayOnPage?.(r); b.untick(shownRows.map((x) => x.id)); setOpen(false); router.refresh(); }
     });
   };
+  // Offered only for two or more items ticked that can all be sizes; the open Sheet stays while its press runs.
+  if (!open && tickedCount >= 2 && chosen.length !== tickedCount) return <span>Only items with one size can be grouped.</span>;
+  if (!open && chosen.length < 2) return null;
   return (
     <>
-      <Button variant="tonal" size="sm" onClick={openSheet} aria-disabled={chosen.length < 2 || undefined}>{label(chosen.length)}</Button>
-      {state?.ok && <ActionOutcome state={state} />}
+      <Button variant="tonal" size="sm" onClick={openSheet}>{label(chosen.length)}</Button>
       <Sheet open={open} onClose={() => { if (!pending) setOpen(false); }} title={label(shownRows.length)}
         description={`Families see one item with a size for each. Each size stays its own item in ${books}, with its price and count.`}
-        footer={shownRows.length >= 2 && (
-          <>
-            <Button busy={pending} onClick={send}>{pending ? "Grouping…" : "Group as sizes"}</Button>
-            <Button variant="text" onClick={() => setOpen(false)}>Cancel</Button>
-          </>
-        )}>
+        footer={<>
+          <Button busy={pending} onClick={send}>{pending ? "Grouping…" : "Group as sizes"}</Button>
+          <Button variant="text" onClick={() => { if (!pending) setOpen(false); }}>Cancel</Button>
+        </>}>
         <div className="stack">
-          {shownRows.length < 2 ? <p>Tick two or more items that are one thing in several sizes.</p> : (
-            <>
-              <TextInput id="group-name" label="Name in the store" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
-              {shownRows.map((r, i) => (
-                <TextInput key={r.id} id={`group-size-${r.id}`} label={`Size for “${r.name}”`} maxLength={100} value={sizes[i] ?? ""}
-                  onChange={(e) => setSizes((all) => all.map((v, k) => (k === i ? e.target.value : v)))} />
-              ))}
-            </>
-          )}
+          <TextInput id="group-name" label="Name in the store" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+          {shownRows.map((r, i) => (
+            <TextInput key={r.id} id={`group-size-${r.id}`} label={`Size for “${r.name}”`} maxLength={100} value={sizes[i] ?? ""}
+              onChange={(e) => setSizes((all) => all.map((v, k) => (k === i ? e.target.value : v)))} />
+          ))}
           {state && !state.ok && <ActionOutcome state={state} />}
         </div>
       </Sheet>
@@ -95,14 +94,24 @@ export function PickedUpBulk({ rows, act }: { rows: Row[]; act: (ids: string[]) 
   );
 }
 
-/** A row's own press (Move up, Move down, Undo picked up): saves at once, then draws the page again, its answer by it. */
-export function RowPress({ label, busyLabel, who, variant = "text", act }: { label: string; busyLabel: string; who: string; variant?: "text" | "outlined"; act: () => Promise<Done> }) {
+/**
+ * A row's own press (Move up, Move down, Undo picked up): saves at once, then draws the page again, a refusal by it.
+ * `onPage`: its answer, either way, is drawn under the page's head (PageAnswer), for one whose row changes with it.
+ */
+export function RowPress({ label, busyLabel, who, variant = "text", size = "sm", onPage = false, act }: {
+  label: string; busyLabel: string; who: string; variant?: "text" | "outlined"; size?: "sm" | "lg"; onPage?: boolean; act: () => Promise<Done>;
+}) {
   const router = useRouter();
+  const sayOnPage = usePageAnswer();
   const [pending, start] = useTransition();
   const [state, setState] = useState<Done | null>(null);
   return (
     <span className="row-actions">
-      <Button variant={variant} size="sm" busy={pending} onClick={() => { if (!pending) start(async () => { const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done); setState(r.ok ? null : r); router.refresh(); }); }}>
+      <Button variant={variant} size={size} busy={pending} onClick={() => { if (!pending) start(async () => {
+        const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
+        if (onPage && sayOnPage) sayOnPage(r); else setState(r.ok ? null : r);
+        router.refresh();
+      }); }}>
         {pending ? busyLabel : label}{who && <span className="visually-hidden">: {who}</span>}
       </Button>
       {state && <ActionOutcome state={state} />}

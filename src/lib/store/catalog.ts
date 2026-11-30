@@ -196,9 +196,8 @@ const NOT_ADDED_TO = "Store details are kept here only for items from the club's
  * the sizes; the name, description and price stay the source's. Only while the store is a plugin's the store adds to,
  * and only for an item of it.
  *
- * - The source's one size (`source`): a save that keeps that one size, its name and price as they are, changes only its
- *   stock count (none for a size the source counts). Anything more (a size added, renamed or priced) keeps the sizes here
- *   from then on: the item is `own_sizes`, its one size becomes the portal's (no source id, so the read leaves it), with
+ * - The source's one size (`source`): a save of that one size alone changes only its stock count (none for a size the
+ *   source counts): its name and price are the source's, whatever is sent. Adding a size keeps the sizes here from then on: the item is `own_sizes`, its one size becomes the portal's (no source id, so the read leaves it), with
  *   its holds, and the rest are added. Each size's invoice line is then the source's item at the size's own price.
  * - Sizes kept here (`here`): as the portal's own store's sizes (saveItem()).
  * - A group (`group`): its sizes' names and stock counts (none for a size the source counts); their prices are the
@@ -227,8 +226,7 @@ export async function saveDetails(itemId: string, input: { photo: string | null;
     }
     const group = item.sourceId?.startsWith(GROUP_PREFIX) === true;
     const one = had.length === 1 ? had[0]! : null;
-    const sameOne = !item.ownSizes && !group && one !== null && c.sizes.length === 1 && c.sizes[0]!.id === one.id
-      && c.sizes[0]!.name === one.name && c.sizes[0]!.priceCents === one.priceCents;
+    const sameOne = !item.ownSizes && !group && one !== null && c.sizes.length === 1 && c.sizes[0]!.id === one.id;
     if (group && (c.sizes.length !== had.length || c.sizes.some((s) => s.id === null))) {
       return { ok: false as const, errors: ["A group's sizes are its items. To add or take one away, ungroup the sizes and group them again."] };
     }

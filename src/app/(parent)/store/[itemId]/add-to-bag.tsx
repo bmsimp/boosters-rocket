@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/cents";
 import { ActionOutcome, Button, LinkButton, Notice, Select } from "../../../components/ui";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
-type Option = { id: string; name: string; priceCents: number; upTo: number; soldOut: boolean };
+type Option = { id: string; name: string; priceCents: number; upTo: number; soldOut: boolean; notAtTable: boolean };
 
 /**
  * The item page's form: a quantity for each size (a sold out size can't be chosen), who it's for, the total of what is
@@ -33,10 +33,10 @@ export function AddToBag({ itemName, options, choices, add }: {
       <div className="store-sizes">
         {options.map((o) => (
           <div className="store-size" key={o.id}>
-            <div><span className="store-size-name">{o.name}</span><span className="store-size-price hint num">{o.soldOut ? "Sold out" : formatMoney(o.priceCents)}</span></div>
-            <Select id={`qty-${o.id}`} label={<span className="visually-hidden">How many {o.name}</span>} disabled={o.soldOut}
+            <div><span className="store-size-name">{o.name}</span><span className="store-size-price hint num">{o.soldOut ? "Sold out" : o.notAtTable ? "Can't be paid for at the booster table" : formatMoney(o.priceCents)}</span></div>
+            <Select id={`qty-${o.id}`} label={<span className="visually-hidden">How many {o.name}</span>} disabled={o.soldOut || o.notAtTable}
               value={String(qty[o.id] ?? 0)} onChange={(e) => setQty({ ...qty, [o.id]: Number(e.target.value) })}>
-              {Array.from({ length: (o.soldOut ? 0 : o.upTo) + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
+              {Array.from({ length: (o.soldOut || o.notAtTable ? 0 : o.upTo) + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
             </Select>
           </div>
         ))}

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
 import { forChoices, shownItem } from "@/lib/store/my-store";
-import { storeWhere } from "@/lib/store/where";
+import { payWayOf, storeWhere } from "@/lib/store/where";
 import { Card, PageHeader } from "../../../components/ui";
 import { ItemPhoto, money } from "../store-parts";
 import { AddToBag } from "./add-to-bag";
@@ -22,6 +22,8 @@ export default async function StoreItemPage({ params }: { params: Promise<{ item
   const w = await storeWhere();
   const [item, choices] = await Promise.all([shownItem(w, itemId), forChoices(ctx.familyId)]);
   if (!item || !choices) notFound();
+  // A size its source counts is never sold at the booster table: a family that pays there is told before it adds one.
+  const atTable = item.options.some((o) => o.onlineOnly) && (await payWayOf(w, undefined, { familyId: ctx.familyId, itemIds: [item.id] }))?.kind === "table";
   const prices = [...new Set(item.options.map((o) => o.priceCents))].sort((a, b) => a - b);
   return (
     <main className="wrap single">
@@ -30,7 +32,7 @@ export default async function StoreItemPage({ params }: { params: Promise<{ item
       <ItemPhoto photoId={item.photoId} big />
       {item.description && <p className="store-description">{item.description}</p>}
       <Card title={item.options.length === 1 ? "How many" : "Choose sizes"} titleId="sizes-h">
-        <AddToBag itemName={item.name} options={item.options.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents, upTo: o.upTo, soldOut: o.soldOut }))}
+        <AddToBag itemName={item.name} options={item.options.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents, upTo: o.upTo, soldOut: o.soldOut, notAtTable: atTable && o.onlineOnly }))}
           choices={choices} add={addToBagAction.bind(null, item.id)} />
       </Card>
     </main>

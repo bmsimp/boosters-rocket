@@ -435,10 +435,11 @@ export type Slots = {
   /**
    * Making a new item at the source from Store items (section 9.4, QuickBooks'): the Drawer and its form, a server
    * component the core draws in the page's head (`from` null), and beside each item from before it is to replace
-   * (`from` that item). Its press is the plugin's own action, which checks everything again.
+   * (`from` that item). `e` is what the person may do, for what it offers them. Its press is the plugin's own action,
+   * which checks everything again.
    */
   "store.createItem": {
-    drawer(o: { from: { id: string; name: string; priceCents: number; description: string } | null }): Promise<ReactNode>;
+    drawer(o: { from: { id: string; name: string; priceCents: number; description: string } | null; e: Effective }): Promise<ReactNode>;
   };
   /**
    * Paying for one order (the store spec, section 4): a payment page for the whole order, made at the source, or a
