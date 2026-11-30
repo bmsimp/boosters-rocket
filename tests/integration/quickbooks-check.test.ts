@@ -209,9 +209,13 @@ describe("one family's balances in one request", () => {
     stub.customers = owed;
     stub.onApiRequest = (c) => { if (isBalances(c.query.get("query") ?? "")) for (const x of stub.customers) Object.assign(x, { Balance: 0, BalanceWithJobs: 0 }); };
     expect(await result()).toMatchObject({ outcome: "not_run", code: "no_family_balance", learned: {} });
-    // Nor when the list of customers, which says who is in a family, wasn't as expected.
+  });
+
+  it("isn't tried when the list of customers, which says who is in a family, wasn't as expected", async () => {
+    await twoFamilies();
     stub.oddRosterAnswer = { customers: { QueryResponse: { Customer: {} } } };
     expect(await result()).toMatchObject({ outcome: "not_run", code: "needs_earlier" });
+    expect(asked()).toEqual([]);
   });
 });
 

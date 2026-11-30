@@ -22,7 +22,7 @@ afterAll(() => stub.close());
 beforeEach(async () => { await resetDb(); stub.reset(); });
 
 /** What the stub counts in the two months below. */
-const QUIET = 0, FIRST = 0;
+const QUIET = 9_671, FIRST = 5_498;
 const HOUR = 3_600_000;
 const lastAudit = async () => (await db.select().from(auditLog).orderBy(asc(auditLog.id))).filter((r) => r.action.startsWith("money.read_all")).at(-1)!.after;
 const asked = () => requestsMade(stub);

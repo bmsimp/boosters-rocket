@@ -305,11 +305,13 @@ describe("what changes between a family's invoices and its balances", () => {
 
   it("the roster another company's: nothing read is kept", async () => {
     await threeFamilies();
-    const before = (await moneyRow("10"))!;
+    const id = await family("10"); // no link answers once the roster is another company's
+    const row = async () => (await db.select().from(familyMoney).where(eq(familyMoney.familyId, id)))[0]!;
+    const before = await row();
     stub.invoices.push(inv("10009", "10"));
     atBalances(() => db.transaction((tx) => setRosterSource(tx, "9130000000000999")));
     await run();
-    const after = (await moneyRow("10"))!;
+    const after = await row();
     expect([after.readAt, after.invoices, after.customerChecks, after.failedCode]).toEqual([before.readAt, before.invoices, before.customerChecks, "other_company"]);
   });
 

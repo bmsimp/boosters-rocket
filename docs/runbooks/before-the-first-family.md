@@ -680,7 +680,10 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
    read sensibly too: when the daily check and the reminders last looked, and nothing that needs attention.
    **If not:**
    [Health page warnings, every family's invoices](health-warnings.md#every-familys-invoices), and that page's entry
-   for the line.
+   for the line. Count on fewer requests only once **Check the portal's requests** shows **One family's balances in one
+   request** as expected on the club's books (with changes off, it only reads). **Not tried** shows nothing: run it
+   again once a family with two or more customers owes something. Even then it compares one family at one moment, so
+   it can't show that later answers will be up to date.
 5. **The products and services:** on a payment requirement's page, **Read the list from QuickBooks**.
    **Pass:** the club's items are listed and a requirement can name its own. **If not:** note what the page said.
 6. **Read Accounting links against the real books** (`/staff/links`, Accounting links under Families; it takes the
