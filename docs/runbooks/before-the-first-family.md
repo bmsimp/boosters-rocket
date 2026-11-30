@@ -683,7 +683,7 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
    for the line. Its requests are counted on only once **Check the portal's requests** has shown **Invoices for 50
    customers in one request** and **Every active customer's balance in one request** as expected on the club's books
    (with changes off, it only reads). The second day's read, not the first, is the one that reads families together:
-   in the audit log, its row should have no `readOneAtATimeAfter`.
+   in the audit log, its row's `readTogether` should be nearly all of its `read`.
 5. **The products and services:** on a payment requirement's page, **Read the list from QuickBooks**.
    **Pass:** the club's items are listed and a requirement can name its own. **If not:** note what the page said.
 6. **Read Accounting links against the real books** (`/staff/links`, Accounting links under Families; it takes the

@@ -211,7 +211,7 @@ const familyDiffers = (r: Figures) => r.currency !== null && r.balanceWithJobsCe
 type Figures = { totalCents: number | null; currency: string | null; balanceWithJobsCents: number | null };
 /** Every difference a family's figures hold, as one text: the same text twice is the same differences, or none, twice. */
 export const differencesIn = (r: Figures, checks: CustomerCheck[] | null): string =>
-  JSON.stringify([differing(checks), familyDiffers(r) ? [r.totalCents, r.balanceWithJobsCents] : null]);
+  JSON.stringify([differing(checks).sort((a, b) => (a.customerQboId < b.customerQboId ? -1 : 1)), familyDiffers(r) ? [r.totalCents, r.balanceWithJobsCents] : null]);
 
 export type ReadOutcome = { ok: true } | { ok: false; code: string };
 

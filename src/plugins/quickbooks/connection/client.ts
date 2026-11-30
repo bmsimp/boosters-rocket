@@ -454,13 +454,14 @@ async function steadyPages(entity: string, query: (start: number) => string, par
 
 /**
  * Every invoice of these customers, of several families at once, in the in-form alone: a refusal is the caller's to
- * answer (it asks for fewer, then for one family at a time), with no fallback and nothing remembered here. The rows are
+ * answer (it asks for fewer, then for one family at a time), with no fallback, and not remembered here. The rows are
  * as QuickBooks sent them: whose each is, is decided by splitByFamily() (src/plugins/quickbooks/money/batch-rules.ts).
  */
 export async function qboInvoicesOfBatch(customerIds: string[], o: QboGetOptions): Promise<unknown[]> {
   if (!customerIds.length || new Set(customerIds).size !== customerIds.length || !customerIds.every(isQboId)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
   const out: unknown[] = [];
   await steadyPages("Invoice", (start) => INVOICE_QUERIES.inForm(customerIds, start), { include: INVOICE_INCLUDE }, o, (rows) => out.push(...rows));
+  if (customerIds.length > 1) inFormRefusedAt = null; // the in-form works: qboInvoices() may use it again
   return out;
 }
 

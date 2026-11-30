@@ -189,7 +189,7 @@ describe("the worker's read of every family", () => {
     expect(await familyRecordOf("25")).toBeNull();
     expect(await db.select().from(familyMoney)).toHaveLength(3); // the three families with records, and nothing for 25
     const last = (await audits("money.read_all")).at(-1)!;
-    expect(last.after).toEqual({ families: 4, read: 3, couldNotRead: 1, passedOverWithNoRecord: 1 });
+    expect(last.after).toEqual({ families: 4, read: 3, couldNotRead: 1, passedOverWithNoRecord: 1, readTogether: 3 });
     expect((await runs()).every((r) => r.outcome === "ok")).toBe(true);
   });
 
@@ -209,7 +209,7 @@ describe("the worker's read of every family", () => {
       .toMatchObject({ ok: true });
     expect(await runMoneyJob({ paceMs: 0, now: later(26 * HOUR) })).toEqual({ ran: true, finished: true, ok: true });
     expect(invoiceQueries(stub).join(" ")).toContain("'25'");
-    expect((await audits("money.read_all")).at(-1)!.after).toEqual({ families: 4, read: 4, couldNotRead: 0 });
+    expect((await audits("money.read_all")).at(-1)!.after).toEqual({ families: 4, read: 4, couldNotRead: 0, readTogether: 3 });
     expect(await moneyRow("25")).toMatchObject({ totalCents: 2000, realmId: MONEY_REALM, failedCode: null });
     expect((await moneyRow("25"))!.invoices!.map((i) => i.qboId)).toEqual(["4"]);
   });

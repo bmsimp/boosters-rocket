@@ -1057,3 +1057,42 @@ test("the Health page's Notifications line, for the owner to look at", async ({ 
     if (!hadKeys) await sql`DELETE FROM setting WHERE key = 'push.vapid'`;
   }
 });
+
+/**
+ * Check the portal's requests, with the two queries the daily read of many families is made of, as expected, not as
+ * expected and not tried, at each project's width, light and dark. Made-up stored runs, taken away after; nothing is
+ * pressed, and nothing is sent.
+ */
+test("the check of the portal's requests, for the owner to look at", async ({ page }, info) => {
+  const tag = "screenshots fewer-reads";
+  const results = {
+    expected: [
+      { key: "invoices_batch", outcome: "as_expected", code: null, learned: { invoices: 212, asked: 50, compared: 3, differ: 0 } },
+      { key: "customer_balances", outcome: "as_expected", code: null, learned: { count: 570, missing: 0, compared: 3, differ: 0 } },
+    ],
+    other: [
+      { key: "invoices_batch", outcome: "not_as_expected", code: "http_400", learned: {} },
+      { key: "customer_balances", outcome: "not_as_expected", code: null, learned: { count: 570, missing: 2, compared: 3, differ: 1 } },
+    ],
+    few: [
+      { key: "invoices_batch", outcome: "not_run", code: "too_few_customers", learned: {} },
+      { key: "customer_balances", outcome: "as_expected", code: null, learned: { count: 1, missing: 0, compared: 1, differ: 0 } },
+    ],
+  };
+  try {
+    for (const [name, rows] of Object.entries(results)) {
+      await sql`DELETE FROM qbo_check_run WHERE tag = ${tag}`;
+      await sql`INSERT INTO qbo_check_run (realm_id, environment, writes, tag, started_by_label, outcome, results, started_at, finished_at)
+        VALUES (${REALM}, 'production', false, ${tag}, 'admin@club.org', ${name === "other" ? "not_as_expected" : "passed"}, ${sql.json(rows)}, now() + interval '1 second', now() + interval '2 seconds')`;
+      for (const scheme of name === "expected" ? SCHEMES : (["light"] as const)) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto("/staff/settings/quickbooks/check");
+        await expect(page.getByText("Invoices for 50 customers in one request")).toBeVisible();
+        await settle(page);
+        await page.screenshot(shot(`quickbooks-check-${name}-${scheme}`, info.project.name));
+      }
+    }
+  } finally {
+    await sql`DELETE FROM qbo_check_run WHERE tag = ${tag}`;
+  }
+});

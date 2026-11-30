@@ -113,7 +113,7 @@ describe("the requests a run makes", () => {
     expect(now.balances).toBe(4 * 2 * 4); // four pages of 1,000, twice a round
     expect(now.byId).toBe(1);
     expect(now.invoices).toBe(76);
-    expect(await lastAudit()).toEqual({ families: 1_000, read: 1_000, couldNotRead: 0 });
+    expect(await lastAudit()).toEqual({ families: 1_000, read: 1_000, couldNotRead: 0, readTogether: 1_000 });
     expect(now.all).toBe(109);
   }, 180_000);
 
