@@ -7,10 +7,11 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
 
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, buyout, familyMoney, jobRun, requirement, setting } from "@/lib/db/schema";
 import { toRequirement } from "@/lib/seasons/recorded";
+import { qboInvoiceOwners } from "@/plugins/quickbooks/connection/client";
 import { checkBuyoutInvoices } from "@/plugins/quickbooks/buyouts/daily-check";
 import { invoiceDueDates } from "@/plugins/quickbooks/money/calendar-items";
 import { loadFamilyMoney, RETRY_AFTER_FAILURE_MS } from "@/plugins/quickbooks/money/family-money";
@@ -165,6 +166,21 @@ describe("an invoice never stored, left out of the answer about many families", 
     expect((await lastAudit()).readTogether).toBeUndefined();
   });
 
+  it.each<[string, (rows: Row[]) => unknown[]]>([
+    ["an invoice with no customer", (rows) => [{ Id: "999" }, ...rows]],
+    ["an invoice with no id", (rows) => [{ CustomerRef: { value: FAMILY } }, ...rows]],
+    ["an invoice twice", (rows) => [rows[0], ...rows]],
+  ])("the list is refused for %s, on pages that line up", async (_what, odd) => {
+    await twoFamilies();
+    const all = stub.invoices.map(({ Id, CustomerRef }) => ({ Id, CustomerRef }));
+    const list = () => qboInvoiceOwners(new Set([FAMILY]), { reason: "money_run" });
+    const serve = (rows: unknown[]) => { stub.onQuery = (q) => rows.slice(Number(/startposition (\d+)/.exec(q)![1]) - 1); };
+    serve(all);
+    expect((await list()).listed.size).toBe(2);
+    serve(odd(all));
+    await expect(list()).rejects.toMatchObject({ code: "bad_answer" });
+  });
+
   it("a limit on rows that cuts the query for many and the list short at the same place hides nothing: the list is read to its end", async () => {
     await twoFamilies();
     // Older ones first, so that the newest, paid and never stored, is past the limit in both.
@@ -263,6 +279,110 @@ describe("an invoice never stored, left out of the answer about many families", 
       expect((await moneyRow("9010"))!.invoices!.map((i) => i.qboId)).toEqual(["95"]);
     });
 
+    const theirs = bandFee("95", "9010", { Balance: 0, CustomerMemo: { value: "Not the Riverquills'" } });
+    const full = Array.from({ length: 999 }, (_, i) => inv(String(50_000 + i), "9010", { Balance: 0 }));
+    it.each<[string, unknown[] | { status: number; body: unknown }, unknown[] | null]>([
+      ["and then its next page is refused", [...full, theirs], null],
+      ["on a next page that doesn't begin where the last ended", [...full, inv("60000", "9010", { Balance: 0 })], [theirs]],
+      ["sent with a Fault", { status: 200, body: { Fault: {}, QueryResponse: { Invoice: [theirs] } } }, null],
+    ])("another family's query that says the first family's invoice is its own, %s, with the list on the wrong one's side", async (_what, page, next) => {
+      await four(60);
+      stub.invoices.push(theirs);
+      const asked: string[] = [];
+      stub.onQuery = (q, rows) => {
+        if (isList(q)) return rows.map((r) => ((r as Row).Id === "95" ? { Id: "95", CustomerRef: { value: FAMILY } } : r));
+        if (!isMany(q)) return rows;
+        if (q.includes(`'${FAMILY}'`)) return [...rows.filter((r) => (r as Row).Id !== "95"), { ...theirs, CustomerRef: { value: FAMILY } }];
+        asked.push(q);
+        // Asked again, at any size, it is refused, so that only the first query's answer is left.
+        return asked.length === 1 ? page : asked.length === 2 && next ? next : { status: 400, body: {} };
+      };
+      await run();
+      expect(await lastAudit()).toEqual({ families: 64, read: 64, couldNotRead: 0, readOneAtATimeAfter: "answers_differ" });
+      expect(JSON.stringify(await moneyRow(FAMILY))).not.toContain("Not the Riverquills'");
+      expect((await moneyRow("9010"))!.invoices!.map((i) => i.qboId)).toEqual(["95"]);
+      expect(asked).toHaveLength(Array.isArray(page) ? 2 : 1); // nothing more is asked about many
+      expect(ownerQueries(stub)).toEqual([]);
+    });
+
+    it("what a list showed in a round that was dropped: the next round's query and list, which both lack it, aren't believed", async () => {
+      await four();
+      stub.invoices.push(bandFee("90", "8011", { Balance: 0 }));
+      let dropped = false;
+      stub.onQuery = (q, rows) => {
+        if (isMany(q)) return rows.filter((r) => (r as Row).Id !== "90");
+        // The first round's second balances fail, at both tries, after its list gave 90 to the second family.
+        if (isBalances(q) && stub.apiCalls().some((c) => isList(queryOf(c))) && !dropped) { if (stub.apiCalls().filter((c) => isBalances(queryOf(c))).length >= 3) { dropped = true; stub.notListed = ["90"]; } return { status: 500, body: {} }; }
+        return rows;
+      };
+      await run();
+      expect(dropped).toBe(true);
+      expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0, readOneAtATimeAfter: "list_short" });
+      expect((await moneyRow(OTHER))!.invoices!.map((i) => i.qboId)).toContain("90");
+    });
+
+    it("one invoice an answer gave one customer, before it failed, and the list gives a customer of no family", async () => {
+      await four();
+      // A full page with the two families' own, so that everything but 90 is in the query asked again and in the list.
+      stub.invoices.push(...Array.from({ length: 998 }, (_, i) => inv(String(50_000 + i), "8011", { Balance: 0, TxnDate: "2019-01-01" })));
+      await run();
+      const theirs = bandFee("90", "8011", { Balance: 0 });
+      stub.invoices.push({ ...theirs, CustomerRef: { value: "424242" } });
+      let many = 0;
+      stub.onQuery = (q, rows) => {
+        if (isInvoices(q) && !isMany(q) && q.includes("'8011'") && q.includes("startposition 1 ")) return [theirs, ...rows.slice(0, 999)];
+        if (!isMany(q) || ++many > 2) return rows;
+        return many === 1 ? [theirs, ...rows.slice(0, 999)] : { status: 400, body: {} };
+      };
+      await run();
+      expect(many).toBeGreaterThan(2); // asked again, and answered without it
+      expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0, readOneAtATimeAfter: "answers_differ" });
+      expect((await moneyRow(OTHER))!.invoices!.map((i) => i.qboId)).toContain("90");
+    });
+
+    it.each<[string, () => void]>([
+      ["list_short", () => { stub.notListed = ["1", "90"]; }],
+      ["answers_differ", () => { const before = stub.onQuery!; stub.onQuery = (q, rows) => (isList(q) ? rows.map((r) => ((r as Row).Id === "1" ? { ...(r as Row), CustomerRef: { value: "424242" } } : r)) : before(q, rows)); }],
+      ["balances_differ", () => { const before = stub.onQuery!; stub.onQuery = (q, rows) => (isBalances(q) ? rows.map((r) => ({ ...(r as Row), Balance: 1 })) : before(q, rows)); }],
+    ])("%s is saved before anything else is asked, so a crash right after can't turn reading together back on", async (code, change) => {
+      await four();
+      stub.invoices.push(bandFee("90", "8011", { Balance: 0 }));
+      stub.onQuery = (q, rows) => (isMany(q) ? rows.filter((r) => (r as Row).Id !== "90") : rows);
+      change();
+      let disagreed = false, next: string | undefined, held: Row | undefined;
+      stub.onApiRequest = async (c) => {
+        // The first request after what showed it: the list's end, or the second read of the customer by id.
+        const q = queryOf(c), calls = stub.apiCalls();
+        if (!disagreed) disagreed = code === "balances_differ" ? calls.filter((x) => x.path.includes("/customer/")).length === 2 : calls.filter((x) => isList(queryOf(x))).length === 3;
+        if (held !== undefined || !disagreed || isList(q) || (code === "balances_differ" && c.path.includes("/customer/"))) return;
+        next = q;
+        held = (await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value as Row;
+      };
+      await run();
+      expect(held).toMatchObject({ after: null, batch: { off: code } });
+      expect([isInvoices(next!), isMany(next!)]).toEqual([true, false]); // the first family's own read
+      expect((await moneyRow(OTHER))!.invoices!.map((i) => i.qboId)).toContain("90");
+    });
+
+    it("a refused answer ends reading together, saved, before the first of its families is stamped", async () => {
+      await four();
+      stub.onQuery = (q, rows) => (isMany(q) ? [...rows, inv("9001", "999")] : rows);
+      await db.execute(sql`create table stamp_probe (id serial, value jsonb)`);
+      await db.execute(sql`create function stamp_probe() returns trigger language plpgsql as $$ begin
+        insert into stamp_probe (value) select value from setting where key = 'money.run'; return new; end $$`);
+      await db.execute(sql`create trigger stamp_probe before update on family_money for each row execute function stamp_probe()`);
+      try {
+        await run();
+        const [first] = (await db.execute(sql`select value from stamp_probe order by id limit 1`)) as unknown as { value: unknown }[];
+        expect(first!.value).toMatchObject({ after: null, batch: { off: "bad_answer", refused: [] } });
+      } finally {
+        await db.execute(sql`drop trigger stamp_probe on family_money`);
+        await db.execute(sql`drop function stamp_probe()`);
+        await db.execute(sql`drop table stamp_probe`);
+      }
+      expect(await lastAudit()).toEqual({ families: 4, read: 0, couldNotRead: 4, readOneAtATimeAfter: "bad_answer" });
+    });
+
     it("an invoice made, paid or changed while the run reads isn't that: only its family is read again", async () => {
       await four(60);
       let done = false;
@@ -349,7 +469,7 @@ describe("an invoice never stored, left out of the answer about many families", 
       stub.invoices.find((i) => i.Id === "85")!.CustomerRef = { value: FAMILY };
       stub.onApiRequest = (c) => { if (!moved && isList(queryOf(c))) { moved = true; stub.invoices.find((i) => i.Id === "85")!.CustomerRef = { value: OTHER }; } };
     }],
-  ])("one family's invoice, paid and never stored, isn't kept for the other when %s: the list says whose it is, and both are read alone", async (_what, change) => {
+  ])("one family's invoice, paid and never stored, isn't kept for the other when %s: they disagree, so neither is believed and both are read alone", async (_what, change) => {
     await twoFamilies();
     stub.invoices.push(bandFee("85", OTHER, { Balance: 0, CustomerMemo: { value: "Chenoweth's own" } }));
     change();
@@ -357,7 +477,7 @@ describe("an invoice never stored, left out of the answer about many families", 
     expect((await moneyRow(FAMILY))!.invoices!.map((i) => i.qboId)).toEqual(["1"]);
     expect(JSON.stringify(await moneyRow(FAMILY))).not.toContain("Chenoweth's own");
     expect((await moneyRow(OTHER))!.invoices!.map((i) => i.qboId)).toContain("85");
-    expect(await lastAudit()).toMatchObject({ read: 2, readAgainAlone: 2 });
+    expect(await lastAudit()).toEqual({ families: 2, read: 2, couldNotRead: 0, readOneAtATimeAfter: "answers_differ" });
   });
 
   it("an old paid invoice nobody is shown, left out, can't change what another is called", async () => {

@@ -37,8 +37,9 @@ export function splitByFamily(rows: readonly unknown[], families: ReadonlyMap<st
 }
 
 /**
- * What QuickBooks' answers about many families have said of whose each invoice is, kept as their rows arrive and whatever
- * becomes of the answer. `contradicted` once one can't be told (no id, or no customer), or two rows give one invoice to
+ * What QuickBooks has said of whose each invoice is, in its answers about many families and its lists of every invoice
+ * alike: kept as each page arrives, before anything can refuse it and whatever becomes of it. Only ids, only in memory,
+ * and gone with the wake. `contradicted` once one can't be told (no id, or no customer), or two rows give one invoice to
  * two customers: the answers can't all be right, so none of them proves anything.
  */
 export class InvoiceClaims {

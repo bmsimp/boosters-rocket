@@ -164,7 +164,7 @@ function figuresOf(f: Ready, comparable: boolean, realmId: string, { shown, cust
     if (check === null) return "again";
     if (check !== "other_currency") checks.push(check);
   }
-  if ([...customerOf].some(([id, customer]) => owners.customerOf.get(id) !== customer)) return "again";
+  if ([...customerOf].some(([id, customer]) => !owners.invoicesOf.get(customer)?.has(id))) return "again";
   for (const customer of f.family.customers.keys()) for (const id of owners.invoicesOf.get(customer) ?? []) if (!customerOf.has(id)) return "again";
   const balanceWithJobsCents = comparable ? toCents(balances.before.get(f.familyQboId)?.BalanceWithJobs) : null;
   if (comparable && balanceWithJobsCents === null) return "again";
@@ -181,14 +181,10 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
   let tried = false; // the balances query has been compared with a read by id, this wake
   let made = false; // a round has been read, this wake
   const isRefused = (f: Listed) => f.familyId !== null && state.refused.some((r) => r.id === String(f.familyId));
-  let lastOfAll = ""; // the last family of the run, as prepare() is given them
   const none = (upTo: string): Round => ({ upTo, reads: new Map() });
-  const claims = new InvoiceClaims(); // every row of every answer this wake, refused, cut short and dropped ones too
-  /**
-   * QuickBooks' answers don't agree with each other, so none of them proves anything: nothing of the round is kept, and
-   * the rest of the run reads one family at a time. Never forgotten with the round that showed it.
-   */
-  const distrust = (code: string): Round => { state.off = code; return none(lastOfAll); };
+  const claims = new InvoiceClaims(); // every row of every page this wake, refused, cut short and dropped ones too
+  /** Thrown inside a round when QuickBooks' answers don't agree: prepare() ends reading together for it. */
+  class Distrusted extends Error { constructor(readonly code: string) { super(code); } }
   const changed = new Set<string>(); // families of a refused answer whose row was written since they were asked about: read alone
 
   const failed = (e: unknown) => {
@@ -198,8 +194,27 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
     if (state.failed >= MOST_FAILED) state.off = code;
   };
 
+  /**
+   * One round, and the one way out of it. However it ended (kept, refused, failed or out of time), what QuickBooks said
+   * in it is looked at here: answers that don't agree prove nothing, so nothing of the round is kept and the rest of the
+   * run, its later wakes too, reads one family at a time. That is saved before anything else is asked, so that neither a
+   * crash nor the round's own end can forget it.
+   */
   return async function prepare(ahead: readonly Listed[]): Promise<Round> {
-    const last = lastOfAll = ahead.at(-1)!.familyQboId;
+    let round: Round, code: string | null = null;
+    try { round = await attempt(ahead); } catch (e) {
+      if (!(e instanceof Distrusted)) throw e;
+      code = e.code;
+    }
+    code ??= claims.contradicted ? "answers_differ" : null;
+    if (code === null) return round!;
+    state.off = code;
+    await o.save();
+    return none(ahead.at(-1)!.familyQboId);
+  };
+
+  async function attempt(ahead: readonly Listed[]): Promise<Round> {
+    const last = ahead.at(-1)!.familyQboId;
     // After a failure, the next family with its own turn still to come is read alone: one refused above is only counted.
     const one = () => none((ahead.find((f) => !isRefused(f)) ?? ahead.at(-1)!).familyQboId);
     const left = o.deadline - Date.now();
@@ -251,10 +266,7 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
         if (!(await agrees())) {
           // It may have been paid or billed between the two: both are read once more, and the newer balances are the ones used.
           if (id !== undefined) before = await qboCustomerBalances(wanted, get);
-          if (!(await agrees())) {
-            state.off = "balances_differ";
-            return none(upTo);
-          }
+          if (!(await agrees())) throw new Distrusted("balances_differ");
         }
         tried = true;
       }
@@ -269,6 +281,7 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
           try {
             rows = await qboInvoicesOfBatch([...new Set(ready.flatMap((f) => [...f.family.customers.keys()]))], get, claims.add);
           } catch (e) {
+            if (claims.contradicted) throw new Distrusted("answers_differ"); // in the pages that came: nothing more is asked
             if (!(e instanceof QboError)) throw e;
             if (REFUSED.has(e.code)) {
               // Too long a query, or a form QuickBooks doesn't take: fewer at once, and then none, for the rest of this run.
@@ -277,7 +290,6 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
               state.off = e.code;
               break;
             }
-            if (claims.contradicted) return distrust("answers_differ"); // in the pages that came before the failure
             // No answer, or none that could be read: nobody's failure yet. A long query may be why, so the next is shorter.
             if ((e.code === "timeout" || e.code === "bad_answer" || /^http_5/.test(e.code)) && state.most > LEAST_CUSTOMERS && Date.now() < o.deadline) {
               state.most = Math.max(LEAST_CUSTOMERS, Math.floor(state.most / 2));
@@ -295,8 +307,10 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
           else {
             // Nobody's answer: each family's failure is stamped now, and saved to be counted at its turn, so neither the
             // round being dropped nor the end of the wake can lose it. After a stop the stamp is what is left: the next
-            // run counts from its own start, and reads those families alone.
+            // run counts from its own start, and reads those families alone. That the rest of this run is read alone is
+            // saved before any of it, so a crash part way can't leave the families not yet stamped to be read together.
             state.off = "bad_answer";
+            await o.save();
             for (const f of ready) {
               const stamped = await balanceCoversTheSame(f.familyQboId, f.family).then((comparable) => keepBatchedRead({ familyId: f.familyId, familyQboId: f.familyQboId,
                 realmId, version: f.version, family: f.family, comparable, askedAt, checkedAt: askedAt, read: { ok: false, code: BAD_TOGETHER }, aloneUntil: new Date(Date.now() + ALONE_AFTER_BAD_MS) })).catch(() => "changed" as const);
@@ -306,24 +320,26 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
                 await o.save();
               }
             }
-            return distrust("bad_answer");
+            throw new Distrusted("bad_answer");
           }
-          // Two answers, each sound alone, that give one invoice to two customers.
-          if (claims.contradicted) return distrust("answers_differ");
+          if (claims.contradicted) throw new Distrusted("answers_differ"); // each sound alone, and not together
         }
         rest = rest.slice(batch.length);
         upTo = rest.length > 0 ? batch.at(-1)!.familyQboId : whole;
         if (state.off !== null) break;
       }
+      // Too little time for even one query and what must follow it: the next wake has its whole time, once this one has read a round.
+      if (answers.length === 0 && !broke && state.off === null && Date.now() >= o.deadline - reserve) return made ? { ...none(whole), later: true } : none(last);
       if (answers.length === 0) return broke ? one() : none(upTo);
 
       // After the invoices, so that every one that could be missing from them is there, and before the balances are read again.
-      const owners = await qboInvoiceOwners(wanted, new Set(claims.customerOf.keys()), get);
+      const owners = await qboInvoiceOwners(wanted, get, claims.add);
       o.listPages.last = owners.pages;
-      // One invoice of any answer this wake that the list gives nobody: the list isn't all there (or the invoice was
-      // deleted since), so it proves nothing for any family, now or in a later round that lacks the invoice that showed
-      // it. Looked at before any family is, so that nothing about one can hide it.
-      if ([...claims.customerOf.keys()].some((id) => !owners.customerOf.has(id))) return distrust("list_short");
+      if (claims.contradicted) throw new Distrusted("answers_differ");
+      // An invoice any page this wake has shown, an earlier list's included, that this list lacks: the list isn't all
+      // there (or the invoice was deleted since), so it proves nothing for any family, now or in a later round. Looked
+      // at before any family is, so that nothing about one can hide it.
+      if ([...claims.customerOf.keys()].some((id) => !owners.listed.has(id))) throw new Distrusted("list_short");
       const after = await qboCustomerBalances(wanted, get);
       const checkedAt = new Date();
       const currencies = [...before.values()].some((c) => currencyIn(c) !== undefined);
@@ -340,11 +356,12 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
       if (upTo === whole) state.failed = 0;
       return { upTo, reads };
     } catch (e) {
+      if (e instanceof Distrusted) throw e;
       // Nothing of the round is kept. The next family to be read is read alone, as ever, and says what is wrong.
       failed(e);
       return one();
     }
-  };
+  }
 }
 
 /* The run itself. */

@@ -450,10 +450,18 @@ const asText = (row: unknown): string => JSON.stringify(isPlainObject(row) ? { .
  * With `toTheEnd` no page is taken for the last for being short, whatever limit QuickBooks keeps to: the read goes on
  * from each page's last row until that row alone comes back, and then nothing must come after it: a page of one row may
  * be all QuickBooks gives at a time. An answer with no rows is asked for once more.
+ *
+ * `saw` is given every page as it arrives, before anything here can refuse it.
  */
-async function steadyPages(entity: string, query: (start: number) => string, params: Record<string, string>, o: QboGetOptions, take: (rows: unknown[]) => void, toTheEnd = false): Promise<void> {
+async function steadyPages(entity: string, query: (start: number) => string, params: Record<string, string>, o: QboGetOptions, take: (rows: unknown[]) => void, more: { toTheEnd?: boolean; saw?: (rows: unknown[]) => void } = {}): Promise<void> {
   const moved = () => new QboError("QuickBooks' records changed while they were being read.", "pages_moved");
-  const ask = async (start: number) => strictRowsOf(await qboGet("query", { query: query(start), ...params }, o), entity);
+  const { toTheEnd = false, saw = () => {} } = more;
+  const ask = async (start: number) => {
+    const body = await qboGet("query", { query: query(start), ...params }, o);
+    const sent = isPlainObject(body) && isPlainObject(body.QueryResponse) ? body.QueryResponse[entity] : null;
+    if (Array.isArray(sent)) saw(sent); // whatever else the answer holds, a Fault included
+    return strictRowsOf(body, entity);
+  };
   let last: unknown = null;
   for (let start = 1; ;) {
     const page = await ask(start);
@@ -478,12 +486,12 @@ async function steadyPages(entity: string, query: (start: number) => string, par
  * Every invoice of these customers, of several families at once, in the in-form alone: a refusal is the caller's to
  * answer (it asks for fewer, then for one family at a time), with no fallback, and not remembered here. The rows are
  * as QuickBooks sent them: whose each is, is decided by splitByFamily() (src/plugins/quickbooks/money/batch-rules.ts).
- * `saw` is given each page's rows as it arrives, so what came is known even when a later page fails.
+ * `saw`: steadyPages().
  */
 export async function qboInvoicesOfBatch(customerIds: string[], o: QboGetOptions, saw: (rows: unknown[]) => void = () => {}): Promise<unknown[]> {
   if (!customerIds.length || new Set(customerIds).size !== customerIds.length || !customerIds.every(isQboId)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
   const out: unknown[] = [];
-  await steadyPages("Invoice", (start) => INVOICE_QUERIES.inForm(customerIds, start), { include: INVOICE_INCLUDE }, o, (rows) => { saw(rows); out.push(...rows); });
+  await steadyPages("Invoice", (start) => INVOICE_QUERIES.inForm(customerIds, start), { include: INVOICE_INCLUDE }, o, (rows) => out.push(...rows), { saw });
   if (customerIds.length > 1) inFormRefusedAt = null; // the in-form works: qboInvoices() may use it again
   return out;
 }
@@ -515,27 +523,23 @@ export async function qboCustomerBalances(wanted: ReadonlySet<string>, o: QboGet
 export const INVOICE_LIST_QUERY = (start: number) =>
   `select Id, CustomerRef from Invoice orderby Id startposition ${start} maxresults ${QBO_PAGE}`;
 
-/** Which customer each invoice is for: by invoice id, and every id of each customer wanted. `pages` is how many requests it took. */
-export type InvoiceOwners = { customerOf: Map<string, string>; invoicesOf: Map<string, Set<string>>; pages: number };
+/** Every invoice's id, and the ids of each customer wanted. `pages` is how many requests it took. */
+export type InvoiceOwners = { listed: Set<string>; invoicesOf: Map<string, Set<string>>; pages: number };
 
 /**
- * Whose each invoice is, by the query above, for the customers in `wanted` and the invoices in `seen` (the ones QuickBooks
- * has answered with): any other is dropped as its page is read. The whole answer is refused when a row has no id or no
- * customer, or comes twice.
+ * Whose each invoice is, by the query above, for the customers in `wanted`. The whole answer is refused when a row has
+ * no id or no customer, or comes twice. `saw`: steadyPages().
  */
-export async function qboInvoiceOwners(wanted: ReadonlySet<string>, seen: ReadonlySet<string>, o: QboGetOptions): Promise<InvoiceOwners> {
-  const out: InvoiceOwners = { customerOf: new Map(), invoicesOf: new Map(), pages: 0 };
-  const listed = new Set<string>();
+export async function qboInvoiceOwners(wanted: ReadonlySet<string>, o: QboGetOptions, saw: (rows: unknown[]) => void = () => {}): Promise<InvoiceOwners> {
+  const out: InvoiceOwners = { listed: new Set(), invoicesOf: new Map(), pages: 0 };
   await steadyPages("Invoice", (start) => { out.pages++; return INVOICE_LIST_QUERY(start); }, {}, o, (rows) => {
     for (const row of rows) {
       const id = rowId(row), ref = isPlainObject(row) && isPlainObject(row.CustomerRef) ? row.CustomerRef.value : null;
-      if (id === null || listed.has(id) || typeof ref !== "string" || !isQboId(ref)) throw badAnswer();
-      listed.add(id);
-      if (!wanted.has(ref) && !seen.has(id)) continue;
-      out.customerOf.set(id, ref);
+      if (id === null || out.listed.has(id) || typeof ref !== "string" || !isQboId(ref)) throw badAnswer();
+      out.listed.add(id);
       if (wanted.has(ref)) out.invoicesOf.set(ref, (out.invoicesOf.get(ref) ?? new Set()).add(id));
     }
-  }, true);
+  }, { toTheEnd: true, saw });
   return out;
 }
 

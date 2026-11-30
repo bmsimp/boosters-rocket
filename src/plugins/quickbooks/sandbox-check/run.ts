@@ -311,7 +311,7 @@ class Check {
 
     if (!compare.length) this.set("invoice_owners", "not_run", {}, "none_owing");
     else await this.step("invoice_owners", [true], async () => {
-      const owners = await twice(() => qboInvoiceOwners(new Set(compare), new Set(), o));
+      const owners = await twice(() => qboInvoiceOwners(new Set(compare), o));
       let differ = 0, found = 0;
       for (const id of compare) {
         const alone = (await aloneOf(id)).map((i) => String(i.Id)).sort();
