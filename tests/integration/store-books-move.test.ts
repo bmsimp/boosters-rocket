@@ -186,9 +186,9 @@ describe("until the store moves", () => {
     stub.items = [...stub.items, ...Array.from({ length: 1000 }, (_, n) => ITEM(String(2000 + n), `Item ${n}`))];
     let pages = 0;
     const from = items();
-    stub.beforeItemsAnswer = async () => { pages += 1; stub.failNext = 1; return stub.items; };
+    stub.beforeItemsAnswer = async () => { pages += 1; stub.failNext = 2; return stub.items; }; // and fails again when a press asks once more
     expect((await press(seen)).ok).toBe(false);
-    expect([pages, items() - from]).toEqual([1, 2]);
+    expect([pages, items() - from]).toEqual([1, 3]);
     expect(await everything()).toBe(was);
     expect(await db.select().from(qboItem)).toHaveLength(2);
   });
