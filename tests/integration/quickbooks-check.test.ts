@@ -136,7 +136,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       for (const id of ids) expect(stub.customers.some((c) => c.Id === id)).toBe(true);
       expect(posts()).toEqual([]);
       expect(JSON.stringify(r.results)).not.toMatch(/Private Person|8007|8008|8009|"90[0-9]"|8500/);
-      expect(EXPECTATIONS.find((x) => x.key === "invoices_batch")!.learned(byKey.invoices_batch!.learned)).toContain("the same as for the 3 asked about alone.");
+      expect(EXPECTATIONS.find((x) => x.key === "invoices_batch")!.learned(byKey.invoices_batch!.learned)).toContain("and the 3 customers also asked about alone had the same ones both times.");
       expect(EXPECTATIONS.find((x) => x.key === "customer_balances")!.learned(byKey.customer_balances!.learned)).toContain("and the 3 compared by ID matched.");
     });
 
@@ -163,12 +163,21 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       await run(false);
       ({ byKey } = await lastRun());
       expect(byKey.invoices_batch).toMatchObject({ outcome: "not_run", code: "none_owing" });
-      expect(notRunWords("none_owing")).toBe("Not tried: no active customer has an open balance to compare. The daily read still works.");
+      expect(notRunWords("none_owing")).toBe("Not tried: no active customer has an open balance to compare. Skipping this doesn't change the daily read.");
+    });
+
+    it("say to run the check again, and nothing of the portal, when records change between two pages", async () => {
+      await bigCompany();
+      stub.onQuery = (q, rows) => (!isBalances(q) ? rows : q.includes("startposition 1 ")
+        ? Array.from({ length: 1_000 }, (_, i) => ({ Id: String(20_000 + i), Balance: 0, BalanceWithJobs: 0 })) : [{ Id: "30000", Balance: 0, BalanceWithJobs: 0 }]);
+      await run(false);
+      expect((await lastRun()).byKey.customer_balances).toMatchObject({ outcome: "not_run", code: "pages_moved" });
+      expect(notRunWords("pages_moved")).toBe("Not tried: QuickBooks' records changed while the check read them. Run the check again.");
     });
 
     it("count a customer that came back without a balance once, and say nothing of what they owe", () => {
       expect(EXPECTATIONS.find((x) => x.key === "customer_balances")!.learned({ count: 570, missing: 570, compared: 3, differ: 3 }))
-        .toBe("570 customers came back: 570 were missing or had a balance the portal couldn't read, and 3 of 3 compared by ID were different.");
+        .toBe("An answer came back for 570 customers, but 570 active customers were left out or had a balance the portal couldn't read, and 3 of the 3 compared by ID were different.");
     });
 
     it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object]>([

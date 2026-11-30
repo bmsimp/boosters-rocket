@@ -105,9 +105,9 @@ export const EXPECTATIONS = [
     key: "invoices_batch", group: "reads", title: "Invoices for 50 customers in one request",
     expects: "QuickBooks answers with only those customers' invoices, each once, and the same ones it gives for a customer asked about alone.",
     learned: (l) => `${plural(num(l.invoices), "invoice", "invoices")} came back for ${plural(num(l.asked), "customer", "customers")}${yes(l.unsure)
-      ? ", some for a customer that wasn't asked about, twice, or with nothing to say whose they were"
+      ? ", but at least one was repeated, had no usable ID, or couldn't be matched to a customer asked about, so the daily read could leave some families' figures out of date"
       : num(l.differ) ? `, and ${num(l.differ)} of ${num(l.compared)} asked about alone had different ones, so the daily read could miss an invoice or show it wrong`
-        : `, the same as for the ${num(l.compared)} asked about alone`}.`,
+        : `, and ${num(l.compared) === 1 ? "the 1 customer also asked about alone had the same ones" : `the ${num(l.compared)} customers also asked about alone had the same ones`} both times`}.`,
     ifNot: "The daily read may need more requests.", codeChange: true,
     where: "qboInvoicesOfBatch() in src/plugins/quickbooks/connection/client.ts and src/plugins/quickbooks/money/sweep.ts",
   },
@@ -116,10 +116,11 @@ export const EXPECTATIONS = [
     expects: "Each customer's balances and any currency match what QuickBooks gives when that customer is read by ID.",
     learned: (l) => {
       const wrong = [
-        ...(num(l.missing) ? [`${num(l.missing)} ${num(l.missing) === 1 ? "was" : "were"} missing or had a balance the portal couldn't read`] : []),
-        ...(num(l.differ) ? [`${num(l.differ)} of ${num(l.compared)} compared by ID ${num(l.differ) === 1 ? "was" : "were"} different`] : []),
+        ...(num(l.missing) ? [`${plural(num(l.missing), "active customer was", "active customers were")} left out or had a balance the portal couldn't read`] : []),
+        ...(num(l.differ) ? [`${num(l.differ)} of the ${num(l.compared)} compared by ID ${num(l.differ) === 1 ? "was" : "were"} different`] : []),
       ];
-      return `${plural(num(l.count), "customer", "customers")} came back${wrong.length ? `: ${wrong.join(", and ")}` : `, and the ${num(l.compared)} compared by ID matched`}.`;
+      const came = `An answer came back for ${plural(num(l.count), "customer", "customers")}`;
+      return wrong.length ? `${came}, but ${wrong.join(", and ")}.` : `${came}, and the ${num(l.compared)} compared by ID matched.`;
     },
     ifNot: "The daily read may need more requests.", codeChange: true,
     where: "CUSTOMER_BALANCES_QUERY in src/plugins/quickbooks/connection/client.ts and src/plugins/quickbooks/money/sweep.ts",
@@ -369,8 +370,9 @@ export const NOT_RUN_WORDS: Record<string, string> = {
   no_item: "Not tried: the company has no active product or service to put on an invoice.",
   no_invoices: "Not tried: no invoice came back to look at.",
   no_customers: "Not tried: the company has no customer to ask about.",
-  too_few_customers: "Not tried: it needs 50 customers to ask about, and the company has fewer. The daily read still works.",
-  none_owing: "Not tried: no active customer has an open balance to compare. The daily read still works.",
+  too_few_customers: "Not tried: it needs 50 customers to ask about, and the company has fewer. Skipping this doesn't change the daily read.",
+  none_owing: "Not tried: no active customer has an open balance to compare. Skipping this doesn't change the daily read.",
+  pages_moved: "Not tried: QuickBooks' records changed while the check read them. Run the check again.",
   no_types: "Not tried: the company has no active customer type to make the check's records with. Add one in QuickBooks, then run the check again.",
   roster_busy: "Not tried: the portal was reading the roster from QuickBooks just then. Run the check again in a minute.",
   stopped: "Not tried: the check stopped before it got here.",

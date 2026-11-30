@@ -155,6 +155,8 @@ class Check {
       const stop = stopFor(e);
       if (stop) { this.set(key, "not_run", {}, "stopped"); throw new Stopped(stop); }
       if (!(e instanceof QboError)) throw e;
+      // Someone changed a record while its pages were read: nothing about the request, which the next check tries again.
+      if (e.code === "pages_moved") return this.set(key, "not_run", {}, e.code);
       this.set(key, "not_as_expected", {}, codeOf(e));
     }
   }

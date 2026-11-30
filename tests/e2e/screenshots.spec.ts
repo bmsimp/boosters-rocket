@@ -1076,7 +1076,7 @@ test("the check of the portal's requests, for the owner to look at", async ({ pa
     ],
     noneowing: [
       { key: "invoices_batch", outcome: "not_run", code: "none_owing", learned: {} },
-      { key: "customer_balances", outcome: "as_expected", code: null, learned: { count: 570, missing: 0, compared: 3, differ: 0 } },
+      { key: "customer_balances", outcome: "as_expected", code: null, learned: { count: 570, missing: 0, compared: 2, differ: 0 } },
     ],
     few: [
       { key: "invoices_batch", outcome: "not_run", code: "too_few_customers", learned: {} },
