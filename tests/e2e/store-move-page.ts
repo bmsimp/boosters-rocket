@@ -14,7 +14,8 @@ import { watchOutside } from "./only-this-portal";
  * finds that the store is in QuickBooks already. What each test changes is put back after, also when it fails, but for
  * `token_mode` (there).
  */
-export const sql = postgres(process.env.DATABASE_URL!);
+/** Each spec's own connection: one worker may run both, and the first to end would close a shared one. */
+export let sql: postgres.Sql;
 const REALM = "9130000000000001";
 const PACE = "store.catalog.pace.quickbooks";
 export const LIST = "quickbooks.items.read";
@@ -24,6 +25,7 @@ export const MOVE = "/staff/store/items/move";
 /** Each test of the spec asks only this portal, signed in as staff, and fails if its browser tried anything else. */
 export function start(test: TestType<PlaywrightTestArgs & PlaywrightTestOptions, PlaywrightWorkerArgs & PlaywrightWorkerOptions>) {
   let outside: string[];
+  test.beforeAll(() => { sql = postgres(process.env.DATABASE_URL!); });
   test.afterAll(async () => { await sql.end(); });
   test.beforeEach(async ({ context, baseURL }) => {
     outside = await watchOutside(context, baseURL!);

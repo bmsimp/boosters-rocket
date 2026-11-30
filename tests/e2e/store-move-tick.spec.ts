@@ -198,7 +198,7 @@ for (const kind of ["refused", "refused again", "changed", "changed again"] as c
     await movable(async () => {
       const m = on(page), again = kind.endsWith("again"), text = answerOf(page);
       for (const size of TEXTS) for (const place of ["bottom", "middle"] as const) {
-        if (again) await changedList(page, "Hoodie-X"); else await openMove(page);
+        if (again) await changedList(page, `Hoodie, before ${size} ${place}`); else await openMove(page);
         await textSize(page, size);
         await m.box.check();
         if (place === "bottom") await toBottom(page); else await m.go.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -299,7 +299,7 @@ for (const event of ["pagehide", "pageshow"] as const) {
   });
 }
 
-test("server's box: a tick from before the page works is gone once it does", async ({ page }) => {
+test("server's box: it can't be ticked before the page works", async ({ page }) => {
   await movable(async () => {
     const m = on(page), letGo = await holdScripts(page);
     await page.goto(MOVE, { waitUntil: "commit" });
@@ -307,10 +307,20 @@ test("server's box: a tick from before the page works is gone once it does", asy
     await expect(m.box).toBeDisabled();
     await m.box.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     for (const of of [m.box, m.words]) await page.mouse.click(...(await middle(of)));
-    await expect(m.box).not.toBeChecked();
-    await m.box.evaluate((el: HTMLInputElement) => { el.checked = true; }); // what a browser that brings forms back does
+    await unticked(page);
     letGo();
     await expect(m.box).toBeEnabled();
+    await unticked(page);
+  });
+});
+
+test("brought back: a tick the browser gives the server's box is gone once the page works", async ({ page }) => {
+  await movable(async () => {
+    const m = on(page), letGo = await holdScripts(page);
+    await page.goto(MOVE, { waitUntil: "commit" });
+    await expect(m.words).toBeVisible();
+    await m.box.evaluate((el: HTMLInputElement) => { el.checked = true; }); // what a browser that brings forms back does
+    letGo();
     await unticked(page);
     const sent = presses(page);
     await pressUnseen(page);
@@ -448,6 +458,8 @@ for (const list of ["first", "changed"] as const) for (const how of ["a page of 
         await textSize(page, text);
         await expect(m.box).toBeEnabled();
         await toBottom(page);
+        // Under a long answer and notice, the box may be above the screen there.
+        if ((await m.box.boundingBox())!.y < 64) await m.box.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
         const state = () => page.evaluate(() => ({ scrolled: window.scrollY, tall: document.documentElement.scrollHeight }));
         const [box, words, before] = [(await m.box.boundingBox())!, (await m.words.boundingBox())!, await state()];
         await page.mouse.click(...(await middle(m.box)));
