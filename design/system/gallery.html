@@ -1134,9 +1134,16 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
-.table .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; max-width: none; }
- /* the buttons stack in their one cell instead */
+/* The QuickBooks store's table, the widest there is: its row buttons stack in their one cell while there is a rail.
+   Where that still leaves no room, its words wrap between words (never inside a figure) and its columns sit closer, so
+   it never runs past its card (measured in tests/e2e/screenshots.spec.ts). */
+@media (max-width: 839.98px), (min-width: 1440px) { .table .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
 @media (min-width: 840px) and (max-width: 1599.98px) { .table .t-quiet .store-row-stack { flex-direction: column; align-items: flex-end; } }
+@media (min-width: 840px) and (max-width: 1439.98px) {
+  .table:has(.store-row-stack) :is(.t-num, .badge) { white-space: normal; }
+  .table:has(.store-row-stack) :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s2); }
+  .table .t-quiet .store-row-stack .btn-tonal:not(dialog *) { min-width: 8rem; } /* two lines, not three */
+}
 @media (max-width: 599.98px) { .store-before > .list-row { flex-wrap: wrap; } .store-before .list-trail { flex: 1 0 100%; } }
 .store-bag > .list-row { flex-wrap: wrap; }
 .store-bag .list-trail { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }

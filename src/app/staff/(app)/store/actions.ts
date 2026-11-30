@@ -127,7 +127,7 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
   if (!r.ok) return { ok: false, errors: [`${name} couldn't be asked for its items just now. Try again in a little while, or ask an Admin to check ${name} under Settings.`] };
   refreshItems();
   const problem = await w.plugin.slots["store.catalog"]?.problem?.();
-  return { ok: true, ...(problem ? { status: "attention" as const } : {}), message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}${r.items >= MAX_ITEMS && r.skipped > 0 ? ", the most that can be listed here" : ""}.${problem ? ` ${problem}` : ""}` };
+  return { ok: true, ...(problem ? { status: "attention" as const } : {}), message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.items >= MAX_ITEMS && r.skipped > 0 ? " (the most that can be listed here)" : ""}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.${problem ? ` ${problem}` : ""}` };
 });
 
 /** Mark paid's three fields, as the Drawer sends them. */

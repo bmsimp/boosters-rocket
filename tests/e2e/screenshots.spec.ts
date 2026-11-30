@@ -1029,7 +1029,8 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await page.screenshot({ path: `test-results/screenshots/${name}-${info.project.name}.png` });
   };
-  const ids = { tee: "57a0e000-0000-4000-8000-0000000000f1", ym: "57a0e000-0000-4000-8000-0000000000f2", yl: "57a0e000-0000-4000-8000-0000000000f3", am: "57a0e000-0000-4000-8000-0000000000f4", ticket: "57a0e000-0000-4000-8000-0000000000f5" };
+  const ids = { tee: "57a0e000-0000-4000-8000-0000000000f1", ym: "57a0e000-0000-4000-8000-0000000000f2", yl: "57a0e000-0000-4000-8000-0000000000f3", am: "57a0e000-0000-4000-8000-0000000000f4", ticket: "57a0e000-0000-4000-8000-0000000000f5",
+    group: "57a0e000-0000-4000-8000-0000000000f6", empty: "57a0e000-0000-4000-8000-0000000000f7" };
   const books = { realmId: REALM, readAt: new Date().toISOString(), tracksQuantity: true, salesTax: true, accounts: [
     { id: "79", name: "Sales of Product Income", type: "Income" }, { id: "80", name: "Spirit wear sales", type: "Income" }, { id: "81", name: "Inventory Asset", type: "Other Current Asset" },
     { id: "82", name: "Cost of Goods Sold", type: "Cost of Goods Sold" }] };
@@ -1090,6 +1091,28 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await expect(create.getByRole("group", { name: "Sales tax" })).toBeVisible();
     await drawerShot(create, "store-q1-create");
 
+    // The widest rows there are: a shown group of two prices between two shown items (so both Move buttons), and a group
+    // none of whose sizes can be sold. At every laptop width the table stays inside its card and no button past it.
+    await sql`INSERT INTO store_item (id, source, source_id, name, shown, place) VALUES
+      (${ids.group}, 'quickbooks', ${`group-${ids.group}`}, 'Sweatpants', true, 2), (${ids.empty}, 'quickbooks', ${`group-${ids.empty}`}, 'Marching band jackets', true, 3)`;
+    await sql`UPDATE store_option SET item_id = ${ids.group}, name = source_id WHERE item_id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
+    await sql`UPDATE store_item SET gone_at = now(), shown = false WHERE id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
+    const size = page.viewportSize()!;
+    for (const width of info.project.name === "desktop" ? [840, 1200, 1280, 1440, 1600] : [size.width]) {
+      await page.setViewportSize({ width, height: size.height });
+      await page.goto("/staff/store/items");
+      await expect(page.getByText("Can't be sold now")).toBeVisible();
+      await settle(page);
+      const past = await page.locator(".table:has(.store-row-stack)").evaluate((table) => {
+        const edge = table.closest(".box")!.getBoundingClientRect().right; // a table reaches its card's edge
+        return Math.max(table.getBoundingClientRect().right, ...[...table.querySelectorAll(".btn:not(dialog *)")].map((b) => b.getBoundingClientRect().right)) - edge;
+      });
+      expect.soft(Math.round(past), `the table past its card at ${width}px`).toBeLessThanOrEqual(0);
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll at ${width}px`).toBe(0);
+      if (width === 1200 || width === size.width) await page.screenshot(shot(`store-q1-grouped${width === 1200 ? "-1200" : ""}`, info.project.name));
+    }
+    await page.setViewportSize(size);
+
     await page.goto("/staff/settings/store");
     await expect(page.getByRole("heading", { name: "Where is the club's store?" })).toBeVisible();
     await settle(page);
@@ -1101,8 +1124,8 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await settle(page);
     await page.screenshot(shot("store-q1-settings-move", info.project.name));
   } finally {
-    await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket})`;
-    await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket})`;
+    await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group})`;
+    await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;
     await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205') AND realm_id = ${REALM}`;
     await sql`DELETE FROM setting WHERE key = 'quickbooks.store.books'`;
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;

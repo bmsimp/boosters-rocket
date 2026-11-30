@@ -72,7 +72,7 @@ export function GroupBulk({ rows, books, act }: {
       <Sheet open={open} onClose={() => { if (!pending) setOpen(false); }} title={label(shownRows.length)}
         description={`Families see one item with a size for each. Each size stays its own item in ${books}, with its price and count.`}
         footer={<>
-          <Button busy={pending} onClick={send}>{pending ? "Grouping…" : "Group as sizes"}</Button>
+          <Button busy={pending} onClick={send}>{pending ? "Grouping…" : label(shownRows.length)}</Button>
           <Button variant="text" onClick={() => { if (!pending) setOpen(false); }}>Cancel</Button>
         </>}>
         <div className="stack">
