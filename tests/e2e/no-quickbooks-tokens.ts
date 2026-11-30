@@ -9,7 +9,8 @@ import type postgres from "postgres";
  * (src/plugins/quickbooks/connection/client.ts), and both need the environment of the tokens held, which `token_mode`
  * names. With none, they refuse ("not_connected") before a token is opened, or renewed at Intuit or the relay. The
  * company and the stored token stay, which is all the pages ask for. store-books-move.test.ts proves it on the stub,
- * with no limit in the way. Afterwards it checks that nothing was counted, read or renewed, and only then puts
+ * with no limit in the way. Afterwards it checks that no read or renewal was kept, and that no call is counted so
+ * far (counts are saved up to 5 seconds late, so that alone proves nothing), and only then puts
  * `token_mode` back: `work` must wait for every press's answer from the server. After any failure a press may still be
  * under way there, so this leaves it off, never put back in a `finally`. A test that finds it off leaves it off too
  * (but quickbooks.spec.ts sets it to the seed's, minutes later in a whole run).

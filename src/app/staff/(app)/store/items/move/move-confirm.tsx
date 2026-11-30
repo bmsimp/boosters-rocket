@@ -10,7 +10,8 @@ type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { 
  * The press of the page that moves the portal's store into the books (./page.tsx), under what the server drew of it
  * (`children`). It confirms the list staff have looked at (`seen`, its digest; null when there is nothing to press): an
  * answer, or anyone's change, may draw another while the page is open, and then staff say they have checked that one
- * before the press is there again. It stays drawn whatever the page becomes, so an answer is never lost with it, and the
+ * before the press is there again. It stays drawn whatever the page becomes, so an answer isn't lost with it (but Not found,
+ * once QuickBooks is turned off, replaces both), and the
  * answer takes the focus once it is drawn. A move that worked leaves only its answer and the way to Store items, a plain
  * link, so no refresh of this page can hold it up.
  */

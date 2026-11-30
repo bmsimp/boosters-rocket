@@ -931,7 +931,7 @@ describe("no read but staff's confirmed press moves the store", () => {
     stub.beforeItemsAnswer = async () => { stub.beforeItemsAnswer = null; pressed = await moveStoreAction(seen); return stub.items; };
     const from = itemReads();
     expect(await runStoreJob(new Date(START))).toEqual({ ok: true });
-    expect(pressed).toEqual({ ok: true, status: "waiting", message: "Nothing moved, as QuickBooks is being read already. Try again in a minute." });
+    expect(pressed).toEqual({ ok: true, status: "waiting", message: "This try moved nothing, as QuickBooks is being read already. Reload the page in a minute to see where the store is." });
     expect(itemReads()).toBe(from + 1);
     expect(await everything()).toBe(was);
     expect(await moveStoreAction(seen)).toEqual({ ok: true, message: "The store is in QuickBooks now. Check which items families see." });

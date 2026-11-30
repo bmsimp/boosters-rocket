@@ -172,7 +172,7 @@ export const moveStoreAction = staffAction(ITEMS, async (ctx, seen: unknown): Pr
     revalidatePath("/staff/settings/store");
     return storeIsIn(name);
   }
-  if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `Nothing moved, as ${name} is being read already. Try again in a minute.` };
+  if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `This try moved nothing, as ${name} is being read already. Reload the page in a minute to see where the store is.` }; // that read may be another press's, which may yet move it
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {
     return { ok: true, status: "waiting", message: `Nothing moved, as ${name} was read less than a minute ago. Wait ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"} before you try again.` };
   }

@@ -113,11 +113,11 @@ test("the press confirms only a list staff have checked, and each answer has the
     await expect(m.go).toBeVisible();
     await pictures(page, "refused", info.project.name);
 
-    for (const [why, name, words] of [["too_soon", "Hoodie, renamed", "was read less than a minute ago"], ["reading", "Hoodie, renamed again", "is being read already"]] as const) {
+    for (const [why, name, words] of [["too_soon", "Hoodie, renamed", TOO_SOON], ["reading", "Hoodie, renamed again", "This try moved nothing, as QuickBooks is being read already. Reload the page in a minute to see where the store is."]] as const) {
       await rename(name); // a colleague's change, while this page is open
       await limited(why);
       await m.go.click();
-      await expect(m.answer).toContainText(`Nothing moved, as QuickBooks ${words}`);
+      await expect(m.answer).toContainText(words);
       await expect(page.getByText(name, { exact: true })).toBeVisible(); // the new list, with the answer
       await expect(m.changed).toBeVisible();
       await expect(m.go).toHaveCount(0);
