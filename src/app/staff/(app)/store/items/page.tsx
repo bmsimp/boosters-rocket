@@ -75,7 +75,7 @@ export default async function StoreItemsPage() {
       if (!i.shown) return null;
       const at = shown.findIndex((s) => s.id === i.id);
       return (
-        <span className="row-actions store-row-buttons">
+        <span className="row-actions store-row-buttons store-move">
           {at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
           {at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
         </span>

@@ -981,10 +981,15 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
 });
 
 // The QuickBooks-native store, slice Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9): Items
-// from QuickBooks with the seed's portal items listed as items from before, Group as sizes open on three sweatpants
-// ticked, and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,
+// from QuickBooks with the seed's portal items listed as items from before, three sweatpants ticked (light, dark and at
+// 2560), Group as sizes open on them, Change store details, and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,
 // QuickBooks' list and accounts stored, and all of it put back after; nothing is pressed and nothing reaches Intuit.
 test("the store in QuickBooks, for the owner to look at", async ({ page }, info) => {
+  // An open Drawer, slid all the way in, as the window shows it: a full-page picture resizes the page under it.
+  const drawerShot = async (drawer: import("@playwright/test").Locator, name: string) => {
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/${name}-${info.project.name}.png` });
+  };
   const ids = { tee: "57a0e000-0000-4000-8000-0000000000f1", ym: "57a0e000-0000-4000-8000-0000000000f2", yl: "57a0e000-0000-4000-8000-0000000000f3", am: "57a0e000-0000-4000-8000-0000000000f4", ticket: "57a0e000-0000-4000-8000-0000000000f5" };
   const books = { realmId: REALM, readAt: new Date().toISOString(), tracksQuantity: true, salesTax: true, accounts: [
     { id: "79", name: "Sales of Product Income", type: "Income" }, { id: "80", name: "Spirit wear sales", type: "Income" }, { id: "81", name: "Inventory Asset", type: "Other Current Asset" },
@@ -1013,18 +1018,34 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await page.screenshot(shot("store-q1-items", info.project.name));
 
     for (const name of ["Sweatpants Youth M", "Sweatpants Youth L", "Sweatpants Adult M"]) await page.getByRole("checkbox", { name: new RegExp(name) }).check();
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`store-q1-ticked-${scheme}`, info.project.name));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    if (info.project.name === "desktop") {
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      await settle(page);
+      await page.screenshot(shot("store-q1-ticked-2560", info.project.name));
+      await page.setViewportSize(size);
+    }
     if (info.project.name === "phone") await page.getByRole("button", { name: /selected · Actions/ }).click();
     await page.getByRole("button", { name: "Group 3 items as sizes" }).click();
     const group = page.getByRole("dialog", { name: "Group 3 items as sizes" });
     await expect(group.getByLabel("Name in the store")).toHaveValue("Sweatpants");
-    await settle(page);
-    await page.screenshot(shot("store-q1-group", info.project.name));
+    await drawerShot(group, "store-q1-group");
+
+    await page.goto(`/staff/store/items?details=${ids.tee}`);
+    const details = page.getByRole("dialog", { name: "Spirit tee" });
+    await expect(details.getByLabel("In stock")).toBeVisible();
+    await drawerShot(details, "store-q1-details");
 
     await page.goto("/staff/store/items?create=item");
     const create = page.getByRole("dialog", { name: "Create an item in QuickBooks" });
     await expect(create.getByRole("group", { name: "Sales tax" })).toBeVisible();
-    await settle(page);
-    await page.screenshot(shot("store-q1-create", info.project.name));
+    await drawerShot(create, "store-q1-create");
   } finally {
     await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket})`;
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket})`;
