@@ -1131,7 +1131,12 @@ describe("the page that moves the store", () => {
 
   it("is only for staff who may move it, and Not found with no books to move into, where the action moves nothing either", async () => {
     const seen = await look(), was = await everything();
-    expect(await renderPage(MoveStorePage)).toMatch(PRESS);
+    const html = await renderPage(MoveStorePage);
+    expect(html).toMatch(PRESS);
+    // As the server draws it, it can't be ticked, and the press can't be seen: its first list needs a tick too.
+    expect(html).toMatch(/<input type="checkbox"[^>]*\sdisabled=""[^>]*\/>I&#x27;ve checked everything this move will change/);
+    expect(html).not.toMatch(/<input type="checkbox"[^>]*\schecked=""/);
+    expect(html).toContain('<div class="stack" style="visibility:hidden"><p class="hint">The move can&#x27;t be undone');
     asStaff(await staffWith("orders@club.example", ["Store.Orders.ReadWrite"]));
     expect(await pageOutcome(MoveStorePage)).toEqual({ redirect: "/refused" });
     await expect(moveStoreAction(seen)).rejects.toBeInstanceOf(AccessDenied);
