@@ -7,8 +7,8 @@ import { NO_STORE, markPickedUp, moveItem, setItemShown, undoPickedUp } from "@/
 import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
 import { booksToMoveInto } from "@/lib/store/books-move";
-import { readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
-import { failedWords, waitWords } from "./items/move-words";
+import { moveStoreNow, readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
+import { blockWords, failedWords } from "./items/move-words";
 import { MAX_ITEMS } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
 import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
@@ -123,16 +123,17 @@ export const ungroupItemAction = staffAction(ITEMS, async (ctx, id: unknown): Pr
 });
 
 /**
- * Read items from the club's books (QuickBooks) now, rather than at their next read; with the store still the portal's
- * and to move into them (section 9.5), the read that may move it. At most one read at a time, the worker's among them,
- * and one a minute by staff (readCatalogNow()). A store plugin's items (Square, Stripe) have no such press.
+ * Read items from the club's books (QuickBooks) now, rather than at their next read. While staff may move the portal's
+ * store into them (section 9.5), it reads their list again for staff to look at, and never moves the store. At most one
+ * read at a time, the worker's among them, and one a minute by staff (readCatalogNow()). A store plugin's items (Square,
+ * Stripe) have no such press.
  */
 export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => {
   const w = await storeWhere();
   const into = w.kind === "portal" ? await booksToMoveInto() : null;
   const plugin = into ?? (w.kind === "provider" ? w.plugin : null);
   if (!plugin?.slots["store.catalog"]?.pace) return NOT_FROM_PAGE;
-  const r = await readCatalogNow(plugin, op(ctx, ITEMS).actor, { move: into !== null });
+  const r = await readCatalogNow(plugin, op(ctx, ITEMS).actor, { review: into !== null });
   const name = plugin.nouns?.books ?? plugin.name;
   if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `${name} is being read already. Reload the page in a minute to see its items.` };
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {
@@ -140,14 +141,34 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
   }
   refreshItems();
   if (!r.ok) return { ok: false, errors: [`${failedWords(r.why, name)} Try again in a little while, or ask an Admin to check ${name} under Settings.`] };
-  if (into) {
-    if (r.waits) return { ok: true, status: "attention", message: waitWords(r.waits, name) };
-    if ((await storeWhere()).kind === "portal") return { ok: true, status: "waiting", message: "Nothing changed. Reload the page to see how the store stands now." };
-    revalidatePath("/staff/settings/store");
-    return { ok: true, message: `The store's items are in ${name} now. Check which ones families see.` };
-  }
+  if (into) return { ok: true, message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name} that can be sold. The store hasn't moved.` };
   const problem = await plugin.slots["store.catalog"].problem?.();
   return { ok: true, ...(problem ? { status: "attention" as const } : {}), message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.items >= MAX_ITEMS && r.skipped > 0 ? " (the most that can be listed here)" : ""}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.${problem ? ` ${problem}` : ""}` };
+});
+
+/**
+ * Move this store to the club's books (section 9.5), the confirmation's press and the only thing that moves the portal's
+ * store (the owner's decision of 2026-11-30). `seen` is the digest of the plan the page showed: untrusted, and worked out
+ * again from this press's own read, under the locks, so it moves just what was shown or nothing. It is a read by staff,
+ * with the same limits as Read items.
+ */
+export const moveStoreAction = staffAction(ITEMS, async (ctx, seen: unknown): Promise<Done> => {
+  if (!str(seen, 64) || !/^[0-9a-f]{64}$/.test(seen)) return NOT_FROM_PAGE;
+  const into = await booksToMoveInto();
+  if (!into) { refreshItems(); return { ok: false, errors: ["Nothing moved. Reload the page to see where the store is now."] }; }
+  const o = op(ctx, ITEMS), name = into.nouns?.books ?? into.name;
+  const r = await moveStoreNow(into, o.actor, { seen, permission: o.permission, ip: o.ip });
+  if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `Nothing moved, as ${name} is being read already. Try again in a minute.` };
+  if (!r.ok && r.why === "too_soon" && "seconds" in r) {
+    return { ok: true, status: "waiting", message: `Nothing moved, as ${name} was read less than a minute ago. You can move the store in ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"}.` };
+  }
+  refreshItems();
+  if (!r.ok) return { ok: false, errors: [`Nothing moved. ${failedWords(r.why, name)} Try again in a little while.`] };
+  if (r.refused === "changed") return { ok: false, errors: ["Something in this list has changed, so nothing moved. Check the new list, then move the store if it's right."] };
+  if (r.refused) return { ok: false, errors: [`Nothing moved. ${blockWords(r.refused, name)}`] };
+  if (!r.moved) return { ok: false, errors: ["Nothing moved. Reload the page to see where the store is now."] };
+  revalidatePath("/staff/settings/store");
+  return { ok: true, message: `The store is in ${name} now. Check which items families see.` };
 });
 
 /** Mark paid's three fields, as the Drawer sends them. */

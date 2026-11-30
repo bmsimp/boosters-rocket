@@ -1147,25 +1147,43 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
     await page.goto("/staff/store/items");
     await expect(page.getByText("This store hasn't moved to QuickBooks yet")).toBeVisible();
-    const openMove = page.getByRole("button", { name: "Read items and move this store" });
+    await expect(page.getByText("Press Read items from QuickBooks to see what would move.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-not-moved", info.project.name));
-    await openMove.click(); // it asks first
-    const confirm = page.getByRole("dialog", { name: /Read items and move this store/ });
-    await expect(confirm).toBeVisible();
-    await drawerShot(confirm, "store-q1-move-confirm");
-    await confirm.getByRole("button", { name: "Cancel" }).click();
-    // One item tied to a priced product, once a whole list has been read: the other two say the move would hide them.
+    // A whole list has been read, and none of the items families see would move: there is no move to review.
     await sql`INSERT INTO setting (key, value) VALUES ('quickbooks.items.read', ${sql.json({ realmId: REALM, at: new Date().toISOString() })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
-    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9201', ${REALM})`;
     await page.goto("/staff/store/items");
-    await expect(page.getByText("Hidden by the move")).toHaveCount(2);
+    await expect(page.getByText("Moving now would leave families with no items")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Review the move to QuickBooks" })).toHaveCount(0);
     await settle(page);
-    await page.screenshot(shot("store-q1-hidden-by-move", info.project.name));
-    // QuickBooks turned off and on again since: the store never moves by itself, and staff read so.
+    await page.screenshot(shot("store-q1-move-blocked", info.project.name));
+    // One item tied to a priced product: staff review the move, which says what becomes of each item, before its press.
+    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9201', ${REALM}), (${E2E_STORE.hoodie}, '9201', ${REALM})`;
+    for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [1440, 1920] : [390]) {
+      const name = textSize === "standard" && width !== 1920 ? "" : `-${textSize}-${width}`;
+      await page.setViewportSize({ width, height: size.height });
+      await page.goto("/staff/store/items");
+      await page.evaluate((t) => { document.documentElement.dataset.text = t; }, textSize);
+      await expect(page.getByText("Would be hidden by the move")).toHaveCount(2);
+      await settle(page);
+      await page.screenshot(shot(`store-q1-move-ready${name}`, info.project.name));
+      await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
+      const review = page.getByRole("dialog", { name: "Move this store to QuickBooks" });
+      await expect(review.getByText("1 item will move")).toBeVisible();
+      await drawerShot(review, `store-q1-move-review${name}`);
+      const go = review.getByRole("button", { name: "Move this store to QuickBooks" });
+      await go.scrollIntoViewIfNeeded();
+      await drawerShot(review, `store-q1-move-review-end${name}`);
+      const b = await go.evaluate((el) => ({ tall: Math.round(el.getBoundingClientRect().height), round: parseFloat(getComputedStyle(el).borderTopLeftRadius) >= el.getBoundingClientRect().height / 2, clipped: el.scrollWidth > el.clientWidth + 1 }));
+      expect.soft(b, `the press at ${width}px, ${textSize} text`).toMatchObject({ round: true, clipped: false });
+      expect.soft(b.tall).toBeGreaterThanOrEqual(48);
+      expect.soft(await review.evaluate((el) => el.scrollWidth - el.clientWidth), `the review's sideways scroll at ${width}px, ${textSize} text`).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize(size);
+    // QuickBooks turned off and on again since: the move isn't offered, and staff read why.
     await sql`INSERT INTO setting (key, value) VALUES ('store.books_move', ${sql.json({ state: "left", why: "books_turned_on", at: new Date().toISOString() })})`;
     await page.goto("/staff/store/items");
-    await expect(page.getByText("This store doesn't move to QuickBooks by itself")).toBeVisible();
+    await expect(page.getByText("This store's items can't be moved to QuickBooks")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-stays", info.project.name));
     await sql`DELETE FROM setting WHERE key = 'store.books_move'`;
@@ -1178,14 +1196,14 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
     await page.goto("/staff/settings/store");
     await page.getByRole("radio", { name: /^QuickBooks Online/ }).check();
-    await expect(page.getByText("Wait for the move on Store items to keep items that can move.")).toBeVisible();
+    await expect(page.getByText("To keep the items that can move, review the move on Store items instead.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-move", info.project.name));
   } finally {
     await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group})`;
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;
     await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205') AND realm_id = ${REALM}`;
-    await sql`DELETE FROM qbo_store_item WHERE item_id = ${E2E_STORE.shirt}`;
+    await sql`DELETE FROM qbo_store_item WHERE item_id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie})`;
     await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks', 'quickbooks.items.read', 'store.books_move')`;
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;

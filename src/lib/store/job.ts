@@ -42,7 +42,8 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
   try {
     let failed = 0;
     const counts: Record<string, number> = {};
-    // The portal's store that is to move into the books (./books-move.ts): their items are read for it, at their pace.
+    // The portal's store that staff may move into the books (./books-move.ts): their items are read, at their pace, for
+    // staff to look at. No read of this job moves it.
     const into = w.kind === "portal" ? await booksToMoveInto() : null;
     const paced = w.kind === "provider" && w.plugin.slots["store.catalog"]?.pace ? w.plugin : into;
     if (w.kind === "provider" && !paced && (await w.plugin.slots["store.connect"]?.status())?.connected !== false) {
@@ -57,9 +58,9 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
       // The mark is the orders' alone, and a check that works clears it, whatever it found. The items are read when
       // their own pace says, after the orders, so nothing they do holds an order up, and keep how it went themselves.
       await markJob(STORE_MARK, { counts: { ...counts, checked: 1 }, failed }, now);
-      // Still to move, after the orders' check: a choice made meanwhile is never read for as if it hadn't been.
+      // Still the portal's, after the orders' check: a choice made meanwhile is never read for as if it hadn't been.
       if (into && (await booksToMoveInto())?.key !== into.key) return { ok: failed === 0 };
-      const read = await readCatalogWhenDue(paced, now, { move: into !== null }).catch(() => ({ ok: false as const, why: "threw" }));
+      const read = await readCatalogWhenDue(paced, now, { review: into !== null }).catch(() => ({ ok: false as const, why: "threw" }));
       return { ok: failed === 0 && read?.ok !== false };
     }
     await markJob(STORE_MARK, { counts, failed }, now);

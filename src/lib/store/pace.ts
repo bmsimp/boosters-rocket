@@ -13,13 +13,14 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting, storeItem } from "@/lib/db/schema";
 import type { Actor } from "@/lib/audit/log";
 import type { Plugin } from "@/plugins/types";
+import type { MovePress } from "./books-move";
 import { syncCatalog, type SyncResult } from "./sync";
 
 /** A time kept by the database's clock; one that can't be read counts as none. */
 const time = z.string().refine((v) => Number.isFinite(Date.parse(v)));
 const kept = z.object({
   /**
-   * What was read (QuickBooks: its company while it can be read), and whether it was for the move (scopeOf()): another
+   * What was read (QuickBooks: its company while it can be read), and whether the store was the portal's (scopeOf()): another
    * one is read at once.
    */
   scope: z.string().nullable(),
@@ -70,8 +71,8 @@ function limitsNow(had: PaceState | null, clock: Date): { state: PaceState | nul
     soon: state.staffAt ? Math.max(0, Date.parse(state.staffAt) + STAFF_EVERY_MS - clock.getTime()) : 0 };
 }
 
-/** What a read is of: the books' scope, kept apart for the move, so a store chosen or moved since is read at once. */
-const scopeOf = (scope: string | null, move: boolean | undefined) => (move ? `${scope ?? ""} move` : scope);
+/** What a read is of: the books' scope, kept apart while the store is the portal's, so one chosen or moved since is read at once. */
+const scopeOf = (scope: string | null, review: boolean | undefined) => (review ? `${scope ?? ""} move` : scope);
 
 /** How long since `then`: 0 for a time just ahead, null for one that can't be right. */
 export function elapsed(then: string, now: Date): number | null {
@@ -109,20 +110,21 @@ const later = (had: string | null | undefined, now: Date): string => (had && (el
 
 /**
  * The worker's read of a paced plugin's catalog, when it is due and no other is under way; null otherwise. `showing`:
- * an item is about to be shown to families, so it is due as if one were. `move`: the portal's store is to move into
- * these books (./books-move.ts), so after a read that failed it is due as soon as one that families' items wait on.
+ * an item is about to be shown to families, so it is due as if one were. `review`: the store is the portal's, and staff
+ * may move it into these books (./books-move.ts): the read keeps their list up to date and never moves it. After one
+ * that failed it is due as soon as one that families' items wait on.
  */
-export async function readCatalogWhenDue(plugin: Plugin, now: Date, o: { showing?: boolean; move?: boolean } = {}): Promise<SyncResult | null> {
+export async function readCatalogWhenDue(plugin: Plugin, now: Date, o: { showing?: boolean; review?: boolean } = {}): Promise<SyncResult | null> {
   const pace = plugin.slots["store.catalog"]?.pace;
   if (!pace) return null;
-  const scope = scopeOf(await pace.scope(), o.move), id = randomUUID();
+  const scope = scopeOf(await pace.scope(), o.review), id = randomUUID();
   const claim = { mine: false };
   await change(plugin, async (kept, tx, clock) => {
     const { state: had, reading, fixed } = limitsNow(kept, clock);
     if (reading > 0) return fixed ? had : null;
     const same = had !== null && had.scope === scope;
     if (same) {
-      const [shown] = o.showing || (o.move && had.failures > 0) ? [{}] : await tx.select({ id: storeItem.id }).from(storeItem)
+      const [shown] = o.showing || (o.review && had.failures > 0) ? [{}] : await tx.select({ id: storeItem.id }).from(storeItem)
         .where(and(eq(storeItem.source, plugin.key), eq(storeItem.shown, true), isNull(storeItem.goneAt))).limit(1);
       const since = elapsed(had.triedAt, now);
       if (since !== null && since < waitAfter(shown ? pace.shownMs : pace.hiddenMs, had.failures, pace.failedMaxMs)) return fixed ? had : null;
@@ -130,7 +132,7 @@ export async function readCatalogWhenDue(plugin: Plugin, now: Date, o: { showing
     claim.mine = true;
     return { ...begun(had, same, scope, clock, id), triedAt: now.toISOString(), failures: (same ? had.failures : 0) + 1 };
   });
-  return claim.mine ? claimed(plugin, scope, id, now, (signal) => syncCatalog(plugin, undefined, { asked: false, now, signal, move: o.move })) : null;
+  return claim.mine ? claimed(plugin, scope, id, now, (signal) => syncCatalog(plugin, undefined, { asked: false, now, signal, review: o.review })) : null;
 }
 
 /** Staff's read that wasn't made: one is under way, or their last began less than a minute ago (`seconds` until the next may). */
@@ -141,10 +143,22 @@ export type ReadRefused = { ok: false; why: "reading" } | { ok: false; why: "too
  * anything is asked: never while any read is under way, the worker's among them, and at most once a minute, however the
  * last one ended. It counts as the last try, and one that works ends any wait after failures.
  */
-export async function readCatalogNow(plugin: Plugin, actor: Actor, o: { move?: boolean } = {}): Promise<SyncResult | ReadRefused> {
+export function readCatalogNow(plugin: Plugin, actor: Actor, o: { review?: boolean } = {}): Promise<SyncResult | ReadRefused> {
+  return staffRead(plugin, o.review, (now, signal) => syncCatalog(plugin, actor, { asked: true, now, signal, review: o.review }));
+}
+
+/**
+ * Staff's confirmed press, which moves the portal's store into these books (./books-move.ts): staff's own read, under
+ * the same limits, whose save alone may move it. Only `moveStoreAction` calls it (tests/unit/store-move-press.test.ts).
+ */
+export function moveStoreNow(plugin: Plugin, actor: Actor, press: MovePress): Promise<SyncResult | ReadRefused> {
+  return staffRead(plugin, true, (now, signal) => syncCatalog(plugin, actor, { asked: true, now, signal, press }));
+}
+
+async function staffRead(plugin: Plugin, review: boolean | undefined, read: (now: Date, signal: AbortSignal) => Promise<SyncResult>): Promise<SyncResult | ReadRefused> {
   const pace = plugin.slots["store.catalog"]?.pace;
   if (!pace) return { ok: false, why: "no_catalog" };
-  const scope = scopeOf(await pace.scope(), o.move), now = new Date(), id = randomUUID();
+  const scope = scopeOf(await pace.scope(), review), now = new Date(), id = randomUUID();
   const refused: { by: ReadRefused | null } = { by: null };
   await change(plugin, async (kept, _tx, clock) => {
     const { state: had, reading, soon, fixed } = limitsNow(kept, clock);
@@ -154,7 +168,7 @@ export async function readCatalogNow(plugin: Plugin, actor: Actor, o: { move?: b
     const same = had !== null && had.scope === scope;
     return { ...begun(had, same, scope, clock, id), triedAt: same ? later(had.triedAt, now) : now.toISOString(), failures: Math.max(1, same ? had.failures : 0), staffAt: clock.toISOString() };
   });
-  return refused.by ?? claimed(plugin, scope, id, now, (signal) => syncCatalog(plugin, actor, { asked: true, now, signal, move: o.move }));
+  return refused.by ?? claimed(plugin, scope, id, now, (signal) => read(now, signal));
 }
 
 /** What a read that is beginning keeps: that it is under way, and what is known of this scope's reads. */

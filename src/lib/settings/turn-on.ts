@@ -29,7 +29,7 @@ export async function turnOnAccounting(key: string, o: { actor: Actor; ip: strin
     const before = on.map((p) => p.key), after = [...before, key];
     if (row) await tx.update(setting).set({ value: after, updatedAt: new Date() }).where(eq(setting.key, PLUGINS_ON_KEY));
     else await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: after });
-    // The portal's own store doesn't move by itself into books turned on after it was set up (the store spec, section 9.5).
+    // The move of the portal's own store isn't offered into books turned on after it was set up (the store spec, section 9.7).
     if ((await storedWhere(tx)) === "portal") await leaveStore(tx, "books_turned_on");
     await writeAudit({ actor: o.actor, action: "plugins.accounting.on", permission: TURN_ON_PERMISSION, targetType: "setting", targetId: PLUGINS_ON_KEY,
       before: { on: before }, after: { on: after }, ip: o.ip }, tx);

@@ -1,10 +1,22 @@
-import type { MoveWait } from "@/lib/store/books-move";
+import type { MoveBlock, MoveRow } from "@/lib/store/books-move";
 
-/** Why a good read of the books didn't move the portal's store into them (src/lib/store/books-move.ts), and what to do. */
-export function waitWords(why: MoveWait, books: string): string {
-  if (why === "nothing_to_sell") return `${books} has no product or service with a price, so nothing moved. Before you add a price there, choose a product for every item to keep, as the next good read may hide the rest.`;
-  if (why === "would_be_empty") return `Moving now would leave families with no items, so nothing moved. Choose a priced ${books} product for every item to keep, as the next good read may hide the rest.`;
-  return `An item here is already in the store from ${books}, so nothing moved. Ask an Admin to choose where the store is under Settings, Store.`;
+/** Why the portal's store can't be moved into the books as things stand (src/lib/store/books-move.ts), and what to do: one sentence. */
+export function blockWords(why: MoveBlock, books: string): string {
+  if (why === "nothing_to_sell") return `${books} has no product or service with a price, so add one there, then read the items again.`;
+  if (why === "would_be_empty") return `Moving now would leave families with no items, so first choose a priced ${books} product for an item they see, with Change this item.`;
+  if (why === "none_would_move") return `None of your items would move, so first choose a priced ${books} product for at least one, with Change this item.`;
+  return `An item here is already in the store from ${books}, so ask an Admin to check where the store is under Settings, Store.`;
+}
+
+/** What becomes of an item the move leaves behind, for its line in the confirmation. */
+export function leftWords(row: MoveRow, books: string): string {
+  if (row.outcome === "no_product") return `No ${books} product`;
+  if (row.outcome === "shared") return `Its product, ${row.productName}, goes to ${row.takenBy}`;
+  if (row.unsold === "missing") return `Its product isn't in ${books} any more`;
+  if (row.unsold === "inactive") return `Its product, ${row.productName}, is inactive in ${books}`;
+  if (row.unsold === "kind") return `Its product, ${row.productName}, isn't a kind the store sells`;
+  if (row.unsold === "price") return `Its product, ${row.productName}, has no price in ${books}`;
+  return `Its product has no name in ${books}`;
 }
 
 /**

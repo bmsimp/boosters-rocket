@@ -18,12 +18,12 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, qboConnection, qboItem, qboStoreInvoice, qboStoreItem, setting, storeBagLine, storeItem, storeOption, storeOrder, storePhoto } from "@/lib/db/schema";
-import { booksToMoveInto, hiddenByMove, moveState } from "@/lib/store/books-move";
+import { booksToMoveInto, movePlan, moveState } from "@/lib/store/books-move";
 import { checkoutBag } from "@/lib/store/bag";
 import { saveItem } from "@/lib/store/catalog";
 import { runStoreJob } from "@/lib/store/job";
 import { myBag, shownItems } from "@/lib/store/my-store";
-import { paceState, readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
+import { moveStoreNow, paceState, readCatalogWhenDue } from "@/lib/store/pace";
 import { setItemShown, setStoreWhere } from "@/lib/store/staff";
 import { syncCatalog } from "@/lib/store/sync";
 import { payWayOf, storeWhere } from "@/lib/store/where";
@@ -35,7 +35,8 @@ import { clearRosterOfOtherCompany, setRosterSource, setSwitchRecord, SWITCH_KEY
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { readItems } from "@/plugins/quickbooks/money/items";
 import { beginStoreCheckout } from "@/plugins/quickbooks/store/writes";
-import { readItemsAction } from "@/app/staff/(app)/store/actions";
+import { AccessDenied } from "@/lib/guards";
+import { moveStoreAction, readItemsAction } from "@/app/staff/(app)/store/actions";
 import { addToBagAction, checkoutAction } from "@/app/(parent)/store/actions";
 import { failedWords } from "@/app/staff/(app)/store/items/move-words";
 import StoreItemsPage from "@/app/staff/(app)/store/items/page";
@@ -50,7 +51,8 @@ import { staffWith } from "../helpers/roster-writes";
 
 /**
  * The move of the portal's own store into QuickBooks (the store spec, section 9.5; src/lib/store/books-move.ts): the
- * upgrade changes nothing, the first good read moves the store in its own save, anything less changes nothing, and until
+ * upgrade changes nothing, and neither does any read. Only staff's confirmed press moves it, in its own read's save and
+ * only as they were shown (the owner's decision of 2026-11-30). Anything less changes nothing, and until
  * it moves the store and its checkout are the portal's as they were (tests/integration/store-quickbooks-portal.test.ts
  * holds that checkout, word for word as it was on main).
  */
@@ -66,13 +68,24 @@ const actor = () => ({ door: "staff" as const, id: keeper.id, label: keeper.emai
 const op = (permission = "Store.Items.ReadWrite") => ({ actor: actor(), ip: null, permission });
 const link = (itemId: string, itemQboId: string, realmId = MONEY_REALM) => db.insert(qboStoreItem).values({ itemId, itemQboId, realmId });
 const itemRow = async (id: string) => (await db.select().from(storeItem).where(eq(storeItem.id, id)))[0]!;
-/** The move's read, with `then` run once the items are read and kept, and before the store's save: where the accounts are read. */
+/** The confirmed press's read, with `then` run once the items are read and kept, and before the store's save: where the accounts are read. */
 const moveAfter = async (then: () => Promise<unknown>) => {
   const catalog = quickbooks.slots["store.catalog"], real = catalog.read;
   const spy = vi.spyOn(catalog, "read").mockImplementation(async (o) => { const items = await real(o); await then(); return items; });
   try { return await move(); } finally { spy.mockRestore(); }
 };
-const move = () => syncCatalog(quickbooks, undefined, { move: true });
+const pressOf = (seen: string) => ({ seen, permission: "Store.Items.ReadWrite", ip: null });
+/** The save of staff's confirmed press of the plan they were shown (`seen`). */
+const press = (seen: string) => syncCatalog(quickbooks, actor(), { asked: true, press: pressOf(seen) });
+/** What staff do before they confirm: read the items again and look at the plan. What a test does to the next read waits for the press's. */
+const look = async (): Promise<string> => {
+  const { beforeItemsAnswer, failItems } = stub;
+  stub.beforeItemsAnswer = null; stub.failItems = false;
+  try { await readItems({ reason: "staff", actor: actor(), ip: null }); } finally { stub.beforeItemsAnswer = beforeItemsAnswer; stub.failItems = failItems; }
+  return (await movePlan(quickbooks))?.digest ?? "0".repeat(64);
+};
+/** Staff look at the plan as it is now, then confirm it. */
+const move = async () => press(await look());
 const where = async () => (await db.select().from(setting).where(eq(setting.key, "store.where")))[0]?.value;
 const moves = () => db.select().from(auditLog).where(eq(auditLog.action, "store.where.changed"));
 /** Everything of the store's, and where it is: what nothing but a move may change. */
@@ -139,13 +152,19 @@ describe("the upgrade from main", () => {
 });
 
 describe("until the store moves", () => {
-  it("a portal store's job reads QuickBooks' items, and the first good read moves it", async () => {
+  it("a portal store's job reads QuickBooks' items and never moves it; staff's confirmed press does, once", async () => {
+    const was = await everything();
     expect((await booksToMoveInto())!.key).toBe("quickbooks");
     expect(await runStoreJob(new Date(START))).toEqual({ ok: true });
+    expect(await everything()).toBe(was);
+    expect((await movePlan(quickbooks))!.blocked).toBeNull(); // it could be moved
+    expect(await move()).toMatchObject({ ok: true, moved: true });
     expect(await where()).toEqual({ where: "quickbooks" });
+    expect((await moves())[0]).toMatchObject({ actorId: keeper.id, permission: "Store.Items.ReadWrite" });
     expect(await booksToMoveInto()).toBeNull();
     // And it never moves again, or back.
     await runStoreJob(new Date(START + 25 * HOUR));
+    await move();
     expect(await moves()).toHaveLength(1);
   });
 
@@ -160,14 +179,15 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("This store hasn&#x27;t moved to QuickBooks yet");
-    expect(html).toContain("The items couldn&#x27;t be read from QuickBooks or saved. It&#x27;s tried again later");
+    expect(html).toContain("It moves only when staff confirm it, and that can&#x27;t be undone. The items couldn&#x27;t be read from QuickBooks or saved.");
     stub.failItems = false;
+    const seen = await look();
     // A list cut short: its first page comes, its second fails, and nothing of it is used.
     stub.items = [...stub.items, ...Array.from({ length: 1000 }, (_, n) => ITEM(String(2000 + n), `Item ${n}`))];
     let pages = 0;
     const from = items();
     stub.beforeItemsAnswer = async () => { pages += 1; stub.failNext = 1; return stub.items; };
-    expect((await move()).ok).toBe(false);
+    expect((await press(seen)).ok).toBe(false);
     expect([pages, items() - from]).toEqual([1, 2]);
     expect(await everything()).toBe(was);
     expect(await db.select().from(qboItem)).toHaveLength(2);
@@ -181,7 +201,7 @@ describe("until the store moves", () => {
     expect(stub.apiCalls().length).toBe(from);
     expect(await everything()).toBe(was);
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("An Admin needs to connect QuickBooks and read the roster, on its page in Settings.");
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("First, an Admin needs to connect QuickBooks and read the roster, on its page in Settings.");
   });
 
   it("an empty list moves nothing: one that says nothing over a kept list, and one with nothing to sell", async () => {
@@ -190,27 +210,31 @@ describe("until the store moves", () => {
     expect((await move()).ok).toBe(false); // QuickBooks doesn't lose every item at once
     expect(await everything()).toBe(was);
     stub.items = [ITEM("80", "Gift bundle", { Type: "Group" }), ITEM("81", "Free thing", { UnitPrice: 0 })];
-    expect(await move()).toMatchObject({ ok: true, waits: "nothing_to_sell" });
+    expect(await move()).toMatchObject({ ok: true, refused: "nothing_to_sell" });
     expect(await everything()).toBe(was);
-    expect(await moveState()).toMatchObject({ state: "waits", why: "nothing_to_sell" });
+    expect(await moveState()).toBeNull();
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("QuickBooks has no product or service with a price, so nothing moved.");
+    const html = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(html).toContain("QuickBooks has no product or service with a price, so add one there, then read the items again.");
+    expect(html).not.toContain("Review the move to QuickBooks");
   });
 
-  it("never leaves families an empty store: when nothing they see would be left, it waits, and moves once something would be", async () => {
+  it("never leaves families an empty store: when nothing they see would be left, the press is refused, and moves it once something would be", async () => {
     const was = await everything();
     for (const i of stub.items) i.UnitPrice = 0;
     stub.items.push(ITEM("73", "Raffle"));
-    expect(await move()).toMatchObject({ ok: true, waits: "would_be_empty" });
+    expect(await move()).toMatchObject({ ok: true, refused: "would_be_empty" });
     expect(await everything()).toBe(was);
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("Moving now would leave families with no items, so nothing moved.");
+    const html = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(html).toContain("Moving now would leave families with no items, so first choose a priced QuickBooks product for an item they see");
+    expect(html).not.toContain("Review the move to QuickBooks");
     stub.items[0]!.UnitPrice = 10;
-    expect(await move()).toMatchObject({ ok: true });
+    expect(await move()).toMatchObject({ ok: true, moved: true });
     expect(await where()).toEqual({ where: "quickbooks" });
   });
 
-  it("with QuickBooks turned off while it is read, nothing changes; turned on again, the store never moves by itself", async () => {
+  it("with QuickBooks turned off while it is read, nothing changes; turned on again, the move isn't offered", async () => {
     const was = await everything();
     stub.beforeItemsAnswer = async () => { stub.beforeItemsAnswer = null; await accountingOff(); return stub.items; };
     await move();
@@ -224,12 +248,12 @@ describe("until the store moves", () => {
     expect((await payWayOf(await storeWhere()))).toMatchObject({ kind: "accounting" }); // its checkout is as it was
   });
 
-  it("turned off and on again in Settings before any read, it never moves, and Store items says so and why", async () => {
+  it("turned off and on again in Settings before any read, the move isn't offered, and Store items says so and why", async () => {
     const was = await everything();
     expect((await turnOffAccounting("quickbooks", { payments: "none", acknowledged: true, drawnFor: null }, { actor: actor(), ip: null })).ok).toBe(true);
     asStaff(keeper);
     const off = await renderPage(StoreItemsPage, { searchParams: {} });
-    expect(off).not.toContain("This store doesn&#x27;t move"); // there are no books to move into
+    expect(off).not.toContain("items can&#x27;t be moved"); // there are no books to move into
     expect((await turnOnAccounting("quickbooks", { actor: actor(), ip: null })).ok).toBe(true);
     await db.delete(qboConnection); // connected again, as its setup does after it is turned on
     await connectCompany(stub);
@@ -238,13 +262,16 @@ describe("until the store moves", () => {
     expect(await everything()).toBe(was);
     expect(await moves()).toHaveLength(0);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
-    expect(html).toContain("This store doesn&#x27;t move to QuickBooks by itself");
+    expect(html).toContain("This store&#x27;s items can&#x27;t be moved to QuickBooks");
     expect(html).toContain("QuickBooks was turned on, or back on, after this store was set up. An Admin can choose QuickBooks in Store settings, but these items won&#x27;t move with it.");
     expect(html).not.toContain("hasn&#x27;t moved to QuickBooks yet");
-    expect(html).not.toContain("Read items and move this store");
+    expect(html).not.toContain("Review the move to QuickBooks");
+    // A press left open on an old page moves nothing either.
+    expect(await moveStoreAction("0".repeat(64))).toEqual({ ok: false, errors: ["Nothing moved. Reload the page to see where the store is now."] });
+    expect(await everything()).toBe(was);
   });
 
-  it("never moves one whose QuickBooks a reopened setup turned on, and saving the same answer again changes nothing", async () => {
+  it("doesn't offer the move where a reopened setup turned QuickBooks on, and saving the same answer again changes nothing", async () => {
     const { updateSetupState } = await import("@/lib/setup/state");
     const { saveSetupBooks } = await import("@/lib/setup/books");
     await db.transaction((tx) => updateSetupState({ status: "open", books: "quickbooks" } as never, tx));
@@ -256,7 +283,7 @@ describe("until the store moves", () => {
     expect(await booksToMoveInto()).toBeNull();
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
-    expect(html).toContain("This store doesn&#x27;t move to QuickBooks by itself");
+    expect(html).toContain("This store&#x27;s items can&#x27;t be moved to QuickBooks");
     expect(html).toContain("QuickBooks was turned on, or back on, after this store was set up. An Admin can choose QuickBooks in Store settings, but these items won&#x27;t move with it.");
     await db.update(setting).set({ value: { state: "left", why: "chosen", at: "" } }).where(eq(setting.key, "store.books_move"));
     expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("This store was chosen in Store settings");
@@ -265,45 +292,57 @@ describe("until the store moves", () => {
     expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("This store was chosen in Store settings");
   });
 
-  it("says what stopped the last read, and after a later failure no longer says why an earlier good one waited", async () => {
+  it("says what stopped the last read, and after a later failure only that, never what stood in the way before", async () => {
     asStaff(keeper);
     const staff = async () => { await db.execute(sql`update setting set value = value - 'staffAt' where key = 'store.catalog.pace.quickbooks'`); return readItemsAction(); };
     await db.transaction((tx) => setSwitchRecord(tx, { asked: { stateHash: "x", staffUserId: keeper.id, expiresAt: new Date(Date.now() + HOUR).toISOString(), fromRealmId: MONEY_REALM } }));
     expect(await staff()).toMatchObject({ ok: false, errors: [expect.stringContaining("QuickBooks needs an Admin to connect it, or a change of company is under way.")] });
-    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("or a change of company is under way. It&#x27;s tried again later");
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("can&#x27;t be undone. QuickBooks needs an Admin to connect it, or a change of company is under way.");
     expect(await db.delete(setting).where(eq(setting.key, SWITCH_KEY)).returning()).toHaveLength(1);
     await db.delete(qboStoreItem);
-    // Staff's own press works, and ends the failure: the wait is said.
-    expect(await staff()).toMatchObject({ ok: true, status: "attention", message: expect.stringContaining("Moving now would leave families with no items") });
-    const waits = await renderPage(StoreItemsPage, { searchParams: {} });
-    expect(waits).toContain("Moving now would leave families with no items, so nothing moved.");
-    expect(await hiddenByMove(quickbooks)).toEqual(new Set()); // nothing moves, so nothing is said to be hidden by it
-    expect(waits).not.toContain("Hidden by the move");
+    // Staff's own read works, and ends the failure: what stands in the way is said.
+    expect(await staff()).toEqual({ ok: true, message: "Read 2 items from QuickBooks that can be sold. The store hasn't moved." });
+    const blocked = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(blocked).toContain("Moving now would leave families with no items");
+    expect(blocked).not.toContain("Would be hidden by the move"); // nothing can move, so nothing is said to be hidden by it
     stub.failItems = true;
     expect((await staff()).ok).toBe(false);
-    // Only the failure is said: the last good read's reason may no longer hold.
     const failed = await renderPage(StoreItemsPage, { searchParams: {} });
-    expect(failed).toContain("The items couldn&#x27;t be read from QuickBooks or saved. It&#x27;s tried again later");
+    expect(failed).toContain("The items couldn&#x27;t be read from QuickBooks or saved.");
     expect(failed).not.toContain("Moving now would leave families with no items");
   });
 
-  it("marks just what the move would hide, by the move's own rule, only once a whole list has been read", async () => {
+  it("shows staff just what the move would do, by the move's own rule, only once a whole list has been read", async () => {
     const second = await seedStoreItem({ name: "Second tee", place: 7, options: [{ name: "One size", priceCents: 1500 }] });
     await link(second.itemId, "71"); // shares the first one's product
-    expect(await hiddenByMove(quickbooks)).toBeNull(); // the list kept has no prices yet
+    const scarf = await seedStoreItem({ name: "Old scarf", shown: false, place: 9, options: [{ name: "One size", priceCents: 700 }] });
+    const pin = await seedStoreItem({ name: "Band pin", place: 4, options: [{ name: "One size", priceCents: 300 }] });
+    await link(pin.itemId, "73");
+    stub.items.push(ITEM("73", "Pin sales", { Description: "Enamel, one inch." }));
+    expect(await movePlan(quickbooks)).toBeNull(); // the list kept has no prices yet
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage, { searchParams: {} })).not.toContain("Hidden by the move");
+    const before = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(before).toContain("Press Read items from QuickBooks to see what would move.");
+    expect(before).not.toContain("Review the move to QuickBooks");
     stub.items.find((i) => i.Id === "72")!.UnitPrice = 0;
-    expect((await readItems({ reason: "staff", actor: actor(), ip: null })).ok).toBe(true);
-    const said = await hiddenByMove(quickbooks);
-    expect(said).toEqual(new Set([cap.itemId, lone.itemId, second.itemId]));
-    const html = await renderPage(StoreItemsPage, { searchParams: {} });
-    expect(html.match(/Hidden by the move/g)).toHaveLength(3);
-    expect(html).toContain("Read items and move this store");
+    const seen = await look();
+    const plan = (await movePlan(quickbooks))!;
+    expect(plan.digest).toBe(seen);
+    expect(Object.fromEntries(plan.rows.map((x) => [x.id, [x.outcome, x.productName, x.unsold, x.takenBy, x.theirWords]]))).toEqual({
+      [tee.itemId]: ["moves", "Spirit wear sales", null, null, null], [cap.itemId]: ["cant_be_sold", "Fundraiser sales", "price", null, null],
+      [lone.itemId]: ["no_product", null, null, null, null], [second.itemId]: ["shared", "Spirit wear sales", null, "Band T-shirt", null],
+      [scarf.itemId]: ["no_product", null, null, null, null], [pin.itemId]: ["moves", "Pin sales", null, null, "Enamel, one inch."],
+    });
+    const html = await renderPage(StoreItemsPage, { searchParams: { move: "store" } });
+    for (const words of ["Review the move to QuickBooks", "2 items will move", "New name, from its product: Spirit wear sales", "families will read the one in QuickBooks: “Enamel, one inch.”",
+      "3 items will be hidden", "Its product, Fundraiser sales, has no price in QuickBooks", "Its product, Spirit wear sales, goes to Band T-shirt", "No QuickBooks product",
+      "1 item already hidden will be left behind", "Items left behind can&#x27;t be linked later", "It can&#x27;t be undone in the portal.", "Move this store to QuickBooks"]) expect(html, words).toContain(words);
+    expect(html.match(/Would be hidden by the move/g)).toHaveLength(3);
     const shown = (await db.select().from(storeItem).where(eq(storeItem.shown, true))).map((i) => i.id);
-    expect((await move()).ok).toBe(true);
+    expect(await press(seen)).toMatchObject({ ok: true, moved: true });
     const still = new Set((await db.select().from(storeItem).where(eq(storeItem.shown, true))).map((i) => i.id));
-    expect(new Set(shown.filter((id) => !still.has(id)))).toEqual(said);
+    expect(new Set(shown.filter((id) => !still.has(id)))).toEqual(new Set([cap.itemId, lone.itemId, second.itemId]));
+    expect((await shownItems(await storeWhere())).map((i) => [i.name, i.description])).toEqual([["Spirit wear sales", "Soft, in the club's blue."], ["Pin sales", "Enamel, one inch."]]);
   });
 
   it("says each way a read can end in its own words", () => {
@@ -314,7 +353,7 @@ describe("until the store moves", () => {
       ...Array(3).fill("The items couldn't be read from QuickBooks or saved.")]);
   });
 
-  it("never moves a club that chose a place for its store since, before the read or while it is made", async () => {
+  it("never moves a club that chose a place for its store since, before the press or while its read is made", async () => {
     await db.update(storeItem).set({ shown: true });
     expect((await setStoreWhere("none", op("Settings.Store.ReadWrite"))).ok).toBe(true);
     await seedStoreWhere("portal"); // as it would be with the books off and on again
@@ -342,15 +381,21 @@ describe("until the store moves", () => {
     expect((await move()).ok).toBe(false);
     expect(await where()).toEqual({ where: "portal" });
     expect(await db.select().from(qboStoreItem)).toEqual([]);
-    // The new company's read ties none of them, so it would empty the store: it waits.
-    expect(await move()).toMatchObject({ ok: true, waits: "would_be_empty" });
+    // The new company's read ties none of them, so it would empty the store: the press is refused, and no job moves it.
+    await runStoreJob(new Date(Date.now() + HOUR));
+    expect(await move()).toMatchObject({ ok: true, refused: "would_be_empty" });
+    await db.update(storeItem).set({ shown: false });
+    await runStoreJob(new Date(Date.now() + 30 * HOUR));
+    expect(await move()).toMatchObject({ ok: true, refused: "none_would_move" });
+    expect(await where()).toEqual({ where: "portal" });
+    await db.update(storeItem).set({ shown: true });
     expect((await shownItems(await storeWhere())).map((i) => i.name)).toEqual(["Band T-shirt", "Club cap", "Car magnet"]);
   });
 
   it("a link of another company ties nothing", async () => {
     await db.delete(qboStoreItem);
     await link(tee.itemId, "71", "9130000000000999");
-    expect(await move()).toMatchObject({ waits: "would_be_empty" });
+    expect(await move()).toMatchObject({ refused: "would_be_empty" });
   });
 });
 
@@ -393,7 +438,7 @@ describe("what happens after QuickBooks answers and before the store is saved", 
     expect(await itemRow(cap.itemId)).toMatchObject({ sourceId: "72" });
   });
 
-  it("holds nothing a family needs while it waits for a roster read, gives up in seconds, and moves later", async () => {
+  it("holds nothing a family needs while it waits for a roster read, gives up in seconds, and a later press moves it", async () => {
     asParent(a.identity);
     expect((await addToBagAction(cap.itemId, [{ optionId: cap.optionIds[0]!, quantity: 1 }], "family")).ok).toBe(true);
     const stamp = (await myBag(a.identity.familyId, await storeWhere())).stamp;
@@ -444,7 +489,8 @@ describe("what happens after QuickBooks answers and before the store is saved", 
   }, 60_000);
 
   it("and a choice in Store settings at the same moment end in one or the other, never both", async () => {
-    const [, chose] = await Promise.all([move(), setStoreWhere("none", op("Settings.Store.ReadWrite"))]);
+    const seen = await look();
+    const [, chose] = await Promise.all([press(seen), setStoreWhere("none", op("Settings.Store.ReadWrite"))]);
     const all = (await moves()).map((m) => (m.after as { where: string }).where);
     expect(chose.ok).toBe(true);
     // Chosen first, it never moved; moved first, the choice is the last word. The club's choice always stands.
@@ -533,21 +579,24 @@ describe("the move", () => {
     ["a bundle", (i: Record<string, unknown>) => { i.Type = "Group"; }],
     ["with no price", (i: Record<string, unknown>) => { i.UnitPrice = undefined; }],
     ["with a price of 0", (i: Record<string, unknown>) => { i.UnitPrice = 0; }],
-  ])("keeps an item whose product is %s in this read, hidden, with its stock and link, whatever the stored list said", async (_what, change) => {
+  ])("keeps an item whose product is %s in this read, hidden, with its stock and link, only once staff have seen it, whatever the stored list said", async (_what, change) => {
+    const seen = await look(), was = await everything(); // the stored list says it can be sold
     change(stub.items.find((i) => i.Id === "72")!);
-    expect((await move()).ok).toBe(true);
+    expect(await press(seen)).toMatchObject({ ok: true, refused: "changed" });
+    expect(await everything()).toBe(was);
+    expect(await move()).toMatchObject({ ok: true, moved: true });
     expect(await itemRow(cap.itemId)).toMatchObject({ source: "portal", sourceId: null, shown: false, goneAt: null });
     expect((await db.select().from(storeOption).where(eq(storeOption.itemId, cap.itemId)))[0]).toMatchObject({ stock: 10, priceCents: 1200 });
     expect(await db.select().from(qboStoreItem).where(eq(qboStoreItem.itemId, cap.itemId))).toHaveLength(1);
     expect((await moves())[0]!.after).toMatchObject({ cantBeSold: 1 });
   });
 
-  it("a crash in its save changes nothing at all, and the next read moves it once", async () => {
-    const was = await everything();
+  it("a crash in its save changes nothing at all, no read moves it after, and the next press moves it once", async () => {
+    const was = await everything(), seen = await look();
     await db.execute(sql`create function br_test_stop() returns trigger language plpgsql as $$ begin raise exception 'stopped'; end $$`);
     await db.execute(sql`create trigger br_test_stop before insert on audit_log for each row when (new.action = 'store.catalog.read') execute function br_test_stop()`); // the last thing the save does
     try {
-      expect((await readCatalogNow(quickbooks, actor(), { move: true })).ok).toBe(false);
+      expect((await moveStoreNow(quickbooks, actor(), pressOf(seen))).ok).toBe(false);
       expect(await everything()).toBe(was);
       expect(await moves()).toEqual([]);
       expect(await moveState()).toBeNull();
@@ -556,12 +605,16 @@ describe("the move", () => {
       await db.execute(sql`drop trigger br_test_stop on audit_log`);
       await db.execute(sql`drop function br_test_stop()`);
     }
-    expect((await readCatalogWhenDue(quickbooks, new Date(Date.now() + 2 * HOUR), { move: true }))!.ok).toBe(true);
+    expect((await readCatalogWhenDue(quickbooks, new Date(Date.now() + 2 * HOUR), { review: true }))!.ok).toBe(true);
+    expect(await everything()).toBe(was);
+    await db.execute(sql`update setting set value = value - 'staffAt' where key = 'store.catalog.pace.quickbooks'`);
+    expect(await moveStoreNow(quickbooks, actor(), pressOf(seen))).toMatchObject({ ok: true, moved: true });
     expect(await moves()).toHaveLength(1);
   });
 
-  it("two reads at once move it once", async () => {
-    const r = await Promise.all([move(), move(), move()]);
+  it("the saves of three presses at once move it once", async () => {
+    const seen = await look();
+    const r = await Promise.all([press(seen), press(seen), press(seen)]);
     expect(r.every((x) => x.ok)).toBe(true);
     expect(await moves()).toHaveLength(1);
     expect(await where()).toEqual({ where: "quickbooks" });
@@ -588,7 +641,7 @@ describe("the move", () => {
     expect((await db.select().from(qboStoreInvoice)).map((i) => [i.orderId, i.state])).toEqual([[placed[0]!.id, "invoiced"]]);
   });
 
-  it("run beside a checkout, an item edit and a Hide, leaves each wholly done or wholly not", async () => {
+  it("run beside a checkout, an item edit and a Hide, leaves each wholly done or wholly not, and moves only what staff were shown", async () => {
     const b = await seedSignedInParent(CHENOWETH);
     asParent(b.identity);
     expect((await addToBagAction(cap.itemId, [{ optionId: cap.optionIds[0]!, quantity: 2 }], "family")).ok).toBe(true);
@@ -596,11 +649,18 @@ describe("the move", () => {
     const stamp = (await myBag(b.identity.familyId, await storeWhere())).stamp;
     const input = { name: "Band tee, new name", description: "Edited", photo: null, product: "71",
       sizes: [{ id: tee.optionIds[0]!, name: "Youth M", price: "19", stock: "5", stockWas: "5" }, { id: tee.optionIds[1]!, name: "Adult L", price: "20", stock: "", stockWas: "" }] };
+    const seen = await look();
     const [moved, bought, edited] = await Promise.all([
-      move(), checkoutBag({ familyId: b.identity.familyId, parentId: b.identity.parentId, email: b.spec.parent.email, ip: null }, stamp),
+      press(seen), checkoutBag({ familyId: b.identity.familyId, parentId: b.identity.parentId, email: b.spec.parent.email, ip: null }, stamp),
       saveItem(tee.itemId, input, keeper.id, op()), setItemShown(lone.itemId, false, op()),
     ]);
     expect(moved.ok).toBe(true);
+    if (!("moved" in moved)) { // the edit or the Hide came first, so it isn't what staff were shown: nothing moved until they look again
+      expect(moved).toMatchObject({ refused: "changed" });
+      expect(await where()).toEqual({ where: "portal" });
+      expect(await moves()).toEqual([]);
+      expect(await move()).toMatchObject({ ok: true, moved: true });
+    }
     const [held] = await db.select().from(storeOption).where(eq(storeOption.id, cap.optionIds[0]!));
     const orders = await db.select().from(storeOrder);
     // Either the whole order, holding its pieces, or nothing of it: never half.
@@ -628,13 +688,14 @@ describe("the move", () => {
     });
     await held;
     let done = false;
-    const moving = move().then((r) => { done = true; return r; });
+    const seen = await look();
+    const moving = press(seen).then((r) => { done = true; return r; });
     await new Promise((r) => setTimeout(r, 1500));
     expect(done).toBe(false);
     expect(await where()).toEqual({ where: "portal" });
     release();
     await checkout;
-    expect((await moving).ok).toBe(true);
+    expect(await moving).toMatchObject({ ok: true, moved: true });
     // A bag of what the move hid is kept, and can't be checked out.
     expect((await checkoutBag({ familyId: a.identity.familyId, parentId: a.identity.parentId, email: a.spec.parent.email, ip: null }, stamp)).ok).toBe(false);
     expect(await db.select().from(storeOrder)).toEqual([]);
@@ -753,15 +814,202 @@ describe("Read items from QuickBooks' limit", () => {
   });
 });
 
-describe("a store chosen by hand after a read that moved nothing", () => {
+describe("a store chosen by hand after a read of the portal's", () => {
   it("is read at the job's next run, not a day later", async () => {
     for (const i of stub.items) i.UnitPrice = 0;
     stub.items.push(ITEM("73", "Raffle"));
     await runStoreJob(new Date(START));
-    expect(await moveState()).toMatchObject({ state: "waits", why: "would_be_empty" });
+    expect(await moveState()).toBeNull();
     await runStoreJob(new Date(START + HOUR));
     expect((await setStoreWhere("quickbooks", op("Settings.Store.ReadWrite"))).ok).toBe(true);
     await runStoreJob(new Date(START + HOUR + 15 * MIN));
     expect((await db.select().from(storeItem).where(eq(storeItem.source, "quickbooks"))).map((i) => i.name)).toEqual(["Raffle"]);
+  });
+});
+
+describe("no read but staff's confirmed press moves the store", () => {
+  const product = async (id: string, value: string | null, name: string) => {
+    const [size] = await db.select().from(storeOption).where(eq(storeOption.itemId, id));
+    const stock = size!.stock === null ? "" : String(size!.stock);
+    return saveItem(id, { name, description: "", photo: null, product: value, sizes: [{ id: size!.id, name: size!.name, price: String(size!.priceCents / 100), stock, stockWas: stock }] }, keeper.id, op());
+  };
+  const itemReads = () => stub.apiCalls().filter((c) => /from Item\b/.test(c.query.get("query") ?? "")).length;
+
+  it("for 30 days with every item matched and nobody pressing, though it could be moved, reading once a day", async () => {
+    stub.items.push(ITEM("73", "Magnet sales"));
+    await link(lone.itemId, "73");
+    const was = await everything(), from = stub.apiCalls().length;
+    for (let t = 0; t < 30 * 24; t++) await runStoreJob(new Date(START + t * HOUR));
+    expect(itemReads()).toBe(30);
+    expect(stub.apiCalls().length - from).toBe(90); // the items, accounts and preferences, once a day each
+    expect(await everything()).toBe(was);
+    expect((await movePlan(quickbooks))!.rows.map((x) => x.outcome)).toEqual(["moves", "moves", "moves"]);
+    expect(await moves()).toEqual([]);
+    expect(await payWayOf(await storeWhere())).toMatchObject({ kind: "accounting" });
+    expect((await buy(a, tee.itemId, tee.optionIds[0]!)).ok).toBe(true); // and families pay by invoice as before
+    expect(await db.select().from(qboStoreInvoice)).toMatchObject([{ state: "invoiced" }]);
+  }, 180_000);
+
+  it("after failed reads, a change of company or a plain press of Read items, and the press then moves it", async () => {
+    const was = await everything();
+    stub.failItems = true;
+    for (let t = 0; t < 5; t++) await runStoreJob(new Date(START + t * HOUR));
+    stub.failItems = false;
+    for (let t = 5; t < 40; t++) await runStoreJob(new Date(START + t * HOUR));
+    asStaff(keeper);
+    expect(await readItemsAction()).toEqual({ ok: true, message: "Read 2 items from QuickBooks that can be sold. The store hasn't moved." });
+    expect(await everything()).toBe(was);
+    expect(await moves()).toEqual([]);
+    expect(await move()).toMatchObject({ ok: true, moved: true });
+  }, 60_000);
+
+  it("a store with no items, until staff confirm it", async () => {
+    await db.delete(qboStoreItem);
+    await db.delete(storeOption);
+    await db.delete(storeItem);
+    for (let t = 0; t < 3; t++) await runStoreJob(new Date(START + t * 25 * HOUR));
+    expect(await where()).toEqual({ where: "portal" });
+    asStaff(keeper);
+    expect(await renderPage(StoreItemsPage, { searchParams: { move: "store" } })).toContain("There are no items to move.");
+    expect(await move()).toMatchObject({ ok: true, moved: true });
+    expect(await where()).toEqual({ where: "quickbooks" });
+    expect((await db.select().from(storeItem)).map((i) => [i.source, i.shown])).toEqual([["quickbooks", false], ["quickbooks", false]]);
+  });
+
+  it("while staff choose products one at a time (case A), nor with every item hidden meanwhile (case B)", async () => {
+    await db.delete(qboStoreItem);
+    await runStoreJob(new Date(START));
+    expect((await movePlan(quickbooks))!.blocked).toBe("would_be_empty");
+    expect((await product(cap.itemId, "72", "Club cap")).ok).toBe(true);
+    const was = await everything();
+    for (const t of [24, 25, 49, 73]) await runStoreJob(new Date(START + t * HOUR));
+    expect(await everything()).toBe(was);
+    // Staff are shown the two it would hide before they choose.
+    expect((await movePlan(quickbooks))!.rows.map((x) => [x.name, x.outcome])).toEqual([["Band T-shirt", "no_product"], ["Club cap", "moves"], ["Car magnet", "no_product"]]);
+    expect((await product(cap.itemId, null, "Club cap")).ok).toBe(true);
+    await db.update(storeItem).set({ shown: false });
+    const hidden = await everything();
+    for (const t of [97, 121]) await runStoreJob(new Date(START + t * HOUR));
+    expect(await move()).toMatchObject({ ok: true, refused: "none_would_move" });
+    expect(await everything()).toBe(hidden);
+    asStaff(keeper);
+    const html = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(html).toContain("None of your items would move, so first choose a priced QuickBooks product for at least one");
+    expect(html).not.toContain("Review the move to QuickBooks");
+    expect(await moveStoreAction((await movePlan(quickbooks))!.digest)).toEqual({ ok: false, errors: ["Nothing moved. None of your items would move, so first choose a priced QuickBooks product for at least one, with Change this item."] });
+    expect(await everything()).toBe(hidden);
+  });
+
+  it("with a background read under way when staff press: the press asks nothing and nothing moves, then or after", async () => {
+    const seen = await look(), was = await everything();
+    asStaff(keeper);
+    let pressed: unknown;
+    stub.beforeItemsAnswer = async () => { stub.beforeItemsAnswer = null; pressed = await moveStoreAction(seen); return stub.items; };
+    const from = itemReads();
+    expect(await runStoreJob(new Date(START))).toEqual({ ok: true });
+    expect(pressed).toEqual({ ok: true, status: "waiting", message: "Nothing moved, as QuickBooks is being read already. Try again in a minute." });
+    expect(itemReads()).toBe(from + 1);
+    expect(await everything()).toBe(was);
+    expect(await moveStoreAction(seen)).toEqual({ ok: true, message: "The store is in QuickBooks now. Check which items families see." });
+  });
+
+  it("whatever a setting kept by an earlier build says of it waiting", async () => {
+    await db.insert(setting).values({ key: "store.books_move", value: { state: "waits", why: "would_be_empty", at: "2026-11-30T12:00:00Z" } });
+    expect((await booksToMoveInto())!.key).toBe("quickbooks");
+    await runStoreJob(new Date(START));
+    expect(await where()).toEqual({ where: "portal" });
+    expect(await move()).toMatchObject({ ok: true, moved: true });
+  });
+});
+
+describe("staff's confirmed press", () => {
+  beforeEach(() => asStaff(keeper));
+  const again = () => db.execute(sql`update setting set value = value - 'staffAt' where key = 'store.catalog.pace.quickbooks'`);
+
+  it("moves it as they were shown, audited once as theirs, and two presses at once move it once", async () => {
+    const seen = await look(), from = stub.apiCalls().length;
+    const both = await Promise.all([moveStoreAction(seen), moveStoreAction(seen)]);
+    expect(both.filter((x) => x.ok && !("status" in x))).toEqual([{ ok: true, message: "The store is in QuickBooks now. Check which items families see." }]);
+    expect(both.filter((x) => x.ok && "status" in x && x.status === "waiting" || !x.ok)).toHaveLength(1);
+    expect(stub.apiCalls().slice(from).filter((c) => /from Item\b/.test(c.query.get("query") ?? ""))).toHaveLength(1);
+    expect(await moves()).toHaveLength(1);
+    expect((await moves())[0]).toMatchObject({ actorId: keeper.id, permission: "Store.Items.ReadWrite", after: { why: "qbo_native", moved: 2 } });
+  });
+
+  const set = (id: () => string, v: Partial<typeof storeItem.$inferInsert>) => () => db.update(storeItem).set(v).where(eq(storeItem.id, id()));
+  it.each<[string, () => Promise<unknown>]>([
+    ["an item is renamed", set(() => lone.itemId, { name: "Fridge magnet" })],
+    ["an item is hidden", set(() => lone.itemId, { shown: false })],
+    ["a hidden item is left behind", () => seedStoreItem({ name: "Old scarf", shown: false, options: [{ name: "One size", priceCents: 700 }] })],
+    ["an item loses the description that kept the books' from being read", set(() => tee.itemId, { description: "" })],
+    ["an item is tied to another product", () => db.update(qboStoreItem).set({ itemQboId: "71" }).where(eq(qboStoreItem.itemId, cap.itemId))],
+    ["an item's product is cleared", () => db.delete(qboStoreItem).where(eq(qboStoreItem.itemId, cap.itemId))],
+    ["a product is renamed in QuickBooks", async () => { stub.items[0]!.Name = "Shirts"; }],
+    ["a product's description is changed in QuickBooks, for an item with none", async () => { stub.items[1]!.Description = "New words"; }],
+    ["a product loses its price in QuickBooks", async () => { stub.items[1]!.UnitPrice = 0; }],
+    ["a product is made inactive in QuickBooks", async () => { stub.items[1]!.Active = false; }],
+  ])("moves nothing when %s after they were shown it, and they look again", async (_what, change) => {
+    const seen = await look();
+    await change();
+    const was = await everything();
+    expect(await moveStoreAction(seen)).toEqual({ ok: false, errors: ["Something in this list has changed, so nothing moved. Check the new list, then move the store if it's right."] });
+    expect(await everything()).toBe(was);
+    expect(await moves()).toEqual([]);
+    const now = (await movePlan(quickbooks))!.digest; // the new list, from the press's own read
+    expect(now).not.toBe(seen);
+    await again();
+    expect((await moveStoreAction(now)).ok).toBe(true);
+    expect(await where()).toEqual({ where: "quickbooks" });
+  });
+
+  it("moves nothing when a reorder gives a shared product to another item after they were shown it", async () => {
+    await link(lone.itemId, "72");
+    const seen = await look();
+    expect((await movePlan(quickbooks))!.rows.map((x) => [x.name, x.outcome])).toEqual([["Band T-shirt", "moves"], ["Club cap", "moves"], ["Car magnet", "shared"]]);
+    await db.update(storeItem).set({ place: 0 }).where(eq(storeItem.id, lone.itemId));
+    expect(await press(seen)).toMatchObject({ ok: true, refused: "changed" });
+    expect((await movePlan(quickbooks))!.rows.map((x) => [x.name, x.outcome])).toEqual([["Car magnet", "moves"], ["Band T-shirt", "moves"], ["Club cap", "shared"]]);
+    expect(await where()).toEqual({ where: "portal" });
+  });
+
+  it("is refused with a digest that is missing, malformed or forged, and to anyone without its permission", async () => {
+    const seen = await look(), was = await everything();
+    const from = stub.apiCalls().length;
+    for (const bad of [undefined, null, "", "x", seen.toUpperCase() + "0", { seen }, [seen]]) {
+      expect(await moveStoreAction(bad as never)).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
+    }
+    expect(stub.apiCalls().length).toBe(from); // none of those asks anything
+    expect(await moveStoreAction("f".repeat(64))).toMatchObject({ ok: false, errors: [expect.stringContaining("has changed, so nothing moved")] });
+    expect(await everything()).toBe(was);
+    asStaff(await staffWith("orders@club.example", ["Store.Orders.ReadWrite"]));
+    await expect(moveStoreAction(seen)).rejects.toBeInstanceOf(AccessDenied);
+    expect(await where()).toEqual({ where: "portal" });
+  });
+
+  it("is limited as Read items is, saying nothing moved", async () => {
+    const seen = await look();
+    expect((await readItemsAction()).ok).toBe(true);
+    const from = stub.apiCalls().length;
+    expect(await moveStoreAction(seen)).toMatchObject({ ok: true, status: "waiting", message: expect.stringMatching(/^Nothing moved, as QuickBooks was read less than a minute ago\. You can move the store in \d+ seconds?\.$/) });
+    expect(stub.apiCalls().length).toBe(from);
+    expect(await where()).toEqual({ where: "portal" });
+  });
+
+  it("says why when its read doesn't work, or QuickBooks can't be moved into, and changes nothing", async () => {
+    const seen = await look(), was = await everything();
+    stub.failItems = true;
+    expect(await moveStoreAction(seen)).toEqual({ ok: false, errors: ["Nothing moved. The items couldn't be read from QuickBooks or saved. Try again in a little while."] });
+    stub.failItems = false;
+    await again();
+    for (const i of stub.items) i.UnitPrice = 0;
+    expect(await moveStoreAction(seen)).toEqual({ ok: false, errors: ["Nothing moved. QuickBooks has no product or service with a price, so add one there, then read the items again."] });
+    expect(await everything()).toBe(was);
+  });
+
+  it("takes QuickBooks' name for a moved item past the number the store lists", async () => {
+    stub.items.push(...Array.from({ length: 520 }, (_, n) => ITEM(String(2000 + n), `Item ${n}`)), ITEM("99999", "Cap sales", { Description: "Adjustable." }));
+    await db.update(qboStoreItem).set({ itemQboId: "99999" }).where(eq(qboStoreItem.itemId, cap.itemId));
+    expect(await move()).toMatchObject({ ok: true, moved: true });
+    expect(await itemRow(cap.itemId)).toMatchObject({ sourceId: "99999", name: "Cap sales", description: "Adjustable.", goneAt: null });
   });
 });

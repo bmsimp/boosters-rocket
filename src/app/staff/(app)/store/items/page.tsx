@@ -4,14 +4,15 @@ import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
 import { booksCatalog, possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
-import { booksToMoveInto, hiddenByMove, moveState } from "@/lib/store/books-move";
+import { booksToMoveInto, movePlan, moveState, type MovePlan } from "@/lib/store/books-move";
 import { paceState } from "@/lib/store/pace";
-import { failedWords, waitWords } from "./move-words";
+import { MoveDrawer } from "./move-drawer";
+import { blockWords, failedWords } from "./move-words";
 import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, type EditItem, type ProductField } from "@/lib/store/catalog";
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
 import type { Plugin, StoreItemFacts } from "@/plugins/types";
-import { GroupBulk, ReadAndMove, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
+import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
 import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow, type ProductStart } from "./rows";
@@ -54,9 +55,10 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const noProduct = products ? shown.filter((i) => !products.chosen.get(i.id)?.active).length : 0;
   const into = w.kind === "portal" ? await booksToMoveInto() : null;
   const canRead = into ? (await into.slots["store.catalog"]!.pace!.scope()) !== null : false;
-  const notMoved = into ? await notMovedWords(into, canRead) : null;
-  const willHide = into ? await hiddenByMove(into) : null;
-  // One that never moves by itself, as someone chose since (Store settings, or QuickBooks turned on): staff read why.
+  const plan = into && canRead ? await movePlan(into) : null;
+  const notMoved = into ? await notMovedWords(into, canRead, plan) : null;
+  const wouldHide = new Set(plan && !plan.blocked ? plan.rows.filter((r) => r.shown && r.outcome !== "moves").map((r) => r.id) : []);
+  // One its move isn't offered for, as someone chose since (Store settings, or QuickBooks turned on): staff read why.
   const left = w.kind === "portal" && !into ? await leftInPortal() : null;
   const price = (i: StaffItem) => (i.low === i.high ? formatMoney(i.low) : `${formatMoney(i.low)} to ${formatMoney(i.high)}`);
   const categoriesOf = (i: StaffItem) => [...new Set(factIds(i).flatMap((id) => facts.get(id)?.category ?? []))];
@@ -86,7 +88,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     ...(adds ? [{ key: "tax", header: "Sales tax", cell: taxOf }] : []),
     { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.sizes === 0 ? "None" : i.countedAtSource === "none" ? i.left : <>{i.left}<span className="when">{i.countedAtSource === "all" ? "In" : "Some in"} {books}</span></>) },
     { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Can&apos;t be sold now</StatusBadge>
-      : <><StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>{willHide?.has(i.id) && <span className="when">Hidden by the move</span>}</>) },
+      : <><StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>{wouldHide.has(i.id) && <span className="when">Would be hidden by the move</span>}</>) },
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
       return e ? <ChangeItem item={e} product={productStart(products, e.id)} /> : null;
@@ -117,15 +119,18 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
           </>
           : catalog?.manageUrl && w.kind === "provider" ? <LinkButton variant="outlined" plain href={catalog.manageUrl}>Open {w.plugin.name}&apos;s item list</LinkButton>
           : w.kind === "portal" ? <>
-            {into && canRead && <ReadAndMove books={into.nouns?.books ?? into.name} act={readItemsAction} />}
+            {into && canRead && <RowPress label={`Read items from ${into.nouns?.books ?? into.name}`} busyLabel="Reading…" who="" variant="outlined" size="lg" onPage act={readItemsAction} />}
             <AddItem product={productStart(products, null)} />
           </> : undefined} />}>
       {w.kind === "none" && <Notice tone="info" live="none">The club has no store yet. An Admin chooses where it is on <a href="/staff/settings/store">Settings, Store</a>.</Notice>}
       {notMoved && into && (
-        <Notice tone="info" live="none" title={`This store hasn't moved to ${into.nouns?.books ?? into.name} yet`} titleId="not-moved-h">{notMoved}</Notice>
+        <Notice tone="info" live="none" title={`This store hasn't moved to ${into.nouns?.books ?? into.name} yet`} titleId="not-moved-h">
+          {notMoved}
+          {plan && !plan.blocked && <div className="box-foot"><MoveDrawer plan={plan} books={into.nouns?.books ?? into.name} /></div>}
+        </Notice>
       )}
       {left && (
-        <Notice tone="info" live="none" title={`This store doesn't move to ${left.books} by itself`} titleId="stays-h">
+        <Notice tone="info" live="none" title={`This store's items can't be moved to ${left.books}`} titleId="stays-h">
           {left.why === "books_turned_on" ? `${left.books} was turned on, or back on, after this store was set up.` : "This store was chosen in Store settings."} An Admin can choose {left.books} in Store settings, but these items won&apos;t move with it.
           {can(ctx.effective, "Settings.Store.ReadWrite") && <div className="box-foot"><LinkButton variant="tonal" href="/staff/settings/store">Open Store settings</LinkButton></div>}
         </Notice>
@@ -206,21 +211,20 @@ function productStart(p: ProductField | null, itemId: string | null): ProductSta
   return { label: p.label, hint: p.hint, choices, value: own?.value ?? null };
 }
 
-/** The books the portal's store could have moved into, and why it never does by itself (one chosen again after it moved among them); null when that isn't so. */
+/** The books the portal's store could have been moved into, and why that isn't offered (one chosen again after it moved among them); null when that isn't so. */
 async function leftInPortal(): Promise<{ books: string; why: "chosen" | "books_turned_on" } | null> {
   const books = await booksCatalog(), move = await moveState();
   return books?.slots["store.catalog"]?.portalLinks && (move?.state === "left" || move?.state === "moved") ? { books: books.nouns?.books ?? books.name, why: move.state === "left" ? move.why : "chosen" } : null;
 }
 
-/** Why the portal's store hasn't moved into the books yet, and what comes next, in at most two sentences. */
-async function notMovedWords(into: Plugin, canRead: boolean): Promise<string> {
-  const books = into.nouns?.books ?? into.name;
-  const [move, pace] = await Promise.all([moveState(), paceState(into)]);
-  if (!canRead) return `An Admin needs to connect ${books} and read the roster, on its page in Settings. Until then, families see this store as it is.`;
-  // The last good read's reason may no longer hold once a later one has failed: only the failure is said.
-  if (pace?.failed) return `${failedWords(pace.why, books)} It's tried again later, and until then families see this store as it is.`;
-  if (move?.state === "waits") return waitWords(move.why, books);
-  return `The next good read moves one item for each priced ${books} product, under its ${books} name, and hides the rest. Nothing moves if families would see no items.`;
+/** That the portal's store moves into the books only when staff confirm it, and what stands in the way, in at most two sentences. */
+async function notMovedWords(into: Plugin, canRead: boolean, plan: MovePlan | null): Promise<string> {
+  const books = into.nouns?.books ?? into.name, only = "It moves only when staff confirm it, and that can't be undone.";
+  if (!canRead) return `${only} First, an Admin needs to connect ${books} and read the roster, on its page in Settings.`;
+  const pace = await paceState(into);
+  if (pace?.failed) return `${only} ${failedWords(pace.why, books)}`;
+  if (!plan) return `${only} Press Read items from ${books} to see what would move.`;
+  return `${only} ${plan.blocked ? blockWords(plan.blocked, books) : "Until then, families use this store as they do now."}`;
 }
 
 /** Add an item, the page's main press with the portal's own store: its Drawer holds the item's form, empty. */

@@ -325,8 +325,12 @@ export type StoreItemFacts = { category: string | null; taxable: boolean | null 
 /** A product a store item's sales go to in the books (slot `store.itemProducts`): its id in the books and its name, as text. */
 export type StoreItemProduct = { value: string; label: string; active: boolean };
 
-/** The product a portal item is tied to (`portalLinks`), and whether the newest list kept says it can be sold. */
-export type StorePortalLink = { product: string; sold: boolean };
+/**
+ * The product a portal item is tied to (`portalLinks`), its words as the store keeps them, and whether the newest list
+ * kept says it can be sold, or why not: no longer in the list, inactive, of a kind the store doesn't sell, with no
+ * price, or with no name that can be shown.
+ */
+export type StorePortalLink = { product: string; name: string; description: string; sold: boolean; unsold: "missing" | "inactive" | "kind" | "price" | "name" | null };
 
 /** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
 export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
@@ -482,8 +486,8 @@ export type Slots = {
      * of the portal's store into the books (src/lib/store/books-move.ts). Only books the store moves into have it.
      */
     portalLinks?(tx: Tx, scope: string, itemIds: readonly string[]): Promise<Map<string, StorePortalLink>>;
-    /** The same for these items now, in the list last kept, outside any transaction: null until a whole list of this company has been read. */
-    portalPreview?(itemIds: readonly string[]): Promise<Map<string, StorePortalLink> | null>;
+    /** The same for these items now, in the list last kept, with the company and whether it lists anything to sell: null until its whole list has been read. */
+    portalPreview?(itemIds: readonly string[]): Promise<{ scope: string; links: Map<string, StorePortalLink>; sells: boolean } | null>;
     /**
      * Whether the store may move into these books now, held so until the transaction ends (QuickBooks: connected to this
      * company, needing no Admin, with no change of company asked for). Asked after `pace.still()`, before the store's locks.

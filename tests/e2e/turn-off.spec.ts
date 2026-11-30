@@ -10,8 +10,7 @@ import { staffSessionCookie } from "./staff-session";
  * which says it is off, QuickBooks' page answers Not found, and "Turn on QuickBooks Online" takes them to its setup.
  * The run's connection holds made-up tokens, so they are hidden before the press (nothing is revoked at Intuit: nothing
  * in this run reaches it). Everything is put back after: the queue, the connection, the marks the carry-over made, the
- * payments choice, `plugins.on` and whether the portal's store may still move by itself (turning QuickBooks on ends
- * that). Pictures under test-results/screenshots/ (the focused run's artifact).
+ * payments choice, `plugins.on` and whether staff may still move the portal's store (turning QuickBooks on ends that). Pictures under test-results/screenshots/ (the focused run's artifact).
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });

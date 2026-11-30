@@ -70,8 +70,8 @@ export async function saveSetupBooks(answer: BooksAnswer, ip: string | null): Pr
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.setup'))`);
     const before = await getSetupState(tx);
     if (before.status !== "open" || !(await setupAsksForBooks(tx))) return false;
-    // Reopened, setup may turn the books on over a portal's store: it then never moves into them by itself, as when
-    // Settings turns them on (the store spec, section 9.5). Saving the same answer again turns nothing on.
+    // Reopened, setup may turn the books on over a portal's store: its move into them then isn't offered, as when
+    // Settings turns them on (the store spec, section 9.7). Saving the same answer again turns nothing on.
     const [had] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY)).for("update");
     const wasOn = Array.isArray(had?.value) && (had.value as unknown[]).includes("quickbooks");
     if (on.length > 0 && !wasOn && (await storedWhere(tx)) === "portal") await leaveStore(tx, "books_turned_on");

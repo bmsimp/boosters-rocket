@@ -34,9 +34,9 @@ export default async function StoreSettingsPage() {
   ];
   // Leaving the portal's own store while books with a catalog are on is one way: said before the press.
   const noWayBack = books && current === "portal" ? `You can't choose the portal's store again while ${books.name} is on.` : undefined;
-  const into = await booksToMoveInto(); // the store is to move into them by itself
+  const into = await booksToMoveInto(); // staff may move the store, with its items, on Store items
   const offered = options.map((o) => ({ ...o, warn: o.value === "portal" || !noWayBack ? undefined
-    : o.value === books!.key ? (into ? `Wait for the move on Store items to keep items that can move. Choosing ${books!.name} now leaves them all behind, and you can't go back while ${books!.name} is on.`
+    : o.value === books!.key ? (into ? `To keep the items that can move, review the move on Store items instead. Choosing ${books!.name} here leaves them all behind, and that can't be undone in the portal.`
       : `Your current items leave the store, and none of them moves with it. ${noWayBack}`) : noWayBack,
     warnLink: into && o.value === books!.key ? { href: "/staff/store/items", label: "Open Store items" } : undefined }));
   const known = options.some((o) => o.value === current) ? current : "none";

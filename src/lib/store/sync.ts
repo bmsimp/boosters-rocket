@@ -15,7 +15,7 @@ import { db } from "@/lib/db/client";
 import { setting, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { Plugin, StoreCatalogItem } from "@/plugins/types";
-import { lockForMove, MOVE_LOCK_TIMEOUT, moveIntoBooks, type MoveWait } from "./books-move";
+import { lockForMove, MOVE_LOCK_TIMEOUT, moveIntoBooks, type MovePress, type MoveRefused } from "./books-move";
 import { sourceText } from "./rules";
 
 /** What a group's `source_id` starts with: an item the store made of several of the source's (Group as sizes). */
@@ -53,15 +53,20 @@ export function cleanItem(i: StoreCatalogItem): CleanItem | null {
 /** The source's id of an item that couldn't be kept this read, so it isn't taken for one the source stopped selling. */
 const idOf = (i: unknown): string => sourceText((i as { sourceId?: unknown } | null)?.sourceId, 200);
 
-export type SyncResult = { ok: true; items: number; added: number; gone: number; skipped: number; /** Why the portal's store didn't move into the books, with nothing saved. */ waits?: MoveWait; /** The portal's store moved into the books. */ moved?: true } | { ok: false; why: string };
+export type SyncResult = { ok: true; items: number; added: number; gone: number; skipped: number; /** Why a confirmed press didn't move the portal's store into the books, with nothing of the store saved. */ refused?: MoveRefused; /** The portal's store moved into the books. */ moved?: true } | { ok: false; why: string };
 
 /**
  * Reads the plugin's catalog and keeps it. A read that fails, or answers nothing while items are kept, changes nothing
  * (a source answering empty by mistake would otherwise take the whole store away). Only an item the source no longer
  * gives at all is marked gone: one it gave but that couldn't be read this time is left as it was, shown or not, and a
  * read cut at MAX_ITEMS marks nothing gone.
+ *
+ * `review`: the store is the portal's, and staff may move it into these books (./books-move.ts). Such a read keeps
+ * nothing of the store and never moves it: its list, kept by the books, is what staff look at before they confirm.
+ * `press`: staff's confirmed press, which alone moves it. Only moveStoreNow() (./pace.ts) gives one.
  */
-export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system", id: null, label: "store" }, o: { asked?: boolean; now?: Date; signal?: AbortSignal; move?: boolean } = {}): Promise<SyncResult> {
+export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system", id: null, label: "store" }, o: { asked?: boolean; now?: Date; signal?: AbortSignal; review?: boolean; press?: MovePress } = {}): Promise<SyncResult> {
+  const review = o.review === true || o.press !== undefined;
   const catalog = plugin.slots["store.catalog"];
   if (!catalog) return { ok: false, why: "no_catalog" };
   const source = plugin.key;
@@ -92,20 +97,23 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
   }
   const cut = read.length > MAX_ITEMS;
   skipped += Math.max(0, read.length - MAX_ITEMS);
-  // Every product the read says can be sold, past the number listed too: what the move checks an item's product against.
-  const sold = new Set(o.move ? read.flatMap((r) => cleanItem(r)?.sourceId ?? []) : []);
+  // Every product the read says can be sold, past the number listed too, with its words: what the move checks an item's
+  // product against.
+  const sold = new Map((o.press ? read : []).flatMap((r) => { const c = cleanItem(r); return c ? [[c.sourceId, { name: c.name, description: c.description }] as const] : []; }));
   return db.transaction(async (tx): Promise<SyncResult> => {
     // A paced read's save waits for no lock for long: it ends with its read, and a move holds up nothing families need.
-    if (catalog.pace) await tx.execute(sql`select set_config('lock_timeout', ${o.move ? MOVE_LOCK_TIMEOUT : "10s"}, true)`);
+    if (catalog.pace) await tx.execute(sql`select set_config('lock_timeout', ${review ? MOVE_LOCK_TIMEOUT : "10s"}, true)`);
     // What was read is no longer what would be (another company was connected): nothing of it is kept.
     if (catalog.pace && !(await catalog.pace.still(tx, scope!))) return { ok: false as const, why: "moved" };
     // Cut off while it waited: its claim is ending, and another read may begin.
     if (o.signal?.aborted) return { ok: false as const, why: "cut_off" };
-    // The portal's store moving into these books (section 9.5), the books' own locks first (the roster's above, the
-    // connection's here), then the store's. No longer to move (it moved meanwhile, was chosen, or the books were turned
-    // off), and this read saves nothing: the next one reads as things are.
-    if (o.move && !(await catalog.moveReady?.(tx, scope!))) return { ok: false as const, why: "not_ready" };
-    if (o.move && !(await lockForMove(tx, plugin))) return { ok: true as const, items: 0, added: 0, gone: 0, skipped: 0 };
+    // The portal's store, which staff may move into these books (section 9.5): the books' own locks first (the roster's
+    // above, the connection's here). Without their confirmed press it ends here, whatever was read. With one, the
+    // store's locks next: no longer to be moved (it moved meanwhile, was chosen, or the books were turned off), and it
+    // saves nothing.
+    if (review && !(await catalog.moveReady?.(tx, scope!))) return { ok: false as const, why: "not_ready" };
+    if (review && !o.press) return { ok: true as const, items: items.length, added: 0, gone: 0, skipped };
+    if (o.press && !(await lockForMove(tx, plugin))) return { ok: true as const, items: 0, added: 0, gone: 0, skipped: 0 };
     // One save at a time per source. A read that began before one already saved is out of date, and saves nothing.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
     const kept = await tx.select({ id: storeItem.id, sourceId: storeItem.sourceId }).from(storeItem).where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)));
@@ -114,12 +122,12 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       const key = `store.catalog.saved.${source}`;
       const [last] = await tx.select({ newer: sql<boolean>`(${setting.value}->>'at')::timestamptz > ${before.at}::timestamptz and (${setting.value}->>'at')::timestamptz <= clock_timestamp()` }).from(setting).where(eq(setting.key, key));
       if (last?.newer) return { ok: true as const, items: items.length, added: 0, gone: 0, skipped };
-      if (!o.move) await tx.insert(setting).values({ key, value: { at: before.at } }).onConflictDoUpdate({ target: setting.key, set: { value: { at: before.at }, updatedAt: new Date() } });
+      if (!o.press) await tx.insert(setting).values({ key, value: { at: before.at } }).onConflictDoUpdate({ target: setting.key, set: { value: { at: before.at }, updatedAt: new Date() } });
     }
-    if (o.move) {
-      const waits = await moveIntoBooks(tx, plugin, { scope: scope!, sold, actor });
-      if (waits === "read_again") return { ok: false as const, why: "read_again" };
-      if (waits) return { ok: true as const, items: 0, added: 0, gone: 0, skipped: 0, waits };
+    if (o.press) {
+      const refused = await moveIntoBooks(tx, plugin, { scope: scope!, sold, actor, press: o.press });
+      if (refused === "read_again") return { ok: false as const, why: "read_again" };
+      if (refused) return { ok: true as const, items: 0, added: 0, gone: 0, skipped: 0, refused };
       if (before) await tx.insert(setting).values({ key: `store.catalog.saved.${source}`, value: { at: before.at } })
         .onConflictDoUpdate({ target: setting.key, set: { value: { at: before.at }, updatedAt: new Date() } });
     }
@@ -196,7 +204,7 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     const goneMembers = [...memberOf].filter(([sourceId]) => !given.has(sourceId)).map(([, id]) => id);
     if (!cut) for (const id of goneMembers) await tx.update(storeOption).set({ goneAt: now, updatedAt: now }).where(and(eq(storeOption.id, id), isNull(storeOption.goneAt)));
     await writeAudit({ actor, action: "store.catalog.read", after: { source, items: items.length, added, gone: gone.length, skipped } }, tx);
-    return { ok: true as const, items: items.length, added, gone: gone.length, skipped, ...(o.move ? { moved: true as const } : {}) };
+    return { ok: true as const, items: items.length, added, gone: gone.length, skipped, ...(o.press ? { moved: true as const } : {}) };
   }).catch((e: unknown): SyncResult => {
     if (catalog.pace && lockTimedOut(e)) return { ok: false, why: "busy" };
     throw e;

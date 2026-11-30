@@ -107,21 +107,29 @@ export function Ungroup({ name, shown, empty, act }: { name: string; shown: bool
 }
 
 /**
- * Read items from the books while the portal's store is still to move into them: the read may move it, so it says so
- * first, behind a confirm. Its answer is drawn under the page's head.
+ * Move this store to the books, the press of its confirmation (items/move-drawer.tsx), which the Drawer goes with once
+ * it has worked: that answer is drawn under the page's head, and any other by the press, beside the list it is about.
  */
-export function ReadAndMove({ books, act }: { books: string; act: () => Promise<Done> }) {
+export function MoveStore({ books, act }: { books: string; act: () => Promise<Done> }) {
   const router = useRouter();
   const sayOnPage = usePageAnswer();
+  const [pending, start] = useTransition();
+  const [state, setState] = useState<Done | null>(null);
+  const answer = useRef<HTMLDivElement>(null);
+  const press = () => {
+    if (pending) return;
+    start(async () => {
+      const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
+      setState(r);
+      if (r.ok && !r.status) sayOnPage?.(r); else requestAnimationFrame(() => answer.current?.focus());
+      router.refresh();
+    });
+  };
   return (
-    <ConfirmDialog label="Read items and move this store" title={`Read items and move this store to ${books}?`} variant="outlined" size="lg" busyLabel="Reading…" answerHere={sayOnPage === null}
-      consequence={`If the read works, the store may move to ${books} and hide items that can't move, and this can't be undone in the portal.`}
-      act={async () => {
-        const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
-        if (r.ok) sayOnPage?.(r);
-        router.refresh();
-        return r;
-      }} />
+    <>
+      {state && <ActionOutcome state={state} ref={answer} />}
+      <p><Button size="lg" busy={pending} onClick={press}>{pending ? "Moving…" : `Move this store to ${books}`}</Button></p>
+    </>
   );
 }
 
