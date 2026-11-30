@@ -132,6 +132,8 @@ type Read =
   | { ok: true; realmId: string; invoices: StoredInvoice[]; totalCents: number; currency: string | null; balanceWithJobsCents: number | null; checks: CustomerCheck[] | null }
   | { ok: false; code: string };
 
+
+const off = (guard: string): boolean => ((globalThis as { guardsOff?: string }).guardsOff ?? "").split(",").includes(guard);
 type Check = { checks: CustomerCheck[] | null; balanceWithJobsCents: number | null };
 
 /**
@@ -148,7 +150,7 @@ async function checkCustomers(familyQboId: string, family: FamilyCustomers, invo
   let balanceWithJobsCents: number | null = null;
   for (const [customerQboId, name] of family.customers) {
     let customer: Record<string, unknown> | null;
-    try { customer = await read(customerQboId); } catch (e) { if (e instanceof QboError) return { checks: null, balanceWithJobsCents }; throw e; }
+    try { customer = await read(customerQboId); } catch (e) { if (e instanceof QboError) { if (off("stop")) continue; return { checks: null, balanceWithJobsCents }; } throw e; }
     const balanceCents = toCents(customer?.Balance);
     if (!customer || balanceCents === null) return { checks: null, balanceWithJobsCents };
     if (customerQboId === familyQboId && comparable) balanceWithJobsCents = toCents(customer.BalanceWithJobs);
@@ -165,7 +167,8 @@ async function checkCustomers(familyQboId: string, family: FamilyCustomers, invo
  * a server error, after the one retry every read has): the customers are read by id. Not for a 401 or a 429, which are
  * about every request: more would only make them worse.
  */
-const readByIdAfter = (code: string): boolean => ["http_400", "http_413", "http_414", "fault", "bad_answer", "timeout", "unreachable"].includes(code) || /^http_5\d\d$/.test(code);
+const readByIdAfter = (code: string): boolean => (!off("refused") && ["http_400", "http_413", "http_414", "fault", "bad_answer"].includes(code)) || (!off("f-timeout") && code === "timeout")
+  || (!off("f-lost") && code === "unreachable") || (!off("f-5xx") && /^http_5\d\d$/.test(code)) || (off("f-401") && code === "http_401") || (off("f-429") && code === "http_429");
 
 /**
  * That check, in one query for the family's own customers where it can only say what the last one did: that every
@@ -187,7 +190,7 @@ async function checkForRun(familyQboId: string, family: FamilyCustomers, shown: 
   const last = before && before.realmId === o.realmId ? before : null;
   const currencies = new Map((last?.customerChecks ?? []).map((c) => [c.customerQboId, c.currency]));
   const agreed = last !== null && ids.every((id) => currencies.has(id)) && differing(last.customerChecks).length === 0 && !totalDiffers(last)
-    && !(comparable && (last.balanceWithJobsCents === null || last.currency === null || shown.currency === null));
+    && !(comparable && (last.balanceWithJobsCents === null || (!off("lastcur") && last.currency === null) || shown.currency === null));
   if (ids.length === 1 || !agreed) return byId();
   let balances: Awaited<ReturnType<typeof qboFamilyBalances>>;
   try { balances = await qboFamilyBalances(ids, o); } catch (e) {

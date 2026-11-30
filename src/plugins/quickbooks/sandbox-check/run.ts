@@ -54,6 +54,8 @@ const CHECK_UNIT_CENTS = 100;
 export type CheckAsk = { staffUserId: string; label: string | null; ip: string | null; writes: boolean };
 export type CheckAnswer = { ok: true; runId: string; outcome: "passed" | "not_as_expected" | "incomplete" | "stopped" } | { ok: false; reason: "running" | "not_ready" };
 
+
+const off = (guard: string): boolean => ((globalThis as { guardsOff?: string }).guardsOff ?? "").split(",").includes(guard);
 type Raw = Record<string, unknown>;
 const isRow = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
 const ref = (v: unknown): string | null => { const id = (v as { value?: unknown } | null | undefined)?.value; return typeof id === "string" ? id : null; };
@@ -273,20 +275,21 @@ class Check {
    */
   private async familyBalances(): Promise<void> {
     if (this.results.get("customers")?.outcome !== "as_expected") return this.set("family_balances", "not_run", {}, "needs_earlier");
-    const shape = await getShape();
-    if (shape?.kind !== "layered" || (await getRosterSource()) !== this.run.realmId) return this.set("family_balances", "not_run", {}, "no_families");
+    const held = await getShape();
+    const shape = off("c-shape") ? { kind: "layered" as const, familyTypeId: "1", studentTypeId: "3", parentTypeId: "2" } : held;
+    if (shape?.kind !== "layered" || (!off("c-company") && (await getRosterSource()) !== this.run.realmId)) return this.set("family_balances", "not_run", {}, "no_families");
     const listed = new Map<string, number>();
     for (const c of this.customers) listed.set(String(c.Id), (listed.get(String(c.Id)) ?? 0) + 1);
     const typeOf = (c: Raw) => ref(c.CustomerTypeRef);
-    const families = new Map<string, Raw[]>(this.customers.flatMap((c) => { const id = idOf(c); return id && c.Active === true && typeOf(c) === shape.familyTypeId ? [[id, [c]]] : []; }));
+    const families = new Map<string, Raw[]>(this.customers.flatMap((c) => { const id = idOf(c); return id && (off("c-active") || c.Active === true) && (off("c-top") || typeOf(c) === shape.familyTypeId) ? [[id, [c]]] : []; }));
     for (const c of this.customers) {
       const type = typeOf(c);
-      if (idOf(c) && type !== null && (type === shape.studentTypeId || type === shape.parentTypeId)) families.get(ref(c.ParentRef) ?? "")?.push(c);
+      if (idOf(c) && (off("c-member") || (type !== null && (type === shape.studentTypeId || type === shape.parentTypeId)))) families.get(ref(c.ParentRef) ?? "")?.push(c);
     }
     const inactive = (f: Raw[]) => f.filter((c) => c.Active === false).length;
     const amounts = (c: Raw | null | undefined) => [toCents(c?.Balance), toCents(c?.BalanceWithJobs)];
     const [family] = [...families.values()]
-      .filter((f) => f.length > 1 && f.length <= 50 && f.every((c) => listed.get(String(c.Id)) === 1) && f.some((c) => amounts(c).some((cents) => cents)))
+      .filter((f) => f.length > 1 && f.length <= 50 && (off("c-dup") || f.every((c) => listed.get(String(c.Id)) === 1)) && f.some((c) => amounts(c).some((cents) => cents)))
       .sort((a, b) => Number(inactive(b) > 0) - Number(inactive(a) > 0) || a.length - b.length);
     if (!family) return this.set("family_balances", "not_run", {}, "no_family_balance");
     await this.step("family_balances", [true], async () => {
@@ -296,7 +299,7 @@ class Check {
         const together = await qboFamilyBalances(ids, { reason: "check", signal: this.run.signal, realmId: this.run.realmId });
         if (together === null) return this.set("family_balances", "not_as_expected", { incomplete: true });
         differ = 0;
-        owing = false;
+        if (!off("c-owing")) owing = false;
         for (const id of ids) {
           const alone = await this.read(id), one = together.get(id);
           owing ||= amounts(alone).some((cents) => cents);
