@@ -101,14 +101,18 @@ function becoming(items: readonly { id: string }[], links: ReadonlyMap<string, S
 
 /**
  * Of the items families see, those the move would hide as things stand in the list last read, for Store items to say
- * before it; null until a whole list has been read (what a product's price is isn't known before).
+ * before it; null until a whole list has been read (what a product's price is isn't known before). None when the move
+ * would wait instead, as families would be left with nothing (moveIntoBooks()).
  */
 export async function hiddenByMove(books: Plugin): Promise<Set<string> | null> {
   const items = await inStoreOrder(db);
   const links = await books.slots["store.catalog"]?.portalPreview?.(items.map((i) => i.id)) ?? null;
   if (links === null) return null;
   const becomes = becoming(items, links);
-  return new Set(items.filter((i) => i.shown && !becomes.has(i.id)).map((i) => i.id));
+  const shown = items.filter((i) => i.shown);
+  const [seen] = becomes.size === 0 ? [] : await db.select({ id: storeOption.id }).from(storeOption)
+    .where(and(inArray(storeOption.itemId, shown.filter((i) => becomes.has(i.id)).map((i) => i.id)), isNull(storeOption.goneAt))).limit(1);
+  return new Set(seen ? shown.filter((i) => !becomes.has(i.id)).map((i) => i.id) : []);
 }
 
 /**

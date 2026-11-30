@@ -302,7 +302,7 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
     let storeItemId = already?.id ?? null;
     if (!already && from) {
       // The item from before becomes it: the same row, so its sizes, prices, stock, photo and orders stay; its sizes are kept here.
-      const [moved] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, ownDescription: w.description, shown: false, name: got.name, updatedAt: now })
+      const [moved] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, ownDescription: w.description, description: got.description, shown: false, name: got.name, updatedAt: now })
         .where(and(eq(storeItem.id, from.id), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).returning({ id: storeItem.id });
       storeItemId = moved?.id ?? null;
     }

@@ -115,7 +115,7 @@ export function ReadAndMove({ books, act }: { books: string; act: () => Promise<
   const sayOnPage = usePageAnswer();
   return (
     <ConfirmDialog label="Read items and move this store" title={`Read items and move this store to ${books}?`} variant="outlined" size="lg" busyLabel="Reading…" answerHere={sayOnPage === null}
-      consequence={`If the read works, the store may move to ${books} and hide items that can't move, and you can't move it back while ${books} is on.`}
+      consequence={`If the read works, the store may move to ${books} and hide items that can't move, and this can't be undone in the portal.`}
       act={async () => {
         const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
         if (r.ok) sayOnPage?.(r);

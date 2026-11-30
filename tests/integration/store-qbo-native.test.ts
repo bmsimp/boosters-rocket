@@ -330,13 +330,15 @@ describe("Create an item in QuickBooks", () => {
   });
 
   it.each([["left as it was", "Sticks to any car."], ["changed", "Now in two sizes."], ["cleared", ""]])(
-    "shows families an item from before with the description staff sent, %s, after later reads too", async (_what, description) => {
+    "shows families an item from before with the description staff sent, %s, at once and after a read", async (_what, description) => {
       await seedStoreWhere("quickbooks");
       const lone = await seedStoreItem({ name: "Car magnet", description: "Sticks to any car.", shown: true, options: [{ name: "Small", priceCents: 500, stock: 3 }] });
       expect((await askItemCreate(ask({ name: "Car magnet", description, fromItemId: lone.itemId }), op())).ok).toBe(true);
-      await syncCatalog(quickbooks);
       await db.update(storeItem).set({ shown: true }).where(eq(storeItem.id, lone.itemId));
-      expect((await shownItems(await storeWhere())).find((i) => i.id === lone.itemId)!.description).toBe(description);
+      const seen = async () => (await shownItems(await storeWhere())).find((i) => i.id === lone.itemId)!.description;
+      expect(await seen()).toBe(description); // before any read
+      await syncCatalog(quickbooks);
+      expect(await seen()).toBe(description);
     });
 
   it("makes one item from before once: a read between a lost answer and its retry never parts it from its sizes", async () => {

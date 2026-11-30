@@ -265,7 +265,7 @@ describe("until the store moves", () => {
     expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("This store was chosen in Store settings");
   });
 
-  it("says what stopped it, and what to do about a wait before a later read that failed", async () => {
+  it("says what stopped the last read, and after a later failure no longer says why an earlier good one waited", async () => {
     asStaff(keeper);
     const staff = async () => { await db.execute(sql`update setting set value = value - 'staffAt' where key = 'store.catalog.pace.quickbooks'`); return readItemsAction(); };
     await db.transaction((tx) => setSwitchRecord(tx, { asked: { stateHash: "x", staffUserId: keeper.id, expiresAt: new Date(Date.now() + HOUR).toISOString(), fromRealmId: MONEY_REALM } }));
@@ -273,8 +273,12 @@ describe("until the store moves", () => {
     expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("or a change of company is under way. It&#x27;s tried again later");
     expect(await db.delete(setting).where(eq(setting.key, SWITCH_KEY)).returning()).toHaveLength(1);
     await db.delete(qboStoreItem);
-    await db.execute(sql`update setting set value = jsonb_set(value, '{failed}', 'false') where key = 'store.catalog.pace.quickbooks'`);
-    expect(await move()).toMatchObject({ ok: true, waits: "would_be_empty" });
+    // Staff's own press works, and ends the failure: the wait is said.
+    expect(await staff()).toMatchObject({ ok: true, status: "attention", message: expect.stringContaining("Moving now would leave families with no items") });
+    const waits = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(waits).toContain("Moving now would leave families with no items, so nothing moved.");
+    expect(await hiddenByMove(quickbooks)).toEqual(new Set()); // nothing moves, so nothing is said to be hidden by it
+    expect(waits).not.toContain("Hidden by the move");
     stub.failItems = true;
     expect((await staff()).ok).toBe(false);
     // Only the failure is said: the last good read's reason may no longer hold.
