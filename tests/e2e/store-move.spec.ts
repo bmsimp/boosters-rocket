@@ -92,6 +92,7 @@ test("the press confirms only a list staff have checked, whatever the answer dre
       const checking = page.getByText("The move is still being checked. Its answer will show here.");
       await go.click();
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0); // at once, though the press goes on
       await expect(checking).toBeVisible();
       await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
       await limited("too_soon"); // a minute from now, however long that took

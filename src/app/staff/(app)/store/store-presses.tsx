@@ -117,7 +117,9 @@ export function MoveStore({ books, hides, seen, act }: { books: string; hides: n
   const router = useRouter();
   const sayOnPage = usePageAnswer();
   const open = useSearchParams()?.get("move") === "store";
-  const [pending, start] = useTransition();
+  // Never a transition: React holds every other one, the address's that closes the Drawer among them, until it ends, and
+  // the answer would then go with the Drawer. This way it closes at once, and its press goes on.
+  const [pending, setPending] = useState(false);
   const [state, setState] = useState<Done | null>(null);
   const [checked, setChecked] = useState(seen);
   const goId = useId();
@@ -143,17 +145,19 @@ export function MoveStore({ books, hides, seen, act }: { books: string; hides: n
     if (pending || checked !== seen) return;
     unsaid.current = null;
     busy.current = true;
-    start(async () => {
+    setPending(true);
+    void (async () => {
       // An answer that never came says nothing of whether it moved.
       const r = await safely(() => act(checked), { ok: false, errors: ["We couldn't confirm whether the store moved. Reload the page to see where it is now."] } as Done);
       busy.current = false;
+      setPending(false);
       setState(r);
       const here = openNow.current && !(r.ok && !r.status);
       if (!here || promised.current) sayOnPage?.(r);
       promised.current = false;
       if (here) { unsaid.current = r; requestAnimationFrame(() => answer.current?.focus()); }
       router.refresh();
-    });
+    })();
   };
   const label = hides > 0 ? `Move this store and hide ${hides} ${hides === 1 ? "item" : "items"}` : `Move this store to ${books}`;
   return (
