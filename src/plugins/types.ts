@@ -486,6 +486,30 @@ export type Slots = {
     status(): Promise<{ connected: boolean; account: string | null }>;
     step(o: { canChange: boolean }): Promise<ReactNode>;
   };
+  /**
+   * What it holds through Boosters Rocket Connect, the portal's one registration with the relay, which the core keeps
+   * (src/lib/connect/registration.ts): tokens or an account issued through the relay are known there by this portal's
+   * id and key, and a connect through it in progress is redeemed under them, so while either stands neither the key nor
+   * the id may change. Read from every installed plugin that fills it, on or not. `held(tx)` locks the plugin's own
+   * connection row in the registration's transaction (after qbo_relay, in the order its own connect takes them), so a
+   * connect storing its tokens at the same moment waits for the change, or the change for it.
+   */
+  "connect.holds": ConnectHolds;
+};
+
+/** One service's hold on the registration: tokens through the relay (`connected`), or a connect through it in progress. */
+export type ConnectHeld = "connected" | { connectingMinutes: number } | null;
+export type ConnectHolds = {
+  /** The service's name in a sentence ("QuickBooks"), and the page where it is disconnected. */
+  name: string;
+  settings: { href: string; label: string };
+  /** Where it is connected, as a button's words ("Connect QuickBooks"), offered once the registration is ready. */
+  connect: { href: string; label: string };
+  /** What disconnecting it there ends beyond this portal, in one sentence, where that applies (QuickBooks' shared grant). */
+  disconnectNote?: string;
+  held(tx?: Tx): Promise<ConnectHeld>;
+  /** Whether it is connected at all, whichever way: the Connect page offers no Connect button for one that is. */
+  connected(): Promise<boolean>;
 };
 
 /**

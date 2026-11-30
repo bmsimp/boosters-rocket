@@ -7,7 +7,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
     api: { sandbox: qboBase.url, production: qboBase.url } }) };
 });
 const relayBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/plugins/quickbooks/connection/relay-address", () => ({ qboRelayUrl: () => relayBase.url }));
+vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => relayBase.url }));
 
 const who = vi.hoisted(() => ({ staff: null as null | { door: "staff"; staffUserId: string; name: string; email: string }, sessionOnly: false }));
 vi.mock("@/lib/auth/identity", () => ({
@@ -262,7 +262,7 @@ describe("connecting through Boosters Rocket", () => {
       await seedRelayRegistration(relay);
       await press();
       const state = sentState();
-      const { newRelayKey } = await import("@/plugins/quickbooks/connection/relay-sign");
+      const { newRelayKey } = await import("@/lib/connect/sign");
       const key = await newRelayKey(), sealed = secretBox().seal(key.privateKeyPkcs8, "qbo:relay-key");
       relay.beforeAnswer = { path: "/v1/connect/redeem", run: async () => {
         await db.update(qboRelay).set({ publicKey: key.publicKey, privateKeyCiphertext: sealed.ciphertext, privateKeyKeyId: sealed.keyId });

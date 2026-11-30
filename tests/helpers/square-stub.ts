@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { db } from "@/lib/db/client";
 import { qboRelay, squareConnection } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
-import { newRelayKey } from "@/plugins/quickbooks/connection/relay-sign";
+import { newRelayKey } from "@/lib/connect/sign";
 
 // A stand-in for Square's API and for Boosters Rocket Connect's Square routes, on one local server, so the Square store
 // plugin's tests never reach the real Square (src/plugins/square/api.ts's squareHosts() and the relay's address are
@@ -27,6 +27,8 @@ export type SquareStub = {
   priceDrift: number;
   /** A status every Square API request answers instead, once. */
   failNext: number | null;
+  /** Run once before the seller is read back (/v2/merchants/me): something changing while a connect is under way. */
+  beforeSellerRead: (() => Promise<void>) | null;
   codes: Set<string>;
   /** Boosters Rocket Connect's side: the portal's registered key, the redemption codes it issued, and its forwarding key. */
   relay: { publicKey: string | null; issued: Map<string, { portalState: string; environment: string }>; started: { portal_state: string; environment: string }[] };
@@ -79,7 +81,7 @@ export async function startSquareStub(): Promise<SquareStub> {
     ];
     stub.objects = stubCatalog();
     stub.counts = [{ catalog_object_id: "VARYM", quantity: "12", location_id: STUB_LOCATION }, { catalog_object_id: "VARAL", quantity: "4", location_id: STUB_LOCATION }];
-    stub.orders = new Map(); stub.payments = new Map(); stub.links = new Map(); stub.priceDrift = 0; stub.failNext = null; stub.codes = new Set(["code-from-square-0001"]);
+    stub.orders = new Map(); stub.payments = new Map(); stub.links = new Map(); stub.priceDrift = 0; stub.failNext = null; stub.codes = new Set(["code-from-square-0001"]); stub.beforeSellerRead = null;
     stub.relay = { publicKey: null, issued: new Map(), started: [] };
   };
   fill();
@@ -111,7 +113,7 @@ export async function startSquareStub(): Promise<SquareStub> {
       const json = (status: number, value: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)); };
       const b = (body ?? {}) as Record<string, unknown>;
       const p = url.pathname;
-      if (p.startsWith("/v1/square/")) return relay(p, b, json, req.headers, raw);
+      if (p.startsWith("/v1/square/") || p === "/v1/portal/check") return relay(p, b, json, req.headers, raw);
       if (p.startsWith("/v2/") && stub.failNext !== null) { const s = stub.failNext; stub.failNext = null; return json(s, { errors: [{ category: "API_ERROR", code: "INTERNAL_SERVER_ERROR", detail: "words the portal must never keep" }] }); }
       if (p === "/oauth2/token") {
         if (b.grant_type === "authorization_code" && (!stub.codes.has(String(b.code)) || !b.client_secret)) return json(401, { message: "Not Authorized", type: "service.not_authorized" });
@@ -122,7 +124,11 @@ export async function startSquareStub(): Promise<SquareStub> {
       if (p === "/oauth2/revoke") return json(200, { success: true });
       const auth = String(req.headers.authorization ?? "");
       if (!auth.startsWith("Bearer EAAAstub-access-")) return json(401, { errors: [{ category: "AUTHENTICATION_ERROR", code: "UNAUTHORIZED" }] });
-      if (p === "/v2/merchants/me") return json(200, { merchant: stub.merchant });
+      if (p === "/v2/merchants/me") {
+        const before = stub.beforeSellerRead;
+        stub.beforeSellerRead = null;
+        return void (before ?? (async () => {}))().then(() => json(200, { merchant: stub.merchant }));
+      }
       if (p === "/v2/locations") return json(200, { locations: stub.locations });
       if (p === "/v2/catalog/list") {
         // Two pages, as Square pages a longer catalog.
@@ -170,6 +176,10 @@ export async function startSquareStub(): Promise<SquareStub> {
   async function relay(p: string, b: Record<string, unknown>, json: (s: number, v: unknown) => void, headers: Record<string, string | string[] | undefined>, raw: string) {
     // Every relay request is signed by the portal's registered key, as the relay checks it.
     if (!stub.relay.publicKey || !(await signedByPortal(stub.relay.publicKey, p, headers, raw))) return json(401, { error: "unauthorized" });
+    // The registration's check (the core's, src/lib/connect/relay.ts): the relay knows this portal by its id and key.
+    if (p === "/v1/portal/check") {
+      return headers["x-brc-portal"] === STUB_PORTAL_ID ? json(200, { status: "ok", portal: { name: "Stub Band Boosters", environments: ["production"] } }) : json(401, { error: "unauthorized" });
+    }
     if (p === "/v1/square/connect/start") { stub.relay.started.push(b as never); return json(200, { url: `${stub.base}/v1/square/connect/go/ticket-${"x".repeat(20)}${++n}` }); }
     if (p === "/v1/square/connect/redeem") {
       const got = stub.relay.issued.get(String(b.code));
@@ -214,7 +224,7 @@ export async function relayForwardHeaders(path: string, body: string, o: { at?: 
   return { "x-brc-timestamp": ts, "x-brc-nonce": nonce, "x-brc-signature": sig };
 }
 
-/** The portal registered with Boosters Rocket Connect (the qbo_relay row, as QuickBooks settings leaves it), and the stub told its key. */
+/** The portal registered with Boosters Rocket Connect (the qbo_relay row, as Settings, Boosters Rocket Connect leaves it), and the stub told its key. */
 export async function seedRelayRegistered(stub: SquareStub): Promise<void> {
   const key = await newRelayKey();
   const sealed = secretBox().seal(key.privateKeyPkcs8, "qbo:relay-key");

@@ -9,7 +9,7 @@ import { relayRefresh } from "./relay";
 const TIMEOUT_MS = 15_000;
 const REFRESH_EARLY_MS = 5 * 60_000;
 export const QBO_PAGE = 1000;
-export const QBO_AAD = { secret: "qbo:client-secret", access: "qbo:access-token", refresh: "qbo:refresh-token", relayKey: "qbo:relay-key" } as const;
+export const QBO_AAD = { secret: "qbo:client-secret", access: "qbo:access-token", refresh: "qbo:refresh-token" } as const;
 export const WORKER_ACTOR = { door: "system", id: null, label: "worker" } as const;
 
 export type TokenSet = { accessToken: string; refreshToken: string; accessExpiresAt: Date; refreshExpiresAt: Date };

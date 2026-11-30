@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canonical, importRelayKey, newNonce, newRelayKey, signedHeaders } from "@/plugins/quickbooks/connection/relay-sign";
+import { canonical, importRelayKey, newNonce, newRelayKey, signedHeaders } from "@/lib/connect/sign";
 
 /**
  * A vector made on 2026-11-24 with the relay repository's own signer (bmsimp/boosters-rocket-connect, src/sign.ts

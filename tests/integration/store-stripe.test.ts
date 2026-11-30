@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 // Stripe and the relay's Stripe half, faked on one local server (tests/helpers/stripe-stub.ts): nothing here calls Stripe.
 const base = vi.hoisted(() => ({ url: "" }));
 vi.mock("@/plugins/stripe/api-base", () => ({ stripeApiBase: () => base.url }));
-vi.mock("@/plugins/quickbooks/connection/relay-address", () => ({ qboRelayUrl: () => base.url }));
+vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => base.url }));
 
 import { asStaff, redirectOf, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
@@ -22,9 +22,8 @@ import { GET as callback } from "@/app/api/stripe/callback/route";
 import { POST as webhook } from "@/app/api/store/webhook/[key]/route";
 import { STRIPE_AAD } from "@/plugins/stripe/keys";
 import { signatureHolds } from "@/plugins/stripe/webhook";
-import { newRelayKey } from "@/plugins/quickbooks/connection/relay-sign";
-import { QBO_AAD } from "@/plugins/quickbooks/connection/client";
-import { RELAY_KEY_AAD } from "@/plugins/stripe/relay";
+import { newRelayKey } from "@/lib/connect/sign";
+import { CONNECT_KEY_AAD } from "@/lib/connect/relay";
 import { resetDb, seedStaff } from "../helpers/db";
 import { FAMILY_A, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedStoreItem, seedStoreOrder, seedStoreWhere } from "../helpers/store";
@@ -202,6 +201,22 @@ describe("connecting through Boosters Rocket", () => {
     expect((await auditsOf("store.connect.refused")).map((r) => (r.after as { reason: string }).reason)).toEqual(["key", "code"]);
   });
 
+  it("keeps nothing when the registration changed while the connect was under way", async () => {
+    await registered();
+    asStaff(admin);
+    await redirectOf(connectStripeAction());
+    // Between the redemption and the store, the portal's key is replaced (the state was spent, so nothing held it).
+    stub.beforeAccountRead = async () => {
+      const key = await newRelayKey();
+      const sealed = secretBox().seal(key.privateKeyPkcs8, "qbo:relay-key");
+      await db.update(qboRelay).set({ publicKey: key.publicKey, privateKeyCiphertext: sealed.ciphertext, privateKeyKeyId: sealed.keyId, portalId: null });
+    };
+    await back({ code: stub.grantFor(stub.started[0]!, { accountId: "acct_1Connected", key: RELAY_KEY, livemode: true }), state: stub.started[0]! });
+    expect(await row()).toMatchObject({ way: null, accountId: null, keyCiphertext: null, refusal: "code" });
+    expect([...stub.webhooks.values()]).toEqual([]);
+    expect((await auditsOf("store.connected"))).toHaveLength(0);
+  });
+
   it("with no registration, starts nothing and says why", async () => {
     asStaff(admin);
     expect(await redirectOf(connectStripeAction())).toBe("/staff/settings/store");
@@ -361,7 +376,7 @@ describe("checking out on Stripe", () => {
 
 describe("the signature check", () => {
   it("opens the portal's registration key under the label it is sealed with", () => {
-    expect(RELAY_KEY_AAD).toBe(QBO_AAD.relayKey);
+    expect(CONNECT_KEY_AAD).toBe("qbo:relay-key");
   });
 
   it("takes any of several v1 signatures, and refuses one a byte off or outside five minutes", () => {

@@ -1,6 +1,6 @@
 /**
  * The "Powered by Boosters Rocket" badge (brand/BRAND.md, co-branding): the club's name, logo and color lead, and the
- * product is credited here and nowhere louder. One ink (`--badge-ink`) in the footer of every portal page, parent and
+ * product is credited here and nowhere louder (its logo on Boosters Rocket Connect names that service). One ink (`--badge-ink`) in the footer of every portal page, parent and
  * staff; in full color under the sign-in form. It is not a setting: no club setting removes or changes it.
  *
  * It is the kit's outlined badge (brand/logos/powered-by-mono.svg and powered-by-color-light.svg), drawn inline and

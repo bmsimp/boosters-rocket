@@ -469,7 +469,7 @@ export function Gallery() {
           <div className="ds-pane"><p className="page-title">Settings</p><p className="lede">On a page with a list pane of its own, the list docks beside the compact rail, 24px from the page.</p></div>
         </div>
       </Section>
-      <Section id="powered-by" name="Powered by" use="The product's credit, the club leading everywhere else (brand/BRAND.md). One ink in the footer of every portal page, parent and staff; in the product's colors under the sign-in form. A link to boostersrocket.com whose name says so. No club setting removes it; never put the product's indigo or flame anywhere else in the portal." importLine={`import { PoweredBy } from "@/app/components/powered-by";`}>
+      <Section id="powered-by" name="Powered by" use="The product's credit, the club leading everywhere else (brand/BRAND.md). One ink in the footer of every portal page, parent and staff; in the product's colors under the sign-in form. A link to boostersrocket.com whose name says so. No club setting removes it; never put the product's indigo or flame anywhere else in the portal but the setup pages' icon and the Boosters Rocket Connect item's logo." importLine={`import { PoweredBy } from "@/app/components/powered-by";`}>
         <div className="ds-pair">
           {MODES.map(({ mode, label, theme, contrast }) => (
             <div key={mode} className="theme-sample" data-theme={theme} data-contrast={contrast}>

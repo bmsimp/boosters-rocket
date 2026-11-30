@@ -24,6 +24,13 @@ export const square = {
   runJobs: async () => [],
   health: async () => (await import("@/plugins/square/health")).squareHealthLines(),
   slots: {
+    // What it holds through Boosters Rocket Connect, the core's registration: tokens through the relay, or a connect in progress.
+    "connect.holds": {
+      name: "Square", settings: { href: "/staff/settings/square", label: "Square settings" },
+      connect: { href: "/staff/settings/square", label: "Connect Square" },
+      held: async (tx) => (await import("@/plugins/square/connection")).relayHold(tx),
+      connected: async () => Boolean((await (await import("@/plugins/square/connection")).squareRow())?.tokenMode),
+    },
     "settings.status": async (health) => (await import("@/plugins/square/health")).squareSettingsStatus(health),
     "store.catalog": {
       read: async () => (await import("@/plugins/square/catalog")).readSquareCatalog(),

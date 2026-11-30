@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { PLUGINS_ON_KEY, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
+import { PLUGINS_ON_KEY, type ConnectHolds, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
 import { quickbooks } from "./quickbooks/plugin";
 import { square } from "./square/plugin";
 import { stripe } from "./stripe/plugin";
@@ -123,3 +123,9 @@ const NO_SENDS: RecordSends = {
  * plugin's that fills it, whether it is on or not, as before the move.
  */
 export const recordSends = (): RecordSends => INSTALLED.find((p) => p.slots["records.sends"])?.slots["records.sends"] ?? NO_SENDS;
+
+/**
+ * What the installed plugins hold through Boosters Rocket Connect (the slot `connect.holds`), on or not: a plugin turned
+ * off may still hold tokens the relay knows by this portal's registration.
+ */
+export const connectHolders = (): (ConnectHolds & { key: string })[] => INSTALLED.flatMap((p) => { const h = p.slots["connect.holds"]; return h ? [{ ...h, key: p.key }] : []; });

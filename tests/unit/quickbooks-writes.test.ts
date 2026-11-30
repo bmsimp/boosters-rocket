@@ -593,7 +593,8 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
   // scanned with the rest, on purpose. src/plugins/quickbooks/links (stage 4's slice M3a: the link presses take the client's own
   // isQboId(), and send nothing) is scanned too, so nothing there ever names a write. A new folder that calls QuickBooks
   // is found by the test below.
-  const sources = [...read("src/plugins/quickbooks"), ...read("src/lib/jobs"),
+  // src/lib/connect: the core's signed call to Boosters Rocket Connect, which QuickBooks' relay calls go through.
+  const sources = [...read("src/plugins/quickbooks"), ...read("src/lib/jobs"), ...read("src/lib/connect"),
     ...everything.filter((s) => s.file === CONTACT_EDITS || s.file === CONTACT_QUEUE || s.file === EMAIL_CHANGE)];
   const clientSource = sources.find((s) => s.file === CLIENT)!.text;
   const client = code(clientSource);
@@ -639,14 +640,16 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
 
   it("sends nothing but GET, except to Intuit's token and revoke endpoints and the one customer update", () => {
     const posts = sources.flatMap((s) => Array.from({ length: postsIn(s.text) }, () => s.file));
-    // The token request, the customer update, the email update, the roster writes' sender, the invoice writes' sender
-    // and the store item's sender (the store spec's slice Q1) in the client; the revoke in the connection; the signed
-    // call to Boosters Rocket Connect, the relay (Connect through Boosters Rocket's slice 1), which reaches the relay's
-    // address alone and never QuickBooks' API.
-    expect(posts.sort()).toEqual([CLIENT, CLIENT, CLIENT, CLIENT, CLIENT, CLIENT, "src/plugins/quickbooks/connection/connection.ts", "src/plugins/quickbooks/connection/relay.ts"]);
-    const relay = sources.find((s) => s.file === "src/plugins/quickbooks/connection/relay.ts")!.text;
+    // The token request, the customer update, the email update, the roster writes' sender, the invoice writes'
+    // sender and the store item's sender (the store spec's slice Q1) in the client; the revoke in the connection; the signed call to Boosters Rocket Connect, the relay
+    // (Connect through Boosters Rocket's slice 1), which reaches the relay's address alone and never QuickBooks' API:
+    // since the registration moved into the core, the core's one signed POST (src/lib/connect/relay.ts), which
+    // QuickBooks' relay calls go through, and which makes none of its own.
+    expect(posts.sort()).toEqual(["src/lib/connect/relay.ts", CLIENT, CLIENT, CLIENT, CLIENT, CLIENT, CLIENT, "src/plugins/quickbooks/connection/connection.ts"]);
+    const relay = sources.find((s) => s.file === "src/lib/connect/relay.ts")!.text;
     expect(fetchCalls(relay)).toHaveLength(1);
-    expect(fetchCalls(relay)[0]).toContain("`${qboRelayUrl()}${path}`");
+    expect(fetchCalls(relay)[0]).toContain("`${connectRelayUrl()}${path}`");
+    expect(fetchCalls(sources.find((s) => s.file === "src/plugins/quickbooks/connection/relay.ts")!.text)).toEqual([]);
     const methods = (text: string) => methodsIn(text).map((m) => m.is);
     expect(methods(bodyOf("tokenRequest"))).toEqual(["POST"]);
     expect(bodyOf("tokenRequest")).toContain("(await oauthEndpoints(environment)).token"); // Intuit's discovery document, or its checked fallback

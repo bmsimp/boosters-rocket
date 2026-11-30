@@ -1,60 +1,25 @@
-// The portal's signed calls to Boosters Rocket Connect, the relay (its SPEC.md sections 2 and 4; the portal's half is
-// docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md): check the registration, start a connect,
-// redeem its return, refresh the tokens, revoke them, and forget a connect the portal refused. Every call is signed with
-// the portal's own key (./relay-sign.ts), sent to QBO_RELAY_URL only (./relay-address.ts), never follows a redirect and
-// gives up after 15 seconds. The relay's answers are untrusted: the go address must be the relay's own, the company is
-// digits, the tokens are read as Intuit's are, and nothing it says is kept or shown but a fixed word. Every answer, or
-// the lack of one, is marked for Health (RELAY_MARK): times and a fixed word, never a token, a code, a body or an id.
+// QuickBooks' signed calls to Boosters Rocket Connect, the relay (its SPEC.md sections 2 and 4; the portal's half is
+// docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md): start a connect, redeem its return,
+// refresh the tokens, revoke them, and forget a connect the portal refused. Each is one signed POST through the core's
+// signer (src/lib/connect/relay.ts, the portal's one registration with the relay), which marks every answer, or the lack
+// of one, for Health (RELAY_MARK). The relay's answers are untrusted: the go address must be the relay's own, the
+// company is digits, the tokens are read as Intuit's are, and nothing it says is kept or shown but a fixed word.
 //
-// Staff and worker code only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): it opens the portal's
-// private key to sign, and carries the club's refresh token.
-import { eq, sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { qboRelay, setting, type QboEnvironment } from "@/lib/db/schema";
-import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
+// Staff and worker code only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): it carries the club's
+// refresh token.
+import type { QboEnvironment } from "@/lib/db/schema";
+import { ConnectRelayError, relayField as field, relayGoAddress as goAddress, signedRelayPost, type ConnectFailure, type SignedAs } from "@/lib/connect/relay";
 import { QboError } from "./endpoints";
-import { intuitRefusal, QBO_AAD, tokenSetFrom, type TokenSet } from "./client";
-import { qboRelayUrl } from "./relay-address";
-import { importRelayKey, signedHeaders } from "./relay-sign";
+import { intuitRefusal, tokenSetFrom, type TokenSet } from "./client";
 
-const TIMEOUT_MS = 15_000;
 export const RELAY_PATHS = {
   start: "/v1/connect/start", redeem: "/v1/connect/redeem", refresh: "/v1/token/refresh", revoke: "/v1/token/revoke",
   check: "/v1/portal/check", forget: "/v1/connection/forget",
 } as const;
 const GO_PATH = "/v1/connect/go/";
 
-/** When the relay last answered and last failed, and how, for the Health page's line about it (slice 4). */
-export const RELAY_MARK = "health.mark.quickbooks_relay";
-export const RELAY_FAIL_WORDS = ["unauthorized", "busy", "unreachable", "relay_error"] as const;
-export type RelayFailWord = (typeof RELAY_FAIL_WORDS)[number];
-export type RelayMark = { lastOkAt: string | null; lastFailAt: string | null; lastFailWord: RelayFailWord | null };
-const EMPTY_MARK: RelayMark = { lastOkAt: null, lastFailAt: null, lastFailWord: null };
-
-export async function readRelayMark(): Promise<RelayMark | null> {
-  const [row] = await db.select().from(setting).where(eq(setting.key, RELAY_MARK));
-  return row ? { ...EMPTY_MARK, ...(row.value as Partial<RelayMark>) } : null;
-}
-
-/**
- * Records one signed call's outcome. Under a lock of its key, so two calls at once take turns and neither is lost.
- * Never throws: a mark that can't be written must not stop a refresh, and the next call writes it again. It runs
- * outside the caller's transaction, so a refresh that rolls back still leaves its mark.
- */
-async function markRelay(outcome: { ok: true } | { ok: false; word: RelayFailWord }, now = new Date()): Promise<void> {
-  try {
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`booster.mark:${RELAY_MARK}`}))`);
-      const [row] = await tx.select().from(setting).where(eq(setting.key, RELAY_MARK));
-      const before: RelayMark = row ? { ...EMPTY_MARK, ...(row.value as Partial<RelayMark>) } : EMPTY_MARK;
-      const at = now.toISOString();
-      const next: RelayMark = outcome.ok ? { ...before, lastOkAt: at } : { ...before, lastFailAt: at, lastFailWord: outcome.word };
-      await tx.insert(setting).values({ key: RELAY_MARK, value: next }).onConflictDoUpdate({ target: setting.key, set: { value: next, updatedAt: now } });
-    });
-  } catch {
-    // Nothing to do: the next call writes it again.
-  }
-}
+// The Health mark and the registration's check are the core's now; read from here as before.
+export { readRelayMark, RELAY_MARK, RELAY_FAIL_WORDS, relayCheck, type RelayFailWord, type RelayMark, type RelayCheck, type SignedAs } from "@/lib/connect/relay";
 
 /** The words of each failure that isn't Intuit's own. The code goes in `last_error` and decides what Health says. */
 const FAILURES = {
@@ -72,84 +37,33 @@ const FAILURES = {
 export type RelayFailureCode = keyof typeof FAILURES;
 const failure = (code: RelayFailureCode) => new QboError(FAILURES[code], code);
 
-/** The registration a call was signed under: the portal id and the public key (never the private half). */
-export type SignedAs = { portalId: string; publicKey: string };
-type Signer = SignedAs & { key: CryptoKey };
+/** The core's fixed word for a call that gave no answer to read, in QuickBooks' codes, as the calls always threw them. */
+const CODE_OF: Record<Exclude<ConnectFailure, "unreadable">, RelayFailureCode> = {
+  not_registered: "relay_not_registered", unreachable: "relay_unreachable", server: "relay_unreachable", bad_answer: "relay_error",
+  status: "relay_error", unauthorized: "relay_unauthorized", busy: "relay_busy",
+};
 
 /**
- * The portal's id and its signing key, opened from qbo_relay. Refused when the portal isn't registered yet. `as` signs
- * under an earlier registration instead: its id, with the key held now, and only while that key is still the one it
- * named (a new key can't sign for the old one).
+ * One signed POST through the core's signer, every outcome marked for Health. Answers the relay's status and JSON body
+ * for a 200 or a 400 (the call decides what a 400 means); throws a QboError for anything else: no answer
+ * (`relay_unreachable`), a 401 (`relay_unauthorized`), a 429 (`relay_busy`), a 5xx (`relay_unreachable`) and any other
+ * status or an unreadable answer (`relay_error`).
  */
-async function relaySigner(as?: SignedAs): Promise<Signer> {
-  const [r] = await db.select().from(qboRelay);
-  if (!r?.portalId || (as && as.publicKey !== r.publicKey)) throw failure("relay_not_registered");
-  const portalId = as?.portalId ?? r.portalId;
+async function signedPost(path: string, payload: Record<string, unknown>, o: { as?: SignedAs } = {}): Promise<{ status: 200 | 400; body: unknown; signedAs: SignedAs }> {
   try {
-    return { portalId, publicKey: r.publicKey, key: await importRelayKey(secretBox().open({ ciphertext: r.privateKeyCiphertext, keyId: r.privateKeyKeyId }, QBO_AAD.relayKey)) };
+    return await signedRelayPost(path, payload, { as: o.as, mark: "all" });
   } catch (e) {
-    if (e instanceof SecretBoxError) throw new QboError("The portal's Boosters Rocket key can't be read with this server's encryption key.", "unreadable");
-    throw e;
+    if (!(e instanceof ConnectRelayError)) throw e;
+    if (e.code === "unreadable") throw new QboError("The portal's Boosters Rocket key can't be read with this server's encryption key.", "unreadable");
+    throw failure(CODE_OF[e.code]);
   }
 }
-
-/**
- * One signed POST. Answers the relay's status and JSON body for a 200 or a 400 (the call decides what a 400 means);
- * throws, after marking it, for no answer (`relay_unreachable`), a 401 (`relay_unauthorized`), a 429 (`relay_busy`)
- * and any other status (`relay_unreachable` for a 5xx, marked `unreachable`; `relay_error` otherwise). The body is
- * signed as the exact bytes sent. `markFailures: false` (the registration's check) marks only an answer: Health's mark
- * says how the real calls (connect, refresh, revoke, forget) fare, which a check pressed by hand mustn't overwrite.
- */
-async function signedPost(path: string, payload: Record<string, unknown>, o: { as?: SignedAs; markFailures?: boolean } = {}): Promise<{ status: 200 | 400; body: unknown; signedAs: SignedAs }> {
-  const signer = await relaySigner(o.as);
-  const signedAs = { portalId: signer.portalId, publicKey: signer.publicKey };
-  const failed = async (word: RelayFailWord) => { if (o.markFailures !== false) await markRelay({ ok: false, word }); };
-  const body = JSON.stringify(payload);
-  let res: Response;
-  try {
-    res = await fetch(`${qboRelayUrl()}${path}`, {
-      method: "POST", body, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { ...(await signedHeaders({ portalId: signer.portalId, privateKey: signer.key, verb: "POST", path, body })), accept: "application/json" },
-    });
-  } catch {
-    await failed("unreachable");
-    throw failure("relay_unreachable");
-  }
-  if (res.status === 200 || res.status === 400) {
-    let answer: unknown;
-    try { answer = await res.json(); } catch {
-      await failed("relay_error");
-      throw failure("relay_error");
-    }
-    await markRelay({ ok: true });
-    return { status: res.status, body: answer, signedAs };
-  }
-  await res.body?.cancel().catch(() => {});
-  if (res.status === 401) { await failed("unauthorized"); throw failure("relay_unauthorized"); }
-  if (res.status === 429) { await failed("busy"); throw failure("relay_busy"); }
-  // A 5xx is the relay down behind its edge, or failing to reach Intuit: unreachable, as the code says (spec §5, Refresh).
-  const unreachable = res.status >= 500;
-  await failed(unreachable ? "unreachable" : "relay_error");
-  throw failure(unreachable ? "relay_unreachable" : "relay_error");
-}
-
-const field = (body: unknown, key: string): unknown => (typeof body === "object" && body !== null ? (body as Record<string, unknown>)[key] : undefined);
 
 /**
  * The address to send an Admin's browser to, if the relay's answer is one of its own one-time go addresses: the relay's
  * origin, its go path and a ticket of URL-safe characters, nothing else. Null for anything else.
  */
-export function relayGoAddress(url: unknown): string | null {
-  if (typeof url !== "string" || url.length > 500) return null;
-  const prefix = `${qboRelayUrl()}${GO_PATH}`;
-  if (!url.startsWith(prefix) || !/^[A-Za-z0-9_-]{16,200}$/.test(url.slice(prefix.length))) return null;
-  try {
-    const u = new URL(url);
-    return u.origin === qboRelayUrl() && u.search === "" && u.hash === "" && u.username === "" && u.password === "" ? url : null;
-  } catch {
-    return null;
-  }
-}
+export const relayGoAddress = (url: unknown): string | null => goAddress(url, GO_PATH);
 
 /** Connect, step 1: a one-time address on the relay for this attempt. `portalState` is the portal's own single-use state. */
 export async function relayStart(environment: QboEnvironment, portalState: string): Promise<string> {
@@ -229,32 +143,4 @@ export async function relayForget(environment: QboEnvironment, realmId: string, 
   } catch {
     return false;
   }
-}
-
-export type RelayCheck =
-  | { answer: "registered"; name: string; environments: QboEnvironment[] }
-  | { answer: "not_matching" }
-  | { answer: "unreachable" };
-
-/**
- * Registration's check (spec section 5, "Checking the registration"): whether the relay knows this portal by the id
- * saved and the key it signs with. A 200 is "registered", with the name the relay holds (text only, at most 200
- * characters; shown as text and never kept) and the environments it allows (only the two it may name); a 401 is
- * "not_matching" (the id or the key isn't what was registered, or the portal was revoked); anything else, a 429
- * included, is "unreachable", to try again. It never throws for the relay's answer, and changes nothing but the mark,
- * and that only when the relay answers: its 401, 429 or silence leaves Health's mark to the real calls.
- */
-export async function relayCheck(): Promise<RelayCheck> {
-  let r: { status: 200 | 400; body: unknown };
-  try {
-    r = await signedPost(RELAY_PATHS.check, {}, { markFailures: false });
-  } catch (e) {
-    if (e instanceof QboError && e.code === "relay_unauthorized") return { answer: "not_matching" };
-    if (e instanceof QboError) return { answer: "unreachable" };
-    throw e;
-  }
-  const portal = field(r.body, "portal"), name = field(portal, "name"), environments = field(portal, "environments");
-  if (r.status !== 200 || field(r.body, "status") !== "ok" || typeof name !== "string") return { answer: "unreachable" };
-  const allowed = Array.isArray(environments) ? (["production", "sandbox"] as const).filter((e) => environments.includes(e)) : [];
-  return { answer: "registered", name: name.trim().slice(0, 200), environments: allowed };
 }

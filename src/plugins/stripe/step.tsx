@@ -59,8 +59,8 @@ export async function stripeStep({ canChange }: { canChange: boolean }) {
         </>
       ) : (
         <>
-          <p>Connect with a key from the club&apos;s Stripe account.</p>
-          <div className="row-actions">{ownKey}</div>
+          <p>Connect with a key from the club&apos;s Stripe account, or register this portal with Boosters Rocket to sign in to Stripe instead.</p>
+          <div className="row-actions">{ownKey}<LinkButton variant="outlined" href="/staff/settings/connect">Register this portal</LinkButton></div>
         </>
       )}
     </div>

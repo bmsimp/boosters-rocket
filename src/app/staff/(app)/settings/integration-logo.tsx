@@ -6,10 +6,12 @@ import type { IntegrationRowKey } from "./statuses";
  * sources; they belong to their owners). Documenso's mark is one ink (`currentColor`, as Documenso draws it), so its
  * file is a mask filled with the page's ink, in light and dark alike. QuickBooks' ball keeps its green and white in both
  * modes and is drawn at Intuit's smallest allowed size, 26px, with half its height clear on every side, so its tile
- * (`logo-qb`) is larger than the others. SMTP is no vendor: a plain envelope in the page's ink. The name beside the
- * tile says what it is, so the tile is hidden from a screen reader.
+ * (`logo-qb`) is larger than the others. SMTP is no vendor: a plain envelope in the page's ink. Boosters Rocket
+ * Connect has the kit's own mark (the owner's word of 2026-11-29): its light and dark files, both in the page, the
+ * stylesheet showing one, at 32px, the smallest the full-trail mark is drawn, with half its disc's height clear on
+ * every side (`logo-connect`). The name beside the tile says what it is, so the tile is hidden from a screen reader.
  */
-type Mark = { src: string; size?: number } | { text: string } | { mail: true } | { ink: "documenso" };
+type Mark = { src: string; size?: number } | { text: string } | { mail: true } | { light: string; dark: string } | { ink: "documenso" };
 const MARKS: Record<IntegrationRowKey, Mark> = {
   quickbooks: { src: "/integrations/quickbooks/qb-ball.svg", size: 26 },
   documenso: { ink: "documenso" },
@@ -19,6 +21,8 @@ const MARKS: Record<IntegrationRowKey, Mark> = {
   "staff-google": { src: "/integrations/google.svg" },
   // No vendor file of Square's is kept here yet: its name, in the page's ink, until one is added from Square's own kit.
   square: { text: "Sq" },
+  // The kit's mark, its files unaltered (brand/logos/), one for a light page and one for a dark one.
+  connect: { light: "/integrations/boosters-rocket/mark-color.svg", dark: "/integrations/boosters-rocket/mark-color-dark-bg.svg" },
 };
 
 export function IntegrationLogo({ of, size = "row" }: { of: IntegrationRowKey; size?: "row" | "head" }) {
@@ -27,10 +31,18 @@ export function IntegrationLogo({ of, size = "row" }: { of: IntegrationRowKey; s
   // eslint-disable-next-line @next/next/no-img-element
   const img = "src" in m ? <img src={m.src} alt="" width={m.size ?? 20} height={m.size ?? 20} /> : null;
   return (
-    <span className={`logo-tile logo-${size}${of === "quickbooks" ? " logo-qb" : ""}`} aria-hidden="true">
+    <span className={`logo-tile logo-${size}${of === "quickbooks" ? " logo-qb" : of === "connect" ? " logo-connect" : ""}`} aria-hidden="true">
       {img ??
         ("ink" in m ? <span className={`logo-ink logo-${m.ink}`} />
         : "text" in m ? <span className="logo-text" data-mark={m.text} />
+        : "light" in m ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="mark-on-light" src={m.light} alt="" width={32} height={32} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="mark-on-dark" src={m.dark} alt="" width={32} height={32} />
+          </>
+        )
         : <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><rect x="2.5" y="4.5" width="15" height="11" rx="1.5" /><path d="M3 5.5l7 5.5 7-5.5" /></svg>)}
     </span>
   );
