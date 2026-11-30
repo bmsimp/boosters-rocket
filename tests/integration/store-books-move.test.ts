@@ -224,6 +224,26 @@ describe("until the store moves", () => {
     expect((await payWayOf(await storeWhere()))).toMatchObject({ kind: "accounting" }); // its checkout is as it was
   });
 
+  it("turned off and on again in Settings before any read, it never moves, and Store items says so and why", async () => {
+    const was = await everything();
+    expect((await turnOffAccounting("quickbooks", { payments: "none", acknowledged: true, drawnFor: null }, { actor: actor(), ip: null })).ok).toBe(true);
+    asStaff(keeper);
+    const off = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(off).not.toContain("This store doesn&#x27;t move"); // there are no books to move into
+    expect((await turnOnAccounting("quickbooks", { actor: actor(), ip: null })).ok).toBe(true);
+    await db.delete(qboConnection); // connected again, as its setup does after it is turned on
+    await connectCompany(stub);
+    await runStoreJob(new Date(START));
+    await runStoreJob(new Date(START + 25 * HOUR));
+    expect(await everything()).toBe(was);
+    expect(await moves()).toHaveLength(0);
+    const html = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(html).toContain("This store doesn&#x27;t move to QuickBooks by itself");
+    expect(html).toContain("QuickBooks was turned on, or back on, after this store was set up. An Admin can choose QuickBooks in Store settings, but these items won&#x27;t move with it.");
+    expect(html).not.toContain("hasn&#x27;t moved to QuickBooks yet");
+    expect(html).not.toContain("Read items and move this store");
+  });
+
   it("never moves one whose QuickBooks a reopened setup turned on, and saving the same answer again changes nothing", async () => {
     const { updateSetupState } = await import("@/lib/setup/state");
     const { saveSetupBooks } = await import("@/lib/setup/books");
@@ -237,7 +257,7 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("This store doesn&#x27;t move to QuickBooks by itself");
-    expect(html).toContain("QuickBooks was turned on after this store was set up. An Admin can choose QuickBooks there, but these items won&#x27;t move with it.");
+    expect(html).toContain("QuickBooks was turned on, or back on, after this store was set up. An Admin can choose QuickBooks in Store settings, but these items won&#x27;t move with it.");
     await db.update(setting).set({ value: { state: "left", why: "chosen", at: "" } }).where(eq(setting.key, "store.books_move"));
     expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("This store was chosen in Store settings");
     // Chosen again after it had moved: it still says so.

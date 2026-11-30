@@ -126,7 +126,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       )}
       {left && (
         <Notice tone="info" live="none" title={`This store doesn't move to ${left.books} by itself`} titleId="stays-h">
-          {left.why === "books_turned_on" ? `${left.books} was turned on after this store was set up.` : "This store was chosen in Store settings."} An Admin can choose {left.books} there, but these items won&apos;t move with it.
+          {left.why === "books_turned_on" ? `${left.books} was turned on, or back on, after this store was set up.` : "This store was chosen in Store settings."} An Admin can choose {left.books} in Store settings, but these items won&apos;t move with it.
           {can(ctx.effective, "Settings.Store.ReadWrite") && <div className="box-foot"><LinkButton variant="tonal" href="/staff/settings/store">Open Store settings</LinkButton></div>}
         </Notice>
       )}
