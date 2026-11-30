@@ -21,6 +21,8 @@ const PACE = "store.catalog.pace.quickbooks";
 export const LIST = "quickbooks.items.read";
 export const TOO_SOON = "Nothing moved, as QuickBooks was read less than a minute ago.";
 export const MOVE = "/staff/store/items/move";
+/** Where the press is sent. */
+export const CONFIRM = `${MOVE}/confirm`;
 
 /** Each test of the spec asks only this portal, signed in as staff, and fails if its browser tried anything else. */
 export function start(test: TestType<PlaywrightTestArgs & PlaywrightTestOptions, PlaywrightWorkerArgs & PlaywrightWorkerOptions>) {
@@ -31,7 +33,10 @@ export function start(test: TestType<PlaywrightTestArgs & PlaywrightTestOptions,
     outside = await watchOutside(context, baseURL!);
     await context.addCookies([staffSessionCookie()]);
   });
-  test.afterEach(() => { expect(outside, "asked of anything but the portal").toEqual([]); });
+  test.afterEach(async ({ context }) => {
+    for (const page of context.pages()) await page.close(); // what the last click asked for is kept by now
+    expect(outside, "asked of anything but the portal").toEqual([]);
+  });
 }
 
 /** The state of QuickBooks' reads, by the database's clock: staff's last began just now, or one is under way. */
@@ -85,7 +90,7 @@ export async function openMove(page: Page) {
 export async function hold(page: Page, what: "answers" | "page data") {
   let asked!: () => void, letGo!: () => void;
   const isAsked = new Promise<void>((r) => { asked = r; }), gone = new Promise<void>((r) => { letGo = r; });
-  await page.route((u) => u.pathname === MOVE, async (route) => {
+  await page.route((u) => u.pathname === MOVE || u.pathname === CONFIRM, async (route) => {
     const r = route.request();
     const mine = what === "answers" ? r.method() === "POST" : r.method() === "GET" && r.headers()["rsc"] === "1";
     if (!mine) return route.fallback();
@@ -108,10 +113,14 @@ export async function confirm(page: Page) {
 export const done = () => sql`UPDATE setting SET value = ${sql.json({ where: "quickbooks" })} WHERE key = 'store.where'`;
 /** The answer of a press stopped by the limit, with the focus or without. */
 export const answerOf = (page: Page) => page.locator("main .notice", { hasText: TOO_SOON });
-/** Counts this page's presses that reach the network, until `stop`. */
+/**
+ * Counts the presses, until `stop`: whatever the page asks for that isn't a GET, at any address, a server action's
+ * too, as nothing else on the page asks for any. `to` says where each went. It is what the page asked the browser for:
+ * not when the browser sent it on, nor what reached the server.
+ */
 export function presses(page: Page) {
-  const count = (r: Request) => { if (r.method() === "POST" && new URL(r.url()).pathname === MOVE) sent.n += 1; };
-  const sent = { n: 0, stop: () => { page.off("request", count); } };
+  const count = (r: Request) => { if (r.method() !== "GET") { sent.n += 1; sent.to.push(`${r.method()} ${new URL(r.url()).pathname}${r.headers()["next-action"] ? " as a server action" : ""}`); } };
+  const sent = { n: 0, to: [] as string[], stop: () => { page.off("request", count); } };
   page.on("request", count);
   return sent;
 }

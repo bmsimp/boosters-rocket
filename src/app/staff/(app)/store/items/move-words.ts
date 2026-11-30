@@ -1,5 +1,11 @@
 import type { MoveBlock, MovePlan, MoveRow } from "@/lib/store/books-move";
 
+/** Where the page's press is sent (./move/confirm/route.ts), and what it answers. */
+export const MOVE_CONFIRM = "/staff/store/items/move/confirm";
+export type MoveAnswer = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
+/** An answer that never came, or that isn't the portal's, says nothing of whether the store moved. */
+export const MOVE_UNKNOWN: MoveAnswer = { ok: false, errors: ["We couldn't confirm whether the store moved. Reload the page to see where it is now."] };
+
 /** The first line of the list of what would move, on the page that moves the store. */
 export const MOVE_TOP = "move-top";
 

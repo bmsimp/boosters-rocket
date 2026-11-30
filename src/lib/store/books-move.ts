@@ -1,7 +1,7 @@
 // Staff and worker only: the move of the portal's own store into the club's books (the store spec, section 9.5), for a
 // club whose store was the portal's, with QuickBooks on, when slice Q1 came. The owner decided on 2026-11-30 that it
 // happens only when staff confirm it: no upgrade, worker's read, retry or plain press of Read items ever moves it. Only
-// `moveStoreAction` (src/app/staff/(app)/store/actions.ts) makes a press (`MovePress`), which reads the books again and
+// the page's press (src/app/staff/(app)/store/items/move/confirm/route.ts) makes a press (`MovePress`), which reads the books again and
 // moves the store in that read's own save (./sync.ts), so the move and the items it was checked against are kept
 // together or not at all. A club where nobody confirms keeps the portal's store and its checkout, as they were.
 //

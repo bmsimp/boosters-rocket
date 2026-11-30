@@ -149,7 +149,7 @@ export function readCatalogNow(plugin: Plugin, actor: Actor, o: { review?: boole
 
 /**
  * Staff's confirmed press, which moves the portal's store into these books (./books-move.ts): staff's own read, under
- * the same limits, whose save alone may move it. Only `moveStoreAction` calls it (tests/unit/store-move-press.test.ts).
+ * the same limits, whose save alone may move it. Only the press's route calls it (tests/unit/store-move-press.test.ts).
  */
 export function moveStoreNow(plugin: Plugin, actor: Actor, press: MovePress): Promise<SyncResult | ReadRefused> {
   return staffRead(plugin, true, (now, signal) => syncCatalog(plugin, actor, { asked: true, now, signal, press }));

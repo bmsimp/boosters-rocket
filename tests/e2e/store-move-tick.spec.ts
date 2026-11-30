@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { ONLY_THIS_PORTAL } from "./only-this-portal";
-import { answerOf, changedList, confirm, done, hold, limited, middle, movable, MOVE, on, openMove, pressable, presses, refresh, rename, start, TEXTS, textSize, toBottom, TOO_SOON, widths } from "./store-move-page";
+import { answerOf, changedList, CONFIRM, confirm, done, hold, limited, middle, movable, MOVE, on, openMove, pressable, presses, refresh, rename, sql, start, TEXTS, textSize, toBottom, TOO_SOON, widths } from "./store-move-page";
 
 /**
  * The tick of the page that moves the portal's store into QuickBooks: no list is confirmed without its own, the first
@@ -20,12 +20,13 @@ async function unticked(page: Page) {
 /** The press as it is in the page, seen or not, pressed by the page's own code. */
 const pressUnseen = (page: Page) => page.evaluate(() => { [...document.querySelectorAll("button")].find((b) => /^Move this store/.test(b.textContent ?? ""))!.click(); });
 /** One deliberate try: it makes `n` presses in all, so a press anything started before it, however late, would show. */
-async function tryNow(page: Page, sent: { n: number }, n: number) {
+async function tryNow(page: Page, sent: { n: number; to: string[] }, n: number) {
   const m = on(page);
   await m.box.setChecked(true);
   await m.go.click();
   await expect(m.moving).toHaveCount(0);
   await expect(m.go).toHaveCount(0); // its answer took its tick
+  expect(sent.to).toEqual(Array(n).fill(`POST ${CONFIRM}`)); // none anywhere else, and no server action
   expect(sent.n).toBe(n);
 }
 
@@ -157,7 +158,7 @@ for (const kind of ["too soon", "reading", "changed", "failed", "lost"] as const
       const sent = presses(page);
       if (kind !== "failed") await limited(kind === "reading" ? "reading" : "too_soon");
       if (kind === "changed") await rename("Hoodie, renamed");
-      const lose = (u: URL) => u.pathname === MOVE;
+      const lose = (u: URL) => u.pathname === CONFIRM;
       if (kind === "lost") {
         await page.route(lose, async (route) => { // the server has answered, and its answer never comes
           if (route.request().method() !== "POST") return route.fallback();
@@ -296,6 +297,213 @@ for (const event of ["pagehide", "pageshow"] as const) {
       expect(left).toEqual({ checked: false, press: "hidden" });
       await unticked(page);
     });
+  });
+}
+
+/** The page's data for other pages held, as on a slow connection, so a link pressed stays on its way until `letGo`. */
+async function holdPages(page: Page) {
+  let letGo!: () => void;
+  const gone = new Promise<void>((r) => { letGo = r; }), held = { n: 0 };
+  await page.route((u) => u.pathname.startsWith("/staff"), async (route) => {
+    if (route.request().headers()["rsc"] !== "1") return route.fallback();
+    held.n += 1;
+    await gone;
+    await route.fallback().catch(() => undefined); // its page may be gone
+  });
+  return { letGo, held };
+}
+for (const behind of ["a link's page on its way", "a refresh on its way"] as const) {
+  test(`at once: the press asks for its request with ${behind}, and it alone`, async ({ page }, info) => {
+    await movable(async () => {
+      const m = on(page), pages = await holdPages(page);
+      await page.goto(MOVE);
+      await limited("too_soon");
+      await m.box.check();
+      const sent = presses(page);
+      if (behind === "a refresh on its way") await refresh(page);
+      else await page.locator("nav a:visible", { hasText: info.project.name === "phone" ? "Season" : "Volunteering" }).first().click();
+      await expect.poll(() => pages.held.n).toBeGreaterThan(0);
+      await m.go.click();
+      await expect(m.answer).toContainText(TOO_SOON); // the server has answered, and nothing held has been let go
+      expect(sent.to).toEqual([`POST ${CONFIRM}`]);
+      pages.letGo();
+      if (behind !== "a refresh on its way") await expect(page).not.toHaveURL(new RegExp(`${MOVE}$`));
+      else await expect(m.answer).toContainText(TOO_SOON);
+      expect(sent.n).toBe(1);
+    });
+  });
+}
+
+/** Everything someone might do to take the tick back, at one held press. */
+async function tryToUntick(page: Page) {
+  const m = on(page);
+  for (const of of [m.box, m.words]) { await page.mouse.click(...(await middle(of))); await page.mouse.dblclick(...(await middle(of))); await page.mouse.click(...(await middle(of))); }
+  await m.box.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await m.box.evaluate((el: HTMLInputElement) => { el.click(); });
+  await m.words.evaluate((el: HTMLElement) => { el.click(); });
+}
+test("locked: while a press runs, the box stays ticked and keeps the focus, by mouse and keyboard", async ({ page }, info) => {
+  await movable(async () => {
+    const m = on(page);
+    await openMove(page);
+    await limited("too_soon");
+    const answers = await hold(page, "answers"), sent = presses(page);
+    await confirm(page);
+    await answers.asked;
+    await expect(m.moving).toBeFocused();
+    await expect(m.box).toHaveAttribute("aria-disabled", "true");
+    expect(await m.box.evaluate((el: HTMLInputElement) => el.disabled)).toBe(false); // or it would lose the focus
+    await m.box.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await tryToUntick(page);
+    await expect(m.box).toBeChecked();
+    await expect(m.box).toBeFocused();
+    await expect(m.moving).toBeVisible();
+    await page.screenshot({ path: `test-results/screenshots/store-q1-movepage-locked-${info.project.name}.png`, fullPage: true });
+    answers.letGo();
+    await expect(m.answer).toContainText(TOO_SOON);
+    await expect(m.box).not.toHaveAttribute("aria-disabled", "true");
+    await unticked(page);
+    expect(sent.to).toEqual([`POST ${CONFIRM}`]);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+});
+test.describe("by touch", () => {
+  test.use({ hasTouch: true });
+  test("locked: while a press runs, the box stays ticked, by touch", async ({ page }) => {
+    await movable(async () => {
+      const m = on(page);
+      await openMove(page);
+      await limited("too_soon");
+      await expect(m.box).toBeEnabled();
+      await m.box.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.touchscreen.tap(...(await middle(m.words)));
+      await expect(m.box).toBeChecked();
+      const answers = await hold(page, "answers"), sent = presses(page);
+      await page.touchscreen.tap(...(await middle(m.go)));
+      await answers.asked;
+      for (const of of [m.box, m.words]) for (let i = 0; i < 2; i++) await page.touchscreen.tap(...(await middle(of)));
+      await expect(m.box).toBeChecked();
+      answers.letGo();
+      await expect(m.answer).toContainText(TOO_SOON);
+      await unticked(page);
+      expect(sent.n).toBe(1);
+      await page.unrouteAll({ behavior: "wait" });
+    });
+  });
+});
+
+test("kept page: one shown again after a press says we can't tell, with no tick or press, whatever comes late", async ({ page }) => {
+  await movable(async () => {
+    const m = on(page), unknown = "We couldn't confirm whether the store moved. Reload the page to see where it is now.";
+    for (const events of [["pagehide", "pageshow"], ["pageshow"]]) {
+      await openMove(page);
+      await limited("too_soon");
+      const answers = await hold(page, "answers"), sent = presses(page);
+      await confirm(page);
+      await answers.asked;
+      await page.evaluate((types) => { for (const t of types) window.dispatchEvent(new PageTransitionEvent(t, { persisted: true })); }, events);
+      await expect(m.answer).toContainText(unknown);
+      await unticked(page);
+      await pressUnseen(page);
+      answers.letGo();
+      await page.unrouteAll({ behavior: "wait" }); // what was held has been handed to the page, if it still waits for it
+      const drawn = page.waitForResponse((r) => new URL(r.url()).pathname === MOVE && r.request().headers()["rsc"] === "1");
+      await refresh(page);
+      await (await drawn).finished();
+      await expect(page.getByText("1 item will move", { exact: true })).toBeVisible();
+      await expect(page.getByText(unknown)).toBeVisible();
+      await expect(page.getByText("Nothing moved")).toHaveCount(0);
+      await unticked(page);
+      expect(sent.to).toEqual([`POST ${CONFIRM}`]);
+      sent.stop();
+    }
+  });
+});
+
+test("still here: a refresh while a press runs doesn't drop it, and its own comes only after the answer", async ({ page }) => {
+  await movable(async () => {
+    const m = on(page);
+    await openMove(page);
+    await limited("too_soon");
+    const answers = await hold(page, "answers"), sent = presses(page);
+    const drawn = { n: 0 };
+    let failed = 0;
+    page.on("request", (r) => { if (r.headers()["rsc"] === "1" && !r.headers()["next-router-prefetch"] && new URL(r.url()).pathname === MOVE) drawn.n += 1; });
+    page.on("requestfailed", (r) => { if (new URL(r.url()).pathname === CONFIRM) failed += 1; });
+    await confirm(page);
+    await answers.asked;
+    expect(drawn.n).toBe(0);
+    await rename("Hoodie, meanwhile");
+    await refresh(page);
+    await expect(page.getByText("Hoodie, meanwhile", { exact: true })).toBeVisible();
+    await expect(m.moving).toBeVisible();
+    const before = drawn.n;
+    expect(failed).toBe(0);
+    answers.letGo();
+    await expect(m.answer).toContainText(TOO_SOON);
+    await expect.poll(() => drawn.n).toBeGreaterThan(before);
+    await unticked(page);
+    expect(sent.n).toBe(1);
+    expect(failed).toBe(0);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+});
+
+for (const kind of ["a redirect", "a page of words", "another page's JSON"] as const) {
+  test(`not ours: ${kind} for an answer is never taken for one, or asked for again`, async ({ page }) => {
+    await movable(async () => {
+      await openMove(page);
+      const sent = presses(page);
+      let asked = 0;
+      await page.route((u) => u.pathname === "/staff/elsewhere", async (route) => { asked += 1; await route.fulfill({ status: 200, json: { ok: true, message: "Moved." } }); });
+      await page.route((u) => u.pathname === CONFIRM, (route) => route.fulfill(
+        kind === "a redirect" ? { status: 307, headers: { location: "/staff/elsewhere" } }
+          : kind === "a page of words" ? { status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" }
+            : { status: 200, json: { ok: true, done: "yes" } }));
+      await confirm(page);
+      await expect(on(page).answer).toContainText("We couldn't confirm whether the store moved.");
+      await unticked(page);
+      expect(asked).toBe(0);
+      expect(sent.to.filter((x) => x !== `POST ${CONFIRM}`)).toEqual([]);
+      expect(sent.n).toBe(1);
+    });
+  });
+}
+
+const LEAVING: Record<string, (page: Page, phone: boolean) => Promise<unknown>> = {
+  "a menu link": async (page, phone) => { await page.locator("nav a:visible", { hasText: phone ? "Season" : "Volunteering" }).first().click(); await expect(page).not.toHaveURL(new RegExp(`${MOVE}$`)); },
+  "the way back": async (page) => { await on(page).back.click(); await expect(page).toHaveURL(/\/store\/items$/); },
+  Back: (page) => page.goBack(),
+  "a reload": (page) => page.reload(),
+  "closing the tab": (page) => page.close(),
+};
+for (const [name, leave] of Object.entries(LEAVING)) {
+  test(`already there: a press the server has goes on there once, after ${name}`, async ({ page }, info) => {
+    await movable(async () => {
+      const tries = async () => (await sql<[{ n: number }]>`SELECT count(*)::int AS n FROM audit_log WHERE action = 'money.items.read.failed'`)[0].n;
+      const was = await tries(), sent = presses(page), server = await sql.reserve();
+      try {
+        // Held in the running server, before its read begins: at the lock every read of the books' items takes first.
+        await server`SELECT pg_advisory_lock(hashtext('booster.store.catalog.pace.quickbooks'))`;
+        await openMove(page);
+        await confirm(page);
+        await expect.poll(async () => (await sql<[{ n: number }]>`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)[0].n).toBe(1);
+        await leave(page, info.project.name === "phone");
+        expect(await tries()).toBe(was);
+      } finally {
+        await server`SELECT pg_advisory_unlock(hashtext('booster.store.catalog.pace.quickbooks'))`;
+        server.release();
+      }
+      // It went on to its read, which is refused for want of a token, once.
+      await expect.poll(tries).toBe(was + 1);
+      await expect.poll(async () => (await sql<[{ value: { reading: unknown } }]>`SELECT value FROM setting WHERE key = 'store.catalog.pace.quickbooks'`)[0]?.value.reading ?? null).toBeNull();
+      expect(await tries()).toBe(was + 1);
+      expect(sent.to).toEqual([`POST ${CONFIRM}`]);
+    }, { triesReads: true });
   });
 }
 

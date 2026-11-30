@@ -4,7 +4,6 @@ import { booksToMoveInto, movePlan, type MoveRow } from "@/lib/store/books-move"
 import { paceState } from "@/lib/store/pace";
 import { booksCatalog, storedWhere } from "@/lib/store/where";
 import { Card, LinkButton, List, ListRow, Notice, PageHeader } from "@/app/components/ui";
-import { moveStoreAction } from "../../actions";
 import { failedWords, leftWords, MOVE_TOP, notMovedWords, productOf } from "../move-words";
 import { MoveConfirm } from "./move-confirm";
 
@@ -51,7 +50,7 @@ export default async function MoveStorePage() {
           lede={!ready ? undefined : rows.length === 0 ? "Families see the change at once. It can't be undone."
             : `${items(moves.length)} will move${hidden.length > 0 ? ` and ${hidden.length} will be hidden` : ""}. This happens at once and can't be undone.`} />
       </div>
-      <MoveConfirm books={books} hides={hidden.length} seen={ready?.digest ?? null} act={moveStoreAction}>
+      <MoveConfirm books={books} hides={hidden.length} seen={ready?.digest ?? null}>
         {why !== null && <Notice tone="info" live="none">{why}<div className="box-foot"><LinkButton variant="tonal" plain href="/staff/store/items">Open Store items</LinkButton></div></Notice>}
         {pace?.failed && (
           <Notice tone="warning" live="none" title={`The last read of ${books} didn't work`} titleId="read-failed-h">

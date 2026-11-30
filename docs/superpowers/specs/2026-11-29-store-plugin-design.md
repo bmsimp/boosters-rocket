@@ -359,7 +359,9 @@ choice, or the lead decided on 2026-11-30:
   checked everything the move will change before the press is there: every list needs its own tick, the first one
   too, and it goes with any change of the list, with every answer, and when the page is loaded again or gone back to.
   The press takes the same permission and the same limits as Read items. The review was first a Drawer, which a refresh of the page could hold
-  open (2026-11-30). Leaving the page doesn't cancel a press, and it says so.
+  open (2026-11-30). The press is one
+  request to its own guarded route, never a Next.js server action, which could be sent late. Pressing is when staff
+  commit: leaving the page is no way to stop it, and the page says so.
 
 - **The one exception, for the owner to see before the merge:** an item whose product that read shows can't be sold
   (inactive, missing, of a kind the store doesn't sell, or **with no price above 0**, as a generic "Spirit wear sales"
@@ -373,7 +375,7 @@ choice, or the lead decided on 2026-11-30:
   review then has no press, and it and Store items say why.
 - **It isn't offered** to a club that chose its store since the upgrade, or turned QuickBooks on (or back on) since with
   the portal's store. 9.5 doesn't say what to do there, so nothing is moved and Store items says why. An Admin may then
-  choose QuickBooks in Store settings, which brings none of the items along.
+  choose QuickBooks in Store settings, which brings none of the items along. **The owner approved a later slice on 2026-11-30, not built yet:** a club on the portal's own store with QuickBooks on may then confirm the move even if it turned QuickBooks on (or off and on) or changed its store's place after the upgrade. Staff will still confirm it, every check stays, and a club with QuickBooks off still can't.
 - **What can't be put right after the move:** a moved item's name is QuickBooks' and can only be changed there. An item left behind can't be tied to a product. It can only be created in
   QuickBooks as a new one, under a name not used there, and the review says so. A step to use a product QuickBooks
   already has isn't built: it would be a later slice.
