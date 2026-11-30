@@ -1097,19 +1097,24 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       (${ids.group}, 'quickbooks', ${`group-${ids.group}`}, 'Sweatpants', true, 2), (${ids.empty}, 'quickbooks', ${`group-${ids.empty}`}, 'Marching band jackets', true, 3)`;
     await sql`UPDATE store_option SET item_id = ${ids.group}, name = source_id WHERE item_id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
     await sql`UPDATE store_item SET gone_at = now(), shown = false WHERE id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
+    // Counted in QuickBooks and not, in one group, with a longer name and a three-digit price.
+    await sql`UPDATE store_option SET stock_at_source = false, price_cents = 12500 WHERE item_id = ${ids.group} AND source_id = '9204'`;
+    await sql`UPDATE store_item SET name = 'Sweatshirts' WHERE id = ${ids.group}`;
     const size = page.viewportSize()!;
-    for (const width of info.project.name === "desktop" ? [840, 1200, 1280, 1440, 1600] : [size.width]) {
+    for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [840, 1200, 1280, 1440, 1600] : [size.width]) {
       await page.setViewportSize({ width, height: size.height });
       await page.goto("/staff/store/items");
       await expect(page.getByText("Can't be sold now")).toBeVisible();
+      await page.evaluate((t) => { document.documentElement.dataset.text = t; }, textSize);
       await settle(page);
       const past = await page.locator(".table:has(.store-row-stack)").evaluate((table) => {
         const edge = table.closest(".box")!.getBoundingClientRect().right; // a table reaches its card's edge
         return Math.max(table.getBoundingClientRect().right, ...[...table.querySelectorAll(".btn:not(dialog *)")].map((b) => b.getBoundingClientRect().right)) - edge;
       });
-      expect.soft(Math.round(past), `the table past its card at ${width}px`).toBeLessThanOrEqual(0);
-      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll at ${width}px`).toBe(0);
-      if (width === 1200 || width === size.width) await page.screenshot(shot(`store-q1-grouped${width === 1200 ? "-1200" : ""}`, info.project.name));
+      expect.soft(Math.round(past), `the table past its card at ${width}px, ${textSize} text`).toBeLessThanOrEqual(0);
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll at ${width}px, ${textSize} text`).toBe(0);
+      if (textSize === "larger" && width === 1200) await page.screenshot(shot("store-q1-grouped-1200-larger", info.project.name));
+      if (textSize === "standard" && (width === 1200 || width === size.width)) await page.screenshot(shot(`store-q1-grouped${width === 1200 ? "-1200" : ""}`, info.project.name));
     }
     await page.setViewportSize(size);
 

@@ -392,8 +392,8 @@ QuickBooks is busy, and 1,000 items or more take another request each 1,000. Sta
 - **The first item shown after a gap.** With nothing shown the prices can be a day old, so pressing Show first reads the
   items when the last try is more than an hour old (longer after failures). If that fails, the item is still shown.
 - **Trying a create again** reads that one item, by its id when QuickBooks gave one and by its exact name otherwise,
-  never the whole list. If that read fails, nothing is sent. An item found by name is taken only when it is active and
-  its kind, price, sales tax and accounts are what was asked for; any other, the same item
+  never the whole list. If that read fails, nothing is sent. An item found by name is taken only when it is the one
+  such item, active, in no category, and its kind, price, sales tax and accounts are what was asked for; any other, the same item
   changed since among them, waits for staff, who say which it is, and nothing more is sent. Neither
   query, nor the by-id reads above, has been tried against a real QuickBooks company.
 - **The stock accounts** are only the ones named Inventory Asset and Cost of Goods Sold, never another of the same

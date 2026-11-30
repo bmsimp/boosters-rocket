@@ -706,17 +706,29 @@ describe("a create and the reads around it", () => {
     }
   });
 
-  it("finds its own item among others of the name, and one QuickBooks says isn't taxable where sales tax is off", async () => {
+  it("finds its own item among others of the name, and leaves a choice of two, one in a category, or another tax to staff", async () => {
     stub.preferences = { ProductAndServicesPrefs: { QuantityOnHand: true }, TaxPrefs: { UsingSalesTax: false } };
+    const lost = async (change: (own: Record<string, unknown>) => Record<string, unknown>[]) => {
+      await db.delete(writeQueue);
+      stub.items = stub.items.filter((i) => i.Name !== "Band hoodie");
+      await db.delete(qboItem).where(eq(qboItem.name, "Band hoodie"));
+      stub.loseItemAnswer = true;
+      expect((await askItemCreate({ ...ASK, tax: "taxable" }, op())).ok).toBe(true);
+      const own = stub.items.pop()!;
+      stub.items.push(...change(own));
+      await db.update(writeQueue).set({ nextTryAt: new Date(Date.now() - 1000) });
+      const from = stub.apiCalls().length;
+      await runWriteQueue(new Date(Date.now() + MIN));
+      expect(stub.apiCalls().slice(from).filter((c) => c.method === "POST")).toEqual([]);
+      return { own, row: (await db.select().from(writeQueue))[0]! };
+    };
     await syncCatalog(quickbooks);
-    stub.loseItemAnswer = true;
-    expect((await askItemCreate({ ...ASK, tax: "taxable" }, op())).ok).toBe(true);
-    const own = stub.items.find((i) => i.Name === "Band hoodie")!;
-    own.Taxable = false;
-    stub.items = [ITEM("88", "Band hoodie", { UnitPrice: 5 }), ...stub.items];
-    await db.update(writeQueue).set({ nextTryAt: new Date(Date.now() - 1000) });
-    await runWriteQueue(new Date(Date.now() + MIN));
-    expect((await db.select().from(writeQueue))[0]).toMatchObject({ state: "done", resultQboId: String(own.Id) });
+    const stuck = { state: "stuck", lastCode: "other_item" };
+    expect((await lost((own) => [own, { ...own, Id: "88" }])).row).toMatchObject(stuck);
+    expect((await lost((own) => [{ ...own, SubItem: true, ParentRef: { value: "7" } }])).row).toMatchObject(stuck);
+    expect((await lost((own) => [{ ...own, Taxable: false }])).row).toMatchObject(stuck); // even where sales tax is off
+    const found = await lost((own) => [ITEM("88", "Band hoodie", { UnitPrice: 5 }), own]);
+    expect(found.row).toMatchObject({ state: "done", resultQboId: String(found.own.Id) });
   });
 
   it("makes no counted product while two accounts have a stock account's name", async () => {

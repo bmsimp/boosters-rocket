@@ -44,7 +44,7 @@ export function AddToBag({ itemName, options, choices, add }: {
         ))}
       </div>
       {options.some((o) => o.notAtTable) && <Notice tone="info" live="none">Your family pays at the booster table, and {options.every((o) => o.notAtTable) ? "this item" : "some sizes"} can&apos;t be paid for there. Ask the club about {options.every((o) => o.notAtTable) ? "it" : "them"}.</Notice>}
-      {blocked ? <p><LinkButton href="/store">Back to the store</LinkButton></p> : <>
+      {blocked ? <p><LinkButton href="/store" variant="outlined">Back to the store</LinkButton></p> : <>
       <Select id="for" label="For" hint="We put this name on the order at pickup." value={forKey} onChange={(e) => setForKey(e.target.value)}>
         {choices.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
       </Select>

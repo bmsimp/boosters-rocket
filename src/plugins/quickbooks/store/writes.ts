@@ -468,7 +468,7 @@ async function noteRead(r: Row, to: { state?: StoreInvoiceState; flag?: NonNulla
     if (to.state || flag || found) {
       if (to.state) await markMoneyStale(tx, r.familyId);
       await writeAudit({ actor: SYSTEM, action: READ_ACTIONS[to.why], targetType: "store_order", targetId: r.orderId,
-        before: { state: r.state, flag: r.flag }, after: { state: to.state ?? r.state, flag: found ? null : flag ?? now.flag, invoiceQboId: to.inv.qboId, totalCents: to.inv.totalCents, balanceCents: to.inv.balanceCents } }, tx);
+        before: { state: now.state, flag: now.flag }, after: { state: to.state ?? now.state, flag: found ? null : flag ?? now.flag, invoiceQboId: to.inv.qboId, totalCents: to.inv.totalCents, balanceCents: to.inv.balanceCents } }, tx);
     }
   });
 }

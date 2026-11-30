@@ -203,12 +203,12 @@ async function accountsStand(w: StoreItemWrite, realmId: string, mayWait: boolea
 const OTHER_ITEM = "other_item";
 /**
  * Whether an item found by this name is the one this create asked for: active, and of its kind, price, sales tax and
- * accounts (QuickBooks may answer not taxable where sales tax is off: not tried). Any other, one the treasurer made or
+ * accounts, and in no category, as the portal sends none. Any other, one the treasurer made or
  * this one changed since, is never taken for it: nothing more is sent, and staff say which it is.
  */
-function isWhatWasAsked(raw: Record<string, unknown>, w: StoreItemWrite, salesTaxOff: boolean): boolean {
+function isWhatWasAsked(raw: Record<string, unknown>, w: StoreItemWrite): boolean {
   const ref = (key: string) => (raw[key] as { value?: unknown } | null | undefined)?.value;
-  return raw.Active !== false && raw.Type === w.type && toCents(raw.UnitPrice) === w.priceCents && (typeof raw.Taxable !== "boolean" || raw.Taxable === w.taxable || (salesTaxOff && !raw.Taxable))
+  return raw.Active !== false && !raw.ParentRef && raw.SubItem !== true && raw.Type === w.type && toCents(raw.UnitPrice) === w.priceCents && (typeof raw.Taxable !== "boolean" || raw.Taxable === w.taxable)
     && ref("IncomeAccountRef") === w.incomeAccountQboId
     && (w.inventory === null || (raw.TrackQtyOnHand === true && ref("AssetAccountRef") === w.inventory.assetAccountQboId && ref("ExpenseAccountRef") === w.inventory.expenseAccountQboId));
 }
@@ -336,9 +336,8 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
       return tryFailed(item, `check_${e.code}`, true, now, actor, e.tid);
     }
     const matches = all.filter((r) => (item.resultQboId !== null ? r.Id === item.resultQboId : typeof r.Name === "string" && r.Name.trim().toLowerCase() === w.name.toLowerCase()));
-    const kept = await storeBooks();
-    const salesTaxOff = kept?.realmId === item.realmId && kept.salesTax === false;
-    const found = item.resultQboId !== null ? matches[0] : matches.find((r) => isWhatWasAsked(r, w, salesTaxOff));
+    const asked = item.resultQboId !== null ? matches : matches.filter((r) => isWhatWasAsked(r, w));
+    const found = asked.length === 1 ? asked[0] : undefined; // never a choice between two
     if (found) return made(item, w, found, "found", actor, clock!.at);
     if (matches.length > 0) return refused(item, w, OTHER_ITEM, actor, false);
     if (item.resultQboId !== null) return tryFailed(item, "made_not_found", true, now, actor);

@@ -1135,6 +1135,17 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
   .table:has(.store-row-stack) :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s2); }
   .table .t-quiet .store-row-stack .btn-tonal:not(dialog *) { min-width: 8rem; } /* two lines, not three */
 }
+/* At a larger text size it has less room still, at every width with columns: the same, with no picture, closer columns
+   and buttons as narrow as their longest word. */
+@media (min-width: 840px) {
+  :root:is([data-text="large"], [data-text="larger"]) {
+    .table:has(.store-row-stack) :is(.t-num, .badge) { white-space: normal; }
+    .table:has(.store-row-stack) :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s1); }
+    .table:has(.store-row-stack) .store-thumb { display: none; }
+    .table .t-quiet .store-row-stack { flex-direction: column; align-items: flex-end; }
+    .table .t-quiet .store-row-stack .btn:not(dialog *) { white-space: normal; min-width: 0; padding: var(--s1) var(--s2); border-radius: var(--shape-l); } /* three lines never fit a round end */
+  }
+}
 @media (max-width: 599.98px) { .store-before > .list-row { flex-wrap: wrap; } .store-before .list-trail { flex: 1 0 100%; } }
 .store-bag > .list-row { flex-wrap: wrap; }
 .store-bag .list-trail { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
