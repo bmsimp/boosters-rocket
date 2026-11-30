@@ -1157,8 +1157,9 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await expect(page.getByRole("link", { name: "Review the move to QuickBooks" })).toHaveCount(0);
     await settle(page);
     await page.screenshot(shot("store-q1-move-blocked", info.project.name));
-    // One item tied to a priced product: staff review the move, which says what becomes of each item, before its press.
-    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9201', ${REALM}), (${E2E_STORE.hoodie}, '9201', ${REALM})`;
+    // One item tied to a priced product (one no store item is yet), and one to the same: staff review the move, which says what becomes of each item, before its press.
+    await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, taxable, category, realm_id) VALUES ('9206', 'Spirit wear sales', 'NonInventory', true, 1800, true, 'Sales', ${REALM})`;
+    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9206', ${REALM}), (${E2E_STORE.hoodie}, '9206', ${REALM})`;
     for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [1440, 1920] : [390]) {
       const name = textSize === "standard" && width !== 1920 ? "" : `-${textSize}-${width}`;
       await page.setViewportSize({ width, height: size.height });
@@ -1196,13 +1197,13 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
     await page.goto("/staff/settings/store");
     await page.getByRole("radio", { name: /^QuickBooks Online/ }).check();
-    await expect(page.getByText("To keep the items that can move, review the move on Store items instead.")).toBeVisible();
+    await expect(page.getByText("Store items says which items can move, and what to do first.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-move", info.project.name));
   } finally {
     await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group})`;
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;
-    await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205') AND realm_id = ${REALM}`;
+    await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205', '9206') AND realm_id = ${REALM}`;
     await sql`DELETE FROM qbo_store_item WHERE item_id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie})`;
     await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks', 'quickbooks.items.read', 'store.books_move')`;
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;

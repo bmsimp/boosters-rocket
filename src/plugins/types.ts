@@ -326,11 +326,11 @@ export type StoreItemFacts = { category: string | null; taxable: boolean | null 
 export type StoreItemProduct = { value: string; label: string; active: boolean };
 
 /**
- * The product a portal item is tied to (`portalLinks`), its words as the store keeps them, and whether the newest list
+ * The product a portal item is tied to (`portalLinks`), its words as the store keeps them, its category, and whether the newest list
  * kept says it can be sold, or why not: no longer in the list, inactive, of a kind the store doesn't sell, with no
  * price, or with no name that can be shown.
  */
-export type StorePortalLink = { product: string; name: string; description: string; sold: boolean; unsold: "missing" | "inactive" | "kind" | "price" | "name" | null };
+export type StorePortalLink = { product: string; name: string; description: string; category: string | null; sold: boolean; unsold: "missing" | "inactive" | "kind" | "price" | "name" | null };
 
 /** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
 export type StoreOrderState = "paid" | "refunded" | "expired" | "open";

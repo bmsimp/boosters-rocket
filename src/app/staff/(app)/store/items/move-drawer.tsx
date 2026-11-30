@@ -2,7 +2,7 @@ import type { MovePlan, MoveRow } from "@/lib/store/books-move";
 import { Drawer, List, ListRow, Notice } from "@/app/components/ui";
 import { MoveStore } from "../store-presses";
 import { moveStoreAction } from "../actions";
-import { leftWords } from "./move-words";
+import { leftWords, productOf } from "./move-words";
 
 /**
  * The confirmation of the move of the portal's store into the books (the store spec, section 9.5; the owner's decision
@@ -25,10 +25,10 @@ export function MoveDrawer({ plan, books }: { plan: MovePlan; books: string }) {
         {plan.rows.length === 0 && <p>There are no items to move. After the move, items come from {books}.</p>}
         {moves.length > 0 && <>
           <h3>{items(moves.length)} will move</h3>
-          <p>Photos, sizes, prices, stock and descriptions stay, and families pay for these items as they do now. Orders already placed don&apos;t change.</p>
+          <p>Photos, sizes, prices, stock, descriptions and orders stay, and families pay as they do now. After the move, names come from {books} and can only be changed there.</p>
           <List label="Items that will move">
             {moves.map((r) => (
-              <ListRow key={r.id} title={r.name} meta={[r.productName === r.name ? `Product: ${r.productName}` : `New name, from its product: ${r.productName}`, r.shown ? "Shown" : "Stays hidden"]}
+              <ListRow key={r.id} title={r.name} meta={[`${r.productName === r.name ? "Product" : "New name, from its product"}: ${productOf(r)}`, r.shown ? "Shown" : "Stays hidden"]}
                 detail={r.theirWords === null ? undefined : <p>With no description here, families will read the one in {books}: &ldquo;{r.theirWords}&rdquo;</p>} />
             ))}
           </List>
@@ -47,7 +47,7 @@ export function MoveDrawer({ plan, books }: { plan: MovePlan; books: string }) {
             After the move, you can only create them in {books} as new products, under names it doesn&apos;t use. To move one instead, choose a priced product of its own with Change this item first.
           </Notice>
         )}
-        <MoveStore books={books} act={moveStoreAction.bind(null, plan.digest)} />
+        <MoveStore books={books} seen={plan.digest} act={moveStoreAction} />
       </div>
     </Drawer>
   );

@@ -60,13 +60,13 @@ export async function saveProduct(tx: Tx, itemId: string, value: string | null):
  */
 export async function portalLinks(tx: Tx, realmId: string, itemIds: readonly string[]): Promise<Map<string, StorePortalLink>> {
   if (itemIds.length === 0) return new Map();
-  const rows = await tx.select({ itemId: qboStoreItem.itemId, product: qboStoreItem.itemQboId, name: qboItem.name, description: qboItem.description, active: qboItem.active, type: qboItem.type, price: qboItem.unitPriceCents })
+  const rows = await tx.select({ itemId: qboStoreItem.itemId, product: qboStoreItem.itemQboId, name: qboItem.name, description: qboItem.description, category: qboItem.category, active: qboItem.active, type: qboItem.type, price: qboItem.unitPriceCents })
     .from(qboStoreItem).leftJoin(qboItem, and(eq(qboItem.qboId, qboStoreItem.itemQboId), eq(qboItem.realmId, realmId)))
     .where(and(inArray(qboStoreItem.itemId, [...itemIds]), eq(qboStoreItem.realmId, realmId)));
   return new Map(rows.filter((r) => isQboId(r.product)).map((r) => {
     const unsold = unsoldAs(r);
     return [String(r.itemId), { product: r.product, name: sourceText(r.name ?? "", 200, { oneLine: true }) || `The product numbered ${r.product}`,
-      description: sourceText(r.description ?? "", 4000), sold: unsold === null, unsold }];
+      description: sourceText(r.description ?? "", 4000), category: r.category, sold: unsold === null, unsold }];
   }));
 }
 

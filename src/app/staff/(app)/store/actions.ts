@@ -10,7 +10,7 @@ import { booksToMoveInto } from "@/lib/store/books-move";
 import { moveStoreNow, readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
 import { blockWords, failedWords } from "./items/move-words";
 import { MAX_ITEMS } from "@/lib/store/sync";
-import { storeWhere } from "@/lib/store/where";
+import { storedWhere, storeWhere } from "@/lib/store/where";
 import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
 import { MAX_SIZES } from "@/lib/store/rules";
 
@@ -163,12 +163,16 @@ export const moveStoreAction = staffAction(ITEMS, async (ctx, seen: unknown): Pr
     return { ok: true, status: "waiting", message: `Nothing moved, as ${name} was read less than a minute ago. You can move the store in ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"}.` };
   }
   refreshItems();
+  // The save's answer can be lost after it was kept: only the store itself says it didn't move.
+  const moved = r.ok ? r.moved === true : (await storedWhere()) === into.key;
+  if (moved) {
+    revalidatePath("/staff/settings/store");
+    return { ok: true, message: `The store is in ${name} now. Check which items families see.` };
+  }
   if (!r.ok) return { ok: false, errors: [`Nothing moved. ${failedWords(r.why, name)} Try again in a little while.`] };
   if (r.refused === "changed") return { ok: false, errors: ["Something in this list has changed, so nothing moved. Check the new list, then move the store if it's right."] };
   if (r.refused) return { ok: false, errors: [`Nothing moved. ${blockWords(r.refused, name)}`] };
-  if (!r.moved) return { ok: false, errors: ["Nothing moved. Reload the page to see where the store is now."] };
-  revalidatePath("/staff/settings/store");
-  return { ok: true, message: `The store is in ${name} now. Check which items families see.` };
+  return { ok: false, errors: ["Nothing moved. Reload the page to see where the store is now."] };
 });
 
 /** Mark paid's three fields, as the Drawer sends them. */

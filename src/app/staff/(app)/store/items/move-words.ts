@@ -8,14 +8,17 @@ export function blockWords(why: MoveBlock, books: string): string {
   return `An item here is already in the store from ${books}, so ask an Admin to check where the store is under Settings, Store.`;
 }
 
+/** An item's product as the confirmation names it, with its category in the books, as two in different ones may have one name. */
+export const productOf = (row: MoveRow): string => `${row.productName}${row.category === null ? "" : ` (in ${row.category})`}`;
+
 /** What becomes of an item the move leaves behind, for its line in the confirmation. */
 export function leftWords(row: MoveRow, books: string): string {
   if (row.outcome === "no_product") return `No ${books} product`;
-  if (row.outcome === "shared") return `Its product, ${row.productName}, goes to ${row.takenBy}`;
+  if (row.outcome === "shared") return `Its product, ${productOf(row)}, goes to ${row.takenBy}`;
   if (row.unsold === "missing") return `Its product isn't in ${books} any more`;
-  if (row.unsold === "inactive") return `Its product, ${row.productName}, is inactive in ${books}`;
-  if (row.unsold === "kind") return `Its product, ${row.productName}, isn't a kind the store sells`;
-  if (row.unsold === "price") return `Its product, ${row.productName}, has no price in ${books}`;
+  if (row.unsold === "inactive") return `Its product, ${productOf(row)}, is inactive in ${books}`;
+  if (row.unsold === "kind") return `Its product, ${productOf(row)}, isn't a kind the store sells`;
+  if (row.unsold === "price") return `Its product, ${productOf(row)}, has no price in ${books}`;
   return `Its product has no name in ${books}`;
 }
 

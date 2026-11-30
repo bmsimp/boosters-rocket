@@ -354,7 +354,8 @@ choice, or the lead decided on 2026-11-30:
   name (and QuickBooks' description, where the item has none), those that would be hidden and why, and the hidden ones
   left behind and why; that families pay for what moves as they do now; and that it can't be undone. The press sends
   back a digest of all of that. The server works the list out again from the press's own new read, under the locks, and
-  moves nothing unless it is the same: staff are then told to check the new list. It takes the same permission and the
+  moves nothing unless it is the same: staff are then told to check the new list. Whenever the list changes while the
+  review is open, whatever changed it, the press is gone until staff say they have checked the new one. It takes the same permission and the
   same limits as Read items.
 
 - **The one exception, for the owner to see before the merge:** an item whose product that read shows can't be sold
@@ -370,7 +371,7 @@ choice, or the lead decided on 2026-11-30:
 - **It isn't offered** to a club that chose its store since the upgrade, or turned QuickBooks on (or back on) since with
   the portal's store. 9.5 doesn't say what to do there, so nothing is moved and Store items says why. An Admin may then
   choose QuickBooks in Store settings, which brings none of the items along.
-- **What can't be put right after the move:** an item left behind can't be tied to a product. It can only be created in
+- **What can't be put right after the move:** a moved item's name is QuickBooks' and can only be changed there. An item left behind can't be tied to a product. It can only be created in
   QuickBooks as a new one, under a name not used there, and the review says so. A step to use a product QuickBooks
   already has isn't built: it would be a later slice.
 
@@ -382,8 +383,8 @@ of them together; creates and updates aren't metered). The lead asked for fewer 
 
 | What | When |
 |---|---|
-| Items (one request a 1,000) | By the worker, at most once an hour while an item is shown to families, and once a day while none is. At once when staff press **Read items from QuickBooks**, and at the store job's next run for another company or once QuickBooks can be read again. |
-| Accounts and preferences | With an item read, at most once a day, whether the last try worked or not. At once for another company, and when staff press **Read items from QuickBooks**. |
+| Items (one request a 1,000) | By the worker, at most once an hour while an item is shown to families, and once a day while none is. At once when staff press **Read items from QuickBooks** or confirm the move, and at the store job's next run for another company or once QuickBooks can be read again. |
+| Accounts and preferences | With an item read, at most once a day, whether the last try worked or not. At once for another company, and when staff press **Read items from QuickBooks** or confirm the move. |
 | A failed item read | Tried again after 1, 2, 4, then every 6 hours (a day, while nothing is shown). The worker's try isn't repeated when QuickBooks is busy. It changes nothing in the store. Health says the items' read failed until one works, apart from the orders' check; before the portal's store has moved, Store items says it instead. |
 | Create an item in QuickBooks | One read, of the accounts it names alone, just before each send: one no longer active, of another kind or of another name refuses it, with nothing sent. When an earlier try may have reached QuickBooks, one read looks for the item first (below). The sales tax is what staff chose. The made item is kept from QuickBooks' answer, with no read after it. |
 | A checkout with a size QuickBooks counts | One read, of those items alone, just before the order is taken. No item read for any other bag. After any QuickBooks checkout, as before, one read of the family's invoices fetches the Pay link when the create's answer has none, which is what QuickBooks does. |

@@ -106,33 +106,36 @@ const inStoreOrder = (q: Tx | typeof db) => q.select().from(storeItem).where(por
 export type MoveOutcome = "moves" | "no_product" | "shared" | "cant_be_sold";
 /**
  * One item as the move would leave it, and as staff are shown it. `productName`: its product's name in the books, which
- * a moved item takes. `unsold`: why that product can't be sold. `takenBy`: the item its product goes to instead.
+ * a moved item takes, and `category`, where it is there. `unsold`: why that product can't be sold. `takenBy`: the item its product goes to instead.
  * `theirWords`: the books' description, which families read for a moved item with none of its own.
  */
 export type MoveRow = {
-  id: string; name: string; shown: boolean; outcome: MoveOutcome; product: string | null; productName: string | null;
+  id: string; name: string; shown: boolean; outcome: MoveOutcome; product: string | null; productName: string | null; category: string | null;
   unsold: StorePortalLink["unsold"]; takenBy: string | null; theirWords: string | null;
 };
 /** What the move would do: each item's row in the store's order, why it can't be made (null when it can), and a digest of it all. */
 export type MovePlan = { rows: MoveRow[]; blocked: MoveBlock | null; digest: string };
+
+/** Words as the database gives them back: cut in the middle of a character, they differ from the read's own. */
+const asStored = (v: string) => Buffer.from(v, "utf8").toString("utf8");
 
 /** The plan of the move, the same for staff to look at and for the move itself: `sells`, whether the books list anything to sell. */
 async function planOf(q: Tx | typeof db, plugin: Plugin, items: readonly (typeof storeItem.$inferSelect)[], o: { scope: string; links: ReadonlyMap<string, StorePortalLink>; sells: boolean }): Promise<MovePlan> {
   const taken = new Map<string, string>(); // each product, and the name of the item that becomes it
   const rows = items.map((i): MoveRow => {
     const link = o.links.get(i.id);
-    const row = { id: i.id, name: i.name, shown: i.shown, product: link?.product ?? null, productName: link?.name ?? null, unsold: link?.unsold ?? null, takenBy: null, theirWords: null };
+    const row = { id: i.id, name: i.name, shown: i.shown, product: link?.product ?? null, productName: link?.name ?? null, category: link?.category ?? null, unsold: link?.unsold ?? null, takenBy: null, theirWords: null };
     if (!link) return { ...row, outcome: "no_product" };
     if (!link.sold) return { ...row, outcome: "cant_be_sold" };
     const by = taken.get(link.product);
     if (by !== undefined) return { ...row, outcome: "shared", takenBy: by };
     taken.set(link.product, i.name);
-    return { ...row, outcome: "moves", theirWords: i.description === "" && link.description !== "" ? link.description : null };
+    return { ...row, outcome: "moves", theirWords: i.description === "" && link.description !== "" ? asStored(link.description) : null };
   });
   const blocked = await blockOf(q, plugin, rows, [...taken.keys()], o.sells);
   // The rows' own order is left out: what comes of it is in each row.
   const digest = createHash("sha256").update(JSON.stringify([plugin.key, o.scope, blocked, [...rows].sort((a, b) => (a.id < b.id ? -1 : 1))
-    .map((x) => [x.id, x.name, x.shown, x.outcome, x.product, x.productName, x.unsold, x.takenBy, x.theirWords])])).digest("hex");
+    .map((x) => [x.id, x.name, x.shown, x.outcome, x.product, x.productName, x.category, x.unsold, x.takenBy, x.theirWords])])).digest("hex");
   return { rows, blocked, digest };
 }
 

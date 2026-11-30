@@ -1,9 +1,9 @@
 "use client";
-import { useId, useRef, useTransition, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useTransition, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ActionOutcome, Button, ConfirmDialog, Sheet, TextInput, useBulkSelection } from "@/app/components/ui";
+import { ActionOutcome, Button, ConfirmDialog, Notice, Sheet, TextInput, useBulkSelection } from "@/app/components/ui";
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { PRESS_MAX } from "@/lib/bulk";
 import { MAX_SIZES } from "@/lib/store/limits";
@@ -107,28 +107,47 @@ export function Ungroup({ name, shown, empty, act }: { name: string; shown: bool
 }
 
 /**
- * Move this store to the books, the press of its confirmation (items/move-drawer.tsx), which the Drawer goes with once
- * it has worked: that answer is drawn under the page's head, and any other by the press, beside the list it is about.
+ * Move this store to the books, the press of its confirmation (items/move-drawer.tsx). It confirms the list staff have
+ * looked at (`seen`, its digest): any answer, or anyone's change, may have drawn another list since the Drawer was
+ * opened, and then staff say they have checked that one before the press is there again. Its answer is drawn under the
+ * page's head once it has worked, and otherwise here, or there too when the Drawer goes with it.
  */
-export function MoveStore({ books, act }: { books: string; act: () => Promise<Done> }) {
+export function MoveStore({ books, seen, act }: { books: string; seen: string; act: (seen: string) => Promise<Done> }) {
   const router = useRouter();
   const sayOnPage = usePageAnswer();
+  const open = useSearchParams()?.get("move") === "store";
   const [pending, start] = useTransition();
   const [state, setState] = useState<Done | null>(null);
+  const [checked, setChecked] = useState(seen);
+  const goId = useId();
   const answer = useRef<HTMLDivElement>(null);
+  const unsaid = useRef<Done | null>(null); // an answer that would go with the Drawer
+  // Closed, nothing is being looked at: opened again, it starts on the list as it is then.
+  if (!open && (checked !== seen || state !== null)) { setChecked(seen); setState(null); }
+  useEffect(() => { if (!open) unsaid.current = null; }, [open]);
+  useEffect(() => () => { if (unsaid.current) sayOnPage?.(unsaid.current); }, [sayOnPage]);
   const press = () => {
-    if (pending) return;
+    if (pending || checked !== seen) return;
+    unsaid.current = null;
     start(async () => {
-      const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
+      const r = await safely(() => act(checked), { ok: false, errors: [ACTION_FAILED] } as Done);
       setState(r);
-      if (r.ok && !r.status) sayOnPage?.(r); else requestAnimationFrame(() => answer.current?.focus());
+      if (r.ok && !r.status) sayOnPage?.(r); else { unsaid.current = r; requestAnimationFrame(() => answer.current?.focus()); }
       router.refresh();
     });
   };
   return (
     <>
       {state && <ActionOutcome state={state} ref={answer} />}
-      <p><Button size="lg" busy={pending} onClick={press}>{pending ? "Moving…" : `Move this store to ${books}`}</Button></p>
+      {checked === seen
+        ? <p><Button id={goId} size="lg" busy={pending} onClick={press}>{pending ? "Moving…" : `Move this store to ${books}`}</Button></p>
+        : <Notice tone="warning" title="This list has changed" titleId="move-changed-h">
+          Nothing has moved. Check every item in the new list above before you move the store.
+          <div className="box-foot"><Button variant="tonal" onClick={() => {
+            setChecked(seen); setState(null); unsaid.current = null;
+            requestAnimationFrame(() => document.getElementById(goId)?.focus()); // the press that takes this button's place
+          }}>I&apos;ve checked the new list</Button></div>
+        </Notice>}
     </>
   );
 }

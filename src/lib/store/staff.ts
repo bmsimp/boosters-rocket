@@ -49,6 +49,9 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
     const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY)).for("update");
     const before = await storedWhere(tx);
     if (before === where) return { ok: true as const, message: "Nothing changed." };
+    // Again under the lock: the store may have moved into the books while this waited, and it never goes back with them on.
+    const now = where === "portal" ? await booksCatalog(tx) : null;
+    if (now) return { ok: false as const, errors: [`With ${now.name} on, the club's store is in ${now.name}. Choose ${now.name}.`] };
     const [stillOpen] = await tx.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(inArray(storeOrder.state, ["waiting", "table"]));
     if ((stillOpen?.n ?? 0) > 0) return { ok: false as const, errors: ["An order is waiting for payment now. Try again once it is paid or closed."] };
     const stores = new Set(storePlugins().map((p) => p.key));

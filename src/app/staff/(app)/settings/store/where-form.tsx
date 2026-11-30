@@ -16,7 +16,7 @@ export function WhereForm({ options, current, save }: { options: { value: string
   }, null);
   const chosen = options.find((o) => o.value === value);
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending && value !== current) startTransition(() => run()); }}>
       <ChoiceGroup name="store-where" legend="Where is the club's store?" legendHidden options={options} value={value} onChange={setValue} cols={1} />
       {state && <ActionOutcome state={state} ref={answer} />}
       {value !== current && chosen?.warn && <p className="hint">{chosen.warn}</p>}
