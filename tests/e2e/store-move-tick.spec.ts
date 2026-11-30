@@ -334,17 +334,23 @@ for (const behind of ["a link's page on its way", "a refresh on its way"] as con
   });
 }
 
-/** Everything someone might do to take the tick back, at one held press. */
+/** Each thing someone might do to take the tick back, checked after each: a second one would put it back. */
 async function tryToUntick(page: Page) {
   const m = on(page);
-  for (const of of [m.box, m.words]) { await page.mouse.click(...(await middle(of))); await page.mouse.dblclick(...(await middle(of))); await page.mouse.click(...(await middle(of))); }
+  const tries: Record<string, () => Promise<unknown>> = {
+    "a click on the box": async () => page.mouse.click(...(await middle(m.box))),
+    "a click on its words": async () => page.mouse.click(...(await middle(m.words))),
+    Space: async () => { await m.box.focus(); await page.keyboard.press("Space"); },
+    Enter: async () => { await m.box.focus(); await page.keyboard.press("Enter"); },
+    "a held Space": async () => { await m.box.focus(); for (let i = 0; i < 4; i++) await page.keyboard.down("Space"); await page.keyboard.up("Space"); },
+    "the page's own click on the box": () => m.box.evaluate((el: HTMLInputElement) => { el.click(); }),
+    "the page's own click on its words": () => m.words.evaluate((el: HTMLElement) => { el.click(); }),
+  };
+  for (const [what, attempt] of Object.entries(tries)) {
+    await attempt();
+    expect(await m.box.isChecked(), what).toBe(true);
+  }
   await m.box.focus();
-  await page.keyboard.press("Space");
-  await page.keyboard.press("Enter");
-  for (let i = 0; i < 4; i++) await page.keyboard.down("Space");
-  await page.keyboard.up("Space");
-  await m.box.evaluate((el: HTMLInputElement) => { el.click(); });
-  await m.words.evaluate((el: HTMLElement) => { el.click(); });
 }
 test("locked: while a press runs, the box stays ticked and keeps the focus, by mouse and keyboard", async ({ page }, info) => {
   await movable(async () => {
@@ -385,14 +391,31 @@ test.describe("by touch", () => {
       const answers = await hold(page, "answers"), sent = presses(page);
       await page.touchscreen.tap(...(await middle(m.go)));
       await answers.asked;
-      for (const of of [m.box, m.words]) for (let i = 0; i < 2; i++) await page.touchscreen.tap(...(await middle(of)));
-      await expect(m.box).toBeChecked();
+      for (const of of [m.box, m.words]) { await page.touchscreen.tap(...(await middle(of))); expect(await m.box.isChecked()).toBe(true); }
       answers.letGo();
       await expect(m.answer).toContainText(TOO_SOON);
       await unticked(page);
       expect(sent.n).toBe(1);
       await page.unrouteAll({ behavior: "wait" });
     });
+  });
+});
+
+test("once: presses in the same moment, and while one runs, make one request", async ({ page }) => {
+  await movable(async () => {
+    const m = on(page);
+    await openMove(page);
+    await limited("too_soon");
+    const answers = await hold(page, "answers"), sent = presses(page);
+    await m.box.check();
+    await page.evaluate(() => { const go = [...document.querySelectorAll("button")].find((b) => /^Move this store/.test(b.textContent ?? ""))!; go.click(); go.click(); go.click(); });
+    await answers.asked;
+    await m.moving.evaluate((el: HTMLElement) => { el.click(); });
+    expect(sent.to).toEqual([`POST ${CONFIRM}`]);
+    answers.letGo();
+    await expect(m.answer).toContainText(TOO_SOON);
+    expect(sent.n).toBe(1);
+    await page.unrouteAll({ behavior: "wait" });
   });
 });
 
