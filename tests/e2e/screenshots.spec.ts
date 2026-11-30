@@ -121,6 +121,19 @@ test("Settings › Boosters Rocket Connect, for the owner to look at", async ({ 
     await expect(page.getByRole("heading", { name: "Boosters Rocket Connect" })).toBeVisible();
     await settle(page);
     await page.screenshot(shot("integrations-with-connect", info.project.name));
+    // The item's logo follows the theme: its other file on a dark page.
+    if (info.project.name === "desktop") {
+      await page.emulateMedia({ colorScheme: "dark" });
+      const logo = page.locator('[data-integration="connect"] .logo-connect');
+      await expect(logo.locator(".mark-on-dark")).toBeVisible();
+      await expect(logo.locator(".mark-on-light")).toBeHidden();
+      await settle(page);
+      await page.screenshot(shot("integrations-with-connect-dark", info.project.name));
+      await page.goto("/staff/settings/connect");
+      await expect(page.locator(".integration-head .mark-on-dark")).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot("connect-registered-dark", info.project.name));
+    }
   } finally {
     await sql`DELETE FROM qbo_relay`;
   }

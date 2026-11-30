@@ -1405,6 +1405,17 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .logo-head.logo-qb { width: 54px; }
 .logo-tile.logo-qb img { width: 26px; height: 26px; }
 .logo-head img, .logo-head svg { width: 24px; height: 24px; }
+/* Boosters Rocket Connect: the kit's mark at 32px, its smallest size with the full trail, and clear space of half its
+   height (16px) on every side inside the 1px border; its file changes with the theme (brand/README.md). */
+.logo-tile.logo-connect { width: 66px; height: 66px; }
+.logo-tile.logo-connect img { width: 32px; height: 32px; }
+.logo-tile.logo-connect .mark-on-dark { display: none; }
+[data-theme="dark"] .logo-tile.logo-connect .mark-on-light { display: none; }
+[data-theme="dark"] .logo-tile.logo-connect .mark-on-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo-tile.logo-connect .mark-on-light { display: none; }
+  :root:not([data-theme="light"]) .logo-tile.logo-connect .mark-on-dark { display: block; }
+}
 /* The full QuickBooks logo on the connect step (QuickBooksFullLogo): 2rem tall, never smaller, with clear space of half
    its ball's height (the ball is the logo's full height) on every side; the black file on a light page, the white one
    on a dark one, never recolored and never on a tile of color. */

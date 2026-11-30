@@ -31,6 +31,11 @@ logo files and their exports. It lives at `brand/` in the repo.
   `--badge-ink`; in color, the `--br-*` tokens, which follow the display mode). Its coordinates are rounded to two
   places; the files here are the originals.
 - **The setup pages' icon** (`src/app/setup/product-mark.tsx`) is the kit's `logos/app-icon-small.svg`, inline.
+- **Boosters Rocket Connect's logo** (`IntegrationLogo`, its row on Integrations and its page's head; the owner's word
+  of 2026-11-29) is the kit's mark, its files unaltered: `logos/mark-color.svg` on a light page and
+  `logos/mark-color-dark-bg.svg` on a dark one, copied byte for byte to `public/integrations/boosters-rocket/`. It is
+  drawn at 32px, the kit's minimum for the full trail, with 16px clear (half its height) inside its tile's border
+  (`.logo-connect`, 66 x 66).
 - **The club's own app icons** are the club's monogram, not the product's (`src/app/icons/[name]/route.ts`): nothing
   here replaces them.
 - **The rules for agents** are in `AGENTS.md` ("Brand & UI"), adapted from the kit's snippet below: the club leads, the
