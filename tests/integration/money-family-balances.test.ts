@@ -19,6 +19,7 @@ import { RUN_KEY, runMoneyJob } from "@/plugins/quickbooks/money/sweep";
 import { resetDb, seedStaff } from "../helpers/db";
 import { unlinkThroughThePress } from "../helpers/links";
 import { connectCompany, familyRecordOf, invoiceQueries, moneyRow, setFreshSeconds, stubInvoice as inv } from "../helpers/money";
+import { seedClub } from "../helpers/money-club";
 import { referenceRun } from "../helpers/money-reference";
 import { startQboStub, type QboStub, type StubCall } from "../helpers/qbo-stub";
 import { addToCache, fam, par, seedShape, stu } from "../helpers/roster-cache";
@@ -433,6 +434,68 @@ describe("a query that isn't answered", () => {
     expect((await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value).toMatchObject({ after: "10", read: 1, failed: 0 });
     expect(await run()).toEqual({ ran: true, finished: true, ok: true });
     expect(invoiceQueries(stub).map((q) => /'(\d+)'/.exec(q!)![1])).toEqual(["10", "20", "30"]);
+  });
+
+  it("a parent's page opened while the family's query is timing out never waits for it: it shows what was last read, and asks nothing", async () => {
+    await threeFamilies();
+    await setFreshSeconds(0);
+    const id = await family("10");
+    let answered = false, page: { current: boolean; beforeTheAnswer: boolean } | null = null;
+    stub.onApiRequest = async (c) => {
+      if (!of10(queryOf(c))) return;
+      const opened = loadFamilyMoney(id).then((m) => { page = { current: m.figures!.current, beforeTheAnswer: !answered }; });
+      await new Promise((r) => setTimeout(r, 4_000));
+      answered = true;
+      await opened;
+    };
+    expect(await readFamilyForRun(id, "10", { pace: async () => {}, timeoutMs: 2_500 })).toEqual({ ok: true });
+    expect(page).toEqual({ current: false, beforeTheAnswer: true });
+    // The run's own requests alone, and it finished the check by id.
+    expect([invoiceQueries(stub).length, balances().length, byId()]).toEqual([1, 1, ["10", "101", "102"]]);
+    expect((await moneyRow("10"))!.customerChecks).toHaveLength(3);
+    await stub.idle();
+  });
+
+  it("every query timing out, for two runs: each check is made by id, each wake keeps its deadline and moves on, and the run finishes", async () => {
+    // The clock moves 15 seconds at each query, as its timeout would; the requests' own timeouts are shortened.
+    const ids = await seedClub(stub, 40, 144);
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const shortened = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => timeout(ms === 15_000 ? 400 : ms));
+    const real = Date.now.bind(Date);
+    let ahead = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
+    try {
+      for (let i = 0; i < 2; i++) {
+        stub.calls.length = 0;
+        stub.onApiRequest = (c) => { if (!isBalances(queryOf(c))) return; ahead += 15_000; return new Promise((r) => setTimeout(r, 900)); };
+        const now = new Date(Date.now() + ++day * 25 * HOUR);
+        const wakes: { seconds: number; families: number; after: string | null }[] = [];
+        for (let finished = false; !finished;) {
+          expect(wakes.length).toBeLessThan(10);
+          const started = Date.now(), before = invoiceQueries(stub).length;
+          const answer = await runMoneyJob({ paceMs: 0, now });
+          expect(answer).toMatchObject({ ran: true, ok: true });
+          finished = (answer as { finished: boolean }).finished;
+          const place = (await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value as { after: string | null };
+          wakes.push({ seconds: (Date.now() - started) / 1_000, families: invoiceQueries(stub).length - before, after: place.after });
+        }
+        // At most the wake's four minutes and the family in hand, as ever, with at least one family kept in each.
+        for (const w of wakes) {
+          expect(w.seconds).toBeLessThan(4 * 60 + 15 + 5);
+          expect(w.families).toBeGreaterThan(0);
+        }
+        expect(wakes.length).toBeGreaterThan(1);
+        expect(wakes.at(-1)!.after).toBeNull();
+        let done = 0;
+        for (const w of wakes.slice(0, -1)) { done += w.families; expect(w.after).toBe(ids[done - 1]); }
+        // Each family once, in order, with one query that timed out and then each of its customers by id.
+        expect(invoiceQueries(stub).map((q) => /'(\d+)'/.exec(q!)![1])).toEqual(ids);
+        expect([balances().length, byId().length]).toEqual([40, 144]);
+        expect((await db.select().from(familyMoney)).filter((r) => r.customerChecks === null || r.checkedAt === null)).toEqual([]);
+        expect(await lastRun()).toEqual({ families: 40, read: 40, couldNotRead: 0 });
+        await stub.idle();
+      }
+    } finally { clock.mockRestore(); shortened.mockRestore(); }
   });
 
   it("keeps the gentle pace between the query, its retry and each read by id", async () => {
