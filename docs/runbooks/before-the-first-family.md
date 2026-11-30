@@ -681,10 +681,10 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
    **If not:**
    [Health page warnings, every family's invoices](health-warnings.md#every-familys-invoices), and that page's entry
    for the line. Its requests are counted on only once **Check the portal's requests** has shown **Invoices for 50
-   customers in one request** and **Every active customer's balance, read together** as expected on the club's books
-   (with changes off, it only reads). A club with fewer than
-   50 customers, or where nobody owes anything, reads **Not tried** for the first: go by the second day's read. The second day's read, not the first, is the one that reads families together:
-   in the audit log, its row's `readTogether` should be nearly all of its `read`.
+   customers in one request**, **Which customer each invoice is for** and **Every active customer's balance, read
+   together** as expected on the club's books (with changes off, it only reads). With fewer than 50 customers the first
+   reads **Not tried**, and with nobody owing anything so does the second: go by the second day's read. That one, not
+   the first, reads families together: in the audit log, its row's `readTogether` should be nearly all of its `read`.
 5. **The products and services:** on a payment requirement's page, **Read the list from QuickBooks**.
    **Pass:** the club's items are listed and a requirement can name its own. **If not:** note what the page said.
 6. **Read Accounting links against the real books** (`/staff/links`, Accounting links under Families; it takes the
