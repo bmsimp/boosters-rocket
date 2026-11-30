@@ -1003,6 +1003,30 @@ describe("staff's confirmed press", () => {
     expect(await where()).toEqual({ where: "portal" });
   });
 
+  // What the browser tests' presses stand on (tests/e2e/no-quickbooks-tokens.ts): their addresses are Intuit's own.
+  it.each([["good", {}], ["run out", { accessExpiresAt: new Date(0) }]])(
+    "with no token mode and a token that is %s, sends nothing to anyone with no limit in the way, though the page offers it", async (_what, token) => {
+      const seen = await look();
+      await db.update(qboConnection).set({ tokenMode: null, ...token });
+      expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("Review the move to QuickBooks");
+      const sent = vi.spyOn(globalThis, "fetch");
+      try {
+        for (const pressed of [() => moveStoreAction(seen), () => readItemsAction()]) {
+          await again(); // no limit stops it
+          expect((await pressed()).ok).toBe(false);
+        }
+        // Each did try, and was refused where the token is had: nothing left for QuickBooks, Intuit's sign-in or the relay.
+        expect((await db.select().from(auditLog).where(eq(auditLog.action, "money.items.read.failed"))).map((x) => x.after)).toEqual([{ code: "not_connected" }, { code: "not_connected" }]);
+        expect(sent).not.toHaveBeenCalled();
+        // With its token mode again, the same press does ask, which this would have seen.
+        await db.update(qboConnection).set({ tokenMode: "own_app", accessExpiresAt: new Date(Date.now() + HOUR) });
+        await again();
+        expect((await readItemsAction()).ok).toBe(true);
+        expect(sent).toHaveBeenCalled();
+      } finally { sent.mockRestore(); }
+      expect(await where()).toEqual({ where: "portal" });
+    });
+
   it("is limited as Read items is, saying nothing moved", async () => {
     const seen = await look();
     expect((await readItemsAction()).ok).toBe(true);

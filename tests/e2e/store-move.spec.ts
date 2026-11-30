@@ -2,13 +2,15 @@ import { test, expect } from "@playwright/test";
 import postgres from "postgres";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_STORE } from "./store-seed";
+import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 
 /**
  * The review of the portal's store's move into QuickBooks (the store spec, section 9.5), at both widths: the press
  * confirms the list staff have looked at, and no other. When the list changes while the review is open (a colleague's
  * edit here, as a press's own read can), any answer draws the new list, and the press is gone until staff say they have
- * checked it. Every press here is refused by the read's limits, before anything is asked of QuickBooks. All of it is
- * put back after.
+ * checked it. Every press here is refused by the read's limits, before anything is asked of QuickBooks, and runs with
+ * no token it could use, so that nothing could reach Intuit or Boosters Rocket Connect if a limit failed
+ * (./no-quickbooks-tokens.ts, which also checks that nothing was tried). All of it is put back after.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 const REALM = "9130000000000001";
@@ -32,46 +34,48 @@ test("the press confirms only a list staff have checked, whatever the answer dre
     await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, realm_id) VALUES ('9301', 'Shirt sales', 'NonInventory', true, 1800, ${REALM})`;
     await sql`INSERT INTO setting (key, value) VALUES ('quickbooks.items.read', ${sql.json({ realmId: REALM, at: new Date().toISOString() })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
     await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9301', ${REALM})`;
-    await page.goto("/staff/store/items");
-    await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
+    await withoutQuickBooksTokens(sql, async () => {
+      await page.goto("/staff/store/items");
+      await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
 
-    // Nothing changed: the answer says when, and the press stays.
-    await limited("too_soon");
-    await go.click();
-    await expect(page.getByText(/^Nothing moved, as QuickBooks was read less than a minute ago\./)).toBeVisible();
-    await expect(go).toBeVisible();
-    await expect(changed).toHaveCount(0);
-
-    for (const [why, name, words] of [["too_soon", "Hoodie, renamed", "was read less than a minute ago"], ["reading", "Hoodie, renamed again", "is being read already"]] as const) {
-      await sql`UPDATE store_item SET name = ${name} WHERE id = ${E2E_STORE.hoodie}`; // a colleague's change, while this review is open
-      await limited(why);
+      // Nothing changed: the answer says when, and the press stays.
+      await limited("too_soon");
       await go.click();
-      await expect(page.getByText(`Nothing moved, as QuickBooks ${words}`)).toBeVisible();
-      await expect(page.getByRole("dialog").getByText(name, { exact: true })).toBeVisible(); // the new list
-      await expect(changed).toBeVisible();
-      await expect(go).toHaveCount(0);
-      if (why === "too_soon") {
-        await seen.scrollIntoViewIfNeeded();
-        await page.getByRole("dialog").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-        await page.screenshot({ path: `test-results/screenshots/store-q1-move-changed-${info.project.name}.png` });
-      }
-      await seen.click();
+      await expect(page.getByText("Nothing moved, as QuickBooks was read less than a minute ago.")).toBeVisible();
+      await expect(go).toBeVisible();
       await expect(changed).toHaveCount(0);
-      await expect(go).toBeFocused(); // the press that takes its place
-    }
 
-    // Closed on a changed list and opened again without a load, it starts on the list as it is.
-    await sql`UPDATE store_item SET name = 'Hoodie, once more' WHERE id = ${E2E_STORE.hoodie}`;
-    await limited("too_soon");
-    await go.click();
-    await expect(changed).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
-    await expect(page.getByRole("dialog").getByText("Hoodie, once more", { exact: true })).toBeVisible();
-    await expect(go).toBeVisible();
-    await expect(changed).toHaveCount(0);
-    expect((await sql`SELECT value FROM setting WHERE key = 'store.where'`)[0]!.value).toEqual({ where: "portal" });
+      for (const [why, name, words] of [["too_soon", "Hoodie, renamed", "was read less than a minute ago"], ["reading", "Hoodie, renamed again", "is being read already"]] as const) {
+        await sql`UPDATE store_item SET name = ${name} WHERE id = ${E2E_STORE.hoodie}`; // a colleague's change, while this review is open
+        await limited(why);
+        await go.click();
+        await expect(page.getByText(`Nothing moved, as QuickBooks ${words}`)).toBeVisible();
+        await expect(page.getByRole("dialog").getByText(name, { exact: true })).toBeVisible(); // the new list
+        await expect(changed).toBeVisible();
+        await expect(go).toHaveCount(0);
+        if (why === "too_soon") {
+          await seen.scrollIntoViewIfNeeded();
+          await page.getByRole("dialog").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+          await page.screenshot({ path: `test-results/screenshots/store-q1-move-changed-${info.project.name}.png` });
+        }
+        await seen.click();
+        await expect(changed).toHaveCount(0);
+        await expect(go).toBeFocused(); // the press that takes its place
+      }
+
+      // Closed on a changed list and opened again without a load, it starts on the list as it is.
+      await sql`UPDATE store_item SET name = 'Hoodie, once more' WHERE id = ${E2E_STORE.hoodie}`;
+      await limited("too_soon");
+      await go.click();
+      await expect(changed).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
+      await expect(page.getByRole("dialog").getByText("Hoodie, once more", { exact: true })).toBeVisible();
+      await expect(go).toBeVisible();
+      await expect(changed).toHaveCount(0);
+      expect((await sql`SELECT value FROM setting WHERE key = 'store.where'`)[0]!.value).toEqual({ where: "portal" });
+    });
   } finally {
     await sql`UPDATE store_item SET name = ${hoodie!.name as string} WHERE id = ${E2E_STORE.hoodie}`;
     await sql`DELETE FROM qbo_store_item WHERE item_id = ${E2E_STORE.shirt}`;

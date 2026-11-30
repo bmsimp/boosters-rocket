@@ -8,6 +8,7 @@ import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_STORE } from "./store-seed";
+import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -1135,11 +1136,14 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     // Read items pressed again less than a minute after staff's last read began: refused before anything is asked.
     await sql`INSERT INTO setting (key, value) VALUES ('store.catalog.pace.quickbooks', ${sql.json({ scope: REALM, triedAt: new Date().toISOString(), failures: 0, failed: false, okAt: new Date().toISOString(), reading: null, staffAt: new Date(Date.now() - 5_000).toISOString() })})
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
-    await page.goto("/staff/store/items");
-    await page.getByRole("button", { name: "Read items from QuickBooks" }).click();
-    await expect(page.getByText(/The last read of the items began less than a minute ago\. You can read them again in \d+ seconds?\./)).toBeVisible();
-    await settle(page);
-    await page.screenshot(shot("store-q1-read-limit", info.project.name));
+    // And with no token it could use, should that limit ever fail: nothing could reach Intuit.
+    await withoutQuickBooksTokens(sql, async () => {
+      await page.goto("/staff/store/items");
+      await page.getByRole("button", { name: "Read items from QuickBooks" }).click();
+      await expect(page.getByText(/The last read of the items began less than a minute ago\. You can read them again in \d+ seconds?\./)).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot("store-q1-read-limit", info.project.name));
+    });
     await sql`DELETE FROM setting WHERE key = 'store.catalog.pace.quickbooks'`;
 
     // The portal's store before it has moved into QuickBooks: staff read that it hasn't, and why.
