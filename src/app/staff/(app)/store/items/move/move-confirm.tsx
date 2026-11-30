@@ -70,7 +70,8 @@ export function MoveConfirm({ books, hides, seen, act, children }: {
     <>
       {!moved && children}
       {!moved && seen !== null && <div className="stack">
-        <Checkbox key={works ? "works" : "server"} id={box} label="I've checked everything this move will change" autoComplete="off"
+        <p className="hint" id={`${box}-how`}>Tick the box to show the button that moves the store.</p>
+        <Checkbox key={works ? "works" : "server"} id={box} label="I've checked everything this move will change" autoComplete="off" aria-describedby={`${box}-how`}
           disabled={!works} checked={ready} onChange={(e) => setTick(e.target.checked ? seen : null)} />
       </div>}
       {!moved && (pending || seen !== null) && <div className="stack" style={{ visibility: pending || ready ? undefined : "hidden" }}>
@@ -81,7 +82,7 @@ export function MoveConfirm({ books, hides, seen, act, children }: {
       {moved && <div className="box-foot"><LinkButton size="lg" plain href="/staff/store/items">Open Store items</LinkButton></div>}
       {!moved && seen !== null && list.changed && (
         <Notice tone="warning" title="This list has changed" titleId="move-changed-h">
-          Check every item in the new list above before you move the store.
+          Check everything above again before you move the store.
           <div className="box-foot">
             <Button variant="text" onClick={() => document.getElementById(MOVE_TOP)?.focus()}>Go to the top of the list</Button>
           </div>
