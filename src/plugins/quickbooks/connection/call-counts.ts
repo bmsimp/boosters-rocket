@@ -54,7 +54,7 @@ function count(call: QboCall, outcome: QboCallOutcome): void {
   try {
     const { environment, kind, reason } = call;
     // The types hold the lists; this holds a value that got past them, which the table would refuse with every other count beside it.
-    if (!QBO_CALL_KINDS.includes(kind) || !QBO_CALL_REASONS.includes(reason)) return;
+    if (!QBO_CALL_KINDS.includes(kind) || !QBO_CALL_REASONS.includes(reason) || (kind === "write" && reason === "parent")) return;
     add({ day: new Date().toISOString().slice(0, 10), environment, kind, reason, outcome, count: 1 });
     saveIn(SAVE_EVERY_MS);
     // Next's own server ends the process on this signal once its requests are answered; a save starts beside that, and

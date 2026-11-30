@@ -27,7 +27,7 @@ import { recordNameWords } from "@/lib/families/words";
 import { clearLeftUnlinked } from "@/lib/families/left-unlinked";
 import { endedLinksHeld, type EndedHeld } from "@/plugins/quickbooks/links/ended-links";
 import { isUuid } from "@/lib/seasons/ids";
-import type { QboCallReason } from "@/lib/db/schema";
+import type { QboWriteReason } from "@/lib/db/schema";
 import { askForRosterRefresh, ROSTER_ASK_KEY } from "@/plugins/quickbooks/books/refresh-ask";
 import { studentsRuleInForce } from "@/lib/parents/sessions";
 import { numberedWhereRepeated } from "@/lib/parents/my-family-names";
@@ -44,7 +44,7 @@ import { familyCreatesOnTheQueue, noFamilyPool } from "../books/no-family";
 import { customerRow } from "../books/refresh";
 import { checkName, freeName, nameKey, normalName } from "../books/names";
 import { deactivateOf, offers, renameOf, typeForNew, type RosterOperation } from "../books/operations";
-import { afterFailedTry, beforeResend, classify, contactStands, emailBefores, emailRuleOf, emailStands, fieldHolds, heldInCache, type CachedCustomer, type ContactDiffer, type HeldContact } from "./write-rules";
+import { afterReadWait, afterFailedTry, beforeResend, classify, contactStands, emailBefores, emailRuleOf, emailStands, fieldHolds, heldInCache, type CachedCustomer, type ContactDiffer, type HeldContact } from "./write-rules";
 import { EMAIL_FIELD_MAX, replaceAddressInField } from "@/lib/parents/email-field";
 import { parseEmailField } from "@/lib/parents/emails";
 import { sendStampHolds, takeStampHolds } from "@/plugins/quickbooks/links/stamp";
@@ -196,7 +196,7 @@ export function balanceStops(owed: Owed, name: string, showAmounts: boolean): Ba
  * worker may wait (`mayWait`). An answer about another record is `not_the_customer`, and one with no balance in it
  * `no_balance`: refusals, never put on the queue, since asking again won't change them.
  */
-export async function owedBy(qboId: string, realmId: string, o: { mayWait?: boolean; reason: QboCallReason }): Promise<Owed> {
+export async function owedBy(qboId: string, realmId: string, o: { mayWait?: boolean; reason: QboWriteReason }): Promise<Owed> {
   let c: Record<string, unknown> | null;
   try { c = await qboCustomerById(qboId, { reason: o.reason, realmId, timeoutMs: BALANCE_READ_TIMEOUT_MS, ...(o.mayWait ? {} : { failFast: true }) }); } catch (e) {
     if (!(e instanceof QboError)) throw e;
@@ -450,7 +450,7 @@ async function prepare(ask: WriteAsk, rosterTag: string): Promise<Prepared> {
  * person's sign-in email changed in the portal first (`email`, today's EMAIL_UPDATE body, the whole field `o.field`,
  * made by tryEmail() from the field just read: never stored, and nothing is sent without one).
  */
-export async function sendWrite(w: RosterWrite, realmId: string, o: { mayWait: boolean; reason: QboCallReason; field?: string }): Promise<Record<string, unknown>> {
+export async function sendWrite(w: RosterWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; field?: string }): Promise<Record<string, unknown>> {
   const opts = { realmId, reason: o.reason, mayWait: o.mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) };
   switch (w.op) {
     case "create": return qboCreateCustomer({ name: w.name, typeQboId: w.typeQboId, parentQboId: w.familyQboId, billWithParent: w.role === "student", email: w.email }, opts);
@@ -1087,7 +1087,7 @@ export type DeactivateTry =
   | { is: "stopped"; stop: BalanceStop }
   | { is: "failed"; code: string; sent: boolean; write: DeactivateWrite; tid?: string | null }
   | { is: "stale_again"; write: DeactivateWrite };
-type DeactivateHow = { mayWait: boolean; reason: QboCallReason; name: string; showAmounts: boolean; actor: Actor; ip: string | null; permission?: string };
+type DeactivateHow = { mayWait: boolean; reason: QboWriteReason; name: string; showAmounts: boolean; actor: Actor; ip: string | null; permission?: string };
 /**
  * A live read that showed the balance but no version to send with: nothing is sent. Its code is the one an answer that
  * couldn't be read has (`bad_answer`, so the worker tries it again later), and its words say what was missing, not that
@@ -2603,7 +2603,7 @@ export async function itemLockFree(tx: Tx, item: Pick<QueueRow, "request" | "fam
 
 /** One customer read live from QuickBooks: its name, whether it is active, and its version. */
 type Live = { ok: true; answer: Record<string, unknown>; syncToken: string; name: string | null; active: boolean } | { ok: false; code: string };
-async function readLive(qboId: string, realmId: string, mayWait: boolean, reason: QboCallReason): Promise<Live> {
+async function readLive(qboId: string, realmId: string, mayWait: boolean, reason: QboWriteReason): Promise<Live> {
   let c: Record<string, unknown> | null;
   try { c = await qboCustomerById(qboId, { reason, realmId, timeoutMs: BALANCE_READ_TIMEOUT_MS, ...(mayWait ? {} : { failFast: true }) }); } catch (e) {
     if (!(e instanceof QboError)) throw e;
@@ -2633,7 +2633,7 @@ export type RenameTry =
   | { is: "failed"; code: string; sent: boolean; write: RenameWrite; tid?: string | null }
   | { is: "changed"; code: string; holds: string | null }
   | { is: "stale_again" };
-export async function tryRename(w: RenameWrite, realmId: string, o: { mayWait: boolean; reason: QboCallReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string }): Promise<RenameTry> {
+export async function tryRename(w: RenameWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string }): Promise<RenameTry> {
   let why: "stale" | "no_version" | "differs" | "moved_on";
   if (o.readFirst) why = o.readFirst;
   else if (w.syncToken === "") why = "no_version";
@@ -2685,7 +2685,7 @@ type MoveTry =
   | { is: "failed"; code: string; sent: boolean; write: MoveWrite; tid?: string | null }
   | { is: "changed"; code: string; holds: string | null }
   | { is: "stale_again" };
-async function tryMove(w: MoveWrite, realmId: string, o: { mayWait: boolean; reason: QboCallReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string }): Promise<MoveTry> {
+async function tryMove(w: MoveWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string }): Promise<MoveTry> {
   let why: "stale" | "no_version" | "differs" | "moved_on";
   if (o.readFirst) why = o.readFirst;
   else if (w.syncToken === "") why = "no_version";
@@ -2778,7 +2778,7 @@ type ContactTry =
   | { is: "failed"; code: string; sent: boolean; write: ContactWrite; tid?: string | null }
   | { is: "changed"; code: string }
   | { is: "stale_again" };
-async function tryContact(w: ContactWrite, realmId: string, o: { mayWait: boolean; reason: QboCallReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string }): Promise<ContactTry> {
+async function tryContact(w: ContactWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string }): Promise<ContactTry> {
   let why: "stale" | "no_version" | "differs" | "moved_on";
   if (o.readFirst) why = o.readFirst;
   else if (w.syncToken === "") why = "no_version";
@@ -3120,7 +3120,7 @@ type EmailTry =
   | { is: "failed"; code: string; sent: boolean; write: EmailWrite; tid?: string | null }
   | { is: "changed"; code: string }
   | { is: "stale_again" };
-async function tryEmail(w: EmailWrite, realmId: string, o: { mayWait: boolean; reason: QboCallReason; preset?: string; actor: Actor; ip: string | null; permission?: string }): Promise<EmailTry> {
+async function tryEmail(w: EmailWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; preset?: string; actor: Actor; ip: string | null; permission?: string }): Promise<EmailTry> {
   const send = async (sent: EmailWrite, field: string): Promise<{ answer: Record<string, unknown> } | { stale: true } | { failed: EmailTry }> => {
     try {
       return { answer: await sendWrite(sent, realmId, { mayWait: o.mayWait, reason: o.reason, field }) };
@@ -3623,11 +3623,11 @@ async function giveUpForGoneGuardian(item: QueueRow, why: GuardianCreateStop, o:
  * mended (renameLinked()); the worker's is stuck. A press that reaches nothing leaves the item refused as it was.
  */
 export async function trySavedItem(item: QueueRow, write: RenameWrite | CreateWrite | MoveWrite | DeactivateWrite | ContactWrite | EmailWrite, o: { by: TryBy; readFirst?: "moved_on" | null; linkedBy: string | null; actor: Actor; ip: string | null;
-  permission?: string; now?: Date; before?: Before; rosterWaitMs?: number; emailField?: string; waitedMs?: number }): Promise<SavedTry> {
+  permission?: string; now?: Date; before?: Before; rosterWaitMs?: number; emailField?: string }): Promise<SavedTry> {
   const before: Before = o.before ?? { request: item.request as RosterWrite, sent: item.sent, lastCode: item.lastCode, tries: item.tries, lastTriedAt: item.lastTriedAt };
   const now = o.now ?? new Date();
   const mayWait = o.by === "worker";
-  const reason: QboCallReason = o.by === "worker" ? "write_queue" : "staff";
+  const reason: QboWriteReason = o.by === "worker" ? "write_queue" : "staff";
   const filed: Filed = { familyId: item.familyId, studentId: item.studentId };
   const triedAt = new Date();
   const gone: SavedTry = { is: "given_up" };
@@ -3644,8 +3644,8 @@ export async function trySavedItem(item: QueueRow, write: RenameWrite | CreateWr
   if (write.op === "contact" && gateSince === null) return notYet();
   // A contact change's age is counted from when it could first go (contactAgeFrom()): the time it waited for the read
   // above is no time it could be tried in, so it is never stuck by that age at its first failed try.
-  // Nor is the time the worker's item waited past its own for the roster read it needed (`waitedMs`, ./queue.ts).
-  const ageFrom = new Date((write.op === "contact" ? contactAgeFrom(item.createdAt, gateSince) : item.createdAt).getTime() + (o.waitedMs ?? 0));
+  // Nor is the time it waited for the roster reads it needed (afterReadWait()).
+  const ageFrom = afterReadWait(write.op === "contact" ? contactAgeFrom(item.createdAt, gateSince) : item.createdAt, item);
   const [marked] = await db.update(writeQueue).set({ sent: true, request: write, lastTriedAt: triedAt, updatedAt: new Date() })
     .where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting"))).returning({ id: writeQueue.id });
   if (!marked) return gone;

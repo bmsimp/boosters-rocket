@@ -240,7 +240,7 @@ describe("the saves", () => {
     expect(save).toHaveBeenCalledTimes(2); // nothing to save, so nothing is asked of the database
   });
 
-  it("two processes' counts add up, with no deadlock and none lost", { timeout: 60_000 }, async () => {
+  it("two processes' counts add up, with none lost", { timeout: 60_000 }, async () => {
     const rounds = 25;
     const one = () => promisify(execFile)(process.execPath, ["--import", "tsx", "tests/helpers/count-calls-process.ts", String(rounds)], { env: process.env });
     await Promise.all([one(), one(), (async () => {
@@ -250,6 +250,25 @@ describe("the saves", () => {
       }
     })()]);
     expect(await saved()).toEqual({ "production query money_run 2xx": 3 * rounds, "production record money_run 2xx": 3 * rounds });
+  });
+
+  it("takes its rows in one order whatever order they were counted in, so two processes wait for each other and never deadlock", async () => {
+    const other = (kind: "query" | "record", tx: { execute: typeof db.execute }) => tx.execute(sql`update qbo_call_count set count = count + 1 where kind = ${kind}`);
+    for (const kind of ["query", "record"] as const) await counted({ ...CALL, kind }, answered);
+    await saveAll();
+    // Counted the other way round. Another process has the row a save takes first; were this save's the other one, the
+    // other process's second update would wait for it and the two would deadlock.
+    for (const kind of ["record", "query"] as const) await counted({ ...CALL, kind }, answered);
+    let save: Promise<boolean> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('lock_timeout', '300ms', true)`);
+      await other("query", tx);
+      save = saveCallCounts();
+      await untilALockIsAwaited();
+      await other("record", tx);
+    });
+    expect(await save).toBe(true);
+    expect(await saved()).toEqual({ "production query parent 2xx": 3, "production record parent 2xx": 3 });
   });
 
   it("a call is counted on the UTC day its answer came, either side of midnight, whatever the server's zone", async () => {
@@ -273,9 +292,10 @@ describe("nothing but the six values is kept of a call", () => {
       const v = { environment: "sandbox", kind: "query", reason: "staff", outcome: "2xx", count: 1, ...o };
       return db.execute(sql`insert into qbo_call_count (day, environment, kind, reason, outcome, count) values ('2026-11-29', ${v.environment}, ${v.kind}, ${v.reason}, ${v.outcome}, ${v.count})`);
     };
-    for (const odd of [{ environment: REALM }, { kind: "customer/12" }, { reason: "Rivera Family" }, { outcome: "http_500" }, { count: 0 }]) await expect(insert(odd)).rejects.toThrow();
+    for (const odd of [{ environment: REALM }, { kind: "customer/12" }, { reason: "Rivera Family" }, { outcome: "http_500" }, { count: 0 }, { kind: "write", reason: "parent" }]) await expect(insert(odd)).rejects.toThrow();
     // And takes every value in them: a value added to a list without its migration would stop the saves.
     for (const environment of ["sandbox", "production"] as const) for (const kind of QBO_CALL_KINDS) for (const reason of QBO_CALL_REASONS) for (const outcome of QBO_CALL_OUTCOMES) {
+      if (kind === "write" && reason === "parent") continue; // the one pair that could name a family's buy-out
       waitingCounts().set(`${environment} ${kind} ${reason} ${outcome}`, { day: "2026-11-29", environment, kind, reason, outcome, count: 1 } as never);
     }
     const all = waitingCounts().size;
@@ -286,6 +306,7 @@ describe("nothing but the six values is kept of a call", () => {
   it("a value that got past the types is never kept, and never stops the others", async () => {
     await counted({ ...CALL, reason: "Rivera Family" as never }, answered);
     await counted({ ...CALL, kind: `customer/12` as never }, answered);
+    await counted({ ...CALL, kind: "write" }, answered); // a parent's write could only be one family's buy-out
     await counted(CALL, answered);
     expect(await saved()).toEqual({ "production query parent 2xx": 1 });
   });

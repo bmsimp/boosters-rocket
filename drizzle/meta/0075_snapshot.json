@@ -1,5 +1,5 @@
 {
-  "id": "b3b2706f-89c3-4153-9440-1a15832f04eb",
+  "id": "402e13e6-abc7-4d79-8aa3-d893f66a9e6b",
   "prevId": "c487c08b-62af-4835-85d3-48b986cd810e",
   "version": "7",
   "dialect": "postgresql",
@@ -5254,6 +5254,10 @@
         "qbo_call_count_outcome": {
           "name": "qbo_call_count_outcome",
           "value": "\"qbo_call_count\".\"outcome\" in ('2xx', 'other', 'no_answer')"
+        },
+        "qbo_call_count_no_parent_write": {
+          "name": "qbo_call_count_no_parent_write",
+          "value": "not (\"qbo_call_count\".\"kind\" = 'write' and \"qbo_call_count\".\"reason\" = 'parent')"
         },
         "qbo_call_count_some": {
           "name": "qbo_call_count_some",
@@ -11309,6 +11313,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "read_wait_seconds": {
+          "name": "read_wait_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "asked_by": {
           "name": "asked_by",

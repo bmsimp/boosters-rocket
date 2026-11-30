@@ -7,7 +7,7 @@ import { environmentOf, qboQueryAll, qboCustomerTypes } from "@/plugins/quickboo
 import { failureWords, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { billingAddressOf } from "@/lib/parents/contact-fields";
 import { noteAddressesKept } from "@/plugins/quickbooks/books/contact-take-in";
-import { noteRosterTry, rosterReadMayGo, rosterTryRecorded } from "./refresh-ask";
+import { noteRosterTry, rosterReadMayGo, rosterReadWorked } from "./refresh-ask";
 import { getShape, shapeTypeIds, ROSTER_LOCK, NO_ADDRESS_COLUMNS } from "./shape";
 import { clearRosterOfOtherCompanyLocked, getRosterSource, getSwitchRecord, storedSwitchOf, ROSTER_JOB, setRosterSource } from "./source";
 
@@ -99,7 +99,8 @@ export function customerRow(c: Raw, named: Set<string>, now: Date) {
  * `automatic`: the worker's own read, at that wake's time. It keeps the one wait after a try that failed
  * (rosterReadMayGo()), asked under the roster lock, where no other read of any process can be under way: while it
  * waits, nothing is asked or recorded (`waiting`). Every read, whoever starts it, is noted before its first request
- * (noteRosterTry()), so one that can't record its own failure starts that wait too.
+ * (noteRosterTry()), so one that can't record its own failure starts that wait too; one that can't be noted is a failed
+ * run that asked nothing.
  */
 export async function refreshRoster(o: { startedBy: string; actor: Actor; ip: string | null; manual?: boolean; automatic?: Date }): Promise<RefreshResult> {
   const c = await getConnection();
@@ -117,7 +118,6 @@ export async function refreshRoster(o: { startedBy: string; actor: Actor; ip: st
     const [run] = await tx.insert(jobRun).values({ job: ROSTER_JOB, startedBy: o.startedBy }).returning();
     const fail = async (detail: string, code: string): Promise<RefreshResult> => {
       await tx.update(jobRun).set({ finishedAt: new Date(), outcome: "failed", detail }).where(eq(jobRun.id, run!.id));
-      await rosterTryRecorded(tx);
       await writeAudit({ actor: o.actor, action: "roster.refresh.failed", targetType: "job_run", targetId: String(run!.id), after: { code }, ip: o.ip }, tx);
       return { ok: false, reason: "failed", error: detail };
     };
@@ -131,7 +131,8 @@ export async function refreshRoster(o: { startedBy: string; actor: Actor; ip: st
       const s = await getSwitchRecord(tx);
       if (!storedSwitchOf(s, from, realmId)) return fail(NOT_SWITCHED_WORDS, "roster_company");
     }
-    await noteRosterTry(run!.startedAt);
+    // With no note, a read that went on to lose its run would be tried at every wake: nothing is asked without one.
+    try { await noteRosterTry(); } catch { return fail("The roster couldn't be read. (unexpected)", "unexpected"); }
     let types: Raw[] = [], customers: Raw[], typesRefused = false;
     try {
       try {
@@ -197,7 +198,7 @@ export async function refreshRoster(o: { startedBy: string; actor: Actor; ip: st
         : fail("The roster couldn't be saved. (save_failed)", "save_failed");
     }
     await tx.update(jobRun).set({ finishedAt: new Date(), outcome: "ok", detail: `${customerRows.length} customers, ${typeRows.length} customer types` }).where(eq(jobRun.id, run!.id));
-    await rosterTryRecorded(tx);
+    await rosterReadWorked(tx);
     await writeAudit({ actor: o.actor, action: "roster.refresh", targetType: "job_run", targetId: String(run!.id),
       after: { customers: customerRows.length, types: typeRows.length }, ip: o.ip }, tx);
     return { ok: true, customers: customerRows.length, types: typeRows.length };

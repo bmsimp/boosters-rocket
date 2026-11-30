@@ -32,6 +32,7 @@ const NOT_AUDITED: Record<string, string> = {
   // The count of calls to QuickBooks, and the note of a roster read under way (docs/agents/quickbooks-writes.md).
   "src/plugins/quickbooks/connection/call-counts.ts#writeCallCounts": "how many calls the portal made to QuickBooks in a UTC day, with nobody and nothing named: not a record of anyone's, and an audit row for each save would only bury the log",
   "src/plugins/quickbooks/books/refresh-ask.ts#noteRosterTry": "when the roster read under way started, for the worker's wait between its tries: the read's own run is audited (roster.refresh, roster.refresh.failed)",
+  "src/plugins/quickbooks/books/refresh-ask.ts#rosterReadMayGo": "the same note, dated too far ahead by a clock since put right, brought back to now so that the wait ends",
   // Caches for the Health page: what an outside service last answered, or what a job last did.
   "src/lib/forms/settings.ts#patchStatus": "a cache: when Documenso last answered, failed or sent a webhook, for the Health page",
   "src/lib/jobs/marks.ts#markJob": "a cache: when the volunteer reminders, the buy-out check, the welcome emails and the sweep of expired passkey challenges last ran, and their counts, for the Health page; what they send or change is audited",

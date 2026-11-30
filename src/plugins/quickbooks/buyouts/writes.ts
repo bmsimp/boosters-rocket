@@ -112,7 +112,8 @@ export async function invoiceStandsLive(b: Pick<Row, "customerQboId" | "invoiceQ
   return !inv || inv.totalCents === 0 ? "gone" : "stands";
 }
 
-const sendOptions = (realmId: string, mayWait: boolean, reason: QboCallReason) => ({ realmId, reason, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
+/** A buy-out's writes count as the queue's, whoever tries its item: `parent` would name one guardian's buy-out (QboWriteReason). */
+const sendOptions = (realmId: string, mayWait: boolean) => ({ realmId, reason: "write_queue" as const, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
 const short = (code: string) => code.slice(0, 40);
 
 /** The family's stored figures are behind QuickBooks now: its next page load reads QuickBooks (src/plugins/quickbooks/money/family-money.ts). */
@@ -394,7 +395,7 @@ export async function sendBuyoutWrite(item: Item, now: Date, o: { mayWait: boole
     let answer: Record<string, unknown>;
     try {
       // The bill-to address is the one the queued create carries: the chooser's own, as it was when they chose.
-      answer = await qboCreateInvoice({ customerQboId: w.customerQboId, itemQboId: w.itemQboId, units: w.units, unitCents: w.unitCents, buyoutId: b.id, billEmail: w.billEmail }, sendOptions(item.realmId, o.mayWait, o.reason));
+      answer = await qboCreateInvoice({ customerQboId: w.customerQboId, itemQboId: w.itemQboId, units: w.units, unitCents: w.unitCents, buyoutId: b.id, billEmail: w.billEmail }, sendOptions(item.realmId, o.mayWait));
     } catch (e) {
       if (!(e instanceof QboError)) throw e;
       const f = classify(e.code);
@@ -425,7 +426,7 @@ export async function sendBuyoutWrite(item: Item, now: Date, o: { mayWait: boole
   const [current] = await db.select({ state: writeQueue.state }).from(writeQueue).where(eq(writeQueue.id, item.id));
   if (current?.state !== "waiting") return GIVEN_UP_MEANWHILE;
   try {
-    await qboVoidInvoice(inv.qboId, inv.syncToken, sendOptions(item.realmId, o.mayWait, o.reason));
+    await qboVoidInvoice(inv.qboId, inv.syncToken, sendOptions(item.realmId, o.mayWait));
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);

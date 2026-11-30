@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { jobRun, setting } from "@/lib/db/schema";
 import { ROSTER_JOB, ROSTER_TRY_KEY } from "@/plugins/quickbooks/books/source";
@@ -24,36 +24,45 @@ export async function askForRosterRefresh(tx: Tx, now = new Date()): Promise<voi
 }
 
 /**
- * Keeps when this roster read starts asking QuickBooks (`at`, its run's own start), committed on its own before the
- * first request: the run's row is in the read's transaction, so one that rolls back or is cut off leaves no row, and
- * only this says that QuickBooks was asked. The run that is recorded, good or failed, takes it away in the same
- * transaction (rosterTryRecorded()). Called holding the roster lock, so two reads never write it at once; when it can't
- * be kept it throws, and nothing is asked.
+ * Keeps when this roster read starts (by this server's clock, which the wait is measured by), committed on its own before
+ * the first request: the run's row is in the read's transaction, so one that rolls back or is cut off leaves no row, and
+ * only this says that QuickBooks was asked. Only a good run takes it away, in the transaction that records it
+ * (rosterReadWorked()). Called holding the roster lock, so two reads never write it at once.
  */
-export async function noteRosterTry(at: Date): Promise<void> {
+export async function noteRosterTry(at = new Date()): Promise<void> {
   const value = { at: at.toISOString() };
   await db.insert(setting).values({ key: ROSTER_TRY_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
 }
 
-/** Takes the note away, in the transaction that records the run: the run says what there is to say from then on. */
-export async function rosterTryRecorded(tx: Tx): Promise<void> {
+/** Takes the note away, in the transaction that records a good run: there is nothing to wait for after one. */
+export async function rosterReadWorked(tx: Tx): Promise<void> {
   await tx.delete(setting).where(eq(setting.key, ROSTER_TRY_KEY));
 }
 
 /**
  * Whether the worker may read the roster now, the one rule of every read it starts (the daily one, an ask, the take-in
  * of contact details, a queued write that needs one): not for ROSTER_RETRY_MS after a try that came to nothing, whoever
- * started it and whatever has been asked for since. A try came to nothing when the last run failed, or when a
- * note of one was left behind (noteRosterTry(): it was cut off, or rolled back). After a good read there is no wait at all,
- * so the first try is prompt. Asked again by refreshRoster() under the roster lock, so two processes keep one wait. A
- * staff member's Refresh and a connect keep their own limits, and count here like any other try.
+ * started it and whatever has been asked for since. A try came to nothing when its note is still there (noteRosterTry():
+ * it failed, was cut off or rolled back), or when the last run failed (one whose note couldn't be kept, or an earlier
+ * build's, which kept none). After a good read there is no wait at all, so the first try is prompt. Asked again by
+ * refreshRoster() under the roster lock, so two processes keep one wait. A staff member's Refresh and a connect keep
+ * their own limits, and count here like any other try.
+ *
+ * A wait always ends: a note dated more than one wait ahead (a clock since put right) is brought back to now, so at
+ * most one more wait follows, and a failed run dated so far ahead, by the database's clock, isn't believed.
  */
 export async function rosterReadMayGo(now = new Date(), tx: Tx | typeof db = db): Promise<boolean> {
+  const tooFarAhead = (at: number) => at - now.getTime() > ROSTER_RETRY_MS;
   const [last] = await tx.select({ startedAt: jobRun.startedAt, outcome: jobRun.outcome }).from(jobRun).where(eq(jobRun.job, ROSTER_JOB)).orderBy(desc(jobRun.id)).limit(1);
   const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, ROSTER_TRY_KEY));
   const raw = (row?.value as { at?: unknown } | undefined)?.at;
   const noted = typeof raw === "string" && !Number.isNaN(Date.parse(raw)) ? Date.parse(raw) : -Infinity;
-  const failed = last?.outcome === "failed" ? last.startedAt.getTime() : -Infinity;
+  if (tooFarAhead(noted)) {
+    await tx.update(setting).set({ value: { at: now.toISOString() }, updatedAt: new Date() })
+      .where(and(eq(setting.key, ROSTER_TRY_KEY), sql`${setting.value}->>'at' = ${String(raw)}`));
+    return false;
+  }
+  const failed = last?.outcome === "failed" && !tooFarAhead(last.startedAt.getTime()) ? last.startedAt.getTime() : -Infinity;
   return now.getTime() - Math.max(failed, noted) >= ROSTER_RETRY_MS;
 }
 

@@ -27,8 +27,9 @@ vi.mock("@/lib/audit/log", async (original) => {
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { jobRun, setting, writeQueue } from "@/lib/db/schema";
+import { jobRun, setting } from "@/lib/db/schema";
 import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
+import { whileItemHeld } from "@/plugins/quickbooks/writes/writes";
 import { askForRosterRefresh, noteRosterTry, rosterReadMayGo } from "@/plugins/quickbooks/books/refresh-ask";
 import { refreshRoster, ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
 import { clearRosterOfOtherCompany, ROSTER_TRY_KEY } from "@/plugins/quickbooks/books/source";
@@ -153,7 +154,7 @@ describe("every read the worker starts keeps the one wait", () => {
     expect((await runsOf()).map((r) => r.outcome)).toEqual(["ok", "failed"]);
   });
 
-  it("a read cut off before it could record anything still starts the wait, and a recorded one leaves no note", async () => {
+  it("a read cut off before it could record anything still starts the wait, and only a good one takes the note away", async () => {
     await ask(ago(MIN));
     await noteRosterTry(ago(MIN)); // what a process that stopped midway leaves
     await wakes(0, 13);
@@ -163,7 +164,38 @@ describe("every read the worker starts keeps the one wait", () => {
     expect(queries("Customer")).toBe(1);
     expect(await noted()).toBe(0);
     await failNow();
-    expect(await noted()).toBe(0);
+    expect(await noted()).toBe(1);
+  });
+
+  it("a note that can't be kept is a failed run that asks QuickBooks nothing, and the next waits its turn", async () => {
+    const broken = vi.spyOn(db, "insert").mockImplementationOnce(() => { throw new Error("no connection"); });
+    expect(await refreshRoster(WORKER)).toMatchObject({ ok: false, reason: "failed", error: "The roster couldn't be read. (unexpected)" });
+    expect(broken).toHaveBeenCalledTimes(1);
+    broken.mockRestore();
+    expect(stub.apiCalls()).toEqual([]);
+    expect((await runsOf()).map((r) => r.outcome)).toEqual(["ok", "failed"]);
+    expect(await refreshRoster({ ...WORKER, automatic: new Date() })).toEqual({ ok: false, reason: "waiting" });
+  });
+
+  it("a wait always ends: one dated far ahead by a clock since put right holds reads for one more wait at most", async () => {
+    await noteRosterTry(inMinutes(365 * 24 * 60));
+    expect(await rosterReadMayGo()).toBe(false); // brought back to now
+    expect(await rosterReadMayGo(inMinutes(14))).toBe(false);
+    expect(await rosterReadMayGo(inMinutes(16))).toBe(true);
+    // A failed run dated ahead by the database's clock isn't believed; what its own note says is.
+    await failNow();
+    await db.update(jobRun).set({ startedAt: inMinutes(365 * 24 * 60) }).where(eq(jobRun.outcome, "failed"));
+    expect(await rosterReadMayGo(inMinutes(14))).toBe(false);
+    expect(await rosterReadMayGo(inMinutes(16))).toBe(true);
+  });
+
+  it("the wait is measured by one clock: a database clock hours behind doesn't end it", async () => {
+    await failNow();
+    await db.update(jobRun).set({ startedAt: ago(5 * 60 * MIN) }).where(eq(jobRun.outcome, "failed"));
+    await ask();
+    await blocked();
+    await wakes(0, 14, runWriteQueue);
+    expect(stub.apiCalls()).toEqual([]);
   });
 
   it("the note is there, committed, before the first request", async () => {
@@ -235,15 +267,41 @@ describe("the queued writes while the read waits", () => {
     expect(queries("Customer")).toBe(1);
   });
 
-  it("the time it waited for the read counts toward neither its tries nor its age", async () => {
-    // Due when it was 23 hours 50 minutes old; its read comes 20 minutes later, and its send after that is throttled.
-    const old = { sent: true, code: "timeout", tries: 5, createdAt: ago((24 * 60 + 10) * MIN), lastTriedAt: ago(6 * 60 * MIN), nextTryAt: ago(20 * MIN) };
-    const saved = await seedQueued(RENAME, old);
-    const plain = await seedQueued(PARENT_RENAME, old);
-    await db.update(jobRun).set({ startedAt: ago(7 * 60 * MIN) }).where(eq(jobRun.job, ROSTER_JOB));
-    stub.onApiRequest = (c) => { if (c.method === "POST") stub.rateLimitNext = 1; };
-    await runWriteQueue();
-    for (const i of [saved, plain]) expect(await queueItem(i.id)).toMatchObject({ state: "waiting", tries: 6, lastCode: "http_429", sent: true });
-    expect(await db.select().from(writeQueue).where(eq(writeQueue.state, "stuck"))).toEqual([]);
+  describe("the time it waited for reads counts toward neither its tries nor its age", () => {
+    // Made 25 hours ago, tried 5 minutes later, due 5 minutes after that; every roster read since failed, until now.
+    const old = { sent: true, code: "timeout", tries: 1, createdAt: ago(25 * 60 * MIN), lastTriedAt: ago((24 * 60 + 55) * MIN), nextTryAt: ago((24 * 60 + 50) * MIN) };
+    const throttled = () => { stub.onApiRequest = (c) => { if (c.method === "POST") stub.rateLimitNext = 1; }; };
+    beforeEach(async () => { await db.update(jobRun).set({ startedAt: ago(26 * 60 * MIN), finishedAt: ago(60 * MIN) }).where(eq(jobRun.job, ROSTER_JOB)); });
+
+    it("through one failed try after another, for a change saved first and any other", async () => {
+      const items = [await seedQueued(RENAME, old), await seedQueued(PARENT_RENAME, old)];
+      throttled();
+      await runWriteQueue();
+      for (const i of items) expect(await queueItem(i.id)).toMatchObject({ state: "waiting", tries: 2, lastCode: "http_429", sent: true });
+      await runWriteQueue(inMinutes(6));
+      for (const i of items) {
+        const after = (await queueItem(i.id))!;
+        expect(after).toMatchObject({ state: "waiting", tries: 3, lastCode: "http_429", sent: true });
+        expect(after.readWaitSeconds).toBeGreaterThanOrEqual((24 * 60 + 50) * 60);
+        expect(after.readWaitSeconds).toBeLessThan((24 * 60 + 55) * 60);
+      }
+    });
+
+    it("through a wake that skipped it", async () => {
+      const item = await seedQueued(RENAME, old);
+      throttled();
+      // Someone holds its lock for the whole first wake: it is skipped, with no try counted.
+      await whileItemHeld(item, async () => { await runWriteQueue(); });
+      expect(await queueItem(item.id)).toMatchObject({ state: "waiting", tries: 1 });
+      await runWriteQueue(inMinutes(1));
+      expect(await queueItem(item.id)).toMatchObject({ state: "waiting", tries: 2, lastCode: "http_429" });
+    });
+
+    it("but any other time does: an item that waited for no read is stuck at a day old, as before", async () => {
+      const item = await seedQueued(RENAME, { ...old, sent: false });
+      throttled();
+      await runWriteQueue();
+      expect(await queueItem(item.id)).toMatchObject({ state: "stuck", readWaitSeconds: 0 });
+    });
   });
 });

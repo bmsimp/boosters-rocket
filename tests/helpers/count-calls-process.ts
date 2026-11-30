@@ -6,7 +6,8 @@ import { counted, saveCallCounts } from "@/plugins/quickbooks/connection/call-co
 const rounds = Number(process.argv[2]);
 async function main() {
   for (let i = 0; i < rounds; i++) {
-    // Two counts in each save, noted in opposite orders by odd and even rounds: saves in the order noted would deadlock.
+    // Two counts in each save, noted in opposite orders by odd and even rounds. A save that failed is tried again, as in
+    // the app; that the order of the rows keeps two saves from deadlocking has its own test.
     const kinds = i % 2 === 0 ? (["query", "record"] as const) : (["record", "query"] as const);
     for (const kind of kinds) await counted({ environment: "production", kind, reason: "money_run" }, async () => new Response("{}"));
     while (!(await saveCallCounts()));

@@ -1,5 +1,5 @@
 import { db } from "@/lib/db/client";
-import { qboConnection, type QboCallReason, type QboEnvironment, type QboMode } from "@/lib/db/schema";
+import { qboConnection, type QboCallReason, type QboEnvironment, type QboMode, type QboWriteReason } from "@/lib/db/schema";
 import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
 import { writeAudit } from "@/lib/audit/log";
 import { errorNeedsAdmin, failureWords, intuitTid, qboEndpoints, QboError, QBO_MINOR_VERSION } from "./endpoints";
@@ -486,8 +486,8 @@ async function refusalCode(res: Response): Promise<string> {
 export const NO_TOKEN = "token_";
 
 export type QboWriteOptions = {
-  /** What the write is for, for the count of calls (./call-counts.ts). */
-  reason: QboCallReason;
+  /** What the write is for, for the count of calls (./call-counts.ts): never `parent`. */
+  reason: QboWriteReason;
   /** The company the caller means to change, as the roster cache names it. When another company is connected, nothing is sent. */
   realmId: string;
   /** How long the request may take. */

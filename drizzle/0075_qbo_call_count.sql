@@ -10,5 +10,8 @@ CREATE TABLE "qbo_call_count" (
 	CONSTRAINT "qbo_call_count_kind" CHECK ("qbo_call_count"."kind" in ('query', 'record', 'company_info', 'preferences', 'cdc', 'batch', 'other_read', 'write')),
 	CONSTRAINT "qbo_call_count_reason" CHECK ("qbo_call_count"."reason" in ('money_run', 'parent', 'staff', 'roster', 'write_queue', 'store_items', 'store_orders', 'check')),
 	CONSTRAINT "qbo_call_count_outcome" CHECK ("qbo_call_count"."outcome" in ('2xx', 'other', 'no_answer')),
+	CONSTRAINT "qbo_call_count_no_parent_write" CHECK (not ("qbo_call_count"."kind" = 'write' and "qbo_call_count"."reason" = 'parent')),
 	CONSTRAINT "qbo_call_count_some" CHECK ("qbo_call_count"."count" > 0)
 );
+--> statement-breakpoint
+ALTER TABLE "write_queue" ADD COLUMN "read_wait_seconds" integer DEFAULT 0 NOT NULL;

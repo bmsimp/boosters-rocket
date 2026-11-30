@@ -11,9 +11,9 @@ import { ROSTER_LOCK, SHAPE_KEY } from "./shape";
 
 export const ROSTER_JOB = "roster.refresh";
 /**
- * The setting that holds when the roster read under way started asking QuickBooks, kept before its first request in a
- * commit of its own (noteRosterTry(), ./refresh-ask.ts) and taken away as its run is recorded. One left behind is a read
- * that was never recorded, which still counts as a try.
+ * The setting that holds when the last roster read started, by the app's clock, kept before its first request in a commit
+ * of its own (noteRosterTry(), ./refresh-ask.ts) and taken away only as a good run is recorded. So while it is there the
+ * last read is under way, failed, or was never recorded at all.
  */
 export const ROSTER_TRY_KEY = "roster.refresh_tried";
 /** Which QuickBooks company the cache was read from: `{ realmId }`, written with every cache swap. Never sent to a page. */

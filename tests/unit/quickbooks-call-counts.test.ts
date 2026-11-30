@@ -86,9 +86,9 @@ describe("every request to the QuickBooks data API is counted", () => {
 
   it("no call works its reason out, and every reason is one of the list", () => {
     const client = stripped(CLIENT, sources.find((s) => s.file === CLIENT)!.text);
-    expect([...client.matchAll(/reason: ([\w."]+)/g)].map((m) => m[1]).filter((r) => r !== "QboCallReason")).toEqual(Array(5).fill("o.reason"));
+    expect([...client.matchAll(/reason: ([\w."]+)/g)].map((m) => m[1]).filter((r) => !/^Qbo(Call|Write)Reason$/.test(r!))).toEqual(Array(5).fill("o.reason"));
     // The two option types require it: an optional one, or a default, would let a new caller leave it out.
-    expect(client.match(/\breason: QboCallReason;/g)).toHaveLength(2);
+    expect(client.match(/\breason: Qbo(Call|Write)Reason;/g)).toEqual(["reason: QboCallReason;", "reason: QboWriteReason;"]);
     expect(client).not.toMatch(/reason\?:|o: Qbo\w+Options = \{\}/);
     expect(stripped(COUNTS, sources.find((s) => s.file === COUNTS)!.text)).not.toMatch(/\.stack\b|captureStackTrace/);
     expect(QBO_CALL_REASONS as readonly string[]).not.toContain("other"); // there is no reason to fall back on
