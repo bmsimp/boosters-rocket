@@ -57,7 +57,7 @@ export async function readStoreCatalog(o: { asked: boolean; now: Date; signal?: 
   const realmId = await getRosterSource();
   if (realmId === null) throw new Error("quickbooks_no_roster");
   await refreshStoreBooks(realmId, o);
-  // From this answer alone, never from the stored list, which another read may have changed meanwhile. Oldest first, so
+  // From what the read gave: its own answer, or the list kept when a newer whole one was saved while it was made (readItems()). Oldest first, so
   // a list cut at its limit keeps the same items.
   const items = read.rows.filter((i) => i.active && (SOLD_TYPES as readonly (string | null)[]).includes(i.type))
     .sort((x, y) => x.qboId.length - y.qboId.length || (x.qboId < y.qboId ? -1 : 1));

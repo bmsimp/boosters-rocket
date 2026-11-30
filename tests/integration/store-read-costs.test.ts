@@ -11,7 +11,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { qboConnection, qboItem, qboStoreInvoice, setting, storeBagLine, storeItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
+import { qboCallCount, qboConnection, qboItem, qboStoreInvoice, setting, storeBagLine, storeItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
 import { applyOne } from "@/lib/store/apply";
 import { runStoreJob, storeJobMark } from "@/lib/store/job";
 import { paceState, readCatalogNow, readCatalogWhenDue, waitAfter } from "@/lib/store/pace";
@@ -28,6 +28,7 @@ import { stripe } from "@/plugins/stripe/plugin";
 import { storeBooks } from "@/plugins/quickbooks/store/catalog";
 import { countsBefore, countsLeft } from "@/plugins/quickbooks/store/counts";
 import { readItems } from "@/plugins/quickbooks/money/items";
+import { saveCallCounts } from "@/plugins/quickbooks/connection/call-counts";
 import { askItemCreate } from "@/plugins/quickbooks/store/item-create";
 import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
@@ -385,7 +386,7 @@ describe("reads of QuickBooks over 24 hours", { timeout: DAY_TEST_MS }, () => {
     expect(await gone()).toBeNull();
   });
 
-  it("leaves Square's and Stripe's timing as it was, a read at every store job, and asks nothing for the portal's own store", async () => {
+  it("leaves Square's and Stripe's timing as it was, a read at every store job, and asks nothing for a portal's store with no books on", async () => {
     for (const p of [installedPlugin(square.key)!, installedPlugin(stripe.key)!]) {
       await db.update(setting).set({ value: [p.key] }).where(eq(setting.key, PLUGINS_ON_KEY));
       await seedStoreWhere(p.key);
@@ -401,6 +402,31 @@ describe("reads of QuickBooks over 24 hours", { timeout: DAY_TEST_MS }, () => {
     await seedStoreWhere("portal");
     await wakes(START + 20 * DAY, START + 21 * DAY);
     expect(total(reads())).toBe(0);
+  });
+});
+
+describe("the count of calls", () => {
+  it("keeps every call for the store's items as store_items, its new item as a write, and an order's as store_orders", async () => {
+    const rows = async () => {
+      await saveCallCounts();
+      return (await db.select().from(qboCallCount)).filter((r) => r.outcome === "2xx").map((r) => `${r.kind} ${r.reason} ${r.count}`).sort();
+    };
+    await saveCallCounts();
+    await db.delete(qboCallCount);
+    asStaff(keeper);
+    expect((await readItemsAction()).ok).toBe(true);
+    expect(await rows()).toEqual(["preferences store_items 1", "query store_items 2"]); // the items and the accounts
+    expect((await askItemCreate(ASK, op())).ok).toBe(true);
+    expect(await rows()).toEqual(["preferences store_items 1", "query store_items 3", "write store_items 1"]); // the accounts it names
+    await db.update(storeItem).set({ shown: true });
+    const a = await seedSignedInParent(RIVERA);
+    asParent(a.identity);
+    const size = await optionOf("13");
+    expect((await addToBagAction(size.itemId, [{ optionId: size.id, quantity: 1 }], "family")).ok).toBe(true);
+    expect((await checkoutAction((await myBag(a.identity.familyId, await storeWhere())).stamp)).ok).toBe(true);
+    const after = await rows();
+    expect(after).toEqual(expect.arrayContaining(["preferences store_items 1", "query store_items 4", "write store_items 1", "write store_orders 1"])); // the bag's count, and the invoice
+    expect(after.every((r) => / store_(items|orders) /.test(r))).toBe(true);
   });
 });
 

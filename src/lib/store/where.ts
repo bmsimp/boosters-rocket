@@ -1,7 +1,8 @@
 // Where the club's store is (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): no store, the
 // portal's own, a store plugin (Square, Stripe), or the accounting plugin whose items are the store's (QuickBooks,
-// section 9), and how its families pay. One setting, `store.where`, written only
-// by Store settings (src/lib/store/staff.ts), which turns the plugin on beside it in the same transaction. Read by parent
+// section 9), and how its families pay. One setting, `store.where`, written
+// by Store settings (src/lib/store/staff.ts), which turns the plugin on beside it in the same transaction, and once by
+// the portal's store's move into the books (./books-move.ts). Read by parent
 // and staff pages alike; it names no family. Parent code may import it (PARENT_CODE_ELSEWHERE in
 // tests/integration/page-guards.test.ts).
 import "server-only";

@@ -362,7 +362,7 @@ of them together; creates and updates aren't metered). The lead asked for fewer 
 |---|---|
 | Items (one request a 1,000) | By the worker, at most once an hour while an item is shown to families, and once a day while none is. At once when staff press **Read items from QuickBooks**, and at the store job's next run for another company or once QuickBooks can be read again. |
 | Accounts and preferences | With an item read, at most once a day, whether the last try worked or not. At once for another company, and when staff press **Read items from QuickBooks**. |
-| A failed item read | Tried again after 1, 2, 4, then every 6 hours (a day, while nothing is shown). The worker's try isn't repeated when QuickBooks is busy. It changes nothing in the store. Health says the items' read failed until one works, apart from the orders' check. |
+| A failed item read | Tried again after 1, 2, 4, then every 6 hours (a day, while nothing is shown). The worker's try isn't repeated when QuickBooks is busy. It changes nothing in the store. Health says the items' read failed until one works, apart from the orders' check; before the portal's store has moved, Store items says it instead. |
 | Create an item in QuickBooks | One read, of the accounts it names alone, just before each send: one no longer active, of another kind or of another name refuses it, with nothing sent. When an earlier try may have reached QuickBooks, one read looks for the item first (below). The sales tax is what staff chose. The made item is kept from QuickBooks' answer, with no read after it. |
 | A checkout with a size QuickBooks counts | One read, of those items alone, just before the order is taken. No item read for any other bag. After any QuickBooks checkout, as before, one read of the family's invoices fetches the Pay link when the create's answer has none, which is what QuickBooks does. |
 | Orders waiting for payment | Every 15 minutes, as before, ahead of the items and apart from them. |
@@ -372,7 +372,8 @@ of them together; creates and updates aren't metered). The lead asked for fewer 
 Each is one request when nothing goes wrong. A 401 renews the sign-in and asks once more, a staff press asks again when
 QuickBooks is busy, and 1,000 items or more take another request each 1,000. Staff's press isn't taken while any
 read of the items is under way, nor within 60 seconds of the start of staff's last, however it ended; it then makes no
-request and says when it can be pressed.
+request and says that QuickBooks is being read already, or in how many seconds it can be pressed. Show's own read
+shares the first rule and starts no 60 seconds.
 
 - **Counted stock.** QuickBooks takes an invoice for more than it has, so a count an hour old could sell what the
   club had already sold elsewhere. Checkout asks for the counts itself, and what the family reads before then may be
@@ -421,5 +422,5 @@ request and says when it can be pressed.
   can't be made, and staff read that QuickBooks hasn't said, not that it doesn't count stock.
 - **An item made during a read** may be missing from that read's answer. It is kept, in the store and in QuickBooks'
   stored list.
-- Square's and Stripe's stores, and the portal's own, are read as before: the timing is `store.catalog`'s `pace`,
+- Square's and Stripe's stores, and a portal's store that isn't to move, are read as before: the timing is `store.catalog`'s `pace`,
   which only QuickBooks' fills.
