@@ -269,7 +269,7 @@ class Check {
    * are the company's own: with fewer than a full query asks about, that query isn't tried, and no id is made up.
    */
   private async readsOfMany(active: Raw[], owing: Raw[]): Promise<void> {
-    const o = { signal: this.run.signal, realmId: this.run.realmId };
+    const o = { reason: "check" as const, signal: this.run.signal, realmId: this.run.realmId };
     // Pages that don't line up may only mean a record changed between them, so they are read once more. Twice is a
     // failure (`pages_moved`): nothing here can tell a change from pages QuickBooks doesn't give in order.
     const twice = async <T>(read: () => Promise<T>): Promise<T> => {

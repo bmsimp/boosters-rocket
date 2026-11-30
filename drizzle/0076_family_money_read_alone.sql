@@ -1,0 +1,1 @@
+ALTER TABLE "family_money" ADD COLUMN "read_alone_until" timestamp with time zone;

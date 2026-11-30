@@ -52,7 +52,9 @@ export const moneyRow = async (familyQboId: string) => {
   const familyId = await familyRecordOf(familyQboId);
   return familyId === null ? undefined : (await db.select().from(familyMoney).where(eq(familyMoney.familyId, familyId)))[0];
 };
-export const invoiceQueries = (stub: QboStub) => stub.apiCalls().filter((c) => c.path.endsWith("/query") && /from Invoice\b/.test(c.query.get("query") ?? "")).map((c) => c.query.get("query"));
+/** The queries for invoices themselves. Which customer each invoice is for, across the company, is ownerQueries(). */
+export const invoiceQueries = (stub: QboStub) => stub.apiCalls().filter((c) => c.path.endsWith("/query") && /^select \* from Invoice\b/.test(c.query.get("query") ?? "")).map((c) => c.query.get("query"));
+export const ownerQueries = (stub: QboStub) => stub.apiCalls().map((c) => c.query.get("query") ?? "").filter((q) => q.startsWith("select Id, CustomerRef from Invoice"));
 
 /** The stored freshness window (src/plugins/quickbooks/money/settings.ts). */
 export async function setFreshSeconds(freshSeconds: number): Promise<void> {

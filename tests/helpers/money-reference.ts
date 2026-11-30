@@ -62,7 +62,7 @@ async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers |
   const ids = [...family.customers.keys()];
   if (!ids.every(isQboId)) return fail("bad_id");
   const comparable = await balanceCoversTheSame(familyQboId, family, tx);
-  const o: QboGetOptions = { timeoutMs: 15_000, retry: true, realmId };
+  const o: QboGetOptions = { reason: "money_run", timeoutMs: 15_000, retry: true, realmId };
   try {
     const shown = shownInvoices(await qboInvoices(ids, o), family.customers, utcDay());
     if (!shown) return fail("bad_answer");

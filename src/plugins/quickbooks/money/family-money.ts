@@ -230,7 +230,7 @@ async function readAndKeep(tx: Tx, familyId: AppFamilyId, familyQboId: string, b
 }
 
 /** Keeps what one read brought (readAndKeep()), or records that it failed; `checkedAt`, when the run's check was made, now unless told. */
-async function keepRead(tx: Tx, familyId: AppFamilyId, before: MoneyRow | undefined, read: Read, how: { kind: ReadHow["kind"]; askedAt: Date; checkedAt?: Date }): Promise<ReadOutcome> {
+async function keepRead(tx: Tx, familyId: AppFamilyId, before: MoneyRow | undefined, read: Read, how: { kind: ReadHow["kind"]; askedAt: Date; checkedAt?: Date; aloneUntil?: Date }): Promise<ReadOutcome> {
   const now = new Date();
   // The company the cache belongs to changed while QuickBooks was answering: these figures are the old company's.
   const outcome: Read = read.ok && (await getRosterSource(tx)) !== read.realmId ? { ok: false, code: "other_company" } : read;
@@ -238,7 +238,7 @@ async function keepRead(tx: Tx, familyId: AppFamilyId, before: MoneyRow | undefi
     // The worker's run listed a family the cache no longer holds as one (made inactive, or moved under another, while
     // the run read): nothing was asked of QuickBooks and nothing failed, so nothing is stamped on a row for it.
     if (how.kind === "run" && outcome.code === "not_a_family") return { ok: false, code: outcome.code };
-    const failed = { failedAt: now, failedCode: outcome.code.slice(0, 40), updatedAt: now };
+    const failed = { failedAt: now, failedCode: outcome.code.slice(0, 40), updatedAt: now, ...(how.aloneUntil ? { readAloneUntil: how.aloneUntil } : {}) };
     await tx.insert(familyMoney).values({ familyId, ...failed }).onConflictDoUpdate({ target: familyMoney.familyId, set: failed });
     return { ok: false, code: outcome.code };
   }
@@ -353,6 +353,8 @@ export type BatchedRead = {
   family: FamilyCustomers; comparable: boolean;
   askedAt: Date; checkedAt: Date;
   read: Read;
+  /** For a refused answer: until when the run reads this family alone (family_money.read_alone_until). */
+  aloneUntil?: Date;
 };
 
 /** Whose invoices a family's are, as one text: its customers with their names, in no order. */
@@ -378,7 +380,7 @@ export async function keepBatchedRead(b: BatchedRead): Promise<(ReadOutcome & { 
     if ((await customerOfFamily(b.familyId, tx)) !== b.familyQboId || (await moneyCompany(tx)) !== b.realmId) return "changed";
     const family = await familyCustomers(b.familyQboId, tx);
     if (!family || customersAs(family) !== customersAs(b.family) || (await balanceCoversTheSame(b.familyQboId, family, tx)) !== b.comparable) return "changed";
-    const outcome = await keepRead(tx, b.familyId, stored.row, b.read, { kind: "run", askedAt: b.askedAt, checkedAt: b.checkedAt });
+    const outcome = await keepRead(tx, b.familyId, stored.row, b.read, { kind: "run", askedAt: b.askedAt, checkedAt: b.checkedAt, aloneUntil: b.aloneUntil });
     // The row's version as this leaves it, read before anyone else can write it.
     const [kept] = await tx.select({ version: rowVersion }).from(familyMoney).where(eq(familyMoney.familyId, b.familyId));
     return { ...outcome, version: kept!.version };

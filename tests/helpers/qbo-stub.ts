@@ -377,14 +377,17 @@ export async function startQboStub(): Promise<QboStub> {
         if (!["Customer", "CustomerType", "Invoice", "Item"].includes(entity)) return json(400, { Fault: { Error: [{ Message: "QueryParserError" }] } });
         let matched: Record<string, unknown>[];
         if (entity === "Invoice") {
-          // The two filters the portal sends: CustomerRef in ('1','2') and CustomerRef = '1'. Any other invoice query is refused.
+          // The filters the portal sends: CustomerRef in ('1','2'), CustomerRef = '1' and, for which customer each is
+          // for across the company, Balance > '0' and TxnDate >= '2026-01-01'. Any other invoice query is refused.
+          const open = /where Balance > '0' /i.test(q), since = /where TxnDate >= '(\d{4}-\d{2}-\d{2})' /i.exec(q)?.[1];
           const list = /where CustomerRef in \(([^)]*)\)/i.exec(q)?.[1], one = /where CustomerRef = '([^']*)'/i.exec(q)?.[1];
-          if (list === undefined && one === undefined) return json(400, { Fault: { Error: [{ Message: "QueryParserError" }] } });
+          if (list === undefined && one === undefined && !open && since === undefined) return json(400, { Fault: { Error: [{ Message: "QueryParserError" }] } });
           if (list !== undefined && stub.refuseInQuery) return json(400, { Fault: { Error: [{ Message: "QueryValidationError: a message the portal must never store" }] } });
-          if (stub.oddInvoiceAnswer && (list !== undefined || !stub.oddInvoiceAnswer.inFormOnly)) return json(200, stub.oddInvoiceAnswer.body);
-          const ids = new Set(list !== undefined ? [...list.matchAll(/'([^']*)'/g)].map((m) => m[1]!) : [one!]);
+          if (stub.oddInvoiceAnswer && !open && since === undefined && (list !== undefined || !stub.oddInvoiceAnswer.inFormOnly)) return json(200, stub.oddInvoiceAnswer.body);
+          const ids = new Set(list !== undefined ? [...list.matchAll(/'([^']*)'/g)].map((m) => m[1]!) : one !== undefined ? [one] : []);
           const withLink = (url.searchParams.get("include") ?? "").toLowerCase() === "invoicelink";
-          matched = stub.invoices.filter((i) => ids.has(String((i.CustomerRef as { value?: unknown } | undefined)?.value)))
+          matched = open ? stub.invoices.filter((i) => Number(i.Balance) > 0) : since !== undefined ? stub.invoices.filter((i) => typeof i.TxnDate === "string" && i.TxnDate >= since)
+            : stub.invoices.filter((i) => ids.has(String((i.CustomerRef as { value?: unknown } | undefined)?.value)))
             .map((i) => (withLink ? i : Object.fromEntries(Object.entries(i).filter(([field]) => field !== "InvoiceLink"))));
         } else if (entity === "Item") {
           if (stub.oddItemAnswer) return json(200, stub.oddItemAnswer.body);
@@ -404,7 +407,7 @@ export async function startQboStub(): Promise<QboStub> {
         const unpagedTypes = entity === "CustomerType" && !/startposition|maxresults/i.test(q);
         const sliced = unpagedTypes ? all : all.slice(start - 1, start - 1 + max);
         const fields = /^select (.+?) from/i.exec(q)?.[1]?.split(",").map((f) => f.trim()) ?? ["*"];
-        const named = fields[0] === "*" ? sliced : sliced.map((r) => { const row = { ...r, ...balancesOf(r) } as Record<string, unknown>; return Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]])); });
+        const named = fields[0] === "*" ? sliced : sliced.map((r) => { const row = { ...r, ...(entity === "Customer" ? balancesOf(r) : {}) } as Record<string, unknown>; return Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]])); });
         const changed = stub.onQuery ? stub.onQuery(q, named) : named;
         if (!Array.isArray(changed)) return json(changed.status, changed.body);
         const page = changed;

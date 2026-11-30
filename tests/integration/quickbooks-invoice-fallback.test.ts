@@ -68,14 +68,14 @@ describe("the invoice query falls back to one customer at a time", () => {
     const clock = vi.spyOn(Date, "now");
     try {
       clock.mockImplementation(() => real() + FORM_REFUSED_FOR_MS - 60_000);
-      expect(await qboInvoices(["10", "12"])).toHaveLength(2);
+      expect(await qboInvoices(["10", "12"], { reason: "money_run" })).toHaveLength(2);
       expect(queries()).toEqual([ONE("10"), ONE("12")]);
       clock.mockImplementation(() => real() + FORM_REFUSED_FOR_MS + 60_000);
       // Never by a parent's page load, which must answer soon.
-      expect(await qboInvoices(["10", "12"], { failFast: true })).toHaveLength(2);
+      expect(await qboInvoices(["10", "12"], { reason: "parent", failFast: true })).toHaveLength(2);
       expect(queries().slice(2)).toEqual([ONE("10"), ONE("12")]);
-      expect(await qboInvoices(["10", "12"])).toHaveLength(2);
-      expect(await qboInvoices(["10", "12"], { failFast: true })).toHaveLength(2); // it works again, for everyone
+      expect(await qboInvoices(["10", "12"], { reason: "money_run" })).toHaveLength(2);
+      expect(await qboInvoices(["10", "12"], { reason: "parent", failFast: true })).toHaveLength(2); // it works again, for everyone
       expect(queries().slice(4)).toEqual([IN, IN]);
     } finally { clock.mockRestore(); }
   });
