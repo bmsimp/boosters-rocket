@@ -57,9 +57,9 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(answer).toMatchObject({ ok: true, outcome: "passed" });
     const { run: r, byKey } = await lastRun();
     expect(r.results.map((x) => x.key)).toEqual(EXPECTATIONS.map((x) => x.key));
-    // The query for 50 customers needs 50 customers, which this company hasn't: it is left out, and no id is made up.
+    // The query for 50 customers needs 50 customers, which this company hasn't, and nobody owes anything to compare: both are left out, and no id is made up.
     const odd = r.results.filter((x) => x.outcome !== "as_expected" && x.outcome !== "learned");
-    expect(odd.map((x) => [x.key, x.outcome, x.code])).toEqual([["invoices_batch", "not_run", "too_few_customers"]]);
+    expect(odd.map((x) => [x.key, x.outcome, x.code])).toEqual([["invoices_batch", "not_run", "too_few_customers"], ["invoice_owners", "not_run", "none_owing"]]);
     expect(stub.apiCalls().some((c) => (c.query.get("query") ?? "").split("','").length > 4)).toBe(false);
     expect(byKey.invoices_list_form!.learned).toMatchObject({ form: "list" });
     expect(byKey.pay_links!.learned).toMatchObject({ hosts: ["connect.intuit.com"], unsafe: 0 });
@@ -127,6 +127,8 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       expect(byKey.invoices_batch).toMatchObject({ outcome: "as_expected", learned: { asked: 50, differ: 0 } });
       expect(compared).toBe(3);
       expect(byKey.customer_balances).toMatchObject({ outcome: "as_expected", learned: { missing: 0, compared: 3, differ: 0 } });
+      expect(byKey.invoice_owners).toMatchObject({ outcome: "as_expected", learned: { compared: 3, differ: 0 } });
+      expect(EXPECTATIONS.find((x) => x.key === "invoice_owners")!.learned(byKey.invoice_owners!.learned)).toBe("The lists named the same invoices as the 3 customers asked about alone.");
       const queries = stub.apiCalls().map((c) => c.query.get("query") ?? "");
       expect(queries.filter(isBatch)).toHaveLength(1);
       expect(queries.filter(isBalances)).toHaveLength(1);
@@ -152,12 +154,26 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       expect((await lastRun()).byKey.invoices_batch).toMatchObject(result);
     });
 
+    it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object, string]>([
+      ["refused", () => ({ status: 400, body: {} }), { outcome: "not_as_expected", code: "http_400" }, "The daily read may need more requests."],
+      ["an invoice left out of both", (rows) => rows.filter((r) => r.Id !== "8007"), { outcome: "not_as_expected", learned: { compared: 3, differ: 1 } }, "The daily read could miss an invoice that's already paid."],
+      ["an invoice with no customer", (rows) => [...rows, { Id: "1" }], { outcome: "not_as_expected", code: "bad_answer" }, "The daily read may need more requests."],
+    ])("say so when the lists of whose each invoice is answer with %s", async (_what, change, result, consequence) => {
+      await bigCompany();
+      stub.onQuery = (q, rows) => (q.startsWith("select Id, CustomerRef from Invoice") ? change(rows) : rows);
+      expect(await run(false)).toMatchObject({ outcome: "not_as_expected" });
+      const r = (await lastRun()).byKey.invoice_owners!;
+      expect(r).toMatchObject(result);
+      const { ifNot } = EXPECTATIONS.find((x) => x.key === "invoice_owners")!;
+      expect((ifNot as (l: typeof r.learned) => string)(r.learned)).toBe(consequence);
+    });
+
     it("aren't said to lack customers when the list of customers couldn't be read, or invoices when nobody owes anything", async () => {
       await bigCompany();
       stub.onQuery = (q, rows) => (q.startsWith("select * from Customer ") ? { status: 400, body: {} } : rows);
       await run(false);
       let { byKey } = await lastRun();
-      for (const k of ["invoices_batch", "customer_balances"]) expect(byKey[k]).toMatchObject({ outcome: "not_run", code: "needs_earlier" });
+      for (const k of ["invoices_batch", "invoice_owners", "customer_balances"]) expect(byKey[k]).toMatchObject({ outcome: "not_run", code: "needs_earlier" });
       stub.onQuery = null;
       for (const c of stub.customers) c.Balance = 0;
       await run(false);

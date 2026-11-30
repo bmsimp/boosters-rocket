@@ -4,7 +4,9 @@ import { db } from "@/lib/db/client";
 import { qboConnection } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
 
-export type StubCall = { method: string; path: string; query: URLSearchParams; auth: string; body: string };
+export type StubCall = { method: string; path: string; query: URLSearchParams; auth: string; body: string;
+  /** The HTTP status it was answered with; none when its connection was closed unanswered. */
+  status?: number };
 export type QboStub = {
   base: string; calls: StubCall[];
   customers: Record<string, unknown>[]; types: Record<string, unknown>[]; companyName: string;
@@ -191,7 +193,7 @@ export async function startQboStub(): Promise<QboStub> {
       const url = new URL(req.url!, "http://stub");
       const call: StubCall = { method: req.method!, path: url.pathname, query: url.searchParams, auth: req.headers.authorization ?? "", body };
       stub.calls.push(call);
-      const json = (status: number, value: unknown) => { res.writeHead(status, { "content-type": "application/json", ...(stub.tid ? { intuit_tid: stub.tid } : {}) }); res.end(JSON.stringify(value)); };
+      const json = (status: number, value: unknown) => { call.status = status; res.writeHead(status, { "content-type": "application/json", ...(stub.tid ? { intuit_tid: stub.tid } : {}) }); res.end(JSON.stringify(value)); };
       // A refused write, as QuickBooks sends one: always HTTP 400, told apart by the code. The words are never the portal's to keep.
       const fault = (code: string) => ({ Fault: { Error: [{ Message: "a message the portal must never store", Detail: "a detail the portal must never store", code, element: "" }], type: "ValidationFault" }, time: new Date().toISOString() });
       // Intuit's token and revoke endpoints take the app's keys as HTTP Basic: a Client ID and a secret, both present.

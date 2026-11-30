@@ -8,13 +8,13 @@ import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import {
   BATCH_CUSTOMERS, CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, INVOICE_INCLUDE, INVOICE_QUERIES, INVOICE_WRITES, isQboId,
-  qboCustomerBalances, qboCustomerById, qboCustomerTypes, qboGet, qboInvoices, qboInvoicesOfBatch, qboItems, qboQueryAll, type CustomerAddress,
+  qboCustomerBalances, qboCustomerById, qboCustomerTypes, qboGet, qboInvoiceOwners, qboInvoices, qboInvoicesOfBatch, qboItems, qboQueryAll, type CustomerAddress,
 } from "@/plugins/quickbooks/connection/client";
 import { getShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { clubToday } from "@/lib/settings/club";
 import { CONTACT_FIELDS } from "@/lib/parents/contact-fields";
 import { sameBalances, splitByFamily } from "@/plugins/quickbooks/money/batch-rules";
-import { shownInvoices } from "@/plugins/quickbooks/money/invoices";
+import { paidSince, shownInvoices, utcDay } from "@/plugins/quickbooks/money/invoices";
 import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
 import { toCents } from "@/lib/cents";
 import { allAsExpected, EXPECTATIONS, untriedChanges, type ExpectationKey } from "./expectations";
@@ -264,7 +264,7 @@ class Check {
   }
 
   /**
-   * The two queries the worker's read of many families is made of (src/plugins/quickbooks/money/sweep.ts), sent as it
+   * The queries the worker's read of many families is made of (src/plugins/quickbooks/money/sweep.ts), sent as it
    * sends them, each compared with today's read of three customers on their own. Counts only are kept. The customers
    * are the company's own: with fewer than a full query asks about, that query isn't tried, and no id is made up.
    */
@@ -276,12 +276,15 @@ class Check {
       try { return await read(); } catch (e) { if (e instanceof QboError && e.code === "pages_moved") return read(); throw e; }
     };
     const compare = owing.slice(-3).map((c) => idOf(c)!);
+    const alone1 = new Map<string, Raw[]>();
+    /** One customer's invoices, asked about alone, once a check. */
+    const aloneOf = async (id: string): Promise<Raw[]> => { if (!alone1.has(id)) alone1.set(id, await qboInvoices([id], o)); return alone1.get(id)!; };
     // The customers compared go last: a list QuickBooks read only the start of would leave theirs out. Inactive ones make up the number.
     const inOrder = [...active, ...this.customers.filter((c) => c.Active === false)].map(idOf).filter((id): id is string => id !== null && !compare.includes(id));
     const asked = [...[...new Set(inOrder)].slice(0, BATCH_CUSTOMERS - compare.length), ...compare];
     // Without the list of customers, the portal can't say how many there are.
     if (this.results.get("customers")?.outcome !== "as_expected") {
-      for (const k of ["invoices_batch", "customer_balances"] as const) this.set(k, "not_run", {}, "needs_earlier");
+      for (const k of ["invoices_batch", "invoice_owners", "customer_balances"] as const) this.set(k, "not_run", {}, "needs_earlier");
       return;
     }
     if (asked.length < BATCH_CUSTOMERS) this.set("invoices_batch", "not_run", {}, "too_few_customers");
@@ -298,12 +301,28 @@ class Check {
       };
       let found = 0; // invoices to compare: two empty answers would match and show nothing
       for (const id of compare) {
-        const alone = await qboInvoices([id], o), together = split.get(id)!;
+        const alone = await aloneOf(id), together = split.get(id)!;
         found += alone.length + together.length;
         if (said(id, alone) !== said(id, together)) differ++;
       }
       if (found === 0) return this.set("invoices_batch", "not_run", {}, "none_to_compare");
       this.set("invoices_batch", differ ? "not_as_expected" : "as_expected", { invoices: rows.length, asked: asked.length, compared: compare.length, differ });
+    });
+
+    if (!compare.length) this.set("invoice_owners", "not_run", {}, "none_owing");
+    else await this.step("invoice_owners", [true], async () => {
+      const since = paidSince(utcDay());
+      const owners = await twice(() => qboInvoiceOwners(new Set(compare), since, o));
+      let differ = 0, found = 0;
+      for (const id of compare) {
+        // Asked about alone, what the two lists should hold of this customer: every open invoice, and every one since that day.
+        const alone = (await aloneOf(id)).filter((i) => (toCents(i.Balance) ?? 0) > 0 || (typeof i.TxnDate === "string" && i.TxnDate >= since)).map((i) => String(i.Id)).sort();
+        const listed = [...(owners.get(id) ?? [])].sort();
+        found += alone.length + listed.length;
+        if (alone.join() !== listed.join()) differ++;
+      }
+      if (found === 0) return this.set("invoice_owners", "not_run", {}, "none_to_compare");
+      this.set("invoice_owners", differ ? "not_as_expected" : "as_expected", { compared: compare.length, differ });
     });
 
     if (!active.length) this.set("customer_balances", "not_run", {}, "no_customers");

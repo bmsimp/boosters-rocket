@@ -114,6 +114,14 @@ export const EXPECTATIONS = [
     where: "qboInvoicesOfBatch() in src/plugins/quickbooks/connection/client.ts and src/plugins/quickbooks/money/sweep.ts",
   },
   {
+    key: "invoice_owners", group: "reads", title: "Which customer each invoice is for",
+    expects: "Two lists, of the open invoices and of the last 12 months', name every invoice QuickBooks gives for a customer asked about alone.",
+    learned: (l) => num(l.differ) ? `The lists and the invoices of a customer asked about alone differed for ${num(l.differ)} of ${num(l.compared)}.`
+      : `The lists named the same invoices as the ${plural(num(l.compared), "customer", "customers")} asked about alone.`,
+    ifNot: (l) => num(l.differ) ? "The daily read could miss an invoice that's already paid." : "The daily read may need more requests.", codeChange: true,
+    where: "INVOICE_OWNERS_QUERIES in src/plugins/quickbooks/connection/client.ts and src/plugins/quickbooks/money/sweep.ts",
+  },
+  {
     key: "customer_balances", group: "reads", title: "Every active customer's balance, read together",
     expects: "Every active customer comes back. The balances, and the currency if there is one, match for the few also read by ID.",
     learned: (l) => {
