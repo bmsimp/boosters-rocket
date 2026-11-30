@@ -349,8 +349,8 @@ are P3's, unchanged. Where 9.5 left a choice, or the lead decided on 2026-11-30:
   description kept is the store's own (9.3's description for families, blank for QuickBooks').
 - **It doesn't move** when the read lists nothing to sell, or when families see items now and would see none. A club
   that chose its store since the upgrade, or turned QuickBooks on since with the portal's store, never moves by itself.
-  9.5 doesn't say what to do in these cases, so nothing is moved and staff read why (after turning QuickBooks on, an
-  Admin chooses in Store settings).
+  9.5 doesn't say what to do in these cases, so nothing is moved and Store items says why. An Admin may then choose in
+  Store settings, which brings none of the items along.
 
 ### 9.8 How often QuickBooks is read (2026-11-30)
 

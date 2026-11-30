@@ -1,11 +1,11 @@
 import { requireStaffPage } from "@/lib/guards";
 import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
-import { possessive, storeWhere } from "@/lib/store/where";
+import { booksCatalog, possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
 import { booksToMoveInto, moveState } from "@/lib/store/books-move";
 import { paceState } from "@/lib/store/pace";
-import { waitWords } from "./move-words";
+import { failedWords, waitWords } from "./move-words";
 import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, type EditItem, type ProductField } from "@/lib/store/catalog";
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
@@ -53,6 +53,8 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const noProduct = products ? shown.filter((i) => !products.chosen.get(i.id)?.active).length : 0;
   const into = w.kind === "portal" ? await booksToMoveInto() : null;
   const notMoved = into ? await notMovedWords(into) : null;
+  // One that never moves by itself, as someone chose since (Store settings, or QuickBooks turned on): staff read why.
+  const left = w.kind === "portal" && !into ? await leftInPortal() : null;
   const price = (i: StaffItem) => (i.low === i.high ? formatMoney(i.low) : `${formatMoney(i.low)} to ${formatMoney(i.high)}`);
   const categoriesOf = (i: StaffItem) => [...new Set(factIds(i).flatMap((id) => facts.get(id)?.category ?? []))];
   // Each size of a group is taxed by its own item: one word only when they all agree.
@@ -118,6 +120,11 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       {w.kind === "none" && <Notice tone="info" live="none">The club has no store yet. An Admin chooses where it is on <a href="/staff/settings/store">Settings, Store</a>.</Notice>}
       {notMoved && into && (
         <Notice tone="info" live="none" title={`This store hasn't moved to ${into.nouns?.books ?? into.name} yet`} titleId="not-moved-h">{notMoved}</Notice>
+      )}
+      {left && (
+        <Notice tone="info" live="none" title={`This store doesn't move to ${left.books} by itself`} titleId="stays-h">
+          {left.why === "books_turned_on" ? `${left.books} was turned on after it was set up` : "Its place was chosen in Store settings"}, so an Admin decides. Choosing {left.books} there doesn&apos;t bring these items along.
+        </Notice>
       )}
       {noProduct > 0 && products && (
         <Notice tone="warning" live="none" title={`${noProduct === 1 ? "1 item has" : `${noProduct} items have`} no ${products.label}`} titleId="no-product-h">
@@ -195,13 +202,19 @@ function productStart(p: ProductField | null, itemId: string | null): ProductSta
   return { label: p.label, hint: p.hint, choices, value: own?.value ?? null };
 }
 
+/** The books the portal's store could have moved into, and why it never does by itself; null when that isn't so. */
+async function leftInPortal(): Promise<{ books: string; why: "chosen" | "books_turned_on" } | null> {
+  const books = await booksCatalog(), move = await moveState();
+  return books?.slots["store.catalog"]?.portalLinks && move?.state === "left" ? { books: books.nouns?.books ?? books.name, why: move.why } : null;
+}
+
 /** Why the portal's store hasn't moved into the books yet, and what comes next, in at most two sentences. */
 async function notMovedWords(into: Plugin): Promise<string> {
   const books = into.nouns?.books ?? into.name;
   const [move, pace, scope] = await Promise.all([moveState(), paceState(into), into.slots["store.catalog"]!.pace!.scope()]);
   if (scope === null) return `An Admin needs to connect ${books}, or its families need to be read, first. Until then, families see this store as it is.`;
-  if (pace?.failed) return `${books} couldn't be read last time, and is tried again later. Until then, families see this store as it is.`;
-  if (move?.state === "waits") return waitWords(move.why, books);
+  if (move?.state === "waits") return waitWords(move.why, books); // what to do first, whatever a later read came to
+  if (pace?.failed) return `${failedWords(pace.why, books)} It's tried again later, and until then families see this store as it is.`;
   return `The next good read of ${books} moves it, unless that would leave families with no items. Items without a product that can be sold are then hidden.`;
 }
 

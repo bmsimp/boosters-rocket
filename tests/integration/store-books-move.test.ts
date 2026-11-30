@@ -31,7 +31,7 @@ import { turnOffAccounting } from "@/lib/settings/turn-off";
 import { turnOnAccounting } from "@/lib/settings/turn-on";
 import { PLUGINS_ON_KEY } from "@/plugins/index";
 import { quickbooks } from "@/plugins/quickbooks/plugin";
-import { clearRosterOfOtherCompany, setRosterSource, setSwitchRecord } from "@/plugins/quickbooks/books/source";
+import { clearRosterOfOtherCompany, setRosterSource, setSwitchRecord, SWITCH_KEY } from "@/plugins/quickbooks/books/source";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { readItems } from "@/plugins/quickbooks/money/items";
 import { beginStoreCheckout } from "@/plugins/quickbooks/store/writes";
@@ -159,7 +159,7 @@ describe("until the store moves", () => {
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: {} });
     expect(html).toContain("This store hasn&#x27;t moved to QuickBooks yet");
-    expect(html).toContain("QuickBooks couldn&#x27;t be read last time, and is tried again later.");
+    expect(html).toContain("QuickBooks couldn&#x27;t be read. It&#x27;s tried again later");
     stub.failItems = false;
     // A list cut short: its first page comes, its second fails, and nothing of it is used.
     stub.items = [...stub.items, ...Array.from({ length: 1000 }, (_, n) => ITEM(String(2000 + n), `Item ${n}`))];
@@ -221,6 +221,39 @@ describe("until the store moves", () => {
     await runStoreJob(new Date(START));
     expect(await everything()).toBe(was);
     expect((await payWayOf(await storeWhere()))).toMatchObject({ kind: "accounting" }); // its checkout is as it was
+  });
+
+  it("never moves one whose QuickBooks a reopened setup turned on, and saving the same answer again changes nothing", async () => {
+    const { updateSetupState } = await import("@/lib/setup/state");
+    const { saveSetupBooks } = await import("@/lib/setup/books");
+    await db.transaction((tx) => updateSetupState({ status: "open", books: "quickbooks" } as never, tx));
+    expect(await saveSetupBooks({ books: "quickbooks" }, null)).toBe(true);
+    expect(await moveState()).toBeNull(); // it was on already
+    await accountingOff();
+    expect(await saveSetupBooks({ books: "quickbooks" }, null)).toBe(true);
+    expect(await moveState()).toMatchObject({ state: "left", why: "books_turned_on" });
+    expect(await booksToMoveInto()).toBeNull();
+    asStaff(keeper);
+    const html = await renderPage(StoreItemsPage, { searchParams: {} });
+    expect(html).toContain("This store doesn&#x27;t move to QuickBooks by itself");
+    expect(html).toContain("QuickBooks was turned on after it was set up");
+    await db.update(setting).set({ value: { state: "left", why: "chosen", at: "" } }).where(eq(setting.key, "store.books_move"));
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("Its place was chosen in Store settings");
+  });
+
+  it("says what stopped it, and what to do about a wait before a later read that failed", async () => {
+    asStaff(keeper);
+    const staff = async () => { await db.execute(sql`update setting set value = value - 'staffAt' where key = 'store.catalog.pace.quickbooks'`); return readItemsAction(); };
+    await db.transaction((tx) => setSwitchRecord(tx, { asked: { stateHash: "x", staffUserId: keeper.id, expiresAt: new Date(Date.now() + HOUR).toISOString(), fromRealmId: MONEY_REALM } }));
+    expect(await staff()).toMatchObject({ ok: false, errors: [expect.stringContaining("QuickBooks needs an Admin to connect it, or a change of company is under way.")] });
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("or a change of company is under way. It&#x27;s tried again later");
+    expect(await db.delete(setting).where(eq(setting.key, SWITCH_KEY)).returning()).toHaveLength(1);
+    await db.delete(qboStoreItem);
+    await db.execute(sql`update setting set value = jsonb_set(value, '{failed}', 'false') where key = 'store.catalog.pace.quickbooks'`);
+    expect(await move()).toMatchObject({ ok: true, waits: "would_be_empty" });
+    stub.failItems = true;
+    expect((await staff()).ok).toBe(false);
+    expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("Choose one with Change this item, then read the items again.");
   });
 
   it("never moves a club that chose a place for its store since, before the read or while it is made", async () => {
@@ -294,6 +327,10 @@ describe("what happens after QuickBooks answers and before the store is saved", 
     expect(await everything()).toBe(was);
     expect(await moveAfter(async () => { product.UnitPrice = 12; expect((await newer()).ok).toBe(true); })).toEqual({ ok: false, why: "read_again" });
     expect(await everything()).toBe(was);
+    // Nor does one that says there is nothing at all to sell wait a day for it.
+    for (const i of stub.items) i.UnitPrice = 0;
+    expect(await moveAfter(async () => { for (const i of stub.items) i.UnitPrice = 10; expect((await newer()).ok).toBe(true); })).toEqual({ ok: false, why: "read_again" });
+    expect(await moveState()).toBeNull();
     expect(await move()).toMatchObject({ ok: true, moved: true });
     expect(await itemRow(cap.itemId)).toMatchObject({ sourceId: "72" });
   });
@@ -417,6 +454,19 @@ describe("the move", () => {
     expect((await db.select().from(storeOption).where(eq(storeOption.itemId, later.itemId)))[0]).toMatchObject({ stock: 3, held: 1 });
     asStaff(keeper);
     expect(await renderPage(StoreItemsPage, { searchParams: {} })).toContain("3 items from the portal&#x27;s old store aren&#x27;t linked to QuickBooks");
+  });
+
+  it("takes the store's own order as the database puts it, names in mixed case among them, and a name that tidies to nothing can't be sold", async () => {
+    const two = [await seedStoreItem({ name: "apple tee", shown: false, place: 50, options: [{ name: "One size", priceCents: 900 }] }),
+      await seedStoreItem({ name: "Banana tee", shown: false, place: 50, options: [{ name: "One size", priceCents: 900 }] })];
+    for (const t of two) await link(t.itemId, "95");
+    const odd = await seedStoreItem({ name: "Odd", shown: false, place: 60, options: [{ name: "One size", priceCents: 900 }] });
+    await link(odd.itemId, "96");
+    stub.items.push(ITEM("95", "Tee sales"), ITEM("96", "\u200e\u200f"));
+    const [first] = await db.select({ id: storeItem.id }).from(storeItem).where(eq(storeItem.place, 50)).orderBy(asc(storeItem.name), asc(storeItem.id));
+    expect(await move()).toMatchObject({ ok: true, moved: true });
+    expect((await db.select().from(storeItem).where(eq(storeItem.sourceId, "95"))).map((i) => i.id)).toEqual([first!.id]);
+    expect(await itemRow(odd.itemId)).toMatchObject({ source: "portal", sourceId: null });
   });
 
   it.each([
@@ -544,7 +594,7 @@ describe("the move", () => {
     expect(await moveState()).toMatchObject({ state: "moved" });
   });
 
-  it("leaves, for code from before it, a store that code doesn't know and no shown item of the portal's: there is no way back by the setting alone", async () => {
+  it("leaves the rows in a state with no way back by the setting alone (that older code isn't run here): no shown item of the portal's: there is no way back by the setting alone", async () => {
     expect((await move()).ok).toBe(true);
     // main's storeWhere() knows "portal", "none" and a store plugin's key; "quickbooks" is none of them (kind accounting).
     expect(await where()).toEqual({ where: "quickbooks" });

@@ -113,20 +113,23 @@ async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date
   };
   if (o.signal?.aborted) return;
   const mine = await db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('lock_timeout', '10s', true)`);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.${TRY_KEY}`}))`);
     const last = await lastBooksTry(tx);
     const since = last?.realmId === realmId ? elapsed(last.triedAt, o.now) : null;
     if (!o.asked && since !== null && since < BOOKS_EVERY_MS) return false;
     await keep("accounts", tx);
     return true;
-  });
+  }).catch(() => false); // not had in time: tried with the next read
   if (!mine) return;
   try {
     const read = await readStoreBooks(realmId, o);
     // Kept only while the company is still this one and no later try has begun: an old answer never takes a newer's place.
     await db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('lock_timeout', '10s', true)`);
       if (!(await stillCompany(tx, realmId))) return;
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.${TRY_KEY}`}))`);
+      if (o.signal?.aborted) return;
       if ((await lastBooksTry(tx))?.id !== id) return;
       await tx.insert(setting).values({ key: BOOKS_KEY, value: read.books }).onConflictDoUpdate({ target: setting.key, set: { value: read.books, updatedAt: new Date() } });
       await keep(read.prefs ? null : "preferences", tx);

@@ -28,6 +28,8 @@ const kept = z.object({
   failures: z.number().int().min(0),
   /** Whether the last try that ended didn't work: what Health says. */
   failed: z.boolean(),
+  /** Why the last try that ended didn't work (SyncResult's `why`), for staff. */
+  why: z.string().max(40).nullable().default(null).catch(null),
   okAt: z.string().nullable(),
   /** The read under way, whoever's, until it ends or `until` (READ_MAX_MS and a little more), by the database's clock. */
   reading: z.object({ id: z.string(), until: time }).nullable().default(null).catch(null),
@@ -157,7 +159,7 @@ export async function readCatalogNow(plugin: Plugin, actor: Actor, o: { move?: b
 
 /** What a read that is beginning keeps: that it is under way, and what is known of this scope's reads. */
 const begun = (had: PaceState | null, same: boolean, scope: string | null, clock: Date, id: string) => ({
-  scope, failed: same ? had!.failed : false, okAt: same ? had!.okAt : null, staffAt: had?.staffAt ?? null,
+  scope, failed: same ? had!.failed : false, why: same ? had!.why : null, okAt: same ? had!.okAt : null, staffAt: had?.staffAt ?? null,
   reading: { id, until: new Date(clock.getTime() + LEASE_MS).toISOString() },
 });
 
@@ -173,7 +175,7 @@ async function claimed(plugin: Plugin, scope: string | null, id: string, now: Da
     if (!r.ok && had.okAt && Date.parse(had.okAt) > now.getTime() && elapsed(had.okAt, now) !== null) return ended;
     // Once the store has moved, this was a read of its items as any other.
     const of = r.ok && r.moved && scope?.endsWith(" move") ? scope.slice(0, -5) || null : had.scope;
-    return r.ok ? { ...ended, scope: of, failures: 0, failed: false, okAt: later(had.okAt, now) } : { ...ended, failed: true };
+    return r.ok ? { ...ended, scope: of, failures: 0, failed: false, why: null, okAt: later(had.okAt, now) } : { ...ended, failed: true, why: r.why.slice(0, 40) };
   });
   return r;
 }

@@ -331,7 +331,7 @@ describe("Create an item in QuickBooks", () => {
 
   it("makes one item from before once: a read between a lost answer and its retry never parts it from its sizes", async () => {
     await seedStoreWhere("quickbooks");
-    const lone = await seedStoreItem({ name: "Car magnet", shown: true, options: [{ name: "Small", priceCents: 500, stock: 3 }, { name: "Large", priceCents: 700 }] });
+    const lone = await seedStoreItem({ name: "Car magnet", description: "Sticks to any car.", shown: true, options: [{ name: "Small", priceCents: 500, stock: 3 }, { name: "Large", priceCents: 700 }] });
     stub.loseItemAnswer = true;
     expect((await askItemCreate(ask({ name: "Car magnet", fromItemId: lone.itemId }), op())).ok).toBe(true);
     // Its stock is counted here, so it can't be made a product QuickBooks counts.
@@ -344,7 +344,7 @@ describe("Create an item in QuickBooks", () => {
     await runWriteQueue(new Date(Date.now() + 60_000));
     expect(itemPosts()).toHaveLength(1);
     const made = stub.items.find((i) => i.Name === "Car magnet")!;
-    expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ source: "quickbooks", sourceId: String(made.Id), ownSizes: true, shown: false });
+    expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ ownDescription: "Sticks to any car.", source: "quickbooks", sourceId: String(made.Id), ownSizes: true, shown: false });
     expect((await optionsOf(lone.itemId)).map((o) => o.name)).toEqual(["Small", "Large"]);
     const live = await db.select().from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.name, "Car magnet"), sql`${storeItem.goneAt} is null`));
     expect(live.map((i) => i.id)).toEqual([lone.itemId]);

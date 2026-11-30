@@ -8,7 +8,7 @@ import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } fro
 import { groupItems, ungroupItem } from "@/lib/store/groups";
 import { booksToMoveInto } from "@/lib/store/books-move";
 import { readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
-import { waitWords } from "./items/move-words";
+import { failedWords, waitWords } from "./items/move-words";
 import { MAX_ITEMS } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
 import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
@@ -139,7 +139,7 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
     return { ok: true, status: "waiting", message: `The last read of the items began less than a minute ago. You can read them again in ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"}.` };
   }
   refreshItems();
-  if (!r.ok) return { ok: false, errors: [`${name} couldn't be asked for its items just now. Try again in a little while, or ask an Admin to check ${name} under Settings.`] };
+  if (!r.ok) return { ok: false, errors: [`${failedWords(r.why, name)} Try again in a little while, or ask an Admin to check ${name} under Settings.`] };
   if (into) {
     if (r.waits) return { ok: true, status: "attention", message: waitWords(r.waits, name) };
     if ((await storeWhere()).kind === "portal") return { ok: true, status: "waiting", message: "Nothing changed. Reload the page to see how the store stands now." };

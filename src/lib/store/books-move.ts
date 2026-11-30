@@ -20,7 +20,7 @@
 //
 // No parent code may import it (STAFF_ONLY_IMPORTS).
 import "server-only";
-import { and, asc, eq, inArray, isNull, like, not } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, not } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting, storeItem, storeOption } from "@/lib/db/schema";
@@ -90,10 +90,10 @@ export async function lockForMove(tx: Tx, plugin: Plugin): Promise<boolean> {
 export async function moveIntoBooks(tx: Tx, plugin: Plugin, o: { scope: string; sold: ReadonlySet<string>; actor: Actor }): Promise<MoveWait | "read_again" | null> {
   const at = new Date().toISOString();
   const wait = async (why: MoveWait): Promise<MoveWait> => { await keep(tx, { state: "waits", why, at }); return why; };
-  if (o.sold.size === 0) return wait("nothing_to_sell");
-  // Held in id order; each is put in the store's order after (families' own: shown first, by place, name and id).
-  const items = (await tx.select().from(storeItem).where(and(eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).orderBy(asc(storeItem.id)).for("update"))
-    .sort((a, b) => Number(b.shown) - Number(a.shown) || a.place - b.place || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1));
+  // Held in id order, then taken in the store's own order, the database's: shown first, by place, name and id.
+  const portal = and(eq(storeItem.source, "portal"), isNull(storeItem.goneAt));
+  await tx.select({ id: storeItem.id }).from(storeItem).where(portal).orderBy(asc(storeItem.id)).for("update");
+  const items = await tx.select().from(storeItem).where(portal).orderBy(desc(storeItem.shown), asc(storeItem.place), asc(storeItem.name), asc(storeItem.id));
   const ids = items.map((i) => i.id);
   const links = await plugin.slots["store.catalog"]!.portalLinks!(tx, o.scope, ids);
   const becomes = new Map<string, string>(); // item to product, one item a product
@@ -109,6 +109,7 @@ export async function moveIntoBooks(tx: Tx, plugin: Plugin, o: { scope: string; 
     taken.add(product);
     becomes.set(i.id, product);
   }
+  if (o.sold.size === 0) return wait("nothing_to_sell"); // after the two have been seen to agree
   if (taken.size > 0) {
     const [there] = await tx.select({ id: storeItem.id }).from(storeItem)
       .where(and(eq(storeItem.source, plugin.key), inArray(storeItem.sourceId, [...taken]), not(like(storeItem.sourceId, "ended-%")))).limit(1);

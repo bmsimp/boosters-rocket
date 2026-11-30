@@ -1130,7 +1130,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
     await page.goto("/staff/store/items");
     await page.getByRole("button", { name: "Read items from QuickBooks" }).click();
-    await expect(page.getByText(/Items were read less than a minute ago\. You can read them again in \d+ seconds?\./)).toBeVisible();
+    await expect(page.getByText(/The last read of the items began less than a minute ago\. You can read them again in \d+ seconds?\./)).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-read-limit", info.project.name));
     await sql`DELETE FROM setting WHERE key = 'store.catalog.pace.quickbooks'`;
