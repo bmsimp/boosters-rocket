@@ -56,7 +56,7 @@ The owner's taste, in his words where we have them. Read this before you touch a
 - Follow **Material Design 3** for components, layout, interaction, states, motion and accessibility, in its **Expressive** style: bolder type, more color, rounder shapes, spring motion. (Brian, 2026-11-26; this replaces the earlier calm, Linear-like look.)
 - The club's color is the seed of Material's color scheme, so every club gets its own palette. Inter stays the typeface.
 - Body text 1rem or more on phones, **48×48 tap targets** (Material's minimum), WCAG AA. Expressive never at the cost of readability.
-- The club's name, logo and color lead. Boosters Rocket appears only as "Powered by".
+- The club's name, logo and color lead. Boosters Rocket appears only as "Powered by", plus its logo on the Boosters Rocket Connect item and page.
 - Kind about money. Never shaming.
 - Words are warm and plain, like a neighbor. US English.
 
