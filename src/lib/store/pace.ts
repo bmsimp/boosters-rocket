@@ -15,8 +15,13 @@ import type { Actor } from "@/lib/audit/log";
 import type { Plugin } from "@/plugins/types";
 import { syncCatalog, type SyncResult } from "./sync";
 
+/** A time kept by the database's clock; one that can't be read counts as none. */
+const time = z.string().refine((v) => Number.isFinite(Date.parse(v)));
 const kept = z.object({
-  /** What was read (QuickBooks: its company while it can be read): another one is read at once. */
+  /**
+   * What was read (QuickBooks: its company while it can be read), and whether it was for the move (scopeOf()): another
+   * one is read at once.
+   */
   scope: z.string().nullable(),
   triedAt: z.string(),
   /** Tries in a row that didn't work, one under way among them: how long to wait. */
@@ -25,9 +30,9 @@ const kept = z.object({
   failed: z.boolean(),
   okAt: z.string().nullable(),
   /** The read under way, whoever's, until it ends or `until` (READ_MAX_MS and a little more), by the database's clock. */
-  reading: z.object({ id: z.string(), until: z.string() }).nullable().default(null),
+  reading: z.object({ id: z.string(), until: time }).nullable().default(null).catch(null),
   /** When staff's last read began, by the database's clock. */
-  staffAt: z.string().nullable().default(null),
+  staffAt: time.nullable().default(null).catch(null),
 });
 export type PaceState = z.infer<typeof kept>;
 
@@ -36,17 +41,35 @@ export type PaceState = z.infer<typeof kept>;
  * clock that has been put back, which would otherwise hold reads off until it came round again.
  */
 const AHEAD_MS = 3_600_000;
-/** A read is cut off after this, so its claim can end by itself a little later: a process that stops never holds reads off for longer. */
+/**
+ * A read's requests are cut off after this, and it saves nothing it hadn't begun to; its save waits 10 seconds at most
+ * for any one lock. So its claim ends by itself a minute later, and a process that stops holds reads off no longer.
+ */
 const READ_MAX_MS = 4 * 60_000;
 const LEASE_MS = 5 * 60_000;
 /** The least time from the start of one of staff's reads to the next, however it ended. */
 export const STAFF_EVERY_MS = 60_000;
 
-/** How long until a kept time, or 0 when it has passed or is further ahead than `most`: one kept before the clock was put back. */
-const ahead = (then: string | null | undefined, now: Date, most: number): number => {
-  const ms = then ? Date.parse(then) - now.getTime() : 0;
-  return ms > 0 && ms <= most ? ms : 0;
-};
+/** How long until a kept time, 0 once it has passed. */
+const until = (then: string | null | undefined, clock: Date): number => (then ? Math.max(0, Date.parse(then) - clock.getTime()) : 0);
+
+/**
+ * The limits as they stand by the clock now. One further ahead than it could have been set means the clock was put
+ * back, by any amount: it is brought to now and kept so, so it holds its whole time from here and then ends, never
+ * longer and never at once. (A clock put forward ends them early.)
+ */
+function limitsNow(had: PaceState | null, clock: Date): { state: PaceState | null; reading: number; soon: number; fixed: boolean } {
+  if (!had) return { state: null, reading: 0, soon: 0, fixed: false };
+  const state = { ...had };
+  const aheadReading = until(had.reading?.until, clock) > LEASE_MS, aheadStaff = until(had.staffAt, clock) > 0;
+  if (aheadReading) state.reading = { id: had.reading!.id, until: new Date(clock.getTime() + LEASE_MS).toISOString() };
+  if (aheadStaff) state.staffAt = clock.toISOString();
+  return { state, reading: until(state.reading?.until, clock), fixed: aheadReading || aheadStaff,
+    soon: state.staffAt ? Math.max(0, Date.parse(state.staffAt) + STAFF_EVERY_MS - clock.getTime()) : 0 };
+}
+
+/** What a read is of: the books' scope, kept apart for the move, so a store chosen or moved since is read at once. */
+const scopeOf = (scope: string | null, move: boolean | undefined) => (move ? `${scope ?? ""} move` : scope);
 
 /** How long since `then`: 0 for a time just ahead, null for one that can't be right. */
 export function elapsed(then: string, now: Date): number | null {
@@ -90,19 +113,22 @@ const later = (had: string | null | undefined, now: Date): string => (had && (el
 export async function readCatalogWhenDue(plugin: Plugin, now: Date, o: { showing?: boolean; move?: boolean } = {}): Promise<SyncResult | null> {
   const pace = plugin.slots["store.catalog"]?.pace;
   if (!pace) return null;
-  const scope = await pace.scope(), id = randomUUID();
-  const mine = await change(plugin, async (had, tx, clock) => {
-    if (ahead(had?.reading?.until, clock, LEASE_MS) > 0) return null;
+  const scope = scopeOf(await pace.scope(), o.move), id = randomUUID();
+  const claim = { mine: false };
+  await change(plugin, async (kept, tx, clock) => {
+    const { state: had, reading, fixed } = limitsNow(kept, clock);
+    if (reading > 0) return fixed ? had : null;
     const same = had !== null && had.scope === scope;
     if (same) {
       const [shown] = o.showing || (o.move && had.failures > 0) ? [{}] : await tx.select({ id: storeItem.id }).from(storeItem)
         .where(and(eq(storeItem.source, plugin.key), eq(storeItem.shown, true), isNull(storeItem.goneAt))).limit(1);
       const since = elapsed(had.triedAt, now);
-      if (since !== null && since < waitAfter(shown ? pace.shownMs : pace.hiddenMs, had.failures, pace.failedMaxMs)) return null;
+      if (since !== null && since < waitAfter(shown ? pace.shownMs : pace.hiddenMs, had.failures, pace.failedMaxMs)) return fixed ? had : null;
     }
+    claim.mine = true;
     return { ...begun(had, same, scope, clock, id), triedAt: now.toISOString(), failures: (same ? had.failures : 0) + 1 };
   });
-  return mine ? claimed(plugin, scope, id, now, (signal) => syncCatalog(plugin, undefined, { asked: false, now, signal, move: o.move })) : null;
+  return claim.mine ? claimed(plugin, scope, id, now, (signal) => syncCatalog(plugin, undefined, { asked: false, now, signal, move: o.move })) : null;
 }
 
 /** Staff's read that wasn't made: one is under way, or their last began less than a minute ago (`seconds` until the next may). */
@@ -116,17 +142,17 @@ export type ReadRefused = { ok: false; why: "reading" } | { ok: false; why: "too
 export async function readCatalogNow(plugin: Plugin, actor: Actor, o: { move?: boolean } = {}): Promise<SyncResult | ReadRefused> {
   const pace = plugin.slots["store.catalog"]?.pace;
   if (!pace) return { ok: false, why: "no_catalog" };
-  const scope = await pace.scope(), now = new Date(), id = randomUUID();
+  const scope = scopeOf(await pace.scope(), o.move), now = new Date(), id = randomUUID();
   const refused: { by: ReadRefused | null } = { by: null };
-  const mine = await change(plugin, async (had, _tx, clock) => {
-    const soon = had?.staffAt ? ahead(new Date(Date.parse(had.staffAt) + STAFF_EVERY_MS).toISOString(), clock, STAFF_EVERY_MS) : 0;
-    if (ahead(had?.reading?.until, clock, LEASE_MS) > 0) refused.by = { ok: false, why: "reading" };
+  await change(plugin, async (kept, _tx, clock) => {
+    const { state: had, reading, soon, fixed } = limitsNow(kept, clock);
+    if (reading > 0) refused.by = { ok: false, why: "reading" };
     else if (soon > 0) refused.by = { ok: false, why: "too_soon", seconds: Math.ceil(soon / 1000) };
-    if (refused.by) return null;
+    if (refused.by) return fixed ? had : null;
     const same = had !== null && had.scope === scope;
     return { ...begun(had, same, scope, clock, id), triedAt: same ? later(had.triedAt, now) : now.toISOString(), failures: Math.max(1, same ? had.failures : 0), staffAt: clock.toISOString() };
   });
-  return mine ? claimed(plugin, scope, id, now, (signal) => syncCatalog(plugin, actor, { asked: true, now, signal, move: o.move })) : refused.by!;
+  return refused.by ?? claimed(plugin, scope, id, now, (signal) => syncCatalog(plugin, actor, { asked: true, now, signal, move: o.move }));
 }
 
 /** What a read that is beginning keeps: that it is under way, and what is known of this scope's reads. */
@@ -145,7 +171,9 @@ async function claimed(plugin: Plugin, scope: string | null, id: string, now: Da
     if (had.scope !== scope) return ended;
     // One that began before a read that has worked since says nothing new by failing.
     if (!r.ok && had.okAt && Date.parse(had.okAt) > now.getTime() && elapsed(had.okAt, now) !== null) return ended;
-    return r.ok ? { ...ended, failures: 0, failed: false, okAt: later(had.okAt, now) } : { ...ended, failed: true };
+    // Once the store has moved, this was a read of its items as any other.
+    const of = r.ok && r.moved && scope?.endsWith(" move") ? scope.slice(0, -5) || null : had.scope;
+    return r.ok ? { ...ended, scope: of, failures: 0, failed: false, okAt: later(had.okAt, now) } : { ...ended, failed: true };
   });
   return r;
 }

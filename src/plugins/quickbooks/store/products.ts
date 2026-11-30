@@ -7,7 +7,8 @@ import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { qboItem, qboStoreItem } from "@/lib/db/schema";
-import type { StoreItemProduct } from "@/plugins/types";
+import type { StoreItemProduct, StorePortalLink } from "@/plugins/types";
+import { SOLD_TYPES } from "./catalog";
 import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { listItems } from "@/plugins/quickbooks/money/items";
@@ -49,10 +50,16 @@ export async function saveProduct(tx: Tx, itemId: string, value: string | null):
   return { ok: true, before, after: value };
 }
 
-/** The product each of these items is tied to in this company, whatever the stored list says of it: the move of section 9.5 checks each against the read itself. */
-export async function portalLinks(tx: Tx, realmId: string, itemIds: readonly string[]): Promise<Map<string, string>> {
+/**
+ * The product each of these items is tied to in this company, and whether the newest list kept says it can be sold, as
+ * the store's catalog does (./catalog.ts): for the move of section 9.5, which needs its own read to say the same. Given
+ * a transaction that holds the roster lock, which a save of the list takes alone, so it can't change meanwhile.
+ */
+export async function portalLinks(tx: Tx, realmId: string, itemIds: readonly string[]): Promise<Map<string, StorePortalLink>> {
   if (itemIds.length === 0) return new Map();
-  const rows = await tx.select({ itemId: qboStoreItem.itemId, qboId: qboStoreItem.itemQboId }).from(qboStoreItem)
+  const rows = await tx.select({ itemId: qboStoreItem.itemId, product: qboStoreItem.itemQboId, active: qboItem.active, type: qboItem.type, price: qboItem.unitPriceCents })
+    .from(qboStoreItem).leftJoin(qboItem, and(eq(qboItem.qboId, qboStoreItem.itemQboId), eq(qboItem.realmId, realmId)))
     .where(and(inArray(qboStoreItem.itemId, [...itemIds]), eq(qboStoreItem.realmId, realmId)));
-  return new Map(rows.filter((r) => isQboId(r.qboId)).map((r) => [String(r.itemId), r.qboId]));
+  return new Map(rows.filter((r) => isQboId(r.product)).map((r) => [String(r.itemId),
+    { product: r.product, sold: r.active === true && (SOLD_TYPES as readonly (string | null)[]).includes(r.type) && (r.price ?? 0) > 0 }]));
 }

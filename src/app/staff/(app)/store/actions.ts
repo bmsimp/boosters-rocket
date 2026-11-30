@@ -136,7 +136,7 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
   const name = plugin.nouns?.books ?? plugin.name;
   if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `${name} is being read already. Reload the page in a minute to see its items.` };
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {
-    return { ok: true, status: "waiting", message: `Items were read less than a minute ago. You can read them again in ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"}.` };
+    return { ok: true, status: "waiting", message: `The last read of the items began less than a minute ago. You can read them again in ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"}.` };
   }
   refreshItems();
   if (!r.ok) return { ok: false, errors: [`${name} couldn't be asked for its items just now. Try again in a little while, or ask an Admin to check ${name} under Settings.`] };

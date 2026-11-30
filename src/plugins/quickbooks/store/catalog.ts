@@ -10,13 +10,13 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { elapsed } from "@/lib/store/pace";
-import { qboItem, setting, storeItem } from "@/lib/db/schema";
+import { qboConnection, qboItem, setting, storeItem } from "@/lib/db/schema";
 import type { StoreCatalogItem, StoreItemFacts } from "@/plugins/types";
 import { isQboId, qboAccounts, qboPreferences } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { errorNeedsAdmin } from "@/plugins/quickbooks/connection/endpoints";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
-import { getRosterSource } from "@/plugins/quickbooks/books/source";
+import { getRosterSource, getSwitchRecord } from "@/plugins/quickbooks/books/source";
 import { readItems } from "@/plugins/quickbooks/money/items";
 
 /** The kinds of QuickBooks item the store sells: never a category (it is never on a line) or a bundle (QuickBooks splits it on the invoice). */
@@ -75,6 +75,19 @@ export async function stillCompany(tx: Tx, realmId: string): Promise<boolean> {
   return (await getRosterSource(tx)) === realmId;
 }
 
+/**
+ * Whether the portal's store may move into this company's items now, the connection's row held until the transaction
+ * ends, so it can't be disconnected or changed meanwhile: still connected to it, needing no Admin, and no change of
+ * company asked for or stored. A token refresh holds that row while it asks Intuit: the caller's lock timeout ends the
+ * wait. Taken after the roster lock, as turning QuickBooks off does.
+ */
+export async function moveReady(tx: Tx, realmId: string): Promise<boolean> {
+  const [c] = await tx.select({ realmId: qboConnection.realmId, refresh: qboConnection.refreshTokenCiphertext, error: qboConnection.lastError }).from(qboConnection).for("share");
+  const change = await getSwitchRecord(tx); // one asked for and left counts until it runs out; one stored, until its clear has run
+  if (change && ("stored" in change || Date.parse(change.asked.expiresAt) > Date.now())) return false;
+  return c?.realmId === realmId && c.refresh !== null && !errorNeedsAdmin(c.error);
+}
+
 const TRY_KEY = "quickbooks.store.books.try";
 /** The least time between the worker's tries at the accounts and preferences, whether the last worked or not. */
 const BOOKS_EVERY_MS = 24 * 3_600_000;
@@ -98,6 +111,7 @@ async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date
     const value = { realmId, triedAt: o.now.toISOString(), problem, id };
     await tx.insert(setting).values({ key: TRY_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
   };
+  if (o.signal?.aborted) return;
   const mine = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.${TRY_KEY}`}))`);
     const last = await lastBooksTry(tx);

@@ -95,7 +95,10 @@ export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () =
     return [{ qboId, name: text(r.Name, 200) ?? text(r.FullyQualifiedName, 200) ?? `Item ${qboId}`, type, active: r.Active === true || r.Active === "true", realmId, ...storeFieldsOf(r) }];
   });
   return db.transaction(async (tx): Promise<Read> => {
+    // A read that can be cut off (the store's) waits for the lock for a short time, and saves nothing once it has been.
+    if (o.signal) await tx.execute(sql`select set_config('lock_timeout', '10s', true)`);
     await tx.execute(sql`select pg_advisory_xact_lock(${ROSTER_LOCK})`);
+    if (o.signal?.aborted) return refuse("The read took too long. Try again in a little while.");
     if ((await getRosterSource(tx)) !== realmId) return refuse(ROSTER_MOVED);
     // A whole list asked for later is kept already, so this one is out of date, what it no longer names included: the
     // kept one is the answer. A time ahead of the clock is one put back, and counts for nothing.

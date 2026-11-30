@@ -325,6 +325,9 @@ export type StoreItemFacts = { category: string | null; taxable: boolean | null 
 /** A product a store item's sales go to in the books (slot `store.itemProducts`): its id in the books and its name, as text. */
 export type StoreItemProduct = { value: string; label: string; active: boolean };
 
+/** The product a portal item is tied to (`portalLinks`), and whether the newest list kept says it can be sold. */
+export type StorePortalLink = { product: string; sold: boolean };
+
 /** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
 export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
 /**
@@ -478,7 +481,12 @@ export type Slots = {
      * The books' product each of these portal items is tied to, in this `scope` (QuickBooks: the company), for the move
      * of the portal's store into the books (src/lib/store/books-move.ts). Only books the store moves into have it.
      */
-    portalLinks?(tx: Tx, scope: string, itemIds: readonly string[]): Promise<Map<string, string>>;
+    portalLinks?(tx: Tx, scope: string, itemIds: readonly string[]): Promise<Map<string, StorePortalLink>>;
+    /**
+     * Whether the store may move into these books now, held so until the transaction ends (QuickBooks: connected to this
+     * company, needing no Admin, with no change of company asked for). Asked after `pace.still()`, before the store's locks.
+     */
+    moveReady?(tx: Tx, scope: string): Promise<boolean>;
   };
   /**
    * What the source says of its items for Store items' table, by the source's ids (section 9.3): each one's category and

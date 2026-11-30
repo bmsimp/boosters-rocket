@@ -207,6 +207,7 @@ export const quickbooks = {
       manageUrl: "https://qbo.intuit.com/app/items",
       portalAdditions: true,
       portalLinks: async (tx, scope, ids) => (await import("@/plugins/quickbooks/store/products")).portalLinks(tx, scope, ids),
+      moveReady: async (tx, scope) => (await import("@/plugins/quickbooks/store/catalog")).moveReady(tx, scope),
     },
     "store.itemFacts": async (ids) => (await import("@/plugins/quickbooks/store/catalog")).storeItemFacts(ids),
     "store.createItem": {

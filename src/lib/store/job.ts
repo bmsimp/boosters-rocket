@@ -57,6 +57,8 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
       // The mark is the orders' alone, and a check that works clears it, whatever it found. The items are read when
       // their own pace says, after the orders, so nothing they do holds an order up, and keep how it went themselves.
       await markJob(STORE_MARK, { counts: { ...counts, checked: 1 }, failed }, now);
+      // Still to move, after the orders' check: a choice made meanwhile is never read for as if it hadn't been.
+      if (into && (await booksToMoveInto())?.key !== into.key) return { ok: failed === 0 };
       const read = await readCatalogWhenDue(paced, now, { move: into !== null }).catch(() => ({ ok: false as const, why: "threw" }));
       return { ok: failed === 0 && read?.ok !== false };
     }

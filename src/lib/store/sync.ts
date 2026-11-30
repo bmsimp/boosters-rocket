@@ -15,7 +15,7 @@ import { db } from "@/lib/db/client";
 import { setting, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { Plugin, StoreCatalogItem } from "@/plugins/types";
-import { lockForMove, moveIntoBooks, type MoveWait } from "./books-move";
+import { lockForMove, MOVE_LOCK_TIMEOUT, moveIntoBooks, type MoveWait } from "./books-move";
 import { sourceText } from "./rules";
 
 /** What a group's `source_id` starts with: an item the store made of several of the source's (Group as sizes). */
@@ -53,7 +53,7 @@ export function cleanItem(i: StoreCatalogItem): CleanItem | null {
 /** The source's id of an item that couldn't be kept this read, so it isn't taken for one the source stopped selling. */
 const idOf = (i: unknown): string => sourceText((i as { sourceId?: unknown } | null)?.sourceId, 200);
 
-export type SyncResult = { ok: true; items: number; added: number; gone: number; skipped: number; /** Why the portal's store didn't move into the books, with nothing saved. */ waits?: MoveWait } | { ok: false; why: string };
+export type SyncResult = { ok: true; items: number; added: number; gone: number; skipped: number; /** Why the portal's store didn't move into the books, with nothing saved. */ waits?: MoveWait; /** The portal's store moved into the books. */ moved?: true } | { ok: false; why: string };
 
 /**
  * Reads the plugin's catalog and keeps it. A read that fails, or answers nothing while items are kept, changes nothing
@@ -94,12 +94,18 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
   skipped += Math.max(0, read.length - MAX_ITEMS);
   // Every product the read says can be sold, past the number listed too: what the move checks an item's product against.
   const sold = new Set(o.move ? read.flatMap((r) => cleanItem(r)?.sourceId ?? []) : []);
-  return db.transaction(async (tx) => {
-    // The portal's store moving into these books (section 9.5): the store's own locks first. No longer to move (it moved
-    // meanwhile, was chosen, or the books were turned off), and this read saves nothing: the next one reads as things are.
-    if (o.move && !(await lockForMove(tx, plugin))) return { ok: true as const, items: 0, added: 0, gone: 0, skipped: 0 };
+  return db.transaction(async (tx): Promise<SyncResult> => {
+    // A paced read's save waits for no lock for long: it ends with its read, and a move holds up nothing families need.
+    if (catalog.pace) await tx.execute(sql`select set_config('lock_timeout', ${o.move ? MOVE_LOCK_TIMEOUT : "10s"}, true)`);
     // What was read is no longer what would be (another company was connected): nothing of it is kept.
     if (catalog.pace && !(await catalog.pace.still(tx, scope!))) return { ok: false as const, why: "moved" };
+    // Cut off while it waited: its claim is ending, and another read may begin.
+    if (o.signal?.aborted) return { ok: false as const, why: "cut_off" };
+    // The portal's store moving into these books (section 9.5), the books' own locks first (the roster's above, the
+    // connection's here), then the store's. No longer to move (it moved meanwhile, was chosen, or the books were turned
+    // off), and this read saves nothing: the next one reads as things are.
+    if (o.move && !(await catalog.moveReady?.(tx, scope!))) return { ok: false as const, why: "not_ready" };
+    if (o.move && !(await lockForMove(tx, plugin))) return { ok: true as const, items: 0, added: 0, gone: 0, skipped: 0 };
     // One save at a time per source. A read that began before one already saved is out of date, and saves nothing.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
     const kept = await tx.select({ id: storeItem.id, sourceId: storeItem.sourceId }).from(storeItem).where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)));
@@ -112,6 +118,7 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     }
     if (o.move) {
       const waits = await moveIntoBooks(tx, plugin, { scope: scope!, sold, actor });
+      if (waits === "read_again") return { ok: false as const, why: "read_again" };
       if (waits) return { ok: true as const, items: 0, added: 0, gone: 0, skipped: 0, waits };
       if (before) await tx.insert(setting).values({ key: `store.catalog.saved.${source}`, value: { at: before.at } })
         .onConflictDoUpdate({ target: setting.key, set: { value: { at: before.at }, updatedAt: new Date() } });
@@ -189,6 +196,12 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     const goneMembers = [...memberOf].filter(([sourceId]) => !given.has(sourceId)).map(([, id]) => id);
     if (!cut) for (const id of goneMembers) await tx.update(storeOption).set({ goneAt: now, updatedAt: now }).where(and(eq(storeOption.id, id), isNull(storeOption.goneAt)));
     await writeAudit({ actor, action: "store.catalog.read", after: { source, items: items.length, added, gone: gone.length, skipped } }, tx);
-    return { ok: true as const, items: items.length, added, gone: gone.length, skipped };
+    return { ok: true as const, items: items.length, added, gone: gone.length, skipped, ...(o.move ? { moved: true as const } : {}) };
+  }).catch((e: unknown): SyncResult => {
+    if (catalog.pace && lockTimedOut(e)) return { ok: false, why: "busy" };
+    throw e;
   });
 }
+
+/** Whether a lock wasn't had in time (Postgres' 55P03), which Drizzle wraps in its own error. */
+const lockTimedOut = (e: unknown): boolean => [e, (e as { cause?: unknown } | null)?.cause].some((x) => (x as { code?: unknown } | null | undefined)?.code === "55P03");

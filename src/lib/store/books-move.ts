@@ -6,6 +6,8 @@
 //
 // - A club that has chosen where its store is since (Store settings), or turned its books on since, is never moved:
 //   section 9.5 doesn't say what they want, so an Admin chooses in Store settings (`leave()`).
+// - The read and the newest list kept must agree on each tied product, as a move can't be put right by the next read:
+//   where they don't, nothing moves and it is read again. Nor does anything move unless the books are still connected.
 // - A read that lists nothing to sell moves nothing, and neither does a move after which families would see an empty
 //   store though they see items now: the store waits, staff read why, and the next read looks again.
 //
@@ -64,9 +66,14 @@ export async function booksToMoveInto(tx?: Tx): Promise<Plugin | null> {
   return now === null || now.state === "waits" ? books : null;
 }
 
+/** How long the move waits for any one lock: past it nothing moves, and it is tried again as after any failed read. */
+export const MOVE_LOCK_TIMEOUT = "5s";
+
 /**
- * The locks the move needs first, in the order Store settings takes them, before the read's own (./sync.ts: the
- * roster's, then the catalog's). Checkout holds the store's setting FOR SHARE while it makes an order, so one under way
+ * The store's own locks for the move, in the order Store settings takes them, after the books' (./sync.ts: the roster
+ * lock, then the connection) and before the catalog's and the items'. The roster lock comes first because turning the
+ * books off takes it and then `plugins.on`, and because a roster refresh holds it while it asks QuickBooks: nothing a
+ * family needs is held while the move waits for that. Checkout holds the store's setting FOR SHARE while it makes an order, so one under way
  * ends before this goes on and none starts until it commits; and neither the store nor what is on can change meanwhile.
  * Answers whether the store is still to move into these books.
  */
@@ -80,7 +87,7 @@ export async function lockForMove(tx: Tx, plugin: Plugin): Promise<boolean> {
  * The move, inside the save of a good read and under its locks: `sold` is every product the read says can be sold, and
  * `scope` the company it read. Answers why it waits, with nothing changed but that being kept, or null once moved.
  */
-export async function moveIntoBooks(tx: Tx, plugin: Plugin, o: { scope: string; sold: ReadonlySet<string>; actor: Actor }): Promise<MoveWait | null> {
+export async function moveIntoBooks(tx: Tx, plugin: Plugin, o: { scope: string; sold: ReadonlySet<string>; actor: Actor }): Promise<MoveWait | "read_again" | null> {
   const at = new Date().toISOString();
   const wait = async (why: MoveWait): Promise<MoveWait> => { await keep(tx, { state: "waits", why, at }); return why; };
   if (o.sold.size === 0) return wait("nothing_to_sell");
@@ -93,8 +100,10 @@ export async function moveIntoBooks(tx: Tx, plugin: Plugin, o: { scope: string; 
   const taken = new Set<string>();
   let shared = 0, cantBeSold = 0;
   for (const i of items) {
-    const product = links.get(i.id);
-    if (product === undefined) continue;
+    const link = links.get(i.id);
+    if (!link) continue;
+    const { product } = link;
+    if (o.sold.has(product) !== link.sold) return "read_again"; // a newer list says otherwise: before anything is written
     if (!o.sold.has(product)) { cantBeSold += 1; continue; }
     if (taken.has(product)) { shared += 1; continue; }
     taken.add(product);
@@ -120,6 +129,9 @@ export async function moveIntoBooks(tx: Tx, plugin: Plugin, o: { scope: string; 
   await tx.update(setting).set({ value, updatedAt: now }).where(eq(setting.key, STORE_WHERE_KEY));
   await keep(tx, { state: "moved", at });
   await writeAudit({ actor: o.actor, action: "store.where.changed", before: { where: "portal" },
-    after: { ...value, why: "qbo_native", moved: becomes.size, needOwnItem: items.length - becomes.size, shared, cantBeSold, hidden: items.filter((i) => i.shown && !becomes.has(i.id)).length } }, tx);
+    after: { ...value, why: "qbo_native", moved: becomes.size, needOwnItem: items.length - becomes.size, shared, cantBeSold, hidden: items.filter((i) => i.shown && !becomes.has(i.id)).length,
+      // What each item was, as the move and the read's save change it: its name, whether families saw it, and its product.
+      items: items.map((i) => ({ id: i.id, name: i.name, shown: i.shown, product: links.get(i.id)?.product ?? null,
+        outcome: becomes.has(i.id) ? "moved" : !links.has(i.id) ? "no_product" : o.sold.has(links.get(i.id)!.product) ? "shared" : "cant_be_sold" })) } }, tx);
   return null;
 }
