@@ -97,7 +97,7 @@ describe("an invoice never stored, left out of the answer about many families", 
     stub.onQuery = (q, rows) => (isTogether(q) ? rows.filter((r) => !["50", "51"].includes(String((r as Row).Id))) : rows);
     expect(await run()).toMatchObject({ finished: true, ok: true });
     expect(await lastAudit()).toMatchObject({ read: 2, readAgainAlone: 1, readTogether: 1 });
-    expect(ownerQueries(stub)).toHaveLength(2); // the list, and its end
+    expect(ownerQueries(stub)).toHaveLength(3); // the list, and its end proven
     const now = await whatEverythingSays(requirementId);
     expect(now).toMatchObject({ requirement: { met: true, words: "Paid" }, buyouts: [["paid", null]], total: 8500 });
     expect(now.paid.map(([id]) => id)).toEqual(expect.arrayContaining(["50", "51"]));
@@ -178,6 +178,59 @@ describe("an invoice never stored, left out of the answer about many families", 
     expect((await moneyRow(FAMILY))!.invoices!.map((i) => i.qboId)).toContain("300");
     expect(ownerQueries(stub).length).toBeGreaterThan(2);
     expect((await lastAudit()).readTogether).toBeUndefined();
+  });
+
+  it.each<[string, () => void]>([
+    ["an amount of its own that can't be read", () => { stub.invoices.find((i) => i.Id === "2")!.TotalAmt = "a lot"; }],
+    ["no currency where others have one", () => { for (const c of stub.customers) if (c.Id !== OTHER) c.CurrencyRef = { value: "USD" }; }],
+    ["a balance that can't be read", () => { stub.quirks.balances = false; for (const c of stub.customers) Object.assign(c, { Balance: c.Id === FAMILY ? 85 : 0, BalanceWithJobs: c.Id === FAMILY ? 85 : 0 }); Object.assign(stub.customers.find((c) => c.Id === OTHER)!, { Balance: "a lot" }); }],
+    ["a customer inactive in QuickBooks", () => { stub.customers.find((c) => c.Id === "8012")!.Active = false; }],
+  ])("a list that leaves out another family's invoice proves nothing, even when that family is read alone for %s", async (_what, change) => {
+    await twoFamilies();
+    stub.invoices.push(bandFee("80", STUDENT, { Balance: 0 }));
+    change();
+    stub.notListed = ["2", "80"];
+    stub.onQuery = leaveOut("80");
+    await run();
+    expect((await moneyRow(FAMILY))!.invoices!.map((i) => i.qboId)).toContain("80");
+    expect((await lastAudit()).readTogether).toBeUndefined();
+  });
+
+  it("a limit of one row, on every query, and a later page of the list cut to one, hide nothing", async () => {
+    // Members of one customer each, whose balances can be read by such a query only for the first.
+    const { addToCache, seedShape } = await import("../helpers/roster-cache");
+    day = 0;
+    await seedShape({ kind: "flat", memberTypeIds: ["M"] });
+    const ids = ["10", "20", "30", "40", "50", "60"];
+    await addToCache(ids.map((qboId) => ({ qboId, displayName: `Member ${qboId}`, typeQboId: "M" })));
+    await connectCompany(stub);
+    stub.quirks.balances = true;
+    stub.customers = ids.map((Id) => ({ Id }));
+    stub.invoices = [inv("1", "60", { Balance: 0 })];
+    await run();
+    stub.invoices.push(bandFee("700", "10", { Balance: 0 }));
+    stub.rowLimit = 1;
+    await run();
+    expect((await moneyRow("10"))!.invoices!.map((i) => i.qboId)).toEqual(["700"]);
+    stub.rowLimit = null;
+    // And a list whose second page is cut to its first row, once the query for many has left a paid one out.
+    stub.invoices.push(bandFee("701", "20", { Balance: 0 }), ...Array.from({ length: 1_100 }, (_, i) => inv(String(1_000 + i), "60", { Balance: 0, TxnDate: "2019-01-01" })), bandFee("9000", "20", { Balance: 0 }));
+    await run();
+    stub.invoices.push(bandFee("9001", "30", { Balance: 0 }));
+    stub.onQuery = (q, rows) => (isList(q) && q.includes("startposition 1000 ") ? rows.slice(0, 1) : q.startsWith("select * from Invoice") && q.includes("'10'") && q.includes("'30'") ? rows.filter((r) => (r as Row).Id !== "9001") : rows);
+    await run();
+    expect((await moneyRow("30"))!.invoices!.map((i) => i.qboId)).toContain("9001");
+  });
+
+  it("the list answered with no rows and then with some is refused", async () => {
+    await twoFamilies();
+    stub.invoices.push(bandFee("80", STUDENT, { Balance: 0 }));
+    let empties = 1;
+    const without = leaveOut("1", "2", "80");
+    stub.onQuery = (q, rows) => (isList(q) && empties-- > 0 ? [] : without(q, rows));
+    await run();
+    expect((await moneyRow(FAMILY))!.invoices!.map((i) => i.qboId)).toContain("80");
+    expect(stub.apiCalls().filter((c) => isList(queryOf(c))).length).toBeGreaterThanOrEqual(2);
   });
 
   it("the list's first page cut short, once, is read on from", async () => {

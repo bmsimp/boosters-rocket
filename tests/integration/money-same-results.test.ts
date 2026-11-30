@@ -105,7 +105,7 @@ const books = (id: string) => stub.customers.find((c) => c.Id === id)!;
 describe("the same books say the same, read together or alone", () => {
   it("with nothing changed, and far fewer requests", async () => {
     await fourFamilies();
-    expect(await bothSayTheSame()).toEqual({ alone: 16, together: 6 }); // the balances, one customer, one query, the balances
+    expect(await bothSayTheSame()).toEqual({ alone: 16, together: 7 }); // the balances, one customer, one query, the list with its end proven (three), the balances
   });
 
   it.each<[string, () => void | Promise<void>]>([
@@ -175,7 +175,7 @@ describe("the same books say the same, read together or alone", () => {
     stub.customers = [customer("10"), customer("20"), customer("30"), customer("40"), customer("201", under("20"))];
     stub.invoices = [inv("1", "10"), inv("2", "201"), inv("3", "20")];
     await referenceRun();
-    expect(await bothSayTheSame()).toEqual({ alone: 8, together: 6 });
+    expect(await bothSayTheSame()).toEqual({ alone: 8, together: 7 });
     stub.invoices.push(inv("4", "30"));
     await bothSayTheSame();
   });
@@ -196,7 +196,7 @@ describe("the same books say the same, read together or alone", () => {
     for (const c of stub.customers) c.CurrencyRef = { value: "CAD" };
     for (const i of stub.invoices) i.CurrencyRef = { value: "CAD" };
     await bothSayTheSame();
-    expect((await bothSayTheSame()).together).toBe(6);
+    expect((await bothSayTheSame()).together).toBe(7);
     delete books("202").CurrencyRef;
     await bothSayTheSame();
   });

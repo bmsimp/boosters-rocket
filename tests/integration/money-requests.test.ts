@@ -34,11 +34,11 @@ const lastAudit = async () => (await db.select().from(auditLog).orderBy(asc(audi
 const isBalances = (q: string) => q.startsWith("select Id, Balance, BalanceWithJobs, CurrencyRef from Customer");
 const asked = () => requestsMade(stub);
 /** A run that reads everyone together, for the 159 families of 570 customers. */
-const USUAL = { balances: 2, owners: 2, byId: 1, invoices: 12, all: 17 };
+const USUAL = { balances: 2, owners: 3, byId: 1, invoices: 12, all: 18 };
 
 describe("the requests a run makes", () => {
   it.each([
-    { families: 10, customers: 36, before: 46, together: { balances: 2, owners: 2, byId: 1, invoices: 1, all: 6 } },
+    { families: 10, customers: 36, before: 46, together: { balances: 2, owners: 3, byId: 1, invoices: 1, all: 7 } },
     { families: 159, customers: 570, before: 729, together: USUAL },
   ])("$families families, $customers customers: $before before, and now $together.all", async ({ families, customers, before, together }) => {
     await seedClub(stub, families, customers);
@@ -60,13 +60,13 @@ describe("the requests a run makes", () => {
     const unread = (some: string[]) => db.delete(familyMoney).where(inArray(familyMoney.familyId, some.map((id) => familyOfCustomer.get(id)!)));
     await unread([ids[40]!]); // of 4 customers: one query and four customers by id
     await run();
-    expect(asked()).toEqual({ ...USUAL, byId: 1 + 4, invoices: 12 + 1, all: 17 + 5 });
+    expect(asked()).toEqual({ ...USUAL, byId: 1 + 4, invoices: 12 + 1, all: 18 + 5 });
     expect(await lastAudit()).toEqual({ families: 159, read: 159, couldNotRead: 0, readTogether: 158 });
     const some = ids.filter((_, i) => i % 10 === 0);
     expect(some).toHaveLength(16);
     await unread(some);
     await run();
-    expect(asked()).toEqual({ balances: 2, owners: 2, byId: 1 + 58, invoices: 11 + 16, all: 90 });
+    expect(asked()).toEqual({ balances: 2, owners: 3, byId: 1 + 58, invoices: 11 + 16, all: 91 });
     expect(await lastAudit()).toEqual({ families: 159, read: 159, couldNotRead: 0, readTogether: 143 });
     // And the day after, as usual.
     await run();
@@ -78,7 +78,7 @@ describe("the requests a run makes", () => {
     // Five families have something new to settle (here a credit): each is read again alone, one query and its customers.
     for (const id of ["100000", "100010", "100020", "100030", "100040"]) Object.assign(stub.customers.find((c) => c.Id === id)!, { Balance: -20, BalanceWithJobs: -20 });
     await run();
-    expect(asked()).toEqual({ ...USUAL, byId: 1 + 5 * 4, invoices: 12 + 5, all: 17 + 25 });
+    expect(asked()).toEqual({ ...USUAL, byId: 1 + 5 * 4, invoices: 12 + 5, all: 18 + 25 });
   }, 120_000);
 
   it("159 families: the balances refused each time, refused once, one server error, then every row new", async () => {
@@ -89,22 +89,22 @@ describe("the requests a run makes", () => {
     let failures = 1;
     stub.onQuery = (q, rows) => (isBalances(q) && failures-- > 0 ? { status: 400, body: {} } : rows);
     await run();
-    expect(asked()).toEqual({ ...USUAL, balances: 1 + 2, byId: 4 + 1, invoices: 1 + 12, all: 17 + 1 + 5 }); // one family alone, then the rest together
+    expect(asked()).toEqual({ ...USUAL, balances: 1 + 2, byId: 4 + 1, invoices: 1 + 12, all: 18 + 1 + 5 }); // one family alone, then the rest together
     failures = 2; // the request and its second try
     stub.onQuery = (q, rows) => (isBalances(q) && failures-- > 0 ? { status: 500, body: {} } : rows);
     await run();
-    expect(asked()).toEqual({ ...USUAL, balances: 2 + 2, byId: 4 + 1, invoices: 1 + 12, all: 17 + 2 + 5 });
+    expect(asked()).toEqual({ ...USUAL, balances: 2 + 2, byId: 4 + 1, invoices: 1 + 12, all: 18 + 2 + 5 });
     await db.delete(familyMoney);
     stub.onQuery = null;
     await run();
     expect(asked()).toEqual({ balances: 0, owners: 0, byId: 570, invoices: 159, all: 729 });
   }, 180_000);
 
-  it("1,000 families, 3,600 customers: 4,600 before (one query a family and one read a customer), and now 117", async () => {
+  it("1,000 families, 3,600 customers: 4,600 before (one query a family and one read a customer), and now 121", async () => {
     await seedClub(stub, 1_000, 3_600);
     await run();
-    // Four rounds: four pages of balances twice in each, and the list of 1,000 invoices, whose second request is its end.
-    expect(asked()).toEqual({ balances: 4 * 2 * 4, owners: 4 * 2, byId: 1, invoices: 76, all: 117 });
+    // Four rounds: four pages of balances twice in each, and the list of 1,000 invoices, whose second and third requests prove its end.
+    expect(asked()).toEqual({ balances: 4 * 2 * 4, owners: 4 * 3, byId: 1, invoices: 76, all: 121 });
     expect(await lastAudit()).toEqual({ families: 1_000, read: 1_000, couldNotRead: 0, readTogether: 1_000 });
   }, 180_000);
 });

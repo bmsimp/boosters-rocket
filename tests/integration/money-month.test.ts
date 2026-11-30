@@ -68,9 +68,9 @@ describe("a month of daily runs, for the 159 families of 570 customers", () => {
   it("a quiet month, with every family linked and read before", async () => {
     const ids = await seedClub(stub, 159, 570);
     const perDay = await month(async () => ids);
-    expect(perDay.filter((n) => n === 18).length).toBeGreaterThan(15); // the 17 and the products
+    expect(perDay.filter((n) => n === 19).length).toBeGreaterThan(15); // the 18 and the products
     expect(Math.max(...perDay)).toBeLessThan(40);
-    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(590);
+    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(620);
   }, 400_000);
 
   it("the first month, with families linked as they come, about five a day", async () => {
@@ -87,6 +87,6 @@ describe("a month of daily runs, for the 159 families of 570 customers", () => {
       return linked;
     });
     expect(done).toBe(159);
-    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(1_166);
+    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(1_195);
   }, 400_000);
 });

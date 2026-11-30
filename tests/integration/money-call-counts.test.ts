@@ -85,13 +85,13 @@ describe("the saved counts are the stub's answers, each once", () => {
   it("the usual run of 159 families, the same asked for by staff, and with the products it ends with", async () => {
     await seedClub(stub, 159, 570);
     await run();
-    expect(await matches("money_run")).toEqual({ "sandbox query money_run 2xx": 16, "sandbox record money_run 2xx": 1 });
+    expect(await matches("money_run")).toEqual({ "sandbox query money_run 2xx": 17, "sandbox record money_run 2xx": 1 });
     const staff = await seedStaff({ email: "treasurer@club.org" });
     await db.update(jobRun).set({ startedAt: new Date(Date.now() - HOUR) });
     expect(await askForMoneyRun({ actor: { door: "staff", id: staff.id, label: staff.email }, ip: null, permission: "Finance.Balance.Read" })).toEqual({ ok: true });
     expect(await matches("staff")).toEqual({}); // the press asks QuickBooks nothing: the worker's run does, and it is the run's
     expect(await runMoneyAndItems({ paceMs: 0 })).toMatchObject({ finished: true, ok: true, items: true });
-    expect(await matches("money_run")).toEqual({ "sandbox query money_run 2xx": 17, "sandbox record money_run 2xx": 1 });
+    expect(await matches("money_run")).toEqual({ "sandbox query money_run 2xx": 18, "sandbox record money_run 2xx": 1 });
   });
 
   it("a first run, five families read again, and one newly linked", async () => {
@@ -101,11 +101,11 @@ describe("the saved counts are the stub's answers, each once", () => {
     for (const id of ids.filter((_, i) => i % 10 === 0).slice(0, 5)) Object.assign(stub.customers.find((c) => c.Id === id)!, { Balance: -20, BalanceWithJobs: -20 });
     await run();
     expect(await lastAudit()).toMatchObject({ readAgainAlone: 5 });
-    expect(total(await matches("money_run"))).toBe(17 + 25);
+    expect(total(await matches("money_run"))).toBe(18 + 25);
     const { familyOfCustomer } = await linksOfCustomers({ families: [ids[40]!], students: [] });
     await db.delete(familyMoney).where(inArray(familyMoney.familyId, [...familyOfCustomer.values()]));
     await run();
-    expect(total(await matches("money_run"))).toBe(17 + 5);
+    expect(total(await matches("money_run"))).toBe(18 + 5);
   });
 
   it.each<[string, () => void, object]>([

@@ -448,7 +448,8 @@ const asText = (row: unknown): string => JSON.stringify(isPlainObject(row) ? { .
  * row where it was, and, unless `toTheEnd`, a page QuickBooks cuts short, which reads as the last one, as everywhere else.
  *
  * With `toTheEnd` no page is taken for the last for being short, whatever limit QuickBooks keeps to: the read goes on
- * from each page's last row until that row alone comes back. An answer with no rows is asked for once more.
+ * from each page's last row until that row alone comes back, and then nothing must come after it: a page of one row may
+ * be all QuickBooks gives at a time. An answer with no rows is asked for once more.
  */
 async function steadyPages(entity: string, query: (start: number) => string, params: Record<string, string>, o: QboGetOptions, take: (rows: unknown[]) => void, toTheEnd = false): Promise<void> {
   const moved = () => new QboError("QuickBooks' records changed while they were being read.", "pages_moved");
@@ -463,7 +464,11 @@ async function steadyPages(entity: string, query: (start: number) => string, par
       return;
     }
     take(last === null ? page : page.slice(1));
-    if (toTheEnd ? last !== null && page.length === 1 : page.length < QBO_PAGE) return;
+    if (!toTheEnd && page.length < QBO_PAGE) return;
+    if (toTheEnd && last !== null && page.length === 1) {
+      if ((await ask(start + 1)).length > 0) throw moved();
+      return;
+    }
     last = page.at(-1);
     if (rowId(last) === null) throw badAnswer();
     start += page.length - 1;

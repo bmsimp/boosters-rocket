@@ -69,6 +69,8 @@ const ROUND_CUSTOMERS = 1_000;
 const LEAST_CUSTOMERS = 10;
 /** How many reads in a row may fail for another reason (no answer, a server error) before the rest of the run reads one family at a time. A query cut down for it isn't counted. */
 const MOST_FAILED = 3;
+/** The fewest requests the list of every invoice takes: a page, its last row again, and what comes after it. */
+const LIST_REQUESTS = 3;
 /**
  * The most families whose last try failed that a run reads alone for it. One or two may be what is wrong with a query;
  * more are an outage, or a connection that was down, as their page loads met it, and say nothing of any one of them.
@@ -148,14 +150,14 @@ type Answered = { shown: ReturnType<typeof shownInvoices>; customerOf: Map<strin
  *   reads "No invoice yet"; one the list gives another customer may be another family's; and an old one nobody is shown
  *   still decides a title (stockMessages()).
  *
- * `listed_nowhere` when its balances stood still and the list doesn't hold one of its invoices for any customer: the
- * list isn't all there, so it proves nothing for anyone, and nothing of the round is kept.
+ * An amount that can't be read is the family's own read's to judge, as it always was. The list is known to hold every
+ * invoice of the round's answers by now (prepare()).
  * - other differences between balances and invoices than the ones on record, or none where there were some. Both ways
  *   a fresh read of the family decides.
  */
 function figuresOf(f: Ready, comparable: boolean, realmId: string, { shown, customerOf }: Answered,
-  balances: { before: Map<string, CustomerBalances>; after: Map<string, CustomerBalances>; currencies: boolean }, owners: InvoiceOwners): Read | "again" | "listed_nowhere" {
-  if (!shown) return { ok: false, code: "bad_answer" };
+  balances: { before: Map<string, CustomerBalances>; after: Map<string, CustomerBalances>; currencies: boolean }, owners: InvoiceOwners): Read | "again" {
+  if (!shown) return "again";
   const checks = [];
   for (const [customerQboId, name] of f.family.customers) {
     const balance = balances.before.get(customerQboId);
@@ -164,7 +166,6 @@ function figuresOf(f: Ready, comparable: boolean, realmId: string, { shown, cust
     if (check === null) return "again";
     if (check !== "other_currency") checks.push(check);
   }
-  if ([...customerOf.keys()].some((id) => !owners.customerOf.has(id))) return "listed_nowhere";
   if ([...customerOf].some(([id, customer]) => owners.customerOf.get(id) !== customer)) return "again";
   for (const customer of f.family.customers.keys()) for (const id of owners.invoicesOf.get(customer) ?? []) if (!customerOf.has(id)) return "again";
   const balanceWithJobsCents = comparable ? toCents(balances.before.get(f.familyQboId)?.BalanceWithJobs) : null;
@@ -209,10 +210,14 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
     let batches = 0;
     for (let rest = plan; rest.length > 0; batches++) rest = rest.slice(nextBatch(rest, state.most).length);
     // The balances of the whole company are read twice, and its list of invoices once, whoever they belong to: worth it
-    // only where it is fewer requests. How many the list takes is known from the last one (two at least: its end is asked for).
+    // only where it is fewer requests. How many the list takes is known from the last one.
     const [active] = await db.select({ n: count() }).from(qboCustomer).where(eq(qboCustomer.active, true));
     const pages = Math.floor((active?.n ?? 0) / (QBO_PAGE - 1)) + 1;
-    if (2 * pages + o.listPages.last + batches + (tried ? 0 : 1) >= plan.reduce((sum, f) => sum + 1 + f.customers, 0)) return none(whole);
+    if (2 * pages + o.listPages.last + batches + (tried ? 0 : 1) >= plan.reduce((sum, f) => sum + 1 + f.customers, 0)) {
+      // A list that once took many requests is given one fewer each run, so that it is looked at again in time.
+      o.listPages.last = Math.max(LIST_REQUESTS, o.listPages.last - 1);
+      return none(whole);
+    }
     if (soon) return { ...none(whole), later: true };
 
     const get: QboGetOptions = {
@@ -230,8 +235,8 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
       const wanted = new Set(plan.flatMap((f) => [...f.family.customers.keys()]));
       const started = Date.now();
       let before = await qboCustomerBalances(wanted, get);
-      // Time for the second read of the balances, going by the first, and for the query in hand when it runs out.
-      const reserve = Math.max(WAKE_RESERVE_MS, 2 * (Date.now() - started) + RUN_CALL_TIMEOUT_MS);
+      // Time for the list and the second read of the balances, twice what the first read's pace says, and for the query in hand when it runs out.
+      const reserve = Math.max(WAKE_RESERVE_MS, 2 * ((Date.now() - started) / pages) * (pages + o.listPages.last) + RUN_CALL_TIMEOUT_MS);
       if (!tried) {
         // Once a wake, one customer is read by id too: the query must give what that read gives, currency included (a
         // field the query never answers looks like one the company doesn't use). One with something to compare, if any.
@@ -304,8 +309,12 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
       if (answers.length === 0) return broke ? one() : none(upTo);
 
       // After the invoices, so that every one that could be missing from them is there, and before the balances are read again.
-      const owners = await qboInvoiceOwners(wanted, new Set(answers.flatMap((a) => [...a.split.values()].flatMap((f) => [...f.customerOf.keys()]))), get);
+      const seen = new Set(answers.flatMap((a) => [...a.split.values()].flatMap((f) => [...f.customerOf.keys()])));
+      const owners = await qboInvoiceOwners(wanted, seen, get);
       o.listPages.last = owners.pages;
+      // One invoice of any answer that the list gives nobody: it isn't all there (or one was deleted just now), so it
+      // proves nothing for any family. Looked at before any family is, so that nothing about one can hide it.
+      if ([...seen].some((id) => !owners.customerOf.has(id))) throw new QboError("QuickBooks' list of invoices left one out.", "list_short");
       const after = await qboCustomerBalances(wanted, get);
       const checkedAt = new Date();
       const currencies = [...before.values()].some((c) => currencyIn(c) !== undefined);
@@ -314,7 +323,6 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
         for (const f of ready) {
           const comparable = await balanceCoversTheSame(f.familyQboId, f.family);
           const read = figuresOf(f, comparable, realmId, split.get(f.familyQboId)!, { before, after, currencies }, owners);
-          if (read === "listed_nowhere") throw new QboError("QuickBooks' list of invoices left one out.", "list_short");
           reads.set(f.familyQboId, read === "again" ? read
             : { familyId: f.familyId, familyQboId: f.familyQboId, realmId, version: f.version, family: f.family, comparable, askedAt, checkedAt, read });
         }
@@ -467,7 +475,7 @@ export async function runMoneyJob(o: { now?: Date; budgetMs?: number; paceMs?: n
       state = begun;
     }
     const runId = state.runId!;
-    const listPages = { last: state.listPages ?? 2 };
+    const listPages = { last: state.listPages ?? LIST_REQUESTS };
     const batch: BatchState = { ...freshBatchState(), ...state.batch, refused: [...(state.batch?.refused ?? [])] };
     // A run under way whose connection has gone, or needs an Admin to connect again, ends here without asking QuickBooks.
     const conn = await connectionView();
