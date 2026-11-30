@@ -42,11 +42,11 @@ export function MoveConfirm({ books, hides, seen, act, children }: {
     <>
       {!moved && children}
       {state && <ActionOutcome state={state} ref={answer} />}
-      {moved && <p><LinkButton size="lg" plain href="/staff/store/items">Open Store items</LinkButton></p>}
-      {!moved && (pending || (seen !== null && checked === seen)) && <>
+      {moved && <div className="box-foot"><LinkButton size="lg" plain href="/staff/store/items">Open Store items</LinkButton></div>}
+      {!moved && (pending || (seen !== null && checked === seen)) && <div className="stack">
         <p className="hint">Once the move starts, leaving this page doesn&apos;t cancel it.</p>
         <p><Button id={go} size="lg" className="store-move-press" busy={pending} onClick={press}>{pending ? "Moving…" : label}</Button></p>
-      </>}
+      </div>}
       {!moved && !pending && seen !== null && checked !== seen && (
         <Notice tone="warning" title="This list has changed" titleId="move-changed-h">
           Check every item in the new list above before you move the store.

@@ -95,6 +95,7 @@ async function pictures(page: Page, name: string, project: string) {
   for (const text of ["standard", "large", "larger"]) {
     await page.evaluate((t) => { document.documentElement.dataset.text = t; }, text);
     await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" })); // or a phone's tab bar is drawn over the answer
     await page.screenshot({ path: `test-results/screenshots/store-q1-movepage-${name}-${text}-${project}.png`, fullPage: true });
   }
   await page.evaluate(() => { document.documentElement.dataset.text = "standard"; });
