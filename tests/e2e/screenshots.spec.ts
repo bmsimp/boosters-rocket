@@ -1174,9 +1174,9 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       await page.screenshot(shot(`store-q1-move-ready${name}`, info.project.name));
       await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
       const review = page.getByRole("dialog", { name: "Move this store to QuickBooks" });
-      await expect(review.getByText("1 item will move")).toBeVisible();
+      await expect(review.getByRole("heading", { name: "1 item will move" })).toBeVisible();
       await drawerShot(review, `store-q1-move-review${name}`);
-      const go = review.getByRole("button", { name: "Move this store to QuickBooks" });
+      const go = review.getByRole("button", { name: "Move this store and hide 2 items" });
       await go.scrollIntoViewIfNeeded();
       await drawerShot(review, `store-q1-move-review-end${name}`);
       const b = await go.evaluate((el) => ({ tall: Math.round(el.getBoundingClientRect().height), round: parseFloat(getComputedStyle(el).borderTopLeftRadius) >= el.getBoundingClientRect().height / 2, clipped: el.scrollWidth > el.clientWidth + 1 }));
@@ -1201,9 +1201,13 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
     await page.goto("/staff/settings/store");
     await page.getByRole("radio", { name: /^QuickBooks Online/ }).check();
-    await expect(page.getByText("Store items says which items can move, and what to do first.")).toBeVisible();
+    await expect(page.getByText("To bring items along, use Store items instead.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-move", info.project.name));
+    await page.getByRole("radio", { name: /^Square/ }).check(); // any other choice gives the move up too
+    await expect(page.getByText("Your items can't move to QuickBooks after this")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-settings-other", info.project.name));
   } finally {
     await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group})`;
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;

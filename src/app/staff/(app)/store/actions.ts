@@ -10,7 +10,7 @@ import { booksToMoveInto } from "@/lib/store/books-move";
 import { moveStoreNow, readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
 import { blockWords, failedWords } from "./items/move-words";
 import { MAX_ITEMS } from "@/lib/store/sync";
-import { storedWhere, storeWhere } from "@/lib/store/where";
+import { booksCatalog, storedWhere, storeWhere } from "@/lib/store/where";
 import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
 import { MAX_SIZES } from "@/lib/store/rules";
 
@@ -135,7 +135,7 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
   if (!plugin?.slots["store.catalog"]?.pace) return NOT_FROM_PAGE;
   const r = await readCatalogNow(plugin, op(ctx, ITEMS).actor, { review: into !== null });
   const name = plugin.nouns?.books ?? plugin.name;
-  if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `${name} is being read already. Reload the page in a minute to see its items.` };
+  if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `${name} is being read already. Reload the page in a minute to see ${into ? "what would move" : "its items"}.` };
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {
     return { ok: true, status: "waiting", message: `The last read of the items began less than a minute ago. You can read them again in ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"}.` };
   }
@@ -146,6 +146,9 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
   return { ok: true, ...(problem ? { status: "attention" as const } : {}), message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.items >= MAX_ITEMS && r.skipped > 0 ? " (the most that can be listed here)" : ""}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.${problem ? ` ${problem}` : ""}` };
 });
 
+const storeIsIn = (books: string): Done => ({ ok: true, message: `The store is in ${books} now. Check which items families see.` });
+const MOVE_NOT_OFFERED: Done = { ok: false, errors: ["This store can't be moved from here any more, so nothing moved. Reload the page to see where it is now."] };
+
 /**
  * Move this store to the club's books (section 9.5), the confirmation's press and the only thing that moves the portal's
  * store (the owner's decision of 2026-11-30). `seen` is the digest of the plan the page showed: untrusted, and worked out
@@ -155,24 +158,28 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
 export const moveStoreAction = staffAction(ITEMS, async (ctx, seen: unknown): Promise<Done> => {
   if (!str(seen, 64) || !/^[0-9a-f]{64}$/.test(seen)) return NOT_FROM_PAGE;
   const into = await booksToMoveInto();
-  if (!into) { refreshItems(); return { ok: false, errors: ["Nothing moved. Reload the page to see where the store is now."] }; }
+  if (!into) {
+    refreshItems();
+    const books = await booksCatalog(); // a colleague's press may have moved it
+    if (books && (await storedWhere()) === books.key) return storeIsIn(books.nouns?.books ?? books.name);
+    return MOVE_NOT_OFFERED;
+  }
   const o = op(ctx, ITEMS), name = into.nouns?.books ?? into.name;
   const r = await moveStoreNow(into, o.actor, { seen, permission: o.permission, ip: o.ip });
   if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `Nothing moved, as ${name} is being read already. Try again in a minute.` };
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {
-    return { ok: true, status: "waiting", message: `Nothing moved, as ${name} was read less than a minute ago. You can move the store in ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"}.` };
+    return { ok: true, status: "waiting", message: `Nothing moved, as ${name} was read less than a minute ago. Wait ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"} before you try again.` };
   }
   refreshItems();
-  // The save's answer can be lost after it was kept: only the store itself says it didn't move.
-  const moved = r.ok ? r.moved === true : (await storedWhere()) === into.key;
-  if (moved) {
+  // The save's answer can be lost after it was kept, or a colleague's press come first: only the store itself says it didn't move.
+  if ((r.ok && r.moved) || (await storedWhere()) === into.key) {
     revalidatePath("/staff/settings/store");
-    return { ok: true, message: `The store is in ${name} now. Check which items families see.` };
+    return storeIsIn(name);
   }
-  if (!r.ok) return { ok: false, errors: [`Nothing moved. ${failedWords(r.why, name)} Try again in a little while.`] };
-  if (r.refused === "changed") return { ok: false, errors: ["Something in this list has changed, so nothing moved. Check the new list, then move the store if it's right."] };
+  if (!r.ok) return { ok: false, errors: [`${failedWords(r.why, name).slice(0, -1)}, so nothing moved. Try again in a little while.`] };
+  if (r.refused === "changed") return { ok: false, errors: ["Nothing moved, as this list has changed."] };
   if (r.refused) return { ok: false, errors: [`Nothing moved. ${blockWords(r.refused, name)}`] };
-  return { ok: false, errors: ["Nothing moved. Reload the page to see where the store is now."] };
+  return MOVE_NOT_OFFERED;
 });
 
 /** Mark paid's three fields, as the Drawer sends them. */

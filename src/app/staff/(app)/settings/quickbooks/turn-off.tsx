@@ -15,6 +15,7 @@ export const TURN_OFF_WORDS = {
   stops: "Families stop seeing invoices and Pay, and the portal stops sending changes to QuickBooks. Families, students, forms and volunteering stay as they are.",
   stopsWithStore: "Families stop seeing invoices, Pay and the store, and the portal stops sending changes to QuickBooks. Families, students, forms and volunteering stay as they are.",
   kept: "QuickBooks is disconnected. Its links are kept, so turning it on again with the same company picks up where it left off.",
+  keptNoMove: "QuickBooks is disconnected. Its links are kept if you turn it on again with the same company, but this store's items can't move to it after that.",
   paymentsHint: "How the club keeps track of what families pay, without an accounting system.",
   carried: "With payments by hand, families QuickBooks shows as paid are marked paid.",
   keep: "Keep it on",
@@ -28,9 +29,11 @@ export const TURN_OFF_WORDS = {
  * Disconnect's box through Boosters Rocket. Once off, the page is gone, so the person is taken to Integrations.
  * Given only the words of what is half done, how QuickBooks is connected, and the bound action.
  */
-export function TurnOff({ blockers, relay, hasStore, drawnFor, act }: {
+export function TurnOff({ blockers, relay, hasStore, canMove, drawnFor, act }: {
   /** The club's store is in QuickBooks, so it goes too (the store spec, section 9.2). */
   hasStore: boolean;
+  /** Staff may still move the portal's store into QuickBooks, which turning it off ends (section 9.7). */
+  canMove: boolean;
   blockers: Blocker[]; relay: boolean; drawnFor: "relay" | "own_app" | "none";
   act: (payments: Choice, ack: "yes" | "no", drawnFor: "relay" | "own_app" | "none") => Promise<Done>;
 }) {
@@ -55,7 +58,7 @@ export function TurnOff({ blockers, relay, hasStore, drawnFor, act }: {
   return (
     <ConfirmDialog label={TURN_OFF_WORDS.label} title={TURN_OFF_WORDS.title} consequence={hasStore ? TURN_OFF_WORDS.stopsWithStore : TURN_OFF_WORDS.stops} cancelLabel={TURN_OFF_WORDS.keep}
       busyLabel="Turning off…" check={relay ? DISCONNECT_WORDS.relayAck : undefined} act={press}>
-      <p>{TURN_OFF_WORDS.kept}</p>
+      <p>{canMove ? TURN_OFF_WORDS.keptNoMove : TURN_OFF_WORDS.kept}</p>
       <ChoiceGroup name="off-payments" legend="Payments" hint={TURN_OFF_WORDS.paymentsHint} value={payments}
         onChange={(v) => setPayments(v === "none" ? "none" : "byHand")} options={PAYMENTS_OPTIONS} cols={1} />
       <p className="hint">{TURN_OFF_WORDS.carried}</p>

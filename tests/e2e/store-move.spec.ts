@@ -28,7 +28,7 @@ const limited = (why: "too_soon" | "reading") => sql`INSERT INTO setting (key, v
 test("the press confirms only a list staff have checked, whatever the answer drew", async ({ page }, info) => {
   const [hoodie] = await sql`SELECT name FROM store_item WHERE id = ${E2E_STORE.hoodie}`;
   const changed = page.getByRole("dialog").getByText("This list has changed");
-  const go = page.getByRole("dialog").getByRole("button", { name: "Move this store to QuickBooks" });
+  const go = page.getByRole("dialog").getByRole("button", { name: "Move this store and hide 2 items" });
   const seen = page.getByRole("dialog").getByRole("button", { name: "I've checked the new list" });
   try {
     await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, realm_id) VALUES ('9301', 'Shirt sales', 'NonInventory', true, 1800, ${REALM})`;
@@ -37,11 +37,14 @@ test("the press confirms only a list staff have checked, whatever the answer dre
     await withoutQuickBooksTokens(sql, async () => {
       await page.goto("/staff/store/items");
       await page.getByRole("link", { name: "Review the move to QuickBooks" }).click();
+      const top = page.getByRole("dialog").getByRole("heading", { name: "1 item will move" });
+      await expect(top).toBeFocused(); // inside the list, so the keyboard scrolls it
 
       // Nothing changed: the answer says when, and the press stays.
       await limited("too_soon");
       await go.click();
       await expect(page.getByText("Nothing moved, as QuickBooks was read less than a minute ago.")).toBeVisible();
+      await expect(page.getByText(/Wait \d+ seconds? before you try again\./)).toBeVisible();
       await expect(go).toBeVisible();
       await expect(changed).toHaveCount(0);
 
@@ -58,6 +61,8 @@ test("the press confirms only a list staff have checked, whatever the answer dre
           await page.getByRole("dialog").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
           await page.screenshot({ path: `test-results/screenshots/store-q1-move-changed-${info.project.name}.png` });
         }
+        await page.getByRole("dialog").getByRole("button", { name: "Go to the top of the list" }).click();
+        await expect(top).toBeFocused();
         await seen.click();
         await expect(changed).toHaveCount(0);
         await expect(go).toBeFocused(); // the press that takes its place

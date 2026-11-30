@@ -56,7 +56,8 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const into = w.kind === "portal" ? await booksToMoveInto() : null;
   const canRead = into ? (await into.slots["store.catalog"]!.pace!.scope()) !== null : false;
   const plan = into && canRead ? await movePlan(into) : null;
-  const notMoved = into ? await notMovedWords(into, canRead, plan) : null;
+  const notMoved = into ? notMovedWords(into, canRead, plan) : null;
+  const intoPace = into && canRead ? await paceState(into) : null;
   const wouldHide = new Set(plan && !plan.blocked ? plan.rows.filter((r) => r.shown && r.outcome !== "moves").map((r) => r.id) : []);
   // One its move isn't offered for, as someone chose since (Store settings, or QuickBooks turned on): staff read why.
   const left = w.kind === "portal" && !into ? await leftInPortal() : null;
@@ -127,6 +128,11 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
         <Notice tone="info" live="none" title={`This store hasn't moved to ${into.nouns?.books ?? into.name} yet`} titleId="not-moved-h">
           {notMoved}
           {plan && !plan.blocked && <div className="box-foot"><MoveDrawer plan={plan} books={into.nouns?.books ?? into.name} /></div>}
+        </Notice>
+      )}
+      {into && intoPace?.failed && (
+        <Notice tone="warning" live="none" title={`The last read of ${into.nouns?.books ?? into.name} didn't work`} titleId="read-failed-h">
+          {failedWords(intoPace.why, into.nouns?.books ?? into.name)}{plan && " What would move may be out of date."}
         </Notice>
       )}
       {left && (
@@ -218,11 +224,9 @@ async function leftInPortal(): Promise<{ books: string; why: "chosen" | "books_t
 }
 
 /** That the portal's store moves into the books only when staff confirm it, and what stands in the way, in at most two sentences. */
-async function notMovedWords(into: Plugin, canRead: boolean, plan: MovePlan | null): Promise<string> {
+function notMovedWords(into: Plugin, canRead: boolean, plan: MovePlan | null): string {
   const books = into.nouns?.books ?? into.name, only = "It moves only when staff confirm it, and that can't be undone.";
   if (!canRead) return `${only} First, an Admin needs to connect ${books} and read the roster, on its page in Settings.`;
-  const pace = await paceState(into);
-  if (pace?.failed) return `${only} ${failedWords(pace.why, books)}`;
   if (!plan) return `${only} Press Read items from ${books} to see what would move.`;
   return `${only} ${plan.blocked ? blockWords(plan.blocked, books) : "Until then, families use this store as they do now."}`;
 }

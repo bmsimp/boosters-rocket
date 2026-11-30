@@ -46,7 +46,7 @@ test("QuickBooks is refused off while changes are on their way, then turned off 
     const dialog = page.getByRole("dialog", { name: "Turn off QuickBooks Online?" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("Families stop seeing invoices and Pay, and the portal stops sending changes to QuickBooks.");
-    await expect(dialog).toContainText("Its links are kept, so turning it on again with the same company picks up where it left off.");
+    await expect(dialog).toContainText("Its links are kept if you turn it on again with the same company, but this store's items can't move to it after that.");
     await expect(dialog.getByRole("radio", { name: /^Track payments by hand/ })).toBeChecked();
     await expect(dialog.getByRole("button", { name: "Keep it on" })).toBeFocused();
     await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));

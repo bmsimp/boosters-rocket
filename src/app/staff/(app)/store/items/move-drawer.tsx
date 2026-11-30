@@ -1,6 +1,7 @@
 import type { MovePlan, MoveRow } from "@/lib/store/books-move";
 import { Drawer, List, ListRow, Notice } from "@/app/components/ui";
 import { MoveStore } from "../store-presses";
+import { MOVE_TOP } from "./move-top";
 import { moveStoreAction } from "../actions";
 import { leftWords, productOf } from "./move-words";
 
@@ -18,13 +19,16 @@ export function MoveDrawer({ plan, books }: { plan: MovePlan; books: string }) {
   const behind = (rows: MoveRow[], label: string) => (
     <List label={label}>{rows.map((r) => <ListRow key={r.id} title={r.name} meta={leftWords(r, books)} />)}</List>
   );
+  // The first line inside the scrolling list takes the focus, so the keyboard reads down to the press.
+  const first = { id: MOVE_TOP, tabIndex: -1, "data-autofocus": "" };
   return (
     <Drawer param="move" value="store" label={`Review the move to ${books}`} title={`Move this store to ${books}`} variant="tonal"
-      description="Families see the change at once. It can't be undone in the portal.">
+      description={plan.rows.length === 0 ? "Families see the change at once. It can't be undone."
+        : `${items(moves.length)} will move${hidden.length > 0 ? ` and ${hidden.length} will be hidden` : ""}. This happens at once and can't be undone.`}>
       <div className="stack">
-        {plan.rows.length === 0 && <p>There are no items to move. After the move, items come from {books}.</p>}
+        {plan.rows.length === 0 && <p {...first}>There are no items to move. After the move, items come from {books}.</p>}
         {moves.length > 0 && <>
-          <h3>{items(moves.length)} will move</h3>
+          <h3 {...first}>{items(moves.length)} will move</h3>
           <p>Photos, sizes, prices, stock, descriptions and orders stay, and families pay as they do now. After the move, names come from {books} and can only be changed there.</p>
           <List label="Items that will move">
             {moves.map((r) => (
@@ -43,11 +47,11 @@ export function MoveDrawer({ plan, books }: { plan: MovePlan; books: string }) {
           {behind(stays, "Hidden items that will be left behind")}
         </>}
         {left.length > 0 && (
-          <Notice tone="warning" live="none" title="Items left behind can't be linked later" titleId="behind-h">
-            After the move, you can only create them in {books} as new products, under names it doesn&apos;t use. To move one instead, choose a priced product of its own with Change this item first.
+          <Notice tone="warning" live="none" title="Items left behind can't be linked later" titleId="behind-h" level={3}>
+            After the move, you can only create them in {books} as new products, under names it doesn&apos;t use. To move one instead, first give it a priced product of its own, or add a price in {books} and read the items again.
           </Notice>
         )}
-        <MoveStore books={books} seen={plan.digest} act={moveStoreAction} />
+        <MoveStore books={books} hides={hidden.length} seen={plan.digest} act={moveStoreAction} />
       </div>
     </Drawer>
   );

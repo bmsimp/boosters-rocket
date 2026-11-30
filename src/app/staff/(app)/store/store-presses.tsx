@@ -8,6 +8,7 @@ import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { PRESS_MAX } from "@/lib/bulk";
 import { MAX_SIZES } from "@/lib/store/limits";
 import { sizeNamesOf } from "@/lib/store/size-names";
+import { MOVE_TOP } from "./items/move-top";
 
 type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 type Row = { id: string; name: string };
@@ -107,12 +108,12 @@ export function Ungroup({ name, shown, empty, act }: { name: string; shown: bool
 }
 
 /**
- * Move this store to the books, the press of its confirmation (items/move-drawer.tsx). It confirms the list staff have
- * looked at (`seen`, its digest): any answer, or anyone's change, may have drawn another list since the Drawer was
- * opened, and then staff say they have checked that one before the press is there again. Its answer is drawn under the
- * page's head once it has worked, and otherwise here, or there too when the Drawer goes with it.
+ * Move this store to the books, the press of its confirmation (items/move-drawer.tsx), which says how many items it
+ * hides. It confirms the list staff have looked at (`seen`, its digest): any answer, or anyone's change, may have drawn
+ * another list since the Drawer was opened, and then staff say they have checked that one before the press is there
+ * again. Its answer is drawn here, or under the page's head once it has worked, or when the Drawer is closed or gone.
  */
-export function MoveStore({ books, seen, act }: { books: string; seen: string; act: (seen: string) => Promise<Done> }) {
+export function MoveStore({ books, hides, seen, act }: { books: string; hides: number; seen: string; act: (seen: string) => Promise<Done> }) {
   const router = useRouter();
   const sayOnPage = usePageAnswer();
   const open = useSearchParams()?.get("move") === "store";
@@ -122,31 +123,47 @@ export function MoveStore({ books, seen, act }: { books: string; seen: string; a
   const goId = useId();
   const answer = useRef<HTMLDivElement>(null);
   const unsaid = useRef<Done | null>(null); // an answer that would go with the Drawer
+  const busy = useRef(false), openNow = useRef(open);
   // Closed, nothing is being looked at: opened again, it starts on the list as it is then.
-  if (!open && (checked !== seen || state !== null)) { setChecked(seen); setState(null); }
-  useEffect(() => { if (!open) unsaid.current = null; }, [open]);
+  if (!open && !pending && (checked !== seen || state !== null)) { setChecked(seen); setState(null); }
+  useEffect(() => {
+    openNow.current = open;
+    if (!open) {
+      unsaid.current = null;
+      if (busy.current) sayOnPage?.({ ok: true, status: "waiting", message: "The move is still being checked. Its answer will show here." });
+    }
+    return () => { openNow.current = false; };
+  }, [open, sayOnPage]);
   useEffect(() => () => { if (unsaid.current) sayOnPage?.(unsaid.current); }, [sayOnPage]);
   const press = () => {
     if (pending || checked !== seen) return;
     unsaid.current = null;
+    busy.current = true;
     start(async () => {
-      const r = await safely(() => act(checked), { ok: false, errors: [ACTION_FAILED] } as Done);
+      // An answer that never came says nothing of whether it moved.
+      const r = await safely(() => act(checked), { ok: false, errors: ["We couldn't confirm whether the store moved. Reload the page to see where it is now."] } as Done);
+      busy.current = false;
       setState(r);
-      if (r.ok && !r.status) sayOnPage?.(r); else { unsaid.current = r; requestAnimationFrame(() => answer.current?.focus()); }
+      if ((r.ok && !r.status) || !openNow.current) sayOnPage?.(r);
+      else { unsaid.current = r; requestAnimationFrame(() => answer.current?.focus()); }
       router.refresh();
     });
   };
+  const label = hides > 0 ? `Move this store and hide ${hides} ${hides === 1 ? "item" : "items"}` : `Move this store to ${books}`;
   return (
     <>
       {state && <ActionOutcome state={state} ref={answer} />}
       {checked === seen
-        ? <p><Button id={goId} size="lg" busy={pending} onClick={press}>{pending ? "Moving…" : `Move this store to ${books}`}</Button></p>
-        : <Notice tone="warning" title="This list has changed" titleId="move-changed-h">
-          Nothing has moved. Check every item in the new list above before you move the store.
-          <div className="box-foot"><Button variant="tonal" onClick={() => {
-            setChecked(seen); setState(null); unsaid.current = null;
-            requestAnimationFrame(() => document.getElementById(goId)?.focus()); // the press that takes this button's place
-          }}>I&apos;ve checked the new list</Button></div>
+        ? <p><Button id={goId} size="lg" busy={pending} onClick={press}>{pending ? "Moving…" : label}</Button></p>
+        : <Notice tone="warning" title="This list has changed" titleId="move-changed-h" level={3}>
+          Check every item in the new list above before you move the store.
+          <div className="box-foot">
+            <Button variant="tonal" onClick={() => {
+              setChecked(seen); setState(null); unsaid.current = null;
+              requestAnimationFrame(() => document.getElementById(goId)?.focus()); // the press that takes this button's place
+            }}>I&apos;ve checked the new list</Button>
+            <Button variant="text" onClick={() => document.getElementById(MOVE_TOP)?.focus()}>Go to the top of the list</Button>
+          </div>
         </Notice>}
     </>
   );

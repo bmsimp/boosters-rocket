@@ -23,12 +23,13 @@ export function leftWords(row: MoveRow, books: string): string {
 }
 
 /**
- * Why a read didn't work (SyncResult's `why`): the books were read and the store couldn't be changed, where that is
- * known; otherwise that they couldn't be read or saved, which may be either.
+ * Why a read didn't work (SyncResult's `why`), in one sentence: that it couldn't be finished, where that is known, or
+ * that the items couldn't be read or saved, which may be either. It never says the store was to change: most reads
+ * never change it.
  */
 export function failedWords(why: string | null, books: string): string {
   if (why === "not_ready") return `${books} needs an Admin to connect it, or a change of company is under way.`;
-  if (why === "busy" || why === "read_again" || why === "cut_off") return `${books} was read, but the store couldn't be changed just then.`;
+  if (why === "busy" || why === "read_again" || why === "cut_off") return `The read of ${books} couldn't be finished just then.`;
   if (why === "moved") return `Another ${books} company was connected while the items were being read.`;
   return `The items couldn't be read from ${books} or saved.`;
 }

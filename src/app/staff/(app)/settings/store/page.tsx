@@ -36,9 +36,10 @@ export default async function StoreSettingsPage() {
   const noWayBack = books && current === "portal" ? `You can't choose the portal's store again while ${books.name} is on.` : undefined;
   const into = await booksToMoveInto(); // staff may move the store, with its items, on Store items
   const offered = options.map((o) => ({ ...o, warn: o.value === "portal" || !noWayBack ? undefined
-    : o.value === books!.key ? (into ? `Store items says which items can move, and what to do first. Choosing ${books!.name} here leaves them all behind, and that can't be undone in the portal.`
-      : `Your current items leave the store, and none of them moves with it. ${noWayBack}`) : noWayBack,
-    warnLink: into && o.value === books!.key ? { href: "/staff/store/items", label: "Open Store items" } : undefined }));
+    : o.value === books!.key ? (into ? "Your items won't move, families stop seeing them, and this can't be undone. To bring items along, use Store items instead."
+      : `Your current items leave the store, and none of them moves with it. ${noWayBack}`)
+    : into ? `Your items can't move to ${into.nouns?.books ?? into.name} after this, and you can't choose the portal's store again while ${books!.name} is on.` : noWayBack,
+    warnLink: into && o.value !== "portal" ? { href: "/staff/store/items", label: "Open Store items" } : undefined }));
   const known = options.some((o) => o.value === current) ? current : "none";
   const step = w.kind === "provider" ? await w.plugin.slots["store.connect"]?.step({ canChange: true }) : null;
   return (
