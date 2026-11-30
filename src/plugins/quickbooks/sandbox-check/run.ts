@@ -14,7 +14,7 @@ import { getShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { clubToday } from "@/lib/settings/club";
 import { CONTACT_FIELDS } from "@/lib/parents/contact-fields";
 import { sameBalances, splitByFamily } from "@/plugins/quickbooks/money/batch-rules";
-import { paidSince, shownInvoices, utcDay } from "@/plugins/quickbooks/money/invoices";
+import { shownInvoices } from "@/plugins/quickbooks/money/invoices";
 import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
 import { toCents } from "@/lib/cents";
 import { allAsExpected, EXPECTATIONS, untriedChanges, type ExpectationKey } from "./expectations";
@@ -311,13 +311,11 @@ class Check {
 
     if (!compare.length) this.set("invoice_owners", "not_run", {}, "none_owing");
     else await this.step("invoice_owners", [true], async () => {
-      const since = paidSince(utcDay());
-      const owners = await twice(() => qboInvoiceOwners(new Set(compare), since, o));
+      const owners = await twice(() => qboInvoiceOwners(new Set(compare), new Set(), o));
       let differ = 0, found = 0;
       for (const id of compare) {
-        // Asked about alone, what the two lists should hold of this customer: every open invoice, and every one since that day.
-        const alone = (await aloneOf(id)).filter((i) => (toCents(i.Balance) ?? 0) > 0 || (typeof i.TxnDate === "string" && i.TxnDate >= since)).map((i) => String(i.Id)).sort();
-        const listed = [...(owners.get(id) ?? [])].sort();
+        const alone = (await aloneOf(id)).map((i) => String(i.Id)).sort();
+        const listed = [...(owners.invoicesOf.get(id) ?? [])].sort();
         found += alone.length + listed.length;
         if (alone.join() !== listed.join()) differ++;
       }

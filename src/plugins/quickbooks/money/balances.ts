@@ -11,6 +11,7 @@ import { customerOfFamily, linksOfCustomers, recordsCompany } from "@/plugins/qu
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { openInvoices, paidInvoices } from "./invoices";
 import { safePayLink } from "./pay-link";
+import { BAD_TOGETHER } from "./family-money";
 import { familiesCustomers, mayShow, moneyRows, type FamilyCustomers, type MoneyRow } from "./stored";
 
 export const SEARCH_MAX = 100;
@@ -152,7 +153,7 @@ export async function loadFamilyBalance(familyId: AppFamilyId): Promise<FamilyBa
     members: [...family.customers.values()].filter((n): n is string => n !== null).sort((a, b) => a.localeCompare(b, "en")),
     figures: base ? { ...base, open: openInvoices(invoices), paid: paidInvoices(invoices),
       credit: row!.currency !== null && row!.balanceWithJobsCents !== null && row!.balanceWithJobsCents < row!.totalCents! } : null,
-    failed: failedAt ? { at: failedAt.toISOString(), code: row?.failedCode ?? null } : null,
+    failed: failedAt ? { at: failedAt.toISOString(), code: row?.failedCode === BAD_TOGETHER ? "bad_answer" : row?.failedCode ?? null } : null, // both are an answer refused
     check,
   };
 }

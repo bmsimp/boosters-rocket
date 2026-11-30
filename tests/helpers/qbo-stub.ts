@@ -41,6 +41,8 @@ export type QboStub = {
    */
   items: Record<string, unknown>[];
   oddItemAnswer: { body: unknown } | null;
+  notListed: string[];          // invoices left out of the list of every invoice, on every page, as if never made
+  rowLimit: number | null;      // answer no query with more rows than this, whatever it asks for and without saying so
   rateLimitNext: number;        // answer this many API requests, from the next one, with HTTP 429
   failNext: number;             // answer this many API requests, from the next one, with HTTP 500
   apiDelayMs: number;           // wait this long before answering any API request (a slow QuickBooks)
@@ -178,7 +180,7 @@ export async function startQboStub(): Promise<QboStub> {
     void answer().finally(() => { if (--open === 0) for (const wake of waitingForIdle.splice(0)) wake(); });
   };
   const stub = { calls: [], customers: [], types: [], companyName: "Stub Boosters", codes: new Set(), accessTokens: new Set(), refreshTokens: new Set(),
-    invoices: [], items: [], oddItemAnswer: null, refuseInQuery: false, oddInvoiceAnswer: null, onQuery: null, oddRosterAnswer: null, rateLimitNext: 0, failNext: 0, apiDelayMs: 0, peakApi: 0,
+    invoices: [], items: [], oddItemAnswer: null, refuseInQuery: false, oddInvoiceAnswer: null, onQuery: null, notListed: [], rowLimit: null, oddRosterAnswer: null, rateLimitNext: 0, failNext: 0, apiDelayMs: 0, peakApi: 0,
     otherNames: [], inactiveTakesChildren: false, updateFault: null, beforeUpdate: null, loseUpdateAnswer: false, updateServerFault: null, dropApi: false, dropToken: false, onApiRequest: null,
     invoiceFault: null, loseInvoiceAnswer: false, beforeVoid: null, quirks: defaultQuirks(),
     failToken: null, failQueryFrom: null, tid: null, nullQueryBody: false, failRevoke: false, revokeDelayMs: 0, tokenDelayMs: 0, queryDelayMs: 0, companyInfoDelayMs: 0, refreshExpiresIn: 8_640_000 } as unknown as QboStub;
@@ -379,17 +381,16 @@ export async function startQboStub(): Promise<QboStub> {
         if (!["Customer", "CustomerType", "Invoice", "Item"].includes(entity)) return json(400, { Fault: { Error: [{ Message: "QueryParserError" }] } });
         let matched: Record<string, unknown>[];
         if (entity === "Invoice") {
-          // The filters the portal sends: CustomerRef in ('1','2'), CustomerRef = '1' and, for which customer each is
-          // for across the company, Balance > '0' and TxnDate >= '2026-01-01'. Any other invoice query is refused.
-          const open = /where Balance > '0' /i.test(q), since = /where TxnDate >= '(\d{4}-\d{2}-\d{2})' /i.exec(q)?.[1];
+          // The filters the portal sends: CustomerRef in ('1','2') and CustomerRef = '1'; and the list of every invoice's
+          // customer, which has none. Any other invoice query is refused.
+          const every = q.startsWith("select Id, CustomerRef from Invoice orderby Id ");
           const list = /where CustomerRef in \(([^)]*)\)/i.exec(q)?.[1], one = /where CustomerRef = '([^']*)'/i.exec(q)?.[1];
-          if (list === undefined && one === undefined && !open && since === undefined) return json(400, { Fault: { Error: [{ Message: "QueryParserError" }] } });
+          if (list === undefined && one === undefined && !every) return json(400, { Fault: { Error: [{ Message: "QueryParserError" }] } });
           if (list !== undefined && stub.refuseInQuery) return json(400, { Fault: { Error: [{ Message: "QueryValidationError: a message the portal must never store" }] } });
-          if (stub.oddInvoiceAnswer && !open && since === undefined && (list !== undefined || !stub.oddInvoiceAnswer.inFormOnly)) return json(200, stub.oddInvoiceAnswer.body);
+          if (stub.oddInvoiceAnswer && !every && (list !== undefined || !stub.oddInvoiceAnswer.inFormOnly)) return json(200, stub.oddInvoiceAnswer.body);
           const ids = new Set(list !== undefined ? [...list.matchAll(/'([^']*)'/g)].map((m) => m[1]!) : one !== undefined ? [one] : []);
           const withLink = (url.searchParams.get("include") ?? "").toLowerCase() === "invoicelink";
-          matched = open ? stub.invoices.filter((i) => Number(i.Balance) > 0) : since !== undefined ? stub.invoices.filter((i) => typeof i.TxnDate === "string" && i.TxnDate >= since)
-            : stub.invoices.filter((i) => ids.has(String((i.CustomerRef as { value?: unknown } | undefined)?.value)))
+          matched = every ? stub.invoices.filter((i) => !stub.notListed.includes(String(i.Id))) : stub.invoices.filter((i) => ids.has(String((i.CustomerRef as { value?: unknown } | undefined)?.value)))
             .map((i) => (withLink ? i : Object.fromEntries(Object.entries(i).filter(([field]) => field !== "InvoiceLink"))));
         } else if (entity === "Item") {
           if (stub.oddItemAnswer) return json(200, stub.oddItemAnswer.body);
@@ -407,7 +408,7 @@ export async function startQboStub(): Promise<QboStub> {
         const all = /\borderby Id\b/i.test(q) ? [...matched].sort((a, b) => (idOf(a) === idOf(b) ? 0 : idOf(a) - idOf(b))) : matched;
         // The portal sends the type query with no paging clause, as it was tried against the sandbox: answer with every type.
         const unpagedTypes = entity === "CustomerType" && !/startposition|maxresults/i.test(q);
-        const sliced = unpagedTypes ? all : all.slice(start - 1, start - 1 + max);
+        const sliced = unpagedTypes ? all : all.slice(start - 1, start - 1 + Math.min(max, stub.rowLimit ?? max));
         const fields = /^select (.+?) from/i.exec(q)?.[1]?.split(",").map((f) => f.trim()) ?? ["*"];
         const named = fields[0] === "*" ? sliced : sliced.map((r) => { const row = { ...r, ...(entity === "Customer" ? balancesOf(r) : {}) } as Record<string, unknown>; return Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]])); });
         const changed = stub.onQuery ? stub.onQuery(q, named) : named;
@@ -428,7 +429,7 @@ export async function startQboStub(): Promise<QboStub> {
     stub.otherNames = []; stub.inactiveTakesChildren = false; stub.updateFault = null; stub.beforeUpdate = null; stub.loseUpdateAnswer = false; stub.updateServerFault = null; stub.dropApi = false; stub.dropToken = false; stub.onApiRequest = null;
     stub.invoiceFault = null; stub.loseInvoiceAnswer = false; stub.beforeVoid = null; stub.quirks = defaultQuirks();
     issued = 0; queries = 0; stub.calls.length = 0; stub.customers = []; stub.types = []; stub.companyName = "Stub Boosters";
-    stub.invoices = []; stub.items = []; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.onQuery = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
+    stub.invoices = []; stub.items = []; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.onQuery = null; stub.notListed = []; stub.rowLimit = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
     stub.codes.clear(); stub.accessTokens.clear(); stub.refreshTokens.clear(); stub.failToken = null; stub.failQueryFrom = null; stub.tid = null; stub.nullQueryBody = false; stub.failRevoke = false; stub.revokeDelayMs = 0; stub.tokenDelayMs = 0; stub.queryDelayMs = 0; stub.companyInfoDelayMs = 0; stub.refreshExpiresIn = 8_640_000;
   };
   stub.close = () => new Promise<void>((r) => server.close(() => r()));

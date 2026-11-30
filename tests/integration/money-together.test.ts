@@ -85,8 +85,9 @@ describe("a family's first read is alone, and after it families are read togethe
     expect(stub.apiCalls().map((c) => queryOf(c) || c.path.split("/").pop())).toEqual([
       "select Id, Balance, BalanceWithJobs, CurrencyRef from Customer orderby Id startposition 1 maxresults 1000", "10",
       `select * from Invoice where CustomerRef in (${FAMILIES.flatMap((f) => [f, `${f}1`, `${f}2`]).map((id) => `'${id}'`).join(",")}) orderby Id startposition 1 maxresults 1000`,
-      "select Id, CustomerRef from Invoice where Balance > '0' orderby Id startposition 1 maxresults 1000",
-      expect.stringMatching(/^select Id, CustomerRef from Invoice where TxnDate >= '\d{4}-\d{2}-\d{2}' orderby Id startposition 1 maxresults 1000$/),
+      // The list of every invoice, and from its last row again, to be sure that is its end.
+      "select Id, CustomerRef from Invoice orderby Id startposition 1 maxresults 1000",
+      `select Id, CustomerRef from Invoice orderby Id startposition ${stub.invoices.length} maxresults 1000`,
       "select Id, Balance, BalanceWithJobs, CurrencyRef from Customer orderby Id startposition 1 maxresults 1000",
     ]);
     expect(stub.apiCalls()[2]!.query.get("include")).toBe("invoiceLink");
@@ -152,7 +153,7 @@ describe("no family ever gets another's", () => {
     expect(asked()).toMatchObject({ invoices: 1, byId: 1 }); // nobody is read alone on the strength of it
     for (const f of FAMILIES) {
       const now = (await moneyRow(f))!, was = before.get(f)!;
-      expect(now).toEqual({ ...was, failedAt: now.failedAt, failedCode: "bad_answer", updatedAt: now.updatedAt, readAloneUntil: now.readAloneUntil });
+      expect(now).toEqual({ ...was, failedAt: now.failedAt, failedCode: "bad_together", updatedAt: now.updatedAt, readAloneUntil: now.readAloneUntil });
       expect(now.readAloneUntil!.getTime() - now.failedAt!.getTime()).toBeGreaterThan(ALONE_AFTER_BAD_MS - 60_000);
       expect(now.failedAt!.getTime()).toBeGreaterThan(was.readAt!.getTime());
     }
@@ -209,7 +210,7 @@ describe("no family ever gets another's", () => {
     // QuickBooks goes out of reach once the three queries have been answered.
     stub.onApiRequest = (c) => { if (isBalances(queryOf(c)) && stub.apiCalls().some((x) => queryOf(x).includes("'5109'"))) stub.dropApi = true; };
     expect(await run()).toEqual({ ran: true, finished: true, ok: false });
-    for (const id of ["5038", "5050", "5087"]) expect(await moneyRow(id)).toMatchObject({ failedCode: "bad_answer" });
+    for (const id of ["5038", "5050", "5087"]) expect(await moneyRow(id)).toMatchObject({ failedCode: "bad_together" });
     expect((await moneyRow("5037"))!.failedAt).toBeNull();
     expect(await lastAudit()).toMatchObject({ stoppedBy: "unreachable", read: 0 });
     stub.onApiRequest = null; stub.dropApi = false; stub.onQuery = null;
@@ -311,7 +312,7 @@ describe("no family ever gets another's", () => {
     await run();
     // The second query's 50 families; the first's and the third's are read again, the first family alone.
     expect(rest(await lastAudit())).toEqual({ families: 114, read: 64, couldNotRead: 50 });
-    expect(await moneyRow("5050")).toMatchObject({ failedCode: "bad_answer" });
+    expect(await moneyRow("5050")).toMatchObject({ failedCode: "bad_together" });
     expect((await moneyRow("20"))!.failedAt).toBeNull();
     expect((await moneyRow("5109"))!.failedAt).toBeNull();
   });
@@ -722,12 +723,20 @@ describe("every request failing", () => {
       await resetDb(); stub.reset();
       await fourFamilies();
       stub.invoices.push(inv("2004", "20", { Balance: 5 }));
-      stub.onQuery = (q, rows) => (failing(q) ? answer : rows);
+      const failsAll = { n: 0 };
+      stub.onQuery = (q, rows) => {
+        if (isTogether(q)) setImmediate(() => { stub.invoices.find((i) => i.Id === "1001")!.DueDate = "2027-03-04"; });
+        if (failing(q)) { failsAll.n++; return answer; }
+        return rows;
+      };
+      const first = (f: (q: string) => boolean) => f !== isTogether && failsAll.n > 0 && stub.apiCalls().some((c) => isTogether(queryOf(c)));
       expect(await run()).toEqual({ ran: true, finished: true, ok: true });
       // Nothing came that could be read, so it is nobody's failure: none is stamped.
       expect(await lastAudit()).toMatchObject({ read: 4, couldNotRead: 0 });
       expect(await invoicesOf("20")).toContain("2004");
       for (const f of FAMILIES) expect((await moneyRow(f))!.failedAt).toBeNull();
+      // Nothing the many were read by is what is stored: the invoice's due date moved after their query, moving no balance.
+      if (failing !== isTogether && first(failing)) expect((await moneyRow("10"))!.invoices!.find((i) => i.qboId === "1001")!.dueDate).toBe("2027-03-04");
       expect((await moneyRow("20"))!.customerChecks).toHaveLength(3);
       expect(await audits("money.balance_mismatch")).toEqual([]);
     }
@@ -824,7 +833,7 @@ describe("more than one page", () => {
     await run(); // none of them is missing from anything stored, so the query for many families is enough
     expect(invoiceQueries(stub).filter((q) => isTogether(q!)).map((q) => /startposition (\d+)/.exec(q!)![1])).toEqual(["1", "1000", "1999"]);
     expect((await moneyRow("20"))!.invoices).toHaveLength(101);
-    expect(asked().all).toBe(3 + 2 + 1 + 1 + 3); // the query, the balances, one customer, the open invoices, and the year's
+    expect(asked().all).toBe(3 + 2 + 1 + 4); // the query, the balances, one customer, and the list to its end
   });
 
   it.each([1, 1000, 1999])("the page at %i failing: nothing of the others is kept, and every family is read alone", async (start) => {

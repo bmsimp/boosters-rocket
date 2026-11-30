@@ -445,18 +445,28 @@ const asText = (row: unknown): string => JSON.stringify(isPlainObject(row) ? { .
  * at the last row of the page before it and must begin with that same record, unchanged: a record added to or taken out of the
  * pages already read moves the rest, which would skip one or repeat one, and is caught here (`pages_moved`, nothing is
  * kept). Not caught: one record taken out and another put in before that row between two pages, which leaves the last
- * row where it was, and a page QuickBooks cuts short, which reads as the last one, as everywhere else.
+ * row where it was, and, unless `toTheEnd`, a page QuickBooks cuts short, which reads as the last one, as everywhere else.
+ *
+ * With `toTheEnd` no page is taken for the last for being short, whatever limit QuickBooks keeps to: the read goes on
+ * from each page's last row until that row alone comes back. An answer with no rows is asked for once more.
  */
-async function steadyPages(entity: string, query: (start: number) => string, params: Record<string, string>, o: QboGetOptions, take: (rows: unknown[]) => void): Promise<void> {
+async function steadyPages(entity: string, query: (start: number) => string, params: Record<string, string>, o: QboGetOptions, take: (rows: unknown[]) => void, toTheEnd = false): Promise<void> {
+  const moved = () => new QboError("QuickBooks' records changed while they were being read.", "pages_moved");
+  const ask = async (start: number) => strictRowsOf(await qboGet("query", { query: query(start), ...params }, o), entity);
   let last: unknown = null;
-  for (let start = 1; ; start += QBO_PAGE - 1) {
-    const page = strictRowsOf(await qboGet("query", { query: query(start), ...params }, o), entity);
+  for (let start = 1; ;) {
+    const page = await ask(start);
     if (page.length > QBO_PAGE) throw badAnswer();
-    if (last !== null && asText(page[0]) !== asText(last)) throw new QboError("QuickBooks' records changed while they were being read.", "pages_moved");
+    if (last !== null && asText(page[0]) !== asText(last)) throw moved();
+    if (last === null && page.length === 0) {
+      if (toTheEnd && (await ask(start)).length > 0) throw moved();
+      return;
+    }
     take(last === null ? page : page.slice(1));
-    if (page.length < QBO_PAGE) return;
+    if (toTheEnd ? last !== null && page.length === 1 : page.length < QBO_PAGE) return;
     last = page.at(-1);
     if (rowId(last) === null) throw badAnswer();
+    start += page.length - 1;
   }
 }
 
@@ -493,34 +503,34 @@ export async function qboCustomerBalances(wanted: ReadonlySet<string>, o: QboGet
 }
 
 /**
- * Which customer each invoice is for, across the company: the open ones, and those dated on or after a day. Exactly
- * as they are sent. NOT YET TRIED AGAINST A REAL QUICKBOOKS COMPANY, like CUSTOMER_BALANCES_QUERY. Together they hold
- * every invoice the portal would keep (shownInvoices()), by filters that don't name a customer: a list of customers
- * QuickBooks answered only part of can't leave the same invoice out of these. Only the two fields are asked for.
+ * Which customer each invoice is for: every invoice of the company, exactly as it is sent. NOT YET TRIED AGAINST A REAL
+ * QUICKBOOKS COMPANY, like CUSTOMER_BALANCES_QUERY. It names no customer and filters nothing, and it is read to a proven
+ * end, so what leaves an invoice out of a query for 50 customers can't leave it out of here. Only the two fields.
  */
-export const INVOICE_OWNERS_QUERIES = {
-  open: (start: number) => `select Id, CustomerRef from Invoice where Balance > '0' orderby Id startposition ${start} maxresults ${QBO_PAGE}`,
-  since: (day: string, start: number) => `select Id, CustomerRef from Invoice where TxnDate >= '${day}' orderby Id startposition ${start} maxresults ${QBO_PAGE}`,
-} as const;
+export const INVOICE_LIST_QUERY = (start: number) =>
+  `select Id, CustomerRef from Invoice orderby Id startposition ${start} maxresults ${QBO_PAGE}`;
+
+/** Which customer each invoice is for: by invoice id, and every id of each customer wanted. `pages` is how many requests it took. */
+export type InvoiceOwners = { customerOf: Map<string, string>; invoicesOf: Map<string, Set<string>>; pages: number };
 
 /**
- * The ids of the invoices each customer in `wanted` has, by both queries above; every other customer's are dropped as
- * their page is read. The whole answer is refused when a row lacks an id or a customer, or comes twice in one query.
+ * Whose each invoice is, by the query above, for the customers in `wanted` and the invoices in `seen` (the ones QuickBooks
+ * has answered with): any other is dropped as its page is read. The whole answer is refused when a row has no id or no
+ * customer, or comes twice.
  */
-export async function qboInvoiceOwners(wanted: ReadonlySet<string>, since: string, o: QboGetOptions): Promise<Map<string, Set<string>>> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new QboError("That isn't a day.", "bad_day");
-  const out = new Map<string, Set<string>>();
-  for (const query of [INVOICE_OWNERS_QUERIES.open, (start: number) => INVOICE_OWNERS_QUERIES.since(since, start)]) {
-    const seen = new Set<string>();
-    await steadyPages("Invoice", query, {}, o, (rows) => {
-      for (const row of rows) {
-        const id = rowId(row), ref = isPlainObject(row) && isPlainObject(row.CustomerRef) ? row.CustomerRef.value : null;
-        if (id === null || seen.has(id) || typeof ref !== "string" || !isQboId(ref)) throw badAnswer();
-        seen.add(id);
-        if (wanted.has(ref)) out.set(ref, (out.get(ref) ?? new Set()).add(id));
-      }
-    });
-  }
+export async function qboInvoiceOwners(wanted: ReadonlySet<string>, seen: ReadonlySet<string>, o: QboGetOptions): Promise<InvoiceOwners> {
+  const out: InvoiceOwners = { customerOf: new Map(), invoicesOf: new Map(), pages: 0 };
+  const listed = new Set<string>();
+  await steadyPages("Invoice", (start) => { out.pages++; return INVOICE_LIST_QUERY(start); }, {}, o, (rows) => {
+    for (const row of rows) {
+      const id = rowId(row), ref = isPlainObject(row) && isPlainObject(row.CustomerRef) ? row.CustomerRef.value : null;
+      if (id === null || listed.has(id) || typeof ref !== "string" || !isQboId(ref)) throw badAnswer();
+      listed.add(id);
+      if (!wanted.has(ref) && !seen.has(id)) continue;
+      out.customerOf.set(id, ref);
+      if (wanted.has(ref)) out.invoicesOf.set(ref, (out.invoicesOf.get(ref) ?? new Set()).add(id));
+    }
+  }, true);
   return out;
 }
 

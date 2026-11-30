@@ -158,9 +158,6 @@ export function monthsBefore(dayText: string, months: number): string {
   return new Date(Date.UTC(y, m - 1 - months, d)).toISOString().slice(0, 10);
 }
 
-/** The first day whose paid invoices are still listed on `today`; an open one is listed whatever its date. */
-export const paidSince = (today: string): string => monthsBefore(today, PAID_MONTHS);
-
 export type ShownInvoices = {
   /** Open invoices, soonest due first, then the paid ones, newest first. */
   invoices: StoredInvoice[];
@@ -181,7 +178,7 @@ export const paidInvoices = (invoices: StoredInvoice[]) => invoices.filter((i) =
  * invoice has a total of zero) and is dated in the last 12 months.
  */
 export function shownInvoices(raw: unknown[], forNames: ReadonlyMap<string, string | null>, today: string = utcDay()): ShownInvoices | null {
-  const since = paidSince(today);
+  const since = monthsBefore(today, PAID_MONTHS);
   const open: StoredInvoice[] = [], paid: StoredInvoice[] = [], seen = new Set<string>();
   const stock = stockMessages(raw);
   for (const r of raw) {

@@ -104,8 +104,10 @@ const isFresh = (row: MoneyRow | undefined, source: string | null, family: Famil
   mayShow(row, source, family) && knowsItems(row) && Date.now() - row.readAt.getTime() < freshSeconds * 1000
   // A buy-out invoice was made or voided since the read (src/plugins/quickbooks/buyouts/writes.ts): QuickBooks is read again.
   && !(row.staleAt && row.staleAt >= row.readAt);
+/** How a family is stamped when an answer about several is refused (./sweep.ts): no read of its own failed, so its page asks QuickBooks as ever. */
+export const BAD_TOGETHER = "bad_together";
 const failedJustNow = (row: MoneyRow | undefined): boolean =>
-  Boolean(row?.failedAt && (!row.readAt || row.failedAt > row.readAt) && Date.now() - row.failedAt.getTime() < RETRY_AFTER_FAILURE_MS);
+  Boolean(row?.failedAt && row.failedCode !== BAD_TOGETHER && (!row.readAt || row.failedAt > row.readAt) && Date.now() - row.failedAt.getTime() < RETRY_AFTER_FAILURE_MS);
 
 let live = 0;
 const waiting: ((got: boolean) => void)[] = [];

@@ -118,10 +118,10 @@ describe("the saved counts are the stub's answers, each once", () => {
     }, { "sandbox query money_run no_answer": 1 }],
     ["the token refused partway through (a 401), refreshed, and the request sent again", () => {
       let n = 1;
-      stub.onApiRequest = (c) => { if (queryOf(c).includes("Balance > '0'") && n-- > 0) stub.accessTokens.clear(); };
+      stub.onApiRequest = (c) => { if (queryOf(c).startsWith("select Id, CustomerRef from Invoice") && n-- > 0) stub.accessTokens.clear(); };
     }, { "sandbox query money_run other": 1 }],
     ["an answer that can't be read, which is the 2xx it is", () => { let n = 1; stub.onQuery = (q, rows) => (q.startsWith("select * from Invoice") && n-- > 0 ? { status: 200, body: { Fault: {} } } : rows); }, {}],
-    ["every page of the balances, the lists and the invoices", () => { stub.customers.push(...Array.from({ length: 1_500 }, (_, i) => ({ Id: String(900_000 + i) }))); }, {}],
+    ["every page of the balances, the list and the invoices", () => { stub.customers.push(...Array.from({ length: 1_500 }, (_, i) => ({ Id: String(900_000 + i) }))); }, {}],
   ])("%s", async (_what, change, odd) => {
     const ids = await seedClub(stub, 30, 100);
     stub.invoices.push(...Array.from({ length: 1_200 }, (_, i) => inv(String(50_000 + i), ids[i % 5]!, { Balance: 0 })));
@@ -248,7 +248,7 @@ describe("counting changes nothing a run does", () => {
   it("its figures, audits, place, requests and their order are the same when the counts can't be saved and when counting throws, and it keeps its pace", async () => {
     const usual = await runOf("as ever");
     expect(usual.said.answers).toEqual([{ ran: true, finished: false, ok: true }, { ran: true, finished: true, ok: true }]);
-    expect(usual.said.audits.at(-1)).toEqual(["money.read_all", { families: 30, read: 30, couldNotRead: 0, readTogether: 27, readAgainAlone: 3 }]); // two new invoices no balance shows, and a credit
+    expect(usual.said.audits.at(-1)).toEqual(["money.read_all", { families: 30, read: 30, couldNotRead: 0, readTogether: 26, readAgainAlone: 3 }]); // two new invoices no balance shows, and a credit; and one family left for a last query
     for (const counting of ["can't save", "throws"] as const) {
       const other = await runOf(counting);
       expect(other.said, counting).toEqual(usual.said);

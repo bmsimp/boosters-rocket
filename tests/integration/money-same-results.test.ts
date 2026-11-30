@@ -7,7 +7,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
 
-import { asc, eq, gt, sql } from "drizzle-orm";
+import { asc, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, familyMoney, jobRun, qboCustomer, setting } from "@/lib/db/schema";
 import { linksOfCustomers } from "@/plugins/quickbooks/links/links";
@@ -25,7 +25,7 @@ import { addToCache, fam, par, seedShape, stu, type CacheCustomer } from "../hel
  * figure, invoice, customer check, failure, mark, audit row, job line and place is compared. The differences allowed:
  * the requests made; the times themselves, not whether there is one and whether this run set it; and
  * the run's audit row's `readTogether`, `readOneAtATimeAfter` and `readAgainAlone`, which say how it was read; and its
- * place's `batch`, which lasts only as long as a run. An answer that can't be told apart is the one case where the results differ (tests/integration/money-together.test.ts).
+ * place's `batch`, which lasts only as long as a run, and `listPages`, a number of requests. An answer that can't be told apart is the one case where the results differ (tests/integration/money-together.test.ts).
  */
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -70,7 +70,9 @@ async function whatItSays(run: () => Promise<unknown>) {
   });
   const runs = (await db.select().from(jobRun).where(eq(jobRun.job, MONEY_JOB))).map((r) => [r.startedBy, r.outcome, r.detail, r.finishedAt !== null]);
   const [state] = await db.select().from(setting).where(eq(setting.key, RUN_KEY));
-  return { said: { answer, rows, audits, runs, place: state?.value }, calls };
+  const place = { ...(state?.value as Row | undefined) };
+  delete place.listPages;
+  return { said: { answer, rows, audits, runs, place }, calls };
 }
 
 /** Both runs over the books as they are now, from the rows stored now. Returns the requests each made. */
@@ -257,9 +259,9 @@ function numbers(seed: number) {
 }
 
 describe("random books say the same too", () => {
-  let alone = 0, together = 0, severalQueries = 0;
+  let read = 0, together = 0, severalQueries = 0;
   afterAll(() => {
-    expect(together).toBeLessThan(alone * 0.7); // most of them did read families together
+    expect(together, `${together} of ${read} kept from a read together`).toBeGreaterThan(read / 2); // of the steady books: in the others, most are read alone
     expect(severalQueries).toBeGreaterThan(5); // in more than one query
   });
   const SEEDS = Array.from({ length: 12 }, (_, i) => 20261129 + i);
@@ -292,12 +294,19 @@ describe("random books say the same too", () => {
     for (let i = 0; i < invoices; i++) addInvoice();
     const owed = (id: unknown) => stub.invoices.filter((i) => (i.CustomerRef as { value: string }).value === id).reduce((n, i) => n + (typeof i.Balance === "number" ? i.Balance : 0), 0);
     /** QuickBooks' customers as the cache has them, owing what their invoices say, but for a few credits and gaps. */
+    const roll = () => ({ gone: r.in(40), credit: r.in(8), inactive: r.in(40), noBalance: r.in(40), noAll: r.in(40), noCurrency: r.in(40), currency: r.one(["USD", "USD", "USD", "CAD"]) });
+    // In half the books each customer keeps its credits and gaps from day to day, and its balance follows its invoices;
+    // in the others they are drawn again, so that most families have something to settle and are read alone.
+    const steady = seed % 2 === 0, kept = new Map<string, ReturnType<typeof roll>>();
     const balance = () => {
-      stub.customers = cache.filter((c) => /^\d+$/.test(c.qboId) && !r.in(40)).map((c) => {
-        const own = Math.round(owed(c.qboId) * 100) / 100 - (r.in(8) ? 10 : 0);
+      const of = new Map(cache.map((c) => [c.qboId, (steady ? kept.get(c.qboId) : undefined) ?? roll()]));
+      for (const [id, o] of of) kept.set(id, o);
+      stub.customers = cache.filter((c) => /^\d+$/.test(c.qboId) && !of.get(c.qboId)!.gone).map((c) => {
+        const o = of.get(c.qboId)!;
+        const own = Math.round(owed(c.qboId) * 100) / 100 - (o.credit ? 10 : 0);
         const all = own + cache.filter((x) => x.parentQboId === c.qboId).reduce((n, x) => n + owed(x.qboId), 0);
-        return customer(c.qboId, { Active: !r.in(40), ...(r.in(40) ? {} : { Balance: own }), ...(r.in(40) ? {} : { BalanceWithJobs: Math.round(all * 100) / 100 }),
-          ...(currencies && !r.in(40) ? { CurrencyRef: { value: r.one(["USD", "USD", "USD", "CAD"]) } } : {}) });
+        return customer(c.qboId, { Active: !o.inactive, ...(o.noBalance ? {} : { Balance: own }), ...(o.noAll ? {} : { BalanceWithJobs: Math.round(all * 100) / 100 }),
+          ...(currencies && !o.noCurrency ? { CurrencyRef: { value: o.currency } } : {}) });
       });
     };
     balance();
@@ -312,12 +321,14 @@ describe("random books say the same too", () => {
         else if (r.in(6)) some.TotalAmt = "not an amount";
         else some.Balance = r.one([0, some.TotalAmt]);
       }
-      if (r.in(2)) balance();
+      if (steady || r.in(2)) balance();
       if (r.in(4)) await db.update(qboCustomer).set({ active: false }).where(eq(qboCustomer.qboId, r.one(cache).qboId));
       // Some have never been read, and some runs carry on from where one stopped.
       if (r.in(2)) for (const row of await held()) if (r.in(10)) await db.delete(familyMoney).where(eq(familyMoney.familyId, row.familyId));
-      const made = await bothSayTheSame({ sameDay: r.in(2), ...(r.in(3) ? { place: { after: String((1 + r.upTo(families)) * 100) } } : {}) });
-      alone += made.alone; together += made.together;
+      await bothSayTheSame({ sameDay: r.in(2), ...(r.in(3) ? { place: { after: String((1 + r.upTo(families)) * 100) } } : {}) });
+      const [last] = await db.select().from(auditLog).where(eq(auditLog.action, "money.read_all")).orderBy(desc(auditLog.id)).limit(1);
+      const said = last!.after as { read: number; readTogether?: number };
+      if (steady) { read += said.read; together += said.readTogether ?? 0; }
       if (queriesTogether().length > 1) severalQueries++;
     }
   });

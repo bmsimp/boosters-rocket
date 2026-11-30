@@ -11,15 +11,15 @@ import { pluginOn } from "@/plugins";
 import { connectionView, getConnection } from "@/plugins/quickbooks/connection/connection";
 import { toCents } from "@/lib/cents";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { BATCH_CUSTOMERS, isQboId, QBO_PAGE, qboCustomerBalances, qboCustomerById, qboInvoiceOwners, qboInvoicesOfBatch, WORKER_ACTOR, type CustomerBalances, type QboGetOptions } from "@/plugins/quickbooks/connection/client";
+import { BATCH_CUSTOMERS, isQboId, QBO_PAGE, qboCustomerBalances, qboCustomerById, qboInvoiceOwners, qboInvoicesOfBatch, WORKER_ACTOR, type CustomerBalances, type InvoiceOwners, type QboGetOptions } from "@/plugins/quickbooks/connection/client";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getShape } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { nextBatch, currencyIn, sameBalances, splitByFamily } from "./batch-rules";
-import { balanceCoversTheSame, checkOf, differencesIn, keepBatchedRead, keptAs, moneyCompany, readFamilyForRun, RELINKED, rowVersion, RUN_CALL_TIMEOUT_MS,
+import { BAD_TOGETHER, balanceCoversTheSame, checkOf, differencesIn, keepBatchedRead, keptAs, moneyCompany, readFamilyForRun, RELINKED, rowVersion, RUN_CALL_TIMEOUT_MS,
   type BatchedRead, type Read, type ReadOutcome } from "./family-money";
-import { paidSince, shownInvoices, utcDay } from "./invoices";
+import { shownInvoices, utcDay } from "./invoices";
 import { familiesCustomers, type FamilyCustomers, type MoneyRow } from "./stored";
 
 import { MONEY_JOB, RUN_KEY } from "./run-keys";
@@ -134,7 +134,7 @@ async function readyOf(families: readonly Listed[]): Promise<Ready[]> {
 }
 
 /** What is kept of one family's invoices until its turn, and not the records themselves: what it is shown, and every id that came. */
-type Answered = { shown: ReturnType<typeof shownInvoices>; ids: Set<unknown> };
+type Answered = { shown: ReturnType<typeof shownInvoices>; customerOf: Map<string, string> };
 
 /**
  * One family's figures from its own invoices and the balances read before and after them, or `again` when they don't
@@ -143,34 +143,41 @@ type Answered = { shown: ReturnType<typeof shownInvoices>; ids: Set<unknown> };
  *   while the families were read, so the invoices may be from before it and the balance from after;
  * - a customer with no currency where others have one;
  * - a stored invoice that isn't in the answer: one is never taken as gone on the word of a query for many families;
- * - an invoice the company's own lists give one of its customers (qboInvoiceOwners()) that isn't in the answer: one the
- *   portal never stored, paid already, changes no balance, and its absence would read as "No invoice yet";
+ * - any invoice in the answer, or in the company's own list for its customers (qboInvoiceOwners()), that isn't in both
+ *   for the same customer, shown or not: one never stored, paid already, changes no balance, and without it a payment
+ *   reads "No invoice yet"; one the list gives another customer may be another family's; and an old one nobody is shown
+ *   still decides a title (stockMessages()).
+ *
+ * `listed_nowhere` when its balances stood still and the list doesn't hold one of its invoices for any customer: the
+ * list isn't all there, so it proves nothing for anyone, and nothing of the round is kept.
  * - other differences between balances and invoices than the ones on record, or none where there were some. Both ways
  *   a fresh read of the family decides.
  */
-function figuresOf(f: Ready, comparable: boolean, realmId: string, { shown, ids }: Answered,
-  balances: { before: Map<string, CustomerBalances>; after: Map<string, CustomerBalances>; currencies: boolean }, owners: Map<string, Set<string>>): Read | "again" {
+function figuresOf(f: Ready, comparable: boolean, realmId: string, { shown, customerOf }: Answered,
+  balances: { before: Map<string, CustomerBalances>; after: Map<string, CustomerBalances>; currencies: boolean }, owners: InvoiceOwners): Read | "again" | "listed_nowhere" {
   if (!shown) return { ok: false, code: "bad_answer" };
   const checks = [];
   for (const [customerQboId, name] of f.family.customers) {
-    for (const id of owners.get(customerQboId) ?? []) if (!ids.has(id)) return "again";
     const balance = balances.before.get(customerQboId);
     if (!sameBalances(balance, balances.after.get(customerQboId)) || (balances.currencies && currencyIn(balance) === undefined)) return "again";
     const check = checkOf(customerQboId, name, balance, shown.invoices);
     if (check === null) return "again";
     if (check !== "other_currency") checks.push(check);
   }
+  if ([...customerOf.keys()].some((id) => !owners.customerOf.has(id))) return "listed_nowhere";
+  if ([...customerOf].some(([id, customer]) => owners.customerOf.get(id) !== customer)) return "again";
+  for (const customer of f.family.customers.keys()) for (const id of owners.invoicesOf.get(customer) ?? []) if (!customerOf.has(id)) return "again";
   const balanceWithJobsCents = comparable ? toCents(balances.before.get(f.familyQboId)?.BalanceWithJobs) : null;
   if (comparable && balanceWithJobsCents === null) return "again";
   const stored = f.row.realmId === realmId ? f.row : null;
-  if ((stored?.invoices ?? []).some((i: StoredInvoice) => f.family.customers.has(i.customerQboId) && !ids.has(i.qboId))) return "again";
+  if ((stored?.invoices ?? []).some((i: StoredInvoice) => f.family.customers.has(i.customerQboId) && !customerOf.has(i.qboId))) return "again";
   const figures = { ...shown, balanceWithJobsCents };
   if (differencesIn(figures, checks) !== differencesIn(stored ?? { totalCents: null, currency: null, balanceWithJobsCents: null }, stored?.customerChecks ?? null)) return "again";
   return { ok: true, realmId, ...figures, checks };
 }
 
 /** Prepares the run's next families, a round at a time. `state` is the run's own, changed as it goes; `save` saves it with the run's place. */
-function readTogether(o: { pace: () => Promise<void>; deadline: number; state: BatchState; save: () => Promise<unknown> }) {
+function readTogether(o: { pace: () => Promise<void>; deadline: number; state: BatchState; listPages: { last: number }; save: () => Promise<unknown> }) {
   const { state } = o;
   let tried = false; // the balances query has been compared with a read by id, this wake
   let made = false; // a round has been read, this wake
@@ -201,11 +208,11 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
     const whole = plan.length === all.length ? last : plan.at(-1)!.familyQboId; // everything up to here has been looked at
     let batches = 0;
     for (let rest = plan; rest.length > 0; batches++) rest = rest.slice(nextBatch(rest, state.most).length);
-    // The balances of the whole company are read twice, and its invoices' customers by two queries, whoever they belong
-    // to: worth it only where it is fewer requests.
+    // The balances of the whole company are read twice, and its list of invoices once, whoever they belong to: worth it
+    // only where it is fewer requests. How many the list takes is known from the last one (two at least: its end is asked for).
     const [active] = await db.select({ n: count() }).from(qboCustomer).where(eq(qboCustomer.active, true));
     const pages = Math.floor((active?.n ?? 0) / (QBO_PAGE - 1)) + 1;
-    if (2 * pages + 2 + batches + (tried ? 0 : 1) >= plan.reduce((sum, f) => sum + 1 + f.customers, 0)) return none(whole);
+    if (2 * pages + o.listPages.last + batches + (tried ? 0 : 1) >= plan.reduce((sum, f) => sum + 1 + f.customers, 0)) return none(whole);
     if (soon) return { ...none(whole), later: true };
 
     const get: QboGetOptions = {
@@ -245,7 +252,8 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
         const batch = nextBatch(rest, state.most);
         // What the portal holds for them, looked at just before they are asked about: the families' rows first.
         const ready = await readyOf(batch);
-        if (ready.length > 0) {
+        // One family alone is read by its own read: it gains nothing here, and a refused answer would be about it only.
+        if (ready.length > 1) {
           const askedAt = new Date();
           let rows: unknown[];
           try {
@@ -270,7 +278,7 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
           const theirs = splitByFamily(rows, new Map(ready.map((f) => [f.familyQboId, f.family.customers.keys()])));
           const split = theirs && new Map(ready.map((f): [string, Answered] => {
             const own = theirs.get(f.familyQboId)!;
-            return [f.familyQboId, { shown: shownInvoices(own, f.family.customers, utcDay(askedAt)), ids: new Set(own.map((r) => r.Id)) }];
+            return [f.familyQboId, { shown: shownInvoices(own, f.family.customers, utcDay(askedAt)), customerOf: new Map(own.map((r) => [String(r.Id), String((r.CustomerRef as { value: string }).value)])) }];
           }));
           if (split) answers.push({ ready, askedAt, split });
           else {
@@ -280,7 +288,7 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
             if (++state.bad >= MOST_BAD) state.off = "bad_answer";
             for (const f of ready) {
               const stamped = await balanceCoversTheSame(f.familyQboId, f.family).then((comparable) => keepBatchedRead({ familyId: f.familyId, familyQboId: f.familyQboId,
-                realmId, version: f.version, family: f.family, comparable, askedAt, checkedAt: askedAt, read: { ok: false, code: "bad_answer" }, aloneUntil: new Date(Date.now() + ALONE_AFTER_BAD_MS) })).catch(() => "changed" as const);
+                realmId, version: f.version, family: f.family, comparable, askedAt, checkedAt: askedAt, read: { ok: false, code: BAD_TOGETHER }, aloneUntil: new Date(Date.now() + ALONE_AFTER_BAD_MS) })).catch(() => "changed" as const);
               if (stamped === "changed") changed.add(f.familyQboId);
               else {
                 state.refused.push({ id: String(f.familyId), version: stamped.version });
@@ -296,7 +304,8 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
       if (answers.length === 0) return broke ? one() : none(upTo);
 
       // After the invoices, so that every one that could be missing from them is there, and before the balances are read again.
-      const owners = await qboInvoiceOwners(wanted, paidSince(utcDay(answers[0]!.askedAt)), get);
+      const owners = await qboInvoiceOwners(wanted, new Set(answers.flatMap((a) => [...a.split.values()].flatMap((f) => [...f.customerOf.keys()]))), get);
+      o.listPages.last = owners.pages;
       const after = await qboCustomerBalances(wanted, get);
       const checkedAt = new Date();
       const currencies = [...before.values()].some((c) => currencyIn(c) !== undefined);
@@ -305,6 +314,7 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
         for (const f of ready) {
           const comparable = await balanceCoversTheSame(f.familyQboId, f.family);
           const read = figuresOf(f, comparable, realmId, split.get(f.familyQboId)!, { before, after, currencies }, owners);
+          if (read === "listed_nowhere") throw new QboError("QuickBooks' list of invoices left one out.", "list_short");
           reads.set(f.familyQboId, read === "again" ? read
             : { familyId: f.familyId, familyQboId: f.familyQboId, realmId, version: f.version, family: f.family, comparable, askedAt, checkedAt, read });
         }
@@ -340,6 +350,8 @@ type RunState = {
   stoppedAt: { qboId: string; times: number } | null;
   /** How reading families together has gone in this run. Forgotten when it ends, so the next one starts afresh. */
   batch?: BatchState;
+  /** How many requests the list of the company's invoices last took, kept from run to run: a number, for what a round costs. */
+  listPages?: number;
 };
 const EMPTY: RunState = { runId: null, after: null, startedAfter: null, read: 0, failed: 0, requested: null, stoppedAt: null };
 
@@ -348,6 +360,7 @@ async function getState(tx?: Tx): Promise<RunState> {
   const v = (row?.value ?? {}) as Partial<RunState>;
   const b = v.batch;
   return {
+    ...(typeof v.listPages === "number" && v.listPages > 0 ? { listPages: v.listPages } : {}),
     runId: typeof v.runId === "number" ? v.runId : null, after: typeof v.after === "string" ? v.after : null,
     startedAfter: typeof v.startedAfter === "string" ? v.startedAfter : null,
     read: typeof v.read === "number" ? v.read : 0, failed: typeof v.failed === "number" ? v.failed : 0,
@@ -454,6 +467,7 @@ export async function runMoneyJob(o: { now?: Date; budgetMs?: number; paceMs?: n
       state = begun;
     }
     const runId = state.runId!;
+    const listPages = { last: state.listPages ?? 2 };
     const batch: BatchState = { ...freshBatchState(), ...state.batch, refused: [...(state.batch?.refused ?? [])] };
     // A run under way whose connection has gone, or needs an Admin to connect again, ends here without asking QuickBooks.
     const conn = await connectionView();
@@ -468,14 +482,14 @@ export async function runMoneyJob(o: { now?: Date; budgetMs?: number; paceMs?: n
     /** Saves the run's place, only while the run is open: its row is locked first, as whatever ends it changes that row before it forgets the place. */
     const keepPlace = () => db.transaction(async (tx): Promise<boolean> => {
       const [still] = await tx.select({ id: jobRun.id }).from(jobRun).where(and(eq(jobRun.id, runId), isNull(jobRun.outcome))).for("update");
-      if (still) await saveState({ ...state, batch }, tx);
+      if (still) await saveState({ ...state, batch, listPages: listPages.last }, tx);
       return still !== undefined;
     });
     const finish = async (outcome: "ok" | "failed", detail: string, after: string | null, code?: string, stoppedAt: RunState["stoppedAt"] = null) => {
       await db.transaction(async (tx) => {
         const ended = await tx.update(jobRun).set({ finishedAt: new Date(), outcome, detail }).where(and(eq(jobRun.id, runId), isNull(jobRun.outcome))).returning({ id: jobRun.id });
         if (ended.length === 0) return;
-        await saveState({ ...EMPTY, after, stoppedAt }, tx);
+        await saveState({ ...EMPTY, after, stoppedAt, listPages: listPages.last }, tx);
         await writeAudit({ actor: WORKER_ACTOR, action: outcome === "ok" ? "money.read_all" : "money.read_all.failed", targetType: "job_run", targetId: String(runId),
           after: { families: total, read: state.read, couldNotRead: state.failed, ...(carriedOn ? { carriedOnFromAnEarlierRun: true } : {}),
             ...(code ? { stoppedBy: code } : {}), ...(state.passedOver ? { passedOverAfterStops: state.passedOver } : {}),
@@ -495,7 +509,7 @@ export async function runMoneyJob(o: { now?: Date; budgetMs?: number; paceMs?: n
     }
     const pace = pacer(o.paceMs ?? PACE_MS);
     const deadline = Date.now() + (o.budgetMs ?? WAKE_BUDGET_MS);
-    const prepare = readTogether({ pace, deadline, state: batch, save: keepPlace });
+    const prepare = readTogether({ pace, deadline, state: batch, listPages, save: keepPlace });
     const ahead = families.filter((f) => isAfter(f.familyQboId, state.after));
     const nextWake = async (): Promise<MoneyJobResult> => {
       return (await keepPlace()) ? { ran: true, finished: false, ok: true } : { ran: true, finished: true, ok: false };

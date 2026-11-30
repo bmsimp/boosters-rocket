@@ -128,7 +128,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       expect(compared).toBe(3);
       expect(byKey.customer_balances).toMatchObject({ outcome: "as_expected", learned: { missing: 0, compared: 3, differ: 0 } });
       expect(byKey.invoice_owners).toMatchObject({ outcome: "as_expected", learned: { compared: 3, differ: 0 } });
-      expect(EXPECTATIONS.find((x) => x.key === "invoice_owners")!.learned(byKey.invoice_owners!.learned)).toBe("The lists named the same invoices as the 3 customers asked about alone.");
+      expect(EXPECTATIONS.find((x) => x.key === "invoice_owners")!.learned(byKey.invoice_owners!.learned)).toBe("The list gave the 3 customers asked about alone the same invoices.");
       const queries = stub.apiCalls().map((c) => c.query.get("query") ?? "");
       expect(queries.filter(isBatch)).toHaveLength(1);
       expect(queries.filter(isBalances)).toHaveLength(1);
@@ -154,18 +154,17 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       expect((await lastRun()).byKey.invoices_batch).toMatchObject(result);
     });
 
-    it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object, string]>([
-      ["refused", () => ({ status: 400, body: {} }), { outcome: "not_as_expected", code: "http_400" }, "The daily read may need more requests."],
-      ["an invoice left out of both", (rows) => rows.filter((r) => r.Id !== "8007"), { outcome: "not_as_expected", learned: { compared: 3, differ: 1 } }, "The daily read could miss an invoice that's already paid."],
-      ["an invoice with no customer", (rows) => [...rows, { Id: "1" }], { outcome: "not_as_expected", code: "bad_answer" }, "The daily read may need more requests."],
-    ])("say so when the lists of whose each invoice is answer with %s", async (_what, change, result, consequence) => {
+    it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object]>([
+      ["refused", () => ({ status: 400, body: {} }), { outcome: "not_as_expected", code: "http_400" }],
+      ["an invoice left out", (rows) => { stub.notListed = ["8007"]; return rows; }, { outcome: "not_as_expected", learned: { compared: 3, differ: 1 } }],
+      ["an invoice for another customer", (rows) => rows.map((r) => (r.Id === "8007" ? { ...r, CustomerRef: { value: "20" } } : r)), { outcome: "not_as_expected", learned: { compared: 3, differ: 1 } }],
+      ["an invoice with no customer", (rows) => [...rows, { Id: "1" }], { outcome: "not_as_expected", code: "bad_answer" }],
+    ])("say so when the list of whose each invoice is answers with %s", async (_what, change, result) => {
       await bigCompany();
+      change([]); // what it changes before any answer
       stub.onQuery = (q, rows) => (q.startsWith("select Id, CustomerRef from Invoice") ? change(rows) : rows);
       expect(await run(false)).toMatchObject({ outcome: "not_as_expected" });
-      const r = (await lastRun()).byKey.invoice_owners!;
-      expect(r).toMatchObject(result);
-      const { ifNot } = EXPECTATIONS.find((x) => x.key === "invoice_owners")!;
-      expect((ifNot as (l: typeof r.learned) => string)(r.learned)).toBe(consequence);
+      expect((await lastRun()).byKey.invoice_owners).toMatchObject(result);
     });
 
     it("aren't said to lack customers when the list of customers couldn't be read, or invoices when nobody owes anything", async () => {

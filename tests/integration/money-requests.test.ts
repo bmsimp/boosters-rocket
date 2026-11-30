@@ -100,11 +100,11 @@ describe("the requests a run makes", () => {
     expect(asked()).toEqual({ balances: 0, owners: 0, byId: 570, invoices: 159, all: 729 });
   }, 180_000);
 
-  it("1,000 families, 3,600 customers: 4,600 before (one query a family and one read a customer), and now 121", async () => {
+  it("1,000 families, 3,600 customers: 4,600 before (one query a family and one read a customer), and now 117", async () => {
     await seedClub(stub, 1_000, 3_600);
     await run();
-    // Four rounds: four pages of balances twice in each, two lists in each, one of them of 1,000 invoices over two pages.
-    expect(asked()).toEqual({ balances: 4 * 2 * 4, owners: 4 * (1 + 2), byId: 1, invoices: 76, all: 121 });
+    // Four rounds: four pages of balances twice in each, and the list of 1,000 invoices, whose second request is its end.
+    expect(asked()).toEqual({ balances: 4 * 2 * 4, owners: 4 * 2, byId: 1, invoices: 76, all: 117 });
     expect(await lastAudit()).toEqual({ families: 1_000, read: 1_000, couldNotRead: 0, readTogether: 1_000 });
   }, 180_000);
 });

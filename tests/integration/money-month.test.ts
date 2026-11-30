@@ -87,6 +87,6 @@ describe("a month of daily runs, for the 159 families of 570 customers", () => {
       return linked;
     });
     expect(done).toBe(159);
-    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(1_162);
+    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(1_166);
   }, 400_000);
 });
