@@ -3,6 +3,7 @@ import postgres from "postgres";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_STORE } from "./store-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
+import { ONLY_THIS_PORTAL, watchOutside } from "./only-this-portal";
 
 /**
  * The page that moves the portal's store into QuickBooks (the store spec, section 9.5), at both widths: a press confirms
@@ -12,9 +13,9 @@ import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
  * server answered, never by waiting.
  *
  * Every press runs with no QuickBooks token it could use, so nothing can reach Intuit or Boosters Rocket Connect
- * (./no-quickbooks-tokens.ts, which also checks that nothing was sent): it is stopped by the read's limits, refused for
- * want of the token, or finds that the store is in QuickBooks already. What each test changes is put back after, also
- * when it fails, but for `token_mode` (there). A move that works, a refusal and a list changed since are on the stub
+ * (./no-quickbooks-tokens.ts, which also checks that nothing was sent), and the browser asks only this portal
+ * (./only-this-portal.ts): it is stopped by the read's limits, refused for want of the token, or finds that the store
+ * is in QuickBooks already. What each test changes is put back after, also when it fails, but for `token_mode` (there). A move that works, a refusal and a list changed since are on the stub
  * (tests/integration/store-books-move.test.ts).
  */
 const sql = postgres(process.env.DATABASE_URL!);
@@ -24,7 +25,13 @@ const LIST = "quickbooks.items.read";
 const TOO_SOON = "Nothing moved, as QuickBooks was read less than a minute ago.";
 const MOVE = "/staff/store/items/move";
 test.afterAll(async () => { await sql.end(); });
-test.beforeEach(async ({ context }) => { await context.addCookies([staffSessionCookie()]); });
+test.use(ONLY_THIS_PORTAL);
+let outside: string[];
+test.beforeEach(async ({ context, baseURL }) => {
+  outside = await watchOutside(context, baseURL!);
+  await context.addCookies([staffSessionCookie()]);
+});
+test.afterEach(() => { expect(outside, "asked of anything but the portal").toEqual([]); });
 
 /** The state of QuickBooks' reads, by the database's clock: staff's last began just now, or one is under way. */
 const limited = (why: "too_soon" | "reading") => sql`INSERT INTO setting (key, value) SELECT ${PACE}, jsonb_build_object('scope', ${REALM}::text, 'triedAt', t, 'failures', 0, 'failed', false, 'okAt', t,
@@ -161,12 +168,15 @@ function presses(page: Page) {
   page.on("request", (r) => { if (r.method() === "POST" && new URL(r.url()).pathname === MOVE) sent.n += 1; });
   return sent;
 }
+const TEXTS = ["standard", "large", "larger"];
+const widths = (project: string) => (project === "desktop" ? [840, 1440, 1920] : [320, 390]);
+const textSize = (page: Page, text: string) => page.evaluate((t) => { document.documentElement.dataset.text = t; }, text);
 const toBottom = (page: Page) => page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
 /** The page at its bottom, as an answer left it: with a list that changed, not yet checked. */
-async function changedList(page: Page) {
+async function changedList(page: Page, name = "Hoodie, renamed") {
   await openMove(page);
   await limited("too_soon");
-  await rename("Hoodie, renamed");
+  await rename(name);
   await on(page).go.click();
   await expect(on(page).answer).toContainText(TOO_SOON);
   await expect(on(page).changed).toBeVisible();
@@ -202,7 +212,7 @@ for (const { name, of, slip } of SLIPS) {
       const sent = presses(page);
       await slip(page, m[of]);
       await expect(m.box).toBeChecked({ checked: ticks });
-      await expect(m.box).toBeFocused();
+      if (of === "box") await expect(m.box).toBeFocused(); // a double click on a box's words selects them, and focuses nothing
       await expect(m.go).toHaveCount(ticks ? 1 : 0);
       await expect(m.moving).toHaveCount(0);
       expect(sent.n).toBe(0);
@@ -232,10 +242,13 @@ for (const tick of ["one click on the box", "one click on the words", "one Space
       expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
       expect(await m.box.boundingBox()).toEqual(place);
       expect(sent.n).toBe(0);
-      const answers = await hold(page, "answers");
+      const answers = await hold(page, "answers"), { x, y, height } = (await m.go.boundingBox())!;
       await m.go.dblclick();
       await answers.asked;
       await expect(m.moving).toBeVisible();
+      expect(await m.moving.boundingBox()).toMatchObject({ x, y, height });
+      await expect(m.box).toBeChecked();
+      await expect(page).toHaveURL(new RegExp(`${MOVE}$`));
       answers.letGo();
       await expect(m.answer).toContainText(TOO_SOON);
       expect(sent.n).toBe(1);
@@ -244,20 +257,58 @@ for (const tick of ["one click on the box", "one click on the words", "one Space
   });
 }
 
-test("the last answer goes when the next press starts, which keeps the focus until its own is drawn", async ({ page }) => {
+/** What can be pressed within `r`, as it was on the screen, but the running press: what a second click there could hit. */
+const pressable = (page: Page, r: { x: number; y: number; width: number; height: number }) => page.evaluate((r) => {
+  const found = new Set<string>();
+  for (let x = r.x + 1; x < r.x + r.width; x += 4) for (let y = r.y + 1; y < r.y + r.height; y += 4) {
+    const el = document.elementFromPoint(x, y)?.closest("a, button, input, label, [tabindex='0'], [role=button]");
+    if (el && el.textContent?.trim() !== "Moving…") found.add(`${el.tagName} ${el.textContent?.trim()}`);
+  }
+  return [...found];
+}, r);
+for (const list of ["first", "changed"] as const) {
+  test(`nothing else that can be pressed is where the press was, once it runs, with a ${list} list, at every width and text size`, async ({ page }, info) => {
+    test.setTimeout(180_000);
+    await movable(async () => {
+      const m = on(page), size = page.viewportSize()!;
+      for (const width of widths(info.project.name)) for (const text of TEXTS) for (const place of ["bottom", "middle"] as const) {
+        await page.setViewportSize({ width, height: size.height });
+        if (list === "changed") { await changedList(page, `Hoodie, ${width} ${text} ${place}`); await m.box.check(); } else await openMove(page);
+        await textSize(page, text);
+        if (place === "bottom") await toBottom(page); else await m.go.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        await limited("too_soon");
+        const answers = await hold(page, "answers"), was = (await m.go.boundingBox())!;
+        await page.mouse.click(was.x + was.width / 2, was.y + was.height / 2);
+        await answers.asked;
+        await expect(m.moving).toBeVisible();
+        const now = (await m.moving.boundingBox())!, where = `${list} list, ${width}px, ${text} text, ${place}: ${JSON.stringify({ was, now })}`;
+        info.annotations.push({ type: "press", description: where });
+        expect.soft(await pressable(page, was), where).toEqual([]);
+        answers.letGo();
+        await expect(m.answer).toContainText(TOO_SOON);
+        await page.unrouteAll({ behavior: "wait" });
+      }
+      await page.setViewportSize(size);
+    });
+  });
+}
+
+test("by the keyboard alone, Space ticks the box and Enter on the press runs it once", async ({ page }) => {
   await movable(async () => {
     const m = on(page);
     await changedList(page);
-    await m.box.check();
-    const answers = await hold(page, "answers");
-    await m.go.focus();
+    const sent = presses(page);
+    await m.box.focus();
+    await page.keyboard.press("Space");
+    await expect(m.box).toBeChecked();
+    await page.keyboard.press("Tab"); // Go to the top of the list
+    await page.keyboard.press("Tab");
+    await expect(m.go).toBeFocused();
+    expect(sent.n).toBe(0);
     await page.keyboard.press("Enter");
-    await answers.asked;
-    await expect(page.getByText(TOO_SOON)).toHaveCount(0);
-    await expect(m.moving).toBeFocused();
-    answers.letGo();
+    await expect(m.moving).toHaveCount(0);
     await expect(m.answer).toContainText(TOO_SOON);
-    await page.unrouteAll({ behavior: "wait" });
+    expect(sent.n).toBe(1);
   });
 });
 
@@ -279,30 +330,37 @@ test("every change unticks the box, one back to an earlier list too", async ({ p
   });
 });
 
-test("the press is drawn below the box, its words and their notice, at every width and text size", async ({ page }, info) => {
-  await movable(async () => {
-    const m = on(page), size = page.viewportSize()!, notice = page.locator("main .notice", { has: m.box });
-    await changedList(page);
-    for (const width of info.project.name === "desktop" ? [840, 1440, 1920] : [320, 390]) for (const text of ["standard", "large", "larger"]) {
-      await page.setViewportSize({ width, height: size.height });
-      await page.evaluate((t) => { document.documentElement.dataset.text = t; }, text);
-      await toBottom(page);
-      const [box, words, around] = [(await m.box.boundingBox())!, (await m.words.boundingBox())!, (await notice.boundingBox())!];
-      const [x, y] = await middle(m.box);
-      await page.mouse.click(x, y);
-      await expect(m.box).toBeChecked();
-      const press = (await m.go.boundingBox())!;
-      const where = `${width}px, ${text} text: box ${box.y} to ${box.y + box.height}, words to ${words.y + words.height}, notice to ${around.y + around.height}, press from ${press.y}`;
-      info.annotations.push({ type: "place", description: where });
-      console.log(`PLACE ${where}`);
-      expect.soft(Math.min(box.height, words.height), where).toBeGreaterThanOrEqual(48);
-      for (const r of [box, words, around]) expect.soft(press.y, where).toBeGreaterThanOrEqual(r.y + r.height);
-      expect.soft(await m.box.boundingBox(), where).toEqual(box);
-      await m.box.uncheck();
-    }
-    await page.setViewportSize(size);
+for (const how of ["a page of its own", "a page whose size changes while it is open"] as const) {
+  test(`ticking moves nothing, and the press is below the box, its words and their notice, on ${how}`, async ({ page }, info) => {
+    test.setTimeout(120_000);
+    await movable(async () => {
+      const m = on(page), size = page.viewportSize()!, notice = page.locator("main .notice", { has: m.box });
+      const sizes = widths(info.project.name).flatMap((width) => TEXTS.map((text) => ({ width, text })));
+      if (how !== "a page of its own") { await changedList(page); sizes.push(...[...sizes].reverse()); }
+      for (const { width, text } of sizes) {
+        await page.setViewportSize({ width, height: size.height });
+        if (how === "a page of its own") await changedList(page, `Hoodie, ${width} ${text}`);
+        await textSize(page, text);
+        await toBottom(page);
+        const state = () => page.evaluate(() => ({ scrolled: window.scrollY, tall: document.documentElement.scrollHeight }));
+        const [box, words, around, before] = [(await m.box.boundingBox())!, (await m.words.boundingBox())!, (await notice.boundingBox())!, await state()];
+        const [x, y] = await middle(m.box);
+        await page.mouse.click(x, y);
+        await expect(m.box).toBeChecked();
+        const press = (await m.go.boundingBox())!;
+        const where = `${how}, ${width}px, ${text} text: box ${box.y} to ${box.y + box.height}, words to ${words.y + words.height}, notice to ${around.y + around.height}, press from ${press.y}`;
+        info.annotations.push({ type: "place", description: where });
+        expect.soft(Math.min(box.height, words.height), where).toBeGreaterThanOrEqual(48);
+        for (const r of [box, words, around]) expect.soft(press.y, where).toBeGreaterThanOrEqual(r.y + r.height);
+        expect.soft(await m.box.boundingBox(), where).toEqual(box);
+        expect.soft(await state(), where).toEqual(before);
+        expect.soft((await pressable(page, words)).filter((w) => w !== "INPUT " && w !== "LABEL I've checked the new list"), where).toEqual([]);
+        await m.box.uncheck();
+      }
+      await page.setViewportSize(size);
+    });
   });
-});
+}
 
 test("a press runs once, however it is pressed, and says it is running", async ({ page }, info) => {
   await movable(async () => {

@@ -12,10 +12,12 @@ type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { 
  * answer, or anyone's change, may draw another while the page is open, and then staff tick that they have checked that
  * one before the press is there again. Every change unticks it, one back to an earlier list too. Ticking moves nothing,
  * the focus neither, and the press is drawn below the box, never in its place, so no double click or held key on the
- * box reaches it. It stays drawn whatever the page becomes, so an answer isn't lost with it (but Not found, once
- * QuickBooks is turned off, replaces both). An answer takes the focus once it is drawn, and goes when the next press
- * starts. A move that worked leaves only its answer and the way to Store items, a plain link, so no refresh of this page
- * can hold it up.
+ * box reaches it. Its place is kept while it can't be seen: were the page to grow with the tick, the browser could
+ * scroll it then, for a change of its layout that it had no room to follow before (scroll anchoring). It stays drawn
+ * whatever the page becomes, so an answer isn't lost with it (but Not found, once QuickBooks is turned off, replaces
+ * both). An answer takes the focus once it is drawn, and stays until the next one, so the page doesn't move under a
+ * double click on the press. A move that worked leaves only its answer and the way to Store items, a plain link, so no
+ * refresh of this page can hold it up.
  */
 export function MoveConfirm({ books, hides, seen, act, children }: {
   books: string; hides: number; seen: string | null; act: (seen: string) => Promise<Done>; children: ReactNode;
@@ -33,7 +35,6 @@ export function MoveConfirm({ books, hides, seen, act, children }: {
     if (running.current || !ready) return;
     running.current = true;
     setPending(true);
-    setState(null); // the last answer says nothing of this press
     // An answer that never came says nothing of whether it moved.
     const r = await safely(() => act(seen), { ok: false, errors: ["We couldn't confirm whether the store moved. Reload the page to see where it is now."] } as Done);
     running.current = false;
@@ -56,7 +57,7 @@ export function MoveConfirm({ books, hides, seen, act, children }: {
           </div>
         </Notice>
       )}
-      {!moved && (pending || ready) && <div className="stack">
+      {!moved && (pending || seen !== null) && <div className="stack" style={{ visibility: pending || ready ? undefined : "hidden" }}>
         <p className="hint">The move can&apos;t be undone, and leaving this page doesn&apos;t cancel it once it starts.</p>
         <p><Button size="lg" className="store-move-press" busy={pending} onClick={press}>{pending ? "Moving…" : label}</Button></p>
       </div>}
