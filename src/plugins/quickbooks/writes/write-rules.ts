@@ -43,6 +43,12 @@ export const LATE_BACKOFF_MS = 6 * 3_600_000;
 export const MAX_TRIES = 8;
 export const MAX_AGE_MS = 24 * 3_600_000;
 
+/**
+ * What a queued write's age is counted from for afterFailedTry(): `from`, moved on by all the time the item has waited
+ * past its due times for roster reads it needed (`write_queue.read_wait_seconds`), so those waits never make it stuck.
+ */
+export const afterReadWait = (from: Date, item: { readWaitSeconds: number }): Date => new Date(from.getTime() + item.readWaitSeconds * 1000);
+
 /** After try number `tries` failed: tried again at this time, or stuck. */
 export function afterFailedTry(tries: number, createdAt: Date, now: Date): { state: "waiting"; nextTryAt: Date } | { state: "stuck" } {
   if (tries >= MAX_TRIES || now.getTime() - createdAt.getTime() >= MAX_AGE_MS) return { state: "stuck" };

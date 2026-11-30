@@ -1,12 +1,13 @@
 // QuickBooks' lines on the Health page (the manifest's `health`, stage 5's slice P3): the connection, Boosters Rocket
-// Connect, the worker's read of every family's invoices and the daily check of the buy-out invoices, in that order,
-// after the core's clean-up line (src/lib/health/report.ts). Shown, and read, only while QuickBooks is on. Like the
-// rest of the page it reads what the portal already records and calls nothing outside it.
+// Connect, the worker's read of every family's invoices, the daily check of the buy-out invoices and the estimate of
+// the calls Intuit meters, in that order, after the core's clean-up line (src/lib/health/report.ts). Shown, and read,
+// only while QuickBooks is on. Like the rest of the page it reads what the portal already records and calls nothing outside it.
 import { desc, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
 import { MONEY_OLD_MS, type HealthLine } from "@/lib/health/report";
 import { buyoutCheckLine } from "./buyouts/check-line";
+import { callsLine } from "./calls-line";
 import { takeInWaitingFor, takeInWaitWords } from "@/plugins/quickbooks/books/contact-take-in";
 import { moneyRunView } from "@/plugins/quickbooks/money/sweep";
 import { loadRosterPage } from "@/plugins/quickbooks/books/queries";
@@ -121,5 +122,7 @@ export async function quickbooksHealthLines(now: Date): Promise<HealthLine[]> {
 
   // The daily check of the buy-out invoices, which follows that read (./buyouts/check-line.ts).
   lines.push(await buyoutCheckLine(conn, now));
+  // The calls to QuickBooks that Intuit meters, as the portal counts them (./calls-line.ts): never a warning.
+  lines.push(await callsLine(now));
   return lines;
 }

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, timestamp, boolean, uuid, jsonb, uniqueIndex, index, inet, bigserial, bigint, integer, check, date, time, customType } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, boolean, uuid, jsonb, uniqueIndex, index, inet, bigserial, bigint, integer, check, date, time, customType, primaryKey } from "drizzle-orm/pg-core";
 import type { PgColumn, PgColumnBuilderBase, PgTableExtraConfigValue } from "drizzle-orm/pg-core";
 import type { AppFamilyId, AppStudentId } from "../families/ids";
 import { MESSAGE_FILE_TYPES } from "../messages/file-types";
@@ -625,6 +625,51 @@ export const qboItem = pgTable("qbo_item", {
   readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * What a call to the QuickBooks data API was (src/plugins/quickbooks/connection/call-counts.ts), as Intuit meters them:
+ * `write` is a create, an update or a void of anything, one kind so that a day's count never says what was written. A
+ * value added to one of these three lists needs a migration, for the table's own check of it.
+ */
+export const QBO_CALL_KINDS = ["query", "record", "company_info", "preferences", "cdc", "batch", "other_read", "write"] as const;
+export type QboCallKind = (typeof QBO_CALL_KINDS)[number];
+/**
+ * What a call was for. Never a reason only one family could cause: a buy-out's reads count with the parents' pages, the
+ * staff's or the queue's, and its writes with the queue's, and a family's "Check again" with every order's. No write is
+ * ever `parent` (QboWriteReason, and the table's check): only a guardian's buy-out would be one. `store_items` is the store's products and the
+ * accounts and preferences read for them, `store_orders` every call for a store order, whoever or whatever makes it.
+ */
+export const QBO_CALL_REASONS = ["money_run", "parent", "staff", "roster", "write_queue", "store_items", "store_orders", "check"] as const;
+export type QboCallReason = (typeof QBO_CALL_REASONS)[number];
+/** What a write was for: never `parent`, which would name a buy-out (above). */
+export type QboWriteReason = Exclude<QboCallReason, "parent">;
+/** How a call ended: answered with a 2xx, answered with anything else, or not answered (Intuit may still have counted it). */
+export const QBO_CALL_OUTCOMES = ["2xx", "other", "no_answer"] as const;
+export type QboCallOutcome = (typeof QBO_CALL_OUTCOMES)[number];
+const oneOf = (values: readonly string[]) => sql.raw(`(${values.map((v) => `'${v}'`).join(", ")})`);
+
+/**
+ * How many calls the portal made to the QuickBooks data API each UTC day, by the environment the call used and the
+ * lists above: the estimate on the Health page. These six columns are all that is kept of a call, and no more may be
+ * added: no company, customer, invoice, family, staff or user, no address, text, amount, time or error. It names no
+ * company, so a change of company keeps it (the calls were the portal's whichever company they read). Kept 90 days.
+ */
+export const qboCallCount = pgTable("qbo_call_count", {
+  day: date("day", { mode: "string" }).notNull(),     // the UTC day the answer came, or the try was given up
+  environment: text("environment", { enum: ["sandbox", "production"] }).notNull(),
+  kind: text("kind", { enum: QBO_CALL_KINDS }).notNull(),
+  reason: text("reason", { enum: QBO_CALL_REASONS }).notNull(),
+  outcome: text("outcome", { enum: QBO_CALL_OUTCOMES }).notNull(),
+  count: integer("count").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.day, t.environment, t.kind, t.reason, t.outcome] }),
+  check("qbo_call_count_environment", sql`${t.environment} in ('sandbox', 'production')`),
+  check("qbo_call_count_kind", sql`${t.kind} in ${oneOf(QBO_CALL_KINDS)}`),
+  check("qbo_call_count_reason", sql`${t.reason} in ${oneOf(QBO_CALL_REASONS)}`),
+  check("qbo_call_count_outcome", sql`${t.outcome} in ${oneOf(QBO_CALL_OUTCOMES)}`),
+  check("qbo_call_count_no_parent_write", sql`not (${t.kind} = 'write' and ${t.reason} = 'parent')`),
+  check("qbo_call_count_some", sql`${t.count} > 0`),
+]);
+
 /** One row per run of a scheduled or hand-started job (spec §4). `outcome` is null while it runs. */
 export const jobRun = pgTable("job_run", {
   id: bigserial("id", { mode: "number" }).primaryKey(),
@@ -776,6 +821,7 @@ export const writeQueue = pgTable("write_queue", {
   lastIntuitTid: text("last_intuit_tid"),             // Intuit's reference (intuit_tid) for the last failed try, when it gave one
   lastTriedAt: timestamp("last_tried_at", { withTimezone: true }).notNull().defaultNow(),
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  readWaitSeconds: integer("read_wait_seconds").notNull().default(0), // how long in all it waited past its due times for roster reads: never part of its age
   askedBy: uuid("asked_by"),                          // staff_user.id
   askedByLabel: text("asked_by_label"),
   resultQboId: text("result_qbo_id"),                 // the customer QuickBooks made or changed, once done

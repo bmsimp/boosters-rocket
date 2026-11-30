@@ -167,8 +167,8 @@ class Check {
     }
   }
   // Every read names the company the run started with: when another is connected, nothing is asked of it.
-  private read = async (id: string): Promise<Raw | null> => qboCustomerById(id, { signal: this.run.signal, realmId: this.run.realmId });
-  private get = (params: Record<string, string>) => qboGet("query", params, { signal: this.run.signal, realmId: this.run.realmId });
+  private read = async (id: string): Promise<Raw | null> => qboCustomerById(id, { reason: "check", signal: this.run.signal, realmId: this.run.realmId });
+  private get = (params: Record<string, string>) => qboGet("query", params, { reason: "check", signal: this.run.signal, realmId: this.run.realmId });
 
   async all(): Promise<void> {
     await this.reads();
@@ -185,19 +185,19 @@ class Check {
 
   private async reads(): Promise<void> {
     await this.step("customer_types", [true], async () => {
-      const types = this.types = await qboCustomerTypes();
+      const types = this.types = await qboCustomerTypes({ reason: "check" });
       await stillTheCompany(this.run);
       const ok = types.every((t) => typeof t.Id === "string" && typeof t.Name === "string");
       this.set("customer_types", ok ? "as_expected" : "not_as_expected", { count: types.length });
     });
     await this.step("customers", [true], async () => {
-      this.customers = await qboQueryAll("Customer", "Active in (true, false)");
+      this.customers = await qboQueryAll("Customer", "Active in (true, false)", { reason: "check" });
       await stillTheCompany(this.run);
       const ok = this.customers.every((c) => typeof c.Id === "string" && typeof c.DisplayName === "string" && typeof c.Active === "boolean");
       this.set("customers", ok ? "as_expected" : "not_as_expected", { count: this.customers.length, inactive: this.customers.filter((c) => c.Active === false).length });
     });
     await this.step("items", [true], async () => {
-      this.items = await qboItems({ signal: this.run.signal, realmId: this.run.realmId });
+      this.items = await qboItems({ reason: "check", signal: this.run.signal, realmId: this.run.realmId });
       const ok = this.items.every((i) => typeof i.Id === "string" && typeof i.Name === "string" && typeof i.Type === "string" && typeof i.Active === "boolean");
       const types = [...new Set(this.items.map((i) => i.Type).filter((t): t is string => typeof t === "string" && /^[A-Za-z]{1,30}$/.test(t)))].sort().slice(0, 8);
       this.set("items", ok ? "as_expected" : "not_as_expected", { count: this.items.length, inactive: this.items.filter((i) => i.Active === false).length, types });
@@ -244,7 +244,7 @@ class Check {
       const nobody = String(top + BigInt(7_000_003)).slice(0, 19);
       const body = await this.get({ query: INVOICE_QUERIES.oneForm(nobody, 1), include: INVOICE_INCLUDE });
       const shape = emptyShape(body);
-      const accepted = await qboInvoices([nobody], { signal: this.run.signal, realmId: this.run.realmId }).then((r) => r.length === 0, (e: unknown) => { if (stopFor(e)) throw e; return false; });
+      const accepted = await qboInvoices([nobody], { reason: "check", signal: this.run.signal, realmId: this.run.realmId }).then((r) => r.length === 0, (e: unknown) => { if (stopFor(e)) throw e; return false; });
       this.set("empty_answer", accepted && shape !== "other" ? "as_expected" : "not_as_expected", { shape, accepted });
     });
     // A family's and a sub-customer's balance by id. For a sandbox company the check's own records answer these again below.
@@ -701,14 +701,14 @@ async function cleanUpEarlier(run: CheckRun, customers: Raw[]): Promise<void> {
 async function closeRecords(run: CheckRun, runId: string, customers?: Raw[]): Promise<{ closed: number; open: number }> {
   const rows = () => db.select().from(qboCheckRecord).where(and(eq(qboCheckRecord.realmId, run.realmId), eq(qboCheckRecord.runId, runId)));
   const ofRun = runId === run.id ? undefined : runId;
-  const read = { signal: run.signal, realmId: run.realmId };
+  const read = { reason: "check" as const, signal: run.signal, realmId: run.realmId };
   // A create whose answer was lost: its name is the check's own, and QuickBooks keeps names unique. A customer already
   // listed as one of the check's records is never taken for it: the name in use is that record's (the check's own
   // "name already in use" create names one on purpose), so this create made nothing. Nor is a name nobody has, once a
   // later run looks: QuickBooks made nothing. Each row is settled on its own, so one can't stop the rest being closed.
   const lost = (await rows()).filter((r) => r.qboId === null && r.closedAt === null && r.kind !== "invoice");
   if (lost.length) {
-    const list = customers?.length ? customers : await qboQueryAll("Customer", "Active in (true, false)");
+    const list = customers?.length ? customers : await qboQueryAll("Customer", "Active in (true, false)", { reason: "check" });
     await stillTheCompany(run);
     const listed = new Set((await db.select({ qboId: qboCheckRecord.qboId }).from(qboCheckRecord)
       .where(and(eq(qboCheckRecord.realmId, run.realmId), isNotNull(qboCheckRecord.qboId)))).map((r) => r.qboId!));

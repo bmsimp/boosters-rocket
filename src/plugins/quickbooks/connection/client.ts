@@ -1,8 +1,9 @@
 import { db } from "@/lib/db/client";
-import { qboConnection, type QboEnvironment, type QboMode } from "@/lib/db/schema";
+import { qboConnection, type QboCallReason, type QboEnvironment, type QboMode, type QboWriteReason } from "@/lib/db/schema";
 import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
 import { writeAudit } from "@/lib/audit/log";
 import { errorNeedsAdmin, failureWords, intuitTid, qboEndpoints, QboError, QBO_MINOR_VERSION } from "./endpoints";
+import { counted, readKind } from "./call-counts";
 import { oauthEndpoints } from "./discovery";
 import { relayRefresh } from "./relay";
 
@@ -191,6 +192,8 @@ async function accessTokenForPage(force: boolean): Promise<Access> {
 }
 
 export type QboGetOptions = {
+  /** What the read is for, for the count of calls (./call-counts.ts): always given, never worked out. */
+  reason: QboCallReason;
   /** How long one request may take. The roster's reads keep the default; a parent's page load asks for less. */
   timeoutMs?: number;
   /** The caller's own deadline for everything it is doing: when it fires, the call ends as a timeout. */
@@ -236,7 +239,7 @@ async function refuseWhenOnlyAnAdminCanFixIt(): Promise<void> {
  * customer's phone and billing address, through qboUpdateCustomerContact() at the foot of the file and nothing else
  * (tests/unit/quickbooks-writes.test.ts), and since the second write, its email field (qboUpdateCustomerEmail, below it).
  */
-export async function qboGet(path: string, params: Record<string, string> = {}, o: QboGetOptions = {}): Promise<unknown> {
+export async function qboGet(path: string, params: Record<string, string>, o: QboGetOptions): Promise<unknown> {
   if (o.failFast) await refuseWhenOnlyAnAdminCanFixIt();
   let force = false, refreshed = false, retried = false;
   for (;;) {
@@ -250,7 +253,12 @@ export async function qboGet(path: string, params: Record<string, string> = {}, 
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
     let res: Response;
     try {
-      res = await fetch(url, { method: "GET", headers: { authorization: `Bearer ${a.token}`, accept: "application/json" }, signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" });
+      // The counting point of every read: each request, a page, a retry and the second try after a 401 included, is
+      // counted as its answer's headers arrive. A new kind of read that comes through here needs nothing more than a
+      // case in readKind(); one that doesn't (a POST to /batch, say) wraps its own fetch in counted(), as the writes
+      // below do, and tests/unit/quickbooks-call-counts.test.ts fails until it does.
+      res = await counted({ environment: a.environment, kind: readKind(path), reason: o.reason }, () =>
+        fetch(url, { method: "GET", headers: { authorization: `Bearer ${a.token}`, accept: "application/json" }, signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" }));
     } catch {
       throw gaveUp() ? timedOut() : new QboError("Couldn't reach QuickBooks.", "unreachable");
     }
@@ -297,22 +305,22 @@ function strictRowsOf(body: unknown, entity: string): Record<string, unknown>[] 
  * pages. `where` is fixed text from this codebase, never anything a person typed. Each page is read strictly
  * (strictRowsOf): a 200 that isn't a query answer fails the whole read, and is never a short last page.
  */
-export async function qboQueryAll(entity: "Customer", where = ""): Promise<Record<string, unknown>[]> {
+export async function qboQueryAll(entity: "Customer", where: string, o: QboGetOptions): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
   for (let start = 1; ; start += QBO_PAGE) {
     // With where = "Active in (true, false)" this is the string verified against the sandbox on 2026-11-11 (spec §8),
     // starting at 1. Don't change it without trying the new string there first.
-    const page = strictRowsOf(await qboGet("query", { query: `select * from ${entity}${where ? ` where ${where}` : ""} orderby Id startposition ${start} maxresults ${QBO_PAGE}` }), entity);
+    const page = strictRowsOf(await qboGet("query", { query: `select * from ${entity}${where ? ` where ${where}` : ""} orderby Id startposition ${start} maxresults ${QBO_PAGE}` }, o), entity);
     out.push(...page);
     if (page.length < QBO_PAGE) return out;
   }
 }
 
 /** Every customer type, in one request with no paging clause, read strictly like the customers. */
-export async function qboCustomerTypes(): Promise<Record<string, unknown>[]> {
+export async function qboCustomerTypes(o: QboGetOptions): Promise<Record<string, unknown>[]> {
   // The string verified against the sandbox on 2026-11-11 (spec §8). Don't change it (a paging clause, say) without
   // trying the new string there first.
-  return strictRowsOf(await qboGet("query", { query: "select * from CustomerType" }), "CustomerType");
+  return strictRowsOf(await qboGet("query", { query: "select * from CustomerType" }, o), "CustomerType");
 }
 
 /** A QuickBooks record id as it may go into query text or a path: digits only. Anything else is never sent. */
@@ -352,7 +360,7 @@ export const INVOICE_INCLUDE = "invoiceLink";
 export const ITEM_QUERY = (start: number) => `select * from Item orderby Id startposition ${start} maxresults ${QBO_PAGE}`;
 
 /** Every product and service, a page at a time, read strictly: a 200 that isn't a query answer fails the whole read. */
-export async function qboItems(o: QboGetOptions = {}): Promise<Record<string, unknown>[]> {
+export async function qboItems(o: QboGetOptions): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
   for (let start = 1; ; start += QBO_PAGE) {
     const page = strictRowsOf(await qboGet("query", { query: ITEM_QUERY(start) }, o), "Item");
@@ -382,7 +390,7 @@ async function invoicePages(query: (start: number) => string, o: QboGetOptions):
  * Every invoice raised on these customers, with its pay link where QuickBooks gives one. The ids come from the roster
  * cache, never from a request; one that isn't digits only is refused here, before any query text is built.
  */
-export async function qboInvoices(customerIds: string[], o: QboGetOptions = {}): Promise<Record<string, unknown>[]> {
+export async function qboInvoices(customerIds: string[], o: QboGetOptions): Promise<Record<string, unknown>[]> {
   const ids = [...new Set(customerIds)];
   if (!ids.length || !ids.every(isQboId)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
   const oneAtATime = async () => {
@@ -405,7 +413,7 @@ export async function qboInvoices(customerIds: string[], o: QboGetOptions = {}):
 }
 
 /** One customer, read by id: used for its BalanceWithJobs, the cross-check on a family's total (v1 spec §8.3). */
-export async function qboCustomerById(customerId: string, o: QboGetOptions = {}): Promise<Record<string, unknown> | null> {
+export async function qboCustomerById(customerId: string, o: QboGetOptions): Promise<Record<string, unknown> | null> {
   if (!isQboId(customerId)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
   const customer = ((await qboGet(`customer/${customerId}`, {}, o)) as { Customer?: unknown } | null)?.Customer;
   return typeof customer === "object" && customer !== null && !Array.isArray(customer) ? (customer as Record<string, unknown>) : null;
@@ -558,6 +566,8 @@ async function refusalCode(res: Response): Promise<string> {
 export const NO_TOKEN = "token_";
 
 export type QboWriteOptions = {
+  /** What the write is for, for the count of calls (./call-counts.ts): never `parent`. */
+  reason: QboWriteReason;
   /** The company the caller means to change, as the roster cache names it. When another company is connected, nothing is sent. */
   realmId: string;
   /** How long the request may take. */
@@ -600,8 +610,9 @@ export async function qboUpdateCustomerContact(customerId: string, syncToken: st
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
     let res: Response;
     try {
-      res = await fetch(url, { method: "POST", body, headers: { authorization: `Bearer ${a.token}`, accept: "application/json", "content-type": "application/json" },
-        signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" });
+      res = await counted({ environment: a.environment, kind: "write", reason: o.reason }, () =>
+        fetch(url, { method: "POST", body, headers: { authorization: `Bearer ${a.token}`, accept: "application/json", "content-type": "application/json" },
+          signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" }));
     } catch {
       throw gaveUp() ? timedOut() : new QboError("Couldn't reach QuickBooks.", "unreachable");
     }
@@ -682,8 +693,9 @@ export async function qboUpdateCustomerEmail(customerId: string, syncToken: stri
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
     let res: Response;
     try {
-      res = await fetch(url, { method: "POST", body, headers: { authorization: `Bearer ${a.token}`, accept: "application/json", "content-type": "application/json" },
-        signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" });
+      res = await counted({ environment: a.environment, kind: "write", reason: o.reason }, () =>
+        fetch(url, { method: "POST", body, headers: { authorization: `Bearer ${a.token}`, accept: "application/json", "content-type": "application/json" },
+          signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" }));
     } catch {
       throw gaveUp() ? timedOut() : new QboError("Couldn't reach QuickBooks.", "unreachable");
     }
@@ -789,8 +801,9 @@ async function sendRosterWrite(payload: Record<string, unknown>, o: QboRosterWri
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
     let res: Response;
     try {
-      res = await fetch(url, { method: "POST", body, headers: { authorization: `Bearer ${a.token}`, accept: "application/json", "content-type": "application/json" },
-        signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" });
+      res = await counted({ environment: a.environment, kind: "write", reason: o.reason }, () =>
+        fetch(url, { method: "POST", body, headers: { authorization: `Bearer ${a.token}`, accept: "application/json", "content-type": "application/json" },
+          signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" }));
     } catch {
       throw gaveUp() ? timedOut() : new QboError("Couldn't reach QuickBooks.", "unreachable");
     }
@@ -967,8 +980,9 @@ async function sendInvoiceWrite(payload: Record<string, unknown>, voiding: boole
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
     let res: Response;
     try {
-      res = await fetch(url, { method: "POST", body, headers: { authorization: `Bearer ${a.token}`, accept: "application/json", "content-type": "application/json" },
-        signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" });
+      res = await counted({ environment: a.environment, kind: "write", reason: o.reason }, () =>
+        fetch(url, { method: "POST", body, headers: { authorization: `Bearer ${a.token}`, accept: "application/json", "content-type": "application/json" },
+          signal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout, redirect: "error" }));
     } catch {
       throw gaveUp() ? timedOut() : new QboError("Couldn't reach QuickBooks.", "unreachable");
     }

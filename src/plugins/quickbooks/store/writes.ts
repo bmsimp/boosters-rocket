@@ -79,11 +79,11 @@ const carries = (i: Invoice, orderId: string) => i.note.includes(`${INVOICE_WRIT
 
 /** Some customers' invoices, read strictly through the existing reader. A family waiting on a page never waits for the connection row. */
 async function invoicesOf(customerQboIds: string[], realmId: string, mayWait: boolean): Promise<Invoice[]> {
-  const raw = await qboInvoices(customerQboIds, { realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2), ...(mayWait ? {} : { failFast: true }) });
+  const raw = await qboInvoices(customerQboIds, { reason: "store_orders", realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2), ...(mayWait ? {} : { failFast: true }) });
   return raw.map(invoiceOf).filter((i): i is Invoice => i !== null);
 }
 
-const sendOptions = (realmId: string, mayWait: boolean) => ({ realmId, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
+const sendOptions = (realmId: string, mayWait: boolean) => ({ realmId, reason: "store_orders" as const, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
 const short = (code: string) => code.slice(0, 40);
 const SYSTEM: Actor = { door: "system", id: null, label: "store" };
 

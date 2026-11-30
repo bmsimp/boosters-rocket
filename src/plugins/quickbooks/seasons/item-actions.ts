@@ -16,7 +16,7 @@ const short = (v: unknown, max: number): v is string => typeof v === "string" &&
 /** Reads the products and services from QuickBooks again. It takes no argument. */
 export const readItemsAction = pluginAction("quickbooks", SETUP, async (ctx): Promise<Done> => {
   if (!(await accountingOn())) return NOT_FROM_PAGE; // no books to read them from (stage 5's slice P5)
-  const r = await readItems(op(ctx));
+  const r = await readItems({ ...op(ctx), reason: "staff" });
   if (!r.ok) return r;
   revalidatePath("/staff/seasons", "layout");
   return { ok: true, message: r.count === 1 ? "Read 1 product or service." : `Read ${r.count ?? 0} products and services.` };

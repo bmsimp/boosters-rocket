@@ -18,6 +18,6 @@ export async function runMoneyAndItems(o: Parameters<typeof runMoneyJob>[0] = {}
   const r = await runMoneyJob(o);
   if (!r.ran || !r.finished || !r.ok) return r;
   let items: boolean;
-  try { items = (await readItems({ actor: WORKER_ACTOR, ip: null, pace: pacer(o.paceMs ?? PACE_MS) })).ok; } catch { items = false; }
+  try { items = (await readItems({ reason: "money_run", actor: WORKER_ACTOR, ip: null, pace: pacer(o.paceMs ?? PACE_MS) })).ok; } catch { items = false; }
   return { ...r, items };
 }

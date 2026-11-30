@@ -17,7 +17,7 @@ import { lockRosterAs, rosterTagOf } from "@/lib/seasons/roster-lock";
 import { alignAfterWrite, applyWritten, balanceUnread, BEING_SENT_NOW, changeOwnRecord, closeEarlierContacts, CONTACT_AWAITS_READ, contactShown, CREDIT_BALANCE, CUSTOMER_HAS_GUARDIAN, EMAIL_TOO_LONG, FAMILY_HELD, guardianCustomerLinked, guardianOf, isSavedFirst, NAME_UNUSABLE, itemLockFree, madeAfterGivingUp, markMoveMoneyStale, moveMoneyNotes, REFRESH_ASK_KEY,
   replaceRefusedCreates, sendWrite, tryDeactivate, trySavedItem, whileItemHeld, whoStopped, contactStopsNow, emailShown, emailStopsNow, type ContactNotOffered, type EmailNotOffered, type JoinedNow, type MadeAfterGivingUp,
   type OwnRecordChange, type SavedTry } from "./writes";
-import { afterFailedTry, beforeResend, classify, contactDiffers, heldInCache, type ContactDiffer, type HeldContact } from "./write-rules";
+import { afterFailedTry, afterReadWait, beforeResend, classify, contactDiffers, heldInCache, type ContactDiffer, type HeldContact } from "./write-rules";
 import { isUuid } from "@/lib/seasons/ids";
 import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/parents/take-in-setting";
 import { isBuyoutWrite, sendBuyoutWrite } from "@/plugins/quickbooks/buyouts/writes";
@@ -52,10 +52,16 @@ async function refreshAsked(): Promise<Date | null> {
   return typeof at === "string" && !Number.isNaN(Date.parse(at)) ? new Date(at) : null;
 }
 
-/** Takes an item for one try, so an overlapping wake leaves it alone: its next try is pushed past the try's length. */
-async function claim(id: string, now: Date): Promise<Item | null> {
-  const [item] = await db.update(writeQueue).set({ nextTryAt: new Date(now.getTime() + LEASE_MS), updatedAt: new Date() })
-    .where(and(eq(writeQueue.id, id), eq(writeQueue.state, "waiting"), lte(writeQueue.nextTryAt, now))).returning();
+/**
+ * Takes an item for one try, so an overlapping wake leaves it alone: its next try is pushed past the try's length. One
+ * that needed a roster read first keeps, in the same update, how long past its time it waited for it, beside its earlier
+ * waits: whatever becomes of this try (skipped, cut off, failed), its age never counts them (afterReadWait()).
+ */
+async function claim(row: Item, now: Date): Promise<Item | null> {
+  const waited = row.sent && !readsForItself(row)
+    ? { readWaitSeconds: sql`${writeQueue.readWaitSeconds} + greatest(0, floor(extract(epoch from (${now.toISOString()}::timestamptz - ${writeQueue.nextTryAt}))))::int` } : {};
+  const [item] = await db.update(writeQueue).set({ nextTryAt: new Date(now.getTime() + LEASE_MS), updatedAt: new Date(), ...waited })
+    .where(and(eq(writeQueue.id, row.id), eq(writeQueue.state, "waiting"), lte(writeQueue.nextTryAt, now))).returning();
   return item ?? null;
 }
 
@@ -105,7 +111,7 @@ async function tryItem(item: Item, now: Date, refreshedAt: Date | null): Promise
   // A buy-out's invoice write is tried by its own module, which reads the customer's invoices, not the roster, before
   // anything that may already have been made is sent again (src/plugins/quickbooks/buyouts/writes.ts).
   if (isBuyoutWrite(item.request)) {
-    const step = await sendBuyoutWrite(item, now, { mayWait: true });
+    const step = await sendBuyoutWrite(item, now, { mayWait: true, reason: "write_queue" });
     return step === "waiting" || step === "stuck" ? step : "done";
   }
   // A store order's invoice write likewise, by its own module (src/plugins/quickbooks/store/writes.ts).
@@ -149,6 +155,7 @@ function savedStep(t: SavedTry): Step {
 
 /** tryItem() for one roster write, under its lock when it is a change saved first. */
 async function tryRosterItem(item: Item, w: RosterWrite, now: Date, refreshedAt: Date | null): Promise<Step> {
+  const ageFrom = afterReadWait(item.createdAt, item);
   const saved = (readFirst: "moved_on" | null) => trySavedItem(item, w as Extract<RosterWrite, { op: "rename" | "create" | "move" | "deactivate" | "contact" | "email" }>,
     { by: "worker", readFirst, linkedBy: item.askedBy, actor: WORKER_ACTOR, ip: null, now }).then(savedStep);
   // A linked make-inactive held as maybe sent whose cache row, still active, shows another version than it was sent with
@@ -194,19 +201,19 @@ async function tryRosterItem(item: Item, w: RosterWrite, now: Date, refreshedAt:
     // that may go through later waits for the next try, as a send would; one that won't makes it stuck. A stale answer
     // is settled by the Active flag (tryDeactivate(), stage 3's slice 9g), never simply stuck. One settled by the field
     // (`byTheField`) carries no version of its own, so it is sent with the one its read shows (`checked`).
-    const t = await tryDeactivate(byTheField ?{ ...w, syncToken: "" } : w, item.realmId, { mayWait: true, name: "", showAmounts: false, actor: WORKER_ACTOR, ip: null });
+    const t = await tryDeactivate(byTheField ?{ ...w, syncToken: "" } : w, item.realmId, { mayWait: true, reason: "write_queue", name: "", showAmounts: false, actor: WORKER_ACTOR, ip: null });
     switch (t.is) {
       case "inactive_there": return finishFound(item, w, w.qboId, now);
       case "stopped": {
         if (t.stop.code === "open_balance" || t.stop.code === CREDIT_BALANCE || classify(t.stop.code).kind !== "retry") return settle(item, { state: "stuck", code: t.stop.code, sent: item.sent }, now);
-        return settle(item, { ...afterFailedTry(item.tries + 1, item.createdAt, now), code: t.stop.code, sent: item.sent }, now);
+        return settle(item, { ...afterFailedTry(item.tries + 1, ageFrom, now), code: t.stop.code, sent: item.sent }, now);
       }
-      case "stale_again": return settle(item, { ...afterFailedTry(item.tries + 1, item.createdAt, now), code: "fault_5010", sent: item.sent }, new Date());
+      case "stale_again": return settle(item, { ...afterFailedTry(item.tries + 1, ageFrom, now), code: "fault_5010", sent: item.sent }, new Date());
       case "failed": {
         const failure = classify(t.code);
         if (failure.kind !== "retry") return settle(item, { state: "stuck", code: t.code, sent: item.sent, tid: t.tid }, new Date());
         // Sent with another version than the item held (a resend after a live read): kept, so a later look finds it as sent.
-        return settle(item, { ...afterFailedTry(item.tries + 1, item.createdAt, now), code: t.code, sent: item.sent || t.sent, tid: t.tid, ...(t.sent ? { request: t.write } : {}) }, new Date());
+        return settle(item, { ...afterFailedTry(item.tries + 1, ageFrom, now), code: t.code, sent: item.sent || t.sent, tid: t.tid, ...(t.sent ? { request: t.write } : {}) }, new Date());
       }
       case "answer": {
         const { cached } = await applyWritten(t.write, t.answer, { realmId: item.realmId, actor: WORKER_ACTOR, ip: null, queueId: item.id, linkedBy: item.askedBy,
@@ -231,14 +238,14 @@ async function tryRosterItem(item: Item, w: RosterWrite, now: Date, refreshedAt:
     if (!still) return "skipped";
   }
   try {
-    answer = await sendWrite(w, item.realmId, { mayWait: true });
+    answer = await sendWrite(w, item.realmId, { mayWait: true, reason: "write_queue" });
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
     // Once a try may have reached QuickBooks, the item stays `sent`: a later try that sent nothing (a 429, a token that
     // couldn't be had) or was refused says nothing about the earlier one, which may still have been made.
     if (failure.kind !== "retry") return settle(item, { state: "stuck", code: e.code, sent: item.sent, tid: e.tid }, triedAt);
-    const next = afterFailedTry(item.tries + 1, item.createdAt, now);
+    const next = afterFailedTry(item.tries + 1, ageFrom, now);
     return settle(item, { ...next, code: e.code, sent: item.sent || failure.sent, tid: e.tid }, triedAt);
   }
   const { cached } = await applyWritten(w, answer, { realmId: item.realmId, actor: WORKER_ACTOR, ip: null, queueId: item.id, linkedBy: item.askedBy,
@@ -328,7 +335,7 @@ async function finishFound(item: Item, w: RosterWrite, qboId: string, now: Date)
     // A parent's change of their details counts its age from when it could first go (contactAgeFrom()), and not at all
     // while it may not go.
     const ageFrom = w.op === "contact" ? contactAgeFrom(item.createdAt, (await db.transaction((tx) => contactSendsSince(tx))) ?? now) : item.createdAt;
-    return settle(item, { ...afterFailedTry(item.tries + 1, ageFrom, now), code: "finish_failed", sent: item.sent, ...(w.op === "create" ? { resultQboId: qboId } : {}) }, now);
+    return settle(item, { ...afterFailedTry(item.tries + 1, afterReadWait(ageFrom, item), now), code: "finish_failed", sent: item.sent, ...(w.op === "create" ? { resultQboId: qboId } : {}) }, now);
   }
   // QuickBooks made it, and another family is linked to that customer, or this family to another customer: stuck with
   // its own code, never sent again (`result_qbo_id` keeps the customer), for staff to look at on Reconciliation.
@@ -368,9 +375,17 @@ async function giveUpOtherCompanys(): Promise<number> {
   });
 }
 
+/** Whether an item's try reads what it needs itself (a buy-out's or a store order's invoices), never the roster. */
+const readsForItself = (i: Item) => isBuyoutWrite(i.request) || isStoreWrite(i.request);
+/** Whether an item can't be tried before another roster read: QuickBooks may already have it, and no good read has started since its last try. */
+const needsRead = (i: Item, refreshedAt: Date | null) => !readsForItself(i) && i.sent && (!refreshedAt || refreshedAt <= i.lastTriedAt);
+
 /**
  * The worker's share of the queue at one wake: a roster refresh first when one was asked for (a family made inactive)
- * or a waiting item needs one before it can be looked for, then up to PER_WAKE items whose time has come. Only items of
+ * or a waiting item needs one before it can be looked for, then up to PER_WAKE items whose time has come. The refresh
+ * keeps the worker's one wait after a read that failed (rosterReadMayGo(), ../books/refresh-ask.ts). While there is no
+ * good read, the items that need one are left exactly as they are, no try counted, no place of this wake's taken and
+ * their order kept, and the others go ahead; the first wake after a good read, whoever made it, tries them. Only items of
  * the company QuickBooks is connected to, which the cache came from, are tried. In the wake's answer only when it did
  * something.
  */
@@ -385,22 +400,27 @@ export async function runWriteQueue(now: Date = new Date()): Promise<{ ran: bool
   // the next wake once it may go, and taking none of the wake's places from a staff change (it blocks nothing). Its try
   // checks the gate again under the roster lock (trySavedItem()), for one withdrawn after this look.
   const contactsMayGo = await db.transaction((tx) => contactSendsMayGo(tx));
-  const due = await db.select().from(writeQueue).where(and(eq(writeQueue.state, "waiting"), eq(writeQueue.realmId, source), lte(writeQueue.nextTryAt, now),
+  const dueNow = () => db.select().from(writeQueue).where(and(eq(writeQueue.state, "waiting"), eq(writeQueue.realmId, source), lte(writeQueue.nextTryAt, now),
     ...(contactsMayGo ? [] : [sql`${writeQueue.request}->>'op' is distinct from 'contact'`])))
-    .orderBy(asc(writeQueue.nextTryAt)).limit(PER_WAKE);
+    .orderBy(asc(writeQueue.nextTryAt), asc(writeQueue.createdAt));
+  let due = await dueNow().limit(PER_WAKE);
   const asked = await refreshAsked();
   let refreshedAt = await lastGoodRefresh();
   let ran = gaveUp > 0, ok = true;
-  const needsRead = due.some((i) => i.sent && !isBuyoutWrite(i.request) && !isStoreWrite(i.request) && (!refreshedAt || refreshedAt <= i.lastTriedAt));
-  if ((asked && (!refreshedAt || refreshedAt <= asked)) || needsRead) {
-    const r = await refreshRoster({ startedBy: "worker", actor: WORKER_ACTOR, ip: null });
-    ran = ran || r.ok || r.reason === "failed";
-    if (!r.ok && r.reason === "failed") ok = false;
+  if ((asked && (!refreshedAt || refreshedAt <= asked)) || due.some((i) => needsRead(i, refreshedAt))) {
+    // Guarded: a read that throws is a failed one, and the items that need none go ahead.
+    try {
+      const r = await refreshRoster({ startedBy: "worker", actor: WORKER_ACTOR, ip: null, automatic: now });
+      ran = ran || r.ok || r.reason === "failed";
+      if (!r.ok && r.reason === "failed") ok = false;
+    } catch { ran = true; ok = false; }
     refreshedAt = await lastGoodRefresh();
   }
+  const readAt = refreshedAt;
+  if (due.some((i) => needsRead(i, readAt))) due = (await dueNow()).filter((i) => !needsRead(i, readAt)).slice(0, PER_WAKE);
   if (asked && refreshedAt && refreshedAt > asked) await db.delete(setting).where(and(eq(setting.key, REFRESH_ASK_KEY), sql`(${setting.value}->>'at')::timestamptz <= ${refreshedAt.toISOString()}::timestamptz`));
   for (const row of due) {
-    const item = await claim(row.id, now);
+    const item = await claim(row, now);
     if (!item) continue;
     try {
       const step = await tryItem(item, now, refreshedAt);

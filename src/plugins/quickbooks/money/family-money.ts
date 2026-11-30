@@ -183,8 +183,8 @@ async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers |
   if (!ids.every(isQboId)) return fail("bad_id");
   const comparable = await balanceCoversTheSame(familyQboId, family, tx);
   const o: QboGetOptions = how.kind === "page"
-    ? { timeoutMs: how.timeoutMs, signal: AbortSignal.timeout(how.timeoutMs * 1.5), retry: true, failFast: true, realmId }
-    : { timeoutMs: how.timeoutMs, retry: true, realmId, pace: how.pace };
+    ? { reason: "parent", timeoutMs: how.timeoutMs, signal: AbortSignal.timeout(how.timeoutMs * 1.5), retry: true, failFast: true, realmId }
+    : { reason: "money_run", timeoutMs: how.timeoutMs, retry: true, realmId, pace: how.pace };
   try {
     const shown = shownInvoices(await qboInvoices(ids, o), family.customers, utcDay());
     if (!shown) return fail("bad_answer");

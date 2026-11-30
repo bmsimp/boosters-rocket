@@ -32,7 +32,7 @@ export const quickbooks = {
   ],
   auditActions: Object.fromEntries(Object.entries(ACTION_NAMES).filter(([action]) => ours(action))),
   tables: ["qbo_connection", "qbo_customer_type", "qbo_customer", "qbo_item", "family_money", "write_queue", "qbo_check_run", "qbo_check_record",
-    "accounting_link", "accounting_link_ended", "buyout", "qbo_store_item", "qbo_store_invoice"],
+    "accounting_link", "accounting_link_ended", "buyout", "qbo_store_item", "qbo_store_invoice", "qbo_call_count"],
   settings: "quickbooks",
   pages: [
     { path: "/staff/settings/quickbooks", door: "staff", permission: "Settings.QuickBooks.ReadWrite" },
@@ -58,8 +58,8 @@ export const quickbooks = {
   ],
   // Today's jobs, in today's order (slice P3): the worker runs them after the core's, only while QuickBooks is on.
   runJobs: async (now) => (await import("@/plugins/quickbooks/worker-jobs")).runQuickBooksJobs(now),
-  // Its lines on the Health page (slice P3): the connection, Boosters Rocket Connect, the read of every family's invoices
-  // and the buy-out check.
+  // Its lines on the Health page (slice P3): the connection, Boosters Rocket Connect, the read of every family's invoices,
+  // the buy-out check and the estimate of the calls Intuit meters.
   health: async (now) => (await import("@/plugins/quickbooks/health-lines")).quickbooksHealthLines(now),
   // Turning it off (slice P9): refused while a change is on its way, a buy-out is half made or a change of company is
   // under way; the payments QuickBooks last showed as paid, for the carry-over; and Disconnect, keeping links and figures.
