@@ -1,9 +1,9 @@
 // Staff only: QuickBooks' products and services, read for staff to choose what a payment requirement is met by
 // (v1 spec §10.2), and the choice itself. Every write is one transaction with its audit row.
 import "server-only";
-import { and, asc, eq, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, ne, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { qboItem, requirement } from "@/lib/db/schema";
+import { qboItem, requirement, setting } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { isQboId, qboItems } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -14,6 +14,8 @@ import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 
+/** When the list kept was asked for, and the company it is of. */
+const LIST_KEY = "quickbooks.items.read";
 export type ItemOp = { actor: Actor; ip: string | null; permission?: string };
 export type Item = { qboId: string; name: string; type: string | null; active: boolean };
 type Done = { ok: true; count?: number } | { ok: false; errors: string[] };
@@ -96,6 +98,14 @@ export async function readItems(o: ItemOp & { pace?: () => Promise<void>; retry?
   return db.transaction(async (tx): Promise<Read> => {
     await tx.execute(sql`select pg_advisory_xact_lock(${ROSTER_LOCK})`);
     if ((await getRosterSource(tx)) !== realmId) return refuse(ROSTER_MOVED);
+    // A whole list asked for later is kept already, so this one is out of date, what it no longer names included: the
+    // kept one is the answer. A time ahead of the clock is one put back, and counts for nothing.
+    const [last] = await tx.select({ newer: sql<boolean>`coalesce((${setting.value}->>'at')::timestamptz > ${began} and (${setting.value}->>'at')::timestamptz <= clock_timestamp(), false)` })
+      .from(setting).where(and(eq(setting.key, LIST_KEY), sql`${setting.value}->>'realmId' = ${realmId}`));
+    if (last?.newer) {
+      const kept = await tx.select().from(qboItem).where(eq(qboItem.realmId, realmId));
+      return { ok: true, count: kept.length, rows: kept };
+    }
     if (rows.length === 0) {
       const [held] = await tx.select({ n: sql<number>`count(*)::int` }).from(qboItem).where(eq(qboItem.realmId, realmId));
       if ((held?.n ?? 0) > 0) {
@@ -103,13 +113,17 @@ export async function readItems(o: ItemOp & { pace?: () => Promise<void>; retry?
         return refuse("QuickBooks answered with no products or services, though the portal has a list read from it before. The list was kept as it was. Try again in a little while. (no_items)");
       }
     }
+    await tx.insert(setting).values({ key: LIST_KEY, value: { realmId, at: clock!.at } }).onConflictDoUpdate({ target: setting.key, set: { value: { realmId, at: clock!.at }, updatedAt: new Date() } });
+    const stale = sql`(${qboItem.readAt} < ${began} or ${qboItem.readAt} > clock_timestamp())`;
     // Held in one order, the one a checkout's counts are kept in (store/counts.ts), so neither waits on the other in turn.
     await tx.select({ id: qboItem.qboId }).from(qboItem).orderBy(sql`length(${qboItem.qboId})`, sql`${qboItem.qboId} collate "C"`).for("update");
-    await tx.delete(qboItem).where(or(ne(qboItem.realmId, realmId), and(lt(qboItem.readAt, began), notInArray(qboItem.qboId, rows.map((r) => r.qboId)))));
+    await tx.delete(qboItem).where(or(ne(qboItem.realmId, realmId), and(stale, notInArray(qboItem.qboId, rows.map((r) => r.qboId)))));
     for (let i = 0; i < rows.length; i += 500) {
-      await tx.insert(qboItem).values(rows.slice(i, i + 500).map((r) => ({ ...r, readAt: began }))).onConflictDoUpdate({ target: qboItem.qboId, setWhere: lt(qboItem.readAt, began), set: {
+      await tx.insert(qboItem).values(rows.slice(i, i + 500).map((r) => ({ ...r, readAt: began }))).onConflictDoUpdate({ target: qboItem.qboId, set: { // a count asked for since (a checkout's) stays; its words are this list's
+        realmId: sql`excluded.realm_id`,
         name: sql`excluded.name`, type: sql`excluded.type`, active: sql`excluded.active`, description: sql`excluded.description`, unitPriceCents: sql`excluded.unit_price_cents`,
-        taxable: sql`excluded.taxable`, qtyOnHand: sql`excluded.qty_on_hand`, category: sql`excluded.category`, readAt: sql`excluded.read_at` } });
+        taxable: sql`excluded.taxable`, category: sql`excluded.category`,
+        qtyOnHand: sql`case when ${stale} then excluded.qty_on_hand else ${qboItem.qtyOnHand} end`, readAt: sql`case when ${stale} then excluded.read_at else ${qboItem.readAt} end` } });
     }
     await writeAudit({ actor: o.actor, action: "money.items.read", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { items: rows.length } }, tx);
     return { ok: true, count: rows.length, rows };

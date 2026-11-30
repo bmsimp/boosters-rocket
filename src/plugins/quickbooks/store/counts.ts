@@ -6,26 +6,30 @@
 // QuickBooks takes an order's pieces out when its invoice is made; the portal promises them from checkout until the
 // order is paid or closed. So each order is either in QuickBooks' count already, or still to be taken off it. It is
 // taken as in it only when its invoice was kept here before QuickBooks was asked, and still stands. Anything else is
-// taken off, whichever of the item's size rows it was ordered on (one left behind by a group among them), so a count
-// can come out too low, never too high, for anything the portal knows of:
+// taken off while it is open, whichever of the item's size rows it was ordered on (one left behind by a group among
+// them), so a count errs low:
 //   - waiting, its create never sent: promised, and surely not in the count;
 //   - waiting, its create perhaps sent, or its invoice kept since QuickBooks was asked: may be in it or not (`sure` false);
-//   - waiting, its invoice being voided, voided or stuck: QuickBooks may have put it back;
+//   - waiting, its invoice being voided, voided or stuck: QuickBooks may have put it back (a create that may have gone
+//     and was then given up is taken off until its order is closed, so the count stays low: never an oversell);
+//   - waiting, its invoice missing from QuickBooks at the last check: as one that may be in it or not;
 //   - paid since QuickBooks was asked, with no invoice kept before: may not be in it (`sure` false);
 //   - open and not paid through QuickBooks (at the booster table, ordered before QuickBooks counted the size): no
 //     invoice ever takes it out.
 // A number that isn't sure is used to refuse an order, never kept: it is too low only until the order it waits on is
-// written down, and a kept one would stay so until the next read. What the portal can't know is an invoice someone
-// changes in QuickBooks by hand: the next count has it.
+// written down, and a kept one would stay so until the next read. What the portal can't know is what is
+// done in QuickBooks by hand, an invoice changed there, or a booster table order's pieces not taken out of its count
+// once it is paid (docs/agents/store.md).
 //
 // Two answers can come back in either order, so each is kept with when it was asked for, by the database's clock
-// (`qbo_item.read_at`), and the newer one is used: with an older `before` it can only come out lower.
+// (`qbo_item.read_at`), and the newer one is used: with an older `before` it comes out lower, if anything. A time ahead
+// of the database's clock (one put back) counts as out of date.
 //
 // Parent code: checkout asks QuickBooks for the counted items of one bag. What it reads of other families' orders is
 // how many pieces they hold together, as `held` is, and which orders, which never leave the server. It imports nothing
 // staff-only (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts).
 import "server-only";
-import { and, eq, gte, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { qboItem, qboStoreInvoice, storeItem, storeOption, storeOrder, storeOrderLine, writeQueue } from "@/lib/db/schema";
 import type { StoreAnswer, StoreCountsBefore, StoreLeft } from "@/plugins/types";
@@ -50,11 +54,11 @@ async function clock(): Promise<string> {
 /** How the store's orders stand before QuickBooks is asked. */
 export async function countsBefore(): Promise<StoreCountsBefore> {
   const at = await clock();
-  const open = await db.select({ id: storeOrder.id, state: qboStoreInvoice.state, invoice: qboStoreInvoice.invoiceQboId }).from(storeOrder)
+  const open = await db.select({ id: storeOrder.id, state: qboStoreInvoice.state, invoice: qboStoreInvoice.invoiceQboId, flag: qboStoreInvoice.flag }).from(storeOrder)
     .leftJoin(qboStoreInvoice, eq(qboStoreInvoice.orderId, storeOrder.id)).where(and(eq(storeOrder.payPlugin, "quickbooks"), eq(storeOrder.state, "waiting")));
   const closed = await db.select({ id: storeOrder.id }).from(storeOrder)
     .where(and(eq(storeOrder.payPlugin, "quickbooks"), ne(storeOrder.state, "waiting"), gte(storeOrder.createdAt, sql`${at}::timestamptz - ${CHECKOUT_MAX}`)));
-  const inCount = (o: (typeof open)[number]) => o.invoice !== null && (o.state === "invoiced" || o.state === "paid");
+  const inCount = (o: (typeof open)[number]) => o.invoice !== null && o.flag !== "missing" && (o.state === "invoiced" || o.state === "paid");
   return { at, inCount: open.filter(inCount).map((o) => o.id), open: open.filter((o) => !inCount(o)).map((o) => o.id), closed: closed.map((o) => o.id) };
 }
 
@@ -69,16 +73,16 @@ export async function countsLeft(tx: Tx, before: StoreCountsBefore, answer: Stor
   if (ids.length === 0) return out;
   for (const id of ids) {
     await tx.update(qboItem).set({ qtyOnHand: answer.counts.get(id)!, readAt: sql`${answer.at}::timestamptz` })
-      .where(and(eq(qboItem.qboId, id), eq(qboItem.realmId, answer.scope), lt(qboItem.readAt, sql`${answer.at}::timestamptz`)));
+      .where(and(eq(qboItem.qboId, id), eq(qboItem.realmId, answer.scope), sql`(${qboItem.readAt} < ${answer.at}::timestamptz or ${qboItem.readAt} > clock_timestamp())`));
   }
   const newer = new Map((await tx.select({ id: qboItem.qboId, count: qboItem.qtyOnHand }).from(qboItem)
-    .where(and(inArray(qboItem.qboId, ids), eq(qboItem.realmId, answer.scope), sql`${qboItem.readAt} > ${answer.at}::timestamptz`))).map((r) => [r.id, r.count]));
+    .where(and(inArray(qboItem.qboId, ids), eq(qboItem.realmId, answer.scope), sql`${qboItem.readAt} > ${answer.at}::timestamptz and ${qboItem.readAt} <= clock_timestamp()`))).map((r) => [r.id, r.count]));
 
   const recent = gte(storeOrder.createdAt, sql`${before.at}::timestamptz - ${CHECKOUT_MAX}`);
   const known = [...before.inCount, ...before.open];
   const sent = sql<boolean>`exists (select 1 from ${writeQueue} where ${writeQueue.request}->>'op' = 'store_invoice_create' and ${writeQueue.request}->>'orderId' = ${storeOrder.id}::text and ${writeQueue.sent})`;
   const promised = await tx.select({ qboId: storeOption.sourceId, order: storeOrder.id, pay: storeOrder.payPlugin, state: storeOrder.state, pieces: sql<number>`sum(${storeOrderLine.quantity})::int`,
-    invoice: qboStoreInvoice.state, invoiceId: qboStoreInvoice.invoiceQboId, sent, recent: sql<boolean>`${recent}` })
+    invoice: qboStoreInvoice.state, invoiceId: qboStoreInvoice.invoiceQboId, flag: qboStoreInvoice.flag, sent, recent: sql<boolean>`${recent}` })
     .from(storeOrderLine).innerJoin(storeOrder, eq(storeOrder.id, storeOrderLine.orderId)).innerJoin(storeOption, eq(storeOption.id, storeOrderLine.optionId))
     .innerJoin(storeItem, eq(storeItem.id, storeOption.itemId)).leftJoin(qboStoreInvoice, eq(qboStoreInvoice.orderId, storeOrder.id))
     .where(and(eq(storeItem.source, "quickbooks"), isNotNull(storeOption.sourceId), inArray(storeOption.sourceId, ids),
@@ -93,7 +97,7 @@ export async function countsLeft(tx: Tx, before: StoreCountsBefore, answer: Stor
     if (p.pay !== "quickbooks") {
       if (p.state === "waiting" || p.state === "table") takeOff(true);
     } else if (p.state === "waiting") {
-      if (was && (p.invoice === "invoiced" || p.invoice === "paid")) continue;
+      if (was && p.flag !== "missing" && (p.invoice === "invoiced" || p.invoice === "paid")) continue;
       const stands = p.invoice === null || p.invoice === "being_invoiced" || p.invoice === "invoiced" || p.invoice === "paid";
       takeOff(!stands || (p.invoiceId === null && !p.sent));
     } else if (p.state === "paid" || p.state === "refunded") {

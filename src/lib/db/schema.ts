@@ -753,7 +753,7 @@ export type StoreInvoiceWrite =
 export type StoreItemWrite = {
   op: "store_item_create"; name: string; type: "Service" | "NonInventory" | "Inventory"; priceCents: number; description: string;
   incomeAccountQboId: string; incomeAccountName: string; taxable: boolean;
-  inventory: { qtyOnHand: number; startDate: string; assetAccountQboId: string; expenseAccountQboId: string } | null;
+  inventory: { qtyOnHand: number; startDate: string; assetAccountQboId: string; assetAccountName: string; expenseAccountQboId: string; expenseAccountName: string } | null;
   fromItemId: string | null;
 };
 export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite;

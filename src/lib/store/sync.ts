@@ -96,14 +96,14 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     if (catalog.pace && !(await catalog.pace.still(tx, scope!))) return { ok: false as const, why: "moved" };
     // One save at a time per source. A read that began before one already saved is out of date, and saves nothing.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
+    const kept = await tx.select({ id: storeItem.id, sourceId: storeItem.sourceId }).from(storeItem).where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)));
+    if (items.length === 0 && kept.length > 0) return { ok: false as const, why: "empty_answer" };
     if (before) {
       const key = `store.catalog.saved.${source}`;
-      const [last] = await tx.select({ newer: sql<boolean>`(${setting.value}->>'at')::timestamptz > ${before.at}::timestamptz` }).from(setting).where(eq(setting.key, key));
+      const [last] = await tx.select({ newer: sql<boolean>`(${setting.value}->>'at')::timestamptz > ${before.at}::timestamptz and (${setting.value}->>'at')::timestamptz <= clock_timestamp()` }).from(setting).where(eq(setting.key, key));
       if (last?.newer) return { ok: true as const, items: items.length, added: 0, gone: 0, skipped };
       await tx.insert(setting).values({ key, value: { at: before.at } }).onConflictDoUpdate({ target: setting.key, set: { value: { at: before.at }, updatedAt: new Date() } });
     }
-    const kept = await tx.select({ id: storeItem.id, sourceId: storeItem.sourceId }).from(storeItem).where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)));
-    if (items.length === 0 && kept.length > 0) return { ok: false as const, why: "empty_answer" };
     const now = new Date();
     // What to keep as the stock of a size its source counts: what is left to promise, and what the size's own open
     // orders hold of it. A number that isn't sure is kept only for a new size; any other keeps the one it had.
@@ -135,7 +135,7 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       const member = memberOf.get(i.sourceId);
       if (member && i.options.length === 1) {
         const o = i.options[0]!, stock = stockOf(o, rowOf.get(member));
-        await tx.update(storeOption).set({ priceCents: o.priceCents, ...(stock === undefined ? { stockAtSource: false } : { stock, stockAtSource: stock !== null }), goneAt: null, updatedAt: now })
+        await tx.update(storeOption).set({ priceCents: o.priceCents, ...(stock === undefined ? { stockAtSource: false } : { stock, stockAtSource: !!catalog.counts && stock !== null }), goneAt: null, updatedAt: now })
           .where(eq(storeOption.id, member));
         continue;
       }
@@ -158,7 +158,7 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       for (const o of i.options) {
         at += 1;
         const stock = stockOf(o, rowOf.get(`${itemId}:${o.sourceId}`));
-        const atSource = stock !== undefined && stock !== null;
+        const atSource = !!catalog.counts && stock !== undefined && stock !== null; // Square's are its own, as before
         await tx.insert(storeOption).values({ itemId, sourceId: o.sourceId, name: o.name, priceCents: o.priceCents, stock: stock ?? null, stockAtSource: atSource, place: at })
           .onConflictDoUpdate({ target: [storeOption.itemId, storeOption.sourceId], targetWhere: sql`source_id is not null`,
             set: { name: o.name, priceCents: o.priceCents, ...(stock === undefined ? { stockAtSource: false } : { stock, stockAtSource: atSource }), place: at, goneAt: null, updatedAt: now } });

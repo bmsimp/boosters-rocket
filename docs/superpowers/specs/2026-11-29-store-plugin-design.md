@@ -347,10 +347,14 @@ of them together; creates and updates aren't metered). The lead asked for fewer 
 |---|---|
 | Items (one request a 1,000) | By the worker, at most once an hour while an item is shown to families, and once a day while none is. At once when staff press **Read items from QuickBooks**, and at the store job's next run for another company or once QuickBooks can be read again. |
 | Accounts and preferences | With an item read, at most once a day, whether the last try worked or not. At once for another company, and when staff press **Read items from QuickBooks**. |
-| A failed item read | Tried again after 1, 2, 4, then every 6 hours (a day, while nothing is shown). The worker's try is one request, never sent twice. It changes nothing in the store. Health says the items' read failed until one works, apart from the orders' check. |
-| Create an item in QuickBooks | One read, and one more when an earlier try may have reached QuickBooks (below): of the accounts it names alone, just before each send: an account no longer active, of another kind, or (the income account) of another name refuses it, with nothing sent. The sales tax is what staff chose. The made item is kept from QuickBooks' answer, with no read after it. |
-| A checkout with a size QuickBooks counts | One read, of those items alone, just before the order is taken. Nothing more for any other bag. |
+| A failed item read | Tried again after 1, 2, 4, then every 6 hours (a day, while nothing is shown). The worker's try isn't repeated when QuickBooks is busy. It changes nothing in the store. Health says the items' read failed until one works, apart from the orders' check. |
+| Create an item in QuickBooks | One read, of the accounts it names alone, just before each send: one no longer active, of another kind or of another name refuses it, with nothing sent. When an earlier try may have reached QuickBooks, one read looks for the item first (below). The sales tax is what staff chose. The made item is kept from QuickBooks' answer, with no read after it. |
+| A checkout with a size QuickBooks counts | One read, of those items alone, just before the order is taken. No item read for any other bag. After any QuickBooks checkout, as before, one read of the family's invoices fetches the Pay link when the create's answer has none, which is what QuickBooks does. |
 | Orders waiting for payment | Every 15 minutes, as before, ahead of the items and apart from them. |
+| Beside the store | The money run reads the whole item list too, about once a day, and staff can on a payment requirement, as before. Neither is in the store's own counts. |
+
+Each is one request when nothing goes wrong. A 401 renews the sign-in and asks once more, a staff press asks again when
+QuickBooks is busy, and 1,000 items or more take another request each 1,000. Staff's press has no limit of its own.
 
 - **Counted stock.** QuickBooks takes an invoice for more than it has, so a count an hour old could sell what the
   club had already sold elsewhere. Checkout asks for the counts itself, and what the family reads before then may be
@@ -362,18 +366,31 @@ of them together; creates and updates aren't metered). The lead asked for fewer 
   An order paid for another way, such as at the booster table, is always taken off while it is open. A new order's
   invoice may be in the count or not for a moment: the lower number then decides the checkout, and is never kept for a
   size that has one. A checkout short only on such a number is told to try again, never that the size is sold out.
-- **What this doesn't promise.** The number families see can be wrong, either way, until the next read: after an
-  invoice is changed, voided or made by hand in QuickBooks, or while one the portal voids is under way or stuck (then too
-  low). Checkout doesn't go by that number: it asks QuickBooks again. Something sold in QuickBooks after it answers
-  and before the portal's invoice is made is a sale the portal can't see, as in any store with two tills. It takes as
-  given that no checkout's transaction lasts 10 minutes.
+- **What this doesn't promise.** The number families see can be wrong, either way, until the next read, after an
+  invoice is changed, voided or made by hand in QuickBooks. A bag that asks for more than that number can't be checked
+  out until it is read again; any other asks QuickBooks at checkout and goes by the answer.
+  - **Too low:** while an invoice the portal voids is under way or stuck. And for as long as its order stays open, when
+    a create that may have reached QuickBooks was given up: its pieces may be taken off twice. Nothing in the portal
+    closes such an order or links its invoice yet. It never oversells.
+  - **Too high:** an order paid at the booster table, placed before its size became one QuickBooks counts. Its pieces
+    are taken off only until it is marked paid: then staff have to take them out of QuickBooks' count, or they are sold
+    again. The portal doesn't say so yet.
+  - An order invoiced while its item wasn't counted, still open once it is, is taken as in the count. Whether QuickBooks
+    does that hasn't been tried.
+  - Something sold in QuickBooks after it answers and before the portal's invoice is made is a sale the portal can't
+    see, as in any store with two tills.
+  - It takes as given that no checkout's transaction lasts 10 minutes, which nothing enforces.
 - **Answers out of order.** Each answer is dated by when it was asked for. An older one never takes the place of a
   newer one's items, sizes or counts. Nothing is kept of an answer from a company no longer connected.
 - **The first item shown after a gap.** With nothing shown the prices can be a day old, so pressing Show first reads the
   items when the last try is more than an hour old (longer after failures). If that fails, the item is still shown.
 - **Trying a create again** reads that one item, by its id when QuickBooks gave one and by its exact name otherwise,
-  never the whole list. If that read fails, nothing is sent. Neither query, nor the by-id reads above, has been tried
-  against a real QuickBooks company.
+  never the whole list. If that read fails, nothing is sent. An item found by name is taken only when it is active and
+  its kind, price, sales tax and accounts are what was asked for; any other waits for staff, and nothing more is sent. Neither
+  query, nor the by-id reads above, has been tried against a real QuickBooks company.
+- **The stock accounts** are only the ones named Inventory Asset and Cost of Goods Sold, never another of the same
+  kind. With either missing, or renamed, a product QuickBooks counts can't be made. Both names are checked again before
+  each send, as the income account's is.
 - **Preferences that can't be read** keep what that company last said. With nothing kept, a product QuickBooks counts
   can't be made, and staff read that QuickBooks hasn't said, not that it doesn't count stock.
 - **An item made during a read** may be missing from that read's answer. It is kept, in the store and in QuickBooks'

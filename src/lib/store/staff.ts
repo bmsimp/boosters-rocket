@@ -134,6 +134,8 @@ export async function moveItem(id: string, way: "up" | "down", op: StaffOp): Pro
   return db.transaction(async (tx) => {
     const source = sourceOf(await storeWhere(tx));
     if (!source) return { ok: false as const, errors: [NO_STORE] };
+    // The catalog read's own lock first (./sync.ts): it changes the items in another order.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
     const shown = await tx.select({ id: storeItem.id, place: storeItem.place }).from(storeItem)
       .where(and(eq(storeItem.source, source), eq(storeItem.shown, true), isNull(storeItem.goneAt))).orderBy(asc(storeItem.place), asc(storeItem.name), asc(storeItem.id)).for("update");
     const at = shown.findIndex((r) => r.id === id);

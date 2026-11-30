@@ -34,6 +34,7 @@ const CODE_WORDS: Record<string, string> = {
   timeout: "QuickBooks didn't answer in time", bad_answer: "QuickBooks' answer couldn't be read", moved_on: "the record changed in QuickBooks since, so it wasn't sent again",
   gone: "the record is no longer on the roster",
   // A new store item (src/plugins/quickbooks/store/item-create.ts): checked just before it goes.
+  other_item: "QuickBooks has another item by this name that isn't what was asked for, so it wasn't used and nothing more was sent: give this up, then create it with another name",
   accounts_changed: "an account it names changed in QuickBooks, so nothing was sent: give this up, press Read items from QuickBooks on Store items, and create it again",
   fault_5010: "the record changed in QuickBooks since", fault_6240: "the name is taken in QuickBooks",
   // Making someone inactive (src/plugins/quickbooks/writes/writes.ts): never sent while they have any balance, and what QuickBooks refused, in words.

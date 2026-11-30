@@ -5,6 +5,7 @@
 // in QuickBooks (`quickbooks.store.books`). QuickBooks text is kept and drawn as text only. It reads no family. No
 // parent code may import it (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts).
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
@@ -77,7 +78,7 @@ export async function stillCompany(tx: Tx, realmId: string): Promise<boolean> {
 const TRY_KEY = "quickbooks.store.books.try";
 /** The least time between the worker's tries at the accounts and preferences, whether the last worked or not. */
 const BOOKS_EVERY_MS = 24 * 3_600_000;
-const tried = z.object({ realmId: z.string(), triedAt: z.string(), problem: z.enum(["accounts", "preferences"]).nullable() });
+const tried = z.object({ realmId: z.string(), triedAt: z.string(), problem: z.enum(["accounts", "preferences"]).nullable(), id: z.string().optional() });
 
 async function lastBooksTry(tx?: Tx): Promise<z.infer<typeof tried> | null> {
   const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, TRY_KEY));
@@ -92,9 +93,10 @@ async function lastBooksTry(tx?: Tx): Promise<z.infer<typeof tried> | null> {
  * just read stand either way, and what didn't work is said by booksProblem().
  */
 async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date }): Promise<void> {
-  const keep = async (problem: "accounts" | "preferences" | null, tx?: Tx) => {
-    const value = { realmId, triedAt: o.now.toISOString(), problem };
-    await (tx ?? db).insert(setting).values({ key: TRY_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
+  const id = randomUUID();
+  const keep = async (problem: "accounts" | "preferences" | null, tx: Tx) => {
+    const value = { realmId, triedAt: o.now.toISOString(), problem, id };
+    await tx.insert(setting).values({ key: TRY_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
   };
   const mine = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.${TRY_KEY}`}))`);
@@ -106,7 +108,15 @@ async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date
   });
   if (!mine) return;
   try {
-    await keep((await readStoreBooks(realmId, o)) ? null : "preferences");
+    const read = await readStoreBooks(realmId, o);
+    // Kept only while the company is still this one and no later try has begun: an old answer never takes a newer's place.
+    await db.transaction(async (tx) => {
+      if (!(await stillCompany(tx, realmId))) return;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.${TRY_KEY}`}))`);
+      if ((await lastBooksTry(tx))?.id !== id) return;
+      await tx.insert(setting).values({ key: BOOKS_KEY, value: read.books }).onConflictDoUpdate({ target: setting.key, set: { value: read.books, updatedAt: new Date() } });
+      await keep(read.prefs ? null : "preferences", tx);
+    });
   } catch { /* kept as "accounts" above: the copy there was, if any, is kept too */ }
 }
 
@@ -118,8 +128,8 @@ export async function booksProblem(): Promise<string | null> {
   return copy ? "QuickBooks' accounts couldn't be read, so the ones last read are used." : "QuickBooks' accounts couldn't be read, so no item can be created yet. Press Read items from QuickBooks again in a little while.";
 }
 
-/** Reads the accounts and preferences for Create an item in QuickBooks, and keeps them for the company read. Whether the preferences came too. */
-async function readStoreBooks(realmId: string, o: { asked: boolean; now: Date }): Promise<boolean> {
+/** Reads the accounts and preferences for Create an item in QuickBooks, for the caller to keep. Whether the preferences came too. */
+async function readStoreBooks(realmId: string, o: { asked: boolean; now: Date }): Promise<{ books: StoreBooks; prefs: boolean }> {
   const [rows, prefs] = await Promise.all([qboAccounts({ realmId, retry: o.asked }), qboPreferences({ realmId, retry: o.asked }).catch(() => null)]);
   const accounts = rows.flatMap((r): BooksAccount[] => {
     const id = typeof r.Id === "string" && isQboId(r.Id) ? r.Id : null;
@@ -133,8 +143,7 @@ async function readStoreBooks(realmId: string, o: { asked: boolean; now: Date })
   const flag = (o: unknown, key: string): boolean | null => (typeof o === "object" && o !== null && typeof (o as Record<string, unknown>)[key] === "boolean" ? (o as Record<string, boolean>)[key]! : null);
   const value: StoreBooks = { realmId, readAt: o.now.toISOString(), accounts,
     tracksQuantity: prefs ? flag(prefs.ProductAndServicesPrefs, "QuantityOnHand") : had?.tracksQuantity ?? null, salesTax: prefs ? flag(prefs.TaxPrefs, "UsingSalesTax") : had?.salesTax ?? null };
-  await db.insert(setting).values({ key: BOOKS_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
-  return prefs !== null;
+  return { books: value, prefs: prefs !== null };
 }
 
 /** The accounts and preferences as last read from the roster's company, or null when none were read from it. */

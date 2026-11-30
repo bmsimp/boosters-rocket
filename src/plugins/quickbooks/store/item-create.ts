@@ -11,7 +11,7 @@
 // its sizes, photo and orders. It is the only module that may name the client's item write
 // (tests/unit/quickbooks-writes.test.ts). No parent code may import it (STAFF_ONLY_IMPORTS).
 import "server-only";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { qboItem, setting, storeItem, storeOption, writeQueue, type StoreItemWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -27,7 +27,7 @@ import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rules";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
-import { INCOME_KEY, storeBooks } from "./catalog";
+import { type BooksAccount, INCOME_KEY, storeBooks } from "./catalog";
 
 type Item = typeof writeQueue.$inferSelect;
 export type ItemStep = "done" | "waiting" | "stuck" | "refused";
@@ -99,15 +99,17 @@ async function checkAsk(a: ItemAsk, realmId: string): Promise<{ ok: true; write:
   // An item from before keeps its own sizes and stock, counted here: QuickBooks' count would never reach them.
   if (a.kind === "counted" && a.fromItemId !== null) errors.push("This item's stock is counted here. Choose Product or Service.");
   else if (a.kind === "counted") {
-    const asset = books.accounts.filter((x) => x.type === "Other Current Asset"), cost = books.accounts.filter((x) => x.type === "Cost of Goods Sold");
-    const assetAccount = asset.find((x) => /inventory asset/i.test(x.name)) ?? asset[0], costAccount = cost.find((x) => /cost of goods sold/i.test(x.name)) ?? cost[0];
+    // QuickBooks' own two, by the names it gives them: never another account of the same kind, as staff don't choose these.
+    const named = (type: BooksAccount["type"], name: string) => books.accounts.find((x) => x.type === type && x.name.toLowerCase() === name.toLowerCase());
+    const assetAccount = named("Other Current Asset", "Inventory Asset"), costAccount = named("Cost of Goods Sold", "Cost of Goods Sold");
     const onHand = a.onHand.trim();
     if (books.tracksQuantity === null) errors.push("QuickBooks hasn't said whether it counts stock. Press Read items from QuickBooks, then try again.");
     else if (books.tracksQuantity !== true) errors.push("Your QuickBooks doesn't count stock. Choose Product or Service.");
     else if (!assetAccount || !costAccount) errors.push("QuickBooks needs an Inventory Asset account and a Cost of Goods Sold account to count stock. Add them in QuickBooks, or choose Product.");
     if (!/^\d{1,6}$/.test(onHand) || Number(onHand) > 100_000) errors.push("Enter how many you have now as a whole number.");
     if (assetAccount && costAccount && /^\d{1,6}$/.test(onHand)) {
-      inventory = { qtyOnHand: Number(onHand), startDate: await clubToday(), assetAccountQboId: assetAccount.id, expenseAccountQboId: costAccount.id };
+      inventory = { qtyOnHand: Number(onHand), startDate: await clubToday(), assetAccountQboId: assetAccount.id, assetAccountName: assetAccount.name,
+        expenseAccountQboId: costAccount.id, expenseAccountName: costAccount.name };
     }
   }
   if (name && isItemName(name)) {
@@ -181,18 +183,30 @@ async function lockForFinish(tx: Tx, item: Item): Promise<boolean> {
 
 const ACCOUNTS_CHANGED = "accounts_changed";
 /**
- * Whether the accounts this item names are still what they were when staff chose: each active and of its kind, and the
- * income account still by the name they chose it by. The copy the form was drawn from may be a day old or more, so
+ * Whether the accounts this item names are still what they were when staff pressed: each active, of its kind and by the
+ * same name. The copy the form was drawn from may be a day old or more, so
  * QuickBooks is asked for these alone, just before each send, a worker's too.
  */
 async function accountsStand(w: StoreItemWrite, realmId: string, mayWait: boolean): Promise<boolean> {
-  const need = new Map([[w.incomeAccountQboId, "Income"], ...(w.inventory ? [[w.inventory.assetAccountQboId, "Other Current Asset"], [w.inventory.expenseAccountQboId, "Cost of Goods Sold"]] as const : [])]);
-  const rows = await qboAccountsById([...need.keys()], { realmId, timeoutMs: READ_TIMEOUT_MS, ...(mayWait ? {} : { failFast: true }) });
-  return [...need].every(([id, type]) => {
+  const need = [[w.incomeAccountQboId, "Income", w.incomeAccountName], ...(w.inventory ? [[w.inventory.assetAccountQboId, "Other Current Asset", w.inventory.assetAccountName],
+    [w.inventory.expenseAccountQboId, "Cost of Goods Sold", w.inventory.expenseAccountName]] : [])] as const;
+  const rows = await qboAccountsById([...new Set(need.map(([id]) => id!))], { realmId, timeoutMs: READ_TIMEOUT_MS, ...(mayWait ? {} : { failFast: true }) });
+  return need.every(([id, type, name]) => {
     const a = rows.find((r) => r.Id === id);
-    return a !== undefined && a.Active !== false && a.AccountType === type
-      && (id !== w.incomeAccountQboId || (typeof a.Name === "string" && a.Name.trim().slice(0, 200) === w.incomeAccountName));
+    return a !== undefined && a.Active !== false && a.AccountType === type && typeof a.Name === "string" && a.Name.trim().slice(0, 200) === name;
   });
+}
+
+const OTHER_ITEM = "other_item";
+/**
+ * Whether an item found by this name is the one this create asked for: active, and of its kind, price, sales tax and
+ * accounts. Another (one the treasurer made, say) is never taken for it, and nothing more is sent.
+ */
+function isWhatWasAsked(raw: Record<string, unknown>, w: StoreItemWrite): boolean {
+  const ref = (key: string) => (raw[key] as { value?: unknown } | null | undefined)?.value;
+  return raw.Active !== false && raw.Type === w.type && toCents(raw.UnitPrice) === w.priceCents && (typeof raw.Taxable !== "boolean" || raw.Taxable === w.taxable)
+    && ref("IncomeAccountRef") === w.incomeAccountQboId
+    && (w.inventory === null || (raw.TrackQtyOnHand === true && ref("AssetAccountRef") === w.inventory.assetAccountQboId && ref("ExpenseAccountRef") === w.inventory.expenseAccountQboId));
 }
 
 /** A try that may go through later: the item waits for its next try, or is stuck once it is old or tried often. */
@@ -243,7 +257,7 @@ function itemOf(raw: Record<string, unknown>) {
  * hidden (or the item from before made into it), with the income account kept as the next one's start, in one
  * transaction. An item given up meanwhile changes nothing: the next read of QuickBooks brings it in, hidden.
  */
-async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>, how: "sent" | "found", actor: Actor): Promise<{ step: ItemStep }> {
+async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>, how: "sent" | "found", actor: Actor, askedAt: string | null = null): Promise<{ step: ItemStep }> {
   const got = itemOf(raw);
   if (!got) return tryFailed(item, "bad_answer", true, new Date(), actor);
   await db.update(writeQueue).set({ resultQboId: got.qboId, updatedAt: new Date() }).where(and(eq(writeQueue.id, item.id), isNull(writeQueue.resultQboId)));
@@ -259,11 +273,16 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
     const stock = counted ? (got.qtyOnHand ?? w.inventory!.qtyOnHand) : null;
     // The catalog read's own lock (src/lib/store/sync.ts), after the roster's, as a read takes them.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext('quickbooks'))`);
-    // Kept as the newest answer there is, so no read that began before it takes its place.
+    // Any size it already has, before its row in the list, as a checkout takes them.
+    await tx.select({ id: storeOption.id }).from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
+      .where(and(eq(storeItem.source, "quickbooks"), eq(storeOption.sourceId, got.qboId))).orderBy(asc(storeOption.id)).for("update", { of: storeOption });
+    // One just made is dated now, so no read that began before it existed takes its place; one found, by when it was
+    // looked for, so it takes the place of no newer answer (a checkout's count).
+    const readAt = askedAt === null ? sql`clock_timestamp()` : sql`${askedAt}::timestamptz`;
     await tx.insert(qboItem).values({ qboId: got.qboId, name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
-      taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, category: null, realmId: item.realmId, readAt: sql`clock_timestamp()` })
-      .onConflictDoUpdate({ target: qboItem.qboId, set: { name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
-        taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, realmId: item.realmId, readAt: sql`clock_timestamp()` } });
+      taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, category: null, realmId: item.realmId, readAt })
+      .onConflictDoUpdate({ target: qboItem.qboId, ...(askedAt === null ? {} : { setWhere: sql`(${qboItem.readAt} < ${askedAt}::timestamptz or ${qboItem.readAt} > clock_timestamp())` }), set: { name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
+        taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, realmId: item.realmId, readAt } });
     let [already] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.sourceId, got.qboId)));
     const [from] = w.fromItemId === null ? [] : await tx.select({ id: storeItem.id }).from(storeItem)
       .where(and(eq(storeItem.id, w.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).for("update");
@@ -296,8 +315,8 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
 
 /**
  * One try of a queued item create: the worker's queue job (`mayWait`) and the try made at once. One that may already
- * have reached QuickBooks (`sent`) is looked for first, by its name among QuickBooks' items, and taken as made when it
- * is there; only otherwise is it sent again.
+ * have reached QuickBooks (`sent`) is looked for first, by its id or its name, and taken as made when it is there and is what
+ * was asked for; another item of its name waits for staff; only when there is none is it sent again.
  */
 export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolean; actor?: Actor }): Promise<{ step: ItemStep; code?: string }> {
   const w = item.request;
@@ -306,13 +325,15 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
   if (item.sent) {
     // One read: the item's own, once QuickBooks has said its id, or the items of this exact name, inactive ones too.
     let all: Record<string, unknown>[];
+    const [clock] = await db.execute<{ at: string }>(sql`select clock_timestamp()::text as at`);
     const read = { realmId: item.realmId, timeoutMs: READ_TIMEOUT_MS, ...(o.mayWait ? {} : { failFast: true }) };
     try { all = item.resultQboId !== null ? await qboItemsById([item.resultQboId], read) : await qboItemsNamed(w.name, read); } catch (e) {
       if (!(e instanceof QboError)) throw e;
       return tryFailed(item, `check_${e.code}`, true, now, actor, e.tid);
     }
-    const found = all.find((r) => (item.resultQboId !== null && r.Id === item.resultQboId) || (typeof r.Name === "string" && r.Name.trim().toLowerCase() === w.name.toLowerCase()));
-    if (found) return made(item, w, found, "found", actor);
+    const found = all.find((r) => (item.resultQboId !== null ? r.Id === item.resultQboId : typeof r.Name === "string" && r.Name.trim().toLowerCase() === w.name.toLowerCase()));
+    if (found && (item.resultQboId !== null || isWhatWasAsked(found, w))) return made(item, w, found, "found", actor, clock!.at);
+    if (found) return refused(item, w, OTHER_ITEM, actor, false);
     if (item.resultQboId !== null) return tryFailed(item, "made_not_found", true, now, actor);
   }
   try {

@@ -27,6 +27,7 @@ import { square } from "@/plugins/square/plugin";
 import { stripe } from "@/plugins/stripe/plugin";
 import { storeBooks } from "@/plugins/quickbooks/store/catalog";
 import { countsBefore, countsLeft } from "@/plugins/quickbooks/store/counts";
+import { readItems } from "@/plugins/quickbooks/money/items";
 import { askItemCreate } from "@/plugins/quickbooks/store/item-create";
 import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
@@ -320,6 +321,58 @@ describe("reads of QuickBooks over 24 hours", { timeout: DAY_TEST_MS }, () => {
     expect((await db.select().from(storeItem).where(eq(storeItem.sourceId, "14")))[0]!.goneAt).toBeNull();
   });
 
+  it("an older list that comes back last never brings back an item a newer one no longer has, whoever read the newer one", async () => {
+    await syncCatalog(quickbooks);
+    for (const newer of [() => syncCatalog(quickbooks), () => readItems({ actor: { door: "system", id: null, label: "test" }, ip: null })]) {
+      stub.items.find((i) => i.Id === "12")!.Active = true;
+      await syncCatalog(quickbooks);
+      const old = stub.items.map((i) => ({ ...i }));
+      stub.beforeItemsAnswer = async () => {
+        stub.beforeItemsAnswer = null;
+        stub.items = stub.items.filter((i) => i.Id !== "12"); // what QuickBooks answers once it is inactive
+        expect((await newer()).ok).toBe(true);
+        return old;
+      };
+      expect((await syncCatalog(quickbooks)).ok).toBe(true);
+      expect(await db.select().from(qboItem).where(eq(qboItem.qboId, "12"))).toEqual([]);
+      expect((await db.select().from(storeItem).where(eq(storeItem.sourceId, "12")))[0]!.goneAt).not.toBeNull();
+      stub.items = old;
+    }
+  });
+
+  it("a checkout's newer count stands while an older list's words are still kept, and a time ahead of the clock holds nothing", async () => {
+    await syncCatalog(quickbooks);
+    stub.beforeItemsAnswer = async () => {
+      stub.beforeItemsAnswer = null;
+      await db.update(qboItem).set({ qtyOnHand: 1, readAt: sql`clock_timestamp()` }).where(eq(qboItem.qboId, "13"));
+      return stub.items.map((i) => (i.Id === "13" ? { ...i, Name: "Joggers" } : i));
+    };
+    await syncCatalog(quickbooks);
+    expect((await db.select().from(qboItem).where(eq(qboItem.qboId, "13")))[0]).toMatchObject({ name: "Joggers", qtyOnHand: 1 });
+    expect(await left("13")).toBe(1);
+    // The database's clock was fast when these were kept, then put right.
+    await db.update(qboItem).set({ qtyOnHand: 9, readAt: sql`clock_timestamp() + interval '1 day'` });
+    await db.execute(sql`update setting set value = value || jsonb_build_object('at', (clock_timestamp() + interval '1 day')::text) where key in ('quickbooks.items.read', 'store.catalog.saved.quickbooks')`);
+    stub.items[0]!.UnitPrice = 17;
+    stub.items.find((i) => i.Id === "13")!.QtyOnHand = 2;
+    await syncCatalog(quickbooks);
+    expect(await left("13")).toBe(2);
+    expect(await optionOf("11")).toMatchObject({ priceCents: 1700 });
+  });
+
+  it("an answer with nothing to sell saves nothing, not even that it was read", async () => {
+    await syncCatalog(quickbooks);
+    const old = stub.items.slice();
+    stub.beforeItemsAnswer = async () => {
+      stub.beforeItemsAnswer = null;
+      const read = vi.spyOn(quickbooks.slots["store.catalog"], "read").mockResolvedValueOnce([]);
+      try { expect(await syncCatalog(quickbooks)).toEqual({ ok: false, why: "empty_answer" }); } finally { read.mockRestore(); }
+      return old.map((i) => (i.Id === "11" ? { ...i, UnitPrice: 19 } : i));
+    };
+    expect((await syncCatalog(quickbooks)).ok).toBe(true);
+    expect(await optionOf("11")).toMatchObject({ priceCents: 1900 });
+  });
+
   it("an item priced here, with no price in QuickBooks, comes back when it is made active again", async () => {
     await syncCatalog(quickbooks);
     await db.update(storeItem).set({ ownSizes: true }).where(eq(storeItem.sourceId, "11"));
@@ -455,6 +508,11 @@ describe("a counted size at checkout", () => {
     expect(await leftAfter(() => invoiceOf(id, { state: "being_voided" }))).toEqual({ left: 3, sure: true }); // maybe put back
     expect(await leftAfter(() => invoiceOf(id, { state: "stuck" }))).toEqual({ left: 3, sure: true });
     await invoiceOf(id, { state: "invoiced" });
+    await invoiceOf(id, { flag: "missing" }); // gone from QuickBooks at the last check, so maybe put back
+    expect(await leftAfter(nothing)).toEqual({ left: 3, sure: false });
+    await invoiceOf(id, { flag: null });
+    expect(await leftAfter(() => invoiceOf(id, { flag: "missing" }))).toEqual({ left: 3, sure: false });
+    await invoiceOf(id, { flag: null });
     expect(await leftAfter(() => paid(id))).toEqual({ left: 5, sure: true });
 
     await fresh(); id = await order("invoiced");
@@ -504,6 +562,14 @@ describe("a counted size at checkout", () => {
     await syncCatalog(quickbooks);
     expect(await left("13")).toBe(8);
     expect((await checkout()).ok).toBe(true);
+  });
+
+  it("goes by QuickBooks' answer at checkout over a kept count dated ahead of the clock", async () => {
+    await add("13", 4);
+    await db.update(qboItem).set({ qtyOnHand: 9, readAt: sql`clock_timestamp() + interval '1 day'` }).where(eq(qboItem.qboId, "13"));
+    stub.items.find((i) => i.Id === "13")!.QtyOnHand = 2;
+    expect(await checkout()).toMatchObject({ ok: false, errors: [expect.stringContaining("Only 2 of Sweatpants"), expect.any(String)] });
+    expect(await db.select().from(storeOrder)).toEqual([]);
   });
 
   it("two families' checkouts at once never sell more than QuickBooks has", async () => {
@@ -596,6 +662,39 @@ describe("a create and the reads around it", () => {
     expect(calls.map((c) => c.query.get("query"))).toEqual(["select * from Item where Name = 'Band\\'s \\\\ hoodie' and Active in (true, false) startposition 1 maxresults 10"]);
     expect(await row()).toMatchObject({ state: "done" });
     expect(stub.items.filter((i) => i.Name === name)).toHaveLength(1);
+  });
+
+  it("never takes another item of that name for the one that was asked for: it waits for staff, and nothing more is sent", async () => {
+    await syncCatalog(quickbooks);
+    const other = ITEM("88", "Band hoodie", { UnitPrice: 32, Taxable: false, IncomeAccountRef: { value: "80" } });
+    for (const odd of [{ Active: false }, { Type: "Inventory" }, { UnitPrice: 33 }, { Taxable: true }, { IncomeAccountRef: { value: "99" } }]) {
+      await db.delete(writeQueue);
+      stub.items = stub.items.filter((i) => i.Name !== "Band hoodie");
+      stub.loseItemAnswer = true;
+      expect((await askItemCreate(ASK, op())).ok).toBe(true);
+      stub.items = [...stub.items.filter((i) => i.Name !== "Band hoodie"), { ...other, ...odd }]; // it never got there; this one did
+      await db.update(writeQueue).set({ nextTryAt: new Date(Date.now() - 1000) });
+      const from = stub.apiCalls().length;
+      await runWriteQueue(new Date(Date.now() + MIN));
+      expect(stub.apiCalls().slice(from).filter((c) => c.method === "POST"), JSON.stringify(odd)).toEqual([]);
+      expect((await db.select().from(writeQueue))[0], JSON.stringify(odd)).toMatchObject({ state: "stuck", lastCode: "other_item" });
+      expect(await db.select().from(storeItem).where(eq(storeItem.sourceId, "88"))).toEqual([]);
+    }
+  });
+
+  it("makes a product QuickBooks counts only on its own two stock accounts, by name, checked again before it is sent", async () => {
+    const counted = { ...ASK, kind: "counted", onHand: "4" };
+    const posts = () => stub.apiCalls().filter((c) => c.method === "POST" && c.path.endsWith("/item")).length;
+    for (const [n, name] of [[1, "Prepaid expenses"], [2, "Freight"]] as const) {
+      stub.accounts = ACCOUNTS.map((x, i) => (i === n ? { ...x, Name: name } : { ...x }));
+      await syncCatalog(quickbooks, undefined, { asked: true });
+      expect(await askItemCreate(counted, op())).toMatchObject({ ok: false, errors: [expect.stringContaining("QuickBooks needs an Inventory Asset account and a Cost of Goods Sold account")] });
+      stub.accounts = ACCOUNTS.map((x) => ({ ...x }));
+      await syncCatalog(quickbooks, undefined, { asked: true });
+      stub.accounts[n]!.Name = name; // renamed since it was read
+      expect(await askItemCreate(counted, op())).toMatchObject({ ok: false, errors: [expect.stringContaining("The accounts changed in QuickBooks")] });
+    }
+    expect(posts()).toBe(0);
   });
 
   it("sends the tax choice staff made, whatever the copy says", async () => {

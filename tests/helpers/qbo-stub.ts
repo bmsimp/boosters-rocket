@@ -253,9 +253,9 @@ export async function startQboStub(): Promise<QboStub> {
         if (!name || !(sent.IncomeAccountRef as { value?: unknown } | undefined)?.value) return json(400, fault("2020"));
         if (stub.items.some((i) => String(i.Name).toLowerCase() === name.toLowerCase())) return json(400, fault("6240"));
         const id = String(9000 + stub.items.length + 1);
-        const made = { Id: id, SyncToken: "0", Name: name, FullyQualifiedName: name, Type: sent.Type, UnitPrice: sent.UnitPrice, Taxable: sent.Taxable, Active: true,
+        const made = { Id: id, SyncToken: "0", Name: name, FullyQualifiedName: name, Type: sent.Type, UnitPrice: sent.UnitPrice, Taxable: sent.Taxable, Active: true, IncomeAccountRef: sent.IncomeAccountRef,
           ...(sent.Description !== undefined ? { Description: sent.Description } : {}),
-          ...(sent.TrackQtyOnHand ? { TrackQtyOnHand: true, QtyOnHand: sent.QtyOnHand } : {}) };
+          ...(sent.TrackQtyOnHand ? { TrackQtyOnHand: true, QtyOnHand: sent.QtyOnHand, AssetAccountRef: sent.AssetAccountRef, ExpenseAccountRef: sent.ExpenseAccountRef } : {}) };
         stub.items.push(made);
         if (stub.loseItemAnswer) { stub.loseItemAnswer = false; return json(503, {}); }
         return json(200, { Item: made });
