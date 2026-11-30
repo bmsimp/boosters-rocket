@@ -212,19 +212,26 @@ export async function saveDetails(itemId: string, input: { photo: string | null;
     if (w.kind !== "provider" || !w.plugin.slots["store.catalog"]?.portalAdditions) return { ok: false as const, errors: [NOT_ADDED_TO] };
     const [item] = await tx.select().from(storeItem).where(and(eq(storeItem.id, itemId), eq(storeItem.source, sourceOf(w)!), isNull(storeItem.goneAt))).for("update");
     if (!item) return { ok: false as const, errors: [GONE] };
-    const c = checkItem({ name: item.name, description: item.description, photo: input.photo, sizes: input.sizes });
+    const had = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, item.id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");
+    // What the source keeps is never taken from the form, so it is never checked as if staff had typed it: a price or a
+    // count the portal's own fields wouldn't take must not stop a photo being saved.
+    const isGroup = item.sourceId?.startsWith(GROUP_PREFIX) === true;
+    const sourceKeeps = isGroup || (!item.ownSizes && input.sizes.length === 1 && input.sizes[0]!.id !== null);
+    const c = checkItem({ name: item.name, description: item.description, photo: input.photo, sizes: !sourceKeeps ? input.sizes : input.sizes.map((s) => {
+      const was = had.find((h) => h.id === s.id);
+      return { ...s, price: "1", ...(isGroup || !was ? {} : { name: was.name }), ...(was?.stockAtSource ? { stock: "", stockWas: "" } : {}) };
+    }) });
     if (!c.ok) return c;
     if (c.photo !== null && c.photo !== item.photoId && !(await photoHeld(tx, c.photo, staffUserId))) {
       return { ok: false as const, errors: ["That photo isn't waiting to be saved any more. Add it again."] };
     }
-    const had = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, item.id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");
     for (const s of c.sizes) {
       if (s.id === null) continue;
       const was = had.find((h) => h.id === s.id);
       if (!was) return { ok: false as const, errors: [`${s.name} isn't one of this item's sizes any more. Close this and open it again.`] };
       if (s.stockTyped && !was.stockAtSource && was.stock !== s.stockWas) return { ok: false as const, errors: [`The stock of ${was.name} changed since you opened this, as an order came in. Close this and open it again.`] };
     }
-    const group = item.sourceId?.startsWith(GROUP_PREFIX) === true;
+    const group = isGroup;
     const one = had.length === 1 ? had[0]! : null;
     const sameOne = !item.ownSizes && !group && one !== null && c.sizes.length === 1 && c.sizes[0]!.id === one.id;
     if (group && (c.sizes.length !== had.length || c.sizes.some((s) => s.id === null))) {

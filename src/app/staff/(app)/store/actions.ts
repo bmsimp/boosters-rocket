@@ -6,7 +6,7 @@ import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { NO_STORE, markPickedUp, moveItem, setItemShown, undoPickedUp } from "@/lib/store/staff";
 import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
-import { syncCatalog } from "@/lib/store/sync";
+import { MAX_ITEMS, syncCatalog } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
 import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
 import { MAX_SIZES } from "@/lib/store/rules";
@@ -122,7 +122,7 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
   const name = w.plugin.nouns?.books ?? w.plugin.name;
   if (!r.ok) return { ok: false, errors: [`${name} couldn't be asked for its items just now. Try again in a little while. If it keeps happening, an Admin can check ${name} under Settings.`] };
   refreshItems();
-  return { ok: true, message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.` };
+  return { ok: true, message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.${r.items >= MAX_ITEMS && r.skipped > 0 ? ` Only ${MAX_ITEMS} items can be listed here.` : ""}` };
 });
 
 /** Mark paid's three fields, as the Drawer sends them. */

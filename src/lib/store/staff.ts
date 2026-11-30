@@ -64,11 +64,11 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
 /**
  * An item as Store items lists it: its sizes, the lowest and highest price, what is left, and whether families see it;
  * and how the store holds its sizes (`sizesAre`: the source's one, kept here, or a group of the source's items), its
- * source's ids (its own and its sizes', for the source's facts), and whether the source counts any of its stock.
+ * source's ids (its own and its sizes', for the source's facts), and whether the source counts all, some or none of its sizes' stock.
  */
 export type StaffItem = {
   id: string; name: string; photoId: string | null; shown: boolean; sizes: number; low: number; high: number; left: number | null;
-  sourceId: string | null; sizesAre: "source" | "here" | "group"; sizeSourceIds: string[]; countedAtSource: boolean;
+  sourceId: string | null; sizesAre: "source" | "here" | "group"; sizeSourceIds: string[]; countedAtSource: "all" | "some" | "none";
 };
 
 /** Every item of the club's store that its source still sells, shown ones first in their order, then the hidden by name. */
@@ -87,7 +87,7 @@ export async function storeItemsForStaff(): Promise<{ source: string | null; ite
       return { id: i.id, name: i.name, photoId: i.photoId, shown: i.shown, sizes: mine.length, low: prices.length ? Math.min(...prices) : 0, high: prices.length ? Math.max(...prices) : 0,
         left: lefts.some((l) => l === null) ? null : lefts.reduce<number>((n, l) => n + (l ?? 0), 0),
         sourceId: i.sourceId, sizesAre: i.sourceId?.startsWith(GROUP_PREFIX) ? "group" as const : i.ownSizes ? "here" as const : "source" as const,
-        sizeSourceIds: mine.flatMap((o) => (o.sourceId ? [o.sourceId] : [])), countedAtSource: mine.some((o) => o.stockAtSource) };
+        sizeSourceIds: mine.flatMap((o) => (o.sourceId ? [o.sourceId] : [])), countedAtSource: !mine.some((o) => o.stockAtSource) ? "none" as const : mine.every((o) => o.stockAtSource) ? "all" as const : "some" as const };
     }),
   };
 }

@@ -213,6 +213,22 @@ describe("checking out the portal's store through QuickBooks", () => {
   });
 });
 
+describe("the bag's way to pay", () => {
+  it("is named for a linked family whose line is only short of stock, and not at all when no line can go", async () => {
+    await fill(a);
+    await db.update(storeOption).set({ stock: 1 }).where(eq(storeOption.id, shirt.optionIds[0]!));
+    await db.update(storeOption).set({ stock: 0 }).where(eq(storeOption.id, cap.optionIds[0]!));
+    asParent(a.identity);
+    const short = await renderPage(BagPage);
+    expect(short).toMatch(/Pay \$[0-9.]+ online/);
+    expect(short).not.toContain("booster table");
+    await db.update(storeOption).set({ stock: 0 }).where(eq(storeOption.id, shirt.optionIds[0]!));
+    const none = await renderPage(BagPage);
+    expect(none).toContain("Check out</button>");
+    expect(none).not.toContain("booster table");
+  });
+});
+
 describe("paying at the booster table instead", () => {
   it("for a family with no link to QuickBooks, an item QuickBooks made inactive, and with QuickBooks off, sending nothing", async () => {
     await db.delete(accountingLink).where(and(eq(accountingLink.familyId, a.identity.familyId)));

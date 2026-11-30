@@ -53,8 +53,8 @@ async function smaller(file: File): Promise<Blob> {
 }
 
 /** A value the books keep, shown as text where a field would be. */
-function Fixed({ label, value }: { label: string; value: string }) {
-  return <div className="field"><span className="field-label">{label}</span><span className="store-fixed num">{value}</span></div>;
+function Fixed({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return <div className="field"><span className="field-label">{label}</span>{hint && <p className="field-hint">{hint}</p>}<span className="store-fixed num">{value}</span></div>;
 }
 
 /** `fresh`: Add an item, whose fields empty once it is added, ready for the next. */
@@ -139,7 +139,7 @@ export function ItemForm({ start, details, label, busyLabel, fresh = false, save
               : <TextInput id={`${id}-${s.key}-name`} label={`Size ${i + 1}`} maxLength={100} value={s.name} onChange={change(s.key, "name")} />}
             {details && (details.sizesAre === "group" || booksOne) ? <Fixed label={`${details.booksOf} price`} value={`$${s.price}`} />
               : <TextInput id={`${id}-${s.key}-price`} label="Price" inputMode="decimal" maxLength={12} value={s.price} onChange={change(s.key, "price")} />}
-            {s.atSource && !startsHere ? <Fixed label={`Counted in ${details?.booksName ?? "the books"}`} value={s.stock} />
+            {s.atSource && !startsHere ? <Fixed label="Left to sell" value={String(Math.max(0, Number(s.stock) - s.held))} hint={`Counted in ${details?.booksName ?? "the books"}`} />
               : <TextInput id={`${id}-${s.key}-stock`} label="In stock" inputMode="numeric" maxLength={6} value={s.stock} onChange={change(s.key, "stock")}
               hint={s.held > 0 ? `${s.held} in orders not paid yet` : undefined} />}
             {sizes.length > 1 && details?.sizesAre !== "group" && (

@@ -5,7 +5,7 @@
 // in QuickBooks (`quickbooks.store.books`). QuickBooks text is kept and drawn as text only. It reads no family. No
 // parent code may import it (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts).
 import "server-only";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db/client";
 import { qboItem, qboStoreInvoice, setting, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
@@ -48,9 +48,10 @@ export async function readStoreCatalog(): Promise<StoreCatalogItem[]> {
   const realmId = await getRosterSource();
   if (realmId === null) throw new Error("quickbooks_no_roster");
   await readStoreBooks(realmId).catch(() => undefined);
-  const items = await db.select().from(qboItem).where(and(eq(qboItem.realmId, realmId), eq(qboItem.active, true), inArray(qboItem.type, [...SOLD_TYPES])));
-  // An item with no price in QuickBooks isn't offered: it would sell for nothing.
-  return items.filter((i) => isQboId(i.qboId) && i.unitPriceCents !== null).map((i) => ({
+  const items = await db.select().from(qboItem).where(and(eq(qboItem.realmId, realmId), eq(qboItem.active, true), inArray(qboItem.type, [...SOLD_TYPES])))
+    .orderBy(sql`length(${qboItem.qboId})`, asc(qboItem.qboId)); // oldest first, so a list cut at its limit keeps the same items
+  // An item with no price in QuickBooks, or one of 0, isn't offered: it would sell for nothing.
+  return items.filter((i) => isQboId(i.qboId) && i.unitPriceCents !== null && i.unitPriceCents > 0).map((i) => ({
     sourceId: i.qboId, name: i.name, description: i.description,
     options: [{ sourceId: i.qboId, name: "One size", priceCents: i.unitPriceCents!,
       ...(i.type === "Inventory" && i.qtyOnHand !== null ? { stock: i.qtyOnHand + (invoiced.get(i.qboId) ?? 0) } : {}) }],

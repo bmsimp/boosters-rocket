@@ -69,18 +69,19 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       </span>
     ) },
     { key: "sizes", header: "Sizes", numeric: !adds, cell: (i) => (adds ? sizesWords(i) : i.sizes) },
-    { key: "price", header: "Price", numeric: true, cell: price },
+    { key: "price", header: "Price", numeric: true, cell: (i) => (i.sizes === 0 ? "None" : price(i)) },
     ...(adds ? [{ key: "tax", header: "Sales tax", cell: taxOf }] : []),
-    { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.countedAtSource ? <>{i.left}<span className="when">In {books}</span></> : i.left) },
-    { key: "shown", header: "In the store", cell: (i) => <StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge> },
+    { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.sizes === 0 ? "None" : i.countedAtSource === "none" ? i.left : <>{i.left}<span className="when">{i.countedAtSource === "all" ? "In" : "Some in"} {books}</span></>) },
+    { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Not in {books} now</StatusBadge>
+      : <StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>) },
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
       return e ? <ChangeItem item={e} /> : null;
     } }] : []),
     { key: "actions", header: "Actions", quiet: true, cell: (i) => {
-      const d = details.get(i.id);
+      const d = i.sizes > 0 ? details.get(i.id) : undefined; // a group whose items are all gone has only Ungroup
       const at = shown.findIndex((s) => s.id === i.id);
-      if (!d && at < 0) return null;
+      if (!d && at < 0 && i.sizesAre !== "group") return null;
       return (
         <span className="row-actions store-row-buttons">
           {d && <ChangeDetails item={d} books={books} />}
@@ -103,8 +104,8 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       {w.kind === "none" && <Notice tone="info" live="none">The club has no store yet. An Admin chooses where it is on <a href="/staff/settings/store">Settings, Store</a>.</Notice>}
       {create && await create.open({ e: ctx.effective })}
       {before.length > 0 && (
-        <Notice tone="warning" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "needs a" : "need a"} ${books} item`} titleId="before-h">
-          {before.length === 1 ? "It's" : "They're"} hidden until then.
+        <Notice tone="info" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "isn't" : "aren't"} in ${books}`} titleId="before-h">
+          {before.length === 1 ? "Create it only if you still sell it. It stays hidden until you show it." : "Create only the ones you still sell. They stay hidden until you show them."}
           <div className="box-foot"><LinkButton variant="tonal" href="#old-items-h">{before.length === 1 ? "See the item" : `See the ${before.length} items`}</LinkButton></div>
         </Notice>
       )}

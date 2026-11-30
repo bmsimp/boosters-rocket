@@ -1,11 +1,12 @@
 "use client";
-import { useId, useTransition, useState } from "react";
+import { useId, useRef, useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
 import { ActionOutcome, Button, ConfirmDialog, Sheet, TextInput, useBulkSelection } from "@/app/components/ui";
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { PRESS_MAX } from "@/lib/bulk";
+import { MAX_SIZES } from "@/lib/store/limits";
 import { sizeNamesOf } from "@/lib/store/size-names";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -38,6 +39,7 @@ export function GroupBulk({ rows, books, act }: {
   const router = useRouter();
   const ticked = (id: string) => (b.selection.allMatching ? !b.selection.except.has(id) : b.selection.ids.has(id));
   const chosen = rows.filter((r) => b.pageIds.includes(r.id) && ticked(r.id));
+  const answer = useRef<HTMLDivElement>(null);
   const id = useId(); // BulkSelect draws its actions twice (the bar and the phone's sheet): each copy's fields have their own ids
   const tickedCount = b.pageIds.filter(ticked).length;
   const sayOnPage = usePageAnswer();
@@ -56,12 +58,13 @@ export function GroupBulk({ rows, books, act }: {
     if (pending) return;
     start(async () => {
       const r = await safely(() => act(shownRows.map((x) => x.id), name, sizes), { ok: false, errors: [ACTION_FAILED] } as Done);
-      if (!r.ok) setState(r);
+      if (!r.ok) { setState(r); requestAnimationFrame(() => answer.current?.focus()); }
       if (r.ok) { sayOnPage?.(r); b.untick(shownRows.map((x) => x.id)); setOpen(false); router.refresh(); }
     });
   };
   // Offered only for two or more items ticked that can all be sizes; the open Sheet stays while its press runs.
   if (!open && tickedCount >= 2 && chosen.length !== tickedCount) return <span>Groups, and items with sizes kept here, can&apos;t be grouped as sizes.</span>;
+  if (!open && chosen.length > MAX_SIZES) return <span>An item has {MAX_SIZES} sizes at most.</span>;
   if (!open && chosen.length < 2) return null;
   return (
     <>
@@ -80,7 +83,7 @@ export function GroupBulk({ rows, books, act }: {
           ))}
           {shownRows.some((r) => r.shown) && shownRows.some((r) => !r.shown) && <p className="hint">Families will see every size, including items hidden now.</p>}
           {shownRows.filter((r) => r.photo).length > 1 && <p className="hint">Families see the first photo. The others come back if you ungroup.</p>}
-          {state && !state.ok && <ActionOutcome state={state} />}
+          {state && !state.ok && <ActionOutcome state={state} ref={answer} />}
         </div>
       </Sheet>
     </>

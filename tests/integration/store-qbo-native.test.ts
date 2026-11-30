@@ -108,6 +108,22 @@ describe("Items from QuickBooks", () => {
     expect(html).toContain("In QuickBooks");
   });
 
+  it("offers no item with a price of 0, and saves a photo or stock whatever price or count QuickBooks keeps", async () => {
+    stub.items.push(ITEM("20", "Priceless", { UnitPrice: 0 }), ITEM("21", "Grand piano", { UnitPrice: 25000 }),
+      ITEM("22", "Stickers", { Type: "Inventory", TrackQtyOnHand: true, QtyOnHand: 250000, UnitPrice: 1 }));
+    await syncCatalog(quickbooks);
+    expect(await storeRow("20")).toBeUndefined();
+    const piano = (await storeRow("21"))!, stickers = (await storeRow("22"))!;
+    const one = async (id: string) => (await optionsOf(id))[0]!;
+    const p = await one(piano.id), k = await one(stickers.id);
+    expect((await saveDetails(piano.id, { photo: null, sizes: [{ id: p.id, name: p.name, price: "25000.00", stock: "1", stockWas: "" }] }, keeper.id, op())).ok).toBe(true);
+    expect(await one(piano.id)).toMatchObject({ sourceId: "21", priceCents: 2_500_000, stock: 1 });
+    expect((await saveDetails(stickers.id, { photo: null, sizes: [{ id: k.id, name: k.name, price: "1.00", stock: "250000", stockWas: "250000" }] }, keeper.id, op())).ok).toBe(true);
+    expect(await one(stickers.id)).toMatchObject({ sourceId: "22", stock: 250000, stockAtSource: true });
+    // A size that isn't the item's is still refused.
+    expect((await saveDetails(piano.id, { photo: null, sizes: [{ id: k.id, name: "x", price: "1", stock: "", stockWas: "" }] }, keeper.id, op())).ok).toBe(false);
+  });
+
   it("finds items by name and category, and says when a group's sizes are taxed differently", async () => {
     await syncCatalog(quickbooks);
     asStaff(keeper);
@@ -136,6 +152,9 @@ describe("Items from QuickBooks", () => {
     await syncCatalog(quickbooks);
     const after = (await db.select().from(storeOption).where(eq(storeOption.id, pants.id)))[0]!;
     expect(after).toMatchObject({ stock: 9, held: 2 }); // 7 left to sell, as QuickBooks says
+    asStaff(keeper);
+    const drawer = await renderPage(StoreItemsPage, { searchParams: { details: (await storeRow("13"))!.id } });
+    expect(drawer).toMatch(/Left to sell<\/span><p class="field-hint">Counted in QuickBooks<\/p><span class="store-fixed num">7</);
   });
 });
 
@@ -266,7 +285,7 @@ describe("Create an item in QuickBooks", () => {
     expect(await audits("quickbooks.item.create.refused")).toHaveLength(1);
     const html = await renderPage(StoreItemsPage);
     expect(html).toContain("Needs a look");
-    expect(html).toContain("Ask someone who can open Reconciliation.");
+    expect(html).toContain("Ask someone who can change the roster to settle it on Reconciliation.");
     expect(await askItemCreate(ask(), op())).toEqual({ ok: false, errors: ["Band hoodie was asked for before and needs a look on Reconciliation first."] });
   });
 
@@ -372,7 +391,7 @@ describe("items set up the P3 way, and a change of company", () => {
     await syncCatalog(quickbooks);
     expect((await optionsOf(tee.itemId)).filter((o) => !o.goneAt)).toHaveLength(2);
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage)).toContain("2 items from the portal&#x27;s old store need a QuickBooks item");
+    expect(await renderPage(StoreItemsPage)).toContain("2 items from the portal&#x27;s old store aren&#x27;t in QuickBooks");
     expect((await askItemCreate(ask({ name: "Car magnet", fromItemId: lone.itemId }), op())).ok).toBe(true);
     expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ source: "quickbooks", ownSizes: true });
   });

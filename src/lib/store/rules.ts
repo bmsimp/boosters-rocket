@@ -18,8 +18,7 @@ export const STORE_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 export const STORE_PHOTO_MIME: Readonly<Record<StorePhotoType, string>> = { jpeg: "image/jpeg", png: "image/png" };
 /** The most characters of a staff note on an order (the schema's check holds the same number). */
 export const STORE_NOTE_MAX = 500;
-/** The most sizes one item of the portal's own store has. */
-export const MAX_SIZES = 30;
+export { MAX_SIZES } from "./limits";
 /** The most one size of the portal's own store may cost: $10,000.00. */
 export const MAX_PRICE_CENTS = 1_000_000;
 /** The most one size's stock count may be. */

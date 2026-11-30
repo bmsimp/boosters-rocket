@@ -66,7 +66,7 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
       {answer && <ActionOutcome state={answer} ref={focus} />}
       <div className="stack">
         <p><Button size="lg" busy={pending} aria-disabled={!ready || undefined} onClick={() => (ready ? pay() : undefined)}>{pending ? "One moment…" : button}</Button></p>
-        <p className="hint">{line}</p>
+        {line && <p className="hint">{line}</p>}
       </div>
     </>
   );
