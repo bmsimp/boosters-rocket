@@ -6,7 +6,9 @@ import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { NO_STORE, markPickedUp, moveItem, setItemShown, undoPickedUp } from "@/lib/store/staff";
 import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
+import { booksToMoveInto } from "@/lib/store/books-move";
 import { readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
+import { waitWords } from "./items/move-words";
 import { MAX_ITEMS } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
 import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
@@ -74,8 +76,9 @@ const only = (v: unknown, keys: readonly string[]): v is Record<string, unknown>
 const size = (v: unknown): v is SizeInput => only(v, ["id", "name", "price", "stock", "stockWas"])
   && (v.id === null || isUuid(v.id)) && str(v.name, 400) && str(v.price, 20) && str(v.stock, 20) && (v.stockWas === null || str(v.stockWas, 20));
 /** The item form's fields, as the page sends them: anything else is not from the page. */
-const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "photo", "sizes"])
+const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "photo", "sizes", "product"])
   && str(v.name, 1000) && str(v.description, 8000) && (v.photo === null || isUuid(v.photo))
+  && (v.product === undefined || v.product === null || (str(v.product, 30) && /^\d{1,19}$/.test(v.product)))
   && Array.isArray(v.sizes) && v.sizes.length <= MAX_SIZES + 5 && v.sizes.every(size);
 
 /**
@@ -85,18 +88,19 @@ const item = (v: unknown): v is ItemInput => only(v, ["name", "description", "ph
 export const saveItemAction = staffAction(ITEMS, async (ctx, itemId: unknown, input: unknown): Promise<Saved> => {
   if ((itemId !== null && !isUuid(itemId)) || !item(input)) return NOT_FROM_PAGE;
   const r = await saveItem(itemId, { name: input.name, description: input.description, photo: input.photo,
-    sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) }, ctx.staffUserId, op(ctx, ITEMS));
+    sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })),
+    ...(input.product === undefined ? {} : { product: input.product }) }, ctx.staffUserId, op(ctx, ITEMS));
   if (r.ok) refreshItems();
   return r;
 });
 
 /**
- * Change store details, for an item from the club's books (the store spec, section 9.3): its photo and sizes. The form
- * sends its name and description too, which are the books' and are not read here.
+ * Change store details, for an item from the club's books (the store spec, section 9.3): the store's own description,
+ * its photo and sizes. The form sends its name too, which is the books' and is not read here.
  */
 export const saveDetailsAction = staffAction(ITEMS, async (ctx, itemId: unknown, input: unknown): Promise<Saved> => {
   if (!isUuid(itemId) || !item(input)) return NOT_FROM_PAGE;
-  const r = await saveDetails(itemId, { photo: input.photo, sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) },
+  const r = await saveDetails(itemId, { description: input.description, photo: input.photo, sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) },
     ctx.staffUserId, op(ctx, ITEMS));
   if (r.ok) refreshItems();
   return r;
@@ -118,15 +122,31 @@ export const ungroupItemAction = staffAction(ITEMS, async (ctx, id: unknown): Pr
   return r;
 });
 
-/** Read items from the club's store plugin (QuickBooks, Square, Stripe) now, rather than at its next read. */
+/**
+ * Read items from the club's books (QuickBooks) now, rather than at their next read; with the store still the portal's
+ * and to move into them (section 9.5), the read that may move it. At most one read at a time, the worker's among them,
+ * and one a minute by staff (readCatalogNow()). A store plugin's items (Square, Stripe) have no such press.
+ */
 export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => {
   const w = await storeWhere();
-  if (w.kind !== "provider") return { ok: false, errors: [NO_STORE] };
-  const r = await readCatalogNow(w.plugin, op(ctx, ITEMS).actor);
-  const name = w.plugin.nouns?.books ?? w.plugin.name;
-  if (!r.ok) return { ok: false, errors: [`${name} couldn't be asked for its items just now. Try again in a little while, or ask an Admin to check ${name} under Settings.`] };
+  const into = w.kind === "portal" ? await booksToMoveInto() : null;
+  const plugin = into ?? (w.kind === "provider" ? w.plugin : null);
+  if (!plugin?.slots["store.catalog"]?.pace) return NOT_FROM_PAGE;
+  const r = await readCatalogNow(plugin, op(ctx, ITEMS).actor, { move: into !== null });
+  const name = plugin.nouns?.books ?? plugin.name;
+  if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `${name} is being read already. Reload the page in a minute to see its items.` };
+  if (!r.ok && r.why === "too_soon" && "seconds" in r) {
+    return { ok: true, status: "waiting", message: `Items were read less than a minute ago. You can read them again in ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"}.` };
+  }
   refreshItems();
-  const problem = await w.plugin.slots["store.catalog"]?.problem?.();
+  if (!r.ok) return { ok: false, errors: [`${name} couldn't be asked for its items just now. Try again in a little while, or ask an Admin to check ${name} under Settings.`] };
+  if (into) {
+    if (r.waits) return { ok: true, status: "attention", message: waitWords(r.waits, name) };
+    if ((await storeWhere()).kind === "portal") return { ok: true, status: "waiting", message: "Nothing changed. Reload the page to see how the store stands now." };
+    revalidatePath("/staff/settings/store");
+    return { ok: true, message: `The store's items are in ${name} now. Check which ones families see.` };
+  }
+  const problem = await plugin.slots["store.catalog"].problem?.();
   return { ok: true, ...(problem ? { status: "attention" as const } : {}), message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.items >= MAX_ITEMS && r.skipped > 0 ? " (the most that can be listed here)" : ""}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.${problem ? ` ${problem}` : ""}` };
 });
 

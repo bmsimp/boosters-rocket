@@ -322,6 +322,9 @@ export type StoreCounts = {
 /** What the source says of one of its items, for Store items' table (slot `store.itemFacts`): its category and its sales tax, as text. */
 export type StoreItemFacts = { category: string | null; taxable: boolean | null };
 
+/** A product a store item's sales go to in the books (slot `store.itemProducts`): its id in the books and its name, as text. */
+export type StoreItemProduct = { value: string; label: string; active: boolean };
+
 /** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
 export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
 /**
@@ -457,7 +460,7 @@ export type Slots = {
    */
   "store.catalog": {
     /** `asked`: staff pressed for it; otherwise it is the worker's. `now` is the read's own time. */
-    read(o: { asked: boolean; now: Date }): Promise<StoreCatalogItem[]>;
+    read(o: { asked: boolean; now: Date; signal?: AbortSignal }): Promise<StoreCatalogItem[]>;
     /** How often the worker reads it (src/lib/store/pace.ts). Left out: at every store job, every 15 minutes. */
     pace?: StorePace;
     /** For a source that takes an order's pieces out of its count before the portal lets go of them (QuickBooks): how its counts and the portal's holds fit together. Left out: `stock` as given. */
@@ -471,6 +474,11 @@ export type Slots = {
      * sizes), and a stock count for each size the source doesn't count.
      */
     portalAdditions?: boolean;
+    /**
+     * The books' product each of these portal items is tied to, in this `scope` (QuickBooks: the company), for the move
+     * of the portal's store into the books (src/lib/store/books-move.ts). Only books the store moves into have it.
+     */
+    portalLinks?(tx: Tx, scope: string, itemIds: readonly string[]): Promise<Map<string, string>>;
   };
   /**
    * What the source says of its items for Store items' table, by the source's ids (section 9.3): each one's category and
@@ -512,6 +520,18 @@ export type Slots = {
     cancel(providerRef: string): Promise<boolean>;
     /** How long an order waits for payment before the core asks `cancel` (QuickBooks' invoice: 7 days). Left out: a day. */
     waitingMs?: number;
+  };
+  /**
+   * The product of the books each item of the portal's own store sells to (slice P3: QuickBooks'), drawn as one more
+   * field of Add an item and Change this item while the accounting plugin that fills it pays for the store. `save` runs
+   * inside the item's save, in its transaction, and answers what changed for its audit row, or a refusal in words.
+   */
+  "store.itemProducts": {
+    label: string;
+    hint: string;
+    choices(): Promise<StoreItemProduct[]>;
+    chosen(itemIds: readonly string[], tx?: Tx): Promise<Map<string, StoreItemProduct>>;
+    save(tx: Tx, itemId: string, value: string | null): Promise<{ ok: true; before: string | null; after: string | null } | { ok: false; error: string }>;
   };
   /**
    * The source's notice that orders changed (the store spec, section 5), served by the core's one route,

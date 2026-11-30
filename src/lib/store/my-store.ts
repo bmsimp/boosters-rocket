@@ -33,7 +33,7 @@ export async function shownItems(w: StoreWhere, tx?: Tx): Promise<ShopItem[]> {
   const source = sourceOf(w);
   if (!source) return [];
   const q = tx ?? db;
-  const items = await q.select({ id: storeItem.id, name: storeItem.name, description: storeItem.description, photoId: storeItem.photoId }).from(storeItem)
+  const items = await q.select({ id: storeItem.id, name: storeItem.name, description: sql<string>`coalesce(nullif(${storeItem.ownDescription}, ''), ${storeItem.description})`, photoId: storeItem.photoId }).from(storeItem)
     .where(and(eq(storeItem.source, source), eq(storeItem.shown, true), isNull(storeItem.goneAt))).orderBy(asc(storeItem.place), asc(storeItem.name), asc(storeItem.id));
   if (items.length === 0) return [];
   const options = await q.select({ id: storeOption.id, itemId: storeOption.itemId, name: storeOption.name, priceCents: storeOption.priceCents, stock: storeOption.stock, held: storeOption.held, stockAtSource: storeOption.stockAtSource })

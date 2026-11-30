@@ -11,7 +11,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
-import { qboStoreInvoice, storeItem, storeOption } from "@/lib/db/schema";
+import { qboStoreInvoice, qboStoreItem, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 
 export async function endStoreInvoicesOfEarlierCompany(tx: Tx, o: { fromRealmId: string; toRealmId: string; actor: Actor; ip: string | null }): Promise<void> {
@@ -29,7 +29,9 @@ export async function endStoreInvoicesOfEarlierCompany(tx: Tx, o: { fromRealmId:
     await tx.update(storeOption).set({ sourceId: null, stockAtSource: false, goneAt: sql`coalesce(${storeOption.goneAt}, ${now.toISOString()}::timestamptz)`, updatedAt: now }).where(inArray(storeOption.itemId, ids));
     await tx.update(storeItem).set({ sourceId: sql`'ended-' || ${storeItem.id}::text`, shown: false, goneAt: sql`coalesce(${storeItem.goneAt}, ${now.toISOString()}::timestamptz)`, updatedAt: now }).where(inArray(storeItem.id, ids));
   }
-  if (ended.length === 0 && items.length === 0) return;
+  // A portal item's product (kept after the move of section 9.5 too) is an id of the earlier company's: cleared, as before.
+  const products = await tx.delete(qboStoreItem).where(eq(qboStoreItem.realmId, o.fromRealmId)).returning({ itemId: qboStoreItem.itemId });
+  if (ended.length === 0 && items.length === 0 && products.length === 0) return;
   await writeAudit({ actor: o.actor, action: "quickbooks.store_invoices.ended", ip: o.ip,
-    after: { fromRealmId: o.fromRealmId, toRealmId: o.toRealmId, ended: ended.length, orders: ended.map((e) => e.orderId), invoices: ended.flatMap((e) => (e.invoiceQboId ? [e.invoiceQboId] : [])), itemsEnded: items.length } }, tx);
+    after: { fromRealmId: o.fromRealmId, toRealmId: o.toRealmId, ended: ended.length, orders: ended.map((e) => e.orderId), invoices: ended.flatMap((e) => (e.invoiceQboId ? [e.invoiceQboId] : [])), itemsEnded: items.length, productsCleared: products.length } }, tx);
 }

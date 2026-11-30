@@ -1136,18 +1136,22 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
   .table:has(.store-row-stack) :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s2); }
   .table .t-quiet .store-row-stack .btn:not(.btn-text, dialog *) { min-width: 8rem; padding-block: var(--s1); } /* two lines, not three */
 }
-/* At a larger text size there is less room still, up to a wide screen: no picture, closer columns, and buttons as narrow
-   as their longest word. Three lines never fit a round end, so there a filled or outlined one has large corners (pressed,
-   it still takes its press shape); one with only words stays as it is. */
+/* At a larger text size its columns don't fit until a wide screen: each item is a card, as on a phone, its values side by
+   side under their labels and its buttons on a line of their own, fully round and each on one line. */
 @media (min-width: 840px) and (max-width: 1919.98px) {
-  :root:is([data-text="large"], [data-text="larger"]) {
-    .table:has(.store-row-stack) :is(.t-num, .badge) { white-space: normal; }
-    .table:has(.store-row-stack) .badge { padding-block: var(--s1); }
-    .table:has(.store-row-stack) :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s1); }
-    .table:has(.store-row-stack) .store-thumb { display: none; }
-    .table .t-quiet .store-row-stack { flex-direction: column; align-items: flex-end; }
-    .table .t-quiet .store-row-stack .btn:not(dialog *) { white-space: normal; min-width: 0; padding: var(--s1) var(--s2); }
-    .table .t-quiet .store-row-stack .btn:not(.btn-text, :active, dialog *) { --btn-r: var(--shape-l-inc); }
+  :root:is([data-text="large"], [data-text="larger"]) .store-table {
+    &, caption, tbody, tr, th, td { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    tbody tr { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--s3) var(--s4);
+      padding: var(--s4) var(--box-pad, 0px) var(--s4) calc(var(--box-pad, 0px) + 3.5rem); border-top: 1px solid var(--outline-variant); }
+    tbody tr:has(.bulk-check input:checked) { background: var(--secondary-container); color: var(--on-secondary-container); }
+    tbody :is(th, td) { height: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
+    tbody .t-check { position: absolute; top: var(--s4); left: var(--box-pad, 0px); }
+    tbody th[scope="row"], tbody td.t-quiet { grid-column: 1 / -1; }
+    .t-label { display: block; font: var(--label-m); font-weight: 500; line-height: 1.4; color: var(--on-surface-variant); }
+    tbody tr:has(.bulk-check input:checked) .t-label { color: inherit; }
+    .t-quiet .store-row-stack { flex-flow: row wrap; align-items: center; justify-content: flex-start; }
+    .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; min-width: 0; max-width: none; padding-block: 0; }
   }
 }
 @media (max-width: 599.98px) { .store-before > .list-row { flex-wrap: wrap; } .store-before .list-trail { flex: 1 0 100%; } }

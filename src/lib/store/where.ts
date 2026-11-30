@@ -42,6 +42,11 @@ export async function storeWhere(tx?: Tx): Promise<StoreWhere> {
   return books && books.key === where ? { kind: "provider", plugin: books } : { kind: "none" };
 }
 
+/** Holds where the store is until the transaction ends, as checkout does, so it can't move under a change to its items. */
+export async function holdStoreWhere(tx: Tx): Promise<void> {
+  await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, STORE_WHERE_KEY)).for("share");
+}
+
 /** The accounting plugin that is on when its own items can be the club's store (it fills `store.catalog`), or null. */
 export async function booksCatalog(tx?: Tx): Promise<Plugin | null> {
   const books = await accountingOn(tx);
@@ -53,21 +58,21 @@ export const sourceOf = (w: StoreWhere): string | null => (w.kind === "none" ? n
 
 /**
  * How families pay for an order (section 2): on the store plugin's own page; for a store in the books (QuickBooks,
- * section 9), on the books' invoice, when the books offer it to this family (`store.checkout`'s `offers`), else at the
- * booster table; for the portal's own store, at the booster table.
+ * section 9), and for the portal's own store while such books are on (slice P3), on the books' invoice, when the
+ * books offer it to this family (`store.checkout`'s `offers`), else at the booster table.
  */
 export type PayWay = { kind: "provider" | "accounting"; plugin: Plugin } | { kind: "table" };
 
 export async function payWayOf(w: StoreWhere, tx?: Tx, forBag?: { familyId: AppFamilyId; itemIds: readonly string[] }): Promise<PayWay | null> {
   if (w.kind === "none") return null;
-  if (w.kind === "portal") return { kind: "table" };
-  if (w.plugin.kind !== "accounting") return { kind: "provider", plugin: w.plugin };
-  const checkout = w.plugin.slots["store.checkout"];
-  if (!checkout) return { kind: "table" };
+  if (w.kind === "provider" && w.plugin.kind !== "accounting") return { kind: "provider", plugin: w.plugin };
+  const books = w.kind === "portal" ? await accountingOn(tx) : w.plugin;
+  const checkout = books?.slots["store.checkout"];
+  if (!books || !checkout) return { kind: "table" };
   // For one family's bag: the books may not take this family's payment online (no link, or an item no longer sold
   // there), and then it pays at the booster table (the spec, section 4). The family is the session's, never a page's.
   if (forBag && checkout.offers && !(await checkout.offers(forBag, tx))) return { kind: "table" };
-  return { kind: "accounting", plugin: w.plugin };
+  return { kind: "accounting", plugin: books };
 }
 
 /** A name's possessive: "QuickBooks'", "Square's". */

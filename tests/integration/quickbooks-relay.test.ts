@@ -752,7 +752,7 @@ describe("refreshing through Boosters Rocket", () => {
     const ctrl = new AbortController();
     const { qboGet } = await import("@/plugins/quickbooks/connection/client");
     qbo.accessTokens.add("relay-at-1");
-    const read = qboGet("companyinfo/1", {}, { signal: ctrl.signal });
+    const read = qboGet("companyinfo/1", {}, { reason: "staff", signal: ctrl.signal });
     setTimeout(() => ctrl.abort(), 20);
     await expect(read).rejects.toBeInstanceOf(QboError);
     await vi.waitFor(async () => expect(openRefresh(await row())).toBe("relay-rt-1"), { timeout: 3000 });

@@ -193,7 +193,7 @@ const ACCOUNTS_CHANGED = "accounts_changed";
 async function accountsStand(w: StoreItemWrite, realmId: string, mayWait: boolean): Promise<boolean> {
   const need = [[w.incomeAccountQboId, "Income", w.incomeAccountName], ...(w.inventory ? [[w.inventory.assetAccountQboId, "Other Current Asset", w.inventory.assetAccountName],
     [w.inventory.expenseAccountQboId, "Cost of Goods Sold", w.inventory.expenseAccountName]] : [])] as const;
-  const rows = await qboAccountsById([...new Set(need.map(([id]) => id!))], { realmId, timeoutMs: READ_TIMEOUT_MS, ...(mayWait ? {} : { failFast: true }) });
+  const rows = await qboAccountsById([...new Set(need.map(([id]) => id!))], { reason: "store_items", realmId, timeoutMs: READ_TIMEOUT_MS, ...(mayWait ? {} : { failFast: true }) });
   return need.every(([id, type, name]) => {
     const a = rows.find((r) => r.Id === id);
     return a !== undefined && a.Active !== false && a.AccountType === type && typeof a.Name === "string" && a.Name.trim().slice(0, 200) === name;
@@ -332,7 +332,7 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
     // One read: the item's own, once QuickBooks has said its id, or the items of this exact name, inactive ones too.
     let all: Record<string, unknown>[];
     const [clock] = await db.execute<{ at: string }>(sql`select clock_timestamp()::text as at`);
-    const read = { realmId: item.realmId, timeoutMs: READ_TIMEOUT_MS, ...(o.mayWait ? {} : { failFast: true }) };
+    const read = { reason: "store_items" as const, realmId: item.realmId, timeoutMs: READ_TIMEOUT_MS, ...(o.mayWait ? {} : { failFast: true }) };
     try { all = item.resultQboId !== null ? await qboItemsById([item.resultQboId], read) : await qboItemsNamed(w.name, read); } catch (e) {
       if (!(e instanceof QboError)) throw e;
       return tryFailed(item, `check_${e.code}`, true, now, actor, e.tid);
@@ -360,7 +360,7 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
   let answer: Record<string, unknown>;
   try {
     answer = await qboCreateItem({ name: w.name, type: w.type, priceCents: w.priceCents, description: w.description, incomeAccountQboId: w.incomeAccountQboId, taxable: w.taxable,
-      inventory: w.inventory }, { realmId: item.realmId, mayWait: o.mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
+      inventory: w.inventory }, { realmId: item.realmId, reason: "store_items", mayWait: o.mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);

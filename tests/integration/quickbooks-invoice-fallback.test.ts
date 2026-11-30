@@ -34,11 +34,11 @@ describe("the invoice query falls back to one customer at a time", () => {
     await seedConnected(stub);
     stub.refuseInQuery = true;
     stub.failQueryFrom = 2; // the in-form is refused, then the first one-customer query fails
-    expect(await codeOf(qboInvoices(["10", "12"]))).toBe("http_500");
+    expect(await codeOf(qboInvoices(["10", "12"], { reason: "staff" }))).toBe("http_500");
     expect(queries()).toEqual([IN, ONE("10")]);
     stub.reset(); stub.accessTokens.add("at-seed");
     stub.invoices = [inv("1", "10"), inv("2", "12")];
-    expect(await qboInvoices(["10", "12"])).toHaveLength(2);
+    expect(await qboInvoices(["10", "12"], { reason: "staff" })).toHaveLength(2);
     expect(queries()).toEqual([IN]); // the in-form is tried first again
   });
 
@@ -46,7 +46,7 @@ describe("the invoice query falls back to one customer at a time", () => {
     await seedConnected(stub);
     stub.refuseInQuery = true;
     stub.invoices = [inv("1", "10"), inv("2", "12"), inv("3", "20")];
-    const rows = await qboInvoices(["10", "12"]);
+    const rows = await qboInvoices(["10", "12"], { reason: "staff" });
     expect(rows.map((r) => r.Id)).toEqual(["1", "2"]);
     expect(rows.map((r) => r.InvoiceLink)).toEqual(["https://connect.intuit.com/t/1", "https://connect.intuit.com/t/2"]);
     expect(queries()).toEqual([IN, ONE("10"), ONE("12")]);
@@ -57,14 +57,14 @@ describe("the invoice query falls back to one customer at a time", () => {
     await seedConnected(stub);
     stub.refuseInQuery = true;
     stub.invoices = [inv("1", "10"), inv("2", "12")];
-    expect(await qboInvoices(["12", "10"])).toHaveLength(2);
+    expect(await qboInvoices(["12", "10"], { reason: "staff" })).toHaveLength(2);
     expect(queries()).toEqual([ONE("12"), ONE("10")]);
   });
 
   it("another failure is not taken for a refusal of the form", async () => {
     await seedConnected(stub);
     stub.failNext = 1;
-    expect(await codeOf(qboInvoices(["10", "12"]))).toBe("http_500");
+    expect(await codeOf(qboInvoices(["10", "12"], { reason: "staff" }))).toBe("http_500");
     expect(stub.apiCalls()).toHaveLength(1);
   });
 });

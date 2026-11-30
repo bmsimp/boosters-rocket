@@ -4,6 +4,11 @@
 export type SizeRow = { key: string; id: string | null; name: string; price: string; stock: string; stockWas: string | null; held: number; atSource?: boolean };
 /** What the form starts with. */
 export type ItemStart = { name: string; description: string; photoId: string | null; sizes: SizeRow[] };
+/**
+ * The books' product field, while the books pay for the store: its words, the products to choose from (each its id in
+ * the books and its name, as text), and the item's own (null for none).
+ */
+export type ProductStart = { label: string; hint: string; choices: { value: string; label: string }[]; value: string | null };
 /** What a save answers: on success, the item's sizes as saved, so a second save starts from them. */
 export type Saved = { ok: true; message: string; itemId: string; sizes: { id: string; name: string; priceCents: number; stock: number | null; held: number }[] } | { ok: false; errors: string[] };
 /** A price in cents as the field shows it: "18.00". */

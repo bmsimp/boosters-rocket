@@ -1101,7 +1101,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE store_option SET stock_at_source = false, price_cents = 12500 WHERE item_id = ${ids.group} AND source_id = '9204'`;
     await sql`UPDATE store_item SET name = 'Sweatshirts' WHERE id = ${ids.group}`;
     const size = page.viewportSize()!;
-    for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [840, 1200, 1280, 1440, 1599, 1600, 1919, 1920, 2560] : [size.width]) {
+    for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [840, 1200, 1280, 1440, 1599, 1600, 1919, 1920, 2560] : [390]) {
       await page.setViewportSize({ width, height: size.height });
       await page.goto("/staff/store/items");
       await expect(page.getByText("Can't be sold now")).toBeVisible();
@@ -1113,10 +1113,36 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       });
       expect.soft(Math.round(past), `the table past its card at ${width}px, ${textSize} text`).toBeLessThanOrEqual(0);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll at ${width}px, ${textSize} text`).toBe(0);
-      if (textSize === "larger" && width === 1200) await page.screenshot(shot("store-q1-grouped-1200-larger", info.project.name));
+      // Every row button is fully round, a 48px target, and holds all its words.
+      const buttons = await page.locator(".table .store-row-stack .btn:not(dialog *)").evaluateAll((all) => all.map((b) => {
+        const r = b.getBoundingClientRect();
+        return { label: (b.textContent ?? "").slice(0, 40), round: parseFloat(getComputedStyle(b).borderTopLeftRadius) >= r.height / 2, tall: Math.round(r.height), clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 };
+      }));
+      expect.soft(buttons.length, "row buttons").toBeGreaterThan(6);
+      expect.soft(buttons.filter((b) => !b.round || b.tall < 48 || b.clipped), `row buttons at ${width}px, ${textSize} text`).toEqual([]);
+      if (textSize !== "standard" && [390, 1200, 1440, 1920].includes(width)) await page.screenshot(shot(`store-q1-grouped-${textSize}-${width}`, info.project.name));
       if (textSize === "standard" && (width === 1200 || width === size.width)) await page.screenshot(shot(`store-q1-grouped${width === 1200 ? "-1200" : ""}`, info.project.name));
     }
     await page.setViewportSize(size);
+
+    // Read items pressed again less than a minute after staff's last read began: refused before anything is asked.
+    await sql`INSERT INTO setting (key, value) VALUES ('store.catalog.pace.quickbooks', ${sql.json({ scope: REALM, triedAt: new Date().toISOString(), failures: 0, failed: false, okAt: new Date().toISOString(), reading: null, staffAt: new Date(Date.now() - 5_000).toISOString() })})
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    await page.goto("/staff/store/items");
+    await page.getByRole("button", { name: "Read items from QuickBooks" }).click();
+    await expect(page.getByText(/Items were read less than a minute ago\. You can read them again in \d+ seconds?\./)).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-read-limit", info.project.name));
+    await sql`DELETE FROM setting WHERE key = 'store.catalog.pace.quickbooks'`;
+
+    // The portal's store before it has moved into QuickBooks: staff read that it hasn't, and why.
+    await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
+    await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
+    await page.goto("/staff/store/items");
+    await expect(page.getByText("This store hasn't moved to QuickBooks yet")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-not-moved", info.project.name));
+    await sql`UPDATE setting SET value = ${sql.json({ where: "quickbooks" })} WHERE key = 'store.where'`;
 
     await page.goto("/staff/settings/store");
     await expect(page.getByRole("heading", { name: "Where is the club's store?" })).toBeVisible();
@@ -1132,7 +1158,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group})`;
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;
     await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205') AND realm_id = ${REALM}`;
-    await sql`DELETE FROM setting WHERE key = 'quickbooks.store.books'`;
+    await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks')`;
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }
@@ -1163,5 +1189,35 @@ test("the Health page's Notifications line, for the owner to look at", async ({ 
   } finally {
     await parent.close();
     if (!hadKeys) await sql`DELETE FROM setting WHERE key = 'push.vapid'`;
+  }
+});
+
+// The Health page's line about the calls to QuickBooks (docs/agents/quickbooks-writes.md, "The count of calls"): with
+// nothing counted, 5 full days counted and 30, at each width, on counts put in here and taken away after. Days are
+// counted back from today, so the 30 cover last month too. Light at each width, and dark for the longest words.
+test("the Health page's line about calls to QuickBooks, for the owner to look at", async ({ page }, info) => {
+  const reads = (days: number) => sql`INSERT INTO qbo_call_count (day, environment, kind, reason, outcome, count)
+    SELECT (now() AT TIME ZONE 'UTC')::date - back, 'production', kind, reason, '2xx', n FROM generate_series(0, ${days}::int) AS back,
+      (VALUES ('query', 'money_run', 320), ('record', 'money_run', 260), ('query', 'parent', 45), ('query', 'store_orders', 30), ('query', 'roster', 2), ('write', 'write_queue', 4)) AS v(kind, reason, n)`;
+  const line = page.locator('li[data-health="quickbooks_calls"]');
+  const look = async (name: string, says: string) => {
+    await page.goto("/staff/settings/health");
+    await expect(line).toContainText(says);
+    await settle(page);
+    await page.screenshot(shot(`health-calls-${name}`, info.project.name));
+    await line.screenshot({ path: `test-results/screenshots/health-calls-line-${name}-${info.project.name}.png` });
+  };
+  await sql`DELETE FROM qbo_call_count`;
+  try {
+    await look("none", "No calls to QuickBooks have been counted yet.");
+    await reads(6);
+    await look("5-days", "in the 5 full days counted so far");
+    await sql`DELETE FROM qbo_call_count`;
+    await reads(31);
+    await look("30-days", "in the last 30 full days");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await look("30-days-dark", "in the last 30 full days");
+  } finally {
+    await sql`DELETE FROM qbo_call_count`;
   }
 });

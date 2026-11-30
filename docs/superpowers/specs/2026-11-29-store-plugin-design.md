@@ -331,11 +331,26 @@ He then approved section 9 and its mock screens (2026-11-29).
 
 ### 9.7 As built in slice Q1
 
-Where the build is simpler than 9.3 and 9.4 said: the description families read is QuickBooks' (no "Words for
-families"); a size kept here has a price of its own, starting at QuickBooks' price, rather than following it; Create an
+Where the build is simpler than 9.3 and 9.4 said: a size kept here has a price of its own, starting at QuickBooks' price, rather than following it; Create an
 item in QuickBooks holds only QuickBooks' fields, and the photo and sizes are added with Change store details once it is
 made; turning QuickBooks off leaves no store (the store reads as none), rather than moving the setting; and the check
 of the portal's requests doesn't make an item yet.
+
+The move of 9.5 is built as approved: the upgrade (`0076_store_qbo_native`, columns only) leaves every item as it is, and
+the first complete read that passes its checks moves the store in its own save. Until then the store and its checkout
+are P3's, unchanged. Where 9.5 left a choice, or the lead decided on 2026-11-30:
+
+- **The one exception, for the owner to see before the merge:** an item whose product that read shows can't be sold
+  (inactive, missing, of a kind the store doesn't sell, or **with no price above 0**, as a generic "Spirit wear sales"
+  may be) isn't moved. It is kept, hidden and listed, like an item with no product. 9.5 says every tied item moves.
+- **`qbo_store_item` is kept** after the move, though 9.3 says Q1 drops it. Dropping it needs the owner's approval in a
+  later change. A change of company still clears it.
+- **9.5 names what a moved item keeps, and its name isn't there:** its name becomes QuickBooks', as 9.3 has it. A
+  description kept is the store's own (9.3's description for families, blank for QuickBooks').
+- **It doesn't move** when the read lists nothing to sell, or when families see items now and would see none. A club
+  that chose its store since the upgrade, or turned QuickBooks on since with the portal's store, never moves by itself.
+  9.5 doesn't say what to do in these cases, so nothing is moved and staff read why (after turning QuickBooks on, an
+  Admin chooses in Store settings).
 
 ### 9.8 How often QuickBooks is read (2026-11-30)
 
@@ -351,10 +366,13 @@ of them together; creates and updates aren't metered). The lead asked for fewer 
 | Create an item in QuickBooks | One read, of the accounts it names alone, just before each send: one no longer active, of another kind or of another name refuses it, with nothing sent. When an earlier try may have reached QuickBooks, one read looks for the item first (below). The sales tax is what staff chose. The made item is kept from QuickBooks' answer, with no read after it. |
 | A checkout with a size QuickBooks counts | One read, of those items alone, just before the order is taken. No item read for any other bag. After any QuickBooks checkout, as before, one read of the family's invoices fetches the Pay link when the create's answer has none, which is what QuickBooks does. |
 | Orders waiting for payment | Every 15 minutes, as before, ahead of the items and apart from them. |
+| The portal's store, before it moves (9.5) | The first read as soon as the store job next runs. After one that failed: after 1, 2, 4, then every 6 hours. After a good one that moved nothing: once a day, or when staff press. |
 | Beside the store | The money run reads the whole item list too, about once a day, and staff can on a payment requirement, as before. Neither is in the store's own counts. |
 
 Each is one request when nothing goes wrong. A 401 renews the sign-in and asks once more, a staff press asks again when
-QuickBooks is busy, and 1,000 items or more take another request each 1,000. Staff's press has no limit of its own.
+QuickBooks is busy, and 1,000 items or more take another request each 1,000. Staff's press isn't taken while any
+read of the items is under way, nor within 60 seconds of the start of staff's last, however it ended; it then makes no
+request and says when it can be pressed.
 
 - **Counted stock.** QuickBooks takes an invoice for more than it has, so a count an hour old could sell what the
   club had already sold elsewhere. Checkout asks for the counts itself, and what the family reads before then may be

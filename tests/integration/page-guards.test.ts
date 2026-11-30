@@ -190,6 +190,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
 const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string }[] = [
   { module: "@/lib/push/queue", names: "all", why: "Web Push's queue and its sending read every device's subscription, of every family" },
   { module: "@/lib/push/sender", names: "all", why: "it posts to push services; only the worker's queue sends" },
+  { module: "@/plugins/quickbooks/calls-line", names: "all", why: "the estimate of the whole club's calls to QuickBooks is for Admins, on the Health page" },
   { module: "@/plugins/quickbooks/books/queries", names: "all", why: "loadRosterPage(), rosterFamilies() and rosterEntry() load every family in the club" },
   { module: "@/lib/parents/directory", names: ["listPeople", "getPerson", "familySignins"], why: "they return other families' names, a family's guardians, or a block reason (see the note at the top of the module)" },
   { module: "@/lib/seasons/setup", names: "all", why: "a requirement's chosen list names other families and students" },
@@ -203,6 +204,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/read-back", names: "all", why: "the read-back of every family's orders from the plugins they were paid through, for the webhook and the worker" },
+  { module: "@/lib/store/books-move", names: "all", why: "the move of the portal's store into the books, for the worker and staff (section 9.5)" },
   { module: "@/lib/store/pace", names: "all", why: "when a store plugin's catalog is read, for the worker and staff (section 9.8)" },
   { module: "@/lib/store/groups", names: "all", why: "Group as sizes and Ungroup: they change what every family can buy (the store spec, slice Q1)" },
   { module: "@/plugins/quickbooks/store/catalog", names: "all", why: "the read of the club's whole QuickBooks item list and its accounts, for the worker and staff (slice Q1)" },

@@ -32,7 +32,7 @@ export const quickbooks = {
   ],
   auditActions: Object.fromEntries(Object.entries(ACTION_NAMES).filter(([action]) => ours(action))),
   tables: ["qbo_connection", "qbo_customer_type", "qbo_customer", "qbo_item", "family_money", "write_queue", "qbo_check_run", "qbo_check_record",
-    "accounting_link", "accounting_link_ended", "buyout", "qbo_store_invoice"],
+    "accounting_link", "accounting_link_ended", "buyout", "qbo_store_item", "qbo_store_invoice", "qbo_call_count"],
   settings: "quickbooks",
   pages: [
     { path: "/staff/settings/quickbooks", door: "staff", permission: "Settings.QuickBooks.ReadWrite" },
@@ -58,8 +58,8 @@ export const quickbooks = {
   ],
   // Today's jobs, in today's order (slice P3): the worker runs them after the core's, only while QuickBooks is on.
   runJobs: async (now) => (await import("@/plugins/quickbooks/worker-jobs")).runQuickBooksJobs(now),
-  // Its lines on the Health page (slice P3): the connection, Boosters Rocket Connect, the read of every family's invoices
-  // and the buy-out check.
+  // Its lines on the Health page (slice P3): the connection, Boosters Rocket Connect, the read of every family's invoices,
+  // the buy-out check and the estimate of the calls Intuit meters.
   health: async (now) => (await import("@/plugins/quickbooks/health-lines")).quickbooksHealthLines(now),
   // Turning it off (slice P9): refused while a change is on its way, a buy-out is half made or a change of company is
   // under way; the payments QuickBooks last showed as paid, for the carry-over; and Disconnect, keeping links and figures.
@@ -206,6 +206,7 @@ export const quickbooks = {
       problem: async () => (await import("@/plugins/quickbooks/store/catalog")).booksProblem(),
       manageUrl: "https://qbo.intuit.com/app/items",
       portalAdditions: true,
+      portalLinks: async (tx, scope, ids) => (await import("@/plugins/quickbooks/store/products")).portalLinks(tx, scope, ids),
     },
     "store.itemFacts": async (ids) => (await import("@/plugins/quickbooks/store/catalog")).storeItemFacts(ids),
     "store.createItem": {
@@ -220,6 +221,14 @@ export const quickbooks = {
       states: async (refs) => (await import("@/plugins/quickbooks/store/writes")).storeInvoiceStates(refs),
       cancel: async (ref) => (await import("@/plugins/quickbooks/store/writes")).cancelStoreInvoice(ref),
       waitingMs: 7 * 86_400_000,
+    },
+    // Until the portal's own store has moved into QuickBooks (section 9.5), each of its items sells to a product, as before.
+    "store.itemProducts": {
+      label: "QuickBooks product",
+      hint: "Where this item's sales go in your books. Families pay for an item with none at the booster table.",
+      choices: async () => (await import("@/plugins/quickbooks/store/products")).productChoices(),
+      chosen: async (ids, tx) => (await import("@/plugins/quickbooks/store/products")).chosenProducts(ids, tx),
+      save: async (tx, itemId, value) => (await import("@/plugins/quickbooks/store/products")).saveProduct(tx, itemId, value),
     },
     "parent.contactSaved": async (_familyId, whose) => {
       const { CONTACT_COPY } = await import("@/lib/parents/contact-edits");

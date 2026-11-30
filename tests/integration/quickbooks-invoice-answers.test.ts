@@ -44,32 +44,32 @@ describe("an invoice answer is taken only in the shape QuickBooks gives", () => 
   ])("refuses a 200 that is %s", async (_what, body) => {
     stub.invoices = [inv("1", "10")];
     stub.oddInvoiceAnswer = { body };
-    expect(await failure(qboInvoices(["10"]))).toBe("bad_answer: QuickBooks sent an answer the portal couldn't read.");
-    expect(await failure(qboInvoices(["10", "12"]))).toBe("bad_answer: QuickBooks sent an answer the portal couldn't read.");
+    expect(await failure(qboInvoices(["10"], { reason: "staff" }))).toBe("bad_answer: QuickBooks sent an answer the portal couldn't read.");
+    expect(await failure(qboInvoices(["10", "12"], { reason: "staff" }))).toBe("bad_answer: QuickBooks sent an answer the portal couldn't read.");
     expect(queries()).toEqual([ONE("10"), IN]); // not a refusal of the form: the other form is not tried
   });
 
   it("takes an empty QueryResponse, with or without an empty list, as no invoices", async () => {
     stub.oddInvoiceAnswer = { body: { QueryResponse: {}, time: "2026-11-15T10:00:00.000-08:00" } };
-    expect(await qboInvoices(["10", "12"])).toEqual([]);
+    expect(await qboInvoices(["10", "12"], { reason: "staff" })).toEqual([]);
     stub.oddInvoiceAnswer = { body: { QueryResponse: { Invoice: [], startPosition: 1, maxResults: 0, totalCount: 0 } } };
-    expect(await qboInvoices(["10", "12"])).toEqual([]);
+    expect(await qboInvoices(["10", "12"], { reason: "staff" })).toEqual([]);
   });
 
   it("refuses a Fault sent with status 200, and keeps none of its text", async () => {
     stub.oddInvoiceAnswer = { body: FAULT };
-    expect(await failure(qboInvoices(["10"]))).toBe("fault: QuickBooks refused the request.");
+    expect(await failure(qboInvoices(["10"], { reason: "staff" }))).toBe("fault: QuickBooks refused the request.");
     // In the in-form it is taken as that form being refused, like a 400: each customer is asked, and that fails too.
-    expect(await failure(qboInvoices(["10", "12"]))).toBe("fault: QuickBooks refused the request.");
+    expect(await failure(qboInvoices(["10", "12"], { reason: "staff" }))).toBe("fault: QuickBooks refused the request.");
     expect(queries()).toEqual([ONE("10"), IN, ONE("10")]);
   });
 
   it("a Fault with status 200 on the in-form falls back to one customer at a time, and that is remembered", async () => {
     stub.invoices = [inv("1", "10"), inv("2", "12"), inv("3", "20")];
     stub.oddInvoiceAnswer = { body: FAULT, inFormOnly: true };
-    expect((await qboInvoices(["10", "12"])).map((r) => r.Id)).toEqual(["1", "2"]);
+    expect((await qboInvoices(["10", "12"], { reason: "staff" })).map((r) => r.Id)).toEqual(["1", "2"]);
     expect(queries()).toEqual([IN, ONE("10"), ONE("12")]);
-    expect((await qboInvoices(["12", "10"])).map((r) => r.Id)).toEqual(["2", "1"]);
+    expect((await qboInvoices(["12", "10"], { reason: "staff" })).map((r) => r.Id)).toEqual(["2", "1"]);
     expect(queries().slice(3)).toEqual([ONE("12"), ONE("10")]);
   });
 });

@@ -91,7 +91,7 @@ describe("the QuickBooks client", () => {
   it("refreshes once and tries again when QuickBooks says the token is no good", async () => {
     await seedConnected(stub);
     stub.accessTokens.delete("at-seed");
-    expect(await qboGet("companyinfo/9130000000000001")).toEqual({ CompanyInfo: { CompanyName: "Stub Boosters" } });
+    expect(await qboGet("companyinfo/9130000000000001", {}, { reason: "staff" })).toEqual({ CompanyInfo: { CompanyName: "Stub Boosters" } });
     expect(stub.tokenCalls()).toHaveLength(1);
     expect(stub.apiCalls().map((c) => c.auth)).toEqual(["Bearer at-seed", "Bearer at-1"]);
     expect(stub.apiCalls().every((c) => c.query.get("minorversion") === "75")).toBe(true);
@@ -100,7 +100,7 @@ describe("the QuickBooks client", () => {
   it("reads every page of a query", { timeout: 30_000 }, async () => {
     await seedConnected(stub);
     stub.customers = Array.from({ length: 2050 }, (_, i) => ({ Id: String(i + 1), DisplayName: `Customer ${i + 1}`, Active: i % 10 !== 0 }));
-    const rows = await qboQueryAll("Customer", "Active in (true, false)");
+    const rows = await qboQueryAll("Customer", "Active in (true, false)", { reason: "staff" });
     expect(rows).toHaveLength(2050);
     expect(stub.apiCalls().map((c) => /startposition (\d+)/.exec(c.query.get("query")!)![1])).toEqual(["1", "1001", "2001"]);
   });
@@ -109,7 +109,7 @@ describe("the QuickBooks client", () => {
     await seedConnected(stub);
     // Stored newest first, as an unordered query could return them: only the orderby makes the pages line up.
     stub.customers = Array.from({ length: 2050 }, (_, i) => ({ Id: String(2050 - i), DisplayName: `Customer ${2050 - i}`, Active: true }));
-    const rows = await qboQueryAll("Customer", "Active in (true, false)");
+    const rows = await qboQueryAll("Customer", "Active in (true, false)", { reason: "staff" });
     expect(stub.apiCalls().map((c) => c.query.get("query"))).toEqual([
       "select * from Customer where Active in (true, false) orderby Id startposition 1 maxresults 1000",
       "select * from Customer where Active in (true, false) orderby Id startposition 1001 maxresults 1000",
@@ -121,16 +121,16 @@ describe("the QuickBooks client", () => {
   it("turns a QuickBooks failure into a short code", async () => {
     await seedConnected(stub);
     stub.failQueryFrom = 1;
-    expect(await codeOf(qboQueryAll("Customer"))).toBe("http_500");
+    expect(await codeOf(qboQueryAll("Customer", "", { reason: "staff" }))).toBe("http_500");
   });
 
   it("reads with nothing but GET", async () => {
     await seedConnected(stub, { accessExpiresInMs: -1000 });
     stub.customers = [{ Id: "10", DisplayName: "Rivera Family", BalanceWithJobs: 85 }];
-    await qboGet("companyinfo/9130000000000001");
-    await qboCustomerTypes();
-    await qboInvoices(["10", "12"]);
-    await qboCustomerById("10");
+    await qboGet("companyinfo/9130000000000001", {}, { reason: "staff" });
+    await qboCustomerTypes({ reason: "staff" });
+    await qboInvoices(["10", "12"], { reason: "staff" });
+    await qboCustomerById("10", { reason: "staff" });
     expect(stub.apiCalls().length).toBeGreaterThan(3);
     expect(stub.apiCalls().every((c) => c.method === "GET")).toBe(true);
   });
@@ -147,7 +147,7 @@ describe("invoice reads", () => {
       inv("1", "10", { InvoiceLink: "https://connect.intuit.com/t/one" }), inv("2", "12"), inv("3", "20", { InvoiceLink: "https://connect.intuit.com/t/three" }),
       inv("4", "100"), inv("5", "1"),
     ];
-    const rows = await qboInvoices(["10", "12"]);
+    const rows = await qboInvoices(["10", "12"], { reason: "staff" });
     expect(rows.map((r) => r.Id)).toEqual(["1", "2"]); // not customer 20's, and not 100's or 1's, which only contain the digits
     expect(rows[0]!.InvoiceLink).toBe("https://connect.intuit.com/t/one");
     expect(queries()).toEqual(["select * from Invoice where CustomerRef in ('10','12') orderby Id startposition 1 maxresults 1000"]);
@@ -158,7 +158,7 @@ describe("invoice reads", () => {
   it("gets no pay link from a query that doesn't ask for it: the stub keeps QuickBooks' rule", async () => {
     await seedConnected(stub);
     stub.invoices = [inv("1", "10", { InvoiceLink: "https://connect.intuit.com/t/one" })];
-    const body = await qboGet("query", { query: "select * from Invoice where CustomerRef = '10' orderby Id startposition 1 maxresults 1000" }) as { QueryResponse: { Invoice: Record<string, unknown>[] } };
+    const body = await qboGet("query", { query: "select * from Invoice where CustomerRef = '10' orderby Id startposition 1 maxresults 1000" }, { reason: "staff" }) as { QueryResponse: { Invoice: Record<string, unknown>[] } };
     expect(body.QueryResponse.Invoice[0]).not.toHaveProperty("InvoiceLink");
     expect(body.QueryResponse.Invoice[0]!.Id).toBe("1");
   });
@@ -166,14 +166,14 @@ describe("invoice reads", () => {
   it("asks for one customer with the plain form, and no customer is asked for twice", async () => {
     await seedConnected(stub);
     stub.invoices = [inv("1", "10"), inv("2", "12")];
-    expect((await qboInvoices(["10", "10"])).map((r) => r.Id)).toEqual(["1"]);
+    expect((await qboInvoices(["10", "10"], { reason: "staff" })).map((r) => r.Id)).toEqual(["1"]);
     expect(queries()).toEqual(["select * from Invoice where CustomerRef = '10' orderby Id startposition 1 maxresults 1000"]);
   });
 
   it("reads every page, in Id order", { timeout: 30_000 }, async () => {
     await seedConnected(stub);
     stub.invoices = Array.from({ length: 1200 }, (_, i) => inv(String(1200 - i), i % 2 ? "10" : "12"));
-    const rows = await qboInvoices(["10", "12"]);
+    const rows = await qboInvoices(["10", "12"], { reason: "staff" });
     expect(rows.map((r) => r.Id)).toEqual(Array.from({ length: 1200 }, (_, i) => String(i + 1)));
     expect(queries().map((q) => /startposition (\d+)/.exec(q!)![1])).toEqual(["1", "1001"]);
   });
@@ -183,29 +183,29 @@ describe("invoice reads", () => {
     ["a sign", ["-1"]], ["a decimal", ["1.5"]], ["nothing", [""]], ["twenty digits", ["12345678901234567890"]], ["no ids at all", []],
   ])("never puts %s into query text: the read is refused before QuickBooks is asked", async (_what, ids) => {
     await seedConnected(stub);
-    expect(await codeOf(qboInvoices(ids))).toBe("bad_id");
-    expect(await codeOf(qboCustomerById(ids.at(-1) ?? ""))).toBe("bad_id");
+    expect(await codeOf(qboInvoices(ids, { reason: "staff" }))).toBe("bad_id");
+    expect(await codeOf(qboCustomerById(ids.at(-1) ?? "", { reason: "staff" }))).toBe("bad_id");
     expect(stub.calls).toHaveLength(0);
   });
 
   it("reads one customer by id, with QuickBooks' own balance figure", async () => {
     await seedConnected(stub);
     stub.customers = [{ Id: "10", DisplayName: "Rivera Family", Balance: 0, BalanceWithJobs: 185.5 }];
-    expect(await qboCustomerById("10")).toMatchObject({ Id: "10", BalanceWithJobs: 185.5 });
+    expect(await qboCustomerById("10", { reason: "staff" })).toMatchObject({ Id: "10", BalanceWithJobs: 185.5 });
     expect(stub.apiCalls()[0]!.path).toBe("/v3/company/9130000000000001/customer/10");
-    expect(await codeOf(qboCustomerById("11"))).toBe("http_400"); // QuickBooks answers a record it doesn't have with a 400
+    expect(await codeOf(qboCustomerById("11", { reason: "staff" }))).toBe("http_400"); // QuickBooks answers a record it doesn't have with a 400
   });
 
   it("the stub refuses a query for an entity it doesn't hold, instead of answering with the customer list", async () => {
     await seedConnected(stub);
     stub.customers = [{ Id: "10", DisplayName: "Rivera Family" }];
-    expect(await codeOf(qboGet("query", { query: "select * from Payment" }))).toBe("http_400");
-    expect(await codeOf(qboGet("query", { query: "select * from Invoice" }))).toBe("http_400");
+    expect(await codeOf(qboGet("query", { query: "select * from Payment" }, { reason: "staff" }))).toBe("http_400");
+    expect(await codeOf(qboGet("query", { query: "select * from Invoice" }, { reason: "staff" }))).toBe("http_400");
   });
 });
 
 describe("what a parent's page load asks of the client", () => {
-  const PARENT = { timeoutMs: 2000, retry: true, failFast: true } as const;
+  const PARENT = { reason: "parent", timeoutMs: 2000, retry: true, failFast: true } as const;
 
   it.each([["429", "rateLimitNext"], ["500", "failNext"]] as const)("tries once more after a short wait when QuickBooks answers %s", async (_status, sw) => {
     await seedConnected(stub);
@@ -228,7 +228,7 @@ describe("what a parent's page load asks of the client", () => {
   it("does not try again unless asked to, and never after a 400", async () => {
     await seedConnected(stub);
     stub.failNext = 5;
-    expect(await codeOf(qboInvoices(["10"]))).toBe("http_500");
+    expect(await codeOf(qboInvoices(["10"], { reason: "staff" }))).toBe("http_500");
     expect(stub.apiCalls()).toHaveLength(1);
     stub.reset(); stub.accessTokens.add("at-seed");
     expect(await codeOf(qboGet("query", { query: "select * from Payment" }, PARENT))).toBe("http_400");
@@ -362,7 +362,7 @@ describe("what a parent's page load asks of the client", () => {
 
 describe("the one write: a customer's phone and billing address", () => {
   const REALM = "9130000000000001";
-  const TO = { realmId: REALM } as const;
+  const TO = { reason: "staff", realmId: REALM } as const;
   const ana = () => ({
     Id: "11", DisplayName: "Ana Rivera", Active: true, SyncToken: "3", ParentRef: { value: "10" }, Job: true, CustomerTypeRef: { value: "2" },
     PrimaryEmailAddr: { Address: "ana@example.com" }, PrimaryPhone: { FreeFormNumber: "555-0101" },

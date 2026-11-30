@@ -323,7 +323,7 @@ describe("reads of QuickBooks over 24 hours", { timeout: DAY_TEST_MS }, () => {
 
   it("an older list that comes back last never brings back an item a newer one no longer has, whoever read the newer one", async () => {
     await syncCatalog(quickbooks);
-    for (const newer of [() => syncCatalog(quickbooks), () => readItems({ actor: { door: "system", id: null, label: "test" }, ip: null })]) {
+    for (const newer of [() => syncCatalog(quickbooks), () => readItems({ reason: "money_run", actor: { door: "system", id: null, label: "test" }, ip: null })]) {
       stub.items.find((i) => i.Id === "12")!.Active = true;
       await syncCatalog(quickbooks);
       const old = stub.items.map((i) => ({ ...i }));

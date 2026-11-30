@@ -3,14 +3,17 @@ import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
 import { possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
-import { itemsForDetails, portalItemsForEditing, type DetailItem, type EditItem } from "@/lib/store/catalog";
+import { booksToMoveInto, moveState } from "@/lib/store/books-move";
+import { paceState } from "@/lib/store/pace";
+import { waitWords } from "./move-words";
+import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, type EditItem, type ProductField } from "@/lib/store/catalog";
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
-import type { StoreItemFacts } from "@/plugins/types";
+import type { Plugin, StoreItemFacts } from "@/plugins/types";
 import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
 import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
-import { sizeRow } from "./rows";
+import { sizeRow, type ProductStart } from "./rows";
 import { BagIcon } from "@/app/(parent)/store/store-parts";
 
 export const metadata = { title: "Store items" };
@@ -45,6 +48,11 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const createMain = create ? await create.drawer({ from: null, e: ctx.effective }) : null;
   const createFrom = create ? new Map(await Promise.all(before.map(async (b) => [b.id, await create.drawer({ from: b, e: ctx.effective })] as const))) : new Map();
   const shown = items.filter((i) => i.shown);
+  // The portal's store: each item's product while the books pay for it, and how its move into them stands (section 9.5).
+  const products = w.kind === "portal" ? await productField(items.map((i) => i.id)) : null;
+  const noProduct = products ? shown.filter((i) => !products.chosen.get(i.id)?.active).length : 0;
+  const into = w.kind === "portal" ? await booksToMoveInto() : null;
+  const notMoved = into ? await notMovedWords(into) : null;
   const price = (i: StaffItem) => (i.low === i.high ? formatMoney(i.low) : `${formatMoney(i.low)} to ${formatMoney(i.high)}`);
   const categoriesOf = (i: StaffItem) => [...new Set(factIds(i).flatMap((id) => facts.get(id)?.category ?? []))];
   // Each size of a group is taxed by its own item: one word only when they all agree.
@@ -76,7 +84,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       : <StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>) },
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
-      return e ? <ChangeItem item={e} /> : null;
+      return e ? <ChangeItem item={e} product={productStart(products, e.id)} /> : null;
     } }] : []),
     { key: "actions", header: "Actions", quiet: true, cell: (i) => {
       const d = i.sizes > 0 ? details.get(i.id) : undefined; // a group whose items are all gone has only Ungroup
@@ -103,8 +111,19 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
             {createMain}
           </>
           : catalog?.manageUrl && w.kind === "provider" ? <LinkButton variant="outlined" plain href={catalog.manageUrl}>Open {w.plugin.name}&apos;s item list</LinkButton>
-          : w.kind === "portal" ? <AddItem /> : undefined} />}>
+          : w.kind === "portal" ? <>
+            {into && <RowPress label={`Read items from ${into.nouns?.books ?? into.name}`} busyLabel="Reading…" who="" variant="outlined" size="lg" onPage act={readItemsAction} />}
+            <AddItem product={productStart(products, null)} />
+          </> : undefined} />}>
       {w.kind === "none" && <Notice tone="info" live="none">The club has no store yet. An Admin chooses where it is on <a href="/staff/settings/store">Settings, Store</a>.</Notice>}
+      {notMoved && into && (
+        <Notice tone="info" live="none" title={`This store hasn't moved to ${into.nouns?.books ?? into.name} yet`} titleId="not-moved-h">{notMoved}</Notice>
+      )}
+      {noProduct > 0 && products && (
+        <Notice tone="warning" live="none" title={`${noProduct === 1 ? "1 item has" : `${noProduct} items have`} no ${products.label}`} titleId="no-product-h">
+          Families pay for {noProduct === 1 ? "it" : "them"} at the booster table, not online. Choose one with Change this item.
+        </Notice>
+      )}
       {create && await create.open({ e: ctx.effective })}
       {before.length > 0 && (
         <Notice tone="info" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "isn't" : "aren't"} linked to ${books}`} titleId="before-h">
@@ -136,7 +155,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
                 <ShowHideBulk rows={listed.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />
                 {adds && <GroupBulk rows={listed.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name, shown: i.shown, photo: i.photoId !== null }))} books={books} act={groupItemsAction} />}
               </>}>
-              <DataTable caption="Store items, shown ones first in the order families see them" captionHidden rows={listed} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={columns} />
+              <DataTable caption="Store items, shown ones first in the order families see them" captionHidden className={adds ? "store-table" : undefined} rows={listed} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={columns} />
             </BulkSelect>
           )}
         </Card>
@@ -164,26 +183,48 @@ const sizesWords = (i: StaffItem): string => {
   return i.sizesAre === "group" ? `${n}, grouped` : i.sizesAre === "here" ? `${n}, kept here` : "One size";
 };
 
+/**
+ * The product field as one item's form starts it: the active products to choose from, and the item's own, kept in the
+ * list even when it is no longer active there, so a save doesn't drop it unasked. Undefined while the books don't pay.
+ */
+function productStart(p: ProductField | null, itemId: string | null): ProductStart | undefined {
+  if (!p) return undefined;
+  const own = itemId === null ? undefined : p.chosen.get(itemId);
+  const choices = p.choices.map((c) => ({ value: c.value, label: c.label }));
+  if (own && !choices.some((c) => c.value === own.value)) choices.unshift({ value: own.value, label: `${own.label} (no longer active)` });
+  return { label: p.label, hint: p.hint, choices, value: own?.value ?? null };
+}
+
+/** Why the portal's store hasn't moved into the books yet, and what comes next, in at most two sentences. */
+async function notMovedWords(into: Plugin): Promise<string> {
+  const books = into.nouns?.books ?? into.name;
+  const [move, pace, scope] = await Promise.all([moveState(), paceState(into), into.slots["store.catalog"]!.pace!.scope()]);
+  if (scope === null) return `An Admin needs to connect ${books}, or its families need to be read, first. Until then, families see this store as it is.`;
+  if (pace?.failed) return `${books} couldn't be read last time, and is tried again later. Until then, families see this store as it is.`;
+  if (move?.state === "waits") return waitWords(move.why, books);
+  return `The next good read of ${books} moves it, unless that would leave families with no items. Items without a product that can be sold are then hidden.`;
+}
+
 /** Add an item, the page's main press with the portal's own store: its Drawer holds the item's form, empty. */
-function AddItem() {
+function AddItem({ product }: { product?: ProductStart }) {
   return (
     <Drawer param="add" value="item" label="Add an item" variant="filled" size="lg" description="It starts hidden. Show it to families when it's ready.">
-      <ItemForm start={{ name: "", description: "", photoId: null, sizes: [] }} label="Add this item" busyLabel="Adding…" fresh save={saveItemAction.bind(null, null)} />
+      <ItemForm start={{ name: "", description: "", photoId: null, sizes: [] }} product={product} label="Add this item" busyLabel="Adding…" fresh save={saveItemAction.bind(null, null)} />
     </Drawer>
   );
 }
 
 /** A row's Change: its Drawer holds the item's form, filled with the item as it is now. */
-function ChangeItem({ item }: { item: EditItem }) {
+function ChangeItem({ item, product }: { item: EditItem; product?: ProductStart }) {
   return (
     <Drawer param="change-item" value={item.id} label={<>Change this item<span className="visually-hidden">: {item.name}</span></>} title={`Change ${item.name}`} variant="tonal" size="sm">
-      <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} label="Save the item" busyLabel="Saving…"
+      <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} product={product} label="Save the item" busyLabel="Saving…"
         save={saveItemAction.bind(null, item.id)} />
     </Drawer>
   );
 }
 
-/** A row's Change store details, for an item from the club's books: its photo, sizes and stock. */
+/** A row's Change store details, for an item from the club's books: its description for families, photo, sizes and stock. */
 function ChangeDetails({ item, books }: { item: DetailItem; books: string }) {
   return (
     <Drawer param="details" value={item.id} label={<>Change store details<span className="visually-hidden">: {item.name}</span></>} title={item.name} variant="tonal" size="sm"
@@ -191,7 +232,7 @@ function ChangeDetails({ item, books }: { item: DetailItem; books: string }) {
         : item.sizesAre === "group" ? `Each size's price and sales tax come from ${books}. Here you change the photo, size names and any stock kept here.`
         : item.sizes.some((s) => s.atSource) ? `Its name, price, sales tax and stock come from ${books}. Here you add a photo and sizes.`
         : `Its name, price and sales tax come from ${books}. Here you add a photo, sizes and stock.`}>
-      <ItemForm start={{ name: item.name, description: "", photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} details={{ sizesAre: item.sizesAre, booksName: books, booksOf: possessive(books) }}
+      <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} details={{ sizesAre: item.sizesAre, booksName: books, booksOf: possessive(books) }}
         label="Save store details" busyLabel="Saving…" save={saveDetailsAction.bind(null, item.id)} />
     </Drawer>
   );

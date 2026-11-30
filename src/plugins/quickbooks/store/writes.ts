@@ -15,7 +15,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { familyMoney, parent, qboCustomer, qboItem, qboStoreInvoice, storeItem, storeOption, storeOrder, storeOrderLine, writeQueue,
+import { familyMoney, parent, qboCustomer, qboItem, qboStoreInvoice, qboStoreItem, storeItem, storeOption, storeOrder, storeOrderLine, writeQueue,
   type StoreInvoiceState, type StoreInvoiceWrite, type QueuedWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -80,11 +80,11 @@ const carries = (i: Invoice, orderId: string) => i.note.includes(`${INVOICE_WRIT
 
 /** Some customers' invoices, read strictly through the existing reader. A family waiting on a page never waits for the connection row. */
 async function invoicesOf(customerQboIds: string[], realmId: string, mayWait: boolean): Promise<Invoice[]> {
-  const raw = await qboInvoices(customerQboIds, { realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2), ...(mayWait ? {} : { failFast: true }) });
+  const raw = await qboInvoices(customerQboIds, { reason: "store_orders", realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2), ...(mayWait ? {} : { failFast: true }) });
   return raw.map(invoiceOf).filter((i): i is Invoice => i !== null);
 }
 
-const sendOptions = (realmId: string, mayWait: boolean) => ({ realmId, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
+const sendOptions = (realmId: string, mayWait: boolean) => ({ realmId, reason: "store_orders" as const, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
 const short = (code: string) => code.slice(0, 40);
 const SYSTEM: Actor = { door: "system", id: null, label: "store" };
 
@@ -112,20 +112,29 @@ const SOLD = ["Service", "NonInventory", "Inventory"];
 /** What a group's source id starts with (src/lib/store/sync.ts, GROUP_PREFIX): a store item made of several QuickBooks items. */
 const GROUP = "group-";
 
-/** The QuickBooks item a size sells: its own id (the source's one size, or a size grouped from an item), else its item's (sizes kept in the portal). */
-const itemOfSize = (o: { optionSourceId: string | null; itemSourceId: string | null; source: string }): string | null => {
+/**
+ * The QuickBooks item a size sells: its own id (the source's one size, or a size grouped from an item), else its item's
+ * (sizes kept in the portal). A portal item's is the product chosen for it (`linked`, slice P3): the portal's store
+ * until it moves into QuickBooks, and after that an order placed just before on an item that stayed.
+ */
+type SoldAs = { optionSourceId: string | null; itemSourceId: string | null; source: string; linked: string | null };
+const itemOfSize = (o: SoldAs): string | null => {
+  if (o.source === "portal") return o.linked !== null && isQboId(o.linked) ? o.linked : null;
   if (o.source !== "quickbooks") return null;
   const id = o.optionSourceId ?? (o.itemSourceId?.startsWith(GROUP) ? null : o.itemSourceId);
   return id !== null && isQboId(id) ? id : null;
 };
 
-/** Which of these QuickBooks items are active and sold, in the list last read from the roster's company. */
-async function activeItems(tx: Tx | undefined, qboIds: readonly string[], realmId: string): Promise<Set<string>> {
-  const ids = [...new Set(qboIds)];
-  if (ids.length === 0) return new Set();
-  const rows = await (tx ?? db).select({ qboId: qboItem.qboId }).from(qboItem)
-    .where(and(inArray(qboItem.qboId, ids), eq(qboItem.realmId, realmId), eq(qboItem.active, true), inArray(qboItem.type, SOLD)));
-  return new Set(rows.map((r) => r.qboId));
+/** Whether every one of these sizes sells an item active in the list last read from the roster's company, of a kind the store sells when the item is QuickBooks' own. */
+async function allSold(tx: Tx | undefined, sizes: readonly SoldAs[], realmId: string): Promise<boolean> {
+  const ids = [...new Set(sizes.flatMap((s) => itemOfSize(s) ?? []))];
+  if (ids.length === 0) return false;
+  const active = new Map((await (tx ?? db).select({ qboId: qboItem.qboId, type: qboItem.type }).from(qboItem)
+    .where(and(inArray(qboItem.qboId, ids), eq(qboItem.realmId, realmId), eq(qboItem.active, true)))).map((r) => [r.qboId, r.type]));
+  return sizes.every((s) => {
+    const id = itemOfSize(s);
+    return id !== null && active.has(id) && (s.source === "portal" || SOLD.includes(active.get(id) ?? ""));
+  });
 }
 
 /**
@@ -140,12 +149,11 @@ export async function storeOffers(ask: { familyId: AppFamilyId; itemIds: readonl
   if (realmId === null || (await familyCustomer(tx, ask.familyId)) === null) return false;
   const ids = [...new Set(ask.itemIds)];
   if (ids.length === 0) return false;
-  const sizes = await (tx ?? db).select({ itemId: storeItem.id, source: storeItem.source, itemSourceId: storeItem.sourceId, optionSourceId: storeOption.sourceId })
-    .from(storeItem).leftJoin(storeOption, and(eq(storeOption.itemId, storeItem.id), isNull(storeOption.goneAt))).where(inArray(storeItem.id, ids));
+  const sizes = await (tx ?? db).select({ itemId: storeItem.id, source: storeItem.source, itemSourceId: storeItem.sourceId, optionSourceId: storeOption.sourceId, linked: qboStoreItem.itemQboId })
+    .from(storeItem).leftJoin(storeOption, and(eq(storeOption.itemId, storeItem.id), isNull(storeOption.goneAt)))
+    .leftJoin(qboStoreItem, and(eq(qboStoreItem.itemId, storeItem.id), eq(qboStoreItem.realmId, realmId))).where(inArray(storeItem.id, ids));
   if (new Set(sizes.map((r) => r.itemId)).size !== ids.length) return false;
-  const qbo = sizes.map(itemOfSize);
-  if (qbo.some((q) => q === null)) return false;
-  return (await activeItems(tx, qbo as string[], realmId)).size === new Set(qbo).size;
+  return allSold(tx, sizes, realmId);
 }
 
 /**
@@ -401,13 +409,13 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
       if (!o || (await activeFamilyOf(o.familyId, tx)) === null) return null;
       const customer = await familyCustomer(tx, o.familyId);
       if (customer === null) return null;
-      const lines = (await tx.select({ source: storeItem.source, itemSourceId: storeItem.sourceId, optionSourceId: storeOption.sourceId, itemName: storeOrderLine.itemName,
+      const lines = (await tx.select({ source: storeItem.source, itemSourceId: storeItem.sourceId, optionSourceId: storeOption.sourceId, linked: qboStoreItem.itemQboId, itemName: storeOrderLine.itemName,
         optionName: storeOrderLine.optionName, forName: storeOrderLine.forName, quantity: storeOrderLine.quantity, priceCents: storeOrderLine.priceCents })
         .from(storeOrderLine).innerJoin(storeOption, eq(storeOption.id, storeOrderLine.optionId)).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
+        .leftJoin(qboStoreItem, and(eq(qboStoreItem.itemId, storeItem.id), eq(qboStoreItem.realmId, realmId)))
         .where(eq(storeOrderLine.orderId, o.id)).orderBy(asc(storeOrderLine.itemName), asc(storeOrderLine.optionName), asc(storeOrderLine.forName), asc(storeOrderLine.id)))
         .map((l) => ({ ...l, qboId: itemOfSize(l) }));
-      const active = await activeItems(tx, lines.flatMap((l) => (l.qboId ? [l.qboId] : [])), realmId);
-      if (lines.length === 0 || lines.some((l) => l.qboId === null || !active.has(l.qboId))) return null;
+      if (lines.length === 0 || !(await allSold(tx, lines, realmId))) return null;
       if (lines.reduce((n, l) => n + l.quantity * l.priceCents, 0) !== o.totalCents) return null;
       const [who] = await tx.select({ email: parent.email }).from(parent).where(eq(parent.id, o.placedBy));
       if (!who || who.email.length > 100) return null;

@@ -4,6 +4,8 @@ import { db } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { INSTALLED, pluginsOn } from "@/plugins";
+import { leaveStore } from "@/lib/store/books-move";
+import { storedWhere } from "@/lib/store/where";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
 
 /**
@@ -27,6 +29,8 @@ export async function turnOnAccounting(key: string, o: { actor: Actor; ip: strin
     const before = on.map((p) => p.key), after = [...before, key];
     if (row) await tx.update(setting).set({ value: after, updatedAt: new Date() }).where(eq(setting.key, PLUGINS_ON_KEY));
     else await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: after });
+    // The portal's own store doesn't move by itself into books turned on after it was set up (the store spec, section 9.5).
+    if ((await storedWhere(tx)) === "portal") await leaveStore(tx, "books_turned_on");
     await writeAudit({ actor: o.actor, action: "plugins.accounting.on", permission: TURN_ON_PERMISSION, targetType: "setting", targetId: PLUGINS_ON_KEY,
       before: { on: before }, after: { on: after }, ip: o.ip }, tx);
     return { ok: true as const };

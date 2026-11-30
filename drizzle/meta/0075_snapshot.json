@@ -1,5 +1,5 @@
 {
-  "id": "9df6f489-5729-4793-a001-f33b9431d36d",
+  "id": "402e13e6-abc7-4d79-8aa3-d893f66a9e6b",
   "prevId": "c487c08b-62af-4835-85d3-48b986cd810e",
   "version": "7",
   "dialect": "postgresql",
@@ -5181,6 +5181,91 @@
       },
       "isRLSEnabled": false
     },
+    "public.qbo_call_count": {
+      "name": "qbo_call_count",
+      "schema": "",
+      "columns": {
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "environment": {
+          "name": "environment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "qbo_call_count_day_environment_kind_reason_outcome_pk": {
+          "name": "qbo_call_count_day_environment_kind_reason_outcome_pk",
+          "columns": [
+            "day",
+            "environment",
+            "kind",
+            "reason",
+            "outcome"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "qbo_call_count_environment": {
+          "name": "qbo_call_count_environment",
+          "value": "\"qbo_call_count\".\"environment\" in ('sandbox', 'production')"
+        },
+        "qbo_call_count_kind": {
+          "name": "qbo_call_count_kind",
+          "value": "\"qbo_call_count\".\"kind\" in ('query', 'record', 'company_info', 'preferences', 'cdc', 'batch', 'other_read', 'write')"
+        },
+        "qbo_call_count_reason": {
+          "name": "qbo_call_count_reason",
+          "value": "\"qbo_call_count\".\"reason\" in ('money_run', 'parent', 'staff', 'roster', 'write_queue', 'store_items', 'store_orders', 'check')"
+        },
+        "qbo_call_count_outcome": {
+          "name": "qbo_call_count_outcome",
+          "value": "\"qbo_call_count\".\"outcome\" in ('2xx', 'other', 'no_answer')"
+        },
+        "qbo_call_count_no_parent_write": {
+          "name": "qbo_call_count_no_parent_write",
+          "value": "not (\"qbo_call_count\".\"kind\" = 'write' and \"qbo_call_count\".\"reason\" = 'parent')"
+        },
+        "qbo_call_count_some": {
+          "name": "qbo_call_count_some",
+          "value": "\"qbo_call_count\".\"count\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.qbo_check_record": {
       "name": "qbo_check_record",
       "schema": "",
@@ -5803,37 +5888,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "unit_price_cents": {
-          "name": "unit_price_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "taxable": {
-          "name": "taxable",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "qty_on_hand": {
-          "name": "qty_on_hand",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "realm_id": {
           "name": "realm_id",
           "type": "text",
@@ -6081,6 +6135,58 @@
           "value": "\"qbo_store_invoice\".\"pay_url\" is null or (\"qbo_store_invoice\".\"pay_url\" like 'https://%' and char_length(\"qbo_store_invoice\".\"pay_url\") <= 2000)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.qbo_store_item": {
+      "name": "qbo_store_item",
+      "schema": "",
+      "columns": {
+        "item_id": {
+          "name": "item_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "item_qbo_id": {
+          "name": "item_qbo_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "realm_id": {
+          "name": "realm_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "qbo_store_item_item_id_store_item_id_fk": {
+          "name": "qbo_store_item_item_id_store_item_id_fk",
+          "tableFrom": "qbo_store_item",
+          "tableTo": "store_item",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.rate_limit_event": {
@@ -9191,13 +9297,6 @@
           "notNull": true,
           "default": 0
         },
-        "own_sizes": {
-          "name": "own_sizes",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "gone_at": {
           "name": "gone_at",
           "type": "timestamp with time zone",
@@ -9364,13 +9463,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "stock_at_source": {
-          "name": "stock_at_source",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "held": {
           "name": "held",
@@ -11221,6 +11313,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "read_wait_seconds": {
+          "name": "read_wait_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "asked_by": {
           "name": "asked_by",

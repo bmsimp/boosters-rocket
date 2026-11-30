@@ -126,7 +126,7 @@ export async function freshCounts(sourceIds: readonly string[]): Promise<StoreAn
   if (realmId === null || ids.length === 0) return null;
   const at = await clock();
   try {
-    const rows = await qboItemsById(ids, { realmId, failFast: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 1.5) });
+    const rows = await qboItemsById(ids, { reason: "store_items", realmId, failFast: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 1.5) });
     return { at, scope: realmId, counts: new Map(rows.flatMap((r): [string, number][] => (typeof r.Id === "string" && ids.includes(r.Id) && r.Active !== false && r.Type === "Inventory"
       && r.TrackQtyOnHand === true && typeof r.QtyOnHand === "number" && Number.isFinite(r.QtyOnHand) ? [[r.Id, Math.max(0, Math.min(1_000_000, Math.floor(r.QtyOnHand)))]] : []))) };
   } catch (e) {

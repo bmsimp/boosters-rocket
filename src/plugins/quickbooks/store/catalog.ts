@@ -51,8 +51,8 @@ export async function readableCompany(): Promise<string | null> {
  * at QuickBooks' price. A read that fails throws: the core then changes nothing. The worker's read asks QuickBooks
  * once; a staff member's, one more time when it is busy.
  */
-export async function readStoreCatalog(o: { asked: boolean; now: Date }): Promise<StoreCatalogItem[]> {
-  const read = await readItems({ actor: ACTOR, ip: null, retry: o.asked });
+export async function readStoreCatalog(o: { asked: boolean; now: Date; signal?: AbortSignal }): Promise<StoreCatalogItem[]> {
+  const read = await readItems({ actor: ACTOR, ip: null, reason: "store_items", retry: o.asked, signal: o.signal });
   if (!read.ok) throw new Error("quickbooks_items_read_failed");
   const realmId = await getRosterSource();
   if (realmId === null) throw new Error("quickbooks_no_roster");
@@ -92,7 +92,7 @@ async function lastBooksTry(tx?: Tx): Promise<z.infer<typeof tried> | null> {
  * waits for the next day, a staff member's press or another company, never the next wake. It never throws: the items
  * just read stand either way, and what didn't work is said by booksProblem().
  */
-async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date }): Promise<void> {
+async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date; signal?: AbortSignal }): Promise<void> {
   const id = randomUUID();
   const keep = async (problem: "accounts" | "preferences" | null, tx: Tx) => {
     const value = { realmId, triedAt: o.now.toISOString(), problem, id };
@@ -129,8 +129,8 @@ export async function booksProblem(): Promise<string | null> {
 }
 
 /** Reads the accounts and preferences for Create an item in QuickBooks, for the caller to keep. Whether the preferences came too. */
-async function readStoreBooks(realmId: string, o: { asked: boolean; now: Date }): Promise<{ books: StoreBooks; prefs: boolean }> {
-  const [rows, prefs] = await Promise.all([qboAccounts({ realmId, retry: o.asked }), qboPreferences({ realmId, retry: o.asked }).catch(() => null)]);
+async function readStoreBooks(realmId: string, o: { asked: boolean; now: Date; signal?: AbortSignal }): Promise<{ books: StoreBooks; prefs: boolean }> {
+  const [rows, prefs] = await Promise.all([qboAccounts({ reason: "store_items", realmId, retry: o.asked, signal: o.signal }), qboPreferences({ reason: "store_items", realmId, retry: o.asked, signal: o.signal }).catch(() => null)]);
   const accounts = rows.flatMap((r): BooksAccount[] => {
     const id = typeof r.Id === "string" && isQboId(r.Id) ? r.Id : null;
     const name = typeof r.Name === "string" ? r.Name.trim().slice(0, 200) : "";

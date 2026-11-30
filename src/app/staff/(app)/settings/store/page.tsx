@@ -1,5 +1,5 @@
 import { requireStaffPage } from "@/lib/guards";
-import { booksCatalog, storedWhere, storeWhere } from "@/lib/store/where";
+import { booksCatalog, payWayOf, storedWhere, storeWhere } from "@/lib/store/where";
 import { storePlugins } from "@/lib/store/staff";
 import { Card, LinkButton } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
@@ -22,10 +22,13 @@ export default async function StoreSettingsPage() {
   // The books' own items can be the store (QuickBooks, the store spec's section 9); while such books are on, the portal's
   // own store isn't offered (no item is sold that the books don't know), though a club that has it keeps it.
   const books = await booksCatalog();
+  const portalPay = w.kind === "portal" ? await payWayOf(w) : null;
   const options = [
     ...(books ? [{ value: books.key, label: books.name, hint: `Your products and services are in ${books.nouns?.books ?? books.name}. Families pay an invoice online.` }] : []),
     ...plugins.map((p) => ({ value: p.key, label: p.name, hint: `Your items, sizes and stock are in ${p.name}. Families pay on ${p.name}.` })),
-    ...(!books || current === "portal" ? [{ value: "portal", label: "The portal's store", hint: "You add items, sizes and stock here. Families pay at the booster table, and staff mark each order paid." }] : []),
+    ...(!books || current === "portal" ? [{ value: "portal", label: "The portal's store", hint: portalPay?.kind === "accounting"
+      ? `You add items, sizes and stock here. Families pay through ${portalPay.plugin.name}.`
+      : "You add items, sizes and stock here. Families pay at the booster table, and staff mark each order paid." }] : []),
     { value: "none", label: "No store", hint: "Families don't see a store." },
   ];
   // Leaving the portal's own store while books with a catalog are on is one way: said before the press.
@@ -42,6 +45,11 @@ export default async function StoreSettingsPage() {
         <WhereForm options={offered} current={known} save={setStoreWhereAction} />
       </Card>
       {w.kind === "provider" && step && <Card title={w.plugin.name} titleId="store-step-h">{step}</Card>}
+      {w.kind === "portal" && portalPay?.kind === "accounting" && (
+        <Card title={`Paid through ${portalPay.plugin.name}`} titleId="store-books-h">
+          <p>Families pay each order online, on an invoice in {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}. A family not linked to {portalPay.plugin.nouns?.books ?? portalPay.plugin.name}, or an item with no {portalPay.plugin.nouns?.books ?? portalPay.plugin.name} product, pays at the booster table.</p>
+        </Card>
+      )}
       {w.kind === "provider" && w.plugin.kind === "accounting" && (
         <Card title="How families pay" titleId="store-books-h">
           <p>Each order becomes an invoice in {w.plugin.nouns?.books ?? w.plugin.name}, with its Pay online button. A family not linked to {w.plugin.nouns?.books ?? w.plugin.name} pays at the booster table, but can&apos;t order items counted in {w.plugin.nouns?.books ?? w.plugin.name}.</p>

@@ -11,8 +11,9 @@ import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
 import { leftOf, STORE_WHERE_KEY, type OrderState } from "./rules";
-import { booksCatalog, sourceOf, storedWhere, storeWhere } from "./where";
+import { booksCatalog, holdStoreWhere, sourceOf, storedWhere, storeWhere } from "./where";
 import { GROUP_PREFIX } from "./sync";
+import { leaveStore } from "./books-move";
 
 export type StaffOp = { actor: Actor; ip: string | null; permission: string };
 export type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -56,6 +57,7 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
     await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: on }).onConflictDoUpdate({ target: setting.key, set: { value: on, updatedAt: new Date() } });
     const value = { where };
     await tx.insert(setting).values({ key: STORE_WHERE_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
+    await leaveStore(tx, "chosen"); // it never moves into the books by itself after this (section 9.5)
     await writeAudit({ actor: op.actor, action: "store.where.changed", permission: op.permission, before: { where: before }, after: { where }, ip: op.ip }, tx);
     return { ok: true as const, message: where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : inBooks ? `The club's store is in ${books.name}.` : "The club's store is the portal's own." };
   });
@@ -99,6 +101,7 @@ export async function storeItemsForStaff(): Promise<{ source: string | null; ite
  */
 export async function setItemShown(id: string, shown: boolean, op: StaffOp): Promise<Done> {
   return db.transaction(async (tx) => {
+    await holdStoreWhere(tx);
     const source = sourceOf(await storeWhere(tx));
     if (!source) return { ok: false as const, errors: [NO_STORE] };
     const [row] = await tx.select({ id: storeItem.id, shown: storeItem.shown }).from(storeItem)
@@ -132,6 +135,7 @@ export const NO_STORE = "Choose where the club's store is first.";
 /** Moves a shown item one place up or down among the shown items, swapping with its neighbor. */
 export async function moveItem(id: string, way: "up" | "down", op: StaffOp): Promise<Done> {
   return db.transaction(async (tx) => {
+    await holdStoreWhere(tx);
     const source = sourceOf(await storeWhere(tx));
     if (!source) return { ok: false as const, errors: [NO_STORE] };
     // The catalog read's own lock first (./sync.ts): it changes the items in another order.

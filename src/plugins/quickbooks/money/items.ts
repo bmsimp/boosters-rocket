@@ -3,7 +3,7 @@
 import "server-only";
 import { and, asc, eq, ne, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { qboItem, requirement, setting } from "@/lib/db/schema";
+import { qboItem, requirement, setting, type QboCallReason } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { isQboId, qboItems } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -69,7 +69,7 @@ export async function itemsReadAt(): Promise<string | null> {
  * its own pace (`pace`, src/plugins/quickbooks/money-job.ts), and so does the store's (src/plugins/quickbooks/store/catalog.ts;
  * `retry` false: a failed request isn't sent again).
  */
-export async function readItems(o: ItemOp & { pace?: () => Promise<void>; retry?: boolean }): Promise<Read> {
+export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () => Promise<void>; retry?: boolean; signal?: AbortSignal }): Promise<Read> {
   const c = await getConnection();
   const realmId = await getRosterSource();
   if (!c?.realmId || !c.refreshTokenCiphertext || realmId === null || realmId !== c.realmId) {
@@ -81,7 +81,7 @@ export async function readItems(o: ItemOp & { pace?: () => Promise<void>; retry?
   const began = sql`${clock!.at}::timestamptz`;
   let raw: Record<string, unknown>[];
   try {
-    raw = await qboItems({ realmId, retry: o.retry ?? true, ...(o.pace ? { pace: o.pace } : {}) });
+    raw = await qboItems({ reason: o.reason, realmId, retry: o.retry ?? true, ...(o.signal ? { signal: o.signal } : {}), ...(o.pace ? { pace: o.pace } : {}) });
   } catch (e) {
     const code = e instanceof QboError ? e.code : "unexpected";
     await writeAudit({ actor: o.actor, action: "money.items.read.failed", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { code } });
