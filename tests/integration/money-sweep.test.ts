@@ -119,7 +119,7 @@ describe("the worker's read of every family", () => {
     // And the one after that starts from the first family again.
     stub.calls.length = 0;
     await runMoneyJob({ paceMs: 0, now: later(25 * HOUR) });
-    expect(invoiceQueries(stub)).toHaveLength(3);
+    expect(invoiceQueries(stub).map((q) => [...q!.matchAll(/'(\d+)'/g)].map((m) => m[1]))).toEqual([["10", "11", "12", "20", "22", "30"]]); // together, since each has been read
   });
 
   // The roadmap's known gap from step 4: a family whose read always failed stopped every run at it, and the families

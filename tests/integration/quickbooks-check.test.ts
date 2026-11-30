@@ -57,8 +57,10 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(answer).toMatchObject({ ok: true, outcome: "passed" });
     const { run: r, byKey } = await lastRun();
     expect(r.results.map((x) => x.key)).toEqual(EXPECTATIONS.map((x) => x.key));
+    // The query for 50 customers needs 50 customers, which this company hasn't: it is left out, and no id is made up.
     const odd = r.results.filter((x) => x.outcome !== "as_expected" && x.outcome !== "learned");
-    expect(odd).toEqual([]);
+    expect(odd.map((x) => [x.key, x.outcome, x.code])).toEqual([["invoices_batch", "not_run", "too_few_customers"]]);
+    expect(stub.apiCalls().some((c) => (c.query.get("query") ?? "").split("','").length > 4)).toBe(false);
     expect(byKey.invoices_list_form!.learned).toMatchObject({ form: "list" });
     expect(byKey.pay_links!.learned).toMatchObject({ hosts: ["connect.intuit.com"], unsafe: 0 });
     expect(byKey.empty_answer!.learned).toMatchObject({ shape: "empty", accepted: true });
@@ -103,6 +105,63 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(await audits("quickbooks.check.start")).toHaveLength(1);
     const [end] = await audits("quickbooks.check.end");
     expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 7, open: 0 });
+  });
+
+  describe("the two queries the daily read of many families is made of", () => {
+    type Row = Record<string, unknown>;
+    /** The check's company with 60 more customers under the Riveras, three of them owing, and reads only. */
+    async function bigCompany() {
+      await checkCompany(stub);
+      stub.quirks.balances = true;
+      stub.customers.push(...Array.from({ length: 60 }, (_, i) => ({ Id: String(900 + i), DisplayName: `Private Person ${i}`, Active: i % 5 !== 0, SyncToken: "0", ParentRef: { value: "10" }, Balance: [7, 8, 9].includes(i) ? 85 : 0 })));
+      stub.invoices.push(...[7, 8, 9].map((i) => ({ Id: String(8000 + i), CustomerRef: { value: String(900 + i) }, TotalAmt: 85, Balance: 85 })));
+    }
+    const isBatch = (q: string) => /in \(/.test(q) && q.split("','").length === 50;
+    const isBalances = (q: string) => q.startsWith("select Id, Balance, BalanceWithJobs, CurrencyRef from Customer");
+
+    it("are sent as the run sends them, compared with reads of three customers each, and keep counts alone", async () => {
+      await bigCompany();
+      await run(false);
+      const { byKey, run: r } = await lastRun();
+      const compared = byKey.invoices_batch!.learned.compared;
+      expect(byKey.invoices_batch).toMatchObject({ outcome: "as_expected", learned: { asked: 50, differ: 0 } });
+      expect(compared).toBe(3);
+      expect(byKey.customer_balances).toMatchObject({ outcome: "as_expected", learned: { missing: 0, compared: 3, differ: 0 } });
+      const queries = stub.apiCalls().map((c) => c.query.get("query") ?? "");
+      expect(queries.filter(isBatch)).toHaveLength(1);
+      expect(queries.filter(isBalances)).toHaveLength(1);
+      // Every id asked about is a customer of the company, once.
+      const ids = [...queries.find(isBatch)!.matchAll(/'(\d+)'/g)].map((m) => m[1]);
+      expect(new Set(ids).size).toBe(50);
+      for (const id of ids) expect(stub.customers.some((c) => c.Id === id)).toBe(true);
+      expect(posts()).toEqual([]);
+      expect(JSON.stringify(r.results)).not.toMatch(/Private Person|8007|8008|8009|"90[0-9]"|8500/);
+      expect(EXPECTATIONS.find((x) => x.key === "invoices_batch")!.learned(byKey.invoices_batch!.learned)).toContain("3 customers were asked about alone too: the invoices were the same.");
+      expect(EXPECTATIONS.find((x) => x.key === "customer_balances")!.learned(byKey.customer_balances!.learned)).toContain("3 customers were read by ID too: the balances were the same.");
+    });
+
+    it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object]>([
+      ["refused", () => ({ status: 400, body: {} }), { outcome: "not_as_expected", code: "http_400" }],
+      ["another customer's invoice", (rows) => [...rows, { Id: "1", CustomerRef: { value: "1" } }], { outcome: "not_as_expected", learned: { unsure: true } }],
+      ["the customers at the end of the list left out", (rows) => rows.filter((r) => !String(r.Id).startsWith("800")), { outcome: "not_as_expected", learned: { differ: 3 } }],
+    ])("say so when the query for 50 customers answers with %s", async (_what, change, result) => {
+      await bigCompany();
+      stub.onQuery = (q, rows) => (isBatch(q) ? change(rows) : rows);
+      expect(await run(false)).toMatchObject({ outcome: "not_as_expected" });
+      expect((await lastRun()).byKey.invoices_batch).toMatchObject(result);
+    });
+
+    it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object]>([
+      ["refused", () => ({ status: 400, body: {} }), { outcome: "not_as_expected", code: "http_400" }],
+      ["no balance with jobs", (rows) => rows.map((r) => ({ ...r, BalanceWithJobs: undefined })), { outcome: "not_as_expected", learned: { differ: 3 } }],
+      ["other amounts", (rows) => rows.map((r) => ({ ...r, Balance: 1 })), { outcome: "not_as_expected", learned: { missing: 0 } }],
+      ["a customer left out", (rows) => rows.filter((r) => r.Id !== "20"), { outcome: "not_as_expected", learned: { missing: 1 } }],
+    ])("say so when the query of balances answers with %s", async (_what, change, result) => {
+      await bigCompany();
+      stub.onQuery = (q, rows) => (isBalances(q) ? change(rows) : rows);
+      expect(await run(false)).toMatchObject({ outcome: "not_as_expected" });
+      expect((await lastRun()).byKey.customer_balances).toMatchObject(result);
+    });
   });
 
   it("shows a step a run was made before as not part of that run, never as stopped (stage 3's slice 9h)", async () => {

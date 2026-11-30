@@ -22,6 +22,11 @@ export type QboStub = {
    */
   oddInvoiceAnswer: { body: unknown; inFormOnly?: boolean } | null;
   /**
+   * Changes one page of a query's answer as it is sent: other rows, or another status and body. Given the query as sent
+   * and the rows of that page. A query that names its fields (`select Id, Balance ... from`) is answered with those alone.
+   */
+  onQuery: ((query: string, page: Record<string, unknown>[]) => unknown[] | { status: number; body: unknown }) | null;
+  /**
    * Answer the roster's queries with HTTP 200 and a body of the test's choosing: `customers` for a Customer query, `types`
    * for the CustomerType query. A key left out answers as usual. For a 200 that is not a query answer (a Fault, an empty
    * object), and for a well-formed answer that holds no rows (`{ QueryResponse: {} }`) while `customers` holds some.
@@ -171,7 +176,7 @@ export async function startQboStub(): Promise<QboStub> {
     void answer().finally(() => { if (--open === 0) for (const wake of waitingForIdle.splice(0)) wake(); });
   };
   const stub = { calls: [], customers: [], types: [], companyName: "Stub Boosters", codes: new Set(), accessTokens: new Set(), refreshTokens: new Set(),
-    invoices: [], items: [], oddItemAnswer: null, refuseInQuery: false, oddInvoiceAnswer: null, oddRosterAnswer: null, rateLimitNext: 0, failNext: 0, apiDelayMs: 0, peakApi: 0,
+    invoices: [], items: [], oddItemAnswer: null, refuseInQuery: false, oddInvoiceAnswer: null, onQuery: null, oddRosterAnswer: null, rateLimitNext: 0, failNext: 0, apiDelayMs: 0, peakApi: 0,
     otherNames: [], inactiveTakesChildren: false, updateFault: null, beforeUpdate: null, loseUpdateAnswer: false, updateServerFault: null, dropApi: false, dropToken: false, onApiRequest: null,
     invoiceFault: null, loseInvoiceAnswer: false, beforeVoid: null, quirks: defaultQuirks(),
     failToken: null, failQueryFrom: null, tid: null, nullQueryBody: false, failRevoke: false, revokeDelayMs: 0, tokenDelayMs: 0, queryDelayMs: 0, companyInfoDelayMs: 0, refreshExpiresIn: 8_640_000 } as unknown as QboStub;
@@ -340,17 +345,18 @@ export async function startQboStub(): Promise<QboStub> {
         if (stub.updateServerFault) return json(stub.updateServerFault.status, { ...fault(stub.updateServerFault.code), Fault: { ...fault(stub.updateServerFault.code).Fault, type: "SystemFault" } });
         return json(200, { Customer: updated, time: new Date().toISOString() });
       }
+      const parentOf = (c: Record<string, unknown>) => (c.ParentRef as { value?: unknown } | undefined)?.value;
+      const owed = (id: unknown) => stub.invoices.filter((i) => (i.CustomerRef as { value?: unknown } | undefined)?.value === id).reduce((n, i) => n + Number(i.Balance ?? 0), 0);
+      const under = (id: unknown): Record<string, unknown>[] => stub.customers.filter((c) => parentOf(c) === id).flatMap((c) => [c, ...under(c.Id)]);
+      const balancesOf = (c: Record<string, unknown>) => (stub.quirks.balances ? { Balance: owed(c.Id), BalanceWithJobs: [c, ...under(c.Id)].reduce((n, x) => n + owed(x.Id), 0) } : {});
       const byId = /\/customer\/([^/]+)$/.exec(url.pathname)?.[1];
       if (byId !== undefined) {
         const customer = stub.customers.find((c) => c.Id === decodeURIComponent(byId));
         // QuickBooks answers a record it doesn't have with a 400 and a fault, not a 404.
         if (!customer) return json(400, { Fault: { Error: [{ Message: "Object Not Found" }] } });
-        const parentOf = (c: Record<string, unknown>) => (c.ParentRef as { value?: unknown } | undefined)?.value;
-        const owed = (id: unknown) => stub.invoices.filter((i) => (i.CustomerRef as { value?: unknown } | undefined)?.value === id).reduce((n, i) => n + Number(i.Balance ?? 0), 0);
-        const under = (id: unknown): Record<string, unknown>[] => stub.customers.filter((c) => parentOf(c) === id).flatMap((c) => [c, ...under(c.Id)]);
         const fullName = (c: Record<string, unknown>): string => { const up = stub.customers.find((x) => x.Id === parentOf(c)); return up ? `${fullName(up)}:${String(c.DisplayName)}` : String(c.DisplayName); };
         return json(200, { Customer: { ...customer,
-          ...(stub.quirks.balances ? { Balance: owed(customer.Id), BalanceWithJobs: [customer, ...under(customer.Id)].reduce((n, c) => n + owed(c.Id), 0) } : {}),
+          ...balancesOf(customer),
           ...(stub.quirks.fullNames ? { FullyQualifiedName: fullName(customer) } : {}) } });
       }
       if (url.pathname.includes("/companyinfo/")) {
@@ -396,7 +402,12 @@ export async function startQboStub(): Promise<QboStub> {
         const all = /\borderby Id\b/i.test(q) ? [...matched].sort((a, b) => (idOf(a) === idOf(b) ? 0 : idOf(a) - idOf(b))) : matched;
         // The portal sends the type query with no paging clause, as it was tried against the sandbox: answer with every type.
         const unpagedTypes = entity === "CustomerType" && !/startposition|maxresults/i.test(q);
-        const page = unpagedTypes ? all : all.slice(start - 1, start - 1 + max);
+        const sliced = unpagedTypes ? all : all.slice(start - 1, start - 1 + max);
+        const fields = /^select (.+?) from/i.exec(q)?.[1]?.split(",").map((f) => f.trim()) ?? ["*"];
+        const named = fields[0] === "*" ? sliced : sliced.map((r) => { const row = { ...r, ...balancesOf(r) } as Record<string, unknown>; return Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]])); });
+        const changed = stub.onQuery ? stub.onQuery(q, named) : named;
+        if (!Array.isArray(changed)) return json(changed.status, changed.body);
+        const page = changed;
         return json(200, { QueryResponse: page.length ? { [entity]: page, startPosition: start, maxResults: page.length } : {} });
       }
       return json(404, {});
@@ -412,7 +423,7 @@ export async function startQboStub(): Promise<QboStub> {
     stub.otherNames = []; stub.inactiveTakesChildren = false; stub.updateFault = null; stub.beforeUpdate = null; stub.loseUpdateAnswer = false; stub.updateServerFault = null; stub.dropApi = false; stub.dropToken = false; stub.onApiRequest = null;
     stub.invoiceFault = null; stub.loseInvoiceAnswer = false; stub.beforeVoid = null; stub.quirks = defaultQuirks();
     issued = 0; queries = 0; stub.calls.length = 0; stub.customers = []; stub.types = []; stub.companyName = "Stub Boosters";
-    stub.invoices = []; stub.items = []; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
+    stub.invoices = []; stub.items = []; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.onQuery = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
     stub.codes.clear(); stub.accessTokens.clear(); stub.refreshTokens.clear(); stub.failToken = null; stub.failQueryFrom = null; stub.tid = null; stub.nullQueryBody = false; stub.failRevoke = false; stub.revokeDelayMs = 0; stub.tokenDelayMs = 0; stub.queryDelayMs = 0; stub.companyInfoDelayMs = 0; stub.refreshExpiresIn = 8_640_000;
   };
   stub.close = () => new Promise<void>((r) => server.close(() => r()));

@@ -361,8 +361,10 @@ export async function qboItems(o: QboGetOptions = {}): Promise<Record<string, un
   }
 }
 
-/** True once the in-form was refused (a 400, or a Fault) and the one-customer form then worked: kept for the life of the process. */
-let invoicesOneCustomerAtATime = false;
+/** How long qboInvoices() remembers that the in-form was refused before it tries it again: a one-time error never switches it for good. */
+export const FORM_REFUSED_FOR_MS = 24 * 3_600_000;
+/** Until when qboInvoices() asks one customer at a time: set, in this process only, once the in-form was refused (a 400, or a Fault) and the one-customer form then worked. */
+let oneCustomerAtATimeUntil = 0;
 
 async function invoicePages(query: (start: number) => string, o: QboGetOptions): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
@@ -385,7 +387,7 @@ export async function qboInvoices(customerIds: string[], o: QboGetOptions = {}):
     for (const id of ids) out.push(...await invoicePages((start) => INVOICE_QUERIES.oneForm(id, start), o));
     return out;
   };
-  if (ids.length === 1 || invoicesOneCustomerAtATime) return oneAtATime();
+  if (ids.length === 1 || Date.now() < oneCustomerAtATimeUntil) return oneAtATime();
   try {
     return await invoicePages((start) => INVOICE_QUERIES.inForm(ids, start), o);
   } catch (e) {
@@ -393,7 +395,7 @@ export async function qboInvoices(customerIds: string[], o: QboGetOptions = {}):
     if (!(e instanceof QboError) || (e.code !== "http_400" && e.code !== "fault")) throw e;
   }
   const rows = await oneAtATime();
-  invoicesOneCustomerAtATime = true; // remembered only once the other form has worked
+  oneCustomerAtATimeUntil = Date.now() + FORM_REFUSED_FOR_MS; // remembered only once the other form has worked
   return rows;
 }
 
@@ -402,6 +404,75 @@ export async function qboCustomerById(customerId: string, o: QboGetOptions = {})
   if (!isQboId(customerId)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
   const customer = ((await qboGet(`customer/${customerId}`, {}, o)) as { Customer?: unknown } | null)?.Customer;
   return typeof customer === "object" && customer !== null && !Array.isArray(customer) ? (customer as Record<string, unknown>) : null;
+}
+
+/* ---- The worker's read of every family (src/plugins/quickbooks/money/sweep.ts): many families in one query ---- */
+
+/** How many customers one invoice query of the worker's run asks about at most. With ids as long as they can be (19 digits) its address stays under 2,000 characters. */
+export const BATCH_CUSTOMERS = 50;
+
+/**
+ * Every active customer's balance, exactly as it is sent: only the fields the customer check uses. NOT YET TRIED
+ * AGAINST A REAL QUICKBOOKS COMPANY. Intuit's documentation shows queries that name fields, and a help article of its
+ * own says they aren't supported, so the sandbox check tries it: that it is accepted; that `Balance`, `BalanceWithJobs`
+ * and, where a read by id has one, `CurrencyRef` come back, with the amounts the same customer read by id has. It leaves
+ * out inactive customers, as a query with no filter on Active is documented to; a read by id answers one. The run takes
+ * nothing for granted: a customer or a field missing here is read by id, as before, and never counted as zero.
+ */
+export const CUSTOMER_BALANCES_QUERY = (start: number) =>
+  `select Id, Balance, BalanceWithJobs, CurrencyRef from Customer orderby Id startposition ${start} maxresults ${QBO_PAGE}`;
+
+const rowId = (row: unknown): string | null => { const id = isPlainObject(row) ? row.Id : null; return typeof id === "string" && isQboId(id) ? id : null; };
+
+/**
+ * A query's rows, a page at a time, for a read whose missing rows would be acted on. Each page after the first starts
+ * at the last row of the page before it and must begin with that same record: a record added to or taken out of the
+ * pages already read moves the rest, which would skip one or repeat one, and is caught here (`pages_moved`, nothing is
+ * kept). Not caught: one record taken out and another put in before that row between two pages, which leaves the last
+ * row where it was, and a page QuickBooks cuts short, which reads as the last one, as everywhere else.
+ */
+async function steadyPages(entity: string, query: (start: number) => string, params: Record<string, string>, o: QboGetOptions, take: (rows: unknown[]) => void): Promise<void> {
+  let last: string | null = null;
+  for (let start = 1; ; start += QBO_PAGE - 1) {
+    const page = strictRowsOf(await qboGet("query", { query: query(start), ...params }, o), entity);
+    if (page.length > QBO_PAGE) throw badAnswer();
+    if (last !== null && rowId(page[0]) !== last) throw new QboError("QuickBooks' records changed while they were being read.", "pages_moved");
+    take(last === null ? page : page.slice(1));
+    if (page.length < QBO_PAGE) return;
+    last = rowId(page.at(-1));
+    if (last === null) throw badAnswer();
+  }
+}
+
+/**
+ * Every invoice of these customers, of several families at once, in the in-form alone: a refusal is the caller's to
+ * answer (it asks for fewer, then for one family at a time), with no fallback and nothing remembered here. The rows are
+ * as QuickBooks sent them: whose each is, is decided by splitByFamily() (src/plugins/quickbooks/money/batch-rules.ts).
+ */
+export async function qboInvoicesOfBatch(customerIds: string[], o: QboGetOptions): Promise<unknown[]> {
+  if (!customerIds.length || new Set(customerIds).size !== customerIds.length || !customerIds.every(isQboId)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
+  const out: unknown[] = [];
+  await steadyPages("Invoice", (start) => INVOICE_QUERIES.inForm(customerIds, start), { include: INVOICE_INCLUDE }, o, (rows) => out.push(...rows));
+  return out;
+}
+
+/** A customer's balances as a query row or a read by id gives them: not yet checked, and any of them may be missing. */
+export type CustomerBalances = { Balance?: unknown; BalanceWithJobs?: unknown; CurrencyRef?: unknown };
+
+/**
+ * The balances of the customers in `wanted` that the company-wide query answers; every other customer in the answer is
+ * dropped as its page is read. The whole answer is refused when a row has no id, or a wanted customer comes twice.
+ */
+export async function qboCustomerBalances(wanted: ReadonlySet<string>, o: QboGetOptions): Promise<Map<string, CustomerBalances>> {
+  const out = new Map<string, CustomerBalances>();
+  await steadyPages("Customer", CUSTOMER_BALANCES_QUERY, {}, o, (rows) => {
+    for (const row of rows as Record<string, unknown>[]) {
+      const id = rowId(row);
+      if (id === null || out.has(id)) throw badAnswer();
+      if (wanted.has(id)) out.set(id, { Balance: row.Balance, BalanceWithJobs: row.BalanceWithJobs, CurrencyRef: row.CurrencyRef });
+    }
+  });
+  return out;
 }
 
 export type CustomerAddress = { line1: string; line2: string; city: string; region: string; postalCode: string; country: string };

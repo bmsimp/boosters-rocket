@@ -1,0 +1,673 @@
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
+
+const stubBase = vi.hoisted(() => ({ url: "" }));
+vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
+  const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
+  return { ...m, qboEndpoints: () => ({ authorize: `${stubBase.url}/authorize`, token: `${stubBase.url}/token`, revoke: `${stubBase.url}/revoke`,
+    api: { sandbox: stubBase.url, production: stubBase.url } }) };
+});
+
+import { asc, eq, isNull } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { auditLog, familyMoney, jobRun, qboConnection, qboCustomer, setting } from "@/lib/db/schema";
+import type { AppFamilyId } from "@/lib/families/ids";
+import { invoiceDueDates } from "@/plugins/quickbooks/money/calendar-items";
+import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
+import { MONEY_JOB, MOST_AGAIN, RUN_KEY, runMoneyJob, WAKE_RESERVE_MS } from "@/plugins/quickbooks/money/sweep";
+import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
+import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { connectCompany, familyRecordOf, invoiceQueries, moneyRow, setFreshSeconds, stubInvoice as inv } from "../helpers/money";
+import { MONEY_REALM } from "../helpers/parent";
+import { startQboStub, type QboStub, type StubCall } from "../helpers/qbo-stub";
+import { addToCache, fam, par, seedShape, stu } from "../helpers/roster-cache";
+import { unlinkThroughThePress } from "../helpers/links";
+
+/**
+ * The worker's read of many families together (src/plugins/quickbooks/money/sweep.ts, kept by keepBatchedRead()): that
+ * no family ever gets another's, whatever QuickBooks answers; that nothing uncertain is kept; every step failing and
+ * every race with a page load, a change of link, roster or company; the run's place; and the requests made. That it
+ * says what a read of each family alone says is tests/integration/money-same-results.test.ts.
+ */
+vi.setConfig({ testTimeout: 60_000 });
+
+let stub: QboStub;
+beforeAll(async () => { stub = await startQboStub(); stubBase.url = stub.base; });
+afterAll(() => stub.close());
+beforeEach(async () => { await resetDb(); stub.reset(); });
+
+type Row = Record<string, unknown>;
+const HOUR = 3_600_000;
+let day = 0;
+/** One whole run, a day after the last. */
+const run = (o: Parameters<typeof runMoneyJob>[0] = {}) => runMoneyJob({ paceMs: 0, now: new Date(Date.now() + ++day * 25 * HOUR), ...o });
+const audits = async (action: string) => (await db.select().from(auditLog).orderBy(asc(auditLog.id))).filter((r) => r.action === action);
+const lastAudit = async () => (await db.select().from(auditLog).orderBy(asc(auditLog.id))).filter((r) => r.action.startsWith("money.read_all")).at(-1)!.after as Row;
+const queryOf = (c: StubCall) => c.query.get("query") ?? "";
+const isBalances = (q: string) => q.startsWith("select Id, Balance, BalanceWithJobs, CurrencyRef from Customer");
+const isTogether = (q: string) => /from Invoice/.test(q) && q.includes("'10'") && q.includes("'402'");
+/** The requests since the last time, by kind. */
+const asked = () => {
+  const calls = stub.apiCalls();
+  const said = { balances: calls.filter((c) => isBalances(queryOf(c))).length, byId: calls.filter((c) => /\/customer\/\d+$/.test(c.path)).length, invoices: invoiceQueries(stub).length, all: calls.length };
+  stub.calls.length = 0;
+  return said;
+};
+const ids = async () => (await db.select({ id: familyMoney.familyId, invoices: familyMoney.invoices }).from(familyMoney));
+const invoicesOf = async (family: string) => ((await moneyRow(family))?.invoices ?? []).map((i) => i.qboId);
+
+const FAMILIES = ["10", "20", "30", "40"];
+/** Four families with a parent and a student each, read once already, so the next run reads them together. */
+async function fourFamilies() {
+  day = 0;
+  await seedShape();
+  await addToCache(FAMILIES.flatMap((f) => [fam(f, `Family ${f}`), par(`${f}1`, `Parent ${f}`, f, null), stu(`${f}2`, `Student ${f}`, f)]));
+  await connectCompany(stub);
+  stub.quirks.balances = true;
+  stub.customers = FAMILIES.flatMap((f) => [{ Id: f, DisplayName: `Secret Name ${f}` }, ...["1", "2"].map((k) => ({ Id: `${f}${k}`, DisplayName: `Secret Name ${f}${k}`, ParentRef: { value: f } }))]);
+  stub.invoices = [inv("1001", "10", { CustomerMemo: { value: "Title of ten" } }), inv("1002", "102", { Balance: 30 }), inv("2001", "202", { CustomerMemo: { value: "Title of twenty" } }), inv("3001", "30"), inv("4001", "402")];
+  expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+  expect(asked()).toEqual({ balances: 0, byId: 12, invoices: 4, all: 16 }); // the first read of each family is always alone
+}
+const family = async (customer: string) => (await familyRecordOf(customer)) as AppFamilyId;
+const unlink = async (customer: string) => unlinkThroughThePress(await family(customer), await seedStaff({ email: "links@club.org" }));
+
+describe("a family's first read is alone, and after it families are read together", () => {
+  it("in one query, between two reads of the balances, with one customer read by id", async () => {
+    await fourFamilies();
+    stub.invoices.push(inv("2002", "20", { Balance: 10 }));
+    stub.invoices[0]!.Balance = 0;
+    const before = Date.now();
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    expect(stub.peakApi).toBe(1);
+    expect(stub.apiCalls().map((c) => queryOf(c) || c.path.split("/").pop())).toEqual([
+      "select Id, Balance, BalanceWithJobs, CurrencyRef from Customer orderby Id startposition 1 maxresults 1000", "10",
+      `select * from Invoice where CustomerRef in (${FAMILIES.flatMap((f) => [f, `${f}1`, `${f}2`]).map((id) => `'${id}'`).join(",")}) orderby Id startposition 1 maxresults 1000`,
+      "select Id, Balance, BalanceWithJobs, CurrencyRef from Customer orderby Id startposition 1 maxresults 1000",
+    ]);
+    expect(stub.apiCalls()[2]!.query.get("include")).toBe("invoiceLink");
+    expect(await moneyRow("10")).toMatchObject({ totalCents: 3000, realmId: MONEY_REALM, balanceWithJobsCents: 3000 });
+    expect(await moneyRow("20")).toMatchObject({ totalCents: 9500 });
+    const row = (await moneyRow("20"))!;
+    expect(row.customerChecks).toHaveLength(3);
+    // The figures are as of when the query was sent, and the check as of when both reads of the balances were in.
+    expect(row.readAt!.getTime()).toBeGreaterThanOrEqual(before);
+    expect(row.checkedAt!.getTime()).toBeGreaterThanOrEqual(row.readAt!.getTime());
+    expect(row.updatedAt.getTime()).toBeGreaterThanOrEqual(row.checkedAt!.getTime());
+    expect((await db.select().from(jobRun)).at(-1)!.detail).toBe("Read 4 families.");
+    expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0 });
+  });
+
+  it("keeps the gentle pace between every two requests", async () => {
+    await fourFamilies();
+    const at: number[] = [];
+    stub.onApiRequest = () => { at.push(Date.now()); };
+    await run({ paceMs: 150 });
+    expect(at).toHaveLength(4);
+    expect(Math.min(...at.slice(1).map((t, i) => t - at[i]!))).toBeGreaterThanOrEqual(100);
+  });
+});
+
+describe("no family ever gets another's", () => {
+  /** What each family's row, page and calendar hold, as text. */
+  const everything = async () => {
+    await setFreshSeconds(366 * 86_400); // a page shows what is stored
+    return new Map(await Promise.all(FAMILIES.map(async (f) => {
+      const id = await family(f);
+      return [f, JSON.stringify([await moneyRow(f), await loadFamilyMoney(id), await invoiceDueDates({ familyId: id, from: "2026-01-01", to: "2027-12-31" })])] as const;
+    })));
+  };
+  const own: Record<string, string[]> = { 10: ["1001", "1002", "Title of ten"], 20: ["2001", "Title of twenty"], 30: ["3001"], 40: ["4001"] };
+  const noneOfAnothers = async () => {
+    for (const [f, text] of await everything()) for (const [other, theirs] of Object.entries(own)) if (other !== f) for (const s of theirs) expect(text, `${f} holds ${s} of ${other}`).not.toContain(s);
+  };
+
+  it("when QuickBooks answers as it should", async () => {
+    await fourFamilies();
+    await run();
+    expect(asked().all).toBe(4);
+    await noneOfAnothers();
+    expect((await everything()).get("10")).toContain("Title of ten");
+  });
+
+  const odd: [string, (rows: Row[]) => unknown[]][] = [
+    ["an invoice of a customer nobody asked about", (rows) => [...rows, inv("9001", "999", { CustomerMemo: { value: "A stranger's" } })]],
+    ["an invoice with no customer", (rows) => [...rows.slice(1), { ...rows[0], CustomerRef: undefined }]],
+    ["an invoice whose customer is a number", (rows) => [...rows.slice(1), { ...rows[0], CustomerRef: { value: 10 } }]],
+    ["an invoice with no id", (rows) => [...rows.slice(1), { ...rows[0], Id: undefined }]],
+    ["an invoice twice", (rows) => [...rows, rows[0]]],
+    ["one invoice for two families", (rows) => [...rows, { ...rows[0], CustomerRef: { value: "20" } }]],
+    ["something that isn't an invoice", (rows) => [...rows, null]],
+  ];
+  it.each(odd)("with %s: nothing is kept for anyone in the query, all are counted as not read, and tomorrow's run asks about each alone", async (_what, change) => {
+    await fourFamilies();
+    const before = new Map(await Promise.all(FAMILIES.map(async (f) => [f, (await moneyRow(f))!] as const)));
+    stub.invoices.push(inv("2003", "20"));
+    stub.onQuery = (q, rows) => (isTogether(q) ? change(rows) : rows);
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    expect(asked()).toMatchObject({ invoices: 1, byId: 1 }); // nobody is read alone on the strength of it
+    for (const f of FAMILIES) {
+      const now = (await moneyRow(f))!, was = before.get(f)!;
+      expect(now).toEqual({ ...was, failedAt: now.failedAt, failedCode: "bad_answer", updatedAt: now.updatedAt });
+      expect(now.failedAt!.getTime()).toBeGreaterThan(was.readAt!.getTime());
+    }
+    expect(await lastAudit()).toEqual({ families: 4, read: 0, couldNotRead: 4 });
+    // Nothing of the answer is in the audit log, the run's record or its place.
+    const said = JSON.stringify([await db.select().from(auditLog), await db.select().from(jobRun), await db.select().from(setting).where(eq(setting.key, RUN_KEY))]);
+    for (const s of ["9001", "999", "stranger", "Title of", "Secret Name"]) expect(said).not.toContain(s);
+
+    await run();
+    expect(asked()).toMatchObject({ invoices: 4, byId: 12 });
+    expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0 });
+    expect(await invoicesOf("20")).toContain("2003");
+    await noneOfAnothers();
+  });
+
+  it("with another family's invoice under this family's customer, as QuickBooks says it is: it is the customer's family's and nobody else's", async () => {
+    await fourFamilies();
+    stub.invoices[0]!.CustomerRef = { value: "30" };
+    await run();
+    expect(await invoicesOf("10")).toEqual(["1002"]);
+    expect(await invoicesOf("30")).toEqual(["1001", "3001"]);
+  });
+
+  it("with an amount of one family's that can't be read: that family alone isn't read", async () => {
+    await fourFamilies();
+    stub.invoices[0]!.TotalAmt = "a lot";
+    await run();
+    expect(asked().all).toBe(4);
+    expect((await moneyRow("10"))!).toMatchObject({ failedCode: "bad_answer", totalCents: 11500 });
+    expect((await moneyRow("20"))!.failedAt).toBeNull();
+    expect(await lastAudit()).toEqual({ families: 4, read: 3, couldNotRead: 1 });
+  });
+
+  it("asks only about linked families' own customers: none unlinked, inactive, or of another kind", async () => {
+    await fourFamilies();
+    await addToCache([{ qboId: "109", displayName: "A Sponsor", typeQboId: "M", parentQboId: "10" }, stu("108", "Left Last Year", "10", { active: false })]);
+    stub.customers.push({ Id: "109", ParentRef: { value: "10" } }, { Id: "108", ParentRef: { value: "10" }, Active: false });
+    await unlink("20");
+    stub.calls.length = 0;
+    await run();
+    const sent = invoiceQueries(stub).join(" ");
+    expect(sent).toContain("'10','101','102'");
+    for (const id of ["'108'", "'109'", "'20'", "'201'", "'202'"]) expect(sent).not.toContain(id);
+  });
+
+  it("keeps in memory only the balances it needs, and stores and audits none of the others", async () => {
+    await fourFamilies();
+    stub.customers.push({ Id: "777", DisplayName: "A Vendor", Balance: 77777.77 });
+    await run();
+    const said = JSON.stringify([await db.select().from(familyMoney), await db.select().from(auditLog), await db.select().from(setting)]);
+    expect(said).not.toContain("7777777");
+    expect(said).not.toContain("77777.77");
+  });
+});
+
+describe("a payment or a change between the reads", () => {
+  /** Runs `change` once, as the first request `when` picks arrives. */
+  const once = (when: (c: StubCall) => boolean, change: () => unknown) => {
+    let done = false;
+    stub.onApiRequest = async (c) => { if (!done && when(c)) { done = true; await change(); } };
+  };
+  const pay = () => { stub.invoices.find((i) => i.Id === "3001")!.Balance = 0; };
+
+  it.each<[string, (c: StubCall) => boolean]>([
+    ["between the balances and the invoices", (c) => isTogether(queryOf(c))],
+    ["between the invoices and the balances again", () => isBalances(queryOf(stub.apiCalls().at(-1)!)) && stub.apiCalls().some((c) => isTogether(queryOf(c)))],
+  ])("%s raises no false difference: that family alone is read again, and the others keep theirs", async (_when, when) => {
+    await fourFamilies();
+    once(when, pay);
+    await run();
+    expect(asked()).toMatchObject({ balances: 2, invoices: 2, byId: 1 + 3 });
+    expect(await moneyRow("30")).toMatchObject({ totalCents: 0, balanceWithJobsCents: 0 });
+    expect((await moneyRow("30"))!.customerChecks!.every((c) => c.balanceCents === c.invoicesCents)).toBe(true);
+    expect(await audits("money.balance_mismatch")).toEqual([]);
+    expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0, readAgainAlone: 1 });
+  });
+
+  it("hides no real difference: a payment that leaves a credit, seen half way, is read again", async () => {
+    await fourFamilies();
+    // $85 open, then: the balances say $85, a $50 payment is made and $50 of an old credit appears, then the invoices.
+    once((c) => isTogether(queryOf(c)), () => { stub.quirks.balances = false; for (const c of stub.customers) Object.assign(c, { Balance: c.Id === "30" ? 35 : 0, BalanceWithJobs: c.Id === "30" ? 35 : 0 }); });
+    await run();
+    expect((await moneyRow("30"))!.customerChecks!.find((c) => c.customerQboId === "30")).toMatchObject({ balanceCents: 3500, invoicesCents: 8500 });
+    expect((await audits("money.balance_mismatch")).map((a) => a.targetId)).toContain(String(await family("30")));
+  });
+
+  it("reads a family with a new difference again before it says so, and one whose difference is on record no more", async () => {
+    await fourFamilies();
+    const credit = () => { stub.quirks.balances = false; for (const c of stub.customers) Object.assign(c, { Balance: 0, BalanceWithJobs: 0 }); for (const [id, own, all] of [["10", 85, 115], ["102", 30, 30], ["202", 85, 85], ["20", 0, 85], ["30", 60, 60], ["40", 0, 85], ["402", 85, 85]] as const) Object.assign(stub.customers.find((c) => c.Id === id)!, { Balance: own, BalanceWithJobs: all }); };
+    credit(); // 30 has a $25 credit
+    await run();
+    expect(asked()).toMatchObject({ invoices: 2, byId: 4 });
+    expect(await audits("money.balance_mismatch")).toHaveLength(1);
+    await db.update(familyMoney).set({ mismatchAuditedAt: new Date(Date.now() - 48 * HOUR) });
+    await run();
+    expect(asked().all).toBe(4);
+    expect(await audits("money.balance_mismatch")).toHaveLength(2); // a day later it is audited again, as ever
+    stub.quirks.balances = true; // the credit is gone: a fresh read says so, too
+    await run();
+    expect(asked()).toMatchObject({ invoices: 2, byId: 4 });
+    expect((await moneyRow("30"))!.customerChecks!.every((c) => c.balanceCents === c.invoicesCents)).toBe(true);
+  });
+
+  it(`reads at most ${MOST_AGAIN} again and then stops reading together, so it never asks much more than it once did`, async () => {
+    await fourFamilies();
+    await addToCache(Array.from({ length: 60 }, (_, i) => fam(String(5000 + i), `Family ${5000 + i}`)));
+    stub.customers.push(...Array.from({ length: 60 }, (_, i) => ({ Id: String(5000 + i), DisplayName: "x" })));
+    stub.invoices.push(...Array.from({ length: 60 }, (_, i) => inv(String(6000 + i), String(5000 + i))));
+    await run();
+    asked();
+    // Every query about several families loses these families' invoices: each stored one is missing from it.
+    stub.onQuery = (q, rows) => ((/in \(([^)]*)\)/.exec(q)?.[1] ?? "").split(",").length > 3 ? rows.filter((r) => !String((r as Row).Id).startsWith("6")) : rows);
+    await run();
+    const after = asked();
+    expect(await lastAudit()).toEqual({ families: 64, read: 64, couldNotRead: 0, readAgainAlone: 60, readOneAtATimeAfter: "read_again" });
+    expect(after.all).toBeLessThanOrEqual(12 + 4 + 120 + 5);
+    expect(await moneyRow("5059")).toMatchObject({ totalCents: 8500 });
+    // The next run starts afresh, and reads together.
+    stub.onQuery = null;
+    await run();
+    expect(asked().all).toBe(5);
+  });
+
+  it("never takes an invoice as gone because a query for many families left it out", async () => {
+    await fourFamilies();
+    stub.onQuery = (q, rows) => (isTogether(q) ? rows.filter((r) => (r as Row).Id !== "1001" && (r as Row).Id !== "2001") : rows);
+    stub.invoices[2]!.Balance = 0; // a paid one, which no balance would miss
+    await run();
+    expect(await invoicesOf("10")).toEqual(["1001", "1002"]);
+    expect(await invoicesOf("20")).toEqual(["2001"]);
+    expect(await lastAudit()).toMatchObject({ read: 4, readAgainAlone: 2 });
+  });
+});
+
+describe("a page load and the run", () => {
+  const whileAsking = (change: () => Promise<unknown>) => {
+    let done = false;
+    stub.onApiRequest = async (c) => { if (!done && isTogether(queryOf(c))) { done = true; await change(); } };
+  };
+
+  it("a page load that asks and answers while the families are read together is kept: the family is read again after it", async () => {
+    await fourFamilies();
+    await setFreshSeconds(0);
+    // The families' query has been answered (from before the payment) when the page asks: hold its answer until then.
+    let paid = false;
+    stub.onQuery = (q, rows) => {
+      if (!isTogether(q) || paid) return rows;
+      return rows.map((r) => ({ ...r }));
+    };
+    whileAsking(async () => {
+      paid = true;
+      stub.invoices.find((i) => i.Id === "3001")!.Balance = 40;
+      await loadFamilyMoney(await family("30"));
+    });
+    const row = async () => (await moneyRow("30"))!;
+    await run();
+    expect((await row()).totalCents).toBe(4000);
+    expect(await lastAudit()).toMatchObject({ read: 4, readAgainAlone: 1 });
+  });
+
+  it("a page load that asked before the query and answers after it is never replaced by the query's older figures", async () => {
+    await fourFamilies();
+    await setFreshSeconds(0);
+    const id = await family("30");
+    // The page's own request is held from before the run starts until the query for many families has answered.
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    let pageAsked!: () => void;
+    const asking = new Promise<void>((r) => { pageAsked = r; });
+    stub.onApiRequest = async (c) => { if (queryOf(c).includes("in ('30','301','302')") && !queryOf(c).includes("'10'")) { pageAsked(); await held; } };
+    const page = loadFamilyMoney(id);
+    await asking;
+    stub.onQuery = (q, rows) => {
+      if (isTogether(q)) setTimeout(() => { stub.invoices.find((i) => i.Id === "3001")!.Balance = 40; release(); }, 20);
+      return rows;
+    };
+    await run();
+    const shown = await page;
+    expect(shown.figures!.totalCents).toBe(4000);
+    expect((await moneyRow("30"))!.totalCents).toBe(4000);
+    expect((await lastAudit()).readAgainAlone).toBe(1);
+  });
+
+  it("a page load that answered before the query was sent is older, and the query's figures replace it", async () => {
+    await fourFamilies();
+    await setFreshSeconds(0);
+    await loadFamilyMoney(await family("30"));
+    stub.invoices.find((i) => i.Id === "3001")!.Balance = 40;
+    asked();
+    await run();
+    expect(asked().all).toBe(4);
+    expect((await moneyRow("30"))!.totalCents).toBe(4000);
+  });
+
+  it("a buy-out invoice made while the families are read together sends that family to be read again", async () => {
+    await fourFamilies();
+    whileAsking(async () => { await db.update(familyMoney).set({ staleAt: new Date() }).where(eq(familyMoney.familyId, await family("20"))); });
+    await run();
+    const row = (await moneyRow("20"))!;
+    expect(row.readAt!.getTime()).toBeGreaterThanOrEqual(row.staleAt!.getTime());
+    expect((await lastAudit()).readAgainAlone).toBe(1);
+  });
+
+  it("holds no family's lock while QuickBooks is asked about many: a page load goes through at once", async () => {
+    await fourFamilies();
+    await setFreshSeconds(0);
+    let current: boolean | undefined;
+    whileAsking(async () => { current = (await loadFamilyMoney(await family("40"))).figures!.current; });
+    await run();
+    expect(current).toBe(true);
+  });
+});
+
+describe("what changes while the families are read together", () => {
+  const during = (change: () => Promise<unknown>, when: (q: string) => boolean = isTogether) => {
+    let done = false;
+    stub.onApiRequest = async (c) => { if (!done && when(queryOf(c))) { done = true; await change(); } };
+  };
+
+  it("an unlinked family is passed over, and no row is made for it again", async () => {
+    await fourFamilies();
+    const id = await family("20");
+    during(() => unlink("20"));
+    await run();
+    expect(await db.select().from(familyMoney).where(eq(familyMoney.familyId, id))).toEqual([]);
+    expect(await lastAudit()).toEqual({ families: 4, read: 3, couldNotRead: 1, readAgainAlone: 1 });
+  });
+
+  it("a student moved to another family takes its invoices with it, and neither family keeps what was read before", async () => {
+    await fourFamilies();
+    during(() => db.update(qboCustomer).set({ parentQboId: "30" }).where(eq(qboCustomer.qboId, "102")));
+    await run();
+    expect(await invoicesOf("10")).toEqual(["1001"]);
+    expect(await invoicesOf("30")).toEqual(["1002", "3001"]);
+    expect((await lastAudit()).readAgainAlone).toBe(2);
+  });
+
+  it("a family made inactive is passed over with nothing stamped", async () => {
+    await fourFamilies();
+    during(() => db.update(qboCustomer).set({ active: false }).where(eq(qboCustomer.qboId, "20")));
+    const before = await moneyRow("20");
+    await run();
+    expect(await moneyRow("20")).toEqual(before);
+    expect(await lastAudit()).toEqual({ families: 4, read: 3, couldNotRead: 1, readAgainAlone: 1 });
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["QuickBooks disconnected", () => db.update(qboConnection).set({ realmId: null, refreshTokenCiphertext: null, refreshTokenKeyId: null })],
+    ["QuickBooks turned off", async () => { await accountingOff(); await db.update(qboConnection).set({ realmId: null, refreshTokenCiphertext: null, refreshTokenKeyId: null }); }],
+    ["another company connected", () => db.update(qboConnection).set({ realmId: "9130000000000999" })],
+    ["the roster another company's", () => db.transaction((tx) => setRosterSource(tx, "9130000000000999"))],
+    ["a change of company", () => clearRosterOfOtherCompany("9130000000000999", { actor: { door: "system", id: null, label: "test" }, ip: null })],
+  ])("%s: nothing more is asked and nothing read is kept, whichever request it comes at", async (what, change) => {
+    for (const at of [isBalances, isTogether, (q: string) => isBalances(q) && stub.apiCalls().some((c) => isTogether(queryOf(c)))]) {
+      await resetDb(); stub.reset();
+      await fourFamilies();
+      const before = new Map((await db.select().from(familyMoney)).map((r) => [String(r.familyId), r]));
+      for (const i of stub.invoices) i.Balance = 1;
+      let sentBefore = 0;
+      during(async () => { await change(); sentBefore = stub.apiCalls().length; }, at);
+      // With another company than the roster's connected, no family's link answers: each is passed over, as ever.
+      expect(await run()).toEqual({ ran: true, finished: true, ok: what === "another company connected" || what === "the roster another company's" });
+      expect(stub.apiCalls()).toHaveLength(sentBefore);
+      for (const r of await db.select().from(familyMoney)) expect([r.readAt, r.invoices, r.customerChecks]).toEqual([before.get(String(r.familyId))!.readAt, before.get(String(r.familyId))!.invoices, before.get(String(r.familyId))!.customerChecks]);
+      stub.onApiRequest = null;
+    }
+  });
+
+  it("QuickBooks turned off alone, its connection not yet forgotten: nothing read together is kept", async () => {
+    await fourFamilies();
+    during(() => accountingOff());
+    const askedOf = () => stub.apiCalls().filter((c) => isTogether(queryOf(c))).length;
+    await run();
+    expect(askedOf()).toBe(1);
+    expect(stub.apiCalls().filter((c) => isBalances(queryOf(c)))).toHaveLength(1); // not asked for again
+  });
+
+  it("a run ended from outside keeps no place and no outcome", async () => {
+    await fourFamilies();
+    during(async () => {
+      await db.update(jobRun).set({ finishedAt: new Date(), outcome: "failed", detail: "ended" }).where(isNull(jobRun.outcome));
+      await db.delete(setting).where(eq(setting.key, RUN_KEY));
+    });
+    const before = await ids();
+    expect(await run()).toEqual({ ran: true, finished: true, ok: false });
+    expect(await ids()).toEqual(before);
+    expect(await db.select().from(setting).where(eq(setting.key, RUN_KEY))).toEqual([]);
+    expect((await db.select().from(jobRun).where(eq(jobRun.job, MONEY_JOB))).at(-1)!.detail).toBe("ended");
+  });
+});
+
+describe("every request failing", () => {
+  it.each<[string, (q: string) => boolean]>([
+    ["the first balances", (q) => isBalances(q) && !stub.apiCalls().some((c) => isTogether(queryOf(c)))],
+    ["the invoices", isTogether],
+    ["the second balances", (q) => isBalances(q) && stub.apiCalls().some((c) => isTogether(queryOf(c)))],
+  ])("%s: nothing is kept of them, and every family is read alone as ever", async (_what, failing) => {
+    for (const answer of [{ status: 500, body: {} }, { status: 503, body: {} }, { status: 400, body: {} }, { status: 200, body: {} }, { status: 200, body: { Fault: { Error: [] } } }]) {
+      await resetDb(); stub.reset();
+      await fourFamilies();
+      stub.invoices.push(inv("2004", "20", { Balance: 5 }));
+      stub.onQuery = (q, rows) => (failing(q) ? answer : rows);
+      expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+      // Only an answer to the families' own query that isn't one is every family's failure (bad_answer); anything else is nobody's.
+      const nobodys = failing === isTogether && answer.status === 200 && !("Fault" in answer.body);
+      expect(await lastAudit()).toMatchObject(nobodys ? { read: 0, couldNotRead: 4 } : { read: 4, couldNotRead: 0 });
+      expect((await invoicesOf("20")).includes("2004")).toBe(!nobodys);
+      expect((await moneyRow("20"))!.customerChecks).toHaveLength(3);
+      expect(await audits("money.balance_mismatch")).toEqual([]);
+    }
+  });
+
+  it("the read by id: with it failing, or saying something else than the query, no family is read together", async () => {
+    await fourFamilies();
+    stub.onQuery = (q, rows) => (isBalances(q) ? rows.map((r) => ({ ...r, BalanceWithJobs: (r as Row).Balance })) : rows); // a query that gives another figure
+    await run();
+    expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0, readOneAtATimeAfter: "balances_differ" });
+    expect((await moneyRow("10"))!.balanceWithJobsCents).toBe(11500);
+    // A query that leaves out a currency the read by id has.
+    for (const c of stub.customers) c.CurrencyRef = { value: "CAD" };
+    for (const i of stub.invoices) i.CurrencyRef = { value: "CAD" };
+    stub.onQuery = (q, rows) => (isBalances(q) ? rows.map((r) => ({ ...r, CurrencyRef: undefined })) : rows);
+    await run();
+    expect(await lastAudit()).toMatchObject({ readOneAtATimeAfter: "balances_differ" });
+    expect((await moneyRow("10"))!.customerChecks!.map((c) => c.currency)).toEqual(["CAD", "CAD", "CAD"]);
+  });
+
+  it("QuickBooks out of reach: the run stops at the family it would have, and only that family is stamped", async () => {
+    await fourFamilies();
+    stub.dropApi = true;
+    expect(await run()).toEqual({ ran: true, finished: true, ok: false });
+    expect(stub.apiCalls().length).toBeLessThanOrEqual(2 * 2);
+    expect(await moneyRow("10")).toMatchObject({ failedCode: "unreachable" });
+    expect((await moneyRow("20"))!.failedAt).toBeNull();
+    expect(await lastAudit()).toMatchObject({ stoppedBy: "unreachable", read: 0 });
+    stub.dropApi = false;
+    // It is read alone by the next run, and the others together; after that, all of them together.
+    await run(); asked();
+    expect(await lastAudit()).toMatchObject({ read: 4 });
+    await run();
+    expect(asked().all).toBe(4);
+  });
+
+  it("the form refused: smaller queries are tried, then one family at a time for the rest of that run, and the audit says so; the next run tries again", async () => {
+    await fourFamilies();
+    let most = 3; // QuickBooks takes a list of this many
+    stub.onQuery = (q, rows) => ((/in \(([^)]*)\)/.exec(q)?.[1] ?? "").split(",").length > most ? { status: 400, body: {} } : rows);
+    await run();
+    expect(asked()).toEqual({ balances: 1, byId: 1 + 12, invoices: 3 + 4, all: 1 + 13 + 7 });
+    expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0, readOneAtATimeAfter: "http_400" });
+    most = 50;
+    await run();
+    expect(asked().all).toBe(4);
+  });
+
+  it("a query that is too long for QuickBooks is cut down to one it takes, whole families still", async () => {
+    await fourFamilies();
+    await addToCache(Array.from({ length: 60 }, (_, i) => fam(String(5000 + i), `Family ${5000 + i}`)));
+    stub.customers.push(...Array.from({ length: 60 }, (_, i) => ({ Id: String(5000 + i) })));
+    await run(); asked();
+    stub.onQuery = (q, rows) => ((/in \(([^)]*)\)/.exec(q)?.[1] ?? "").split(",").length > 30 ? { status: 414, body: {} } : rows);
+    await run();
+    expect(asked()).toEqual({ balances: 2, byId: 1, invoices: 1 + 3, all: 7 }); // one refused, then 72 customers in threes of 25 at most
+    expect(await lastAudit()).toEqual({ families: 64, read: 64, couldNotRead: 0 });
+  });
+});
+
+describe("more than one page", () => {
+  const manyInvoices = (n: number) => stub.invoices.push(...Array.from({ length: n }, (_, i) => inv(String(10_000 + i), i % 2 ? "201" : "301", { Balance: 0 })));
+
+  it("reads every page before anything is kept, each starting at the last row of the one before", async () => {
+    await fourFamilies();
+    manyInvoices(2_300);
+    await run(); // none of them is missing from anything stored, so the query for many families is enough
+    expect(invoiceQueries(stub).filter((q) => isTogether(q!)).map((q) => /startposition (\d+)/.exec(q!)![1])).toEqual(["1", "1000", "1999"]);
+    expect((await moneyRow("20"))!.invoices).toHaveLength(101);
+    expect(asked().all).toBe(6);
+  });
+
+  it.each([1, 1000, 1999])("the page at %i failing: nothing of the others is kept, and every family is read alone", async (start) => {
+    await fourFamilies();
+    manyInvoices(2_300);
+    const rowsBefore = await db.select().from(familyMoney);
+    let seen: unknown = null;
+    stub.onQuery = (q, rows) => {
+      if (!isTogether(q) || !q.includes(`startposition ${start} `)) return rows;
+      seen = true;
+      return { status: 500, body: {} };
+    };
+    // Cut the run off at the first family read alone, to see what the pages that did arrive left behind.
+    stub.onApiRequest = (c) => { stub.dropApi = seen === true && !isBalances(queryOf(c)) && !isTogether(queryOf(c)); };
+    await run();
+    expect(seen).toBe(true);
+    for (const r of await db.select().from(familyMoney)) expect([r.readAt, r.invoices]).toEqual((({ readAt, invoices }) => [readAt, invoices])(rowsBefore.find((b) => b.familyId === r.familyId)!));
+  });
+
+  it.each<[string, () => void]>([
+    ["a row taken out of a page already read (the next would be skipped)", () => { stub.invoices = stub.invoices.filter((i) => i.Id !== "10005"); }],
+    ["a row put into a page already read (the last would come twice)", () => { stub.invoices.push(inv("9999", "20")); }],
+    ["everything gone", () => { stub.invoices = []; }],
+  ])("%s between two pages is caught, and every family's own read decides", async (_what, change) => {
+    await fourFamilies();
+    manyInvoices(1_500);
+    let done = false;
+    stub.onApiRequest = (c) => { if (!done && isTogether(queryOf(c)) && queryOf(c).includes("startposition 1000 ")) { done = true; change(); } };
+    await run();
+    expect(done).toBe(true);
+    expect(await lastAudit()).toMatchObject({ read: 4, couldNotRead: 0 });
+    const kept = (id: string) => stub.invoices.filter((i) => Number(i.Balance) > 0 && ["20", "201", "202"].includes((i.CustomerRef as { value: string }).value) && i.Id === id).length;
+    expect((await invoicesOf("20")).includes("9999")).toBe(kept("9999") === 1);
+    expect((await invoicesOf("20")).includes("2001")).toBe(kept("2001") === 1);
+  });
+
+  it.each<[string, (rows: Row[]) => unknown[]]>([
+    ["a wanted customer twice", (rows) => [...rows, rows[0]]],
+    ["a customer with no id", (rows) => [...rows, { Balance: 5 }]],
+    ["more rows than a page holds", (rows) => [...rows, ...Array.from({ length: 1_000 }, (_, i) => ({ Id: String(70_000 + i) }))]],
+  ])("balances with %s are refused whole, and every family is read alone", async (_what, change) => {
+    await fourFamilies();
+    stub.onQuery = (q, rows) => (isBalances(q) ? change(rows) : rows);
+    await run();
+    expect(asked()).toMatchObject({ balances: 1, invoices: 4, byId: 12 });
+    expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0, readOneAtATimeAfter: "bad_answer" });
+  });
+
+  it("reads the balances over every page the company needs", async () => {
+    await fourFamilies();
+    await addToCache(Array.from({ length: 40 }, (_, i) => fam(String(5000 + i), `Family ${5000 + i}`)));
+    stub.customers.push(...Array.from({ length: 40 }, (_, i) => ({ Id: String(5000 + i) })));
+    await run(); asked();
+    stub.customers.unshift(...Array.from({ length: 1_500 }, (_, i) => ({ Id: String(100_000 + i) })));
+    stub.customers.push({ Id: "1", Balance: 3 }, ...Array.from({ length: 1_000 }, (_, i) => ({ Id: String(1_000 + i) })));
+    stub.customers = [...new Map(stub.customers.map((c) => [c.Id, c])).values()];
+    await run();
+    expect(asked()).toMatchObject({ balances: 2 * 3, byId: 1 });
+    expect(await lastAudit()).toEqual({ families: 44, read: 44, couldNotRead: 0 });
+  });
+});
+
+describe("the run's place", () => {
+  it("a crash between two families of a round: the kept ones stay, and the run carries on after them, counting each once", async () => {
+    await fourFamilies();
+    await run({ budgetMs: 0 }); // a run under way
+    const [open] = await db.select().from(jobRun).where(isNull(jobRun.outcome));
+    // As it was when families 10 and 20 had been kept and the worker died: nothing of the round is anywhere else.
+    const [state] = await db.select().from(setting).where(eq(setting.key, RUN_KEY));
+    await db.update(setting).set({ value: { ...(state!.value as Row), after: "20", read: 2 } }).where(eq(setting.key, RUN_KEY));
+    const kept = [await moneyRow("10"), await moneyRow("20")];
+    stub.calls.length = 0;
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    const sent = invoiceQueries(stub).join(" ");
+    for (const id of ["'10'", "'20'"]) expect(sent).not.toContain(id);
+    for (const id of ["'30'", "'40'"]) expect(sent).toContain(id);
+    expect([await moneyRow("10"), await moneyRow("20")]).toEqual(kept);
+    expect((await db.select().from(jobRun).where(eq(jobRun.id, open!.id)))[0]!.detail).toBe("Read 4 families.");
+  });
+
+  it("carries on from a round cut short after its families changed: none is skipped and an unlinked one isn't asked about", async () => {
+    await fourFamilies();
+    await run({ budgetMs: 0 });
+    const [state] = await db.select().from(setting).where(eq(setting.key, RUN_KEY));
+    await db.update(setting).set({ value: { ...(state!.value as Row), after: "10", read: 1 } }).where(eq(setting.key, RUN_KEY));
+    await addToCache([fam("25", "Family 25"), fam("05", "Family 05")]); // one after its place, one before it
+    stub.customers.push({ Id: "25" });
+    await unlink("30");
+    stub.calls.length = 0;
+    await run();
+    const sent = invoiceQueries(stub).join(" ");
+    for (const id of ["'20'", "'25'", "'40'"]) expect(sent).toContain(id);
+    for (const id of ["'10'", "'05'", "'30'"]) expect(sent).not.toContain(id);
+  });
+
+  it("a stop at a family read alone inside a round leaves the place before it, and loses none after it", async () => {
+    await fourFamilies();
+    stub.invoices = stub.invoices.filter((i) => i.Id !== "2001"); // 20 is to be read again alone, and can't be
+    stub.onApiRequest = (c) => { stub.dropApi = queryOf(c).includes("in ('20','201','202')"); };
+    expect(await run()).toEqual({ ran: true, finished: true, ok: false });
+    expect((await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value).toMatchObject({ after: "10", stoppedAt: { qboId: "20", times: 1 } });
+    expect(await moneyRow("20")).toMatchObject({ failedCode: "unreachable", totalCents: 8500 });
+    stub.onApiRequest = null; stub.dropApi = false;
+    stub.calls.length = 0;
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    for (const id of ["'20'", "'30'", "'40'"]) expect(invoiceQueries(stub).join(" ")).toContain(id);
+    expect(invoiceQueries(stub).join(" ")).not.toContain("'10'");
+    expect(await lastAudit()).toMatchObject({ read: 3, carriedOnFromAnEarlierRun: true });
+  });
+
+  it("near the end of a wake starts no round", async () => {
+    await fourFamilies();
+    await run({ budgetMs: 2 * WAKE_RESERVE_MS });
+    expect(asked()).toMatchObject({ balances: 0, invoices: 4, byId: 12 });
+  });
+
+  it("once the wake's time is spent keeps what its round has read, asks nothing more, and leaves the first family to be read again for the next wake", async () => {
+    await fourFamilies();
+    stub.invoices.push(inv("2005", "20", { Balance: 5 }));
+    stub.invoices = stub.invoices.filter((i) => i.Id !== "3001"); // 30 is to be read again alone
+    const real = Date.now.bind(Date);
+    let ahead = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
+    try {
+      stub.onQuery = (q, rows) => { if (isTogether(q)) ahead = 5 * 60_000; return rows; };
+      expect(await run()).toEqual({ ran: true, finished: false, ok: true });
+      expect(asked()).toEqual({ balances: 2, byId: 1, invoices: 1, all: 4 });
+      expect(await invoicesOf("20")).toContain("2005");
+      expect((await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value).toMatchObject({ after: "20", read: 2, batch: { most: 50, failed: 0 } });
+      stub.onQuery = null;
+      expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+      expect(invoiceQueries(stub).join(" ")).not.toContain("'20'");
+      expect(await invoicesOf("30")).toEqual([]);
+      expect(await lastAudit()).toMatchObject({ families: 4, read: 4, couldNotRead: 0 });
+    } finally { clock.mockRestore(); }
+  });
+
+  it("the app and the worker at once: one run, each family read and counted once", async () => {
+    await fourFamilies();
+    stub.apiDelayMs = 100;
+    const now = new Date(Date.now() + 100 * HOUR);
+    const [a, b] = await Promise.all([runMoneyJob({ paceMs: 0, now }), new Promise((r) => setTimeout(r, 30)).then(() => runMoneyJob({ paceMs: 0, now }))]);
+    expect([a, b]).toEqual([{ ran: true, finished: true, ok: true }, { ran: false }]);
+    expect(asked().all).toBe(4);
+    expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0 });
+  });
+});

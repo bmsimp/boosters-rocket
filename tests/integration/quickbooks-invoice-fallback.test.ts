@@ -7,15 +7,15 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
 
-import { qboInvoices } from "@/plugins/quickbooks/connection/client";
+import { FORM_REFUSED_FOR_MS, qboInvoices } from "@/plugins/quickbooks/connection/client";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { resetDb } from "../helpers/db";
 import { startQboStub, seedConnected, type QboStub } from "../helpers/qbo-stub";
 
 /**
  * Nobody has tried `CustomerRef in (...)` against a real QuickBooks company (INVOICE_QUERIES in the client). If
- * QuickBooks refuses that form with a 400, the client asks one customer at a time and remembers it for the life of the
- * process. A file of its own: the memory is module state, and each test file gets the module fresh. The tests run in
+ * QuickBooks refuses that form with a 400, the client asks one customer at a time and remembers it in this process for a
+ * day. A file of its own: the memory is module state, and each test file gets the module fresh. The tests run in
  * order and each builds on what the one before left remembered.
  */
 let stub: QboStub;
@@ -59,6 +59,21 @@ describe("the invoice query falls back to one customer at a time", () => {
     stub.invoices = [inv("1", "10"), inv("2", "12")];
     expect(await qboInvoices(["12", "10"])).toHaveLength(2);
     expect(queries()).toEqual([ONE("12"), ONE("10")]);
+  });
+
+  it("tries the refused form again after a day, so that a one-time refusal never switches it for good", async () => {
+    await seedConnected(stub, { accessExpiresInMs: 5 * FORM_REFUSED_FOR_MS });
+    stub.invoices = [inv("1", "10"), inv("2", "12")];
+    const real = Date.now.bind(Date);
+    const clock = vi.spyOn(Date, "now");
+    try {
+      clock.mockImplementation(() => real() + FORM_REFUSED_FOR_MS - 60_000);
+      expect(await qboInvoices(["10", "12"])).toHaveLength(2);
+      expect(queries()).toEqual([ONE("10"), ONE("12")]);
+      clock.mockImplementation(() => real() + FORM_REFUSED_FOR_MS + 60_000);
+      expect(await qboInvoices(["10", "12"])).toHaveLength(2);
+      expect(queries().slice(2)).toEqual([IN]);
+    } finally { clock.mockRestore(); }
   });
 
   it("another failure is not taken for a refusal of the form", async () => {
