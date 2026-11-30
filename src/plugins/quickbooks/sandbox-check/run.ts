@@ -155,8 +155,6 @@ class Check {
       const stop = stopFor(e);
       if (stop) { this.set(key, "not_run", {}, "stopped"); throw new Stopped(stop); }
       if (!(e instanceof QboError)) throw e;
-      // Someone changed a record while its pages were read: nothing about the request, which the next check tries again.
-      if (e.code === "pages_moved") return this.set(key, "not_run", {}, e.code);
       this.set(key, "not_as_expected", {}, codeOf(e));
     }
   }
@@ -272,6 +270,11 @@ class Check {
    */
   private async readsOfMany(active: Raw[], owing: Raw[]): Promise<void> {
     const o = { signal: this.run.signal, realmId: this.run.realmId };
+    // Pages that don't line up may only mean a record changed between them, so they are read once more. Twice is a
+    // failure (`pages_moved`): nothing here can tell a change from pages QuickBooks doesn't give in order.
+    const twice = async <T>(read: () => Promise<T>): Promise<T> => {
+      try { return await read(); } catch (e) { if (e instanceof QboError && e.code === "pages_moved") return read(); throw e; }
+    };
     const compare = owing.slice(-3).map((c) => idOf(c)!);
     // The customers compared go last: a list QuickBooks read only the start of would leave theirs out. Inactive ones make up the number.
     const inOrder = [...active, ...this.customers.filter((c) => c.Active === false)].map(idOf).filter((id): id is string => id !== null && !compare.includes(id));
@@ -284,7 +287,7 @@ class Check {
     if (asked.length < BATCH_CUSTOMERS) this.set("invoices_batch", "not_run", {}, "too_few_customers");
     else if (!compare.length) this.set("invoices_batch", "not_run", {}, "none_owing");
     else await this.step("invoices_batch", [true], async () => {
-      const rows = await qboInvoicesOfBatch(asked, o);
+      const rows = await twice(() => qboInvoicesOfBatch(asked, o));
       const split = splitByFamily(rows, new Map(asked.map((id) => [id, [id]])));
       if (!split) return this.set("invoices_batch", "not_as_expected", { invoices: rows.length, asked: asked.length, unsure: true });
       let differ = 0;
@@ -300,7 +303,7 @@ class Check {
     if (!active.length) this.set("customer_balances", "not_run", {}, "no_customers");
     else await this.step("customer_balances", [true], async () => {
       const wanted = active.map((c) => idOf(c)!);
-      const balances = await qboCustomerBalances(new Set(wanted), o);
+      const balances = await twice(() => qboCustomerBalances(new Set(wanted), o));
       const missing = wanted.filter((id) => toCents(balances.get(id)?.Balance) === null || toCents(balances.get(id)?.BalanceWithJobs) === null).length;
       // One whose two balances differ, one that owes, and any other: what a query could get wrong in different ways.
       const one = (group: Raw[]) => group.map(idOf).find((id) => id !== null && !chosen.includes(id));

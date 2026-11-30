@@ -163,21 +163,29 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       await run(false);
       ({ byKey } = await lastRun());
       expect(byKey.invoices_batch).toMatchObject({ outcome: "not_run", code: "none_owing" });
-      expect(notRunWords("none_owing")).toBe("Not tried: no active customer has an open balance to compare. Skipping this doesn't change the daily read.");
+      expect(notRunWords("none_owing")).toBe("Not tried: no active customer has an open balance to compare. Run the check again when a customer has one.");
     });
 
-    it("say to run the check again, and nothing of the portal, when records change between two pages", async () => {
+    it("fail, and never pass the check, when pages don't line up twice, but not when they do at the second read; nothing then says the portal must change", async () => {
       await bigCompany();
-      stub.onQuery = (q, rows) => (!isBalances(q) ? rows : q.includes("startposition 1 ")
+      let moves = 1;
+      stub.onQuery = (q, rows) => (!isBalances(q) || (q.includes("startposition 1 ") && moves-- <= 0) ? rows : q.includes("startposition 1 ")
         ? Array.from({ length: 1_000 }, (_, i) => ({ Id: String(20_000 + i), Balance: 0, BalanceWithJobs: 0 })) : [{ Id: "30000", Balance: 0, BalanceWithJobs: 0 }]);
       await run(false);
-      expect((await lastRun()).byKey.customer_balances).toMatchObject({ outcome: "not_run", code: "pages_moved" });
-      expect(notRunWords("pages_moved")).toBe("Not tried: QuickBooks' records changed while the check read them. Run the check again.");
+      expect((await lastRun()).byKey.customer_balances).toMatchObject({ outcome: "as_expected" });
+      moves = 2;
+      expect(await run(false)).toMatchObject({ outcome: "not_as_expected" });
+      expect((await lastRun()).byKey.customer_balances).toMatchObject({ outcome: "not_as_expected", code: "pages_moved" });
+      expect(lastCheckWords(await lastCheck())).not.toContain("got the expected answer");
+      asStaff(admin);
+      const row = /Every active customer(?:&#x27;|')s balance, read together[\s\S]*?<\/tr>/.exec(await renderPage(CheckRequestsPage))![0];
+      expect(row).toContain("pages that didn&#x27;t line up, twice. A record may have changed between them, so run the check again.");
+      expect(row).not.toContain("change to the portal");
     });
 
     it("count a customer that came back without a balance once, and say nothing of what they owe", () => {
       expect(EXPECTATIONS.find((x) => x.key === "customer_balances")!.learned({ count: 570, missing: 570, compared: 3, differ: 3 }))
-        .toBe("An answer came back for 570 customers, but 570 active customers were left out or had a balance the portal couldn't read, and 3 of the 3 compared by ID were different.");
+        .toBe("570 active customers were left out or had a balance the portal couldn't read, and 3 of the 3 compared by ID were different.");
     });
 
     it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object]>([

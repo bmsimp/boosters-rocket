@@ -24,12 +24,15 @@ function Found({ r }: { r: CheckResult }) {
   const x = expectation(r.key);
   if (!x) return null;
   if (r.outcome === "not_run") return <>{notRunWords(r.code)}</>;
+  const ifNot = typeof x.ifNot === "function" ? x.ifNot(r.learned) : x.ifNot;
+  // Pages that didn't line up may only mean a record changed: nothing yet says the portal must.
+  const codeChange = x.codeChange && r.code !== "pages_moved";
   const learned = Object.keys(r.learned).length ? x.learned(r.learned) : `QuickBooks answered with ${codeWords(r.code)}.`;
   return (
     <>
       <p>{learned}</p>
-      {r.outcome === "not_as_expected" && x.ifNot && <p>{x.ifNot}{x.codeChange ? " This is a change to the portal for whoever maintains it; the check changes nothing by itself." : ""}</p>}
-      {r.outcome === "not_as_expected" && x.codeChange && <p className="hint">For the maintainer: {x.where}.</p>}
+      {r.outcome === "not_as_expected" && ifNot && <p>{ifNot}{codeChange ? " This is a change to the portal for whoever maintains it; the check changes nothing by itself." : ""}</p>}
+      {r.outcome === "not_as_expected" && codeChange && <p className="hint">For the maintainer: {x.where}.</p>}
     </>
   );
 }

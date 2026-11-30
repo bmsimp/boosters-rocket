@@ -21,8 +21,8 @@ export type Expectation = {
   expects: string;
   /** What the check learned, in words, from the short codes and counts it kept. */
   learned: (l: CheckLearned) => string;
-  /** What an answer that isn't as expected means for the club. */
-  ifNot: string;
+  /** What an answer that isn't as expected means for the club: always the same, or by what was learned. */
+  ifNot: string | ((l: CheckLearned) => string);
   /** Whether such an answer means a change to the portal's code, for whoever maintains it. */
   codeChange: boolean;
   /** For whoever maintains the portal: the code that holds this request. */
@@ -54,6 +54,7 @@ export function codeWords(code: unknown): string {
   return CODE_WORDS[code] ?? `an answer the portal calls "${code}"`;
 }
 const CODE_WORDS: Record<string, string> = {
+  pages_moved: "pages that didn't line up, twice. A record may have changed between them, so run the check again",
   accepted: "acceptance: it made the change",
   bad_answer: "an answer the portal couldn't read",
   fault: "a refusal sent as if it had worked",
@@ -105,22 +106,23 @@ export const EXPECTATIONS = [
     key: "invoices_batch", group: "reads", title: "Invoices for 50 customers in one request",
     expects: "QuickBooks answers with only those customers' invoices, each once, and the same ones it gives for a customer asked about alone.",
     learned: (l) => `${plural(num(l.invoices), "invoice", "invoices")} came back for ${plural(num(l.asked), "customer", "customers")}${yes(l.unsure)
-      ? ", but at least one was repeated, had no usable ID, or couldn't be matched to a customer asked about, so the daily read could leave some families' figures out of date"
-      : num(l.differ) ? `, and ${num(l.differ)} of ${num(l.compared)} asked about alone had different ones, so the daily read could miss an invoice or show it wrong`
+      ? ", and at least one couldn't be matched safely to one customer"
+      : num(l.differ) ? `, and ${num(l.differ)} of ${num(l.compared)} asked about alone had different ones`
         : `, and ${num(l.compared) === 1 ? "the 1 customer also asked about alone had the same ones" : `the ${num(l.compared)} customers also asked about alone had the same ones`} both times`}.`,
-    ifNot: "The daily read may need more requests.", codeChange: true,
+    ifNot: (l) => yes(l.unsure) ? "The daily read could leave some families' figures out of date." : num(l.differ) ? "The daily read could miss an invoice or show it wrong."
+      : "The daily read may need more requests.", codeChange: true,
     where: "qboInvoicesOfBatch() in src/plugins/quickbooks/connection/client.ts and src/plugins/quickbooks/money/sweep.ts",
   },
   {
     key: "customer_balances", group: "reads", title: "Every active customer's balance, read together",
-    expects: "Each customer's balances and any currency match what QuickBooks gives when that customer is read by ID.",
+    expects: "Every active customer comes back. The balances, and the currency if there is one, match for the few also read by ID.",
     learned: (l) => {
       const wrong = [
         ...(num(l.missing) ? [`${plural(num(l.missing), "active customer was", "active customers were")} left out or had a balance the portal couldn't read`] : []),
         ...(num(l.differ) ? [`${num(l.differ)} of the ${num(l.compared)} compared by ID ${num(l.differ) === 1 ? "was" : "were"} different`] : []),
       ];
       const came = `An answer came back for ${plural(num(l.count), "customer", "customers")}`;
-      return wrong.length ? `${came}, but ${wrong.join(", and ")}.` : `${came}, and the ${num(l.compared)} compared by ID matched.`;
+      return wrong.length ? `${wrong.join(", and ")}.` : `${came}, and the ${num(l.compared)} compared by ID matched.`;
     },
     ifNot: "The daily read may need more requests.", codeChange: true,
     where: "CUSTOMER_BALANCES_QUERY in src/plugins/quickbooks/connection/client.ts and src/plugins/quickbooks/money/sweep.ts",
@@ -370,9 +372,8 @@ export const NOT_RUN_WORDS: Record<string, string> = {
   no_item: "Not tried: the company has no active product or service to put on an invoice.",
   no_invoices: "Not tried: no invoice came back to look at.",
   no_customers: "Not tried: the company has no customer to ask about.",
-  too_few_customers: "Not tried: it needs 50 customers to ask about, and the company has fewer. Skipping this doesn't change the daily read.",
-  none_owing: "Not tried: no active customer has an open balance to compare. Skipping this doesn't change the daily read.",
-  pages_moved: "Not tried: QuickBooks' records changed while the check read them. Run the check again.",
+  too_few_customers: "Not tried: it needs 50 customers to ask about, and the company has fewer.",
+  none_owing: "Not tried: no active customer has an open balance to compare. Run the check again when a customer has one.",
   no_types: "Not tried: the company has no active customer type to make the check's records with. Add one in QuickBooks, then run the check again.",
   roster_busy: "Not tried: the portal was reading the roster from QuickBooks just then. Run the check again in a minute.",
   stopped: "Not tried: the check stopped before it got here.",
