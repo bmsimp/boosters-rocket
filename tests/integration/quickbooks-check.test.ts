@@ -137,7 +137,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       expect(posts()).toEqual([]);
       expect(JSON.stringify(r.results)).not.toMatch(/Private Person|8007|8008|8009|"90[0-9]"|8500/);
       expect(EXPECTATIONS.find((x) => x.key === "invoices_batch")!.learned(byKey.invoices_batch!.learned)).toContain("3 customers were asked about alone too: the invoices were the same.");
-      expect(EXPECTATIONS.find((x) => x.key === "customer_balances")!.learned(byKey.customer_balances!.learned)).toContain("3 customers were read by ID too: the balances were the same.");
+      expect(EXPECTATIONS.find((x) => x.key === "customer_balances")!.learned(byKey.customer_balances!.learned)).toContain("3 customers were read by ID too: the balances and currency were the same.");
     });
 
     it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object]>([
@@ -150,6 +150,25 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       stub.onQuery = (q, rows) => (isBatch(q) ? change(rows) : rows);
       expect(await run(false)).toMatchObject({ outcome: "not_as_expected" });
       expect((await lastRun()).byKey.invoices_batch).toMatchObject(result);
+    });
+
+    it("aren't said to lack customers when the list of customers couldn't be read, or invoices when nobody owes anything", async () => {
+      await bigCompany();
+      stub.onQuery = (q, rows) => (q.startsWith("select * from Customer ") ? { status: 400, body: {} } : rows);
+      await run(false);
+      let { byKey } = await lastRun();
+      for (const k of ["invoices_batch", "customer_balances"]) expect(byKey[k]).toMatchObject({ outcome: "not_run", code: "needs_earlier" });
+      stub.onQuery = null;
+      for (const c of stub.customers) c.Balance = 0;
+      await run(false);
+      ({ byKey } = await lastRun());
+      expect(byKey.invoices_batch).toMatchObject({ outcome: "not_run", code: "none_owing" });
+      expect(notRunWords("none_owing")).toBe("Not tried: no active customer has an open balance to compare.");
+    });
+
+    it("count a customer that came back without a balance once, and say nothing of what they owe", () => {
+      expect(EXPECTATIONS.find((x) => x.key === "customer_balances")!.learned({ count: 570, missing: 570, compared: 3, differ: 3 }))
+        .toBe("570 customers came back. For 570 active customers, the answer was missing or had a balance the portal couldn't read. 3 customers were read by ID too: the balances or currency differed for 3.");
     });
 
     it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object]>([
@@ -540,7 +559,8 @@ describe("a run asked to try the changes that tried none is not a pass", () => {
     expect(r.outcome).toBe("incomplete");
     for (const k of WRITE_KEYS) expect(byKey[k], k).toMatchObject({ outcome: "not_run", code: "roster_busy" });
     const words = lastCheckWords(await lastCheck());
-    expect(words).not.toContain("every request answered as the portal expects");
+    expect(words).not.toContain("every request tried answered as the portal expects:");
+    expect(words).not.toMatch(/: every request tried answered as the portal expects\.$/);
     expect(words).toContain(`${WRITE_KEYS.length} of the changes weren't tried`);
     asStaff(admin);
     expect(await renderPage(CheckRequestsPage)).toContain("Finished, but some changes weren&#x27;t tried");
@@ -560,7 +580,7 @@ describe("a run asked to try the changes that tried none is not a pass", () => {
   it("still passes a read-only run of a sandbox company: it wasn't asked to try the changes", async () => {
     await checkCompany(stub);
     expect(await run(false)).toMatchObject({ ok: true, outcome: "passed" });
-    expect(lastCheckWords(await lastCheck())).toContain("reads only: every request answered as the portal expects");
+    expect(lastCheckWords(await lastCheck())).toContain("reads only: every request tried answered as the portal expects");
   });
 });
 
@@ -641,6 +661,6 @@ describe("the action's answer is a Done only when every request answered as expe
     asStaff(admin);
     expect(await runCheckAction()).toMatchObject({ ok: true, attention: true, message: expect.stringContaining("didn't answer as the portal expects") });
     stub.quirks.duplicateCode = "6240";
-    expect(await runCheckAction()).toEqual({ ok: true, message: expect.stringContaining("every request answered as the portal expects") });
+    expect(await runCheckAction()).toEqual({ ok: true, message: expect.stringContaining("every request tried answered as the portal expects") });
   });
 });

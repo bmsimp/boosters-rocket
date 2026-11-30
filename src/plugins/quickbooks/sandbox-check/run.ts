@@ -274,8 +274,13 @@ class Check {
     // The customers compared go last: a list QuickBooks read only the start of would leave theirs out. Inactive ones make up the number.
     const inOrder = [...active, ...this.customers.filter((c) => c.Active === false)].map(idOf).filter((id): id is string => id !== null && !compare.includes(id));
     const asked = [...inOrder.slice(0, BATCH_CUSTOMERS - compare.length), ...compare];
+    // Without the list of customers, the portal can't say how many there are.
+    if (this.results.get("customers")?.outcome !== "as_expected") {
+      for (const k of ["invoices_batch", "customer_balances"] as const) this.set(k, "not_run", {}, "needs_earlier");
+      return;
+    }
     if (asked.length < BATCH_CUSTOMERS) this.set("invoices_batch", "not_run", {}, "too_few_customers");
-    else if (!compare.length) this.set("invoices_batch", "not_run", {}, "no_invoices");
+    else if (!compare.length) this.set("invoices_batch", "not_run", {}, "none_owing");
     else await this.step("invoices_batch", [true], async () => {
       const rows = await qboInvoicesOfBatch(asked, o);
       const split = splitByFamily(rows, new Map(asked.map((id) => [id, [id]])));

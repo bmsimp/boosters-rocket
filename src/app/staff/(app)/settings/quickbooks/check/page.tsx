@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const STATE = { as_expected: "done", learned: "done", not_as_expected: "todo", not_run: "waived" } as const;
 const AGAINST = (r: Pick<RunView, "environment" | "writes">) => (r.environment === "production" ? "The club's real books (reads only)" : r.writes ? "An Intuit sandbox company (reads and changes)" : "An Intuit sandbox company (reads only)");
 const RESULT_WORDS: Record<NonNullable<RunView["outcome"]>, string> = {
-  passed: "Every request answered as the portal expects", not_as_expected: "Some requests didn't answer as the portal expects",
+  passed: "Every request tried answered as the portal expects", not_as_expected: "Some requests didn't answer as the portal expects",
   incomplete: "Finished, but some changes weren't tried", stopped: "Stopped before it finished", cut_off: "Cut off before it finished",
 };
 
