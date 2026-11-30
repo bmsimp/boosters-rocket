@@ -32,9 +32,9 @@ export async function CreateItemDrawer({ from, e }: { from: { id: string; name: 
         ? <Notice tone="info" live="none">{problem ?? "QuickBooks' accounts haven't been read yet. Press Read items from QuickBooks, then open this again."}</Notice>
         : income.length === 0
         ? <Notice tone="info" live="none">QuickBooks has no active income account. Add one there, then press Read items from QuickBooks.</Notice>
-        : <CreateItemForm accounts={income} startAccount={start} countsStock={books.tracksQuantity === true} salesTaxOff={books.salesTax === false}
+        : <>{problem && <Notice tone="info" live="none">{problem}</Notice>}<CreateItemForm accounts={income} startAccount={start} countsStock={books.tracksQuantity === true} salesTaxOff={books.salesTax === false}
             start={from ? { name: from.name.slice(0, 100).replace(/:/g, " "), price: (from.priceCents / 100).toFixed(2), description: from.description } : null} fresh={!from}
-            save={createStoreItemAction.bind(null, from ? from.id : null)} />}
+            save={createStoreItemAction.bind(null, from ? from.id : null)} /></>}
     </Drawer>
   );
 }

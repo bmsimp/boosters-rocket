@@ -17,7 +17,7 @@ import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { parentActor } from "@/lib/parents/sessions";
 import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney } from "@/lib/cents";
-import type { StoreCountsBefore } from "@/plugins/types";
+import type { StoreAnswer, StoreCountsBefore } from "@/plugins/types";
 import { forChoices, myBag } from "./my-store";
 import { bagStamp, leftOf, MAX_BAG_LINES, MAX_QUANTITY, STORE_WHERE_KEY } from "./rules";
 import { payWayOf, sourceOf, storeWhere, type PayWay } from "./where";
@@ -113,7 +113,7 @@ type Placed = { orderId: string; way: PayWay; lines: { optionSourceId: string | 
 
 /** Said when a counted size's count couldn't be had: nothing is ordered, and the bag stays as it is. Never why. */
 const NO_COUNT = "We couldn't check how many are left just now, so nothing was ordered. Your bag is as you left it. Try again in a few minutes.";
-type Fresh = { before: StoreCountsBefore; counts: Map<string, number> };
+type Fresh = { before: StoreCountsBefore; answer: StoreAnswer };
 
 /**
  * The source's own counts, now, of the sizes in this family's bag that it counts (QuickBooks' Inventory items): its
@@ -132,8 +132,8 @@ async function freshCountsFor(who: Shopper, seenStamp: string): Promise<Fresh | 
   const ids = [...new Set(counted.flatMap((c) => (c.sourceId ? [c.sourceId] : [])))];
   if (ids.length === 0 || (await payWayOf(w, undefined, { familyId: who.familyId, itemIds: bag.lines.map((l) => l.itemId) }))?.kind !== "accounting") return undefined;
   const before = await source.before();
-  const counts = await source.fresh(ids);
-  return counts === null ? null : { before, counts };
+  const answer = await source.fresh(ids);
+  return answer === null ? null : { before, answer };
 }
 
 /**
@@ -169,16 +169,19 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
     const wantedOf = new Map<string, number>();
     for (const l of lines) wantedOf.set(l.optionId, (wantedOf.get(l.optionId) ?? 0) + l.quantity);
     const problems: string[] = [];
-    // The counts just read, with what open orders hold now, kept whatever becomes of this checkout: they are the newest.
+    // What is left of the counted sizes, from the newest counts there are. A number that is sure is kept, whatever
+    // becomes of this checkout; one that may be too low for a moment only decides this checkout.
     const countsOf = w.kind === "provider" ? w.plugin.slots["store.catalog"]?.counts : undefined;
+    const unsure = new Set<string>();
     if (countsOf && fresh) {
-      const add = await countsOf.toAdd(tx, fresh.before);
+      const left = await countsOf.left(tx, fresh.before, fresh.answer);
       for (const r of options) {
         if (!r.o.stockAtSource || r.o.sourceId === null) continue;
-        const count = fresh.counts.get(r.o.sourceId);
-        if (count === undefined) { problems.push(`${r.item.name} isn't available now.`); continue; }
-        r.o.stock = Math.max(0, count + (add.get(r.o.sourceId) ?? 0));
-        await tx.update(storeOption).set({ stock: r.o.stock, updatedAt: new Date() }).where(eq(storeOption.id, r.o.id));
+        const l = left.get(r.o.sourceId);
+        if (l === undefined) { problems.push(`${r.item.name} isn't available now.`); continue; }
+        r.o.stock = l.left + r.o.held;
+        if (l.sure) await tx.update(storeOption).set({ stock: r.o.stock, updatedAt: new Date() }).where(eq(storeOption.id, r.o.id));
+        else unsure.add(r.o.id);
       }
     }
     for (const l of lines) {
@@ -186,12 +189,16 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
       const forKey = l.forStudentId === null ? "family" : String(l.forStudentId);
       if (!r || r.item.source !== source || !r.item.shown || r.item.goneAt || r.o.goneAt || !choices.has(forKey)) problems.push(`${r?.item.name ?? "An item"} isn't available now.`);
     }
+    let notSure = false;
     for (const [optionId, wanted] of wantedOf) {
       const r = options.find((x) => x.o.id === optionId);
       const left = r ? leftOf(r.o) : 0;
+      // Short perhaps only because another order's invoice is being made: never said to be sold out on that.
+      if (r && left !== null && left < wanted && unsure.has(optionId)) { notSure = true; continue; }
       if (r && left !== null && left < wanted) problems.push(left === 0 ? `${r.item.name}, ${r.o.name} is sold out.` : `Only ${left} of ${r.item.name}, ${r.o.name} ${left === 1 ? "is" : "are"} left.`);
     }
     if (problems.length) return { ok: false, errors: [...new Set(problems), "Change your bag, then check out again."] };
+    if (notSure) return { ok: false, errors: [NO_COUNT] };
     // How this family pays for these items: the books may take it online, or not (no link, an item with no product there).
     const way = (await payWayOf(w, tx, { familyId: who.familyId, itemIds: options.map((r) => r.item.id) }))!;
     // A size its source counts (a QuickBooks Inventory item) is sold only through the source's own payment: a sale at the
@@ -201,7 +208,7 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
       if (counted.length) return { ok: false, errors: [...new Set(counted.map((r) => `${r.item.name}, ${r.o.name} can't be paid for at the booster table. Remove it to check out, or ask the club.`))] };
     }
     // The bag, or how this family pays, changed since the counts were asked for: never an order on an old count.
-    if (countsOf && !fresh && options.some((r) => r.o.stockAtSource)) return { ok: false, errors: ["Your bag changed since you opened it. Check it, then check out again."] };
+    if (countsOf && options.some((r) => r.o.stockAtSource && (!fresh || !fresh.answer.counts.has(r.o.sourceId ?? "")))) return { ok: false, errors: ["Your bag changed since you opened it. Check it, then check out again."] };
     const out = lines.map((l) => {
       const r = options.find((x) => x.o.id === l.optionId)!;
       return { line: l, optionSourceId: r.o.sourceId, itemName: r.item.name, optionName: r.o.name, quantity: l.quantity, priceCents: r.o.priceCents,

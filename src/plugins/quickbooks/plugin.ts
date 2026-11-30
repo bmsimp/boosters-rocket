@@ -196,10 +196,11 @@ export const quickbooks = {
       read: async (o) => (await import("@/plugins/quickbooks/store/catalog")).readStoreCatalog(o),
       // Intuit meters every read, for all the clubs on Boosters Rocket Connect together (the store spec, section 9.8).
       pace: { shownMs: 3_600_000, hiddenMs: 24 * 3_600_000, failedMaxMs: 6 * 3_600_000,
-        scope: async () => (await import("@/plugins/quickbooks/store/catalog")).readableCompany() },
+        scope: async () => (await import("@/plugins/quickbooks/store/catalog")).readableCompany(),
+        still: async (tx, scope) => (await import("@/plugins/quickbooks/store/catalog")).stillCompany(tx, scope) },
       counts: {
         before: async () => (await import("@/plugins/quickbooks/store/counts")).countsBefore(),
-        toAdd: async (tx, before) => (await import("@/plugins/quickbooks/store/counts")).countsToAdd(tx, before),
+        left: async (tx, before, answer) => (await import("@/plugins/quickbooks/store/counts")).countsLeft(tx, before, answer),
         fresh: async (ids) => (await import("@/plugins/quickbooks/store/counts")).freshCounts(ids),
       },
       problem: async () => (await import("@/plugins/quickbooks/store/catalog")).booksProblem(),

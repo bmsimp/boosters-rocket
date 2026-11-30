@@ -24,6 +24,7 @@ import { AGENT_LATE_MS, agentBeat, backupRows, sizeWords, type AgentBeat, type B
 import { readOffsite } from "@/lib/backups/offsite";
 import { storeWhere } from "@/lib/store/where";
 import { storeJobMark } from "@/lib/store/job";
+import { paceState } from "@/lib/store/pace";
 import { BUILD_VERSION } from "./version";
 import { env } from "@/env";
 
@@ -324,12 +325,18 @@ async function storeHealthLine(): Promise<HealthLine | null> {
   const w = await storeWhere();
   if (w.kind === "none") return null;
   const { mark, failing } = await storeJobMark();
+  const paced = w.kind === "provider" && w.plugin.slots["store.catalog"]?.pace ? await paceState(w.plugin) : undefined; // undefined: not a paced catalog
   const where = w.kind === "provider" ? w.plugin.name : "the portal's own store";
-  const verdict: Pick<HealthLine, "state" | "word" | "says"> = failing
+  const verdict: Pick<HealthLine, "state" | "word" | "says"> = failing && paced !== undefined
+    ? { state: "attention", word: "Needs attention", says: `The last check of store orders waiting for payment (${where}) failed. It is tried again every 15 minutes. If it keeps failing, check ${where} under Settings.` }
+    : paced?.failed
+    ? { state: "attention", word: "Needs attention", says: `The last read of the store's items (${where}) failed, so the items last read are used. It is tried again later, or at once with Read items on Store items.` }
+    : failing
     ? { state: "attention", word: "Needs attention", says: `The last read of the store (${where}) failed. If it keeps failing, check its connection on Settings, Store.` }
-    : mark?.ranAt ? { state: "ok", word: "Working", says: w.kind === "provider" && w.plugin.slots["store.catalog"]?.pace
+    : mark?.ranAt ? { state: "ok", word: "Working", says: paced !== undefined
         ? `Checking orders waiting for payment every 15 minutes. Items are read from ${where} every hour while any is shown to families, and once a day while none is.`
         : `Reading the store (${where}) every 15 minutes: its items, and orders waiting for payment.` }
       : { state: "off", word: "Not run yet", says: "The worker reads the store every 15 minutes; it hasn't yet." };
-  return { key: "store", title: "Store", ...verdict, times: [{ label: "Last read", at: mark?.okAt ?? null }], notes: [], fix: { href: "/staff/settings/store", label: "Open Settings, Store" } };
+  return { key: "store", title: "Store", ...verdict, times: paced !== undefined ? [{ label: "Orders last checked", at: mark?.okAt ?? null }, { label: "Items last read", at: paced?.okAt ?? null }]
+    : [{ label: "Last read", at: mark?.okAt ?? null }], notes: [], fix: { href: "/staff/settings/store", label: "Open Settings, Store" } };
 }

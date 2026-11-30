@@ -9,7 +9,7 @@
 // `ended-<its own id>`, its sizes' none), so the new company's items, read next, are new rows and never take an old
 // item's photo, sizes or place, even where QuickBooks gives the same number.
 import "server-only";
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import { qboStoreInvoice, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -18,10 +18,14 @@ export async function endStoreInvoicesOfEarlierCompany(tx: Tx, o: { fromRealmId:
   const ended = await tx.update(qboStoreInvoice).set({ state: "ended", updatedAt: new Date() })
     .where(and(eq(qboStoreInvoice.realmId, o.fromRealmId), inArray(qboStoreInvoice.state, ["being_invoiced", "invoiced", "being_voided", "stuck"])))
     .returning({ orderId: qboStoreInvoice.orderId, invoiceQboId: qboStoreInvoice.invoiceQboId });
+  // The catalog read's own lock (src/lib/store/sync.ts), after the roster's, which the clear holds: the order a read takes them in.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext('quickbooks'))`);
   const items = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), isNotNull(storeItem.sourceId), sql`${storeItem.sourceId} not like 'ended-%'`));
   const now = new Date();
   if (items.length) {
     const ids = items.map((i) => i.id);
+    // Held in id order, as checkout and a payment hold them.
+    await tx.select({ id: storeOption.id }).from(storeOption).where(inArray(storeOption.itemId, ids)).orderBy(asc(storeOption.id)).for("update");
     await tx.update(storeOption).set({ sourceId: null, stockAtSource: false, goneAt: sql`coalesce(${storeOption.goneAt}, ${now.toISOString()}::timestamptz)`, updatedAt: now }).where(inArray(storeOption.itemId, ids));
     await tx.update(storeItem).set({ sourceId: sql`'ended-' || ${storeItem.id}::text`, shown: false, goneAt: sql`coalesce(${storeItem.goneAt}, ${now.toISOString()}::timestamptz)`, updatedAt: now }).where(inArray(storeItem.id, ids));
   }

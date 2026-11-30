@@ -21,7 +21,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney, toCents } from "@/lib/cents";
 import { sourceText } from "@/lib/store/rules";
 import { storeWhere } from "@/lib/store/where";
-import { isItemName, isQboId, qboAccountsById, qboCreateItem, qboItems, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { isItemName, isQboId, qboAccountsById, qboCreateItem, qboItemsById, qboItemsNamed, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
 import { errorNeedsAdmin, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rules";
@@ -102,7 +102,8 @@ async function checkAsk(a: ItemAsk, realmId: string): Promise<{ ok: true; write:
     const asset = books.accounts.filter((x) => x.type === "Other Current Asset"), cost = books.accounts.filter((x) => x.type === "Cost of Goods Sold");
     const assetAccount = asset.find((x) => /inventory asset/i.test(x.name)) ?? asset[0], costAccount = cost.find((x) => /cost of goods sold/i.test(x.name)) ?? cost[0];
     const onHand = a.onHand.trim();
-    if (books.tracksQuantity !== true) errors.push("Your QuickBooks doesn't count stock. Choose Product or Service.");
+    if (books.tracksQuantity === null) errors.push("QuickBooks hasn't said whether it counts stock. Press Read items from QuickBooks, then try again.");
+    else if (books.tracksQuantity !== true) errors.push("Your QuickBooks doesn't count stock. Choose Product or Service.");
     else if (!assetAccount || !costAccount) errors.push("QuickBooks needs an Inventory Asset account and a Cost of Goods Sold account to count stock. Add them in QuickBooks, or choose Product.");
     if (!/^\d{1,6}$/.test(onHand) || Number(onHand) > 100_000) errors.push("Enter how many you have now as a whole number.");
     if (assetAccount && costAccount && /^\d{1,6}$/.test(onHand)) {
@@ -256,10 +257,13 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
       before: { state: item.state, tries: item.tries }, after: { state: "done", how, tries: item.tries + 1, op: w.op, resultQboId: got.qboId } }, tx);
     const counted = w.inventory !== null;
     const stock = counted ? (got.qtyOnHand ?? w.inventory!.qtyOnHand) : null;
+    // The catalog read's own lock (src/lib/store/sync.ts), after the roster's, as a read takes them.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext('quickbooks'))`);
+    // Kept as the newest answer there is, so no read that began before it takes its place.
     await tx.insert(qboItem).values({ qboId: got.qboId, name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
-      taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, category: null, realmId: item.realmId, readAt: now })
+      taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, category: null, realmId: item.realmId, readAt: sql`clock_timestamp()` })
       .onConflictDoUpdate({ target: qboItem.qboId, set: { name: got.name, type: got.type ?? w.type, active: true, description: got.description, unitPriceCents: got.unitPriceCents ?? w.priceCents,
-        taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, realmId: item.realmId, readAt: now } });
+        taxable: got.taxable ?? w.taxable, qtyOnHand: counted ? stock : null, realmId: item.realmId, readAt: sql`clock_timestamp()` } });
     let [already] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.sourceId, got.qboId)));
     const [from] = w.fromItemId === null ? [] : await tx.select({ id: storeItem.id }).from(storeItem)
       .where(and(eq(storeItem.id, w.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).for("update");
@@ -300,8 +304,10 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
   if (!isItemWrite(w)) throw new Error("sendItemCreate: not a store item write");
   const actor = o.actor ?? WORKER_ACTOR;
   if (item.sent) {
+    // One read: the item's own, once QuickBooks has said its id, or the items of this exact name, inactive ones too.
     let all: Record<string, unknown>[];
-    try { all = await qboItems({ realmId: item.realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, ...(o.mayWait ? {} : { failFast: true }) }); } catch (e) {
+    const read = { realmId: item.realmId, timeoutMs: READ_TIMEOUT_MS, ...(o.mayWait ? {} : { failFast: true }) };
+    try { all = item.resultQboId !== null ? await qboItemsById([item.resultQboId], read) : await qboItemsNamed(w.name, read); } catch (e) {
       if (!(e instanceof QboError)) throw e;
       return tryFailed(item, `check_${e.code}`, true, now, actor, e.tid);
     }

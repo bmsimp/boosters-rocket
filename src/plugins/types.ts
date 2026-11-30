@@ -291,19 +291,32 @@ export type StorePace = {
   failedMaxMs: number;
   /** What would be read now (QuickBooks: the company, while it can be read; null otherwise): when it differs from the last try's, it is read at once. */
   scope(): Promise<string | null>;
+  /**
+   * In the transaction that saves a read, before its other locks: whether `scope` is still what would be read, held so
+   * until it ends (QuickBooks: the roster lock, shared, which a change of company takes alone).
+   */
+  still(tx: Tx, scope: string): Promise<boolean>;
 };
 
-/** The store's open orders as they stood before a source was asked for its counts: their ids never leave the server. */
-export type StoreCountsBefore = { at: string; invoiced: readonly string[]; notInvoiced: readonly string[] };
 /**
- * How a source's counts and the portal's holds fit together. `before` is read before the source is asked; `toAdd`, in
- * the transaction that saves the counts and holds their sizes' rows, is what to add to each (or take off); `fresh` asks
- * the source for these items alone, at checkout: those it counts and sells now, or null when it couldn't be asked.
+ * How the store's orders stood before a source was asked for its counts (`at`, by the database's clock): the open ones
+ * surely in its counts by then, the other open ones, and those lately closed. Their ids never leave the server.
+ */
+export type StoreCountsBefore = { at: string; inCount: readonly string[]; open: readonly string[]; closed: readonly string[] };
+/** A source's counts by its items' ids, when they were asked for (by the database's clock), and what was asked (QuickBooks: the company). */
+export type StoreAnswer = { at: string; scope: string; counts: ReadonlyMap<string, number> };
+/** How many of an item are left to promise, never too many; `sure` false when it may be too few for a moment, and so is never kept. */
+export type StoreLeft = { left: number; sure: boolean };
+/**
+ * How many are left of what a source counts. `before` is read before the source is asked; `left`, in the transaction
+ * that uses the answer and holds the sizes' rows in id order, is what is left of each item to promise, from the newest
+ * answer there is; `fresh` asks the source for these items alone, at checkout: those it counts and sells now, or null
+ * when it couldn't be asked.
  */
 export type StoreCounts = {
   before(): Promise<StoreCountsBefore>;
-  toAdd(tx: Tx, before: StoreCountsBefore): Promise<Map<string, number>>;
-  fresh(sourceIds: readonly string[]): Promise<Map<string, number> | null>;
+  left(tx: Tx, before: StoreCountsBefore, answer: StoreAnswer): Promise<Map<string, StoreLeft>>;
+  fresh(sourceIds: readonly string[]): Promise<StoreAnswer | null>;
 };
 
 /** What the source says of one of its items, for Store items' table (slot `store.itemFacts`): its category and its sales tax, as text. */

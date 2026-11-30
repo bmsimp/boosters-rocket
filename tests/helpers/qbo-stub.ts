@@ -405,7 +405,9 @@ export async function startQboStub(): Promise<QboStub> {
         let matched: Record<string, unknown>[];
         // `where Id in ('1', '2')` (BY_ID_QUERY): those alone, and only the active ones, as any query with no Active asked for.
         const inIds = /where Id in \(([^)]*)\)/i.exec(q)?.[1];
-        const byIds = (rows: Record<string, unknown>[]) => (inIds === undefined ? rows
+        // `where Name = '...'` (ITEM_NAMED_QUERY): that exact name, active or not, its escapes taken out.
+        const named = /from Item where Name = '((?:[^'\\]|\\.)*)' and Active in \(true, false\)/i.exec(q)?.[1]?.replace(/\\(.)/g, "$1");
+        const byIds = (rows: Record<string, unknown>[]) => (named !== undefined ? rows.filter((r) => r.Name === named) : inIds === undefined ? rows
           : rows.filter((r) => [...inIds.matchAll(/'([^']*)'/g)].some((m) => m[1] === String(r.Id)) && r.Active !== false));
         if (entity === "Invoice") {
           // The two filters the portal sends: CustomerRef in ('1','2') and CustomerRef = '1'. Any other invoice query is refused.
@@ -423,7 +425,7 @@ export async function startQboStub(): Promise<QboStub> {
         } else if (entity === "Item") {
           if (stub.oddItemAnswer) return json(200, stub.oddItemAnswer.body);
           if (stub.failItems) return json(500, {});
-          matched = inIds === undefined && stub.beforeItemsAnswer ? await stub.beforeItemsAnswer() : byIds(stub.items);
+          matched = inIds === undefined && named === undefined && stub.beforeItemsAnswer ? await stub.beforeItemsAnswer() : byIds(stub.items);
         } else {
           const odd = stub.oddRosterAnswer ?? {};
           if (entity === "Customer" && "customers" in odd) return json(200, odd.customers);

@@ -6,7 +6,7 @@ import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { NO_STORE, markPickedUp, moveItem, setItemShown, undoPickedUp } from "@/lib/store/staff";
 import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
-import { readCatalogNow } from "@/lib/store/pace";
+import { readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
 import { MAX_ITEMS } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
 import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
@@ -29,6 +29,9 @@ const showOrHide = (shown: boolean) => staffAction(ITEMS, async (ctx, raw: unkno
   const ids = idsFrom(raw, isUuid);
   if (!ids) return NOT_FROM_PAGE;
   const o = op(ctx, ITEMS);
+  // Nothing shown is read once a day: its prices are brought up to date before families see one, when that is due. A
+  // read that fails changes nothing, and what was last read is shown.
+  if (shown) { const w = await storeWhere(); if (w.kind === "provider") await readCatalogWhenDue(w.plugin, new Date(), { showing: true }); }
   const r = await eachRow(ids, (id) => id, (id) => setItemShown(id, shown, o), { stop: (errors) => errors.includes(NO_STORE) });
   if (r.rows.some((x) => x.outcome === "done")) refreshItems();
   return { ok: true, message: bulkWords(r, shown ? "shown" : "hidden"), ...r };

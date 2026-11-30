@@ -5,14 +5,16 @@
 // in QuickBooks (`quickbooks.store.books`). QuickBooks text is kept and drawn as text only. It reads no family. No
 // parent code may import it (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts).
 import "server-only";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
+import { elapsed } from "@/lib/store/pace";
 import { qboItem, setting, storeItem } from "@/lib/db/schema";
 import type { StoreCatalogItem, StoreItemFacts } from "@/plugins/types";
 import { isQboId, qboAccounts, qboPreferences } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { errorNeedsAdmin } from "@/plugins/quickbooks/connection/endpoints";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { readItems } from "@/plugins/quickbooks/money/items";
 
@@ -42,8 +44,8 @@ export async function readableCompany(): Promise<string | null> {
 
 /**
  * The store's catalog from QuickBooks: the items read again now, each active one the store sells with its one size at
- * its price, and QuickBooks' own count for an Inventory item it counts (what open orders hold is worked out as it is
- * saved: ./counts.ts). Any other item gives no count, so the portal keeps its own. One with no price, or one of 0,
+ * its price, and QuickBooks' own count for an Inventory item it counts (what is left of it to sell is worked out as it
+ * is saved: ./counts.ts). Any other item gives no count, so the portal keeps its own. One with no price, or one of 0,
  * isn't offered, as it would sell for nothing, but for an item whose sizes and prices are kept here, which doesn't sell
  * at QuickBooks' price. A read that fails throws: the core then changes nothing. The worker's read asks QuickBooks
  * once; a staff member's, one more time when it is busy.
@@ -54,13 +56,22 @@ export async function readStoreCatalog(o: { asked: boolean; now: Date }): Promis
   const realmId = await getRosterSource();
   if (realmId === null) throw new Error("quickbooks_no_roster");
   await refreshStoreBooks(realmId, o);
-  const items = await db.select().from(qboItem).where(and(eq(qboItem.realmId, realmId), eq(qboItem.active, true), inArray(qboItem.type, [...SOLD_TYPES])))
-    .orderBy(sql`length(${qboItem.qboId})`, asc(qboItem.qboId)); // oldest first, so a list cut at its limit keeps the same items
-  const pricedHere = new Set((await db.select({ sourceId: storeItem.sourceId }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.ownSizes, true), isNull(storeItem.goneAt)))).map((r) => r.sourceId));
+  // From this answer alone, never from the stored list, which another read may have changed meanwhile. Oldest first, so
+  // a list cut at its limit keeps the same items.
+  const items = read.rows.filter((i) => i.active && (SOLD_TYPES as readonly (string | null)[]).includes(i.type))
+    .sort((x, y) => x.qboId.length - y.qboId.length || (x.qboId < y.qboId ? -1 : 1));
+  // Gone ones too: an item made inactive there and then active again comes back, whatever its price.
+  const pricedHere = new Set((await db.select({ sourceId: storeItem.sourceId }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.ownSizes, true)))).map((r) => r.sourceId));
   return items.filter((i) => isQboId(i.qboId) && ((i.unitPriceCents ?? 0) > 0 || pricedHere.has(i.qboId))).map((i) => ({
     sourceId: i.qboId, name: i.name, description: i.description,
     options: [{ sourceId: i.qboId, name: "One size", priceCents: i.unitPriceCents ?? 0, ...(i.type === "Inventory" && i.qtyOnHand !== null ? { stock: i.qtyOnHand } : {}) }],
   }));
+}
+
+/** Whether the roster is still this company's, held so until the transaction ends (its lock shared: a change of company takes it alone). */
+export async function stillCompany(tx: Tx, realmId: string): Promise<boolean> {
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
+  return (await getRosterSource(tx)) === realmId;
 }
 
 const TRY_KEY = "quickbooks.store.books.try";
@@ -68,8 +79,8 @@ const TRY_KEY = "quickbooks.store.books.try";
 const BOOKS_EVERY_MS = 24 * 3_600_000;
 const tried = z.object({ realmId: z.string(), triedAt: z.string(), problem: z.enum(["accounts", "preferences"]).nullable() });
 
-async function lastBooksTry(): Promise<z.infer<typeof tried> | null> {
-  const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, TRY_KEY));
+async function lastBooksTry(tx?: Tx): Promise<z.infer<typeof tried> | null> {
+  const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, TRY_KEY));
   const v = tried.safeParse(row?.value);
   return v.success ? v.data : null;
 }
@@ -81,14 +92,19 @@ async function lastBooksTry(): Promise<z.infer<typeof tried> | null> {
  * just read stand either way, and what didn't work is said by booksProblem().
  */
 async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date }): Promise<void> {
-  const last = await lastBooksTry();
-  const since = last?.realmId === realmId ? o.now.getTime() - Date.parse(last.triedAt) : null;
-  if (!o.asked && since !== null && since >= 0 && since < BOOKS_EVERY_MS) return;
-  const keep = async (problem: "accounts" | "preferences" | null) => {
+  const keep = async (problem: "accounts" | "preferences" | null, tx?: Tx) => {
     const value = { realmId, triedAt: o.now.toISOString(), problem };
-    await db.insert(setting).values({ key: TRY_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
+    await (tx ?? db).insert(setting).values({ key: TRY_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
   };
-  await keep("accounts");
+  const mine = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.${TRY_KEY}`}))`);
+    const last = await lastBooksTry(tx);
+    const since = last?.realmId === realmId ? elapsed(last.triedAt, o.now) : null;
+    if (!o.asked && since !== null && since < BOOKS_EVERY_MS) return false;
+    await keep("accounts", tx);
+    return true;
+  });
+  if (!mine) return;
   try {
     await keep((await readStoreBooks(realmId, o)) ? null : "preferences");
   } catch { /* kept as "accounts" above: the copy there was, if any, is kept too */ }
@@ -98,7 +114,7 @@ async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date
 export async function booksProblem(): Promise<string | null> {
   const [last, realmId, copy] = await Promise.all([lastBooksTry(), getRosterSource(), storeBooks()]);
   if (!last || last.realmId !== realmId || last.problem === null) return null;
-  if (last.problem === "preferences") return "QuickBooks didn't say whether it counts stock and taxes sales. Press Read items from QuickBooks again in a little while.";
+  if (last.problem === "preferences") return "Whether QuickBooks counts stock and taxes sales couldn't be read, so what it last said is used. Press Read items from QuickBooks again in a little while.";
   return copy ? "QuickBooks' accounts couldn't be read, so the ones last read are used." : "QuickBooks' accounts couldn't be read, so no item can be created yet. Press Read items from QuickBooks again in a little while.";
 }
 
@@ -112,9 +128,11 @@ async function readStoreBooks(realmId: string, o: { asked: boolean; now: Date })
     if (id === null || !name || r.Active === false || (type !== "Income" && type !== "Cost of Goods Sold" && type !== "Other Current Asset")) return [];
     return [{ id, name, type }];
   }).slice(0, 2000);
+  // The last good ones are kept when these can't be read: a product QuickBooks counts is refused there if that has changed.
+  const had = prefs ? null : await storeBooks();
   const flag = (o: unknown, key: string): boolean | null => (typeof o === "object" && o !== null && typeof (o as Record<string, unknown>)[key] === "boolean" ? (o as Record<string, boolean>)[key]! : null);
   const value: StoreBooks = { realmId, readAt: o.now.toISOString(), accounts,
-    tracksQuantity: prefs ? flag(prefs.ProductAndServicesPrefs, "QuantityOnHand") : null, salesTax: prefs ? flag(prefs.TaxPrefs, "UsingSalesTax") : null };
+    tracksQuantity: prefs ? flag(prefs.ProductAndServicesPrefs, "QuantityOnHand") : had?.tracksQuantity ?? null, salesTax: prefs ? flag(prefs.TaxPrefs, "UsingSalesTax") : had?.salesTax ?? null };
   await db.insert(setting).values({ key: BOOKS_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
   return prefs !== null;
 }

@@ -959,6 +959,17 @@ async function byId(entity: "Item" | "Account", ids: readonly string[], o: QboGe
 }
 /** These products and services, in one read: those QuickBooks still has active. */
 export const qboItemsById = (ids: readonly string[], o: QboGetOptions = {}) => byId("Item", ids, o);
+/**
+ * The items of one exact name, active or not (QuickBooks keeps names unique among both), in one read: whether a create
+ * whose answer was lost was made. NOT YET TRIED AGAINST A REAL QUICKBOOKS COMPANY. The name is one the portal would send
+ * (isItemName(): no line break, at most 100 characters), its backslashes and quotes escaped as the query language asks,
+ * so nothing in it can end the text it is in.
+ */
+export const ITEM_NAMED_QUERY = (name: string) => `select * from Item where Name = '${name.replace(/[\\']/g, "\\$&")}' and Active in (true, false) startposition 1 maxresults 10`;
+export async function qboItemsNamed(name: string, o: QboGetOptions = {}): Promise<Record<string, unknown>[]> {
+  if (!isItemName(name)) throw new QboError("That item can't be looked for.", "bad_item");
+  return strictRowsOf(await qboGet("query", { query: ITEM_NAMED_QUERY(name) }, o), "Item");
+}
 /** These accounts, in one read: those QuickBooks still has active. */
 export const qboAccountsById = (ids: readonly string[], o: QboGetOptions = {}) => byId("Account", ids, o);
 

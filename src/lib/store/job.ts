@@ -9,7 +9,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storeOrder } from "@/lib/db/schema";
 import { failedLast, markJob, readMark, type JobMark } from "@/lib/jobs/marks";
-import { paceState, readCatalogWhenDue } from "./pace";
+import { readCatalogWhenDue } from "./pace";
 import { syncCatalog } from "./sync";
 import { readBackOrders } from "./read-back";
 import { storeWhere } from "./where";
@@ -51,13 +51,11 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
     counts.ordersChanged = back.changed;
     failed += back.failed;
     if (paced) {
-      // Read when its own pace says, after the orders, so nothing it does holds them up. While its last read is one
-      // that failed, the mark goes on saying so between tries; once a read has worked since, the mark says that.
+      // The mark is the orders' alone, and a check that works clears it, whatever it found. The items are read when
+      // their own pace says, after the orders, so nothing they do holds an order up, and keep how it went themselves.
+      await markJob(STORE_MARK, { counts: { ...counts, checked: 1 }, failed }, now);
       const read = await readCatalogWhenDue(paced, now).catch(() => ({ ok: false as const, why: "threw" }));
-      const state = await paceState(paced);
-      if (read?.ok) Object.assign(counts, { items: read.items, added: read.added, gone: read.gone });
-      else if (read !== null || (state?.failures ?? 0) > 0) failed += 1;
-      else if (state?.okAt && state.okAt > ((await readMark(STORE_MARK))?.failedAt ?? state.okAt)) counts.items = state.items;
+      return { ok: failed === 0 && read?.ok !== false };
     }
     await markJob(STORE_MARK, { counts, failed }, now);
     return { ok: failed === 0 };

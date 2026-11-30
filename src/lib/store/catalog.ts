@@ -210,6 +210,8 @@ export async function saveDetails(itemId: string, input: { photo: string | null;
   return db.transaction(async (tx): Promise<Saved> => {
     const w = await storeWhere(tx);
     if (w.kind !== "provider" || !w.plugin.slots["store.catalog"]?.portalAdditions) return { ok: false as const, errors: [NOT_ADDED_TO] };
+    // The catalog read's own lock first (./sync.ts): it holds the sizes and then changes items, the other way round from here.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${w.plugin.key}))`);
     const [item] = await tx.select().from(storeItem).where(and(eq(storeItem.id, itemId), eq(storeItem.source, sourceOf(w)!), isNull(storeItem.goneAt))).for("update");
     if (!item) return { ok: false as const, errors: [GONE] };
     const had = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, item.id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");

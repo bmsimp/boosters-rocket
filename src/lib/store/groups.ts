@@ -83,15 +83,21 @@ export async function ungroupItem(groupId: string, op: StaffOp): Promise<Done> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
     const [group] = await tx.select().from(storeItem).where(and(eq(storeItem.id, groupId), eq(storeItem.source, source), isNull(storeItem.goneAt))).for("update");
     if (!group || !group.sourceId?.startsWith(GROUP_PREFIX)) return refuse("That isn't a group of sizes any more. Reload the page.");
-    const sizes = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, group.id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");
-    if (sizes.some((s) => s.held > 0)) return refuse("An order not paid yet holds one of its sizes. Ungroup it once that order is paid or closed.");
+    // Gone ones too: each goes back to its own item, still gone, so one that comes back is the same row, with its holds.
+    const all = await tx.select().from(storeOption).where(eq(storeOption.itemId, group.id)).orderBy(asc(storeOption.id)).for("update");
+    const sizes = all.filter((s) => s.goneAt === null);
+    if (all.some((s) => s.held > 0)) return refuse("An order not paid yet holds one of its sizes. Ungroup it once that order is paid or closed.");
     const now = new Date();
     const back: string[] = [];
-    for (const s of sizes.filter((x) => x.sourceId !== null).sort((a, b) => a.place - b.place)) {
+    for (const s of all.filter((x) => x.sourceId !== null).sort((a, b) => a.place - b.place)) {
       const [member] = await tx.select().from(storeItem).where(and(eq(storeItem.source, source), eq(storeItem.sourceId, s.sourceId!))).for("update");
       const memberId = member ? member.id
         : (await tx.insert(storeItem).values({ source, sourceId: s.sourceId!, name: group.name, description: group.description, shown: false, place: 0 }).returning({ id: storeItem.id }))[0]!.id;
       await tx.update(storeOption).set({ itemId: memberId, name: "One size", place: 1, updatedAt: now }).where(eq(storeOption.id, s.id));
+      if (s.goneAt !== null) {
+        if (!member) await tx.update(storeItem).set({ goneAt: now }).where(eq(storeItem.id, memberId));
+        continue;
+      }
       await tx.update(storeItem).set({ goneAt: null, shown: group.shown, updatedAt: now }).where(eq(storeItem.id, memberId));
       back.push(memberId);
     }

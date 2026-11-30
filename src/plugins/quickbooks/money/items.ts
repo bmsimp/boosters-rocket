@@ -1,7 +1,7 @@
 // Staff only: QuickBooks' products and services, read for staff to choose what a payment requirement is met by
 // (v1 spec §10.2), and the choice itself. Every write is one transaction with its audit row.
 import "server-only";
-import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { qboItem, requirement } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -17,6 +17,9 @@ import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 export type ItemOp = { actor: Actor; ip: string | null; permission?: string };
 export type Item = { qboId: string; name: string; type: string | null; active: boolean };
 type Done = { ok: true; count?: number } | { ok: false; errors: string[] };
+/** A read of the list: how many, and the rows it answered with, as kept (a newer answer's may be kept in their place). */
+type Read = { ok: true; count: number; rows: ReadItem[] } | { ok: false; errors: string[] };
+export type ReadItem = { qboId: string; name: string; type: string | null; active: boolean; description: string; unitPriceCents: number | null; qtyOnHand: number | null };
 const refuse = (...errors: string[]): { ok: false; errors: string[] } => ({ ok: false, errors });
 const GONE = "That isn't there any more. Reload the page.";
 /** A category groups products in QuickBooks and is never on an invoice line: it is not offered. */
@@ -49,9 +52,9 @@ export async function listItems(tx?: Tx): Promise<Item[]> {
     .where(eq(qboItem.realmId, source)).orderBy(asc(qboItem.name), asc(qboItem.qboId));
 }
 
-/** When the list was last read, or null. */
+/** When the whole list was last read, or null: its oldest row's, as a checkout or a new item can make one of them newer. */
 export async function itemsReadAt(): Promise<string | null> {
-  const [row] = await db.select({ at: sql<Date | null>`max(${qboItem.readAt})` }).from(qboItem);
+  const [row] = await db.select({ at: sql<Date | null>`min(${qboItem.readAt})` }).from(qboItem);
   return row?.at ? new Date(row.at).toISOString() : null;
 }
 
@@ -65,15 +68,16 @@ export async function itemsReadAt(): Promise<string | null> {
  * its own pace (`pace`, src/plugins/quickbooks/money-job.ts), and so does the store's (src/plugins/quickbooks/store/catalog.ts;
  * `retry` false: a failed request isn't sent again).
  */
-export async function readItems(o: ItemOp & { pace?: () => Promise<void>; retry?: boolean }): Promise<Done> {
+export async function readItems(o: ItemOp & { pace?: () => Promise<void>; retry?: boolean }): Promise<Read> {
   const c = await getConnection();
   const realmId = await getRosterSource();
   if (!c?.realmId || !c.refreshTokenCiphertext || realmId === null || realmId !== c.realmId) {
     return refuse("QuickBooks needs to be connected, and its roster read, before its products and services can be listed. See QuickBooks under Settings.");
   }
-  // An item kept while QuickBooks answers (one the portal has just made there, or another read's) may be missing from
-  // this answer, which began before it: only what was here before is replaced by it.
-  const here = (await db.select({ qboId: qboItem.qboId }).from(qboItem).where(eq(qboItem.realmId, realmId))).map((r) => r.qboId);
+  // When it is asked for, by the database's clock: answers can come back in any order, so each item is the newest
+  // answer's. One kept since (an item the portal has just made there, a checkout's count, a later read) stands.
+  const [clock] = await db.execute<{ at: string }>(sql`select clock_timestamp()::text as at`);
+  const began = sql`${clock!.at}::timestamptz`;
   let raw: Record<string, unknown>[];
   try {
     raw = await qboItems({ realmId, retry: o.retry ?? true, ...(o.pace ? { pace: o.pace } : {}) });
@@ -82,15 +86,14 @@ export async function readItems(o: ItemOp & { pace?: () => Promise<void>; retry?
     await writeAudit({ actor: o.actor, action: "money.items.read.failed", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { code } });
     return refuse(`QuickBooks couldn't be asked for its products and services just now. Try again in a little while. (${code})`);
   }
-  const now = new Date();
   const seen = new Set<string>();
   const rows = raw.flatMap((r) => {
     const qboId = text(r.Id, 32), type = text(r.Type, 40);
     if (qboId === null || !isQboId(qboId) || seen.has(qboId) || (type !== null && NOT_SOLD.has(type))) return [];
     seen.add(qboId);
-    return [{ qboId, name: text(r.Name, 200) ?? text(r.FullyQualifiedName, 200) ?? `Item ${qboId}`, type, active: r.Active === true || r.Active === "true", realmId, readAt: now, ...storeFieldsOf(r) }];
+    return [{ qboId, name: text(r.Name, 200) ?? text(r.FullyQualifiedName, 200) ?? `Item ${qboId}`, type, active: r.Active === true || r.Active === "true", realmId, ...storeFieldsOf(r) }];
   });
-  return db.transaction(async (tx): Promise<Done> => {
+  return db.transaction(async (tx): Promise<Read> => {
     await tx.execute(sql`select pg_advisory_xact_lock(${ROSTER_LOCK})`);
     if ((await getRosterSource(tx)) !== realmId) return refuse(ROSTER_MOVED);
     if (rows.length === 0) {
@@ -100,10 +103,16 @@ export async function readItems(o: ItemOp & { pace?: () => Promise<void>; retry?
         return refuse("QuickBooks answered with no products or services, though the portal has a list read from it before. The list was kept as it was. Try again in a little while. (no_items)");
       }
     }
-    await tx.delete(qboItem).where(here.length > 0 ? or(ne(qboItem.realmId, realmId), inArray(qboItem.qboId, here)) : ne(qboItem.realmId, realmId));
-    for (let i = 0; i < rows.length; i += 500) await tx.insert(qboItem).values(rows.slice(i, i + 500)).onConflictDoNothing();
+    // Held in one order, the one a checkout's counts are kept in (store/counts.ts), so neither waits on the other in turn.
+    await tx.select({ id: qboItem.qboId }).from(qboItem).orderBy(sql`length(${qboItem.qboId})`, sql`${qboItem.qboId} collate "C"`).for("update");
+    await tx.delete(qboItem).where(or(ne(qboItem.realmId, realmId), and(lt(qboItem.readAt, began), notInArray(qboItem.qboId, rows.map((r) => r.qboId)))));
+    for (let i = 0; i < rows.length; i += 500) {
+      await tx.insert(qboItem).values(rows.slice(i, i + 500).map((r) => ({ ...r, readAt: began }))).onConflictDoUpdate({ target: qboItem.qboId, setWhere: lt(qboItem.readAt, began), set: {
+        name: sql`excluded.name`, type: sql`excluded.type`, active: sql`excluded.active`, description: sql`excluded.description`, unitPriceCents: sql`excluded.unit_price_cents`,
+        taxable: sql`excluded.taxable`, qtyOnHand: sql`excluded.qty_on_hand`, category: sql`excluded.category`, readAt: sql`excluded.read_at` } });
+    }
     await writeAudit({ actor: o.actor, action: "money.items.read", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { items: rows.length } }, tx);
-    return { ok: true, count: rows.length };
+    return { ok: true, count: rows.length, rows };
   });
 }
 

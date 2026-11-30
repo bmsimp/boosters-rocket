@@ -12,7 +12,7 @@
 import "server-only";
 import { and, asc, eq, isNotNull, isNull, like, notInArray, notLike, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { storeItem, storeOption } from "@/lib/db/schema";
+import { setting, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { Plugin, StoreCatalogItem } from "@/plugins/types";
 import { sourceText } from "./rules";
@@ -67,6 +67,8 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
   // Read before the source is asked: how open orders stand, for its counts; and, for a paced catalog, the items here
   // now. One added or given its source's id while the source answers (an item staff have just made there) may be
   // missing from an answer that began before it, and the next read is a long time off: it is never marked gone by this one.
+  const scope = catalog.pace ? await catalog.pace.scope() : null;
+  if (catalog.pace && scope === null) return { ok: false, why: "read_failed" }; // nothing can be read, so nothing is asked
   const before = await catalog.counts?.before();
   const here = catalog.pace ? new Set((await db.select({ id: storeItem.id, sourceId: storeItem.sourceId }).from(storeItem)
     .where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)))).map((r) => `${r.id}:${r.sourceId}`)) : null;
@@ -90,18 +92,37 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
   const cut = read.length > MAX_ITEMS;
   skipped += Math.max(0, read.length - MAX_ITEMS);
   return db.transaction(async (tx) => {
-    // One read at a time per source: a second waits, then reads what the first left.
+    // What was read is no longer what would be (another company was connected): nothing of it is kept.
+    if (catalog.pace && !(await catalog.pace.still(tx, scope!))) return { ok: false as const, why: "moved" };
+    // One save at a time per source. A read that began before one already saved is out of date, and saves nothing.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
+    if (before) {
+      const key = `store.catalog.saved.${source}`;
+      const [last] = await tx.select({ newer: sql<boolean>`(${setting.value}->>'at')::timestamptz > ${before.at}::timestamptz` }).from(setting).where(eq(setting.key, key));
+      if (last?.newer) return { ok: true as const, items: items.length, added: 0, gone: 0, skipped };
+      await tx.insert(setting).values({ key, value: { at: before.at } }).onConflictDoUpdate({ target: setting.key, set: { value: { at: before.at }, updatedAt: new Date() } });
+    }
     const kept = await tx.select({ id: storeItem.id, sourceId: storeItem.sourceId }).from(storeItem).where(and(eq(storeItem.source, source), isNull(storeItem.goneAt)));
     if (items.length === 0 && kept.length > 0) return { ok: false as const, why: "empty_answer" };
     const now = new Date();
+    // What to keep as the stock of a size its source counts: what is left to promise, and what the size's own open
+    // orders hold of it. A number that isn't sure is kept only for a new size; any other keeps the one it had.
+    let stockOf = (o: CleanOption, row?: { stock: number | null; held: number; stockAtSource: boolean } | undefined): number | null | undefined => (void row, o.stock);
+    const rowOf = new Map<string, { id: string; stock: number | null; held: number; stockAtSource: boolean }>();
     if (catalog.counts && before) {
-      // The sizes are held in id order, as checkout and a payment hold them, so what open orders hold can't change
-      // between working out each count and saving it.
-      await tx.select({ id: storeOption.id }).from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
-        .where(eq(storeItem.source, source)).orderBy(asc(storeOption.id)).for("update", { of: storeOption });
-      const add = await catalog.counts.toAdd(tx, before);
-      for (const i of items) for (const op of i.options) if (typeof op.stock === "number") op.stock = Math.max(0, op.stock + (add.get(op.sourceId) ?? 0));
+      // Every size of the source is held, in id order, as checkout and a payment hold them, so no order changes between
+      // working out what is left and saving it.
+      const rows = await tx.select({ id: storeOption.id, itemId: storeOption.itemId, sourceId: storeOption.sourceId, stock: storeOption.stock, held: storeOption.held, stockAtSource: storeOption.stockAtSource })
+        .from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId)).where(eq(storeItem.source, source)).orderBy(asc(storeOption.id)).for("update", { of: storeOption });
+      for (const r of rows) { rowOf.set(r.id, r); if (r.sourceId !== null) rowOf.set(`${r.itemId}:${r.sourceId}`, r); }
+      const counts = new Map(items.flatMap((i) => i.options.flatMap((op): [string, number][] => (typeof op.stock === "number" ? [[op.sourceId, op.stock]] : []))));
+      const left = await catalog.counts.left(tx, before, { at: before.at, scope: scope ?? "", counts });
+      stockOf = (o, row) => {
+        if (typeof o.stock !== "number") return o.stock;
+        const l = left.get(o.sourceId);
+        if (l === undefined) return undefined;
+        return !l.sure && row?.stockAtSource ? row.stock : l.left + (row?.held ?? 0);
+      };
     }
     // The sizes the store grouped from the source's single items: each member's id leads to its group's size.
     const members = await tx.select({ id: storeOption.id, sourceId: storeOption.sourceId }).from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
@@ -113,8 +134,8 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     for (const i of items) {
       const member = memberOf.get(i.sourceId);
       if (member && i.options.length === 1) {
-        const o = i.options[0]!;
-        await tx.update(storeOption).set({ priceCents: o.priceCents, ...(o.stock === undefined ? { stockAtSource: false } : { stock: o.stock, stockAtSource: o.stock !== null }), goneAt: null, updatedAt: now })
+        const o = i.options[0]!, stock = stockOf(o, rowOf.get(member));
+        await tx.update(storeOption).set({ priceCents: o.priceCents, ...(stock === undefined ? { stockAtSource: false } : { stock, stockAtSource: stock !== null }), goneAt: null, updatedAt: now })
           .where(eq(storeOption.id, member));
         continue;
       }
@@ -136,10 +157,11 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       let at = 0;
       for (const o of i.options) {
         at += 1;
-        const atSource = o.stock !== undefined && o.stock !== null;
-        await tx.insert(storeOption).values({ itemId, sourceId: o.sourceId, name: o.name, priceCents: o.priceCents, stock: o.stock ?? null, stockAtSource: atSource, place: at })
+        const stock = stockOf(o, rowOf.get(`${itemId}:${o.sourceId}`));
+        const atSource = stock !== undefined && stock !== null;
+        await tx.insert(storeOption).values({ itemId, sourceId: o.sourceId, name: o.name, priceCents: o.priceCents, stock: stock ?? null, stockAtSource: atSource, place: at })
           .onConflictDoUpdate({ target: [storeOption.itemId, storeOption.sourceId], targetWhere: sql`source_id is not null`,
-            set: { name: o.name, priceCents: o.priceCents, ...(o.stock === undefined ? { stockAtSource: false } : { stock: o.stock, stockAtSource: atSource }), place: at, goneAt: null, updatedAt: now } });
+            set: { name: o.name, priceCents: o.priceCents, ...(stock === undefined ? { stockAtSource: false } : { stock, stockAtSource: atSource }), place: at, goneAt: null, updatedAt: now } });
       }
       if (i.whole) {
         await tx.update(storeOption).set({ goneAt: now, updatedAt: now })

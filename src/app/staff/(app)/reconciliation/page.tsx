@@ -32,7 +32,10 @@ export const dynamic = "force-dynamic";
 const CODE_WORDS: Record<string, string> = {
   token_busy: "QuickBooks was busy with another request", http_429: "QuickBooks asked the portal to slow down", unreachable: "QuickBooks couldn't be reached",
   timeout: "QuickBooks didn't answer in time", bad_answer: "QuickBooks' answer couldn't be read", moved_on: "the record changed in QuickBooks since, so it wasn't sent again",
-  gone: "the record is no longer on the roster", fault_5010: "the record changed in QuickBooks since", fault_6240: "the name is taken in QuickBooks",
+  gone: "the record is no longer on the roster",
+  // A new store item (src/plugins/quickbooks/store/item-create.ts): checked just before it goes.
+  accounts_changed: "an account it names changed in QuickBooks, so nothing was sent: give this up, press Read items from QuickBooks on Store items, and create it again",
+  fault_5010: "the record changed in QuickBooks since", fault_6240: "the name is taken in QuickBooks",
   // Making someone inactive (src/plugins/quickbooks/writes/writes.ts): never sent while they have any balance, and what QuickBooks refused, in words.
   open_balance: "they owe something in QuickBooks, so they weren't made inactive: it has to be paid or written off there first, then give this up and ask again",
   credit_balance: "they have a credit in QuickBooks, so they weren't made inactive: it has to be used or refunded there first, then give this up and ask again",
