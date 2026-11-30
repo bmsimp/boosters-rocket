@@ -6,10 +6,10 @@ import type { IntegrationRowKey } from "./statuses";
  * sources; they belong to their owners). Documenso's mark is one ink (`currentColor`, as Documenso draws it), so its
  * file is a mask filled with the page's ink, in light and dark alike. QuickBooks' ball keeps its green and white in both
  * modes and is drawn at Intuit's smallest allowed size, 26px, with half its height clear on every side, so its tile
- * (`logo-qb`) is larger than the others. SMTP is no vendor: a plain envelope in the page's ink. Boosters Rocket Connect has the kit's own mark
- * (the owner's word of 2026-11-29): its light and dark files, both in the page, the stylesheet showing one, at 32px,
- * the smallest the full-trail mark is drawn, with half its height clear on every side (`logo-connect`). The name beside the
- * tile says what it is, so the tile is hidden from a screen reader.
+ * (`logo-qb`) is larger than the others. SMTP is no vendor: a plain envelope in the page's ink. Boosters Rocket
+ * Connect has the kit's own mark (the owner's word of 2026-11-29): its light and dark files, both in the page, the
+ * stylesheet showing one, at 32px, the smallest the full-trail mark is drawn, with half its disc's height clear on
+ * every side (`logo-connect`). The name beside the tile says what it is, so the tile is hidden from a screen reader.
  */
 type Mark = { src: string; size?: number } | { text: string } | { mail: true } | { light: string; dark: string } | { ink: "documenso" };
 const MARKS: Record<IntegrationRowKey, Mark> = {

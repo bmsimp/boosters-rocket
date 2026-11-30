@@ -2,7 +2,7 @@
  * Boosters Rocket's own icon (brand/logos/app-icon.svg, the kit's rounded-square icon with its full trail, for 32px
  * and over: it is drawn at 40px), inline and static on the setup pages: before setup there is no club yet, so the
  * product itself is what is shown. Everywhere after, the club leads and the product is only the "Powered by" badge
- * (src/app/components/powered-by.tsx). Its colors are the brand tokens (`--br-*`), not the file's.
+ * (src/app/components/powered-by.tsx) and the Boosters Rocket Connect item's logo (IntegrationLogo). Its colors are the brand tokens (`--br-*`), not the file's.
  */
 const PUFFS: readonly [cx: number, cy: number, r: number, tone: "smoke" | "glow" | "ember" | "flame"][] = [
   [10.4, 33.4, 1.8, "smoke"], [12.4, 36.4, 2.7, "smoke"], [13.6, 41.8, 1.6, "smoke"], [15.6, 40, 3.2, "smoke"],
