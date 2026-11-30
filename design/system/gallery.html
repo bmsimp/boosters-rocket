@@ -1134,8 +1134,8 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
-.table .t-quiet .store-row-stack .btn:not(dialog *) { max-width: none; }
-.store-row-stack dialog .btn { white-space: normal; } /* the buttons stack in their one cell instead */
+.table .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; max-width: none; }
+ /* the buttons stack in their one cell instead */
 @media (min-width: 840px) and (max-width: 1599.98px) { .table .t-quiet .store-row-stack { flex-direction: column; align-items: flex-end; } }
 @media (max-width: 599.98px) { .store-before > .list-row { flex-wrap: wrap; } .store-before .list-trail { flex: 1 0 100%; } }
 .store-bag > .list-row { flex-wrap: wrap; }

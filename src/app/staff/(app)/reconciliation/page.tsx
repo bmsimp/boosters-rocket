@@ -35,7 +35,7 @@ const CODE_WORDS: Record<string, string> = {
   gone: "the record is no longer on the roster",
   // A new store item (src/plugins/quickbooks/store/item-create.ts): checked just before it goes.
   other_item: "QuickBooks has an item by this name that doesn't match. If it's yours, make it match there and try again; if not, give this up and use another name",
-  accounts_changed: "an account it names changed in QuickBooks. Give this up, read the items on Store items, and create it again",
+  accounts_changed: "an account it names changed in QuickBooks. Give this up, press Read items from QuickBooks on Store items, and create it again",
   fault_5010: "the record changed in QuickBooks since", fault_6240: "the name is taken in QuickBooks",
   // Making someone inactive (src/plugins/quickbooks/writes/writes.ts): never sent while they have any balance, and what QuickBooks refused, in words.
   open_balance: "they owe something in QuickBooks, so they weren't made inactive: it has to be paid or written off there first, then give this up and ask again",

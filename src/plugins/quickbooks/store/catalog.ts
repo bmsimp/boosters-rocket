@@ -125,7 +125,7 @@ export async function booksProblem(): Promise<string | null> {
   const [last, realmId, copy] = await Promise.all([lastBooksTry(), getRosterSource(), storeBooks()]);
   if (!last || last.realmId !== realmId || last.problem === null) return null;
   if (last.problem === "preferences") return "Whether QuickBooks counts stock and taxes sales couldn't be read, so what it last said is used.";
-  return copy ? "QuickBooks' accounts couldn't be read, so the ones last read are used." : "QuickBooks' accounts couldn't be read, so no item can be created yet. Read them again in a little while.";
+  return copy ? "QuickBooks' accounts couldn't be read, so the ones last read are used." : "QuickBooks' accounts couldn't be read, so no item can be created until you press Read items from QuickBooks again.";
 }
 
 /** Reads the accounts and preferences for Create an item in QuickBooks, for the caller to keep. Whether the preferences came too. */

@@ -774,6 +774,6 @@ describe("a create and the reads around it", () => {
     stub.failAccounts = true;
     await syncCatalog(quickbooks);
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage, { searchParams: { create: "item" } })).toContain("accounts couldn&#x27;t be read, so no item can be created yet.");
+    expect(await renderPage(StoreItemsPage, { searchParams: { create: "item" } })).toContain("accounts couldn&#x27;t be read, so no item can be created until you press Read items from QuickBooks again.");
   });
 });
