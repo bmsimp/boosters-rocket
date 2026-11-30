@@ -1,5 +1,5 @@
 "use client";
-import { useTransition, useState } from "react";
+import { useId, useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
@@ -38,6 +38,7 @@ export function GroupBulk({ rows, books, act }: {
   const router = useRouter();
   const ticked = (id: string) => (b.selection.allMatching ? !b.selection.except.has(id) : b.selection.ids.has(id));
   const chosen = rows.filter((r) => b.pageIds.includes(r.id) && ticked(r.id));
+  const id = useId(); // BulkSelect draws its actions twice (the bar and the phone's sheet): each copy's fields have their own ids
   const tickedCount = b.pageIds.filter(ticked).length;
   const sayOnPage = usePageAnswer();
   const [open, setOpen] = useState(false);
@@ -72,9 +73,9 @@ export function GroupBulk({ rows, books, act }: {
           <Button variant="text" onClick={() => { if (!pending) setOpen(false); }}>Cancel</Button>
         </>}>
         <div className="stack">
-          <TextInput id="group-name" label="Name in the store" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+          <TextInput id={`${id}-name`} label="Name in the store" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
           {shownRows.map((r, i) => (
-            <TextInput key={r.id} id={`group-size-${r.id}`} label={`Size for “${r.name}”`} maxLength={100} value={sizes[i] ?? ""}
+            <TextInput key={r.id} id={`${id}-size-${r.id}`} label={`Size for “${r.name}”`} maxLength={100} value={sizes[i] ?? ""}
               onChange={(e) => setSizes((all) => all.map((v, k) => (k === i ? e.target.value : v)))} />
           ))}
           {state && !state.ok && <ActionOutcome state={state} />}
