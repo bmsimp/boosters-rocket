@@ -147,6 +147,15 @@ export const EXPECTATIONS = [
         : yes(l.matches) ? "It was the check student's own invoice, and the family's own balance didn't count it." : "It didn't match the check student's own invoice.",
     ifNot: "The treasurer's \"Worth a look\" list on Balances would be wrong.", codeChange: true, where: "src/plugins/quickbooks/money/sweep.ts",
   },
+  {
+    key: "family_balances", group: "reads", title: "One family's balances in one request",
+    expects: "QuickBooks gives the same balances and currency as reading each of the family's customers by ID. They are compared at one moment, so this can't show that later answers will be up to date.",
+    learned: (l) => yes(l.incomplete) ? "The answer wasn't exactly the customers asked for, each with balances the portal can read."
+      : num(l.differ) ? `${num(l.differ)} of the ${num(l.compared)} customers had a different balance or currency when read by ID, twice.`
+        : `The ${num(l.compared)} customers, ${num(l.inactive)} of them inactive, had the same balances and currency when read by ID.`,
+    ifNot: "The daily read would need more requests, or could miss a credit or another difference in a family's balances.", codeChange: true,
+    where: "FAMILY_BALANCES_QUERY in src/plugins/quickbooks/connection/client.ts and checkForRun() in src/plugins/quickbooks/money/family-money.ts",
+  },
 
   /* ---- Writes: run only against an Intuit sandbox company, on records the check makes ---- */
   {
@@ -346,6 +355,7 @@ export const NOT_RUN_WORDS: Record<string, string> = {
   no_item: "Not tried: the company has no active product or service to put on an invoice.",
   no_invoices: "Not tried: no invoice came back to look at.",
   no_customers: "Not tried: the company has no customer to ask about.",
+  no_family_balance: "Not tried: no family with two or more customers has a balance to compare.",
   no_types: "Not tried: the company has no active customer type to make the check's records with. Add one in QuickBooks, then run the check again.",
   roster_busy: "Not tried: the portal was reading the roster from QuickBooks just then. Run the check again in a minute.",
   stopped: "Not tried: the check stopped before it got here.",

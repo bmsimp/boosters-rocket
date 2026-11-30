@@ -13,7 +13,7 @@ import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { customerOfFamily, familyLinkState } from "@/plugins/quickbooks/links/links";
 import { activeFamilyOf } from "@/lib/families/session-family";
-import { isQboId, qboCustomerById, qboInvoices, type QboGetOptions } from "@/plugins/quickbooks/connection/client";
+import { isQboId, qboCustomerById, qboFamilyBalances, qboInvoices, type QboGetOptions } from "@/plugins/quickbooks/connection/client";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
@@ -132,20 +132,23 @@ type Read =
   | { ok: true; realmId: string; invoices: StoredInvoice[]; totalCents: number; currency: string | null; balanceWithJobsCents: number | null; checks: CustomerCheck[] | null }
   | { ok: false; code: string };
 
+type Check = { checks: CustomerCheck[] | null; balanceWithJobsCents: number | null };
+
 /**
  * The cross-check made customer by customer (v1 spec §8.3), for the worker's read: QuickBooks' own balance for each
  * customer whose invoices the family is shown (Customer.Balance, which leaves sub-customers out), beside the sum of
  * that customer's open invoices from the same read. `checks` is null when it couldn't be done for every one of them.
  * A customer whose open invoices are in another currency than its own is not compared. The family customer's
- * BalanceWithJobs comes with its record, and is kept when it covers the same customers as the total.
+ * BalanceWithJobs comes with its record, and is kept when it covers the same customers as the total. `read` gives each
+ * customer's record.
  */
-async function checkCustomers(familyQboId: string, family: FamilyCustomers, invoices: StoredInvoice[], comparable: boolean, o: QboGetOptions):
-  Promise<{ checks: CustomerCheck[] | null; balanceWithJobsCents: number | null }> {
+async function checkCustomers(familyQboId: string, family: FamilyCustomers, invoices: StoredInvoice[], comparable: boolean,
+  read: (customerQboId: string) => Promise<Record<string, unknown> | null>): Promise<Check> {
   const checks: CustomerCheck[] = [];
   let balanceWithJobsCents: number | null = null;
   for (const [customerQboId, name] of family.customers) {
     let customer: Record<string, unknown> | null;
-    try { customer = await qboCustomerById(customerQboId, o); } catch (e) { if (e instanceof QboError) return { checks: null, balanceWithJobsCents }; throw e; }
+    try { customer = await read(customerQboId); } catch (e) { if (e instanceof QboError) return { checks: null, balanceWithJobsCents }; throw e; }
     const balanceCents = toCents(customer?.Balance);
     if (!customer || balanceCents === null) return { checks: null, balanceWithJobsCents };
     if (customerQboId === familyQboId && comparable) balanceWithJobsCents = toCents(customer.BalanceWithJobs);
@@ -157,8 +160,45 @@ async function checkCustomers(familyQboId: string, family: FamilyCustomers, invo
   return { checks, balanceWithJobsCents };
 }
 
+/** QuickBooks refused the balances query, or its answer couldn't be read: the customers are read by id. Anything else is a failure of that read, as one by id is. */
+const QUERY_UNUSABLE = new Set(["http_400", "http_413", "http_414", "fault", "bad_answer"]);
+
+/**
+ * That check, in one query for the family's own customers where it can only say what the last one did: that every
+ * balance agrees with the invoices just read. The query may confirm that and nothing else. The customers are read by
+ * id, as they always were and none of them from the query, when:
+ * - there is one customer, which costs the same;
+ * - the last check doesn't say, for each customer, that it agreed, or the family's total didn't (a difference on
+ *   record is changed or cleared only by reads by id; with no finished check there is no telling whether there was one);
+ * - the query is refused, its answer isn't exactly those customers, or anything in it differs: a balance, the total, or
+ *   a currency from the one last read by id.
+ * A query that fails as a read by id may (no answer, a server error, too many requests) ends the check as one does.
+ */
+async function checkForRun(familyQboId: string, family: FamilyCustomers, shown: Figures & { invoices: StoredInvoice[] }, comparable: boolean,
+  before: MoneyRow | undefined, o: QboGetOptions): Promise<Check> {
+  const check = (read: Parameters<typeof checkCustomers>[4]) => checkCustomers(familyQboId, family, shown.invoices, comparable, read);
+  const byId = () => check((id) => qboCustomerById(id, o));
+  const ids = [...family.customers.keys()];
+  const last = before && before.realmId === o.realmId ? before : null;
+  const currencies = new Map((last?.customerChecks ?? []).map((c) => [c.customerQboId, c.currency]));
+  const agreed = last !== null && ids.every((id) => currencies.has(id)) && differing(last.customerChecks).length === 0 && !totalDiffers(last)
+    && !(comparable && (last.balanceWithJobsCents === null || shown.currency === null));
+  if (ids.length === 1 || !agreed) return byId();
+  let balances: Awaited<ReturnType<typeof qboFamilyBalances>>;
+  try { balances = await qboFamilyBalances(ids, o); } catch (e) {
+    if (!(e instanceof QboError)) throw e;
+    return QUERY_UNUSABLE.has(e.code) ? byId() : { checks: null, balanceWithJobsCents: null };
+  }
+  if (balances === null) return byId();
+  const found = await check(async (id) => balances.get(id) ?? null);
+  const confirmed = found.checks?.length === ids.length && differing(found.checks).length === 0
+    && found.checks.every((c) => c.currency === currencies.get(c.customerQboId))
+    && (!comparable || found.balanceWithJobsCents === shown.totalCents);
+  return confirmed ? found : byId();
+}
+
 /** One read of a family's invoices from QuickBooks, refused before anything is asked unless it is certain to be the right company. */
-async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers | null, tx: Tx, how: ReadHow): Promise<Read> {
+async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers | null, before: MoneyRow | undefined, tx: Tx, how: ReadHow): Promise<Read> {
   const fail = (code: string): Read => ({ ok: false, code });
   // Never the wrong company: QuickBooks is connected, and to the company the roster cache (and so this family's
   // customer ids) was read from. Every request then checks the company again as it is sent (`realmId`).
@@ -176,7 +216,7 @@ async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers |
   try {
     const shown = shownInvoices(await qboInvoices(ids, o), family.customers, utcDay());
     if (!shown) return fail("bad_answer");
-    if (how.kind === "run") return { ok: true, realmId, ...shown, ...(await checkCustomers(familyQboId, family, shown.invoices, comparable, o)) };
+    if (how.kind === "run") return { ok: true, realmId, ...shown, ...(await checkForRun(familyQboId, family, shown, comparable, before, o)) };
     // QuickBooks' own balance, as a cross-check only (v1 spec §8.3): the figure a parent sees never waits on it. It is
     // not asked for when it would count customers the total leaves out: there is then nothing to compare it with.
     let balanceWithJobsCents: number | null = null;
@@ -194,6 +234,10 @@ async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers |
 const differing = (checks: CustomerCheck[] | null) => (checks ?? []).filter((c) => c.balanceCents !== c.invoicesCents)
   .map((c) => ({ customerQboId: c.customerQboId, balanceCents: c.balanceCents, invoicesCents: c.invoicesCents, currency: c.currency }));
 
+type Figures = { totalCents: number | null; currency: string | null };
+/** Whether QuickBooks' own balance for the whole family, when there is one to compare, isn't what its invoices add up to. */
+const totalDiffers = (f: Figures & { balanceWithJobsCents: number | null }): boolean => f.currency !== null && f.balanceWithJobsCents !== null && f.balanceWithJobsCents !== f.totalCents;
+
 export type ReadOutcome = { ok: true } | { ok: false; code: string };
 
 /**
@@ -206,7 +250,7 @@ async function readAndKeep(tx: Tx, familyId: AppFamilyId, familyQboId: string, b
   // answering marks the row behind (staleAt) after this, so the next look reads it again rather than taking these
   // figures, which may not hold it, as current (isFresh, and the daily check of buy-out invoices).
   const askedAt = new Date();
-  const read = await readFromQuickBooks(familyQboId, family, tx, how);
+  const read = await readFromQuickBooks(familyQboId, family, before, tx, how);
   const now = new Date();
   // The company the cache belongs to changed while QuickBooks was answering: these figures are the old company's.
   const outcome: Read = read.ok && (await getRosterSource(tx)) !== read.realmId ? { ok: false, code: "other_company" } : read;
@@ -219,7 +263,7 @@ async function readAndKeep(tx: Tx, familyId: AppFamilyId, familyQboId: string, b
     return { ok: false, code: outcome.code };
   }
   const customers = differing(outcome.checks);
-  const differs = (outcome.currency !== null && outcome.balanceWithJobsCents !== null && outcome.balanceWithJobsCents !== outcome.totalCents) || customers.length > 0;
+  const differs = totalDiffers(outcome) || customers.length > 0;
   const auditedToday = before?.mismatchAuditedAt != null && utcDay(before.mismatchAuditedAt) === utcDay(now);
   const figures = {
     realmId: outcome.realmId, readAt: askedAt, invoices: outcome.invoices, totalCents: outcome.totalCents, currency: outcome.currency,

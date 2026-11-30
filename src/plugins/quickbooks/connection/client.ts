@@ -2,6 +2,7 @@ import { db } from "@/lib/db/client";
 import { qboConnection, type QboCallReason, type QboEnvironment, type QboMode, type QboWriteReason } from "@/lib/db/schema";
 import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
 import { writeAudit } from "@/lib/audit/log";
+import { toCents } from "@/lib/cents";
 import { errorNeedsAdmin, failureWords, intuitTid, qboEndpoints, QboError, QBO_MINOR_VERSION } from "./endpoints";
 import { counted, readKind } from "./call-counts";
 import { oauthEndpoints } from "./discovery";
@@ -410,6 +411,38 @@ export async function qboCustomerById(customerId: string, o: QboGetOptions): Pro
   if (!isQboId(customerId)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
   const customer = ((await qboGet(`customer/${customerId}`, {}, o)) as { Customer?: unknown } | null)?.Customer;
   return typeof customer === "object" && customer !== null && !Array.isArray(customer) ? (customer as Record<string, unknown>) : null;
+}
+
+/** How many customers one balances query asks about at most: with ids as long as they can be (19 digits) its address stays under 2,000 characters. */
+const BALANCES_AT_ONCE = 50;
+
+/**
+ * The balances of one family's own customers, exactly as it is sent, for the worker's read of every family: only the
+ * fields its check uses, and inactive customers too, as a read by id answers one. NOT YET TRIED AGAINST A REAL
+ * QUICKBOOKS COMPANY. The check of the portal's requests tries it. Don't change it without trying the new one there first.
+ */
+export const FAMILY_BALANCES_QUERY = (customerIds: string[]) =>
+  `select Id, Balance, BalanceWithJobs, CurrencyRef from Customer where Id in (${customerIds.map((id) => `'${id}'`).join(",")}) and Active in (true, false)`;
+
+/**
+ * The balances of these customers, all of one family, by customer id. Null unless every answer holds exactly the
+ * customers it was asked for, each once and with both balances readable: an answer that is wrong in any part is used in
+ * none. More customers than one query takes are asked about in several.
+ */
+export async function qboFamilyBalances(customerIds: string[], o: QboGetOptions): Promise<Map<string, Record<string, unknown>> | null> {
+  if (!customerIds.length || !customerIds.every(isQboId)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
+  const out = new Map<string, Record<string, unknown>>();
+  for (let at = 0; at < customerIds.length; at += BALANCES_AT_ONCE) {
+    const asked = customerIds.slice(at, at + BALANCES_AT_ONCE);
+    const rows: unknown[] = strictRowsOf(await qboGet("query", { query: FAMILY_BALANCES_QUERY(asked) }, o), "Customer");
+    if (rows.length !== asked.length) return null;
+    for (const row of rows) {
+      if (!isPlainObject(row) || typeof row.Id !== "string" || !asked.includes(row.Id) || out.has(row.Id)) return null;
+      if (toCents(row.Balance) === null || toCents(row.BalanceWithJobs) === null) return null;
+      out.set(row.Id, row);
+    }
+  }
+  return out;
 }
 
 export type CustomerAddress = { line1: string; line2: string; city: string; region: string; postalCode: string; country: string };

@@ -58,7 +58,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     const { run: r, byKey } = await lastRun();
     expect(r.results.map((x) => x.key)).toEqual(EXPECTATIONS.map((x) => x.key));
     const odd = r.results.filter((x) => x.outcome !== "as_expected" && x.outcome !== "learned");
-    expect(odd).toEqual([]);
+    expect(odd.map((x) => [x.key, x.outcome, x.code])).toEqual([["family_balances", "not_run", "no_family_balance"]]); // nobody in this company has a balance
     expect(byKey.invoices_list_form!.learned).toMatchObject({ form: "list" });
     expect(byKey.pay_links!.learned).toMatchObject({ hosts: ["connect.intuit.com"], unsafe: 0 });
     expect(byKey.empty_answer!.learned).toMatchObject({ shape: "empty", accepted: true });
@@ -151,6 +151,71 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     for (const k of READ_KEYS) expect(byKey[k]!.outcome, k).not.toBe("not_as_expected");
     for (const k of WRITE_KEYS) expect(byKey[k]!.outcome, k).toBe("not_run");
     expect(posts()).toEqual([]);
+  });
+});
+
+describe("one family's balances in one request", () => {
+  type Row = Record<string, unknown>;
+  const isBalances = (q: string) => q.startsWith("select Id, Balance, ");
+  const asked = () => stub.apiCalls().map((c) => c.query.get("query") ?? "").filter(isBalances);
+  /** The check's company, with two families that owe: 700 (four customers, none inactive) and 800 (six, one inactive). */
+  async function twoFamilies() {
+    await checkCompany(stub);
+    const of = (family: number, size: number) => Array.from({ length: size }, (_, i) => ({ Id: String(family + i), DisplayName: `Private Person ${family + i}`, Active: family + i !== 803, SyncToken: "0",
+      ...(i ? { ParentRef: { value: String(family) } } : {}), Balance: i === 1 ? 43.21 : 0, BalanceWithJobs: i < 2 ? 43.21 : 0 }));
+    stub.customers.push(...of(700, 4), ...of(800, 6));
+    stub.quirks.balances = false;
+  }
+  const result = async () => { await run(false); return (await lastRun()).byKey.family_balances!; };
+  const said = (learned: Parameters<(typeof EXPECTATIONS)[number]["learned"]>[0]) => EXPECTATIONS.find((x) => x.key === "family_balances")!.learned(learned);
+
+  it("asks about one family with a balance, one with an inactive customer first, reads the same customers by id, and keeps counts alone", async () => {
+    await twoFamilies();
+    const r = await result();
+    expect(r).toMatchObject({ outcome: "as_expected", learned: { compared: 6, inactive: 1, differ: 0 } });
+    expect(said(r.learned)).toBe("The 6 customers, 1 of them inactive, had the same balances and currency when read by ID.");
+    expect(asked()).toEqual(["select Id, Balance, BalanceWithJobs, CurrencyRef from Customer where Id in ('800','801','802','803','804','805') and Active in (true, false)"]);
+    expect(posts()).toEqual([]);
+    expect(JSON.stringify((await lastRun()).run.results)).not.toMatch(/Private Person|"80[0-9]"|43\.21|4321/);
+  });
+
+  it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object]>([
+    ["refused", () => ({ status: 400, body: {} }), { outcome: "not_as_expected", code: "http_400" }],
+    ["a customer left out", (rows) => rows.slice(1), { outcome: "not_as_expected", learned: { incomplete: true } }],
+    ["another balance", (rows) => rows.map((r) => (r.Id === "801" ? { ...r, Balance: 1 } : r)), { outcome: "not_as_expected", learned: { compared: 6, differ: 1 } }],
+    ["another currency", (rows) => rows.map((r) => (r.Id === "802" ? { ...r, CurrencyRef: { value: "CAD" } } : r)), { outcome: "not_as_expected", learned: { compared: 6, differ: 1 } }],
+    ["only zeros", (rows) => rows.map((r) => ({ ...r, Balance: 0, BalanceWithJobs: 0 })), { outcome: "not_as_expected", learned: { compared: 6, differ: 2 } }],
+  ])("says so when the answer is %s", async (_what, change, expected) => {
+    await twoFamilies();
+    stub.onQuery = (q, rows) => (isBalances(q) ? change(rows) : rows);
+    expect(await result()).toMatchObject(expected);
+  });
+
+  it("looks at a difference once more, since one may have been paid between the two reads", async () => {
+    await twoFamilies();
+    let first = true;
+    stub.onQuery = (q, rows) => { if (!isBalances(q) || !first) return rows; first = false; return rows.map((r) => ({ ...r, Balance: 1 })); };
+    expect(await result()).toMatchObject({ outcome: "as_expected", learned: { differ: 0 } });
+    expect(asked()).toHaveLength(2);
+  });
+
+  it("isn't tried, and doesn't pass, with no family that has a balance to compare, or once it has none when it is read", async () => {
+    await twoFamilies();
+    const owed = stub.customers.map((c) => ({ ...c }));
+    for (const c of stub.customers) Object.assign(c, { Balance: 0, BalanceWithJobs: 0 });
+    expect(await result()).toMatchObject({ outcome: "not_run", code: "no_family_balance", learned: {} });
+    expect(asked()).toEqual([]);
+    expect(notRunWords("no_family_balance")).toBe("Not tried: no family with two or more customers has a balance to compare.");
+    stub.customers = owed;
+    stub.onApiRequest = (c) => { if (isBalances(c.query.get("query") ?? "")) for (const x of stub.customers) Object.assign(x, { Balance: 0, BalanceWithJobs: 0 }); };
+    expect(await result()).toMatchObject({ outcome: "not_run", code: "no_family_balance", learned: {} });
+  });
+
+  it("isn't tried when the list of customers, which says who is in a family, wasn't as expected", async () => {
+    await twoFamilies();
+    stub.oddRosterAnswer = { customers: { QueryResponse: { Customer: {} } } };
+    expect(await result()).toMatchObject({ outcome: "not_run", code: "needs_earlier" });
+    expect(asked()).toEqual([]);
   });
 });
 

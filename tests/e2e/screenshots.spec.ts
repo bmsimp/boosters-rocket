@@ -1087,3 +1087,37 @@ test("the Health page's line about calls to QuickBooks, for the owner to look at
     await sql`DELETE FROM qbo_call_count`;
   }
 });
+
+/**
+ * Check the portal's requests, with its row for one family's balances in every state it can be in, at each project's
+ * width (light, and dark for the first). Made-up stored runs, taken away after; nothing is pressed, and nothing is sent.
+ */
+test("the check of one family's balances, for the owner to look at", async ({ page }, info) => {
+  const tag = "screenshots family-balances";
+  const states = {
+    expected: { outcome: "as_expected", code: null, learned: { compared: 4, inactive: 1, differ: 0 } },
+    differs: { outcome: "not_as_expected", code: null, learned: { compared: 4, inactive: 1, differ: 1 } },
+    incomplete: { outcome: "not_as_expected", code: null, learned: { incomplete: true } },
+    refused: { outcome: "not_as_expected", code: "http_400", learned: {} },
+    nottried: { outcome: "not_run", code: "no_family_balance", learned: {} },
+  };
+  try {
+    for (const [name, result] of Object.entries(states)) {
+      await sql`DELETE FROM qbo_check_run WHERE tag = ${tag}`;
+      await sql`INSERT INTO qbo_check_run (realm_id, environment, writes, tag, started_by_label, outcome, results, started_at, finished_at)
+        VALUES (${REALM}, 'production', false, ${tag}, 'admin@club.org', ${result.outcome === "not_as_expected" ? "not_as_expected" : "passed"}, ${sql.json([{ key: "family_balances", ...result }])}, now() + interval '1 second', now() + interval '2 seconds')`;
+      for (const scheme of name === "expected" ? SCHEMES : (["light"] as const)) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto("/staff/settings/quickbooks/check");
+        const row = page.getByRole("row").filter({ hasText: "One family's balances in one request" });
+        await expect(row).toBeVisible();
+        await settle(page);
+        await page.screenshot(shot(`quickbooks-check-${name}-${scheme}`, info.project.name));
+        await row.scrollIntoViewIfNeeded();
+        await row.screenshot({ path: `test-results/screenshots/quickbooks-check-row-${name}-${scheme}-${info.project.name}.png` });
+      }
+    }
+  } finally {
+    await sql`DELETE FROM qbo_check_run WHERE tag = ${tag}`;
+  }
+});
