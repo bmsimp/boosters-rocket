@@ -8,7 +8,7 @@ import { asc, eq } from "drizzle-orm";
 // Nothing here reaches the real Square: its hosts and the relay's address are replaced from outside.
 const stubBase = vi.hoisted(() => ({ url: "" }));
 vi.mock("@/plugins/square/hosts", () => ({ squareHosts: () => ({ api: stubBase.url, authorize: `${stubBase.url}/oauth2/authorize` }) }));
-vi.mock("@/plugins/quickbooks/connection/relay-address", () => ({ qboRelayUrl: () => stubBase.url }));
+vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => stubBase.url }));
 
 import { asParent, asStaff, pageOutcome, redirectOf, renderPage, signedOut, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";

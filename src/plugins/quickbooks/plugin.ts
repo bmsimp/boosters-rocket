@@ -12,7 +12,9 @@ import type { GuardianQueued as Queued } from "./writes/writes";
 const ACTION_PREFIXES = ["accounting.", "money.", "quickbooks.", "roster.customer.", "roster.write.", "roster.writes.", "settings.quickbooks.", "volunteer.buyout.", "volunteer.buyouts."];
 const ACTIONS = ["roster.refresh", "roster.refresh.failed", "roster.cleared", "roster.family.created_in_quickbooks", "roster.family.deactivate", "roster.record.follows",
   "roster.student.linked_after_giving_up", "roster.student.move", "settings.membership.save", "season.requirement.buyout"];
-const ours = (action: string) => ACTIONS.includes(action) || ACTION_PREFIXES.some((p) => action.startsWith(p));
+/** The registration with Boosters Rocket Connect's, the core's since it moved there (src/lib/connect/), under the names it had. */
+const CORES = ["settings.quickbooks.relay.key_made", "settings.quickbooks.relay.portal_id"];
+const ours = (action: string) => !CORES.includes(action) && (ACTIONS.includes(action) || ACTION_PREFIXES.some((p) => action.startsWith(p)));
 
 export const quickbooks = {
   key: "quickbooks",
@@ -29,7 +31,7 @@ export const quickbooks = {
     { name: "Accounting.Link.ReadWrite", adminOnly: false },
   ],
   auditActions: Object.fromEntries(Object.entries(ACTION_NAMES).filter(([action]) => ours(action))),
-  tables: ["qbo_connection", "qbo_relay", "qbo_customer_type", "qbo_customer", "qbo_item", "family_money", "write_queue", "qbo_check_run", "qbo_check_record",
+  tables: ["qbo_connection", "qbo_customer_type", "qbo_customer", "qbo_item", "family_money", "write_queue", "qbo_check_run", "qbo_check_record",
     "accounting_link", "accounting_link_ended", "buyout", "qbo_store_item", "qbo_store_invoice"],
   settings: "quickbooks",
   pages: [
@@ -67,6 +69,15 @@ export const quickbooks = {
     turnOff: async (tx, ask, o) => (await import("@/plugins/quickbooks/turn-off")).turnOff(tx, ask, o),
   },
   slots: {
+    // What it holds through Boosters Rocket Connect, the core's registration: tokens through the relay, or a connect in progress.
+    "connect.holds": {
+      name: "QuickBooks", settings: { href: "/staff/settings/quickbooks", label: "QuickBooks settings" },
+      connect: { href: "/staff/settings/quickbooks/setup", label: "Connect QuickBooks" },
+      // Its Disconnect's acknowledgement (DISCONNECT_WORDS.relayWarning on QuickBooks settings), said where the key waits on it.
+      disconnectNote: "Other portals connected to this QuickBooks company through Boosters Rocket may be disconnected too.",
+      held: async (tx) => (await import("@/plugins/quickbooks/connection/connection")).relayHold(tx),
+      connected: async () => (await (await import("@/plugins/quickbooks/connection/connection")).connectionView()).connected,
+    },
     // Its status on Settings (slice P7): the connection, and its Health line.
     "settings.status": async (health) => (await import("@/plugins/quickbooks/settings-status")).quickbooksStatus(health),
     // Its pages in the staff menu, the hubs and the tab bar (slice P3), where they were: Accounting links in Families after

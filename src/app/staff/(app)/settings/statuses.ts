@@ -18,6 +18,7 @@ import { lastBackup } from "@/lib/health/backup";
 import { BACKUP_OLD_MS } from "@/lib/health/report";
 import { credentialStanding } from "../secret-expiry-rule";
 import type { IntegrationKey, PageKey, SettingsItem } from "./sections";
+import { registrationView } from "@/lib/connect/registration";
 
 /**
  * Each Settings item's one-line status (the rail's, the Overview's), and the Integrations page's rows, read from what
@@ -42,8 +43,8 @@ export function ago(at: Date, now = new Date()): string {
   return `${n(d, "day", "days")} ago`;
 }
 
-/** The six rows of the Integrations page, by the four systems they are for. */
-export type IntegrationRowKey = "quickbooks" | "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "square";
+/** The rows of the Integrations page, by the systems they are for. */
+export type IntegrationRowKey = "quickbooks" | "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "square" | "connect";
 export type IntegrationRow = {
   key: IntegrationRowKey; item: IntegrationKey; name: string; does: string; status: Status;
   /** A second label beside the name ("Sandbox"), or null. */
@@ -137,14 +138,27 @@ export const storeRow = cache(async (key: "square"): Promise<IntegrationRow | nu
   return { key, item: key, name: p.name, does: "Reads the store's items, sizes and stock; makes a payment page for each order.", status: s, href: `/staff/settings/${key}`, expires: null, badge };
 });
 
+/**
+ * Boosters Rocket Connect's row: the portal's one registration with the relay, the core's. Waiting for the id needs the
+ * Admin (an email to answer); not registered may be by choice, as a club with its own apps never needs it.
+ */
+export const connectRow = cache(async (): Promise<IntegrationRow> => {
+  const { stage } = await registrationView();
+  const status: Status = stage === "ready" ? { tone: "done", words: "Registered" }
+    : stage === "waiting" ? { tone: "due", words: "Waiting for the id" } : { tone: "neutral", words: "Not registered" };
+  return { key: "connect", item: "connect", name: "Boosters Rocket Connect", does: "Registers this portal with Boosters Rocket.",
+    status, href: "/staff/settings/connect", badge: null, expires: null };
+});
+
 /** The rows of the integrations a person may see, in the page's order. */
 export async function integrationRows(items: readonly SettingsItem[]): Promise<IntegrationRow[]> {
   const keys = new Set(items.map((i) => i.key));
-  const [qb, doc, mail, signin, sq] = await Promise.all([
+  const [qb, doc, mail, signin, sq, brc] = await Promise.all([
     keys.has("quickbooks") ? quickbooksRow() : null, keys.has("forms") ? documensoRow() : null,
     keys.has("mail") ? mailRows() : [], keys.has("sign-in") ? signInRows() : [], keys.has("square") ? storeRow("square") : null,
+    keys.has("connect") ? connectRow() : null,
   ]);
-  return [...(qb ? [qb] : []), ...(doc ? [doc] : []), ...mail, ...signin, ...(sq ? [sq] : [])];
+  return [...(qb ? [qb] : []), ...(doc ? [doc] : []), ...mail, ...signin, ...(sq ? [sq] : []), ...(brc ? [brc] : [])];
 }
 
 /**
@@ -160,7 +174,9 @@ export function systemStatus(rows: IntegrationRow[]): Status {
 
 /** The systems a person may see, each with its status, for the rail's Integrations line and the Overview. */
 export async function systemStatuses(items: readonly SettingsItem[]): Promise<{ item: IntegrationKey; status: Status }[]> {
-  const rows = await integrationRows(items);
+  // Boosters Rocket Connect not registered isn't something left to set up: a club on its own apps never needs it, so it
+  // counts only once it is (or waits for its id), and its row on Integrations says the rest.
+  const rows = (await integrationRows(items)).filter((r) => !(r.item === "connect" && r.status.tone === "neutral"));
   const items4 = [...new Set(rows.map((r) => r.item))];
   return items4.map((item) => ({ item, status: systemStatus(rows.filter((r) => r.item === item)) }));
 }

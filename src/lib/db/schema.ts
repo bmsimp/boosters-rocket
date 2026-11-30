@@ -498,7 +498,8 @@ export const qboConnection = pgTable("qbo_connection", {
  * owner sent back. One row at most, as `qbo_connection`. No row: not registered yet; a key and no id: waiting for the
  * id; both: ready to connect. The private key (PKCS#8) is sealed under `qbo:relay-key` and is never shown, returned by a
  * view, logged or audited; the public key is the base64url of its 32 raw bytes, as the relay registers it. Not keyed by
- * a QuickBooks id, so a change of company clears nothing here.
+ * a QuickBooks id, so a change of company clears nothing here. The core's (src/lib/connect/), one registration for
+ * every service the portal connects through the relay; its name is QuickBooks', where it was first made, and is kept.
  */
 export const qboRelay = pgTable("qbo_relay", {
   id: text("id").primaryKey().default("singleton"),

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const relayBase = vi.hoisted(() => ({ url: "" }));
-vi.mock("@/plugins/quickbooks/connection/relay-address", () => ({ qboRelayUrl: () => relayBase.url }));
+vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => relayBase.url }));
 
 const who = vi.hoisted(() => ({ staff: null as null | { door: "staff"; staffUserId: string; name: string; email: string } }));
 vi.mock("@/lib/auth/identity", () => ({
@@ -27,7 +27,7 @@ import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/pag
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import { AccessDenied } from "@/lib/guards";
 import { connectionView } from "@/plugins/quickbooks/connection/connection";
-import { addressFitsRelay, registrationMailto } from "@/plugins/quickbooks/connection/relay-registration";
+import { addressFitsRelay, registrationMailto } from "@/lib/connect/registration";
 import { readRelayMark } from "@/plugins/quickbooks/connection/relay";
 import { resetDb, seedStaff } from "../helpers/db";
 import { CHECK_NAME, startRelayStub, TEST_PORTAL_ID, type RelayStub } from "../helpers/relay-stub";
@@ -193,8 +193,9 @@ describe("Registering the portal with Boosters Rocket", () => {
   });
 
   it("the check's answer is drawn in words, the relay's name as text", async () => {
-    const { CheckAnswer } = await import("@/app/staff/(app)/settings/quickbooks/forms");
-    const draw = (check: Parameters<typeof CheckAnswer>[0]["check"]) => renderToStaticMarkup(CheckAnswer({ check, again: () => {}, checking: false }));
+    const { CheckAnswer } = await import("@/app/staff/(app)/settings/connect/registration-form");
+    const { QBO_REGISTRATION_WORDS: words } = await import("@/app/staff/(app)/settings/quickbooks/forms");
+    const draw = (check: Parameters<typeof CheckAnswer>[0]["check"]) => renderToStaticMarkup(CheckAnswer({ check, again: () => {}, checking: false, words }));
     expect(draw({ answer: "registered", name: "<b>Lakeside</b>", environments: ["production"] })).toContain("Registered as &lt;b&gt;Lakeside&lt;/b&gt;. It may connect to the club&#x27;s real books.");
     expect(draw({ answer: "not_matching" })).toContain("That portal id and this portal&#x27;s key don&#x27;t match what Boosters Rocket registered, or this server&#x27;s clock is more than 5 minutes off.");
     expect(draw({ answer: "unreachable" })).toContain("Boosters Rocket couldn&#x27;t be reached just now");

@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BRAND_SITE, PoweredBy } from "@/app/components/powered-by";
+import { readdirSync, readFileSync } from "node:fs";
 import { ProductMark } from "@/app/setup/product-mark";
+import { IntegrationLogo } from "@/app/staff/(app)/settings/integration-logo";
 
 // The badge is the kit's outlined "Powered by" drawn inline: its words are paths, so a screen reader is given the
 // link's name as text, and no font, image or color of the file's reaches the page.
@@ -33,6 +35,24 @@ describe("the Powered by badge", () => {
     expect(badge()).toContain('fill-rule="evenodd"');
     expect(badge()).not.toContain("pb-disc");
     expect(badge("color")).toContain('class="pb-disc"');
+  });
+});
+
+describe("the Boosters Rocket Connect item's logo", () => {
+  it("is the kit's mark, its light and dark files byte for byte, decorative, on a row and in a page's head", () => {
+    const dir = "public/integrations/boosters-rocket";
+    expect(readdirSync(dir).sort()).toEqual(["mark-color-dark-bg.svg", "mark-color.svg"]);
+    for (const f of readdirSync(dir)) expect(readFileSync(`${dir}/${f}`).equals(readFileSync(`brand/logos/${f}`)), f).toBe(true);
+    for (const size of ["row", "head"] as const) {
+      const html = renderToStaticMarkup(h(IntegrationLogo, { of: "connect", size }));
+      expect(html).toContain(`<span class="logo-tile logo-${size} logo-connect" aria-hidden="true">`);
+      const images = html.match(/<img [^>]*>/g) ?? [];
+      expect(images).toHaveLength(2);
+      expect(images.find((i) => i.includes('class="mark-on-light"'))).toContain('src="/integrations/boosters-rocket/mark-color.svg"');
+      expect(images.find((i) => i.includes('class="mark-on-dark"'))).toContain('src="/integrations/boosters-rocket/mark-color-dark-bg.svg"');
+      for (const i of images) expect(i).toContain('alt=""');
+      expect(html).not.toContain("<svg");
+    }
   });
 });
 

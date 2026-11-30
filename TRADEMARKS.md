@@ -22,7 +22,8 @@ from, and a family reading "Powered by Boosters Rocket" should be able to trust 
 
 - **A fork that changes the software** must use its own name and its own logo, and must not call itself Boosters
   Rocket or use the logos as its own, in the app, its emails, its store listings or its website. Take out or replace
-  the "Powered by Boosters Rocket" badge and mail line, the setup pages' mark and the product's name in the app.
+  the "Powered by Boosters Rocket" badge and mail line, the setup pages' mark, the Boosters Rocket Connect item's logo
+  and the product's name in the app.
   "Based on Boosters Rocket" is fine.
 - **A hosted service** offered to other clubs, changed or not, needs the project's written permission to use the name
   or logos, so families are not led to think the project runs it.

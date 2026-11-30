@@ -31,11 +31,17 @@ logo files and their exports. It lives at `brand/` in the repo.
   `--badge-ink`; in color, the `--br-*` tokens, which follow the display mode). Its coordinates are rounded to two
   places; the files here are the originals.
 - **The setup pages' icon** (`src/app/setup/product-mark.tsx`) is the kit's `logos/app-icon-small.svg`, inline.
+- **Boosters Rocket Connect's logo** (`IntegrationLogo`, its row on Integrations and its page's head; the owner's word
+  of 2026-11-29) is the kit's mark, its files unaltered: `logos/mark-color.svg` on a light page and
+  `logos/mark-color-dark-bg.svg` on a dark one, copied byte for byte to `public/integrations/boosters-rocket/`. It is
+  drawn at 32px, the kit's minimum for the full trail. Its disc is 31px of that (a radius of 31 in the file's 64-unit
+  box), and half of it, 15.5px, is clear on every side inside its tile's border (`.logo-connect`, 64 x 64).
 - **The club's own app icons** are the club's monogram, not the product's (`src/app/icons/[name]/route.ts`): nothing
   here replaces them.
 - **The rules for agents** are in `AGENTS.md` ("Brand & UI"), adapted from the kit's snippet below: the club leads, the
   product is a "Powered by Boosters Rocket" badge, tokens in `src/app/booster.css`. Where the snippet and `AGENTS.md`
-  differ (the snippet's `brand/tokens.css` and its Bricolage headings), `AGENTS.md` applies.
+  differ (the snippet's `brand/tokens.css` and its Bricolage headings), `AGENTS.md` applies, as it does where the
+  guide says the product appears only as the badge (the setup pages' icon and Boosters Rocket Connect's logo).
 - **Use of the name and logos:** `TRADEMARKS.md` at the repo's root.
 
 ## For Claude Code (the kit's snippet)
@@ -59,7 +65,8 @@ All SVGs have text converted to outlines, so they render identically everywhere 
 The Integrations page in Settings draws the mark of each system the portal can connect to, small, in a tile before its
 name. These marks belong to their owners, are not Boosters Rocket's, and are not covered by the repository's license or
 by `TRADEMARKS.md`. They are used only to say which system a row is for, as each vendor publishes them for that, and are
-never recolored, cropped into something else or made larger than the tile. The files are in `public/integrations/`.
+never recolored, cropped into something else or made larger than the tile. The files are in `public/integrations/`,
+except `public/integrations/boosters-rocket/`, which holds the product's own mark: `TRADEMARKS.md` covers it.
 
 | File | Mark | Source |
 | --- | --- | --- |

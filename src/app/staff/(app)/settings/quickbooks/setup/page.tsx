@@ -6,11 +6,12 @@ import { requirePluginPage } from "@/lib/guards";
 import { connectionView, qboRedirectUri } from "@/plugins/quickbooks/connection/connection";
 import { loadRosterPage } from "@/plugins/quickbooks/books/queries";
 import { CopyField } from "@/app/components/sign-in-settings/copy-field";
-import { AppKeysForm, ConnectForm, ConnectModeForm, RelayRegistration, ShapeForm, type CompanyQuestion } from "../forms";
+import { AppKeysForm, ConnectForm, ConnectModeForm, QBO_REGISTRATION_WORDS, ShapeForm, type CompanyQuestion } from "../forms";
+import { RelayRegistration } from "../../connect/registration-form";
 import { QuickBooksFullLogo } from "../../integration-logo";
 import { QuickBooksUse } from "../what-it-does";
 import { saveQboAppAction, beginConnectAction, previewShapeAction, saveShapeAction, saveConnectModeAction, makeRelayKeyAction, savePortalIdAction, checkRegistrationAction } from "../actions";
-import { addressFitsRelay, portalAddress, registrationMailto, relayRegistrationView } from "@/plugins/quickbooks/connection/relay-registration";
+import { addressFitsRelay, portalAddress, registrationHolds, registrationMailto, registrationView } from "@/lib/connect/registration";
 import { getClubSettings } from "@/lib/settings/club";
 import { getRosterCompany } from "@/plugins/quickbooks/books/source";
 import { familiesToLinkAgain, switchPreview } from "@/plugins/quickbooks/switch/switch";
@@ -59,8 +60,8 @@ export default async function QuickBooksSetupPage({ searchParams }: { searchPara
   const sp = await searchParams;
   const one = (k: string) => { const v = sp[k]; return typeof v === "string" ? v : Array.isArray(v) ? v[0] : undefined; };
   const mayLink = can(ctx.effective, "Accounting.Link.ReadWrite");
-  const [conn, page, rosterCompany, toLink, registration, club] = await Promise.all([connectionView(), loadRosterPage(), getRosterCompany(), mayLink ? familiesToLinkAgain() : 0,
-    relayRegistrationView(), getClubSettings()]);
+  const [conn, page, rosterCompany, toLink, registration, holds, club] = await Promise.all([connectionView(), loadRosterPage(), getRosterCompany(), mayLink ? familiesToLinkAgain() : 0,
+    registrationView(), registrationHolds(), getClubSettings()]);
   const source = rosterCompany;
   const address = portalAddress();
   // A step opens only when the one before it is done (spec §3). With no step asked for: the first one not done yet.
@@ -94,7 +95,8 @@ export default async function QuickBooksSetupPage({ searchParams }: { searchPara
           <ConnectModeForm saved={conn.connectMode} keysSaved={conn.clientId !== null} relayConnected={conn.tokenMode === "relay"} save={saveConnectModeAction}
             relay={<RelayRegistration stage={registration.stage} address={address} addressFits={addressFitsRelay(address)} publicKey={registration.publicKey}
               portalId={registration.portalId} mailto={registration.publicKey ? registrationMailto({ clubName: club.name, address, publicKey: registration.publicKey }) : null}
-              mayChange={conn.tokenMode !== "relay" && !conn.relayConnectPending} makeKey={makeRelayKeyAction} saveId={savePortalIdAction} check={checkRegistrationAction} />}
+              mayChange={holds.length === 0} heldBy={holds.map((h) => h.name)} words={QBO_REGISTRATION_WORDS}
+              makeKey={makeRelayKeyAction} saveId={savePortalIdAction} check={checkRegistrationAction} />}
             ownApp={
               <section className="box-section stack" aria-labelledby="qbo-own-app-h"><h3 id="qbo-own-app-h">Your Intuit app</h3>
                 <p>The portal reaches QuickBooks through an app the club registers with Intuit. This tells the portal which app that is.</p>

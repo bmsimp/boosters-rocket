@@ -101,6 +101,45 @@ test("the QuickBooks pages, for the owner to look at", async ({ page }, info) =>
 });
 
 /**
+ * Settings › Boosters Rocket Connect, the portal's one registration with the relay, the core's since it moved out of
+ * QuickBooks' setup: not registered yet (the seed's), then registered (a row put in with a public key and a portal id
+ * only, nothing that signs, and taken away after), with its row on Integrations, at each project's width.
+ */
+test("Settings › Boosters Rocket Connect, for the owner to look at", async ({ page }, info) => {
+  await page.goto("/staff/settings/connect");
+  await expect(page.getByRole("heading", { name: "Not registered yet" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("connect-not-registered", info.project.name));
+  await sql`INSERT INTO qbo_relay (public_key, private_key_ciphertext, private_key_key_id, key_made_at, portal_id, portal_id_saved_at)
+    VALUES (${"q3Zt0b9kVnR2wXy5uL8eHfJ1aCdM4pGsT6oKiB7zN0Q"}, 'not-a-key', '00000000', now(), 'brp_a1b2c3d4e5f6g7h8', now())`;
+  try {
+    await page.goto("/staff/settings/connect");
+    await expect(page.getByRole("heading", { name: "Ready to connect" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("connect-registered", info.project.name));
+    await page.goto("/staff/settings/integrations");
+    await expect(page.getByRole("heading", { name: "Boosters Rocket Connect" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("integrations-with-connect", info.project.name));
+    // The item's logo follows the theme: its other file on a dark page.
+    if (info.project.name === "desktop") {
+      await page.emulateMedia({ colorScheme: "dark" });
+      const logo = page.locator('[data-integration="connect"] .logo-connect');
+      await expect(logo.locator(".mark-on-dark")).toBeVisible();
+      await expect(logo.locator(".mark-on-light")).toBeHidden();
+      await settle(page);
+      await page.screenshot(shot("integrations-with-connect-dark", info.project.name));
+      await page.goto("/staff/settings/connect");
+      await expect(page.locator(".integration-head .mark-on-dark")).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot("connect-registered-dark", info.project.name));
+    }
+  } finally {
+    await sql`DELETE FROM qbo_relay`;
+  }
+});
+
+/**
  * The Families pages with no books (stage 5's slice P2): QuickBooks is turned off for the pictures (`plugins.on` empty)
  * and turned on again after. The roster, a family's page, and its Add a student drawer, at each project's width.
  */

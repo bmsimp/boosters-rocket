@@ -189,10 +189,10 @@ describe("the Integrations page", () => {
     await asAdmin();
     await seedWorkingMail({ method: "graph", mailbox: "webmaster@example.org" });
     const html = await renderPage(IntegrationsPage);
-    expect([...html.matchAll(/data-kind="([^"]+)"/g)].map((m) => m[1])).toEqual(["accounting", "forms", "mail", "staff-sign-in"]);
-    expect([...html.matchAll(/data-integration="([^"]+)"/g)].map((m) => m[1])).toEqual(["quickbooks", "documenso", "mail-graph", "mail-smtp", "staff-microsoft", "staff-google"]);
+    expect([...html.matchAll(/data-kind="([^"]+)"/g)].map((m) => m[1])).toEqual(["accounting", "forms", "mail", "staff-sign-in", "connect"]);
+    expect([...html.matchAll(/data-integration="([^"]+)"/g)].map((m) => m[1])).toEqual(["quickbooks", "documenso", "mail-graph", "mail-smtp", "staff-microsoft", "staff-google", "connect"]);
     for (const rule of ["One accounting system is on at a time, with one company in it.", "One way of sending is used at a time.", "Staff can sign in with either or both."]) expect(textOf(html)).toContain(rule);
-    for (const href of ["/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in#staff-microsoft", "/staff/settings/sign-in#staff-google"]) {
+    for (const href of ["/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in#staff-microsoft", "/staff/settings/sign-in#staff-google", "/staff/settings/connect"]) {
       expect(html).toContain(`<a class="list-link" href="${href}">`);
     }
     const text = textOf(html);

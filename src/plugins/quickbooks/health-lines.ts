@@ -14,7 +14,7 @@ import { queueCounts } from "@/plugins/quickbooks/writes/queue";
 import { connectionView, type QboConnectionView } from "./connection/connection";
 import { quickbooksProblems } from "./health";
 import { readRelayMark, type RelayFailWord, type RelayMark } from "./connection/relay";
-import { qboRelayUrl } from "./connection/relay-address";
+import { connectRelayUrl } from "@/lib/connect/address";
 import { lastCheck, lastCheckWords } from "./sandbox-check/view";
 import { QUICKBOOKS_USE_TEXT, QUICKBOOKS_WRITE_ACTION } from "./connection/what-it-does";
 
@@ -102,7 +102,7 @@ export async function quickbooksHealthLines(now: Date): Promise<HealthLine[]> {
     });
   }
   // Boosters Rocket Connect, in relay mode only, from the mark its calls leave.
-  const relayLine = quickbooksRelayLine(conn, await readRelayMark(), qboRelayUrl());
+  const relayLine = quickbooksRelayLine(conn, await readRelayMark(), connectRelayUrl());
   if (relayLine) lines.push(relayLine);
 
   // The worker's daily read of every family's invoices (src/plugins/quickbooks/money/sweep.ts), which the Balances page shows.
