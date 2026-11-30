@@ -296,9 +296,9 @@ class Check {
       const balances = await qboCustomerBalances(new Set(wanted), o);
       const missing = wanted.filter((id) => toCents(balances.get(id)?.Balance) === null || toCents(balances.get(id)?.BalanceWithJobs) === null).length;
       // One whose two balances differ, one that owes, and any other: what a query could get wrong in different ways.
-      const one = (of: Raw[]) => of.map(idOf).find((id) => id !== null && !chosen.includes(id));
+      const one = (group: Raw[]) => group.map(idOf).find((id) => id !== null && !chosen.includes(id));
       const chosen: string[] = [];
-      for (const of of [active.filter((c) => toCents(c.Balance) !== toCents(c.BalanceWithJobs)), owing, active]) { const id = one(of); if (id) chosen.push(id); }
+      for (const group of [active.filter((c) => toCents(c.Balance) !== toCents(c.BalanceWithJobs)), owing, active]) { const id = one(group); if (id) chosen.push(id); }
       let differ = 0;
       for (const id of chosen) if (!sameBalances(balances.get(id), await this.read(id))) differ++;
       this.set("customer_balances", missing || differ ? "not_as_expected" : "as_expected", { count: balances.size, missing, compared: chosen.length, differ });

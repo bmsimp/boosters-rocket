@@ -103,7 +103,7 @@ type Ready = { familyId: AppFamilyId; familyQboId: string; family: FamilyCustome
  * customer, or a customer that isn't linked to it any more, nor an id that is never sent: its own read says so. Not one
  * with no stored row, which would have nothing to show that it was written since: its first read is always alone. And
  * not one whose last try failed, or whose last failure was an answer refused in the last 30 days, however well it has
- * been read alone since: whatever is wrong with it can't spoil the others' read again, nor theirs its.
+ * been read alone since (a later failure of another kind ends that sooner): whatever is wrong with it can't spoil the others' read again, nor theirs its.
  */
 async function readyOf(families: readonly Listed[]): Promise<Ready[]> {
   const withRecord = families.filter((f): f is { familyQboId: string; familyId: AppFamilyId } => f.familyId !== null);
@@ -388,9 +388,18 @@ export async function runMoneyJob(o: { now?: Date; budgetMs?: number; paceMs?: n
       const [conn, c, shape, source] = await Promise.all([connectionView(), getConnection(), getShape(), getRosterSource()]);
       if (!conn.connected || conn.needsAdmin || shape === null || source === null || source !== c?.realmId) return { ran: false };
       const [run] = await db.insert(jobRun).values({ job: MONEY_JOB, startedBy: state.requested?.by ?? "worker" }).returning();
-      // A run that stopped part way left `after`: this one carries on from there.
-      state = { ...state, runId: run!.id, startedAfter: state.after, read: 0, failed: 0, passedOver: undefined, noRecord: undefined, batch: undefined };
-      await saveState(state);
+      // A run that stopped part way left `after`: this one carries on from there. The place is read again and saved only
+      // while the run is still open (as keepPlace() below): a change of company may have ended it and forgotten the place.
+      const begun = await db.transaction(async (tx): Promise<RunState | null> => {
+        const [still] = await tx.select({ id: jobRun.id }).from(jobRun).where(and(eq(jobRun.id, run!.id), isNull(jobRun.outcome))).for("update");
+        if (!still) return null;
+        const held = await getState(tx);
+        const next = { ...held, runId: run!.id, startedAfter: held.after, read: 0, failed: 0, passedOver: undefined, noRecord: undefined, batch: undefined };
+        await saveState(next, tx);
+        return next;
+      });
+      if (!begun) return { ran: true, finished: true, ok: false };
+      state = begun;
     }
     const runId = state.runId!;
     const batch: BatchState = { ...(state.batch ?? freshBatchState()) };

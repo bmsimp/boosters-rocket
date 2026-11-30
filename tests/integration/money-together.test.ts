@@ -524,6 +524,44 @@ describe("what changes while the families are read together", () => {
   });
 });
 
+describe("the run's place, held against whatever ends the run", () => {
+  it("a run being ended, not yet committed, as its place is saved is waited for, and its place stays forgotten", async () => {
+    await fourFamilies();
+    let waited = false, committed: Promise<unknown> = Promise.resolve(), done = false;
+    stub.onApiRequest = async (c) => {
+      if (done || !isBalances(queryOf(c)) || !stub.apiCalls().some((x) => isTogether(queryOf(x)))) return;
+      done = true;
+      await new Promise<void>((changed) => {
+        // As clearMoneyRecords() does: the run's row, and then the place.
+        committed = db.transaction(async (tx) => {
+          await tx.update(jobRun).set({ finishedAt: new Date(), outcome: "failed", detail: "ended" }).where(isNull(jobRun.outcome));
+          changed(); // the run still sees itself open
+          await untilALockIsAwaited();
+          waited = true;
+          await tx.delete(setting).where(eq(setting.key, RUN_KEY));
+        });
+      });
+    };
+    expect(await run()).toEqual({ ran: true, finished: true, ok: false });
+    await committed;
+    expect(waited).toBe(true);
+    expect(await db.select().from(setting).where(eq(setting.key, RUN_KEY))).toEqual([]);
+  });
+
+  it("is saved after each family a round keeps, and a whole round forgets the failures before it", async () => {
+    await fourFamilies();
+    await run({ budgetMs: 0 });
+    const [state] = await db.select().from(setting).where(eq(setting.key, RUN_KEY));
+    await db.update(setting).set({ value: { ...(state!.value as Row), batch: { most: 50, failed: 2, again: 0, bad: 0, kept: 0, off: null } } }).where(eq(setting.key, RUN_KEY));
+    stub.invoices = stub.invoices.filter((i) => i.Id !== "3001"); // 30 is to be read again alone
+    let place: Row | undefined;
+    // As its own request arrives, what a crash here would leave.
+    stub.onApiRequest = async (c) => { if (queryOf(c).includes("in ('30','301','302')")) place = (await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value as Row; };
+    await run();
+    expect(place).toMatchObject({ after: "20", read: 2, batch: { failed: 0, kept: 2 } });
+  });
+});
+
 describe("every request failing", () => {
   it.each<[string, (q: string) => boolean]>([
     ["the first balances", (q) => isBalances(q) && !stub.apiCalls().some((c) => isTogether(queryOf(c)))],
@@ -600,7 +638,7 @@ describe("every request failing", () => {
     expect(asked()).toMatchObject({ balances: 3, byId: 1 + 3 });
   });
 
-  it("failures with a whole round between them don't add up, and a page load's one refusal of the list form ends once the run's query works", async () => {
+  it("a page load's one refusal of the list form ends once the run's query works", async () => {
     await fourFamilies();
     await setFreshSeconds(0);
     stub.refuseInQuery = true;
