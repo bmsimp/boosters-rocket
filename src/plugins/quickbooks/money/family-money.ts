@@ -365,15 +365,19 @@ const customersAs = (f: FamilyCustomers) => JSON.stringify([f.othersUnder, [...f
  * since just before QuickBooks was asked. A page load that had already answered by then was asked before this read; any
  * other, begun before or after it, has written the row since, and its figures are never replaced by these. So has a
  * buy-out invoice made or voided since (`staleAt`). The run then reads the family alone.
+ *
+ * The row itself is locked before anything is looked at, since some change or delete it without the family's lock (a
+ * buy-out's or a move's stale mark, a change of shape, the clear of a change of company): each is either seen here, or
+ * waits until this is kept and then marks or deletes it.
  */
 export async function keepBatchedRead(b: BatchedRead): Promise<ReadOutcome | "changed"> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${familyLock(b.familyId)})`);
+    const [stored] = await tx.select({ row: familyMoney, version: rowVersion }).from(familyMoney).where(eq(familyMoney.familyId, b.familyId)).for("update");
+    if (stored?.version !== b.version) return "changed";
     if ((await customerOfFamily(b.familyId, tx)) !== b.familyQboId || (await moneyCompany(tx)) !== b.realmId) return "changed";
     const family = await familyCustomers(b.familyQboId, tx);
     if (!family || customersAs(family) !== customersAs(b.family) || (await balanceCoversTheSame(b.familyQboId, family, tx)) !== b.comparable) return "changed";
-    const [stored] = await tx.select({ row: familyMoney, version: rowVersion }).from(familyMoney).where(eq(familyMoney.familyId, b.familyId));
-    if (stored?.version !== b.version) return "changed";
     return keepRead(tx, b.familyId, stored.row, b.read, { kind: "run", askedAt: b.askedAt, checkedAt: b.checkedAt });
   });
 }

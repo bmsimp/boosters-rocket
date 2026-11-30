@@ -363,8 +363,11 @@ export async function qboItems(o: QboGetOptions = {}): Promise<Record<string, un
 
 /** How long qboInvoices() remembers that the in-form was refused before it tries it again: a one-time error never switches it for good. */
 export const FORM_REFUSED_FOR_MS = 24 * 3_600_000;
-/** Until when qboInvoices() asks one customer at a time: set, in this process only, once the in-form was refused (a 400, or a Fault) and the one-customer form then worked. */
-let oneCustomerAtATimeUntil = 0;
+/**
+ * When the in-form was refused (a 400, or a Fault) and the one-customer form then worked, in this process; null once
+ * the in-form works. Only a read that may wait tries it again, after FORM_REFUSED_FOR_MS: never a parent's page load.
+ */
+let inFormRefusedAt: number | null = null;
 
 async function invoicePages(query: (start: number) => string, o: QboGetOptions): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
@@ -387,15 +390,17 @@ export async function qboInvoices(customerIds: string[], o: QboGetOptions = {}):
     for (const id of ids) out.push(...await invoicePages((start) => INVOICE_QUERIES.oneForm(id, start), o));
     return out;
   };
-  if (ids.length === 1 || Date.now() < oneCustomerAtATimeUntil) return oneAtATime();
+  if (ids.length === 1 || (inFormRefusedAt !== null && (o.failFast || Date.now() - inFormRefusedAt < FORM_REFUSED_FOR_MS))) return oneAtATime();
   try {
-    return await invoicePages((start) => INVOICE_QUERIES.inForm(ids, start), o);
+    const rows = await invoicePages((start) => INVOICE_QUERIES.inForm(ids, start), o);
+    inFormRefusedAt = null;
+    return rows;
   } catch (e) {
     // The form itself was refused: with a 400, or with a Fault sent as a 200. Anything else is not about the form.
     if (!(e instanceof QboError) || (e.code !== "http_400" && e.code !== "fault")) throw e;
   }
   const rows = await oneAtATime();
-  oneCustomerAtATimeUntil = Date.now() + FORM_REFUSED_FOR_MS; // remembered only once the other form has worked
+  inFormRefusedAt = Date.now(); // remembered only once the other form has worked
   return rows;
 }
 
@@ -424,23 +429,26 @@ export const CUSTOMER_BALANCES_QUERY = (start: number) =>
 
 const rowId = (row: unknown): string | null => { const id = isPlainObject(row) ? row.Id : null; return typeof id === "string" && isQboId(id) ? id : null; };
 
+/** A record as one text, but for its pay link, which QuickBooks may write anew for each answer. */
+const asText = (row: unknown): string => JSON.stringify(isPlainObject(row) ? { ...row, InvoiceLink: null } : row);
+
 /**
  * A query's rows, a page at a time, for a read whose missing rows would be acted on. Each page after the first starts
- * at the last row of the page before it and must begin with that same record: a record added to or taken out of the
+ * at the last row of the page before it and must begin with that same record, unchanged: a record added to or taken out of the
  * pages already read moves the rest, which would skip one or repeat one, and is caught here (`pages_moved`, nothing is
  * kept). Not caught: one record taken out and another put in before that row between two pages, which leaves the last
  * row where it was, and a page QuickBooks cuts short, which reads as the last one, as everywhere else.
  */
 async function steadyPages(entity: string, query: (start: number) => string, params: Record<string, string>, o: QboGetOptions, take: (rows: unknown[]) => void): Promise<void> {
-  let last: string | null = null;
+  let last: unknown = null;
   for (let start = 1; ; start += QBO_PAGE - 1) {
     const page = strictRowsOf(await qboGet("query", { query: query(start), ...params }, o), entity);
     if (page.length > QBO_PAGE) throw badAnswer();
-    if (last !== null && rowId(page[0]) !== last) throw new QboError("QuickBooks' records changed while they were being read.", "pages_moved");
+    if (last !== null && asText(page[0]) !== asText(last)) throw new QboError("QuickBooks' records changed while they were being read.", "pages_moved");
     take(last === null ? page : page.slice(1));
     if (page.length < QBO_PAGE) return;
-    last = rowId(page.at(-1));
-    if (last === null) throw badAnswer();
+    last = page.at(-1);
+    if (rowId(last) === null) throw badAnswer();
   }
 }
 

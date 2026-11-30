@@ -114,7 +114,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
       await checkCompany(stub);
       stub.quirks.balances = true;
       stub.customers.push(...Array.from({ length: 60 }, (_, i) => ({ Id: String(900 + i), DisplayName: `Private Person ${i}`, Active: i % 5 !== 0, SyncToken: "0", ParentRef: { value: "10" }, Balance: [7, 8, 9].includes(i) ? 85 : 0 })));
-      stub.invoices.push(...[7, 8, 9].map((i) => ({ Id: String(8000 + i), CustomerRef: { value: String(900 + i) }, TotalAmt: 85, Balance: 85 })));
+      stub.invoices.push(...[7, 8, 9].map((i) => ({ Id: String(8000 + i), CustomerRef: { value: String(900 + i) }, TotalAmt: 85, Balance: 85, Line: [{ SalesItemLineDetail: { ItemRef: { value: "1", name: "Band fee" } } }] })));
     }
     const isBatch = (q: string) => /in \(/.test(q) && q.split("','").length === 50;
     const isBalances = (q: string) => q.startsWith("select Id, Balance, BalanceWithJobs, CurrencyRef from Customer");
@@ -143,6 +143,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     it.each<[string, (rows: Row[]) => unknown[] | { status: number; body: unknown }, object]>([
       ["refused", () => ({ status: 400, body: {} }), { outcome: "not_as_expected", code: "http_400" }],
       ["another customer's invoice", (rows) => [...rows, { Id: "1", CustomerRef: { value: "1" } }], { outcome: "not_as_expected", learned: { unsure: true } }],
+      ["invoices with no lines", (rows) => rows.map((r) => ({ ...r, Line: undefined })), { outcome: "not_as_expected", learned: { differ: 3 } }],
       ["the customers at the end of the list left out", (rows) => rows.filter((r) => !String(r.Id).startsWith("800")), { outcome: "not_as_expected", learned: { differ: 3 } }],
     ])("say so when the query for 50 customers answers with %s", async (_what, change, result) => {
       await bigCompany();

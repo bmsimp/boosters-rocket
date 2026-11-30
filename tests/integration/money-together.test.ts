@@ -8,14 +8,14 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 });
 
 import { asc, eq, isNull } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
 import { auditLog, familyMoney, jobRun, qboConnection, qboCustomer, setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { invoiceDueDates } from "@/plugins/quickbooks/money/calendar-items";
 import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
-import { MONEY_JOB, MOST_AGAIN, RUN_KEY, runMoneyJob, WAKE_RESERVE_MS } from "@/plugins/quickbooks/money/sweep";
+import { ALONE_AFTER_BAD_MS, MONEY_JOB, MOST_AGAIN, RUN_KEY, runMoneyJob, WAKE_RESERVE_MS } from "@/plugins/quickbooks/money/sweep";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
-import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { accountingOff, resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { connectCompany, familyRecordOf, invoiceQueries, moneyRow, setFreshSeconds, stubInvoice as inv } from "../helpers/money";
 import { MONEY_REALM } from "../helpers/parent";
 import { startQboStub, type QboStub, type StubCall } from "../helpers/qbo-stub";
@@ -160,6 +160,30 @@ describe("no family ever gets another's", () => {
     expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0 });
     expect(await invoicesOf("20")).toContain("2003");
     await noneOfAnothers();
+
+    // Read well alone, they still aren't read together for 30 days: only then might the same answer spoil them again.
+    await run();
+    expect(asked()).toMatchObject({ balances: 0, invoices: 4 });
+    await db.update(familyMoney).set({ failedAt: new Date(Date.now() - ALONE_AFTER_BAD_MS - HOUR) });
+    stub.onQuery = null;
+    await run();
+    expect(asked().all).toBe(4);
+  });
+
+  it("with every answer about many families refused: two queries' families at most aren't read, and the rest of the run reads alone", async () => {
+    await fourFamilies();
+    const more = Array.from({ length: 110 }, (_, i) => String(5000 + i));
+    await addToCache(more.map((id) => fam(id, `Family ${id}`)));
+    stub.customers.push(...more.map((Id) => ({ Id })));
+    await run(); asked();
+    stub.onQuery = (q, rows) => ((/in \(([^)]*)\)/.exec(q)?.[1] ?? "").split(",").length > 3 ? [...rows, inv("9001", "999")] : rows);
+    await run();
+    // Fifty customers a query: the four families and 38 more, then 50; the other 22 are read alone and kept.
+    expect(await lastAudit()).toEqual({ families: 114, read: 22, couldNotRead: 92, readOneAtATimeAfter: "bad_answer" });
+    expect((await moneyRow("5109"))!.failedAt).toBeNull();
+    stub.onQuery = null;
+    await run();
+    expect(await lastAudit()).toEqual({ families: 114, read: 114, couldNotRead: 0 });
   });
 
   it("with another family's invoice under this family's customer, as QuickBooks says it is: it is the customer's family's and nobody else's", async () => {
@@ -287,47 +311,101 @@ describe("a page load and the run", () => {
     stub.onApiRequest = async (c) => { if (!done && isTogether(queryOf(c))) { done = true; await change(); } };
   };
 
-  it("a page load that asks and answers while the families are read together is kept: the family is read again after it", async () => {
+  // Each of these changes a due date, which moves no balance, once the query for many families has answered: so nothing
+  // but the version of the family's row can tell that its part of that answer is the older one.
+  const OLD = "2026-12-01", NEW = "2027-03-04";
+  const moveDueDate = () => { stub.invoices.find((i) => i.Id === "3001")!.DueDate = NEW; };
+  const dueDate = async () => (await moneyRow("30"))!.invoices!.find((i) => i.qboId === "3001")!.dueDate;
+  const isSecondBalances = (c: StubCall) => isBalances(queryOf(c)) && stub.apiCalls().some((x) => isTogether(queryOf(x)));
+  const isPages = (c: StubCall) => queryOf(c).includes("in ('30','301','302')");
+  const atSecondBalances = (change: () => Promise<unknown>) => {
+    let done = false;
+    const before = stub.onApiRequest;
+    stub.onApiRequest = async (c) => { await before?.(c); if (!done && isSecondBalances(c)) { done = true; await change(); } };
+  };
+  const readAgain = async () => {
+    expect(await dueDate()).toBe(NEW);
+    expect(await lastAudit()).toEqual({ families: 4, read: 4, couldNotRead: 0, readAgainAlone: 1 });
+    expect(asked().invoices).toBe(3); // the query for many, the page's, and the family's own
+  };
+
+  it.each([0, -HOUR, HOUR])("a page load begun after the query and kept before the family's turn is never replaced, its clock %i ms from the worker's", async (skew) => {
     await fourFamilies();
     await setFreshSeconds(0);
-    // The families' query has been answered (from before the payment) when the page asks: hold its answer until then.
-    let paid = false;
-    stub.onQuery = (q, rows) => {
-      if (!isTogether(q) || paid) return rows;
-      return rows.map((r) => ({ ...r }));
-    };
-    whileAsking(async () => {
-      paid = true;
-      stub.invoices.find((i) => i.Id === "3001")!.Balance = 40;
+    expect(await dueDate()).toBe(OLD);
+    atSecondBalances(async () => {
+      moveDueDate();
       await loadFamilyMoney(await family("30"));
+      const at = new Date(Date.now() + skew);
+      await db.update(familyMoney).set({ readAt: at, updatedAt: at }).where(eq(familyMoney.familyId, await family("30")));
     });
-    const row = async () => (await moneyRow("30"))!;
     await run();
-    expect((await row()).totalCents).toBe(4000);
-    expect(await lastAudit()).toMatchObject({ read: 4, readAgainAlone: 1 });
+    await readAgain();
   });
 
-  it("a page load that asked before the query and answers after it is never replaced by the query's older figures", async () => {
-    await fourFamilies();
+  /** A page load whose own request is held until release(); it holds its family's lock from before that. */
+  async function heldPage() {
     await setFreshSeconds(0);
     const id = await family("30");
-    // The page's own request is held from before the run starts until the query for many families has answered.
-    let release!: () => void;
-    const held = new Promise<void>((r) => { release = r; });
-    let pageAsked!: () => void;
-    const asking = new Promise<void>((r) => { pageAsked = r; });
-    stub.onApiRequest = async (c) => { if (queryOf(c).includes("in ('30','301','302')") && !queryOf(c).includes("'10'")) { pageAsked(); await held; } };
+    let release!: () => void, sent!: () => void;
+    const held = new Promise<void>((r) => { release = r; }), asking = new Promise<void>((r) => { sent = r; });
+    let first = true;
+    stub.onApiRequest = async (c) => { if (first && isPages(c)) { first = false; sent(); await held; } };
     const page = loadFamilyMoney(id);
     await asking;
-    stub.onQuery = (q, rows) => {
-      if (isTogether(q)) setTimeout(() => { stub.invoices.find((i) => i.Id === "3001")!.Balance = 40; release(); }, 20);
-      return rows;
-    };
+    return { page, release };
+  }
+
+  it("a page load begun before the query, answered after it and kept before the family's turn, is never replaced", async () => {
+    await fourFamilies();
+    const { page, release } = await heldPage();
+    atSecondBalances(async () => { moveDueDate(); release(); await page; });
     await run();
-    const shown = await page;
-    expect(shown.figures!.totalCents).toBe(4000);
-    expect((await moneyRow("30"))!.totalCents).toBe(4000);
-    expect((await lastAudit()).readAgainAlone).toBe(1);
+    await readAgain();
+  });
+
+  it("a page load begun before the query that still holds the family's lock at its turn is waited for, and never replaced", async () => {
+    await fourFamilies();
+    const { page, release } = await heldPage();
+    let waited = false;
+    atSecondBalances(async () => {
+      moveDueDate();
+      // Let the run go on to the family's turn, where it waits for the lock the page holds.
+      void untilALockIsAwaited().then(() => { waited = true; release(); });
+    });
+    await run();
+    expect((await page).figures!.open.find((i) => i.qboId === "3001")!.dueDate).toBe(NEW);
+    expect(waited).toBe(true);
+    await readAgain();
+  });
+
+  // These write the row without the family's lock: each is under way, not committed, when the family's turn comes.
+  it.each<[string, (tx: Tx, id: AppFamilyId) => Promise<unknown>]>([
+    ["a stale mark, its clock an hour behind", (tx, id) => tx.update(familyMoney).set({ staleAt: new Date(Date.now() - HOUR) }).where(eq(familyMoney.familyId, id))],
+    ["the rows deleted, as a change of shape does, with a name changed", async (tx) => {
+      await tx.delete(familyMoney);
+      await tx.update(qboCustomer).set({ displayName: "A New Name" }).where(eq(qboCustomer.qboId, "302"));
+    }],
+  ])("%s, under way at the family's turn, is waited for and seen", async (what, change) => {
+    await fourFamilies();
+    const id = await family("30");
+    let waited = false, committed: Promise<unknown> = Promise.resolve();
+    atSecondBalances(async () => {
+      moveDueDate();
+      await new Promise<void>((changed) => {
+        committed = db.transaction(async (tx) => {
+          await change(tx, id);
+          changed();
+          await untilALockIsAwaited();
+          waited = true;
+        });
+      });
+    });
+    await run();
+    await committed;
+    expect(waited).toBe(true);
+    expect(await dueDate()).toBe(NEW);
+    if (what.startsWith("the rows")) expect((await moneyRow("30"))!.customerChecks!.find((c) => c.customerQboId === "302")!.name).toBe("A New Name");
   });
 
   it("a page load that answered before the query was sent is older, and the query's figures replace it", async () => {
@@ -415,13 +493,18 @@ describe("what changes while the families are read together", () => {
     }
   });
 
-  it("QuickBooks turned off alone, its connection not yet forgotten: nothing read together is kept", async () => {
+  it.each<[string, (q: string) => boolean]>([
+    ["while the invoices are asked for", isTogether],
+    ["after everything has been asked for", (q) => isBalances(q) && stub.apiCalls().some((c) => isTogether(queryOf(c)))],
+  ])("QuickBooks turned off alone, its connection not yet forgotten, %s: nothing more is asked and nothing is kept", async (_when, when) => {
     await fourFamilies();
-    during(() => accountingOff());
-    const askedOf = () => stub.apiCalls().filter((c) => isTogether(queryOf(c))).length;
-    await run();
-    expect(askedOf()).toBe(1);
-    expect(stub.apiCalls().filter((c) => isBalances(queryOf(c)))).toHaveLength(1); // not asked for again
+    for (const i of stub.invoices) i.DueDate = "2027-03-04";
+    const before = await db.select().from(familyMoney).orderBy(asc(familyMoney.familyId));
+    let sentBefore = 0;
+    during(async () => { await accountingOff(); sentBefore = stub.apiCalls().length; }, when);
+    expect(await run()).toEqual({ ran: true, finished: true, ok: false });
+    expect(stub.apiCalls()).toHaveLength(sentBefore);
+    expect(await db.select().from(familyMoney).orderBy(asc(familyMoney.familyId))).toEqual(before);
   });
 
   it("a run ended from outside keeps no place and no outcome", async () => {
@@ -547,6 +630,7 @@ describe("more than one page", () => {
     ["a row taken out of a page already read (the next would be skipped)", () => { stub.invoices = stub.invoices.filter((i) => i.Id !== "10005"); }],
     ["a row put into a page already read (the last would come twice)", () => { stub.invoices.push(inv("9999", "20")); }],
     ["everything gone", () => { stub.invoices = []; }],
+    ["the last row of a page changed", () => { Object.assign(stub.invoices.find((i) => i.Id === "10993")!, { DueDate: "2028-01-01" }); Object.assign(stub.invoices.find((i) => i.Id === "10994")!, { DueDate: "2028-01-01" }); Object.assign(stub.invoices.find((i) => i.Id === "10995")!, { DueDate: "2028-01-01" }); }],
   ])("%s between two pages is caught, and every family's own read decides", async (_what, change) => {
     await fourFamilies();
     manyInvoices(1_500);
@@ -554,6 +638,8 @@ describe("more than one page", () => {
     stub.onApiRequest = (c) => { if (!done && isTogether(queryOf(c)) && queryOf(c).includes("startposition 1000 ")) { done = true; change(); } };
     await run();
     expect(done).toBe(true);
+    // The query's second page isn't taken with its first: a family is read alone, and then the rest are asked about again.
+    expect(invoiceQueries(stub).filter((q) => q!.includes("'402'") && q!.includes("startposition 1 ")).length).toBeGreaterThan(1);
     expect(await lastAudit()).toMatchObject({ read: 4, couldNotRead: 0 });
     const kept = (id: string) => stub.invoices.filter((i) => Number(i.Balance) > 0 && ["20", "201", "202"].includes((i.CustomerRef as { value: string }).value) && i.Id === id).length;
     expect((await invoicesOf("20")).includes("9999")).toBe(kept("9999") === 1);

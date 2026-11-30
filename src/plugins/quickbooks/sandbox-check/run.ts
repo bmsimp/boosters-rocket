@@ -14,6 +14,7 @@ import { getShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { clubToday } from "@/lib/settings/club";
 import { CONTACT_FIELDS } from "@/lib/parents/contact-fields";
 import { sameBalances, splitByFamily } from "@/plugins/quickbooks/money/batch-rules";
+import { shownInvoices } from "@/plugins/quickbooks/money/invoices";
 import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
 import { toCents } from "@/lib/cents";
 import { allAsExpected, EXPECTATIONS, untriedChanges, type ExpectationKey } from "./expectations";
@@ -280,8 +281,12 @@ class Check {
       const split = splitByFamily(rows, new Map(asked.map((id) => [id, [id]])));
       if (!split) return this.set("invoices_batch", "not_as_expected", { invoices: rows.length, asked: asked.length, unsure: true });
       let differ = 0;
-      const said = (list: Raw[]) => JSON.stringify(list.map((i) => [i.Id, toCents(i.TotalAmt), toCents(i.Balance)]).sort());
-      for (const id of compare) if (said(await qboInvoices([id], o)) !== said(split.get(id)!)) differ++;
+      // Every invoice there is, and what the portal would keep of them: amounts, dates, currency, products, titles, and whether each can be paid online.
+      const said = (id: string, list: Raw[]) => {
+        const shown = shownInvoices(list, new Map([[id, null]]));
+        return JSON.stringify([list.map((i) => i.Id).sort(), shown && { ...shown, invoices: shown.invoices.map((i) => ({ ...i, payLink: i.payLink !== null })) }]);
+      };
+      for (const id of compare) if (said(id, await qboInvoices([id], o)) !== said(id, split.get(id)!)) differ++;
       this.set("invoices_batch", differ ? "not_as_expected" : "as_expected", { invoices: rows.length, asked: asked.length, compared: compare.length, differ });
     });
 
