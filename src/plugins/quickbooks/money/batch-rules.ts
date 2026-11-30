@@ -36,6 +36,23 @@ export function splitByFamily(rows: readonly unknown[], families: ReadonlyMap<st
   return out;
 }
 
+/**
+ * What QuickBooks' answers about many families have said of whose each invoice is, kept as their rows arrive and whatever
+ * becomes of the answer. `contradicted` once one can't be told (no id, or no customer), or two rows give one invoice to
+ * two customers: the answers can't all be right, so none of them proves anything.
+ */
+export class InvoiceClaims {
+  readonly customerOf = new Map<string, string>();
+  contradicted = false;
+  add = (rows: readonly unknown[]): void => {
+    for (const row of rows) {
+      const customer = isRow(row) && isRow(row.CustomerRef) ? row.CustomerRef.value : null;
+      if (!isRow(row) || !isId(row.Id) || !isId(customer) || (this.customerOf.get(row.Id) ?? customer) !== customer) { this.contradicted = true; continue; }
+      this.customerOf.set(row.Id, customer);
+    }
+  };
+}
+
 /** The currency a customer's balances come with, exactly as QuickBooks wrote it; undefined when it gave none. */
 export const currencyIn = (c: CustomerBalances | null | undefined): unknown => (c?.CurrencyRef as { value?: unknown } | null | undefined)?.value;
 

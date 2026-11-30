@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { BATCH_CUSTOMERS, INVOICE_INCLUDE, INVOICE_QUERIES } from "@/plugins/quickbooks/connection/client";
-import { nextBatch, splitByFamily } from "@/plugins/quickbooks/money/batch-rules";
+import { InvoiceClaims, nextBatch, splitByFamily } from "@/plugins/quickbooks/money/batch-rules";
 
 /** Which invoices of a query about several families are whose (src/plugins/quickbooks/money/batch-rules.ts): never a guess. */
 const families = () => new Map([["10", ["10", "11"]], ["20", ["20"]], ["30", ["30", "31"]]]);
@@ -62,6 +62,19 @@ describe("splitByFamily", () => {
     }
     expect(Math.min(split, refused)).toBeGreaterThan(50);
   });
+});
+
+describe("InvoiceClaims", () => {
+  const after = (...pages: unknown[][]) => { const c = new InvoiceClaims(); for (const p of pages) c.add(p); return c; };
+  it("keeps whose each row says it is, over any number of answers, and one said again the same way is no contradiction", () => {
+    const c = after([invoice("1", "10"), invoice("2", "20")], [invoice("3", "99")], [invoice("1", "10")]);
+    expect([[...c.customerOf], c.contradicted]).toEqual([[["1", "10"], ["2", "20"], ["3", "99"]], false]);
+  });
+  it.each<[string, unknown]>([["another customer", invoice("1", "20")], ["no customer", { Id: "1" }], ["no id", { CustomerRef: { value: "10" } }], ["nothing", null]])(
+    "is contradicted by a later row that gives an invoice %s, for good, and still keeps the rest", (_what, odd) => {
+      const c = after([invoice("1", "10")], [odd, invoice("4", "30")], [invoice("5", "30")]);
+      expect([c.contradicted, c.customerOf.get("1"), c.customerOf.get("4"), c.customerOf.get("5")]).toEqual([true, "10", "30", "30"]);
+    });
 });
 
 describe("nextBatch", () => {

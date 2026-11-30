@@ -158,7 +158,7 @@ describe("no family ever gets another's", () => {
       expect(now.readAloneUntil!.getTime() - now.failedAt!.getTime()).toBeGreaterThan(ALONE_AFTER_BAD_MS - 60_000);
       expect(now.failedAt!.getTime()).toBeGreaterThan(was.readAt!.getTime());
     }
-    expect(rest(await lastAudit())).toEqual({ families: 4, read: 0, couldNotRead: 4 });
+    expect(rest(await lastAudit())).toEqual({ families: 4, read: 0, couldNotRead: 4, readOneAtATimeAfter: "bad_answer" });
     // Nothing of the answer is in the audit log, the run's record or its place.
     const said = JSON.stringify([await db.select().from(auditLog), await db.select().from(jobRun), await db.select().from(setting).where(eq(setting.key, RUN_KEY))]);
     for (const s of ["9001", "999", "stranger", "Title of", "Secret Name"]) expect(said).not.toContain(s);
@@ -178,7 +178,7 @@ describe("no family ever gets another's", () => {
     expect(asked().all).toBe(7);
   });
 
-  it("with every answer about many families refused: two queries' families at most aren't read, and the rest of the run reads alone", async () => {
+  it("with every answer about many families refused: one query's families aren't read, and the rest of the run reads alone", async () => {
     await fourFamilies();
     const more = Array.from({ length: 110 }, (_, i) => String(5000 + i));
     await addToCache(more.map((id) => fam(id, `Family ${id}`)));
@@ -186,8 +186,8 @@ describe("no family ever gets another's", () => {
     await run(); asked();
     stub.onQuery = (q, rows) => ((/in \(([^)]*)\)/.exec(q)?.[1] ?? "").split(",").length > 3 ? [...rows, inv("9001", "999")] : rows);
     await run();
-    // Fifty customers a query: the four families and 38 more, then 50; the other 22 are read alone and kept.
-    expect(rest(await lastAudit())).toEqual({ families: 114, read: 22, couldNotRead: 92, readOneAtATimeAfter: "bad_answer" });
+    // Fifty customers a query: the four families and 38 more. The other 72 are read alone and kept.
+    expect(rest(await lastAudit())).toEqual({ families: 114, read: 72, couldNotRead: 42, readOneAtATimeAfter: "bad_answer" });
     expect((await moneyRow("5109"))!.failedAt).toBeNull();
     stub.onQuery = null;
     await run();
@@ -208,8 +208,8 @@ describe("no family ever gets another's", () => {
   it("a refused answer is stamped at once, and a run that stops before its families keeps them apart in the next one", async () => {
     await threeQueries();
     stub.onQuery = (q, rows) => (isSecondQuery(q) ? [...rows, inv("9001", "999")] : rows);
-    // QuickBooks goes out of reach once the three queries have been answered.
-    stub.onApiRequest = (c) => { if (isBalances(queryOf(c)) && stub.apiCalls().some((x) => queryOf(x).includes("'5109'"))) stub.dropApi = true; };
+    // QuickBooks goes out of reach once that answer is in.
+    stub.onApiRequest = (c) => { if (!isSecondQuery(queryOf(c)) && stub.apiCalls().some((x) => isSecondQuery(queryOf(x)))) stub.dropApi = true; };
     expect(await run()).toEqual({ ran: true, finished: true, ok: false });
     for (const id of ["5038", "5050", "5087"]) expect(await moneyRow(id)).toMatchObject({ failedCode: "bad_together" });
     expect((await moneyRow("5037"))!.failedAt).toBeNull();
@@ -229,10 +229,9 @@ describe("no family ever gets another's", () => {
     const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
     try {
       stub.onQuery = (q, rows) => {
-        if (isSecondQuery(q)) return [...rows, inv("9001", "999")];
-        // The round is dropped at its second balances, as the wake's time runs out.
-        if (isBalances(q) && stub.apiCalls().some((c) => queryOf(c).includes("'5109'"))) { ahead = 5 * 60_000; return { status: 500, body: {} }; }
-        return rows;
+        if (!isSecondQuery(q)) return rows;
+        ahead = 5 * 60_000; // the wake's time runs out as the refused answer comes
+        return [...rows, inv("9001", "999")];
       };
       expect(await run()).toEqual({ ran: true, finished: false, ok: true });
     } finally { clock.mockRestore(); }
@@ -241,7 +240,7 @@ describe("no family ever gets another's", () => {
     for (const r of (await savedBatch())!.refused) expect([Object.keys(r).sort(), r.version]).toEqual([["id", "version"], expect.stringMatching(/^\d+$/)]);
     // Every id kept is one of the portal's own (above), and the rest of it is counts: nothing QuickBooks sent.
     const counts = Object.fromEntries(Object.entries((await savedBatch())!).filter(([key]) => key !== "refused"));
-    expect(counts).toEqual({ most: 50, failed: 1, again: 0, bad: 1, kept: 0, off: null });
+    expect(counts).toEqual({ most: 50, failed: 0, again: 0, kept: 0, off: "bad_answer" });
     stub.onQuery = null;
     stub.calls.length = 0;
     expect(await run()).toEqual({ ran: true, finished: true, ok: true });
@@ -258,9 +257,9 @@ describe("no family ever gets another's", () => {
     const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
     try {
       stub.onQuery = (q, rows) => {
-        if (isSecondQuery(q)) return [...rows, inv("9001", "999")];
-        if (isBalances(q) && stub.apiCalls().some((c) => queryOf(c).includes("'5109'"))) { ahead = 5 * 60_000; return { status: 500, body: {} }; }
-        return rows;
+        if (!isSecondQuery(q)) return rows;
+        ahead = 5 * 60_000; // the wake's time runs out as the refused answer comes
+        return [...rows, inv("9001", "999")];
       };
       expect(await run()).toEqual({ ran: true, finished: false, ok: true });
     } finally { clock.mockRestore(); }
@@ -284,7 +283,7 @@ describe("no family ever gets another's", () => {
     await threeQueries();
     let deleted = false;
     stub.onQuery = (q, rows) => (isSecondQuery(q) ? [...rows, inv("9001", "999")] : rows);
-    stub.onApiRequest = async (c) => { if (!deleted && queryOf(c).includes("'5109'")) { deleted = true; await db.delete(familyMoney); } };
+    stub.onApiRequest = async (c) => { if (!deleted && !isSecondQuery(queryOf(c)) && stub.apiCalls().some((x) => isSecondQuery(queryOf(x)))) { deleted = true; await db.delete(familyMoney); } };
     expect(await run()).toEqual({ ran: true, finished: true, ok: true });
     expect(deleted).toBe(true);
     expect(await lastAudit()).toMatchObject({ families: 114, read: 114, couldNotRead: 0 });
@@ -302,17 +301,13 @@ describe("no family ever gets another's", () => {
     stub.onApiRequest = null; stub.dropApi = false;
   });
 
-  it("a refused answer counts as a failure for its families even when the round it came in is dropped", async () => {
+  it("a refused answer counts as a failure for its families, and nothing of the round's other answers is kept", async () => {
     await threeQueries();
-    let failures = 2; // the second balances, and its second try
-    stub.onQuery = (q, rows) => {
-      if (isSecondQuery(q)) return [...rows, inv("9001", "999")];
-      if (isBalances(q) && stub.apiCalls().some((c) => isTogether(queryOf(c))) && failures-- > 0) return { status: 500, body: {} };
-      return rows;
-    };
+    stub.onQuery = (q, rows) => (isSecondQuery(q) ? [...rows, inv("9001", "999")] : rows);
     await run();
-    // The second query's 50 families; the first's and the third's are read again, the first family alone.
-    expect(rest(await lastAudit())).toEqual({ families: 114, read: 64, couldNotRead: 50 });
+    // The second query's 50 families. The first's, which were answered well, and the third's, never asked, are each read alone.
+    expect(rest(await lastAudit())).toEqual({ families: 114, read: 64, couldNotRead: 50, readOneAtATimeAfter: "bad_answer" });
+    expect((await lastAudit()).readTogether).toBeUndefined();
     expect(await moneyRow("5050")).toMatchObject({ failedCode: "bad_together" });
     expect((await moneyRow("20"))!.failedAt).toBeNull();
     expect((await moneyRow("5109"))!.failedAt).toBeNull();
@@ -704,7 +699,7 @@ describe("the run's place, held against whatever ends the run", () => {
     await fourFamilies();
     await run({ budgetMs: 0 });
     const [state] = await db.select().from(setting).where(eq(setting.key, RUN_KEY));
-    await db.update(setting).set({ value: { ...(state!.value as Row), batch: { most: 50, failed: 2, again: 0, bad: 0, kept: 0, refused: [], off: null } } }).where(eq(setting.key, RUN_KEY));
+    await db.update(setting).set({ value: { ...(state!.value as Row), batch: { most: 50, failed: 2, again: 0, kept: 0, refused: [], off: null } } }).where(eq(setting.key, RUN_KEY));
     stub.invoices = stub.invoices.filter((i) => i.Id !== "3001"); // 30 is to be read again alone
     let place: Row | undefined;
     // As its own request arrives, what a crash here would leave.
