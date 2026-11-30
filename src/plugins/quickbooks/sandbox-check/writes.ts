@@ -40,7 +40,7 @@ async function allowed(run: CheckRun, targets: Target[]): Promise<void> {
   }
 }
 
-const options = (run: CheckRun) => ({ realmId: run.realmId, signal: run.signal });
+const options = (run: CheckRun) => ({ reason: "check" as const, realmId: run.realmId, signal: run.signal });
 const idOf = (record: Record<string, unknown>): string | null => (typeof record.Id === "string" && isQboId(record.Id) ? record.Id : null);
 
 /** Lists a record before its create is sent, so the check owns it even if the answer never comes. Returns the row's id. */

@@ -10,6 +10,12 @@ import { endLinksOfEarlierCompany } from "@/lib/families/company-change";
 import { ROSTER_LOCK, SHAPE_KEY } from "./shape";
 
 export const ROSTER_JOB = "roster.refresh";
+/**
+ * The setting that holds when the last roster read started, by the app's clock, kept before its first request in a commit
+ * of its own (noteRosterTry(), ./refresh-ask.ts) and taken away only as a good run is recorded. So while it is there the
+ * last read is under way, failed, or was never recorded at all.
+ */
+export const ROSTER_TRY_KEY = "roster.refresh_tried";
 /** Which QuickBooks company the cache was read from: `{ realmId }`, written with every cache swap. Never sent to a page. */
 export const SOURCE_KEY = "roster.source";
 
@@ -178,6 +184,8 @@ export async function clearRosterOfOtherCompanyLocked(tx: Tx, realmId: string, o
   await tx.delete(setting).where(eq(setting.key, SHAPE_KEY));
   await tx.delete(setting).where(eq(setting.key, SWITCH_KEY));
   await tx.delete(jobRun).where(o.keepRunId === undefined ? eq(jobRun.job, ROSTER_JOB) : and(eq(jobRun.job, ROSTER_JOB), ne(jobRun.id, o.keepRunId)));
+  // With the runs goes the last try of the old company's read: the worker's wait after a failed one is not the new company's.
+  await tx.delete(setting).where(eq(setting.key, ROSTER_TRY_KEY));
   await setRosterSource(tx, realmId);
   await writeAudit({ actor: o.actor, action: "roster.cleared", targetType: "setting", targetId: SOURCE_KEY, ip: o.ip,
     before: { realmId: from }, after: { reason: "different_company", realmId, writesGivenUp } }, tx);

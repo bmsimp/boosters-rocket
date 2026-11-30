@@ -190,6 +190,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
 const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string }[] = [
   { module: "@/lib/push/queue", names: "all", why: "Web Push's queue and its sending read every device's subscription, of every family" },
   { module: "@/lib/push/sender", names: "all", why: "it posts to push services; only the worker's queue sends" },
+  { module: "@/plugins/quickbooks/calls-line", names: "all", why: "the estimate of the whole club's calls to QuickBooks is for Admins, on the Health page" },
   { module: "@/plugins/quickbooks/books/queries", names: "all", why: "loadRosterPage(), rosterFamilies() and rosterEntry() load every family in the club" },
   { module: "@/lib/parents/directory", names: ["listPeople", "getPerson", "familySignins"], why: "they return other families' names, a family's guardians, or a block reason (see the note at the top of the module)" },
   { module: "@/lib/seasons/setup", names: "all", why: "a requirement's chosen list names other families and students" },

@@ -1057,3 +1057,33 @@ test("the Health page's Notifications line, for the owner to look at", async ({ 
     if (!hadKeys) await sql`DELETE FROM setting WHERE key = 'push.vapid'`;
   }
 });
+
+// The Health page's line about the calls to QuickBooks (docs/agents/quickbooks-writes.md, "The count of calls"): with
+// nothing counted, 5 full days counted and 30, at each width, on counts put in here and taken away after. Days are
+// counted back from today, so the 30 cover last month too. Light at each width, and dark for the longest words.
+test("the Health page's line about calls to QuickBooks, for the owner to look at", async ({ page }, info) => {
+  const reads = (days: number) => sql`INSERT INTO qbo_call_count (day, environment, kind, reason, outcome, count)
+    SELECT (now() AT TIME ZONE 'UTC')::date - back, 'production', kind, reason, '2xx', n FROM generate_series(0, ${days}::int) AS back,
+      (VALUES ('query', 'money_run', 320), ('record', 'money_run', 260), ('query', 'parent', 45), ('query', 'store_orders', 30), ('query', 'roster', 2), ('write', 'write_queue', 4)) AS v(kind, reason, n)`;
+  const line = page.locator('li[data-health="quickbooks_calls"]');
+  const look = async (name: string, says: string) => {
+    await page.goto("/staff/settings/health");
+    await expect(line).toContainText(says);
+    await settle(page);
+    await page.screenshot(shot(`health-calls-${name}`, info.project.name));
+    await line.screenshot({ path: `test-results/screenshots/health-calls-line-${name}-${info.project.name}.png` });
+  };
+  await sql`DELETE FROM qbo_call_count`;
+  try {
+    await look("none", "No calls to QuickBooks have been counted yet.");
+    await reads(6);
+    await look("5-days", "in the 5 full days counted so far");
+    await sql`DELETE FROM qbo_call_count`;
+    await reads(31);
+    await look("30-days", "in the last 30 full days");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await look("30-days-dark", "in the last 30 full days");
+  } finally {
+    await sql`DELETE FROM qbo_call_count`;
+  }
+});

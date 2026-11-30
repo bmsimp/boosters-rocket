@@ -10,7 +10,7 @@ import { pluginOn } from "@/plugins";
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { buyout, familyMoney, qboCustomer, requirement, writeQueue, type BuyoutState, type BuyoutWrite, type QueuedWrite } from "@/lib/db/schema";
+import { buyout, familyMoney, qboCustomer, requirement, writeQueue, type BuyoutState, type BuyoutWrite, type QueuedWrite, type QboCallReason } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { customerOfFamily, customerOfStudent, familyLinkedTo } from "@/plugins/quickbooks/links/links";
@@ -90,8 +90,8 @@ const carries = (i: Invoice, buyoutId: string) => i.note.includes(`${INVOICE_WRI
  * One customer's invoices, read strictly through the existing reader (qboInvoices). A guardian waiting on a page never
  * waits for the connection row (`failFast`); the worker may. Throws the reader's QboError.
  */
-async function invoicesOf(customerQboId: string, realmId: string, mayWait: boolean): Promise<Invoice[]> {
-  const raw = await qboInvoices([customerQboId], { realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2), ...(mayWait ? {} : { failFast: true }) });
+async function invoicesOf(customerQboId: string, realmId: string, mayWait: boolean, reason: QboCallReason): Promise<Invoice[]> {
+  const raw = await qboInvoices([customerQboId], { reason, realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2), ...(mayWait ? {} : { failFast: true }) });
   return raw.map(invoiceOf).filter((i): i is Invoice => i !== null);
 }
 
@@ -104,7 +104,7 @@ async function invoicesOf(customerQboId: string, realmId: string, mayWait: boole
 export async function invoiceStandsLive(b: Pick<Row, "customerQboId" | "invoiceQboId" | "realmId">): Promise<"gone" | "stands" | "unreadable"> {
   if (!b.invoiceQboId || !isQboId(b.customerQboId)) return "unreadable";
   let invoices: Invoice[];
-  try { invoices = await invoicesOf(b.customerQboId, b.realmId, false); } catch (e) {
+  try { invoices = await invoicesOf(b.customerQboId, b.realmId, false, "staff"); } catch (e) {
     if (e instanceof QboError) return "unreadable";
     throw e;
   }
@@ -112,7 +112,8 @@ export async function invoiceStandsLive(b: Pick<Row, "customerQboId" | "invoiceQ
   return !inv || inv.totalCents === 0 ? "gone" : "stands";
 }
 
-const sendOptions = (realmId: string, mayWait: boolean) => ({ realmId, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
+/** A buy-out's writes count as the queue's, whoever tries its item: `parent` would name one guardian's buy-out (QboWriteReason). */
+const sendOptions = (realmId: string, mayWait: boolean) => ({ realmId, reason: "write_queue" as const, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
 const short = (code: string) => code.slice(0, 40);
 
 /** The family's stored figures are behind QuickBooks now: its next page load reads QuickBooks (src/plugins/quickbooks/money/family-money.ts). */
@@ -365,7 +366,7 @@ async function voidKept(item: Item, b: Row, to: { state: BuyoutState; flag: NonN
  * is its total), from the version just read. One already voided (a total of 0) is taken as done; one with anything
  * paid, or gone from the customer's invoices, is never voided by the portal: it is flagged for the treasurer.
  */
-export async function sendBuyoutWrite(item: Item, now: Date, o: { mayWait: boolean; actor?: Actor }): Promise<BuyoutStep> {
+export async function sendBuyoutWrite(item: Item, now: Date, o: { mayWait: boolean; reason: QboCallReason; actor?: Actor }): Promise<BuyoutStep> {
   const w = item.request;
   if (!isBuyoutWrite(w)) throw new Error("sendBuyoutWrite: not a buy-out write");
   const actor = o.actor ?? WORKER_ACTOR;
@@ -379,7 +380,7 @@ export async function sendBuyoutWrite(item: Item, now: Date, o: { mayWait: boole
   if (w.op === "invoice_create") {
     if (item.sent) {
       let found: Invoice | undefined;
-      try { found = (await invoicesOf(w.customerQboId, item.realmId, o.mayWait)).find((i) => carries(i, b.id)); } catch (e) {
+      try { found = (await invoicesOf(w.customerQboId, item.realmId, o.mayWait, o.reason)).find((i) => carries(i, b.id)); } catch (e) {
         if (!(e instanceof QboError)) throw e;
         return tryFailed(item, b, `check_${e.code}`, true, now, actor, e.tid);
       }
@@ -407,7 +408,7 @@ export async function sendBuyoutWrite(item: Item, now: Date, o: { mayWait: boole
     return created(item, w, b, inv, "sent", actor, o.mayWait);
   }
   let invoices: Invoice[];
-  try { invoices = await invoicesOf(w.customerQboId, item.realmId, o.mayWait); } catch (e) {
+  try { invoices = await invoicesOf(w.customerQboId, item.realmId, o.mayWait, o.reason); } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);
     if (f.kind !== "retry") return voidKept(item, b, { state: "invoiced", flag: w.why === "student_moved" ? "student_moved" : "void_refused", code: e.code }, actor);
@@ -473,7 +474,7 @@ const codeOf = (e: unknown): unknown => (typeof e === "object" && e !== null ? (
  * sent, so the worker looks for the invoice by the buy-out's id before sending anything again, and an invoice
  * QuickBooks made kept on the item: created()), which the guardian is told as a write still on its way.
  */
-const tryAtOnce = (item: Item, actor: Actor): Promise<BuyoutStep> => sendBuyoutWrite(item, new Date(), { mayWait: false, actor })
+const tryAtOnce = (item: Item, actor: Actor): Promise<BuyoutStep> => sendBuyoutWrite(item, new Date(), { mayWait: false, reason: "parent", actor })
   .catch((e: unknown): BuyoutStep => { if (codeOf(e) === "55P03") return "waiting"; throw e; });
 
 /** A buy-out for this subject: the family's own (no student), or this student's. */
@@ -601,7 +602,7 @@ export async function switchMyBuyoutBack(ctx: ParentCtx, requirementId: unknown,
   if (!b.invoiceQboId || b.flag !== null) return no(BUYOUT_COPY.clubLooks);
   if (!(await db.transaction((tx) => writable(tx, b.realmId)))) return no(BUYOUT_COPY.cantCheck);
   let invoices: Invoice[];
-  try { invoices = await invoicesOf(b.customerQboId, b.realmId, false); } catch (e) { if (e instanceof QboError) return no(BUYOUT_COPY.cantCheck); throw e; }
+  try { invoices = await invoicesOf(b.customerQboId, b.realmId, false, "parent"); } catch (e) { if (e instanceof QboError) return no(BUYOUT_COPY.cantCheck); throw e; }
   const inv = invoices.find((i) => i.qboId === b.invoiceQboId);
   // Gone from the customer's invoices: nothing is changed, and the parent is not told anything was paid. Something paid
   // on it: the treasurer's to sort out. One voided in QuickBooks already (a total of 0) goes on: the void below finds it

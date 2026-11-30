@@ -3,7 +3,7 @@
 import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { qboItem, requirement } from "@/lib/db/schema";
+import { qboItem, requirement, type QboCallReason } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { isQboId, qboItems } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -45,7 +45,7 @@ export async function itemsReadAt(): Promise<string | null> {
  * number. Staff press for it (Read the list from QuickBooks); the worker's daily read of every family also asks, at
  * its own pace (`pace`, src/plugins/quickbooks/money-job.ts).
  */
-export async function readItems(o: ItemOp & { pace?: () => Promise<void> }): Promise<Done> {
+export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () => Promise<void> }): Promise<Done> {
   const c = await getConnection();
   const realmId = await getRosterSource();
   if (!c?.realmId || !c.refreshTokenCiphertext || realmId === null || realmId !== c.realmId) {
@@ -53,7 +53,7 @@ export async function readItems(o: ItemOp & { pace?: () => Promise<void> }): Pro
   }
   let raw: Record<string, unknown>[];
   try {
-    raw = await qboItems({ realmId, retry: true, ...(o.pace ? { pace: o.pace } : {}) });
+    raw = await qboItems({ reason: o.reason, realmId, retry: true, ...(o.pace ? { pace: o.pace } : {}) });
   } catch (e) {
     const code = e instanceof QboError ? e.code : "unexpected";
     await writeAudit({ actor: o.actor, action: "money.items.read.failed", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { code } });

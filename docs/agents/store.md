@@ -82,6 +82,10 @@ The relay holds the shared Boosters Rocket Square app (production and sandbox Ap
 - **Way back:** Stripe's signature (`Stripe-Signature`, HMAC-SHA256 of `t.body`, five minutes) is checked first; an event of the other mode names nothing; Sessions are read back (`expand[]=payment_intent.latest_charge`): complete and paid is paid at its total in dollars, a charge refunded in full is refunded, expired is expired. A refund's notice is found back to its Session by its payment. `cancel` expires the Session.
 - Not yet: Stripe Tax (a club with it on would need `automatic_tax`), photos (C2's photos are the portal's own items only), and a phone check against Stripe's test mode (the runbook's).
 
+## The store's calls to QuickBooks are counted apart
+
+Every call the store makes to QuickBooks gives one of two reasons: `store_items` (its items and catalog, and the accounts and preferences read for it) or `store_orders` (an order's invoice, its Pay online link, its status checks, and the look before a resend or a void), whoever or whatever makes the call. A family's Home and Payments, and the daily read of every family, are never the store's. A new store call must give one of these two. **PR #151's store calls are not on `main` yet, so whichever of it and the call counter merges second sets theirs**: which call takes which reason is in `docs/agents/quickbooks-writes.md` ("The count of calls").
+
 ## Left for later slices
 
 Not built: an undo of Mark paid (the spec names none); the audit log keeps who marked an order paid, the amount and the date. Not built in P3: a staff close for a QuickBooks order that can't close itself (a part payment, an invoice gone from its customer, a create given up after it may have gone): it stays waiting, and its queue item is on Reconciliation, until the treasurer settles it in QuickBooks.
