@@ -189,15 +189,77 @@ describe("no family ever gets another's", () => {
     expect(rest(await lastAudit())).toEqual({ families: 114, read: 114, couldNotRead: 0 });
   });
 
-  it("a refused answer counts as a failure for its families even when the round it came in is dropped", async () => {
+  /** The four families and 110 more of one customer each: three queries, of which the second asks about 5038 to 5087. */
+  async function threeQueries() {
     await fourFamilies();
     const more = Array.from({ length: 110 }, (_, i) => String(5000 + i));
     await addToCache(more.map((id) => fam(id, `Family ${id}`)));
     stub.customers.push(...more.map((Id) => ({ Id })));
     await run(); asked();
+  }
+  const isSecondQuery = (q: string) => q.includes("'5050'") && q.split("','").length > 3;
+  const savedBatch = async () => ((await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value as { batch?: { refused: string[] } }).batch;
+
+  it("a refused answer is stamped at once, and a run that stops before its families keeps them apart in the next one", async () => {
+    await threeQueries();
+    stub.onQuery = (q, rows) => (isSecondQuery(q) ? [...rows, inv("9001", "999")] : rows);
+    // QuickBooks goes out of reach once the three queries have been answered.
+    stub.onApiRequest = (c) => { if (isBalances(queryOf(c)) && stub.apiCalls().some((x) => queryOf(x).includes("'5109'"))) stub.dropApi = true; };
+    expect(await run()).toEqual({ ran: true, finished: true, ok: false });
+    for (const id of ["5038", "5050", "5087"]) expect(await moneyRow(id)).toMatchObject({ failedCode: "bad_answer" });
+    expect((await moneyRow("5037"))!.failedAt).toBeNull();
+    expect(await lastAudit()).toMatchObject({ stoppedBy: "unreachable", read: 0 });
+    stub.onApiRequest = null; stub.dropApi = false; stub.onQuery = null;
+    stub.calls.length = 0;
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    const together = invoiceQueries(stub).filter((q) => q!.split("','").length > 3).join(" ");
+    for (const id of ["'5038'", "'5050'", "'5087'"]) expect(together).not.toContain(id);
+    expect(await lastAudit()).toMatchObject({ read: 114, couldNotRead: 0 });
+  });
+
+  it("a refused answer is counted by a later wake of the same run, which asks nothing about its families, and only the portal's own ids are kept for it", async () => {
+    await threeQueries();
+    const real = Date.now.bind(Date);
+    let ahead = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
+    try {
+      stub.onQuery = (q, rows) => {
+        if (isSecondQuery(q)) return [...rows, inv("9001", "999")];
+        // The round is dropped at its second balances, as the wake's time runs out.
+        if (isBalances(q) && stub.apiCalls().some((c) => queryOf(c).includes("'5109'"))) { ahead = 5 * 60_000; return { status: 500, body: {} }; }
+        return rows;
+      };
+      expect(await run()).toEqual({ ran: true, finished: false, ok: true });
+    } finally { clock.mockRestore(); }
+    const expected = await Promise.all(Array.from({ length: 50 }, (_, i) => family(String(5038 + i))));
+    expect([...(await savedBatch())!.refused].sort()).toEqual(expected.map(String).sort());
+    // Every id kept is one of the portal's own (above), and the rest of it is counts: nothing QuickBooks sent.
+    const counts = Object.fromEntries(Object.entries((await savedBatch())!).filter(([key]) => key !== "refused"));
+    expect(counts).toEqual({ most: 50, failed: 1, again: 0, bad: 1, kept: 0, off: null });
+    stub.onQuery = null;
+    stub.calls.length = 0;
+    expect(await run()).toEqual({ ran: true, finished: true, ok: true });
+    for (const id of ["'5038'", "'5050'", "'5087'"]) expect(invoiceQueries(stub).join(" ")).not.toContain(id);
+    expect(await lastAudit()).toMatchObject({ families: 114, read: 64, couldNotRead: 50 });
+    expect(await savedBatch()).toBeUndefined();
+  });
+
+  it("with the first answer refused and then QuickBooks out of reach, its families are counted and the run stops at the next one, as it would have", async () => {
+    await threeQueries();
+    stub.onQuery = (q, rows) => (isTogether(q) ? [...rows, inv("9001", "999")] : rows);
+    stub.onApiRequest = (c) => { if (stub.apiCalls().some((x) => isTogether(queryOf(x))) && !isTogether(queryOf(c))) stub.dropApi = true; };
+    expect(await run()).toEqual({ ran: true, finished: true, ok: false });
+    expect(await lastAudit()).toMatchObject({ read: 0, couldNotRead: 42, stoppedBy: "unreachable" });
+    expect((await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value).toMatchObject({ after: "5037", stoppedAt: { qboId: "5038", times: 1 } });
+    expect(await moneyRow("5038")).toMatchObject({ failedCode: "unreachable" });
+    stub.onApiRequest = null; stub.dropApi = false;
+  });
+
+  it("a refused answer counts as a failure for its families even when the round it came in is dropped", async () => {
+    await threeQueries();
     let failures = 2; // the second balances, and its second try
     stub.onQuery = (q, rows) => {
-      if (q.includes("'5050'") && q.split("','").length > 3) return [...rows, inv("9001", "999")];
+      if (isSecondQuery(q)) return [...rows, inv("9001", "999")];
       if (isBalances(q) && stub.apiCalls().some((c) => isTogether(queryOf(c))) && failures-- > 0) return { status: 500, body: {} };
       return rows;
     };
@@ -595,7 +657,7 @@ describe("the run's place, held against whatever ends the run", () => {
     await fourFamilies();
     await run({ budgetMs: 0 });
     const [state] = await db.select().from(setting).where(eq(setting.key, RUN_KEY));
-    await db.update(setting).set({ value: { ...(state!.value as Row), batch: { most: 50, failed: 2, again: 0, bad: 0, kept: 0, off: null } } }).where(eq(setting.key, RUN_KEY));
+    await db.update(setting).set({ value: { ...(state!.value as Row), batch: { most: 50, failed: 2, again: 0, bad: 0, kept: 0, refused: [], off: null } } }).where(eq(setting.key, RUN_KEY));
     stub.invoices = stub.invoices.filter((i) => i.Id !== "3001"); // 30 is to be read again alone
     let place: Row | undefined;
     // As its own request arrives, what a crash here would leave.

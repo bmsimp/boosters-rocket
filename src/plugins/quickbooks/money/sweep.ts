@@ -57,7 +57,7 @@ export const STOPS_AT_ONE_FAMILY = 3;
 /*
  * Reading families together, so that a run makes far fewer requests.
  *
- * It only prepares: nothing in it writes, and no lock or transaction of its own is open while QuickBooks answers (the
+ * It only prepares: nothing in it writes but a refused answer's failures, at once and with no figures, and no lock or transaction of its own is open while QuickBooks answers (the
  * run's own lock, held for the whole wake, is). Each family's part is kept, or not, by keepBatchedRead()
  * (./family-money.ts), in the run's order. Whatever isn't certain is left to readFamilyForRun(), which reads one family
  * alone as the run always has: that is the one rule everything here falls back on.
@@ -87,10 +87,15 @@ type BatchState = {
   failed: number; again: number; bad: number;
   /** Families kept from a read together: the run's other families were each read alone. */
   kept: number;
+  /**
+   * The portal's own ids of the families of a refused answer that the run hasn't reached: each is stamped already, and
+   * is counted as not read at its turn, asking nothing, even in a later wake. Never QuickBooks' ids.
+   */
+  refused: string[];
   /** Why the rest of this run reads one family at a time (a short code), or null. The next run starts afresh. */
   off: string | null;
 };
-const freshBatchState = (): BatchState => ({ most: BATCH_CUSTOMERS, failed: 0, again: 0, bad: 0, kept: 0, off: null });
+const freshBatchState = (): BatchState => ({ most: BATCH_CUSTOMERS, failed: 0, again: 0, bad: 0, kept: 0, refused: [], off: null });
 
 type Listed = { familyQboId: string; familyId: AppFamilyId | null };
 /** What was prepared: families up to `upTo` in the run's order. `again`: read together, but to be read alone to be certain. One not in it is read alone too. `later`: too little of this wake is left, and the next one can read these together. */
@@ -154,14 +159,12 @@ function figuresOf(f: Ready, comparable: boolean, realmId: string, { shown, ids 
   return { ok: true, realmId, ...figures, checks };
 }
 
-/** Prepares the run's next families, one wake's worth at a time. `state` is the run's own, changed as it goes. */
-function readTogether(o: { pace: () => Promise<void>; deadline: number; state: BatchState }) {
+/** Prepares the run's next families, a round at a time. `state` is the run's own, changed as it goes; `save` saves it with the run's place. */
+function readTogether(o: { pace: () => Promise<void>; deadline: number; state: BatchState; save: () => Promise<unknown> }) {
   const { state } = o;
   let tried = false; // the balances query has been compared with a read by id, this wake
   let made = false; // a round has been read, this wake
-  // The families of each answer that was refused: they aren't asked about together again this wake, and each is counted
-  // at its turn whatever becomes of the rest of its round.
-  const refused = new Map<string, BatchedRead>();
+  const changed = new Set<string>(); // families of a refused answer whose row was written since they were asked about: read alone
 
   const failed = (e: unknown) => {
     const code = e instanceof QboError ? e.code.slice(0, 40) : "unexpected";
@@ -171,13 +174,15 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
 
   return async function prepare(ahead: readonly Listed[]): Promise<Round> {
     const last = ahead.at(-1)!.familyQboId;
-    const none = (upTo: string): Round => ({ upTo, reads: new Map(refused) });
+    const none = (upTo: string): Round => ({ upTo, reads: new Map() });
+    // After a failure, the next family with its own turn still to come is read alone: one refused above is only counted.
+    const one = () => none((ahead.find((f) => f.familyId === null || !state.refused.includes(String(f.familyId))) ?? ahead.at(-1)!).familyQboId);
     const left = o.deadline - Date.now();
     const soon = left <= 2 * WAKE_RESERVE_MS;
     if (state.off !== null || (soon && !made)) return none(last);
     const realmId = await moneyCompany();
-    if (realmId === null) return none(ahead[0]!.familyQboId); // its own read says why
-    const all = (await readyOf(ahead)).filter((f) => !refused.has(f.familyQboId));
+    if (realmId === null) return one(); // its own read says why
+    const all = (await readyOf(ahead)).filter((f) => !state.refused.includes(String(f.familyId)) && !changed.has(f.familyQboId));
     const plan = nextBatch(all, ROUND_CUSTOMERS);
     const whole = plan.length === all.length ? last : plan.at(-1)!.familyQboId; // everything up to here has been looked at
     let batches = 0;
@@ -198,7 +203,7 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
       },
     };
     const answers: { ready: Ready[]; askedAt: Date; split: Map<string, Answered> }[] = [];
-    let upTo = ahead[0]!.familyQboId;
+    let upTo = ahead[0]!.familyQboId, broke = false;
     try {
       const wanted = new Set(plan.flatMap((f) => [...f.family.customers.keys()]));
       const started = Date.now();
@@ -238,7 +243,8 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
             if ((e.code === "timeout" || e.code === "bad_answer" || /^http_5/.test(e.code)) && state.most > LEAST_CUSTOMERS && Date.now() < o.deadline) {
               state.most = Math.max(LEAST_CUSTOMERS, Math.floor(state.most / 2));
             } else failed(e);
-            if (Date.now() >= o.deadline) return none(upTo);
+            if (Date.now() >= o.deadline) return one();
+            broke = true;
             break;
           }
           const theirs = splitByFamily(rows, new Map(ready.map((f) => [f.familyQboId, f.family.customers.keys()])));
@@ -248,23 +254,27 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
           }));
           if (split) answers.push({ ready, askedAt, split });
           else {
-            for (const f of ready) {
-              refused.set(f.familyQboId, { familyId: f.familyId, familyQboId: f.familyQboId, realmId, version: f.version, family: f.family,
-                comparable: await balanceCoversTheSame(f.familyQboId, f.family), askedAt, checkedAt: askedAt, read: { ok: false, code: "bad_answer" } });
-            }
+            // Nobody's answer: each family's failure is stamped now, and saved to be counted at its turn, so nothing that
+            // happens before then (the round dropped, a stop, the end of the wake) can lose it.
             if (++state.bad >= MOST_BAD) state.off = "bad_answer";
+            for (const f of ready) {
+              const stamped = await balanceCoversTheSame(f.familyQboId, f.family).then((comparable) => keepBatchedRead({ familyId: f.familyId, familyQboId: f.familyQboId,
+                realmId, version: f.version, family: f.family, comparable, askedAt, checkedAt: askedAt, read: { ok: false, code: "bad_answer" } })).catch(() => "changed" as const);
+              if (stamped === "changed") changed.add(f.familyQboId); else state.refused.push(String(f.familyId));
+            }
+            await o.save();
           }
         }
         rest = rest.slice(batch.length);
         upTo = rest.length > 0 ? batch.at(-1)!.familyQboId : whole;
         if (state.off !== null) break;
       }
-      if (answers.length === 0) return none(upTo);
+      if (answers.length === 0) return broke ? one() : none(upTo);
 
       const after = await qboCustomerBalances(wanted, get);
       const checkedAt = new Date();
       const currencies = [...before.values()].some((c) => currencyIn(c) !== undefined);
-      const reads: Round["reads"] = new Map(refused);
+      const reads: Round["reads"] = new Map();
       for (const { ready, askedAt, split } of answers) {
         for (const f of ready) {
           const comparable = await balanceCoversTheSame(f.familyQboId, f.family);
@@ -277,9 +287,9 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
       if (upTo === whole) state.failed = 0;
       return { upTo, reads };
     } catch (e) {
-      // Nothing of the round is kept. The family at its start is read alone, as ever, and says what is wrong.
+      // Nothing of the round is kept. The next family to be read is read alone, as ever, and says what is wrong.
       failed(e);
-      return none(ahead[0]!.familyQboId);
+      return one();
     }
   };
 }
@@ -320,7 +330,8 @@ async function getState(tx?: Tx): Promise<RunState> {
     requested: v.requested && typeof v.requested.by === "string" ? v.requested : null,
     stoppedAt: v.stoppedAt && typeof v.stoppedAt.qboId === "string" && typeof v.stoppedAt.times === "number" ? { qboId: v.stoppedAt.qboId, times: v.stoppedAt.times } : null,
     ...(b && typeof b.most === "number" && typeof b.failed === "number" && typeof b.again === "number"
-      ? { batch: { most: b.most, failed: b.failed, again: b.again, bad: typeof b.bad === "number" ? b.bad : 0, kept: typeof b.kept === "number" ? b.kept : 0, off: typeof b.off === "string" ? b.off : null } } : {}),
+      ? { batch: { most: b.most, failed: b.failed, again: b.again, bad: typeof b.bad === "number" ? b.bad : 0, kept: typeof b.kept === "number" ? b.kept : 0,
+        refused: Array.isArray(b.refused) ? b.refused.filter((id): id is string => typeof id === "string") : [], off: typeof b.off === "string" ? b.off : null } } : {}),
   };
 }
 async function saveState(state: RunState, tx?: Tx): Promise<void> {
@@ -417,7 +428,7 @@ export async function runMoneyJob(o: { now?: Date; budgetMs?: number; paceMs?: n
       state = begun;
     }
     const runId = state.runId!;
-    const batch: BatchState = { ...(state.batch ?? freshBatchState()) };
+    const batch: BatchState = { ...freshBatchState(), ...state.batch, refused: [...(state.batch?.refused ?? [])] };
     // A run under way whose connection has gone, or needs an Admin to connect again, ends here without asking QuickBooks.
     const conn = await connectionView();
     const unusable = !conn.connected ? "not_connected" : conn.needsAdmin ? "needs_admin" : null;
@@ -458,7 +469,7 @@ export async function runMoneyJob(o: { now?: Date; budgetMs?: number; paceMs?: n
     }
     const pace = pacer(o.paceMs ?? PACE_MS);
     const deadline = Date.now() + (o.budgetMs ?? WAKE_BUDGET_MS);
-    const prepare = readTogether({ pace, deadline, state: batch });
+    const prepare = readTogether({ pace, deadline, state: batch, save: keepPlace });
     const ahead = families.filter((f) => isAfter(f.familyQboId, state.after));
     const nextWake = async (): Promise<MoneyJobResult> => {
       return (await keepPlace()) ? { ran: true, finished: false, ok: true } : { ran: true, finished: true, ok: false };
@@ -466,18 +477,24 @@ export async function runMoneyJob(o: { now?: Date; budgetMs?: number; paceMs?: n
     let round: Round | null = null;
     for (const [at, { familyQboId, familyId }] of ahead.entries()) {
       // What a round has read is still kept once the wake's time is spent (QuickBooks is asked nothing for it); nothing more is asked.
-      if (Date.now() >= deadline && !round?.reads.has(familyQboId)) return nextWake();
+      const isRefused = () => familyId !== null && batch.refused.includes(String(familyId));
+      if (Date.now() >= deadline && !isRefused() && !round?.reads.has(familyQboId)) return nextWake();
       let outcome: ReadOutcome;
       if (familyId === null) {
         outcome = { ok: false, code: "no_record" };
       } else {
-        if (round === null || isAfter(familyQboId, round.upTo)) {
+        if (!isRefused() && (round === null || isAfter(familyQboId, round.upTo))) {
           round = await prepare(ahead.slice(at));
           if (!(await stillOpen())) return { ran: true, finished: true, ok: false };
           if (round.later) return nextWake();
         }
-        const mine = round.reads.get(familyQboId);
-        try {
+        const mine = round?.reads.get(familyQboId);
+        // Looked at again: its answer may have been refused just now. It is stamped already, and taken off the list here
+        // as its place is saved below.
+        if (isRefused()) {
+          batch.refused = batch.refused.filter((id) => id !== String(familyId));
+          outcome = { ok: false, code: "bad_answer" };
+        } else try {
           let kept: ReadOutcome | "changed" | "again" | undefined = mine === undefined || mine === "again" ? mine : await keepBatchedRead(mine);
           if (kept === undefined || kept === "changed" || kept === "again") {
             if (Date.now() >= deadline) return nextWake();
