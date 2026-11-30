@@ -320,7 +320,7 @@ describe("Create an item in QuickBooks", () => {
 
   it("never makes an item twice: a lost answer is found by its name before anything is sent again", async () => {
     stub.loseItemAnswer = true;
-    expect(await askItemCreate(ask(), op())).toEqual({ ok: true, message: "Saved. It goes to QuickBooks in a moment, then shows here, hidden. Until then, this page says it's on its way." });
+    expect(await askItemCreate(ask(), op())).toEqual({ ok: true, status: "waiting", message: "Saved, and on its way to QuickBooks. It shows here, hidden, once QuickBooks has it." });
     expect((await db.select().from(writeQueue))[0]).toMatchObject({ state: "waiting", sent: true });
     await db.update(writeQueue).set({ nextTryAt: new Date(Date.now() - 1000) });
     await runWriteQueue(new Date(Date.now() + 60_000));

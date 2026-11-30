@@ -82,12 +82,15 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       const d = i.sizes > 0 ? details.get(i.id) : undefined; // a group whose items are all gone has only Ungroup
       const at = shown.findIndex((s) => s.id === i.id);
       if (!d && (filtered || at < 0) && i.sizesAre !== "group") return null;
+      const moves = !filtered && at >= 0 && shown.length > 1 ? <>
+          {at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
+          {at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
+      </> : null;
       return (
-        <span className="row-actions store-row-buttons">
+        <span className={`row-actions store-row-buttons${adds ? " store-row-stack" : ""}`}>
           {d && <ChangeDetails item={d} books={books} />}
           {i.sizesAre === "group" && <Ungroup name={i.name} shown={i.shown} empty={i.sizes === 0} act={ungroupItemAction.bind(null, i.id)} />}
-          {!filtered && at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
-          {!filtered && at >= 0 && at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
+          {adds ? moves && <span className="row-actions">{moves}</span> : moves}
         </span>
       );
     } },
@@ -110,7 +113,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
         </Notice>
       )}
       {w.kind !== "none" && (
-        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` Items with no price in ${books} aren't listed, unless their prices are kept here.` : ""}`}>
+        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}`}>
           {adds && items.length > 0 && (
             <form method="get" action="/staff/store/items" role="search">
               <Toolbar label="Filter the items">

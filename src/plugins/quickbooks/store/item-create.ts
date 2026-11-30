@@ -34,7 +34,7 @@ export type ItemStep = "done" | "waiting" | "stuck" | "refused";
 /** What the Drawer sends: every field as typed, checked again here. */
 export type ItemAsk = { name: string; price: string; description: string; incomeAccount: string; tax: string; kind: string; onHand: string; fromItemId: string | null };
 export type ItemOp = { actor: Actor; ip: string | null; permission: string; staffUserId: string };
-type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+type Done = { ok: true; message: string; status?: "waiting" } | { ok: false; errors: string[] };
 
 const SEND_TIMEOUT_MS = 10_000;
 const READ_TIMEOUT_MS = 10_000;
@@ -47,10 +47,10 @@ export const isItemWrite = (w: { op: string }): w is StoreItemWrite => w.op === 
 /** The words Create an item in QuickBooks answers with. */
 export const ITEM_COPY = {
   made: (name: string) => `${name} is in QuickBooks. It's hidden in the store until you show it.`,
-  waiting: "Saved. It goes to QuickBooks in a moment, then shows here, hidden. Until then, this page says it's on its way.",
+  waiting: "Saved, and on its way to QuickBooks. It shows here, hidden, once QuickBooks has it.",
   taken: (name: string, free: string) => `QuickBooks already has an item named ${name}. Try ${free}.`,
   refused: (code: string) => `QuickBooks didn't take the item. Check its name, price and account, then try again. (${code})`,
-  accounts: "The accounts changed in QuickBooks since they were read, so nothing was made. Press Read items from QuickBooks, then choose the income account again.",
+  accounts: "The accounts changed in QuickBooks, so nothing was made. Press Read items from QuickBooks, then check this form and try again.",
   noBooks: "Read items from QuickBooks first, so the portal knows your accounts.",
 } as const;
 
@@ -168,7 +168,7 @@ export async function askItemCreate(a: ItemAsk, o: ItemOp): Promise<Done> {
   if (r.step === "refused") {
     return refuse(r.code === ACCOUNTS_CHANGED ? ITEM_COPY.accounts : r.code === "fault_6240" ? ITEM_COPY.taken(c.write.name, await freeName(c.write.name, realmId)) : ITEM_COPY.refused(r.code ?? "refused"));
   }
-  return { ok: true, message: ITEM_COPY.waiting };
+  return { ok: true, status: "waiting", message: ITEM_COPY.waiting };
 }
 
 /** What an audit row keeps of a create: its words, kind, price, account and sales tax. */

@@ -147,7 +147,7 @@ describe("reads of QuickBooks over 24 hours", { timeout: DAY_TEST_MS }, () => {
     expect((await paceState(quickbooks))!.failed).toBe(true); // between tries too
     expect((await storeJobMark()).failing).toBe(false); // the orders' own check worked throughout
     const health = async () => (await healthReport(new Date())).find((l) => l.key === "store")!;
-    expect(await health()).toMatchObject({ state: "attention", says: expect.stringContaining("The last read of the store's items (QuickBooks Online) failed") });
+    expect(await health()).toMatchObject({ state: "attention", says: expect.stringContaining("The last read of the store's items (QuickBooks Online) failed"), fix: { href: "/staff/store/items", label: "Open Store items" } });
     expect(waitAfter(HOUR, 1, 6 * HOUR)).toBe(HOUR);
     expect(waitAfter(HOUR, 9, 6 * HOUR)).toBe(6 * HOUR);
     expect(waitAfter(DAY, 9, 6 * HOUR)).toBe(DAY);
@@ -165,7 +165,7 @@ describe("reads of QuickBooks over 24 hours", { timeout: DAY_TEST_MS }, () => {
     expect(reads()).toEqual({ ...NONE, items: 1, accounts: 1, preferences: 1 });
     expect(await db.select().from(storeItem)).toHaveLength(3);
     asStaff(keeper);
-    expect(await readItemsAction()).toEqual({ ok: true, message: "Read 3 items from QuickBooks. Whether QuickBooks counts stock and taxes sales couldn't be read, so what it last said is used. Press Read items from QuickBooks again in a little while." });
+    expect(await readItemsAction()).toEqual({ ok: true, status: "attention", message: "Read 3 items from QuickBooks. Whether QuickBooks counts stock and taxes sales couldn't be read, so what it last said is used." });
   });
 
   it("failing accounts keep the copy there was, tried once a day", async () => {
@@ -451,7 +451,7 @@ describe("a counted size at checkout", () => {
     await add("13", 2);
     stub.failItems = true;
     const from = stub.apiCalls().length;
-    expect(await checkout()).toEqual({ ok: false, errors: ["We couldn't check how many are left just now, so nothing was ordered. Your bag is as you left it. Try again in a few minutes."] });
+    expect(await checkout()).toEqual({ ok: false, errors: ["We couldn't check how many are left, so nothing was ordered and your bag is as you left it. Try again in a few minutes."] });
     expect(reads(from)).toEqual({ ...NONE, itemsById: 1 });
     expect(await db.select().from(storeOrder)).toEqual([]);
     expect((await optionOf("13")).held).toBe(0);
@@ -551,7 +551,7 @@ describe("a counted size at checkout", () => {
     const id = await order("being_invoiced");
     await db.update(storeOption).set({ stock: 10 }).where(eq(storeOption.sourceId, "13"));
     await createSent(id);
-    expect(await checkout()).toEqual({ ok: false, errors: ["We couldn't check how many are left just now, so nothing was ordered. Your bag is as you left it. Try again in a few minutes."] });
+    expect(await checkout()).toEqual({ ok: false, errors: ["We couldn't check how many are left, so nothing was ordered and your bag is as you left it. Try again in a few minutes."] });
     expect(await optionOf("13")).toMatchObject({ stock: 10, held: 2 });
     await syncCatalog(quickbooks); // nor does a whole read keep it
     expect(await optionOf("13")).toMatchObject({ stock: 10, held: 2 });
@@ -637,7 +637,7 @@ describe("a create and the reads around it", () => {
   it("is never sent on accounts that changed since they were read, at the press or from the worker", async () => {
     await syncCatalog(quickbooks);
     const posts = () => stub.apiCalls().filter((c) => c.method === "POST" && c.path.endsWith("/item")).length;
-    const changed = { ok: false, errors: ["The accounts changed in QuickBooks since they were read, so nothing was made. Press Read items from QuickBooks, then choose the income account again."] };
+    const changed = { ok: false, errors: ["The accounts changed in QuickBooks, so nothing was made. Press Read items from QuickBooks, then check this form and try again."] };
     stub.accounts[0]!.Name = "Fundraising";
     expect(await askItemCreate(ASK, op())).toEqual(changed);
     Object.assign(stub.accounts[0]!, { Name: "Spirit wear sales", Active: false });

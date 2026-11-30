@@ -574,7 +574,8 @@ export function describeWrite(w: QueuedWrite, names: Map<string, string>, o: { s
     case "invoice_void": return `Void the volunteer buy-out invoice of ${name(w.customerQboId)}${w.why === "student_moved" ? ", as the student moved to another family" : ""}`;
     case "store_invoice_create": return `Invoice ${name(w.customerQboId)}${o.showAmounts ? ` ${formatMoney(w.lines.reduce((n, l) => n + l.quantity * l.unitCents, 0))}` : ""} for a store order`;
     case "store_invoice_void": return `Void the store order invoice of ${name(w.customerQboId)}, as it wasn't paid in time`;
-    case "store_item_create": return `Make the store item “${w.name}” in QuickBooks`;
+    // All that is compared with an item already there by its name (isWhatWasAsked()), so staff can make the two match.
+    case "store_item_create": return `Make the store item “${w.name}” in QuickBooks: ${{ Service: "service", NonInventory: "product", Inventory: "product counted in QuickBooks" }[w.type]}, ${formatMoney(w.priceCents)}, ${w.taxable ? "taxable" : "tax exempt"}, income account ${w.incomeAccountName}${w.inventory ? `, stock account ${w.inventory.assetAccountName}, cost account ${w.inventory.expenseAccountName}` : ""}`;
   }
 }
 
@@ -978,7 +979,7 @@ export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Pr
   // A store order's invoice (slice P3): its order waits for payment until it is settled; nothing looks for the invoice again.
   if (isStoreWrite(item.request)) return { ok: true as const, message: STORE_GIVEN_UP };
   // A new store item (slice Q1): if QuickBooks made it, the next read of its items brings it into the store, hidden.
-  if (isItemWrite(item.request)) return { ok: true as const, message: "Given up. Nothing more will be sent for it. If QuickBooks did make the item, it shows on Store items, hidden, after the next read of QuickBooks." };
+  if (isItemWrite(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item, it shows on Store items, hidden, after the next read." };
   return { ok: true as const, message: isBuyoutWrite(item.request) ? "Given up. Nothing more will be sent for it; if QuickBooks did make the change, the next roster refresh shows it."
     : `Given up. Nothing more will be sent for it. If QuickBooks did make the change, the roster's copy of QuickBooks shows it after its next read, but the portal's own family or student stays as it was. ${givenUpNext(item)}`.trim() };
 }

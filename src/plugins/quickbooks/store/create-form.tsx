@@ -5,7 +5,7 @@ import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
 import { ActionOutcome, Button, ChoiceGroup, Select, TextArea, TextInput } from "@/app/components/ui";
 
-type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 type Fields = { name: string; price: string; description: string; incomeAccount: string; tax: string; kind: string; onHand: string };
 
 /**
@@ -21,6 +21,8 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
   const id = useId();
   const router = useRouter();
   const sayOnPage = usePageAnswer();
+  // The kept account may be gone once the accounts are read again: then staff choose, and no other is drawn as chosen.
+  const account = (v: string) => (accounts.some((a) => a.id === v) ? v : "");
   const blank = (): Fields => ({ name: start?.name ?? "", price: start?.price ?? "", description: start?.description ?? "", incomeAccount: startAccount, tax: "", kind: "product", onHand: "" });
   const [f, setF] = useState<Fields>(blank);
   const [outcome, setOutcome] = useState<Done | null>(null);
@@ -35,7 +37,7 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
   function submit() {
     if (pending) return;
     startSaving(async () => {
-      const r = await safely(() => save(f), { ok: false as const, errors: [ACTION_FAILED] });
+      const r = await safely(() => save({ ...f, incomeAccount: account(f.incomeAccount) }), { ok: false as const, errors: [ACTION_FAILED] });
       setOutcome(r);
       requestAnimationFrame(() => answer.current?.focus());
       if (!r.ok) return;
@@ -49,7 +51,8 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
       <TextInput id={`${id}-name`} label="Name" required maxLength={100} value={f.name} onChange={(e) => set("name")(e.target.value)} />
       <TextInput id={`${id}-price`} label="Price" hint={start ? "The price in QuickBooks. Families pay each size's price from the old store." : undefined} inputMode="decimal" maxLength={12} value={f.price} onChange={(e) => set("price")(e.target.value)} />
       <TextArea id={`${id}-desc`} label="Description (optional)" rows={2} maxLength={4000} value={f.description} onChange={(e) => set("description")(e.target.value)} />
-      <Select id={`${id}-income`} label="Income account" hint="Where its sales go in your books." value={f.incomeAccount} onChange={(e) => set("incomeAccount")(e.target.value)}>
+      <Select id={`${id}-income`} label="Income account" hint="Where its sales go in your books." value={account(f.incomeAccount)} onChange={(e) => set("incomeAccount")(e.target.value)}>
+        {account(f.incomeAccount) === "" && <option value="">Choose an account</option>}
         {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
       </Select>
       <ChoiceGroup name={`${id}-tax`} legend="Sales tax" cols={1} value={f.tax} onChange={set("tax")}

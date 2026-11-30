@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionOutcome } from "./notice";
 
-type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 const Say = createContext<((d: Done) => void) | null>(null);
 /** How long the answer waits for an open dialog to close before it stops trying to take the focus. */
 const FOCUS_WAIT_MS = 5_000;

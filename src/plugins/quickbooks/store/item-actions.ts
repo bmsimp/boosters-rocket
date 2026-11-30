@@ -8,7 +8,7 @@ import { askItemCreate } from "@/plugins/quickbooks/store/item-create";
 // manage store items (Store.Items.ReadWrite, the owner's words), refused while QuickBooks is off. Every field comes
 // from the browser and is checked here for its type and size, and again in askItemCreate() for what it means.
 const P = "Store.Items.ReadWrite" as const;
-type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
 const KEYS = ["name", "price", "description", "incomeAccount", "tax", "kind", "onHand"] as const;
 const LIMITS: Record<(typeof KEYS)[number], number> = { name: 400, price: 20, description: 8000, incomeAccount: 20, tax: 10, kind: 10, onHand: 10 };

@@ -56,6 +56,8 @@ const NOT_AUDITED: Record<string, string> = {
   // Rate-limit counts.
   "src/lib/parents/rate-limit.ts#takeRateLimitPlace": "rate-limit counts: one row per try, cleaned up when they expire (CLEANED_TABLES); a refusal is audited by its caller",
   "src/lib/parents/rate-limit.ts#giveBackRateLimit": "rate-limit counts: a right password's try gives its own row back (password-signin.ts), so only wrong tries stay counted; the sign-in it goes on to is audited",
+  // The books' own numbers, kept as last answered.
+  "src/plugins/quickbooks/store/counts.ts#countsLeft": "a cache: QuickBooks' own count of an item, kept with when it was asked for, so an older answer never takes its place; the order it decides is audited (store.order.placed), and so is a whole read (store.catalog.read)",
   // Claims: a row held so that two requests or two runs never do one thing twice.
   "src/lib/forms/requests.ts#claim": "a claim: holds a request while an open makes its document (preparing_at); the open is audited",
   "src/lib/forms/requests.ts#release": "a claim: lets go of the hold above",

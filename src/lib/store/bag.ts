@@ -112,7 +112,7 @@ export type CheckoutDone = { ok: true; go: string; orderId: string } | { ok: fal
 type Placed = { orderId: string; way: PayWay; lines: { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[]; totalCents: number };
 
 /** Said when a counted size's count couldn't be had: nothing is ordered, and the bag stays as it is. Never why. */
-const NO_COUNT = "We couldn't check how many are left just now, so nothing was ordered. Your bag is as you left it. Try again in a few minutes.";
+const NO_COUNT = "We couldn't check how many are left, so nothing was ordered and your bag is as you left it. Try again in a few minutes.";
 type Fresh = { before: StoreCountsBefore; answer: StoreAnswer };
 
 /**
@@ -178,7 +178,7 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
       for (const r of options) {
         if (!r.o.stockAtSource || r.o.sourceId === null) continue;
         const l = left.get(r.o.sourceId);
-        if (l === undefined) { problems.push(`${r.item.name} isn't available now.`); continue; }
+        if (l === undefined) { problems.push(`${r.item.name}, ${r.o.name} isn't available now.`); continue; }
         r.o.stock = l.left + r.o.held;
         if (l.sure) await tx.update(storeOption).set({ stock: r.o.stock, updatedAt: new Date() }).where(eq(storeOption.id, r.o.id));
         else unsure.add(r.o.id);
@@ -187,7 +187,7 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
     for (const l of lines) {
       const r = options.find((x) => x.o.id === l.optionId);
       const forKey = l.forStudentId === null ? "family" : String(l.forStudentId);
-      if (!r || r.item.source !== source || !r.item.shown || r.item.goneAt || r.o.goneAt || !choices.has(forKey)) problems.push(`${r?.item.name ?? "An item"} isn't available now.`);
+      if (!r || r.item.source !== source || !r.item.shown || r.item.goneAt || r.o.goneAt || !choices.has(forKey)) problems.push(`${r ? `${r.item.name}, ${r.o.name}` : "An item"} isn't available now.`);
     }
     let notSure = false;
     for (const [optionId, wanted] of wantedOf) {

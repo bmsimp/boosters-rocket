@@ -19,7 +19,7 @@ import { MAX_SIZES } from "@/lib/store/rules";
 // time, each in its own transaction with its audit row (eachRow()).
 const ITEMS = "Store.Items.ReadWrite" as const;
 const ORDERS = "Store.Orders.ReadWrite" as const;
-type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE = { ok: false as const, errors: ["That didn't go through. Reload the page and try again."] };
 const op = (ctx: StaffCtx, permission: string) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission });
 const refreshItems = () => { revalidatePath("/staff/store/items"); revalidatePath("/store", "layout"); };
@@ -124,10 +124,10 @@ export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => 
   if (w.kind !== "provider") return { ok: false, errors: [NO_STORE] };
   const r = await readCatalogNow(w.plugin, op(ctx, ITEMS).actor);
   const name = w.plugin.nouns?.books ?? w.plugin.name;
-  if (!r.ok) return { ok: false, errors: [`${name} couldn't be asked for its items just now. Try again in a little while. If it keeps happening, an Admin can check ${name} under Settings.`] };
+  if (!r.ok) return { ok: false, errors: [`${name} couldn't be asked for its items just now. Try again in a little while, or ask an Admin to check ${name} under Settings.`] };
   refreshItems();
   const problem = await w.plugin.slots["store.catalog"]?.problem?.();
-  return { ok: true, message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.${r.items >= MAX_ITEMS && r.skipped > 0 ? ` Only ${MAX_ITEMS} items can be listed here.` : ""}${problem ? ` ${problem}` : ""}` };
+  return { ok: true, ...(problem ? { status: "attention" as const } : {}), message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.${r.items >= MAX_ITEMS && r.skipped > 0 ? ` Only ${MAX_ITEMS} items can be listed here.` : ""}${problem ? ` ${problem}` : ""}` };
 });
 
 /** Mark paid's three fields, as the Drawer sends them. */

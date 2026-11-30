@@ -9,7 +9,7 @@ import { PRESS_MAX } from "@/lib/bulk";
 import { MAX_SIZES } from "@/lib/store/limits";
 import { sizeNamesOf } from "@/lib/store/size-names";
 
-type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 type Row = { id: string; name: string };
 
 /** Show and Hide, the Store items table's bulk presses: each row is shown or hidden by its own press, and says so. */
@@ -95,9 +95,9 @@ export function Ungroup({ name, shown, empty, act }: { name: string; shown: bool
   const router = useRouter();
   const sayOnPage = usePageAnswer();
   return (
-    <ConfirmDialog label={empty ? "Remove this group" : "Ungroup these sizes"} context={name} title={empty ? `Remove ${name}?` : `Ungroup ${name}?`} variant="text" size="sm"
+    <ConfirmDialog label={empty ? "Remove this group" : "Ungroup these sizes"} context={name} title={empty ? `Remove ${name}?` : `Ungroup ${name}?`} variant={empty ? "danger" : "text"} size="sm"
       busyLabel={empty ? "Removing…" : "Ungrouping…"} answerHere={sayOnPage === null}
-      consequence={empty ? "The group and its photo are removed. Its items come back separately, hidden, if they can be sold again." : `The group's name and size names are removed, and ${shown ? "families see each size as its own item" : "each size is its own hidden item"}.`}
+      consequence={empty ? "The group and its photo are removed, and its items come back separately, hidden, if they can be sold again." : `The group's name and size names are removed, and ${shown ? "families see each size as its own item" : "each size is its own hidden item"}.`}
       act={async () => {
         const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
         if (r.ok) { sayOnPage?.(r); router.refresh(); }
