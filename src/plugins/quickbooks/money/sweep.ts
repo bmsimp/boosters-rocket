@@ -159,6 +159,9 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
   const { state } = o;
   let tried = false; // the balances query has been compared with a read by id, this wake
   let made = false; // a round has been read, this wake
+  // The families of each answer that was refused: they aren't asked about together again this wake, and each is counted
+  // at its turn whatever becomes of the rest of its round.
+  const refused = new Map<string, BatchedRead>();
 
   const failed = (e: unknown) => {
     const code = e instanceof QboError ? e.code.slice(0, 40) : "unexpected";
@@ -168,13 +171,13 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
 
   return async function prepare(ahead: readonly Listed[]): Promise<Round> {
     const last = ahead.at(-1)!.familyQboId;
-    const none = (upTo: string): Round => ({ upTo, reads: new Map() });
+    const none = (upTo: string): Round => ({ upTo, reads: new Map(refused) });
     const left = o.deadline - Date.now();
     const soon = left <= 2 * WAKE_RESERVE_MS;
     if (state.off !== null || (soon && !made)) return none(last);
     const realmId = await moneyCompany();
     if (realmId === null) return none(ahead[0]!.familyQboId); // its own read says why
-    const all = await readyOf(ahead);
+    const all = (await readyOf(ahead)).filter((f) => !refused.has(f.familyQboId));
     const plan = nextBatch(all, ROUND_CUSTOMERS);
     const whole = plan.length === all.length ? last : plan.at(-1)!.familyQboId; // everything up to here has been looked at
     let batches = 0;
@@ -194,7 +197,7 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
         if ((await moneyCompany()) !== realmId) throw new QboError("A different QuickBooks company is connected.", "other_company");
       },
     };
-    const answers: { ready: Ready[]; askedAt: Date; split: Map<string, Answered> | null }[] = [];
+    const answers: { ready: Ready[]; askedAt: Date; split: Map<string, Answered> }[] = [];
     let upTo = ahead[0]!.familyQboId;
     try {
       const wanted = new Set(plan.flatMap((f) => [...f.family.customers.keys()]));
@@ -243,8 +246,14 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
             const own = theirs.get(f.familyQboId)!;
             return [f.familyQboId, { shown: shownInvoices(own, f.family.customers, utcDay(askedAt)), ids: new Set(own.map((r) => r.Id)) }];
           }));
-          answers.push({ ready, askedAt, split });
-          if (!split && ++state.bad >= MOST_BAD) state.off = "bad_answer";
+          if (split) answers.push({ ready, askedAt, split });
+          else {
+            for (const f of ready) {
+              refused.set(f.familyQboId, { familyId: f.familyId, familyQboId: f.familyQboId, realmId, version: f.version, family: f.family,
+                comparable: await balanceCoversTheSame(f.familyQboId, f.family), askedAt, checkedAt: askedAt, read: { ok: false, code: "bad_answer" } });
+            }
+            if (++state.bad >= MOST_BAD) state.off = "bad_answer";
+          }
         }
         rest = rest.slice(batch.length);
         upTo = rest.length > 0 ? batch.at(-1)!.familyQboId : whole;
@@ -252,14 +261,14 @@ function readTogether(o: { pace: () => Promise<void>; deadline: number; state: B
       }
       if (answers.length === 0) return none(upTo);
 
-      const after = answers.some((a) => a.split) ? await qboCustomerBalances(wanted, get) : new Map<string, CustomerBalances>();
+      const after = await qboCustomerBalances(wanted, get);
       const checkedAt = new Date();
       const currencies = [...before.values()].some((c) => currencyIn(c) !== undefined);
-      const reads: Round["reads"] = new Map();
+      const reads: Round["reads"] = new Map(refused);
       for (const { ready, askedAt, split } of answers) {
         for (const f of ready) {
           const comparable = await balanceCoversTheSame(f.familyQboId, f.family);
-          const read: Read | "again" = split ? figuresOf(f, comparable, realmId, split.get(f.familyQboId)!, { before, after, currencies }) : { ok: false, code: "bad_answer" };
+          const read = figuresOf(f, comparable, realmId, split.get(f.familyQboId)!, { before, after, currencies });
           reads.set(f.familyQboId, read === "again" ? read
             : { familyId: f.familyId, familyQboId: f.familyQboId, realmId, version: f.version, family: f.family, comparable, askedAt, checkedAt, read });
         }
@@ -393,12 +402,18 @@ export async function runMoneyJob(o: { now?: Date; budgetMs?: number; paceMs?: n
       const begun = await db.transaction(async (tx): Promise<RunState | null> => {
         const [still] = await tx.select({ id: jobRun.id }).from(jobRun).where(and(eq(jobRun.id, run!.id), isNull(jobRun.outcome))).for("update");
         if (!still) return null;
+        // The company, looked at again after the run's row is there for others to see: a change of company whose end of
+        // any run came before that row had stored its new company by then, so it is seen here. Nothing starts.
+        if ((await moneyCompany(tx)) !== c!.realmId) {
+          await tx.delete(jobRun).where(eq(jobRun.id, run!.id));
+          return null;
+        }
         const held = await getState(tx);
         const next = { ...held, runId: run!.id, startedAfter: held.after, read: 0, failed: 0, passedOver: undefined, noRecord: undefined, batch: undefined };
         await saveState(next, tx);
         return next;
       });
-      if (!begun) return { ran: true, finished: true, ok: false };
+      if (!begun) return { ran: false };
       state = begun;
     }
     const runId = state.runId!;

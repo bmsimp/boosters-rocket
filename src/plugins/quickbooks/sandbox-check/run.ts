@@ -273,7 +273,7 @@ class Check {
     const compare = owing.slice(-3).map((c) => idOf(c)!);
     // The customers compared go last: a list QuickBooks read only the start of would leave theirs out. Inactive ones make up the number.
     const inOrder = [...active, ...this.customers.filter((c) => c.Active === false)].map(idOf).filter((id): id is string => id !== null && !compare.includes(id));
-    const asked = [...inOrder.slice(0, BATCH_CUSTOMERS - compare.length), ...compare];
+    const asked = [...[...new Set(inOrder)].slice(0, BATCH_CUSTOMERS - compare.length), ...compare];
     // Without the list of customers, the portal can't say how many there are.
     if (this.results.get("customers")?.outcome !== "as_expected") {
       for (const k of ["invoices_batch", "customer_balances"] as const) this.set(k, "not_run", {}, "needs_earlier");

@@ -7,7 +7,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
 
-import { asc, eq, isNull } from "drizzle-orm";
+import { asc, eq, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { auditLog, familyMoney, jobRun, qboConnection, qboCustomer, setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -187,6 +187,26 @@ describe("no family ever gets another's", () => {
     stub.onQuery = null;
     await run();
     expect(rest(await lastAudit())).toEqual({ families: 114, read: 114, couldNotRead: 0 });
+  });
+
+  it("a refused answer counts as a failure for its families even when the round it came in is dropped", async () => {
+    await fourFamilies();
+    const more = Array.from({ length: 110 }, (_, i) => String(5000 + i));
+    await addToCache(more.map((id) => fam(id, `Family ${id}`)));
+    stub.customers.push(...more.map((Id) => ({ Id })));
+    await run(); asked();
+    let failures = 2; // the second balances, and its second try
+    stub.onQuery = (q, rows) => {
+      if (q.includes("'5050'") && q.split("','").length > 3) return [...rows, inv("9001", "999")];
+      if (isBalances(q) && stub.apiCalls().some((c) => isTogether(queryOf(c))) && failures-- > 0) return { status: 500, body: {} };
+      return rows;
+    };
+    await run();
+    // The second query's 50 families; the first's and the third's are read again, the first family alone.
+    expect(rest(await lastAudit())).toEqual({ families: 114, read: 64, couldNotRead: 50 });
+    expect(await moneyRow("5050")).toMatchObject({ failedCode: "bad_answer" });
+    expect((await moneyRow("20"))!.failedAt).toBeNull();
+    expect((await moneyRow("5109"))!.failedAt).toBeNull();
   });
 
   it("with another family's invoice under this family's customer, as QuickBooks says it is: it is the customer's family's and nobody else's", async () => {
@@ -525,6 +545,29 @@ describe("what changes while the families are read together", () => {
 });
 
 describe("the run's place, held against whatever ends the run", () => {
+  it("no run starts, and no place is kept, when another company is connected just as it would", async () => {
+    await fourFamilies();
+    const place = { runId: null, after: "30", startedAfter: null, read: 0, failed: 0, requested: null, stoppedAt: null };
+    await db.insert(setting).values({ key: RUN_KEY, value: place }).onConflictDoUpdate({ target: setting.key, set: { value: place } });
+    const runs = await db.select().from(jobRun);
+    // The new company is stored, and its clear has looked for a run to end, before this run's row is there: hold the
+    // insert back until then, as the clear would be under way.
+    let insertWaits!: () => void;
+    const waiting = new Promise<void>((r) => { insertWaits = r; });
+    const holding = db.transaction(async (tx) => {
+      await tx.execute(sql`lock table job_run in share row exclusive mode`);
+      insertWaits();
+      await untilALockIsAwaited();
+      await db.update(qboConnection).set({ realmId: "9130000000000999" });
+    });
+    await waiting;
+    expect(await run()).toEqual({ ran: false });
+    await holding;
+    expect(await db.select().from(jobRun)).toEqual(runs);
+    expect((await db.select().from(setting).where(eq(setting.key, RUN_KEY)))[0]!.value).toMatchObject({ runId: null, after: "30" });
+    expect(stub.apiCalls()).toEqual([]);
+  });
+
   it("a run being ended, not yet committed, as its place is saved is waited for, and its place stays forgotten", async () => {
     await fourFamilies();
     let waited = false, committed: Promise<unknown> = Promise.resolve(), done = false;
