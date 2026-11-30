@@ -11,10 +11,9 @@ import { db, type Tx } from "@/lib/db/client";
 import { familyMoney, qboConnection, qboCustomer, type CustomerCheck, type StoredInvoice } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
-import { pluginOn } from "@/plugins";
 import { customerOfFamily, familyLinkState } from "@/plugins/quickbooks/links/links";
 import { activeFamilyOf } from "@/lib/families/session-family";
-import { isQboId, qboCustomerById, qboInvoices, type CustomerBalances, type QboGetOptions } from "@/plugins/quickbooks/connection/client";
+import { isQboId, qboCustomerById, qboFamilyBalances, qboInvoices, type QboGetOptions } from "@/plugins/quickbooks/connection/client";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
@@ -28,7 +27,7 @@ import { familyCustomers, knowsItems, mayShow, type FamilyCustomers, type MoneyR
 /** How long one request to QuickBooks may take during a page load, and (at one and a half times that) the whole read. */
 const CALL_TIMEOUT_MS = 4_000;
 /** How long one request to QuickBooks may take during the worker's read of every family. */
-export const RUN_CALL_TIMEOUT_MS = 15_000;
+const RUN_CALL_TIMEOUT_MS = 15_000;
 /** After a failed try, a page load shows what is stored for this long before QuickBooks is asked again. */
 export const RETRY_AFTER_FAILURE_MS = 30_000;
 /**
@@ -79,11 +78,11 @@ export type FamilyMoney = { familyName: string | null; figures: MoneyFigures | n
  * audited as a difference that isn't one. So the two are compared only when the cache holds nothing under the family
  * but the customers whose invoices were read.
  */
-export async function balanceCoversTheSame(familyQboId: string, family: FamilyCustomers, tx?: Tx): Promise<boolean> {
+async function balanceCoversTheSame(familyQboId: string, family: FamilyCustomers, tx: Tx): Promise<boolean> {
   if (family.othersUnder) return false;
   const under = [...family.customers.keys()].filter((id) => id !== familyQboId);
   if (!under.length) return true;
-  const [deeper] = await (tx ?? db).select({ qboId: qboCustomer.qboId }).from(qboCustomer).where(inArray(qboCustomer.parentQboId, under)).limit(1);
+  const [deeper] = await tx.select({ qboId: qboCustomer.qboId }).from(qboCustomer).where(inArray(qboCustomer.parentQboId, under)).limit(1);
   return deeper === undefined;
 }
 
@@ -104,10 +103,8 @@ const isFresh = (row: MoneyRow | undefined, source: string | null, family: Famil
   mayShow(row, source, family) && knowsItems(row) && Date.now() - row.readAt.getTime() < freshSeconds * 1000
   // A buy-out invoice was made or voided since the read (src/plugins/quickbooks/buyouts/writes.ts): QuickBooks is read again.
   && !(row.staleAt && row.staleAt >= row.readAt);
-/** How a family is stamped when an answer about several is refused (./sweep.ts): no read of its own failed, so its page asks QuickBooks as ever. */
-export const BAD_TOGETHER = "bad_together";
 const failedJustNow = (row: MoneyRow | undefined): boolean =>
-  Boolean(row?.failedAt && row.failedCode !== BAD_TOGETHER && (!row.readAt || row.failedAt > row.readAt) && Date.now() - row.failedAt.getTime() < RETRY_AFTER_FAILURE_MS);
+  Boolean(row?.failedAt && (!row.readAt || row.failedAt > row.readAt) && Date.now() - row.failedAt.getTime() < RETRY_AFTER_FAILURE_MS);
 
 let live = 0;
 const waiting: ((got: boolean) => void)[] = [];
@@ -131,48 +128,77 @@ function givePlace(): void {
  */
 type ReadHow = { kind: "page"; timeoutMs: number } | { kind: "run"; timeoutMs: number; pace: () => Promise<void> };
 
-export type Read =
+type Read =
   | { ok: true; realmId: string; invoices: StoredInvoice[]; totalCents: number; currency: string | null; balanceWithJobsCents: number | null; checks: CustomerCheck[] | null }
   | { ok: false; code: string };
 
-/**
- * One customer's own balance beside the sum of its open invoices. Null when the balance isn't there or can't be read
- * (never zero, never agreement), and `other_currency` when its open invoices are in another currency than its own,
- * which can't be compared.
- */
-export function checkOf(customerQboId: string, name: string | null, customer: CustomerBalances | null | undefined, invoices: readonly StoredInvoice[]): CustomerCheck | "other_currency" | null {
-  const balanceCents = toCents(customer?.Balance);
-  if (!customer || balanceCents === null) return null;
-  const open = invoices.filter((i) => i.customerQboId === customerQboId && i.balanceCents > 0);
-  const currency = currencyOf((customer.CurrencyRef as { value?: unknown } | null | undefined)?.value);
-  if (open.some((i) => i.currency !== currency)) return "other_currency";
-  return { customerQboId, name, balanceCents, invoicesCents: open.reduce((sum, i) => sum + i.balanceCents, 0), currency };
-}
+type Check = { checks: CustomerCheck[] | null; balanceWithJobsCents: number | null };
 
 /**
  * The cross-check made customer by customer (v1 spec §8.3), for the worker's read: QuickBooks' own balance for each
  * customer whose invoices the family is shown (Customer.Balance, which leaves sub-customers out), beside the sum of
  * that customer's open invoices from the same read. `checks` is null when it couldn't be done for every one of them.
  * A customer whose open invoices are in another currency than its own is not compared. The family customer's
- * BalanceWithJobs comes with its record, and is kept when it covers the same customers as the total.
+ * BalanceWithJobs comes with its record, and is kept when it covers the same customers as the total. `read` gives each
+ * customer's record.
  */
-async function checkCustomers(familyQboId: string, family: FamilyCustomers, invoices: StoredInvoice[], comparable: boolean, o: QboGetOptions):
-  Promise<{ checks: CustomerCheck[] | null; balanceWithJobsCents: number | null }> {
+async function checkCustomers(familyQboId: string, family: FamilyCustomers, invoices: StoredInvoice[], comparable: boolean,
+  read: (customerQboId: string) => Promise<Record<string, unknown> | null>): Promise<Check> {
   const checks: CustomerCheck[] = [];
   let balanceWithJobsCents: number | null = null;
   for (const [customerQboId, name] of family.customers) {
     let customer: Record<string, unknown> | null;
-    try { customer = await qboCustomerById(customerQboId, o); } catch (e) { if (e instanceof QboError) return { checks: null, balanceWithJobsCents }; throw e; }
-    const check = checkOf(customerQboId, name, customer, invoices);
-    if (check === null) return { checks: null, balanceWithJobsCents };
-    if (customerQboId === familyQboId && comparable) balanceWithJobsCents = toCents(customer?.BalanceWithJobs);
-    if (check !== "other_currency") checks.push(check);
+    try { customer = await read(customerQboId); } catch (e) { if (e instanceof QboError) return { checks: null, balanceWithJobsCents }; throw e; }
+    const balanceCents = toCents(customer?.Balance);
+    if (!customer || balanceCents === null) return { checks: null, balanceWithJobsCents };
+    if (customerQboId === familyQboId && comparable) balanceWithJobsCents = toCents(customer.BalanceWithJobs);
+    const open = invoices.filter((i) => i.customerQboId === customerQboId && i.balanceCents > 0);
+    const currency = currencyOf((customer.CurrencyRef as { value?: unknown } | null | undefined)?.value);
+    if (open.some((i) => i.currency !== currency)) continue;
+    checks.push({ customerQboId, name, balanceCents, invoicesCents: open.reduce((sum, i) => sum + i.balanceCents, 0), currency });
   }
   return { checks, balanceWithJobsCents };
 }
 
+/** QuickBooks refused the balances query, or its answer couldn't be read: the customers are read by id. Anything else is a failure of that read, as one by id is. */
+const QUERY_UNUSABLE = new Set(["http_400", "http_413", "http_414", "fault", "bad_answer"]);
+
+/**
+ * That check, in one query for the family's own customers where it can only say what the last one did: that every
+ * balance agrees with the invoices just read. The query may confirm that and nothing else. The customers are read by
+ * id, as they always were and none of them from the query, when:
+ * - there is one customer, which costs the same;
+ * - the last check doesn't say, for each customer, that it agreed, or the family's total didn't (a difference on
+ *   record is changed or cleared only by reads by id; with no finished check there is no telling whether there was one);
+ * - the query is refused, its answer isn't exactly those customers, or anything in it differs: a balance, the total, or
+ *   a currency from the one last read by id.
+ * A query that fails as a read by id may (no answer, a server error, too many requests) ends the check as one does.
+ */
+async function checkForRun(familyQboId: string, family: FamilyCustomers, shown: Figures & { invoices: StoredInvoice[] }, comparable: boolean,
+  before: MoneyRow | undefined, o: QboGetOptions): Promise<Check> {
+  const check = (read: Parameters<typeof checkCustomers>[4]) => checkCustomers(familyQboId, family, shown.invoices, comparable, read);
+  const byId = () => check((id) => qboCustomerById(id, o));
+  const ids = [...family.customers.keys()];
+  const last = before && before.realmId === o.realmId ? before : null;
+  const currencies = new Map((last?.customerChecks ?? []).map((c) => [c.customerQboId, c.currency]));
+  const agreed = last !== null && ids.every((id) => currencies.has(id)) && differing(last.customerChecks).length === 0 && !totalDiffers(last)
+    && !(comparable && (last.balanceWithJobsCents === null || shown.currency === null));
+  if (ids.length === 1 || !agreed) return byId();
+  let balances: Awaited<ReturnType<typeof qboFamilyBalances>>;
+  try { balances = await qboFamilyBalances(ids, o); } catch (e) {
+    if (!(e instanceof QboError)) throw e;
+    return QUERY_UNUSABLE.has(e.code) ? byId() : { checks: null, balanceWithJobsCents: null };
+  }
+  if (balances === null) return byId();
+  const found = await check(async (id) => balances.get(id) ?? null);
+  const confirmed = found.checks?.length === ids.length && differing(found.checks).length === 0
+    && found.checks.every((c) => c.currency === currencies.get(c.customerQboId))
+    && (!comparable || found.balanceWithJobsCents === shown.totalCents);
+  return confirmed ? found : byId();
+}
+
 /** One read of a family's invoices from QuickBooks, refused before anything is asked unless it is certain to be the right company. */
-async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers | null, tx: Tx, how: ReadHow): Promise<Read> {
+async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers | null, before: MoneyRow | undefined, tx: Tx, how: ReadHow): Promise<Read> {
   const fail = (code: string): Read => ({ ok: false, code });
   // Never the wrong company: QuickBooks is connected, and to the company the roster cache (and so this family's
   // customer ids) was read from. Every request then checks the company again as it is sent (`realmId`).
@@ -190,7 +216,7 @@ async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers |
   try {
     const shown = shownInvoices(await qboInvoices(ids, o), family.customers, utcDay());
     if (!shown) return fail("bad_answer");
-    if (how.kind === "run") return { ok: true, realmId, ...shown, ...(await checkCustomers(familyQboId, family, shown.invoices, comparable, o)) };
+    if (how.kind === "run") return { ok: true, realmId, ...shown, ...(await checkForRun(familyQboId, family, shown, comparable, before, o)) };
     // QuickBooks' own balance, as a cross-check only (v1 spec §8.3): the figure a parent sees never waits on it. It is
     // not asked for when it would count customers the total leaves out: there is then nothing to compare it with.
     let balanceWithJobsCents: number | null = null;
@@ -208,12 +234,9 @@ async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers |
 const differing = (checks: CustomerCheck[] | null) => (checks ?? []).filter((c) => c.balanceCents !== c.invoicesCents)
   .map((c) => ({ customerQboId: c.customerQboId, balanceCents: c.balanceCents, invoicesCents: c.invoicesCents, currency: c.currency }));
 
-/** Whether QuickBooks' balance for the whole family, when there is one to compare, isn't the sum of its open invoices. */
-const familyDiffers = (r: Figures) => r.currency !== null && r.balanceWithJobsCents !== null && r.balanceWithJobsCents !== r.totalCents;
-type Figures = { totalCents: number | null; currency: string | null; balanceWithJobsCents: number | null };
-/** Every difference a family's figures hold, as one text: the same text twice is the same differences, or none, twice. */
-export const differencesIn = (r: Figures, checks: CustomerCheck[] | null): string =>
-  JSON.stringify([differing(checks).sort((a, b) => (a.customerQboId < b.customerQboId ? -1 : 1)), familyDiffers(r) ? [r.totalCents, r.balanceWithJobsCents] : null]);
+type Figures = { totalCents: number | null; currency: string | null };
+/** Whether QuickBooks' own balance for the whole family, when there is one to compare, isn't what its invoices add up to. */
+const totalDiffers = (f: Figures & { balanceWithJobsCents: number | null }): boolean => f.currency !== null && f.balanceWithJobsCents !== null && f.balanceWithJobsCents !== f.totalCents;
 
 export type ReadOutcome = { ok: true } | { ok: false; code: string };
 
@@ -227,12 +250,7 @@ async function readAndKeep(tx: Tx, familyId: AppFamilyId, familyQboId: string, b
   // answering marks the row behind (staleAt) after this, so the next look reads it again rather than taking these
   // figures, which may not hold it, as current (isFresh, and the daily check of buy-out invoices).
   const askedAt = new Date();
-  const read = await readFromQuickBooks(familyQboId, family, tx, how);
-  return keepRead(tx, familyId, before, read, { kind: how.kind, askedAt });
-}
-
-/** Keeps what one read brought (readAndKeep()), or records that it failed; `checkedAt`, when the run's check was made, now unless told. */
-async function keepRead(tx: Tx, familyId: AppFamilyId, before: MoneyRow | undefined, read: Read, how: { kind: ReadHow["kind"]; askedAt: Date; checkedAt?: Date; aloneUntil?: Date }): Promise<ReadOutcome> {
+  const read = await readFromQuickBooks(familyQboId, family, before, tx, how);
   const now = new Date();
   // The company the cache belongs to changed while QuickBooks was answering: these figures are the old company's.
   const outcome: Read = read.ok && (await getRosterSource(tx)) !== read.realmId ? { ok: false, code: "other_company" } : read;
@@ -240,18 +258,18 @@ async function keepRead(tx: Tx, familyId: AppFamilyId, before: MoneyRow | undefi
     // The worker's run listed a family the cache no longer holds as one (made inactive, or moved under another, while
     // the run read): nothing was asked of QuickBooks and nothing failed, so nothing is stamped on a row for it.
     if (how.kind === "run" && outcome.code === "not_a_family") return { ok: false, code: outcome.code };
-    const failed = { failedAt: now, failedCode: outcome.code.slice(0, 40), updatedAt: now, ...(how.aloneUntil ? { readAloneUntil: how.aloneUntil } : {}) };
+    const failed = { failedAt: now, failedCode: outcome.code.slice(0, 40), updatedAt: now };
     await tx.insert(familyMoney).values({ familyId, ...failed }).onConflictDoUpdate({ target: familyMoney.familyId, set: failed });
     return { ok: false, code: outcome.code };
   }
   const customers = differing(outcome.checks);
-  const differs = familyDiffers(outcome) || customers.length > 0;
+  const differs = totalDiffers(outcome) || customers.length > 0;
   const auditedToday = before?.mismatchAuditedAt != null && utcDay(before.mismatchAuditedAt) === utcDay(now);
   const figures = {
-    realmId: outcome.realmId, readAt: how.askedAt, invoices: outcome.invoices, totalCents: outcome.totalCents, currency: outcome.currency,
+    realmId: outcome.realmId, readAt: askedAt, invoices: outcome.invoices, totalCents: outcome.totalCents, currency: outcome.currency,
     balanceWithJobsCents: outcome.balanceWithJobsCents, updatedAt: now, ...(differs && !auditedToday ? { mismatchAuditedAt: now } : {}),
     // A page load leaves the worker's customer check as it was: that is a record of its own read, with its own time.
-    ...(how.kind === "run" ? { checkedAt: outcome.checks ? how.checkedAt ?? now : null, customerChecks: outcome.checks } : {}),
+    ...(how.kind === "run" ? { checkedAt: outcome.checks ? now : null, customerChecks: outcome.checks } : {}),
   };
   await tx.insert(familyMoney).values({ familyId, ...figures }).onConflictDoUpdate({ target: familyMoney.familyId, set: figures });
   if (differs && !auditedToday) {
@@ -332,71 +350,6 @@ export async function readFamilyForRun(familyId: AppFamilyId, familyQboId: strin
     const before = await storedRow(familyId, tx);
     return readAndKeep(tx, familyId, familyQboId, before, await familyCustomers(familyQboId, tx), { kind: "run", timeoutMs: o.timeoutMs ?? RUN_CALL_TIMEOUT_MS, pace: o.pace });
   });
-}
-
-/**
- * The company the run may read money from and keep it for now: QuickBooks is turned on, connected, and to the company
- * the roster cache (and so every family's customer ids) was read from. Null otherwise.
- */
-export async function moneyCompany(tx?: Tx): Promise<string | null> {
-  if (!(await pluginOn("quickbooks", tx))) return null;
-  const [connection] = await (tx ?? db).select({ realmId: qboConnection.realmId, refresh: qboConnection.refreshTokenCiphertext }).from(qboConnection);
-  return connection?.realmId && connection.refresh && (await getRosterSource(tx)) === connection.realmId ? connection.realmId : null;
-}
-
-/** Which writing of a stored row this is: Postgres' own mark, new with every change of the row, so no two clocks are ever compared. */
-export const rowVersion = sql<string>`${familyMoney}.xmin::text`;
-
-/** One family's part of a query that asked about several (./sweep.ts), and what the portal held for it just before QuickBooks was asked. */
-export type BatchedRead = {
-  familyId: AppFamilyId; familyQboId: string; realmId: string;
-  /** Its stored row's version (rowVersion). */
-  version: string;
-  family: FamilyCustomers; comparable: boolean;
-  askedAt: Date; checkedAt: Date;
-  read: Read;
-  /** For a refused answer: until when the run reads this family alone (family_money.read_alone_until). */
-  aloneUntil?: Date;
-};
-
-/** Whose invoices a family's are, as one text: its customers with their names, in no order. */
-const customersAs = (f: FamilyCustomers) => JSON.stringify([f.othersUnder, [...f.customers].sort(([a], [b]) => (a < b ? -1 : 1))]);
-
-/**
- * Keeps one family's part of such a query, in a transaction of its own under the family's lock, asking QuickBooks
- * nothing. Everything it was read by is looked at again under the lock, and `changed` means nothing was written: the
- * family's link, its customers, the company or QuickBooks being on is not as it was, or its stored row was written
- * since just before QuickBooks was asked. A page load that had already answered by then was asked before this read; any
- * other, begun before or after it, has written the row since, and its figures are never replaced by these. So has a
- * buy-out invoice made or voided since (`staleAt`). The run then reads the family alone.
- *
- * The row itself is locked before anything is looked at, since some change or delete it without the family's lock (a
- * buy-out's or a move's stale mark, a change of shape, the clear of a change of company): each is either seen here, or
- * waits until this is kept and then marks or deletes it.
- */
-export async function keepBatchedRead(b: BatchedRead): Promise<(ReadOutcome & { version: string }) | "changed"> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${familyLock(b.familyId)})`);
-    const [stored] = await tx.select({ row: familyMoney, version: rowVersion }).from(familyMoney).where(eq(familyMoney.familyId, b.familyId)).for("update");
-    if (stored?.version !== b.version) return "changed";
-    if ((await customerOfFamily(b.familyId, tx)) !== b.familyQboId || (await moneyCompany(tx)) !== b.realmId) return "changed";
-    const family = await familyCustomers(b.familyQboId, tx);
-    if (!family || customersAs(family) !== customersAs(b.family) || (await balanceCoversTheSame(b.familyQboId, family, tx)) !== b.comparable) return "changed";
-    const outcome = await keepRead(tx, b.familyId, stored.row, b.read, { kind: "run", askedAt: b.askedAt, checkedAt: b.checkedAt, aloneUntil: b.aloneUntil });
-    // The row's version as this leaves it, read before anyone else can write it.
-    const [kept] = await tx.select({ version: rowVersion }).from(familyMoney).where(eq(familyMoney.familyId, b.familyId));
-    return { ...outcome, version: kept!.version };
-  });
-}
-
-/**
- * Whether a family's row is still as keepBatchedRead() left it, and the family still linked to the same customer: not
- * once its row was written again or deleted (a page load, an unlink, a change of shape or of company).
- */
-export async function keptAs(familyId: AppFamilyId, familyQboId: string, version: string): Promise<boolean> {
-  if ((await customerOfFamily(familyId)) !== familyQboId) return false;
-  const [row] = await db.select({ version: rowVersion }).from(familyMoney).where(eq(familyMoney.familyId, familyId));
-  return row?.version === version;
 }
 
 /** Two page loads for one family in this process share one read: the second waits for the first and shows what it brought. */

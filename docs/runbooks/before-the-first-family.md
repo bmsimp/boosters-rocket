@@ -117,7 +117,7 @@ the club's real books it only reads.
 
 1. **On the proof-of-concept host** (connected to the Intuit sandbox), as an Admin, open Settings, QuickBooks, **Check
    the portal's requests**, and select **Run the check**. It takes a minute or two.
-   **Pass:** **The last check** says "Every request the check tried got the expected answer", against "An Intuit sandbox company
+   **Pass:** **The last check** says "Every request answered as the portal expects", against "An Intuit sandbox company
    (reads and changes)"; no row under **Changing (sandbox only)** reads "Not tried"; and Health's QuickBooks line says
    when the requests were last checked. A "Noted" row is a fact the check recorded, not a failure: "Pay links on
    invoices" is noted when the check's own invoice comes back without a Pay link, and "A Pay link on a buy-out
@@ -680,11 +680,7 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
    read sensibly too: when the daily check and the reminders last looked, and nothing that needs attention.
    **If not:**
    [Health page warnings, every family's invoices](health-warnings.md#every-familys-invoices), and that page's entry
-   for the line. Its requests are counted on only once **Check the portal's requests** has shown **Invoices for 50
-   customers in one request**, **Which customer each invoice is for** and **Every active customer's balance, read
-   together** as expected on the club's books (with changes off, it only reads). With fewer than 50 customers the first
-   reads **Not tried**, and with nobody owing anything so does the second: go by the second day's read. That one, not
-   the first, reads families together: in the audit log, its row's `readTogether` should be nearly all of its `read`.
+   for the line.
 5. **The products and services:** on a payment requirement's page, **Read the list from QuickBooks**.
    **Pass:** the club's items are listed and a requirement can name its own. **If not:** note what the page said.
 6. **Read Accounting links against the real books** (`/staff/links`, Accounting links under Families; it takes the

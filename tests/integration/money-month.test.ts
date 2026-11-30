@@ -21,16 +21,18 @@ beforeAll(async () => { stub = await startQboStub(); stubBase.url = stub.base; }
 afterAll(() => stub.close());
 beforeEach(async () => { await resetDb(); stub.reset(); });
 
+/** What the stub counts in the two months below. */
+const QUIET = 0, FIRST = 0;
 const HOUR = 3_600_000;
 const lastAudit = async () => (await db.select().from(auditLog).orderBy(asc(auditLog.id))).filter((r) => r.action.startsWith("money.read_all")).at(-1)!.after;
 const asked = () => requestsMade(stub);
 /**
  * Thirty daily runs of the 159-family club, each with the products and services it ends with, over books that change
  * between them as a club's do. What is assumed, each day: three new invoices, and five paid in full. In the month: four
- * credits that aren't yet applied to an invoice, each applied a week later (a new difference, and one that is gone, each
- * read again alone), two payments made while the run reads, and one answer of "too many requests", tried again. One page
- * of customers and one of each list; nobody presses Read every family now; no outage. Parents' page loads are counted
- * apart (`parent`): each asks QuickBooks at most twice.
+ * credits that aren't yet applied to an invoice, each applied a week later (a family with one is read by id until the run
+ * after it is gone), two payments made while the run reads, and one answer of "too many requests", tried again. No
+ * family with more invoices than one page; nobody presses Read every family now; no outage. Parents' page loads are
+ * counted apart (`parent`): each asks QuickBooks at most twice.
  */
 describe("a month of daily runs, for the 159 families of 570 customers", () => {
   const CREDITS = [2, 6, 10, 14], MID_RUN = [8, 22], THROTTLED = 15;
@@ -68,9 +70,8 @@ describe("a month of daily runs, for the 159 families of 570 customers", () => {
   it("a quiet month, with every family linked and read before", async () => {
     const ids = await seedClub(stub, 159, 570);
     const perDay = await month(async () => ids);
-    expect(perDay.filter((n) => n === 19).length).toBeGreaterThan(15); // the 18 and the products
-    expect(Math.max(...perDay)).toBeLessThan(40);
-    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(620);
+    expect(Math.min(...perDay)).toBe(319); // the 318 and the products
+    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(QUIET);
   }, 400_000);
 
   it("the first month, with families linked as they come, about five a day", async () => {
@@ -87,6 +88,6 @@ describe("a month of daily runs, for the 159 families of 570 customers", () => {
       return linked;
     });
     expect(done).toBe(159);
-    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(1_195);
+    expect(perDay.reduce((sum, n) => sum + n, 0)).toBe(FIRST);
   }, 400_000);
 });

@@ -24,7 +24,7 @@ export const runCheckAction = pluginAction("quickbooks", P, async (ctx): Promise
   return {
     ok: true,
     ...(r.outcome === "passed" ? {} : { attention: true as const }),
-    message: r.outcome === "passed" ? "The check is done: every request the check tried got the expected answer. The results are below."
+    message: r.outcome === "passed" ? "The check is done: every request answered as the portal expects. The results are below."
       : r.outcome === "not_as_expected" ? "The check is done, and some requests didn't answer as the portal expects. The results are below."
         : r.outcome === "incomplete" ? "The check is done, but some changes weren't tried. The results below say which and why; run it again once that is put right."
           : "The check stopped before it finished. The results below say where and why.",

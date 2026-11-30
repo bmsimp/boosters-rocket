@@ -21,5 +21,5 @@ export const askForMoneyRunAction = pluginAction("quickbooks", P, async (ctx): P
   const r = await askForMoneyRun({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P });
   if (!r.ok) return { ok: false, errors: [REFUSED[r.reason]!] };
   revalidatePath("/staff/balances");
-  return { ok: true, message: "Asked. The worker starts within a minute; this page shows how far it has got." };
+  return { ok: true, message: "Asked. The worker starts within a minute and reads one family at a time; this page shows how far it has got." };
 });

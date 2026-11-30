@@ -127,7 +127,7 @@ describe("the Balances page", () => {
     const stub = await startQboStub();
     try {
       await connectCompany(stub);
-      expect(await askForMoneyRunAction()).toEqual({ ok: true, message: "Asked. The worker starts within a minute; this page shows how far it has got." });
+      expect(await askForMoneyRunAction()).toEqual({ ok: true, message: "Asked. The worker starts within a minute and reads one family at a time; this page shows how far it has got." });
       expect(revalidatedPaths()).toContain("/staff/balances");
       expect((await audits("money.read_all.ask")).map((r) => [r.actorId, r.permission])).toEqual([[treasurer.id, "Finance.Balance.Read"]]);
       expect(textOf(await renderPage(BalancesPage))).toContain("A read of every family is asked for. The worker starts it within a minute.");

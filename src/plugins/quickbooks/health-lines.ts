@@ -113,10 +113,10 @@ export async function quickbooksHealthLines(now: Date): Promise<HealthLine[]> {
   const moneyAge = moneyRun.last ? now.getTime() - Date.parse(moneyRun.last.finishedAt) : null;
   const money: Verdict = !conn.connected || conn.needsAdmin ? { state: "off", word: "Not running", says: "Reads every family's invoices once a day while QuickBooks is connected. It waits until QuickBooks is connected again." }
     : moneyRun.running ? { state: "ok", word: "Reading", says: `Reading every family's invoices now: ${moneyRun.running.read} read so far.` }
-      : !moneyRun.last ? { state: "off", word: "Not yet run", says: "Hasn't run yet. The worker reads every family's invoices once a day, so Balances shows what each family owes." }
+      : !moneyRun.last ? { state: "off", word: "Not yet run", says: "Hasn't run yet. The worker reads every family's invoices once a day, one family at a time, so Balances shows what each family owes." }
         : !moneyRun.last.ok ? { state: "attention", word: "Needs attention", says: "The last read of every family's invoices stopped part way. The worker carries on from there 15 minutes later." }
           : moneyAge !== null && moneyAge > MONEY_OLD_MS ? { state: "attention", word: "Needs attention", says: "The last read of every family's invoices finished more than 2 days ago. It should run once a day." }
-            : { state: "ok", word: "Working", says: "Once a day, reads every family's invoices from QuickBooks, for the Balances page and the parents' pages." };
+            : { state: "ok", word: "Working", says: "Once a day, reads every family's invoices from QuickBooks, one family at a time, for the Balances page and the parents' pages." };
   lines.push({ key: "money", title: "Every family's invoices", ...money, times: moneyTimes, fix: money.state === "attention" ? moneyFix : null,
     notes: [...(moneyRun.last && !moneyRun.last.ok && moneyRun.last.detail ? [moneyRun.last.detail] : []), ...(moneyRun.asked ? ["A staff member asked for a read; the worker starts it within a minute."] : [])] });
 

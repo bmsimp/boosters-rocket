@@ -84,7 +84,7 @@ export async function lastCheck(): Promise<LastCheck> {
 export function lastCheckWords(l: LastCheck): string {
   if (!l) return "The portal's requests to QuickBooks haven't been checked against a company yet.";
   const against = l.environment === "sandbox" ? (l.writes ? "an Intuit sandbox company, reads and changes" : "an Intuit sandbox company, reads only") : "the club's real books, reads only";
-  if (l.outcome === "passed") return `Last checked against ${against}: every request the check tried got the expected answer.`;
+  if (l.outcome === "passed") return `Last checked against ${against}: every request answered as the portal expects.`;
   if (l.outcome === "incomplete") return `Last checked against ${against}: every request tried answered as the portal expects, but ${l.notTried === 1 ? "1 of the changes wasn't" : `${l.notTried} of the changes weren't`} tried, so the check should be run again.`;
   if (l.outcome === "not_as_expected") return `Last checked against ${against}: ${l.notAsExpected === 1 ? "1 request didn't" : `${l.notAsExpected} requests didn't`} answer as the portal expects.`;
   return `The last check, against ${against}, didn't finish.`;

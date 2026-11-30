@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const STATE = { as_expected: "done", learned: "done", not_as_expected: "todo", not_run: "waived" } as const;
 const AGAINST = (r: Pick<RunView, "environment" | "writes">) => (r.environment === "production" ? "The club's real books (reads only)" : r.writes ? "An Intuit sandbox company (reads and changes)" : "An Intuit sandbox company (reads only)");
 const RESULT_WORDS: Record<NonNullable<RunView["outcome"]>, string> = {
-  passed: "Every request the check tried got the expected answer", not_as_expected: "Some requests didn't answer as the portal expects",
+  passed: "Every request answered as the portal expects", not_as_expected: "Some requests didn't answer as the portal expects",
   incomplete: "Finished, but some changes weren't tried", stopped: "Stopped before it finished", cut_off: "Cut off before it finished",
 };
 
@@ -24,18 +24,12 @@ function Found({ r }: { r: CheckResult }) {
   const x = expectation(r.key);
   if (!x) return null;
   if (r.outcome === "not_run") return <>{notRunWords(r.code)}</>;
-  const ifNot = typeof x.ifNot === "function" ? x.ifNot(r.learned) : x.ifNot;
-  // Pages that didn't line up may only mean a record changed, and the code's words say so. So may reads made at
-  // different times that gave different answers, of the rows that compare them (`compared`). Nothing yet says the portal must.
-  const codeChange = x.codeChange && r.code !== "pages_moved";
-  const mayHaveChanged = r.learned.compared !== undefined && [r.learned.differ, r.learned.missing].some((n) => typeof n === "number" && n > 0);
   const learned = Object.keys(r.learned).length ? x.learned(r.learned) : `QuickBooks answered with ${codeWords(r.code)}.`;
   return (
     <>
       <p>{learned}</p>
-      {r.outcome === "not_as_expected" && ifNot && <p>{ifNot}{mayHaveChanged ? " A record may have changed during the check, so run it again; if this keeps happening, tell whoever maintains the portal."
-        : codeChange ? " This is a change to the portal for whoever maintains it; the check changes nothing by itself." : ""}</p>}
-      {r.outcome === "not_as_expected" && codeChange && <p className="hint">For the maintainer: {x.where}.</p>}
+      {r.outcome === "not_as_expected" && x.ifNot && <p>{x.ifNot}{x.codeChange ? " This is a change to the portal for whoever maintains it; the check changes nothing by itself." : ""}</p>}
+      {r.outcome === "not_as_expected" && x.codeChange && <p className="hint">For the maintainer: {x.where}.</p>}
     </>
   );
 }
@@ -73,7 +67,7 @@ export default async function CheckRequestsPage() {
         {view.environment === "production"
           ? <Notice tone="info" live="none">This is the club&apos;s real books, so the check only reads. The requests that change things are off: they would make test families and an invoice in the real books. To check those, connect an Intuit sandbox company and run it there.</Notice>
           : <p>It reads the customer types, the customers, the products and services and some invoices. Then, in this Intuit sandbox company only, it makes two test families, a student and a parent, all named &ldquo;Boosters Rocket check&rdquo; with the date, and email addresses at example.com, which can receive no mail. It changes only those: their phone, address, email and name, moves the student, makes a $1.00 invoice on the student, and a second one that also carries its own address at example.com to see whether QuickBooks then gives it a Pay link (its email status stays not set, so nothing is emailed), and voids both. At the end it makes every one of them inactive. QuickBooks deletes no customer, so they stay in the sandbox, inactive.</p>}
-        <p>It takes a minute or two. Nothing it finds changes how the portal works: where a request answers differently, the result says what to do.</p>
+        <p>It takes a minute or two. Nothing it finds changes how the portal works: where a request answers differently, the result says so, and that is a change for whoever maintains the portal.</p>
       </section>
 
       {view.open.length > 0 && (

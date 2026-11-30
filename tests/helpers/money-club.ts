@@ -1,5 +1,5 @@
 import { db } from "@/lib/db/client";
-import { familyMoney, qboCustomer } from "@/lib/db/schema";
+import { familyMoney, qboCustomer, type CustomerCheck } from "@/lib/db/schema";
 import { linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { syncAppRecords } from "./app-records";
 import { connectCompany, stubInvoice } from "./money";
@@ -26,15 +26,18 @@ export async function seedClub(stub: QboStub, families: number, customers: numbe
   stub.customers = rows.map((c) => ({ Id: c.qboId, DisplayName: "x", Balance: 0, BalanceWithJobs: 0, ...(c.parentQboId ? { ParentRef: { value: c.parentQboId } } : {}) }));
   stub.invoices = cache.map((c, i) => stubInvoice(String(i + 1), c.qboId, { Balance: 0 }));
   const ids = cache.map((c) => c.qboId);
-  if (!o.unread) await storeFirstReads(ids);
+  if (!o.unread) await storeFirstReads(rows.map((c) => [c.qboId, c.parentQboId ?? null]));
   return ids;
 }
 
-/** A first read of each of these families a day ago, with nothing owed, as the run leaves it. */
-export async function storeFirstReads(ids: string[]): Promise<void> {
+/** A first read of each family a day ago, with nothing owed and every customer's balance agreeing, as the run leaves it: each customer with the family it is under, if any. */
+async function storeFirstReads(customers: [string, string | null][]): Promise<void> {
+  const ids = customers.filter(([, parent]) => parent === null).map(([id]) => id);
+  const checks = new Map(ids.map((id) => [id, [] as CustomerCheck[]]));
+  for (const [customerQboId, parent] of customers) checks.get(parent ?? customerQboId)!.push({ customerQboId, name: null, balanceCents: 0, invoicesCents: 0, currency: "USD" });
   const readAt = new Date(Date.now() - 24 * 3_600_000);
   const { familyOfCustomer } = await linksOfCustomers({ families: ids, students: [] });
-  const stored = ids.map((id) => ({ familyId: familyOfCustomer.get(id)!, realmId: MONEY_REALM, readAt, invoices: [], totalCents: 0, currency: "USD", balanceWithJobsCents: 0, customerChecks: [], checkedAt: readAt }));
+  const stored = ids.map((id) => ({ familyId: familyOfCustomer.get(id)!, realmId: MONEY_REALM, readAt, invoices: [], totalCents: 0, currency: "USD", balanceWithJobsCents: 0, customerChecks: checks.get(id)!, checkedAt: readAt }));
   for (let i = 0; i < stored.length; i += 500) await db.insert(familyMoney).values(stored.slice(i, i + 500));
 }
 
@@ -44,7 +47,6 @@ export function requestsMade(stub: QboStub) {
   const queries = calls.filter((c) => c.path.endsWith("/query")).map((c) => c.query.get("query") ?? "");
   const said = {
     balances: queries.filter((q) => q.startsWith("select Id, Balance, BalanceWithJobs, CurrencyRef from Customer")).length,
-    owners: queries.filter((q) => q.startsWith("select Id, CustomerRef from Invoice")).length,
     byId: calls.filter((c) => /\/customer\/\d+$/.test(c.path)).length,
     invoices: queries.filter((q) => q.startsWith("select * from Invoice")).length,
     all: calls.length,

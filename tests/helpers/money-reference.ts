@@ -1,5 +1,5 @@
-// The worker's read of every family as it was before families were read together (main at 45bd96b7): one family at a
-// time, its invoices and then each of its customers by id. Kept here, and nowhere under src/, as what the run must still
+// The worker's read of every family as it was before one query read a family's balances (main at 0b33f00e): one family
+// at a time, its invoices and then each of its customers by id. Kept here, and nowhere under src/, as what the run must still
 // say (tests/integration/money-same-results.test.ts). Copied from readFamilyForRun(), readAndKeep(),
 // readFromQuickBooks(), checkCustomers() and balanceCoversTheSame() of src/plugins/quickbooks/money/family-money.ts and
 // runMoneyJob() of sweep.ts, less what a whole run in one wake doesn't use (page loads, the wake's budget, starting a

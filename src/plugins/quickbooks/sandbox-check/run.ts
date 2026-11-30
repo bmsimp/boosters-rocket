@@ -7,16 +7,14 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import {
-  BATCH_CUSTOMERS, CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, INVOICE_INCLUDE, INVOICE_QUERIES, INVOICE_WRITES, isQboId,
-  qboCustomerBalances, qboCustomerById, qboCustomerTypes, qboGet, qboInvoiceOwners, qboInvoices, qboInvoicesOfBatch, qboItems, qboQueryAll, type CustomerAddress,
+  CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, INVOICE_INCLUDE, INVOICE_QUERIES, INVOICE_WRITES, isQboId,
+  qboCustomerById, qboFamilyBalances, qboCustomerTypes, qboGet, qboInvoices, qboItems, qboQueryAll, type CustomerAddress,
 } from "@/plugins/quickbooks/connection/client";
 import { getShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { clubToday } from "@/lib/settings/club";
 import { CONTACT_FIELDS } from "@/lib/parents/contact-fields";
-import { sameBalances, splitByFamily } from "@/plugins/quickbooks/money/batch-rules";
-import { shownInvoices } from "@/plugins/quickbooks/money/invoices";
 import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
-import { toCents } from "@/lib/cents";
+import { currencyOf, toCents } from "@/lib/cents";
 import { allAsExpected, EXPECTATIONS, untriedChanges, type ExpectationKey } from "./expectations";
 import { checkReadiness } from "./view";
 import {
@@ -236,7 +234,6 @@ class Check {
       });
       this.judgeInvoices(this.invoices);
     }
-    await this.readsOfMany(active, owing);
 
     await this.step("empty_answer", [true], async () => {
       // An id no customer has: the request matches nothing. It names no record.
@@ -261,80 +258,39 @@ class Check {
       const number = typeof c?.Balance === "number";
       this.set("own_balance", number ? "as_expected" : "not_as_expected", { number });
     });
+    await this.familyBalances();
   }
 
   /**
-   * The queries the worker's read of many families is made of (src/plugins/quickbooks/money/sweep.ts), sent as it
-   * sends them, each compared with today's read of three customers on their own. Counts only are kept. The customers
-   * are the company's own: with fewer than a full query asks about, that query isn't tried, and no id is made up.
+   * The worker's query for one family's balances (checkForRun() in src/plugins/quickbooks/money/family-money.ts), beside
+   * each of the same customers read by id. The family is a customer and those directly under it, with a balance to
+   * compare (zeros would match an answer that is always zero), one with an inactive customer first, and then the
+   * smallest. A difference is looked at once more, since one may have been paid or billed between the reads. Counts only are kept.
    */
-  private async readsOfMany(active: Raw[], owing: Raw[]): Promise<void> {
-    const o = { reason: "check" as const, signal: this.run.signal, realmId: this.run.realmId };
-    // Pages that don't line up may only mean a record changed between them, so they are read once more. Twice is a
-    // failure (`pages_moved`): nothing here can tell a change from pages QuickBooks doesn't give in order.
-    const twice = async <T>(read: () => Promise<T>): Promise<T> => {
-      try { return await read(); } catch (e) { if (e instanceof QboError && e.code === "pages_moved") return read(); throw e; }
-    };
-    const compare = owing.slice(-3).map((c) => idOf(c)!);
-    const alone1 = new Map<string, Raw[]>();
-    /** One customer's invoices, asked about alone, once a check. */
-    const aloneOf = async (id: string): Promise<Raw[]> => { if (!alone1.has(id)) alone1.set(id, await qboInvoices([id], o)); return alone1.get(id)!; };
-    // The customers compared go last: a list QuickBooks read only the start of would leave theirs out. Inactive ones make up the number.
-    const inOrder = [...active, ...this.customers.filter((c) => c.Active === false)].map(idOf).filter((id): id is string => id !== null && !compare.includes(id));
-    const asked = [...[...new Set(inOrder)].slice(0, BATCH_CUSTOMERS - compare.length), ...compare];
-    // Without the list of customers, the portal can't say how many there are.
-    if (this.results.get("customers")?.outcome !== "as_expected") {
-      for (const k of ["invoices_batch", "invoice_owners", "customer_balances"] as const) this.set(k, "not_run", {}, "needs_earlier");
-      return;
-    }
-    if (asked.length < BATCH_CUSTOMERS) this.set("invoices_batch", "not_run", {}, "too_few_customers");
-    else if (!compare.length) this.set("invoices_batch", "not_run", {}, "none_owing");
-    else await this.step("invoices_batch", [true], async () => {
-      const rows = await twice(() => qboInvoicesOfBatch(asked, o));
-      const split = splitByFamily(rows, new Map(asked.map((id) => [id, [id]])));
-      if (!split) return this.set("invoices_batch", "not_as_expected", { invoices: rows.length, asked: asked.length, unsure: true });
-      let differ = 0;
-      // Every invoice there is, and what the portal would keep of them: amounts, dates, currency, products, titles, and whether each can be paid online.
-      const said = (id: string, list: Raw[]) => {
-        const shown = shownInvoices(list, new Map([[id, null]]));
-        return JSON.stringify([list.map((i) => i.Id).sort(), shown && { ...shown, invoices: shown.invoices.map((i) => ({ ...i, payLink: i.payLink !== null })) }]);
-      };
-      let found = 0; // invoices to compare: two empty answers would match and show nothing
-      for (const id of compare) {
-        const alone = await aloneOf(id), together = split.get(id)!;
-        found += alone.length + together.length;
-        if (said(id, alone) !== said(id, together)) differ++;
+  private async familyBalances(): Promise<void> {
+    if (this.results.get("customers")?.outcome !== "as_expected") return this.set("family_balances", "not_run", {}, "needs_earlier");
+    const families = new Map<string, Raw[]>(this.customers.flatMap((c) => { const id = idOf(c); return id ? [[id, [c]]] : []; }));
+    for (const c of this.customers) if (idOf(c)) families.get(ref(c.ParentRef) ?? "")?.push(c);
+    const inactive = (f: Raw[]) => f.filter((c) => c.Active === false).length;
+    const amounts = (c: Raw | null | undefined) => [toCents(c?.Balance), toCents(c?.BalanceWithJobs)];
+    const [family] = [...families.values()].filter((f) => f.length > 1 && f.length <= 50 && f.some((c) => amounts(c).some((cents) => cents)))
+      .sort((a, b) => Number(inactive(b) > 0) - Number(inactive(a) > 0) || a.length - b.length);
+    if (!family) return this.set("family_balances", "not_run", {}, "no_family_balance");
+    await this.step("family_balances", [true], async () => {
+      const ids = family.map((c) => idOf(c)!);
+      let differ = 0, owing = false;
+      for (let tries = 0; tries < 2 && (tries === 0 || differ > 0); tries++) {
+        const together = await qboFamilyBalances(ids, { reason: "check", signal: this.run.signal, realmId: this.run.realmId });
+        if (together === null) return this.set("family_balances", "not_as_expected", { incomplete: true });
+        differ = 0;
+        for (const id of ids) {
+          const alone = await this.read(id), one = together.get(id);
+          owing ||= amounts(alone).some((cents) => cents);
+          if (JSON.stringify([amounts(one), currencyOf(ref(one?.CurrencyRef))]) !== JSON.stringify([amounts(alone), currencyOf(ref(alone?.CurrencyRef))])) differ++;
+        }
       }
-      if (found === 0) return this.set("invoices_batch", "not_run", {}, "none_to_compare");
-      this.set("invoices_batch", differ ? "not_as_expected" : "as_expected", { invoices: rows.length, asked: asked.length, compared: compare.length, differ });
-    });
-
-    if (!compare.length) this.set("invoice_owners", "not_run", {}, "none_owing");
-    else await this.step("invoice_owners", [true], async () => {
-      const owners = await twice(() => qboInvoiceOwners(new Set(compare), o));
-      let differ = 0, found = 0;
-      for (const id of compare) {
-        const alone = (await aloneOf(id)).map((i) => String(i.Id)).sort();
-        const listed = [...(owners.invoicesOf.get(id) ?? [])].sort();
-        found += alone.length + listed.length;
-        if (alone.join() !== listed.join()) differ++;
-      }
-      if (found === 0) return this.set("invoice_owners", "not_run", {}, "none_to_compare");
-      this.set("invoice_owners", differ ? "not_as_expected" : "as_expected", { compared: compare.length, differ });
-    });
-
-    if (!active.length) this.set("customer_balances", "not_run", {}, "no_customers");
-    else await this.step("customer_balances", [true], async () => {
-      const wanted = active.map((c) => idOf(c)!);
-      const balances = await twice(() => qboCustomerBalances(new Set(wanted), o));
-      const missing = wanted.filter((id) => toCents(balances.get(id)?.Balance) === null || toCents(balances.get(id)?.BalanceWithJobs) === null).length;
-      // One whose two balances differ, one that owes, and any other: what a query could get wrong in different ways.
-      const one = (group: Raw[]) => group.map(idOf).find((id) => id !== null && !chosen.includes(id));
-      const chosen: string[] = [];
-      for (const group of [active.filter((c) => toCents(c.Balance) !== toCents(c.BalanceWithJobs)), owing, active]) { const id = one(group); if (id) chosen.push(id); }
-      let differ = 0;
-      for (const id of chosen) if (!sameBalances(balances.get(id), await this.read(id))) differ++;
-      this.set("customer_balances", missing || differ ? "not_as_expected" : "as_expected", { count: balances.size, missing, compared: chosen.length, differ });
+      if (!differ && !owing) return this.set("family_balances", "not_run", {}, "no_family_balance");
+      this.set("family_balances", differ ? "not_as_expected" : "as_expected", { compared: ids.length, inactive: inactive(family), differ });
     });
   }
 

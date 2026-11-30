@@ -1058,101 +1058,6 @@ test("the Health page's Notifications line, for the owner to look at", async ({ 
   }
 });
 
-/**
- * Check the portal's requests, with the queries the daily read of many families is made of, in every state its rows can
- * be in, at each project's width (light, and dark for the first), and the passed check's sentence on QuickBooks
- * settings and Health. Made-up stored runs, taken away after; nothing is pressed, and nothing is sent.
- */
-test("the check of the portal's requests, for the owner to look at", async ({ page }, info) => {
-  const tag = "screenshots fewer-reads";
-  const batch = (learned: object, outcome = "as_expected", code: string | null = null) => ({ key: "invoices_batch", outcome, code, learned });
-  const owners = (learned: object, outcome = "as_expected", code: string | null = null) => ({ key: "invoice_owners", outcome, code, learned });
-  const balances = (learned: object, outcome = "as_expected", code: string | null = null) => ({ key: "customer_balances", outcome, code, learned });
-  // Each as the check can store it; the last three are the failures no other holds.
-  const results = {
-    expected: [batch({ invoices: 212, asked: 50, compared: 3, differ: 0 }), owners({ compared: 3, differ: 0 }), balances({ count: 570, missing: 0, compared: 3, differ: 0 })],
-    refused: [batch({}, "not_as_expected", "http_400"), owners({}, "not_as_expected", "http_400"), balances({}, "not_as_expected", "http_400")],
-    differs: [batch({ invoices: 212, asked: 50, compared: 3, differ: 1 }, "not_as_expected"), owners({ compared: 3, differ: 1 }, "not_as_expected"), balances({ count: 568, missing: 2, compared: 3, differ: 1 }, "not_as_expected")],
-    unsure: [batch({ invoices: 212, asked: 50, unsure: true }, "not_as_expected"), owners({}, "not_as_expected", "bad_answer"), balances({}, "not_as_expected", "pages_moved")],
-    noneowing: [batch({}, "not_run", "none_owing"), owners({}, "not_run", "none_owing"), balances({ count: 570, missing: 0, compared: 2, differ: 0 })],
-    nonetocompare: [batch({}, "not_run", "none_to_compare"), owners({}, "not_run", "none_to_compare"), balances({ count: 570, missing: 0, compared: 3, differ: 0 })],
-    few: [batch({}, "not_run", "too_few_customers"), owners({ compared: 1, differ: 0 }), balances({ count: 12, missing: 0, compared: 1, differ: 0 })],
-  };
-  const failed = ["refused", "differs", "unsure"];
-  try {
-    for (const [name, rows] of Object.entries(results)) {
-      await sql`DELETE FROM qbo_check_run WHERE tag = ${tag}`;
-      await sql`INSERT INTO qbo_check_run (realm_id, environment, writes, tag, started_by_label, outcome, results, started_at, finished_at)
-        VALUES (${REALM}, 'production', false, ${tag}, 'admin@club.org', ${failed.includes(name) ? "not_as_expected" : "passed"}, ${sql.json(rows)}, now() + interval '1 second', now() + interval '2 seconds')`;
-      for (const scheme of name === "expected" ? SCHEMES : (["light"] as const)) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.goto("/staff/settings/quickbooks/check");
-        const row = page.getByRole("row").filter({ hasText: "Invoices for 50 customers in one request" });
-        await expect(row).toBeVisible();
-        await settle(page);
-        await page.screenshot(shot(`quickbooks-check-${name}-${scheme}`, info.project.name));
-        // The three rows alone, large enough to read at either width.
-        for (const [key, title] of [["batch", "Invoices for 50 customers in one request"], ["owners", "Which customer each invoice is for"], ["balances", "Every active customer's balance, read together"]] as const) {
-          const one = page.getByRole("row").filter({ hasText: title });
-          await one.scrollIntoViewIfNeeded();
-          await one.screenshot({ path: `test-results/screenshots/quickbooks-check-row-${name}-${key}-${scheme}-${info.project.name}.png` });
-        }
-      }
-      if (name !== "expected") continue;
-      // The same run's sentence where else it is said: QuickBooks settings and Health.
-      await page.emulateMedia({ colorScheme: "light" });
-      await page.goto("/staff/settings/quickbooks");
-      const sentence = page.getByText("every request the check tried got the expected answer").first();
-      await expect(sentence).toBeVisible();
-      await settle(page);
-      await page.screenshot(shot("quickbooks-settings-checked", info.project.name));
-      await page.goto("/staff/settings/health");
-      await expect(page.getByText("every request the check tried got the expected answer").first()).toBeVisible();
-      await settle(page);
-      await page.screenshot(shot("health-checked", info.project.name));
-    }
-  } finally {
-    await sql`DELETE FROM qbo_check_run WHERE tag = ${tag}`;
-  }
-});
-
-/**
- * What says how the daily read works: Health's line before any run and once one has worked, and Balances once
- * Read every family now is pressed. The runs are put in here and what was there is put back; the press records an ask, which no
- * worker takes up in this run, and it is taken away.
- */
-test("Health's line and Balances' answer about the daily read, for the owner to look at", async ({ page }, info) => {
-  const runs = await sql`SELECT * FROM job_run WHERE job = 'money.read_all'`;
-  const [state] = await sql`SELECT value FROM setting WHERE key = 'money.run'`;
-  const line = page.locator('li[data-health="money"]');
-  const look = async (name: string, says: string) => {
-    await page.goto("/staff/settings/health");
-    await expect(line).toContainText(says);
-    await settle(page);
-    await page.screenshot(shot(`health-money-${name}`, info.project.name));
-    await line.screenshot({ path: `test-results/screenshots/health-money-line-${name}-${info.project.name}.png` });
-  };
-  try {
-    await sql`DELETE FROM job_run WHERE job = 'money.read_all'`;
-    await sql`DELETE FROM setting WHERE key = 'money.run'`;
-    await look("not-yet", "The worker reads every family's invoices once a day, so Balances shows what each family owes.");
-    await sql`INSERT INTO job_run (job, started_by, started_at, finished_at, outcome, detail)
-      VALUES ('money.read_all', 'worker', now() - interval '1 hour', now() - interval '59 minutes', 'ok', 'Read 159 families.')`;
-    await look("working", "Once a day, reads every family's invoices from QuickBooks, for the Balances page and the parents' pages.");
-    await page.goto("/staff/balances");
-    await page.getByRole("button", { name: "Read every family now" }).click();
-    // The page is drawn again with the ask in it, in place of the button and its answer.
-    await expect(page.locator("main .page-head")).toContainText("A read of every family is asked for.");
-    await settle(page);
-    await page.screenshot(shot("balances-asked", info.project.name));
-  } finally {
-    await sql`DELETE FROM setting WHERE key = 'money.run'`;
-    if (state) await sql`INSERT INTO setting (key, value) VALUES ('money.run', ${sql.json(state.value)})`;
-    await sql`DELETE FROM job_run WHERE job = 'money.read_all'`;
-    for (const r of runs) await sql`INSERT INTO job_run ${sql(r)}`;
-  }
-});
-
 // The Health page's line about the calls to QuickBooks (docs/agents/quickbooks-writes.md, "The count of calls"): with
 // nothing counted, 5 full days counted and 30, at each width, on counts put in here and taken away after. Days are
 // counted back from today, so the 30 cover last month too. Light at each width, and dark for the longest words.
@@ -1180,5 +1085,39 @@ test("the Health page's line about calls to QuickBooks, for the owner to look at
     await look("30-days-dark", "in the last 30 full days");
   } finally {
     await sql`DELETE FROM qbo_call_count`;
+  }
+});
+
+/**
+ * Check the portal's requests, with its row for one family's balances in every state it can be in, at each project's
+ * width (light, and dark for the first). Made-up stored runs, taken away after; nothing is pressed, and nothing is sent.
+ */
+test("the check of one family's balances, for the owner to look at", async ({ page }, info) => {
+  const tag = "screenshots family-balances";
+  const states = {
+    expected: { outcome: "as_expected", code: null, learned: { compared: 4, inactive: 1, differ: 0 } },
+    differs: { outcome: "not_as_expected", code: null, learned: { compared: 4, inactive: 1, differ: 1 } },
+    incomplete: { outcome: "not_as_expected", code: null, learned: { incomplete: true } },
+    refused: { outcome: "not_as_expected", code: "http_400", learned: {} },
+    nottried: { outcome: "not_run", code: "no_family_balance", learned: {} },
+  };
+  try {
+    for (const [name, result] of Object.entries(states)) {
+      await sql`DELETE FROM qbo_check_run WHERE tag = ${tag}`;
+      await sql`INSERT INTO qbo_check_run (realm_id, environment, writes, tag, started_by_label, outcome, results, started_at, finished_at)
+        VALUES (${REALM}, 'production', false, ${tag}, 'admin@club.org', ${result.outcome === "not_as_expected" ? "not_as_expected" : "passed"}, ${sql.json([{ key: "family_balances", ...result }])}, now() + interval '1 second', now() + interval '2 seconds')`;
+      for (const scheme of name === "expected" ? SCHEMES : (["light"] as const)) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto("/staff/settings/quickbooks/check");
+        const row = page.getByRole("row").filter({ hasText: "One family's balances in one request" });
+        await expect(row).toBeVisible();
+        await settle(page);
+        await page.screenshot(shot(`quickbooks-check-${name}-${scheme}`, info.project.name));
+        await row.scrollIntoViewIfNeeded();
+        await row.screenshot({ path: `test-results/screenshots/quickbooks-check-row-${name}-${scheme}-${info.project.name}.png` });
+      }
+    }
+  } finally {
+    await sql`DELETE FROM qbo_check_run WHERE tag = ${tag}`;
   }
 });

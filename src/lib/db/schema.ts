@@ -607,7 +607,6 @@ export const familyMoney = pgTable("family_money", {
   customerChecks: jsonb("customer_checks").$type<CustomerCheck[]>(), // what that comparison found, one entry per customer compared
   failedAt: timestamp("failed_at", { withTimezone: true }),
   failedCode: text("failed_code"),                                   // a short code, never a response body
-  readAloneUntil: timestamp("read_alone_until", { withTimezone: true }), // an answer about several families was refused: until then the daily run reads this one alone (src/plugins/quickbooks/money/sweep.ts). No other failure, and no good read, changes it
   staleAt: timestamp("stale_at", { withTimezone: true }),             // a buy-out invoice was made or voided since `read_at`: the next page load reads QuickBooks (src/plugins/quickbooks/buyouts/writes.ts)
   updatedAt: updated(),
 });
