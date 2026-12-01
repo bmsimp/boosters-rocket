@@ -15,13 +15,29 @@ const ROUTE = "src/app/staff/(app)/store/items/move/confirm/route.ts";
 /** Every file that names syncCatalog(): the job, staff's and the worker's paced reads, and Stripe's own. */
 const SYNC_CALLERS = ["src/app/api/stripe/callback/route.ts", "src/app/staff/(app)/store/stripe/actions.ts", "src/lib/store/job.ts", "src/lib/store/pace.ts", "src/lib/store/sync.ts"];
 
+/** A source that names the route anywhere but in its notes: its file in an import, however it is reached, or its address, with anything after it. */
+const reachesRoute = (source: string) => /["'`](?:[^"'`\n]*\/)?move\/confirm(?=["'`?#/])|["'`]\.{1,2}\/(?:[^"'`\n]*\/)?confirm(?:\/route(?:\.ts)?)?["'`]/
+  .test(source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1"));
+
+describe("the press's route", () => {
+  it.each([
+    'import { POST } from "./items/move/confirm/route";', 'import { POST } from "./confirm/route";', 'const r = await import("../move/confirm/route");',
+    'export { POST } from "@/app/staff/(app)/store/items/move/confirm/route";', 'import * as r from "../confirm/route.ts";',
+    'await fetch("/staff/store/items/move/confirm?x=1");', "await fetch('/staff/store/items/move/confirm#x');", 'await fetch(`/staff/store/items/move/confirm`);', 'await fetch("/staff/store/items/move/confirm/");',
+    'await fetch(`${base}/staff/store/items/move/confirm?x`);',
+  ])("is found where it is reached: %s", (source) => { expect(reachesRoute(source)).toBe(true); });
+
+  it.each(["// see /staff/store/items/move/confirm", "/* items/move/confirm/route.ts */", " * (src/app/staff/(app)/store/items/move/confirm/route.ts)".replace(/^/, "/**\n") + "\n */",
+    'import { MoveConfirm } from "./move-confirm";', 'const a = "/staff/store/items/move";'])("isn't found where it is only told of, or something else is named: %s", (source) => { expect(reachesRoute(source)).toBe(false); });
+});
+
 describe("the store's move into the books", () => {
   it("has one caller at each step: the press's route, staff's read, and that read's save", () => {
     expect(using(/\bmoveStoreAction\b/)).toEqual([]); // the server action it once was: Next.js could send it late
     expect(using(/\bmoveStoreNow\b/)).toEqual([ROUTE, "src/lib/store/pace.ts", "src/lib/store/sync.ts"]); // sync.ts's note
     // Only the page's press is sent there, once, and not by a server action.
     expect(using(/\bMOVE_CONFIRM\b/)).toEqual(["src/app/staff/(app)/store/items/move-words.ts", "src/app/staff/(app)/store/items/move/move-confirm.tsx"]);
-    expect(using(/store\/items\/move\/confirm["'`]/)).toEqual(["src/app/staff/(app)/store/items/move-words.ts"]);
+    expect(files.filter((f) => reachesRoute(readFileSync(path.join(root, f), "utf8")))).toEqual(["src/app/staff/(app)/store/items/move-words.ts"]); // its address, once
     const page = readFileSync(path.join(root, "src/app/staff/(app)/store/items/move/move-confirm.tsx"), "utf8");
     expect(page.match(/\bfetch\(/g)).toHaveLength(1);
     expect(page).not.toMatch(/keepalive|sendBeacon|from "\.\.\/\.\.\/actions"/);

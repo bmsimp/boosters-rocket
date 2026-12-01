@@ -69,8 +69,8 @@ const press = staffAction(ITEMS, async (ctx, req: Request): Promise<Response> =>
     revalidatePath("/staff/settings/store");
     return answer(200, storeIsIn(name));
   }
-  // That read may be another press's, which may yet move it.
-  if (!r.ok && r.why === "reading") return answer(200, { ok: true, status: "waiting", message: `This try moved nothing, as ${name} is being read already. Reload the page in a minute to see where the store is.` });
+  // That read may be another press's, or this one's own first copy's, which may yet move it.
+  if (!r.ok && r.why === "reading") return answer(200, { ok: true, status: "waiting", message: `${name} is being read already, so we can't tell yet whether the store will move. Reload the page in a minute to check, though it can take a few minutes.` });
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {
     return answer(200, { ok: true, status: "waiting", message: `Nothing moved, as ${name} was read less than a minute ago. Wait ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"} before you try again.` });
   }
@@ -85,8 +85,8 @@ const press = staffAction(ITEMS, async (ctx, req: Request): Promise<Response> =>
  * moves the portal's store (the owner's decision of 2026-11-30). It is a route and not a server action because Next.js
  * keeps an action back while a link's page is still coming, and may send it later, after staff have taken back their
  * tick (2026-11-30). The browser may still send the request late: the press is when staff commit, and only the very
- * list they ticked can move. One that is sent twice moves it once: the second finds a read under way or just made, or
- * the store in the books already.
+ * list they ticked can move. One that is sent twice moves it at most once: a later copy may make a read of its own, once
+ * the limits have passed, but where the store is, is checked again under its lock.
  *
  * A route handler has no guard wrapper, so, in order and before anything is moved or the books are read: 404 with no
  * books to move into (the page is Not found then too); refused while setup is open (the proxy sends that to /setup

@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { ONLY_THIS_PORTAL } from "./only-this-portal";
-import { answerOf, changedList, CONFIRM, confirm, done, hold, limited, middle, movable, MOVE, on, openMove, pressable, presses, refresh, rename, sql, start, TEXTS, textSize, toBottom, TOO_SOON, widths } from "./store-move-page";
+import { answerOf, changedList, CONFIRM, confirm, done, hold, limited, middle, movable, MOVE, on, openMove, pictures, pressable, presses, refresh, rename, sql, start, TEXTS, textSize, toBottom, TOO_SOON, widths } from "./store-move-page";
 
 /**
  * The tick of the page that moves the portal's store into QuickBooks: no list is confirmed without its own, the first
@@ -167,7 +167,7 @@ for (const kind of ["too soon", "reading", "changed", "failed", "lost"] as const
         });
       }
       await confirm(page);
-      await expect(m.answer).toContainText({ "too soon": TOO_SOON, reading: "This try moved nothing", changed: TOO_SOON, failed: "so nothing moved", lost: "We couldn't confirm whether the store moved." }[kind]);
+      await expect(m.answer).toContainText({ "too soon": TOO_SOON, reading: "QuickBooks is being read already, so we can't tell yet whether the store will move.", changed: TOO_SOON, failed: "so nothing moved", lost: "We couldn't confirm whether the store moved." }[kind]);
       await unticked(page);
       await pressUnseen(page);
       if (kind === "changed") await expect(page.getByText("Hoodie, renamed", { exact: true })).toBeVisible();
@@ -368,10 +368,12 @@ test("locked: while a press runs, the box stays ticked and keeps the focus, by m
     await expect(m.box).toBeChecked();
     await expect(m.box).toBeFocused();
     await expect(m.moving).toBeVisible();
-    await page.screenshot({ path: `test-results/screenshots/store-q1-movepage-locked-${info.project.name}.png`, fullPage: true });
+    expect(await m.box.evaluate((el) => getComputedStyle(el).cursor)).toBe("not-allowed");
+    await pictures(page, "locked", info.project.name);
     answers.letGo();
     await expect(m.answer).toContainText(TOO_SOON);
     await expect(m.box).not.toHaveAttribute("aria-disabled", "true");
+    expect(await m.box.evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer"); // as every other box's
     await unticked(page);
     expect(sent.to).toEqual([`POST ${CONFIRM}`]);
     await page.unrouteAll({ behavior: "wait" });
@@ -477,7 +479,7 @@ test("still here: a refresh while a press runs doesn't drop it, and its own come
 });
 
 for (const kind of ["a redirect", "a page of words", "another page's JSON"] as const) {
-  test(`not ours: ${kind} for an answer is never taken for one, or asked for again`, async ({ page }) => {
+  test(`not ours: ${kind} for an answer is never taken for one, or asked for again`, async ({ page }, info) => {
     await movable(async () => {
       await openMove(page);
       const sent = presses(page);
@@ -490,6 +492,7 @@ for (const kind of ["a redirect", "a page of words", "another page's JSON"] as c
       await confirm(page);
       await expect(on(page).answer).toContainText("We couldn't confirm whether the store moved.");
       await unticked(page);
+      if (kind === "a page of words") await pictures(page, "unknown", info.project.name);
       expect(asked).toBe(0);
       expect(sent.to.filter((x) => x !== `POST ${CONFIRM}`)).toEqual([]);
       expect(sent.n).toBe(1);

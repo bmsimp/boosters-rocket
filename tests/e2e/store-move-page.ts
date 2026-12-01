@@ -152,3 +152,19 @@ export const pressable = (page: Page, r: { x: number; y: number; width: number; 
   }
   return [...found];
 }, r);
+
+/** The whole page at each text size, and at 1920 wide as well as 1440 (a name that says its width is taken at that one alone). */
+export async function pictures(page: Page, name: string, project: string) {
+  const size = page.viewportSize()!;
+  for (const width of project === "desktop" && !/-\d+$/.test(name) ? [1440, 1920] : [size.width]) {
+    await page.setViewportSize({ width, height: size.height });
+    for (const text of TEXTS) {
+      await textSize(page, text);
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" })); // or a phone's tab bar is drawn over the answer
+      await page.screenshot({ path: `test-results/screenshots/store-q1-movepage-${name}${width === 1920 && !name.endsWith("-1920") ? "-1920" : ""}-${text}-${project}.png`, fullPage: true });
+    }
+  }
+  await textSize(page, "standard");
+  await page.setViewportSize(size);
+}

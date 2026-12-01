@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { ONLY_THIS_PORTAL } from "./only-this-portal";
-import { confirm, done, hold, limited, LIST, movable, MOVE, on, openMove, presses, refresh, rename, sql, start, TOO_SOON } from "./store-move-page";
+import { confirm, done, hold, limited, LIST, movable, MOVE, on, openMove, pictures, presses, refresh, rename, sql, start, TOO_SOON } from "./store-move-page";
 
 /**
  * The page that moves the portal's store into QuickBooks (the store spec, section 9.5), at both widths: a press confirms
@@ -15,17 +15,6 @@ import { confirm, done, hold, limited, LIST, movable, MOVE, on, openMove, presse
  */
 test.use(ONLY_THIS_PORTAL);
 start(test);
-
-/** The whole page at each text size. */
-async function pictures(page: Page, name: string, project: string) {
-  for (const text of ["standard", "large", "larger"]) {
-    await page.evaluate((t) => { document.documentElement.dataset.text = t; }, text);
-    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" })); // or a phone's tab bar is drawn over the answer
-    await page.screenshot({ path: `test-results/screenshots/store-q1-movepage-${name}-${text}-${project}.png`, fullPage: true });
-  }
-  await page.evaluate(() => { document.documentElement.dataset.text = "standard"; });
-}
 
 test("the press confirms only a list staff have checked, and each answer has the focus once it is drawn", async ({ page }, info) => {
   await movable(async () => {
@@ -44,7 +33,7 @@ test("the press confirms only a list staff have checked, and each answer has the
     await expect(m.go).toHaveCount(0);
     await pictures(page, "refused", info.project.name);
 
-    for (const [why, name, words] of [["too_soon", "Hoodie, renamed", TOO_SOON], ["reading", "Hoodie, renamed again", "This try moved nothing, as QuickBooks is being read already. Reload the page in a minute to see where the store is."]] as const) {
+    for (const [why, name, words] of [["too_soon", "Hoodie, renamed", TOO_SOON], ["reading", "Hoodie, renamed again", "QuickBooks is being read already, so we can't tell yet whether the store will move. Reload the page in a minute to check, though it can take a few minutes."]] as const) {
       await rename(name); // a colleague's change, while this page is open
       await limited(why);
       await confirm(page);
@@ -92,7 +81,7 @@ test("a press runs once, however it is pressed, and says it is running", async (
     await m.go.evaluate((el: HTMLElement) => { el.click(); el.click(); });
     await answers.asked;
     await expect(m.moving).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByText("The move can't be undone, and once you press the button, the store may move even if you leave this page. Come back here to check.")).toBeVisible();
+    await expect(page.getByText("The move can't be undone, and once you press the button, the store may move even if you leave this page. To check, come back and reload the page.")).toBeVisible();
     await m.moving.focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");

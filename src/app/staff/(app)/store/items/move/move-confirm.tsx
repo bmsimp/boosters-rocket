@@ -43,9 +43,10 @@ const noSubscribe = () => () => {};
  * layout that it had no room to follow before (scroll anchoring). An answer and the notice are drawn below the press, so
  * they don't push the box to where the press was. So no double click or held key on either reaches the other.
  *
- * It stays drawn whatever the page becomes, so an answer isn't lost with it (but Not found, once QuickBooks is turned
- * off, replaces both). An answer takes the focus once it is drawn, and stays until the next one. A move that worked
- * leaves only its answer and the way to Store items, a plain link, so no refresh of this page can hold it up.
+ * It stays drawn whatever the page becomes, so an answer isn't lost with it (but another page in its place takes both:
+ * Not found, once QuickBooks is turned off, a refusal, the error page, or a whole page loaded). An answer takes the
+ * focus once it is drawn, and stays until the next one. A move that worked leaves only its answer and the way to Store
+ * items, a plain link, so no refresh of this page can hold it up.
  */
 export function MoveConfirm({ books, hides, seen, children }: { books: string; hides: number; seen: string | null; children: ReactNode }) {
   const router = useRouter();
@@ -108,7 +109,7 @@ export function MoveConfirm({ books, hides, seen, children }: { books: string; h
           disabled={!works} aria-disabled={pending || undefined} checked={ready} onChange={(e) => { if (!running.current) setTick(e.target.checked ? seen : null); }} />
       </div>}
       {!moved && (pending || seen !== null) && <div className="stack" style={{ visibility: pending || ready ? undefined : "hidden" }}>
-        <p className="hint">The move can&apos;t be undone, and once you press the button, the store may move even if you leave this page. Come back here to check.</p>
+        <p className="hint">The move can&apos;t be undone, and once you press the button, the store may move even if you leave this page. To check, come back and reload the page.</p>
         <p><Button size="lg" className="store-move-press" busy={pending} onClick={press}>{pending ? "Moving…" : label}</Button></p>
       </div>}
       {state && <ActionOutcome state={state} ref={answer} />}

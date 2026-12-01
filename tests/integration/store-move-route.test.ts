@@ -13,7 +13,7 @@ const req = vi.hoisted(() => ({ headers: new Headers(), revalidated: [] as strin
 vi.mock("next/headers", () => ({ headers: async () => req.headers, cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/cache", () => ({ revalidatePath: (path: string) => { req.revalidated.push(path); } }));
 
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db/client";
 import { auditLog, qboItem, qboStoreItem, roleAssignment, setting, staffAuthSession, staffAuthUser, staffUser, storeItem } from "@/lib/db/schema";
@@ -72,11 +72,13 @@ async function expectRefused(res: Response, status: number) {
   expect([...res.headers.keys()].filter((h) => h.startsWith("access-control"))).toEqual([]);
   expect(await res.json()).toEqual({ ok: false, errors: [ACTION_FAILED] });
 }
-/** Refused, with nothing moved, kept or read, no body read unless `reads`, and no request of any kind made. */
+/** Refused, with nothing moved, kept or read, and no request made. Its body is read only for a 400, past every other guard. */
 async function nothingBut(status: number, o: Sent = {}) {
   const was = await everything(), fetched = vi.spyOn(globalThis, "fetch");
   try {
-    await expectRefused(await send(o), status);
+    const sent = post(o);
+    await expectRefused(await route.POST(sent), status);
+    if (status !== 400) expect(sent.bodyUsed).toBe(false);
     expect(fetched).not.toHaveBeenCalled();
   } finally { fetched.mockRestore(); }
   expect(await everything()).toBe(was);
@@ -232,8 +234,22 @@ describe("the press itself", () => {
     let second: unknown;
     stub.beforeItemsAnswer = async () => { stub.beforeItemsAnswer = null; second = await (await send()).json(); return stub.items; }; // while the first is at QuickBooks
     expect(await (await send()).json()).toEqual(moved);
-    expect(second).toMatchObject({ ok: true, status: "waiting", message: expect.stringMatching(/^This try moved nothing, as QuickBooks is being read already\./) });
+    expect(second).toMatchObject({ ok: true, status: "waiting", message: "QuickBooks is being read already, so we can't tell yet whether the store will move. Reload the page in a minute to check, though it can take a few minutes." });
     expect(await (await send()).json()).toEqual(moved); // a late copy: where the store is, not a second move
+    expect(await audits("store.where.changed")).toHaveLength(1);
+  });
+
+  it("moves it once when the first of two copies fails and the limit has passed before the second, and a third moves nothing", async () => {
+    stub.failItems = true;
+    expect(await (await send()).json()).toMatchObject({ ok: false });
+    expect(await audits("store.where.changed")).toEqual([]);
+    stub.failItems = false;
+    await db.execute(sql`update setting set value = value - 'staffAt' where key = 'store.catalog.pace.quickbooks'`); // a minute later
+    const from = stub.apiCalls().length;
+    expect(await (await send()).json()).toEqual(moved); // a read of its own
+    expect(stub.apiCalls().length).toBeGreaterThan(from);
+    await db.execute(sql`update setting set value = value - 'staffAt' where key = 'store.catalog.pace.quickbooks'`);
+    expect(await (await send()).json()).toEqual(moved);
     expect(await audits("store.where.changed")).toHaveLength(1);
   });
 
