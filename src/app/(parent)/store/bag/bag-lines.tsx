@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/cents";
 import { ActionOutcome, Button, List, ListRow, ListTotal, Notice, Select } from "../../../components/ui";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
-type Problem = { kind: "unavailable" } | { kind: "short"; left: number } | null;
+type Problem = { kind: "unavailable" } | { kind: "online_only" } | { kind: "short"; left: number } | null;
 type Line = { id: string; itemName: string; optionName: string; forName: string; quantity: number; priceCents: number; upTo: number; problem: Problem };
 const failed = { ok: false as const, errors: [ACTION_FAILED] };
 
@@ -41,11 +41,11 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
       <List label="In your bag" className="store-bag">
         {lines.map((l) => (
           <ListRow key={l.id} title={`${l.itemName}, ${l.optionName}`}
-            meta={[`For ${l.forName === "The family" ? "the family" : l.forName}`, l.problem?.kind === "unavailable" ? "Not available now" : l.problem?.kind === "short" ? `Only ${l.problem.left} left` : formatMoney(l.priceCents * l.quantity)]}
-            status={l.problem ? { tone: "due", words: l.problem.kind === "unavailable" ? "Not available" : "Not enough left" } : undefined}
+            meta={[`For ${l.forName === "The family" ? "the family" : l.forName}`, l.problem?.kind === "unavailable" ? "Not available now" : l.problem?.kind === "online_only" ? "Can't be paid for at the booster table" : l.problem?.kind === "short" ? `Only ${l.problem.left} left` : formatMoney(l.priceCents * l.quantity)]}
+            status={l.problem ? { tone: "due", words: l.problem.kind !== "short" ? "Not available" : "Not enough left" } : undefined}
             action={
               <span className="row-actions">
-                {l.problem?.kind !== "unavailable" && (
+                {l.problem?.kind !== "unavailable" && l.problem?.kind !== "online_only" && (
                   <Select id={`bag-${l.id}`} className="store-bag-qty" label={<span className="visually-hidden">How many {l.itemName}, {l.optionName}, for {l.forName}</span>}
                     value={String(l.quantity)} onChange={(e) => change(l.id, Number(e.target.value))}>
                     {Array.from({ length: Math.max(l.quantity, l.upTo) }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}</option>)}
@@ -59,13 +59,14 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
       <ListTotal label="Total" amount={formatMoney(totalCents)} />
       {blocked.length > 0 && (
         <Notice tone="warning" live="none">
-          {blocked.length === 1 ? "One line can't be checked out as it is." : `${blocked.length} lines can't be checked out as they are.`} Remove {blocked.length === 1 ? "it" : "them"}, or lower the quantity, to check out.
+          {blocked.length === 1 ? "One line can't be checked out as it is." : `${blocked.length} lines can't be checked out as they are.`} Remove {blocked.length === 1 ? "it" : "them"}
+          {blocked.some((l) => l.problem?.kind === "short") ? ", or lower the quantity where fewer are left," : ""} to check out{blocked.some((l) => l.problem?.kind === "online_only") ? ", or ask the club" : ""}.
         </Notice>
       )}
       {answer && <ActionOutcome state={answer} ref={focus} />}
       <div className="stack">
         <p><Button size="lg" busy={pending} aria-disabled={!ready || undefined} onClick={() => (ready ? pay() : undefined)}>{pending ? "One moment…" : button}</Button></p>
-        <p className="hint">{line}</p>
+        {line && <p className="hint">{line}</p>}
       </div>
     </>
   );

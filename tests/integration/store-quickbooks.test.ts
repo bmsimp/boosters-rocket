@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
-import { asParent, asStaff, pageOutcome, renderPage } from "../helpers/signed-in";
+import { asParent, pageOutcome, renderPage } from "../helpers/signed-in";
 
 // The store's invoices are made, read and voided in QuickBooks: here that is the stub, never Intuit.
 const stubBase = vi.hoisted(() => ({ url: "" }));
@@ -11,10 +11,9 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, qboConnection, qboItem, qboStoreInvoice, qboStoreItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
+import { accountingLink, auditLog, qboConnection, qboItem, qboStoreInvoice, storeItem, storeOption, storeOrder, writeQueue } from "@/lib/db/schema";
 import { myBag, myOrder } from "@/lib/store/my-store";
 import { storeWhere } from "@/lib/store/where";
-import { saveItem } from "@/lib/store/catalog";
 import { readBackOrders } from "@/lib/store/read-back";
 import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
@@ -22,21 +21,20 @@ import { canTurnOff } from "@/plugins/quickbooks/turn-off";
 import { addToBagAction, checkOrderAction, checkoutAction } from "@/app/(parent)/store/actions";
 import StoreOrderPage from "@/app/(parent)/store/orders/[orderId]/page";
 import BagPage from "@/app/(parent)/store/bag/page";
-import StoreItemsPage from "@/app/staff/(app)/store/items/page";
 import { accountingOff, resetDb } from "../helpers/db";
 import { CHENOWETH, RIVERA, connectCompany } from "../helpers/money";
 import { MONEY_REALM, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { seedStoreItem, seedStoreWhere } from "../helpers/store";
 import { recordOfCustomer } from "../helpers/app-records";
-import { staffWith } from "../helpers/roster-writes";
 
 /**
- * The portal's own store paid through QuickBooks, slice P3 (docs/superpowers/specs/2026-11-29-store-plugin-design.md):
- * checkout makes one invoice on the family's own customer, a line per bag line with each item's product, through the
+ * The club's store in QuickBooks, slices P3 and Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md):
+ * checkout makes one invoice on the family's own customer, a line per bag line with each size's QuickBooks item (a
+ * shirt whose sizes are kept in the portal sells its item at each size's price; a cap is its item's one size), through the
  * write queue; the family's order page shows its Pay online link; the order reads paid when QuickBooks shows the
  * invoice paid; unpaid after 7 days the invoice is voided and the stock given back. A family with no link, an item with
- * no product, or QuickBooks off: pay at the booster table. Family A never sees, checks or bills B's order.
+ * QuickBooks made inactive, or QuickBooks off: pay at the booster table. Family A never sees, checks or bills B's order.
  */
 let stub: QboStub;
 beforeAll(async () => { stub = await startQboStub(); stubBase.url = stub.base; });
@@ -51,14 +49,14 @@ beforeEach(async () => {
   a = await seedSignedInParent(RIVERA);
   b = await seedSignedInParent(CHENOWETH);
   await connectCompany(stub);
-  await seedStoreWhere("portal");
+  await seedStoreWhere("quickbooks");
   await db.insert(qboItem).values([
-    { qboId: SHIRT_PRODUCT, name: "Spirit wear sales", type: "Service", active: true, realmId: MONEY_REALM },
-    { qboId: CAP_PRODUCT, name: "Fundraiser sales", type: "Service", active: true, realmId: MONEY_REALM },
+    { qboId: SHIRT_PRODUCT, name: "Band T-shirt", type: "NonInventory", active: true, unitPriceCents: 1800, taxable: true, realmId: MONEY_REALM },
+    { qboId: CAP_PRODUCT, name: "Club cap", type: "Service", active: true, unitPriceCents: 1200, taxable: false, realmId: MONEY_REALM },
   ]);
-  shirt = await seedStoreItem({ name: "Band T-shirt", place: 1, options: [{ name: "Youth M", priceCents: 1800, stock: 5 }, { name: "Adult L", priceCents: 2000 }] });
-  cap = await seedStoreItem({ name: "Club cap", place: 2, options: [{ name: "One size", priceCents: 1200, stock: 10 }] });
-  await db.insert(qboStoreItem).values([{ itemId: shirt.itemId, itemQboId: SHIRT_PRODUCT, realmId: MONEY_REALM }, { itemId: cap.itemId, itemQboId: CAP_PRODUCT, realmId: MONEY_REALM }]);
+  shirt = await seedStoreItem({ name: "Band T-shirt", place: 1, source: "quickbooks", sourceId: SHIRT_PRODUCT, ownSizes: true,
+    options: [{ name: "Youth M", priceCents: 1800, stock: 5, sourceId: null }, { name: "Adult L", priceCents: 2000, sourceId: null }] });
+  cap = await seedStoreItem({ name: "Club cap", place: 2, source: "quickbooks", sourceId: CAP_PRODUCT, options: [{ name: "One size", priceCents: 1200, stock: 10, sourceId: CAP_PRODUCT }] });
 });
 
 const invoicePosts = () => stub.apiCalls().filter((c) => c.method === "POST" && c.path.endsWith("/invoice"));
@@ -215,24 +213,39 @@ describe("checking out the portal's store through QuickBooks", () => {
   });
 });
 
+describe("the bag's way to pay", () => {
+  it("is named for a linked family whose line is only short of stock, and not at all when no line can go", async () => {
+    await fill(a);
+    await db.update(storeOption).set({ stock: 1 }).where(eq(storeOption.id, shirt.optionIds[0]!));
+    await db.update(storeOption).set({ stock: 0 }).where(eq(storeOption.id, cap.optionIds[0]!));
+    asParent(a.identity);
+    const short = await renderPage(BagPage);
+    expect(short).toMatch(/Pay \$[0-9.]+ online/);
+    expect(short).not.toContain("booster table");
+    await db.update(storeOption).set({ stock: 0 }).where(eq(storeOption.id, shirt.optionIds[0]!));
+    const none = await renderPage(BagPage);
+    expect(none).toContain("Check out</button>");
+    expect(none).not.toContain("booster table");
+  });
+});
+
 describe("paying at the booster table instead", () => {
-  it("for a family with no link to QuickBooks, an item with no product, and with QuickBooks off, sending nothing", async () => {
+  it("for a family with no link to QuickBooks, an item QuickBooks made inactive, and with QuickBooks off, sending nothing", async () => {
     await db.delete(accountingLink).where(and(eq(accountingLink.familyId, a.identity.familyId)));
     asParent(a.identity);
     const r = await buy(a);
     expect(await orderOf(r.orderId!)).toMatchObject({ state: "table", payPlugin: null });
 
-    await db.delete(qboStoreItem).where(eq(qboStoreItem.itemId, cap.itemId));
+    await db.update(qboItem).set({ active: false }).where(eq(qboItem.qboId, CAP_PRODUCT));
     await fill(b);
     expect(await renderPage(BagPage)).toContain("Order now, pay at the booster table");
     const r2 = await buy(b, { filled: true });
     expect(await orderOf(r2.orderId!)).toMatchObject({ state: "table", payPlugin: null });
 
-    await db.insert(qboStoreItem).values({ itemId: cap.itemId, itemQboId: CAP_PRODUCT, realmId: MONEY_REALM });
+    await db.update(qboItem).set({ active: true }).where(eq(qboItem.qboId, CAP_PRODUCT));
+    // With QuickBooks off the store in it is no store: nothing is sold whose item the books don't know.
     await accountingOff();
-    await db.update(storeOption).set({ stock: 20 }).where(eq(storeOption.id, shirt.optionIds[0]!));
-    const r3 = await buy(b);
-    expect(await orderOf(r3.orderId!)).toMatchObject({ state: "table", payPlugin: null });
+    expect((await storeWhere()).kind).toBe("none");
     expect(invoicePosts()).toHaveLength(0);
   });
 });
@@ -266,34 +279,14 @@ describe("privacy", () => {
   });
 });
 
-describe("the item's QuickBooks product, a change of company, and turning QuickBooks off", () => {
-  it("is saved with the item, audited, refused when it isn't in the list, and drawn on Store items", async () => {
-    const keeper = await staffWith("keeper@club.example", ["Store.Items.ReadWrite"]);
-    const op = { actor: { door: "staff" as const, id: keeper.id, label: keeper.email }, ip: null, permission: "Store.Items.ReadWrite" };
-    const input = { name: "Club scarf", description: "", photo: null, sizes: [{ id: null, name: "One size", price: "10", stock: "", stockWas: null }] };
-    const made = await saveItem(null, { ...input, product: SHIRT_PRODUCT }, keeper.id, op);
-    expect(made.ok).toBe(true);
-    const itemId = (made as { itemId: string }).itemId;
-    expect((await db.select().from(qboStoreItem).where(eq(qboStoreItem.itemId, itemId)))[0]).toMatchObject({ itemQboId: SHIRT_PRODUCT, realmId: MONEY_REALM });
-    expect((await audits("store.item.saved")).at(-1)!.after).toMatchObject({ product: SHIRT_PRODUCT });
-    const refused = await saveItem(itemId, { ...input, name: "Renamed", product: "999" }, keeper.id, op);
-    expect(refused.ok).toBe(false);
-    expect((await db.select().from(qboStoreItem).where(eq(qboStoreItem.itemId, itemId)))[0]?.itemQboId).toBe(SHIRT_PRODUCT);
-    const cleared = await saveItem(itemId, { ...input, product: null }, keeper.id, op);
-    expect(cleared.ok).toBe(true);
-    expect(await db.select().from(qboStoreItem).where(eq(qboStoreItem.itemId, itemId))).toEqual([]);
-
-    asStaff(keeper);
-    const html = await renderPage(StoreItemsPage, { searchParams: { "change-item": shirt.itemId } });
-    expect(html).toContain("QuickBooks product");
-    expect(html).toContain("Spirit wear sales");
-  });
-
-  it("ends every live store invoice of the earlier company, clears the products, and the orders close unpaid", async () => {
+describe("a change of company, and turning QuickBooks off", () => {
+  it("ends every live store invoice of the earlier company, ends its items, kept for their orders, and the orders close unpaid", async () => {
     const r = await buy(a);
     await clearRosterOfOtherCompany("9130000000000999", { actor: { door: "system", id: null, label: "test" }, ip: null });
     expect(await invoiceRow(r.orderId!)).toMatchObject({ state: "ended" });
-    expect(await db.select().from(qboStoreItem)).toEqual([]);
+    const items = await db.select().from(storeItem).where(eq(storeItem.source, "quickbooks"));
+    expect(items.every((i) => i.sourceId === `ended-${i.id}` && i.goneAt !== null && !i.shown)).toBe(true);
+    expect((await db.select().from(storeOption).where(eq(storeOption.id, cap.optionIds[0]!)))[0]).toMatchObject({ sourceId: null });
     expect(await audits("quickbooks.store_invoices.ended")).toHaveLength(1);
   });
 

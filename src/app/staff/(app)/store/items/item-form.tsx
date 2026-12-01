@@ -10,6 +10,11 @@ import { sizeRow, type ItemStart, type ProductStart, type Saved, type SizeRow } 
 // its own (POST /staff/store/photos: an action's body is kept small), made smaller first on the staff member's own
 // device, which also leaves behind what the camera wrote into it; the server checks it again and strips what is left.
 // The form is given only what it shows; the server checks every field again.
+//
+// Change store details (the store spec, section 9.3) is the same form for an item from the club's books (`details`):
+// no name (it is the books'), the store's own description, the photo, and the sizes: the books' one size, sizes kept here, or a
+// group's sizes, whose prices are the books' and whose list changes only by grouping again. A size the books count
+// shows its count, which can't be typed here.
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed = { ok: false as const, errors: [ACTION_FAILED] };
@@ -20,7 +25,7 @@ type Save = (input: { name: string; description: string; photo: string | null; s
 const PHOTO_SIDE = 1600;
 const photoHref = (id: string) => `/staff/store/photos/${id}`;
 let made = 0;
-const blankSize = (): SizeRow => ({ key: `new-${++made}`, id: null, name: "", price: "", stock: "", stockWas: null, held: 0 });
+const blankSize = (price = ""): SizeRow => ({ key: `new-${++made}`, id: null, name: "", price, stock: "", stockWas: null, held: 0 });
 
 /**
  * The photo drawn again on a canvas, at most PHOTO_SIDE on its longest side, as a JPEG on white (a PNG as a PNG): upright as the camera
@@ -47,8 +52,15 @@ async function smaller(file: File): Promise<Blob> {
   }
 }
 
+/** A value the books keep, shown as text where a field would be. */
+function Fixed({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return <div className="field"><span className="field-label">{label}</span>{hint && <p className="field-hint">{hint}</p>}<span className="store-fixed num">{value}</span></div>;
+}
+
 /** `fresh`: Add an item, whose fields empty once it is added, ready for the next. */
-export function ItemForm({ start, product, label, busyLabel, fresh = false, save }: { start: ItemStart; product?: ProductStart; label: string; busyLabel: string; fresh?: boolean; save: Save }) {
+export function ItemForm({ start, details, product, label, busyLabel, fresh = false, save }: {
+  start: ItemStart; details?: { sizesAre: "source" | "here" | "group"; booksName: string; booksOf: string }; product?: ProductStart; label: string; busyLabel: string; fresh?: boolean; save: Save;
+}) {
   const id = useId();
   const router = useRouter();
   const [name, setName] = useState(start.name);
@@ -60,6 +72,16 @@ export function ItemForm({ start, product, label, busyLabel, fresh = false, save
   const [outcome, setOutcome] = useState<Done | null>(null);
   const [pending, startSaving] = useTransition();
   const answer = useRef<HTMLDivElement>(null);
+  // The books' one size, as it is: its name and price are the books'. A second size keeps them all here from the save on.
+  const booksOne = details?.sizesAre === "source" && sizes.length === 1 && sizes[0]!.id !== null;
+  const startsHere = details?.sizesAre === "source" && !booksOne;
+  const canCount = sizes.some((s) => !s.atSource || startsHere);
+  // Back to the books' one size: it is as the books have it again, whatever was typed meanwhile.
+  const removeSize = (key: string) => setSizes((all) => {
+    const left = all.filter((x) => x.key !== key);
+    const only = left.length === 1 ? start.sizes.find((x) => x.id !== null && x.id === left[0]!.id) : undefined;
+    return details?.sizesAre === "source" && only ? [only] : left;
+  });
   const say = (d: Done) => { setOutcome(d); requestAnimationFrame(() => answer.current?.focus()); };
   const change = (key: string, field: "name" | "price" | "stock") => (e: { target: { value: string } }) =>
     setSizes((all) => all.map((s) => (s.key === key ? { ...s, [field]: e.target.value } : s)));
@@ -88,15 +110,15 @@ export function ItemForm({ start, product, label, busyLabel, fresh = false, save
       say(r.ok ? { ok: true, message: r.message } : r);
       if (!r.ok) return;
       if (fresh) { setName(""); setDescription(""); setPhoto(null); setSizes([{ ...blankSize(), name: "One size" }]); setProductValue(""); }
-      else setSizes(r.sizes.map(sizeRow));
+      else setSizes(r.sizes.map((x) => ({ ...sizeRow(x), atSource: !startsHere && (sizes.find((s) => s.id === x.id)?.atSource ?? false) })));
       router.refresh();
     });
   }
 
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <TextInput id={`${id}-name`} label="Name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
-      <TextArea id={`${id}-desc`} label="Description (optional)" rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
+      {!details && <TextInput id={`${id}-name`} label="Name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />}
+      <TextArea id={`${id}-desc`} label="Description (optional)" hint={details ? `Leave it blank to show families ${details.booksOf} description.` : undefined} rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
       <Field id={`${id}-photo`} label="Photo (optional)" hint="A JPEG or PNG, or a photo from your phone.">
         {(aria) => <input type="file" accept="image/*" className="file-input" disabled={uploading} {...aria}
           onChange={async (e) => { const input = e.currentTarget; await addPhoto(input.files?.[0]); input.value = ""; }} />}
@@ -111,21 +133,25 @@ export function ItemForm({ start, product, label, busyLabel, fresh = false, save
       )}
       <fieldset className="store-edit-sizes">
         <legend>Sizes</legend>
-        <p className="hint">Leave stock blank to not count it.</p>
+        <p className="hint">{details?.sizesAre === "group" ? `Each size is its own item in ${details.booksName}, with its price there.`
+          : details?.sizesAre === "source" ? "Add sizes to sell it in more than one size." : ""}{canCount && `${details && details.sizesAre !== "here" ? " " : ""}Leave stock blank to not count it.`}</p>
         {sizes.map((s, i) => (
           <div key={s.key} className="store-edit-size">
-            <TextInput id={`${id}-${s.key}-name`} label={`Size ${i + 1}`} maxLength={100} value={s.name} onChange={change(s.key, "name")} />
-            <TextInput id={`${id}-${s.key}-price`} label="Price" inputMode="decimal" maxLength={12} value={s.price} onChange={change(s.key, "price")} />
-            <TextInput id={`${id}-${s.key}-stock`} label="In stock" inputMode="numeric" maxLength={6} value={s.stock} onChange={change(s.key, "stock")}
-              hint={s.held > 0 ? `${s.held} in orders not paid yet` : undefined} />
-            {sizes.length > 1 && (
-              <Button variant="text" size="sm" className="store-edit-remove" onClick={() => setSizes((all) => all.filter((x) => x.key !== s.key))}>
+            {booksOne ? <Fixed label={`Size ${i + 1}`} value={s.name} />
+              : <TextInput id={`${id}-${s.key}-name`} label={`Size ${i + 1}`} maxLength={100} value={s.name} onChange={change(s.key, "name")} />}
+            {details && (details.sizesAre === "group" || booksOne) ? <Fixed label={`${details.booksOf} price`} value={`$${s.price}`} />
+              : <TextInput id={`${id}-${s.key}-price`} label="Price" inputMode="decimal" maxLength={12} value={s.price} onChange={change(s.key, "price")} />}
+            {s.atSource && !startsHere ? <Fixed label="Left to sell" value={String(Math.max(0, Number(s.stock) - s.held))} hint={`Counted in ${details?.booksName ?? "the books"}`} />
+              : <TextInput id={`${id}-${s.key}-stock`} label="In stock" inputMode="numeric" maxLength={6} value={s.stock} onChange={change(s.key, "stock")}
+              hint={s.held > 0 ? `${s.held} in orders not paid yet` : undefined} />}
+            {sizes.length > 1 && details?.sizesAre !== "group" && (
+              <Button variant="text" size="sm" className="store-edit-remove" onClick={() => removeSize(s.key)}>
                 Remove<span className="visually-hidden"> {s.name || `size ${i + 1}`}</span>
               </Button>
             )}
           </div>
         ))}
-        {sizes.length < 30 && <p><Button variant="tonal" onClick={() => setSizes((all) => [...all, blankSize()])}>Add a size</Button></p>}
+        {sizes.length < 30 && details?.sizesAre !== "group" && <p><Button variant="tonal" onClick={() => setSizes((all) => [...all, blankSize(all[0]?.price ?? "")])}>Add a size</Button></p>}
       </fieldset>
       {product && (
         <Select id={`${id}-product`} label={product.label} hint={product.hint} value={productValue} onChange={(e) => setProductValue(e.target.value)}>
@@ -133,6 +159,7 @@ export function ItemForm({ start, product, label, busyLabel, fresh = false, save
           {product.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </Select>
       )}
+      {startsHere && <p className="hint">Once saved, prices and stock for these sizes are kept here and no longer follow {details!.booksName}.</p>}
       {outcome && <ActionOutcome state={outcome} ref={answer} />}
       <p><Button type="submit" size="lg" busy={pending || uploading}>{pending ? busyLabel : label}</Button></p>
     </form>

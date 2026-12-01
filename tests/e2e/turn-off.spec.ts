@@ -10,7 +10,7 @@ import { staffSessionCookie } from "./staff-session";
  * which says it is off, QuickBooks' page answers Not found, and "Turn on QuickBooks Online" takes them to its setup.
  * The run's connection holds made-up tokens, so they are hidden before the press (nothing is revoked at Intuit: nothing
  * in this run reaches it). Everything is put back after: the queue, the connection, the marks the carry-over made, the
- * payments choice and `plugins.on`. Pictures under test-results/screenshots/ (the focused run's artifact).
+ * payments choice, `plugins.on` and whether staff may still move the portal's store (turning QuickBooks on ends that). Pictures under test-results/screenshots/ (the focused run's artifact).
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -27,6 +27,7 @@ test("QuickBooks is refused off while changes are on their way, then turned off 
   const [conn] = await sql`SELECT * FROM qbo_connection`;
   const marksBefore = (await sql`SELECT id FROM requirement_progress`).map((r) => r.id as string);
   const [choice] = await sql`SELECT value FROM setting WHERE key = 'payments.byHand'`;
+  const [move] = await sql`SELECT value FROM setting WHERE key = 'store.books_move'`;
   try {
     // Decided before: what is half done, and where to settle it, in place of the button.
     await page.goto("/staff/settings/quickbooks");
@@ -45,7 +46,7 @@ test("QuickBooks is refused off while changes are on their way, then turned off 
     const dialog = page.getByRole("dialog", { name: "Turn off QuickBooks Online?" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("Families stop seeing invoices and Pay, and the portal stops sending changes to QuickBooks.");
-    await expect(dialog).toContainText("Its links are kept, so turning it on again with the same company picks up where it left off.");
+    await expect(dialog).toContainText("Its links are kept if you turn it on again with the same company, but this store's items can't move to it after that.");
     await expect(dialog.getByRole("radio", { name: /^Track payments by hand/ })).toBeChecked();
     await expect(dialog.getByRole("button", { name: "Keep it on" })).toBeFocused();
     await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
@@ -76,5 +77,7 @@ test("QuickBooks is refused off while changes are on their way, then turned off 
     if (choice) await sql`UPDATE setting SET value = ${sql.json(choice.value as never)} WHERE key = 'payments.byHand'`;
     else await sql`DELETE FROM setting WHERE key = 'payments.byHand'`;
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    if (move) await sql`UPDATE setting SET value = ${sql.json(move.value as never)} WHERE key = 'store.books_move'`;
+    else await sql`DELETE FROM setting WHERE key = 'store.books_move'`;
   }
 });

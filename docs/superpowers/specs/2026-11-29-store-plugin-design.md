@@ -237,14 +237,16 @@ Store settings' choice gains **QuickBooks Online** while QuickBooks is on: "Your
 QuickBooks. Families pay an invoice online." `store.where` takes the value `quickbooks`, which counts only while the
 QuickBooks plugin is on (it stays of kind `accounting`, and fills the store slots beside its books). **The portal's
 store** stays for a club with no accounting, paid at the booster table; with QuickBooks on it isn't offered, so no
-item is sold that the books don't know. A family with no link still pays at the booster table, as in P3. Turning
+item is sold that the books don't know. (Since the owner's decision of 2026-11-30, 9.5: a club that already had the
+portal's store keeps it, with QuickBooks on, until staff confirm its move, however long that is.)
+A family with no link still pays at the booster table, as in P3. Turning
 QuickBooks off is refused while an order waits to be paid through it (as P3 refuses now); once none waits, it moves
 the store to No store, said in words on the turn-off page before the press (owner-taste rule 5).
 
 ### 9.3 Items from QuickBooks (Store items, with the store in QuickBooks)
 
-- **The read.** QuickBooks fills `store.catalog`: its `read()` reads the items (the store job every 15 minutes,
-  paced, and **Read items from QuickBooks** on the page) into `qbo_item`, which gains `description`,
+- **The read.** QuickBooks fills `store.catalog`: its `read()` reads the items (the store job, as often as
+  9.8 says, and **Read items from QuickBooks** on the page) into `qbo_item`, which gains `description`,
   `unit_price_cents`, `taxable`, `qty_on_hand`, `parent_name` and `sync_token`; the core's `syncCatalog()` copies them
   into `store_item` and `store_option` (`source = 'quickbooks'`, `source_id` the item's id), in the roster's company
   only. New items start hidden; the rules of `syncCatalog()` stand (an empty answer over kept items refused, a read
@@ -301,9 +303,15 @@ manages store items), while the store is in QuickBooks and QuickBooks can take a
 
 ### 9.5 Items set up the P3 way
 
+**Changed by the owner on 2026-11-30:** the portal's store moves to QuickBooks **only when staff confirm it**, for
+every club, one with every item matched or with no items included. As first approved on 2026-11-29, the first catalog
+read after Q1 moved it by itself. Which items move, are hidden or are listed is as approved. A club where nobody
+confirms stays on the portal's store, with its checkout as it is.
+
 A club may have portal items each tied to a QuickBooks product (`qbo_store_item`). Q1's migration leaves them as they
-are; the first catalog read after Q1, with the store `portal` and QuickBooks on, moves the store to `quickbooks` in one
-transaction, audited `store.where.changed` (`why: qbo_native`):
+are. With the store `portal` and QuickBooks on, staff review what would become of each item on Store items and confirm
+it; the read that press makes then moves the store to `quickbooks` in one transaction, audited `store.where.changed`
+(`why: qbo_native`). No other read does:
 
 - Each portal item tied to a product becomes that QuickBooks item's row: `source` `quickbooks`, `source_id` the
   product, its sizes kept as **Sizes here** with their prices, stock and holds, and its photo, description, place and
@@ -328,3 +336,119 @@ transaction, audited `store.where.changed` (`why: qbo_native`):
    QuickBooks' own "Sales of Product Income" the first time? **Yes, as recommended.**
 
 He then approved section 9 and its mock screens (2026-11-29).
+
+### 9.7 As built in slice Q1
+
+Where the build is simpler than 9.3 and 9.4 said: a size kept here has a price of its own, starting at QuickBooks' price, rather than following it; Create an
+item in QuickBooks holds only QuickBooks' fields, and the photo and sizes are added with Change store details once it is
+made; turning QuickBooks off leaves no store (the store reads as none), rather than moving the setting; and the check
+of the portal's requests doesn't make an item yet.
+
+The move of 9.5 is built as the owner changed it on 2026-11-30: the upgrade (`0076_store_qbo_native`, columns only)
+leaves every item as it is, no background read and no press of **Read items from QuickBooks** moves anything, and only
+**Move this store to QuickBooks** (or **Move this store and hide 2 items**) does, at the foot of the review, a page of its own that
+Store items leads to (**Review moving this store**). Deploying never moves a club's store.
+Until staff confirm, the store and its checkout are P3's, unchanged, its QuickBooks invoices included. Where 9.5 left a
+choice, or the lead decided on 2026-11-30:
+
+- **Staff confirm just what they were shown.** The review lists each item: those that move, with their product and new
+  name (and QuickBooks' description, where the item has none), those that would be hidden and why, and the hidden ones
+  left behind and why; that families pay for what moves as they do now; and that it can't be undone. The press sends
+  back a digest of all of that. The server works the list out again from the press's own new read, under the locks, and
+  moves nothing unless it is the same: staff are then told to check the new list. Staff tick that they have
+  checked everything the move will change before the press is there: every list needs its own tick, the first one
+  too, and it goes with any change of the list, with every answer, and when the page is loaded again or gone back to.
+  The press takes the same permission and the same limits as Read items. The review was first a Drawer, which a refresh of the page could hold
+  open (2026-11-30). The press is one
+  request to its own guarded route, never a Next.js server action, which could be sent late. Pressing is when staff
+  commit: leaving the page is no way to stop it, and the page says so.
+
+- **The one exception, for the owner to see before the merge:** an item whose product that read shows can't be sold
+  (inactive, missing, of a kind the store doesn't sell, or **with no price above 0**, as a generic "Spirit wear sales"
+  may be) isn't moved. It is kept, hidden and listed, like an item with no product. 9.5 says every tied item moves.
+- **`qbo_store_item` is kept** after the move, though 9.3 says Q1 drops it. Dropping it needs the owner's approval in a
+  later change. A change of company still clears it.
+- **9.5 names what a moved item keeps, and its name isn't there:** its name becomes QuickBooks', as 9.3 has it. A
+  description kept is the store's own (9.3's description for families, blank for QuickBooks').
+- **A confirmed press is refused** when the read lists nothing to sell, when families see items now and would see
+  none, or when there are items, hidden ones included, and none would move. A store with no items can be moved. The
+  review then has no press, and it and Store items say why.
+- **It isn't offered** to a club that chose its store since the upgrade, or turned QuickBooks on (or back on) since with
+  the portal's store. 9.5 doesn't say what to do there, so nothing is moved and Store items says why. An Admin may then
+  choose QuickBooks in Store settings, which brings none of the items along. **The owner approved a later slice on 2026-11-30, not built yet:** a club on the portal's own store with QuickBooks on may then confirm the move even if it turned QuickBooks on (or off and on) or changed its store's place after the upgrade. Staff will still confirm it, every check stays, and a club with QuickBooks off still can't.
+- **What can't be put right after the move:** a moved item's name is QuickBooks' and can only be changed there. An item left behind can't be tied to a product. It can only be created in
+  QuickBooks as a new one, under a name not used there, and the review says so. A step to use a product QuickBooks
+  already has isn't built: it would be a later slice.
+
+### 9.8 How often QuickBooks is read (2026-11-30)
+
+Every club on Boosters Rocket Connect shares one Intuit app, and Intuit meters its reads (500,000 free a month for all
+of them together; creates and updates aren't metered). The lead asked for fewer reads after the read-cost review of
+2026-11-29. What the store reads:
+
+| What | When |
+|---|---|
+| Items (one request a 1,000) | By the worker, at most once an hour while an item is shown to families, and once a day while none is. At once when staff press **Read items from QuickBooks** or confirm the move, and at the store job's next run for another company or once QuickBooks can be read again. |
+| Accounts and preferences | With an item read, at most once a day, whether the last try worked or not. At once for another company, and when staff press **Read items from QuickBooks** or confirm the move. |
+| A failed item read | Tried again after 1, 2, 4, then every 6 hours (a day, while nothing is shown). The worker's try isn't repeated when QuickBooks is busy. It changes nothing in the store. Health says the items' read failed until one works, apart from the orders' check; before the portal's store has moved, Store items says it instead. |
+| Create an item in QuickBooks | One read, of the accounts it names alone, just before each send: one no longer active, of another kind or of another name refuses it, with nothing sent. When an earlier try may have reached QuickBooks, one read looks for the item first (below). The sales tax is what staff chose. The made item is kept from QuickBooks' answer, with no read after it. |
+| A checkout with a size QuickBooks counts | One read, of those items alone, just before the order is taken. No item read for any other bag. After any QuickBooks checkout, as before, one read of the family's invoices fetches the Pay link when the create's answer has none, which is what QuickBooks does. |
+| Orders waiting for payment | Every 15 minutes, as before, ahead of the items and apart from them. |
+| The portal's store, until staff confirm its move (9.5) | The first read as soon as the store job next runs, then once a day, and when staff press **Read items from QuickBooks** or confirm the move. After one that failed: after 1, 2, 4, then every 6 hours. These keep the review up to date. Only the confirmed press moves the store. |
+| Beside the store | The money run reads the whole item list too, about once a day, and staff can on a payment requirement, as before. Neither is in the store's own counts. |
+
+Each is one request when nothing goes wrong. A 401 renews the sign-in and asks once more, a staff press asks again when
+QuickBooks is busy, and 1,000 items or more take another request each 1,000. Staff's press (Read items, or the move's) isn't taken while any
+read of the items is under way, nor within 60 seconds of the start of staff's last, however it ended; it then makes no
+request and says that QuickBooks is being read already, or in how many seconds it can be pressed. Show's own read
+shares the first rule and starts no 60 seconds.
+
+- **Counted stock.** QuickBooks takes an invoice for more than it has, so a count an hour old could sell what the
+  club had already sold elsewhere. Checkout asks for the counts itself, and what the family reads before then may be
+  up to an hour old (longer while reads fail). If QuickBooks can't be asked, nothing is ordered or held, and the bag
+  stays as it was. An item QuickBooks no longer counts or sells can't be ordered.
+- **The store's own orders.** What is left to sell is QuickBooks' count less every piece promised that QuickBooks may
+  not have taken out yet, on whichever of the item's size rows it was ordered. An order's pieces count as taken out
+  only when its invoice was kept here before QuickBooks was asked, and still stands (`src/plugins/quickbooks/store/counts.ts`).
+  An order paid for another way, such as at the booster table, is always taken off while it is open. A new order's
+  invoice may be in the count or not for a moment: the lower number then decides the checkout, and is never kept for a
+  size that has one. A checkout short only on such a number is told to try again, never that the size is sold out.
+- **What this doesn't promise.** The number families see can be wrong, either way, until the next read, after an
+  invoice is changed, voided or made by hand in QuickBooks. A bag that asks for more than that number can't be checked
+  out until it is read again; any other asks QuickBooks at checkout and goes by the answer.
+  - **Too low:** while an invoice the portal voids is under way or stuck. And for as long as its order stays open, when
+    a create that may have reached QuickBooks was given up: its pieces may be taken off twice. Nothing in the portal
+    closes such an order or links its invoice yet. It never oversells.
+  - **Too low, too:** while an open order's invoice is missing from QuickBooks at the last check (deleted, or moved to
+    another customer): its pieces are taken off until it is found or the order closes, and nothing in the portal closes
+    it. A restock still shows.
+  - **Too high:** an order paid at the booster table, placed before its size became one QuickBooks counts. Its pieces
+    are taken off only until it is marked paid: then staff have to take them out of QuickBooks' count, or they are sold
+    again. The portal doesn't say so yet.
+  - An order invoiced while its item wasn't counted, still open once it is, is taken as in the count. Whether QuickBooks
+    does that hasn't been tried.
+  - Something sold in QuickBooks after it answers and before the portal's invoice is made is a sale the portal can't
+    see, as in any store with two tills.
+  - It takes as given that no checkout's transaction lasts 10 minutes, which nothing enforces.
+- **Answers out of order.** Each answer is dated by when it was asked for. An older one doesn't
+  take the place of a newer one's. What can still slip through, until the next read, with no effect on checkout's
+  count: two store reads whose lists were asked for in the other order from their looks at the orders, or a money run
+  between a store read's two saves, can leave older words, prices or removals in the store. Nothing is kept of an
+  answer from a company no longer connected, unless it was switched away and back during one read. A later accounts
+  read that fails drops an earlier one still under way.
+- **The first item shown after a gap.** With nothing shown the prices can be a day old, so pressing Show first reads the
+  items when the last try is more than an hour old (longer after failures). If that fails, the item is still shown.
+- **Trying a create again** reads that one item, by its id when QuickBooks gave one and by its exact name otherwise,
+  never the whole list. If that read fails, nothing is sent. An item found by name is taken only when it is the one
+  such item, active, in no category, and its kind, price, sales tax and accounts are what was asked for; any other, the same item
+  changed since among them, waits for staff, who say which it is, and nothing more is sent. Neither
+  query, nor the by-id reads above, has been tried against a real QuickBooks company.
+- **The stock accounts** are only the ones named Inventory Asset and Cost of Goods Sold, never another of the same
+  kind. With either missing, renamed, or with two by one name, a product QuickBooks counts can't be made. Both names are checked again before
+  each send, as the income account's is.
+- **Preferences that can't be read** keep what that company last said. With nothing kept, a product QuickBooks counts
+  can't be made, and staff read that QuickBooks hasn't said, not that it doesn't count stock.
+- **An item made during a read** may be missing from that read's answer. It is kept, in the store and in QuickBooks'
+  stored list.
+- Square's and Stripe's stores, and a portal's store that can't be moved, are read as before: the timing is `store.catalog`'s `pace`,
+  which only QuickBooks' fills.

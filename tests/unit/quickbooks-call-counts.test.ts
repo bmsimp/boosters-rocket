@@ -70,8 +70,8 @@ describe("every request to the QuickBooks data API is counted", () => {
     const all = plugin.map((s) => ({ file: s.file, ...requestsIn(s.file, s.text) }));
     expect(all.flatMap((f) => f.plain).sort()).toEqual([...NOT_THE_API].sort());
     expect(all.flatMap((f) => f.odd.map((o) => `${f.file}: ${o}`))).toEqual([]);
-    // The reads' one and the writes' four. A new one is counted here on purpose.
-    expect(all.filter((f) => f.counted > 0).map((f) => [f.file, f.counted])).toEqual([[CLIENT, 5]]);
+    // The reads' one and the writes' five (a new store item's is the fifth). A new one is counted here on purpose.
+    expect(all.filter((f) => f.counted > 0).map((f) => [f.file, f.counted])).toEqual([[CLIENT, 6]]);
   });
 
   it("the API's addresses are known to the client alone", () => {
@@ -86,7 +86,7 @@ describe("every request to the QuickBooks data API is counted", () => {
 
   it("no call works its reason out, and every reason is one of the list", () => {
     const client = stripped(CLIENT, sources.find((s) => s.file === CLIENT)!.text);
-    expect([...client.matchAll(/reason: ([\w."]+)/g)].map((m) => m[1]).filter((r) => !/^Qbo(Call|Write)Reason$/.test(r!))).toEqual(Array(5).fill("o.reason"));
+    expect([...client.matchAll(/reason: ([\w."]+)/g)].map((m) => m[1]).filter((r) => !/^Qbo(Call|Write)Reason$/.test(r!))).toEqual(Array(6).fill("o.reason"));
     // The two option types require it: an optional one, or a default, would let a new caller leave it out.
     expect(client.match(/\breason: Qbo(Call|Write)Reason;/g)).toEqual(["reason: QboCallReason;", "reason: QboWriteReason;"]);
     expect(client).not.toMatch(/reason\?:|o: Qbo\w+Options = \{\}/);
@@ -99,6 +99,15 @@ describe("every request to the QuickBooks data API is counted", () => {
     expect([...new Set([...store.matchAll(/reason: "(\w+)"/g)].map((m) => m[1]))]).toEqual(["store_orders"]);
     // The family's money is never the store's, even where it holds a store order's invoice.
     expect(stripped("x.ts", sources.find((s) => s.file === `${PLUGIN}money/family-money.ts`)!.text)).not.toContain("store_");
+  });
+
+  it("every call for the store's items, and only those, is the store items'", () => {
+    for (const file of ["store/catalog.ts", "store/counts.ts", "store/item-create.ts"]) {
+      const store = stripped("x.ts", sources.find((s) => s.file === `${PLUGIN}${file}`)!.text);
+      expect([...new Set([...store.matchAll(/reason: "(\w+)"/g)].map((m) => m[1]))], file).toEqual(["store_items"]);
+    }
+    expect(sources.filter((s) => s.file.startsWith(PLUGIN) && /reason: "store_items"/.test(stripped(s.file, s.text))).map((s) => s.file).sort())
+      .toEqual([`${PLUGIN}store/catalog.ts`, `${PLUGIN}store/counts.ts`, `${PLUGIN}store/item-create.ts`]);
   });
 
   it("every kind but a write is one Intuit meters, and every reason has words", () => {

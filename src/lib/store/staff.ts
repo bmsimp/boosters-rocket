@@ -11,7 +11,9 @@ import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
 import { leftOf, STORE_WHERE_KEY, type OrderState } from "./rules";
-import { sourceOf, storedWhere, storeWhere } from "./where";
+import { booksCatalog, holdStoreWhere, sourceOf, storedWhere, storeWhere } from "./where";
+import { GROUP_PREFIX } from "./sync";
+import { leaveStore } from "./books-move";
 
 export type StaffOp = { actor: Actor; ip: string | null; permission: string };
 export type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -26,12 +28,18 @@ async function openOrders(): Promise<number> {
 }
 
 /**
- * Where the club's store is: "none", "portal" (the portal's own) or an installed store plugin's key, which is turned on
- * beside it (any other store plugin off), in one transaction with its audit row. Refused, changing nothing, while an order waits for payment.
+ * Where the club's store is: "none", "portal" (the portal's own), an installed store plugin's key, which is turned on
+ * beside it (any other store plugin off), or the key of the accounting plugin that is on when its own items can be the
+ * store (QuickBooks, the store spec's section 9), which stays on as it is; in one transaction with its audit row.
+ * Refused, changing nothing, while an order waits for payment. The portal's own store isn't offered while books with a
+ * catalog are on (no item is sold that the books don't know), though a club that already has it keeps it.
  */
 export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
   const plugin = storePlugins().find((p) => p.key === where);
-  if (where !== "none" && where !== "portal" && !plugin) return { ok: false, errors: ["That isn't a store the portal can use."] };
+  const books = await booksCatalog();
+  const inBooks = books !== null && books.key === where;
+  if (where !== "none" && where !== "portal" && !plugin && !inBooks) return { ok: false, errors: ["That isn't a store the portal can use."] };
+  if (where === "portal" && books !== null && (await storedWhere()) !== "portal") return { ok: false, errors: [`With ${books.name} on, the club's store is in ${books.name}. Choose ${books.name}.`] };
   const open = await openOrders();
   if (open > 0) return { ok: false, errors: [`${open} ${open === 1 ? "order is" : "orders are"} waiting for payment. The store can move once ${open === 1 ? "it is" : "they are"} paid or closed.`] };
   return db.transaction(async (tx) => {
@@ -41,6 +49,9 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
     const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY)).for("update");
     const before = await storedWhere(tx);
     if (before === where) return { ok: true as const, message: "Nothing changed." };
+    // Again under the lock: the store may have moved into the books while this waited, and it never goes back with them on.
+    const now = where === "portal" ? await booksCatalog(tx) : null;
+    if (now) return { ok: false as const, errors: [`With ${now.name} on, the club's store is in ${now.name}. Choose ${now.name}.`] };
     const [stillOpen] = await tx.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(inArray(storeOrder.state, ["waiting", "table"]));
     if ((stillOpen?.n ?? 0) > 0) return { ok: false as const, errors: ["An order is waiting for payment now. Try again once it is paid or closed."] };
     const stores = new Set(storePlugins().map((p) => p.key));
@@ -49,13 +60,21 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
     await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: on }).onConflictDoUpdate({ target: setting.key, set: { value: on, updatedAt: new Date() } });
     const value = { where };
     await tx.insert(setting).values({ key: STORE_WHERE_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
+    await leaveStore(tx, "chosen"); // its move into the books isn't offered after this (section 9.7)
     await writeAudit({ actor: op.actor, action: "store.where.changed", permission: op.permission, before: { where: before }, after: { where }, ip: op.ip }, tx);
-    return { ok: true as const, message: where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : "The club's store is the portal's own." };
+    return { ok: true as const, message: where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : inBooks ? `The club's store is in ${books.name}.` : "The club's store is the portal's own." };
   });
 }
 
-/** An item as Store items lists it: its sizes, the lowest and highest price, what is left, and whether families see it. */
-export type StaffItem = { id: string; name: string; photoId: string | null; shown: boolean; sizes: number; low: number; high: number; left: number | null };
+/**
+ * An item as Store items lists it: its sizes, the lowest and highest price, what is left, and whether families see it;
+ * and how the store holds its sizes (`sizesAre`: the source's one, kept here, or a group of the source's items), its
+ * source's ids (its own and its sizes', for the source's facts), and whether the source counts all, some or none of its sizes' stock.
+ */
+export type StaffItem = {
+  id: string; name: string; photoId: string | null; shown: boolean; sizes: number; low: number; high: number; left: number | null;
+  sourceId: string | null; sizesAre: "source" | "here" | "group"; sizeSourceIds: string[]; countedAtSource: "all" | "some" | "none";
+};
 
 /** Every item of the club's store that its source still sells, shown ones first in their order, then the hidden by name. */
 export async function storeItemsForStaff(): Promise<{ source: string | null; items: StaffItem[] }> {
@@ -71,7 +90,9 @@ export async function storeItemsForStaff(): Promise<{ source: string | null; ite
       const prices = mine.map((o) => o.priceCents);
       const lefts = mine.map(leftOf);
       return { id: i.id, name: i.name, photoId: i.photoId, shown: i.shown, sizes: mine.length, low: prices.length ? Math.min(...prices) : 0, high: prices.length ? Math.max(...prices) : 0,
-        left: lefts.some((l) => l === null) ? null : lefts.reduce<number>((n, l) => n + (l ?? 0), 0) };
+        left: lefts.some((l) => l === null) ? null : lefts.reduce<number>((n, l) => n + (l ?? 0), 0),
+        sourceId: i.sourceId, sizesAre: i.sourceId?.startsWith(GROUP_PREFIX) ? "group" as const : i.ownSizes ? "here" as const : "source" as const,
+        sizeSourceIds: mine.flatMap((o) => (o.sourceId ? [o.sourceId] : [])), countedAtSource: !mine.some((o) => o.stockAtSource) ? "none" as const : mine.every((o) => o.stockAtSource) ? "all" as const : "some" as const };
     }),
   };
 }
@@ -83,6 +104,7 @@ export async function storeItemsForStaff(): Promise<{ source: string | null; ite
  */
 export async function setItemShown(id: string, shown: boolean, op: StaffOp): Promise<Done> {
   return db.transaction(async (tx) => {
+    await holdStoreWhere(tx);
     const source = sourceOf(await storeWhere(tx));
     if (!source) return { ok: false as const, errors: [NO_STORE] };
     const [row] = await tx.select({ id: storeItem.id, shown: storeItem.shown }).from(storeItem)
@@ -96,14 +118,31 @@ export async function setItemShown(id: string, shown: boolean, op: StaffOp): Pro
   });
 }
 
+/**
+ * The portal's own items from before the store moved into the books (the store spec's section 9.5), still kept for
+ * their orders and not yet made in the books: hidden, each to be made there with Create it in QuickBooks. Only while
+ * the store is a plugin's that the store adds to (`portalAdditions`).
+ */
+export async function itemsFromBefore(): Promise<{ id: string; name: string; priceCents: number; description: string }[]> {
+  const w = await storeWhere();
+  if (w.kind !== "provider" || !w.plugin.slots["store.catalog"]?.portalAdditions) return [];
+  const items = await db.select().from(storeItem).where(and(eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).orderBy(asc(storeItem.name), asc(storeItem.id));
+  if (items.length === 0) return [];
+  const options = await db.select().from(storeOption).where(and(inArray(storeOption.itemId, items.map((i) => i.id)), isNull(storeOption.goneAt))).orderBy(asc(storeOption.place));
+  return items.map((i) => ({ id: i.id, name: i.name, description: i.description, priceCents: options.find((o) => o.itemId === i.id)?.priceCents ?? 0 }));
+}
+
 /** Said when no store is chosen: Store items has nothing to work on. */
 export const NO_STORE = "Choose where the club's store is first.";
 
 /** Moves a shown item one place up or down among the shown items, swapping with its neighbor. */
 export async function moveItem(id: string, way: "up" | "down", op: StaffOp): Promise<Done> {
   return db.transaction(async (tx) => {
+    await holdStoreWhere(tx);
     const source = sourceOf(await storeWhere(tx));
     if (!source) return { ok: false as const, errors: [NO_STORE] };
+    // The catalog read's own lock first (./sync.ts): it changes the items in another order.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext(${source}))`);
     const shown = await tx.select({ id: storeItem.id, place: storeItem.place }).from(storeItem)
       .where(and(eq(storeItem.source, source), eq(storeItem.shown, true), isNull(storeItem.goneAt))).orderBy(asc(storeItem.place), asc(storeItem.name), asc(storeItem.id)).for("update");
     const at = shown.findIndex((r) => r.id === id);

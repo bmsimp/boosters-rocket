@@ -8,6 +8,7 @@ import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_STORE } from "./store-seed";
+import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -984,16 +985,14 @@ test("the portal's store with a photo and Mark paid, for the owner to look at", 
   await page.screenshot(shot("store-c2-parent-item", info.project.name));
 });
 
-// QuickBooks checkout for the portal's store, slice P3 (docs/superpowers/specs/2026-11-29-store-plugin-design.md):
-// Change this item's Drawer with its QuickBooks product field, the parent's order page as the Pay online step (its
-// invoice made, its link kept), and an order QuickBooks showed paid, at each project's width. The products, the two
-// orders and their invoices' rows are stored here and taken away after; nothing is pressed and nothing reaches Intuit.
+// QuickBooks checkout for the store, slice P3 (docs/superpowers/specs/2026-11-29-store-plugin-design.md): the
+// parent's order page as the Pay online step (its invoice made, its link kept), and an order QuickBooks showed paid, at
+// each project's width. The two orders and their invoices' rows are stored here and taken away after; nothing is
+// pressed and nothing reaches Intuit.
 test("the store's QuickBooks checkout, for the owner to look at", async ({ page, context }, info) => {
   const waiting = "57a0e000-0000-4000-8000-0000000000e1", paid = "57a0e000-0000-4000-8000-0000000000e2";
   const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
   try {
-    await sql`INSERT INTO qbo_item (qbo_id, name, type, active, realm_id) VALUES ('9101', 'Spirit wear sales', 'Service', true, ${REALM}), ('9102', 'Concert tickets', 'Service', true, ${REALM})`;
-    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9101', ${REALM})`;
     await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, pay_plugin, provider_ref, pay_url, paid_at, created_at) VALUES
       (${waiting}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'waiting', 3600, 'quickbooks', ${waiting}, 'https://connect.intuit.com/t/scs-v1-e2e-screenshot', null, now() - interval '5 minutes'),
       (${paid}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'paid', 2600, 'quickbooks', ${paid}, null, now() - interval '1 hour', now() - interval '2 hours')`;
@@ -1004,13 +1003,6 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
     await sql`INSERT INTO qbo_store_invoice (order_id, family_id, customer_qbo_id, realm_id, state, invoice_qbo_id, invoice_sync_token, pay_url) VALUES
       (${waiting}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'invoiced', '7701', '0', 'https://connect.intuit.com/t/scs-v1-e2e-screenshot'),
       (${paid}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'paid', '7702', '0', null)`;
-
-    await page.goto(`/staff/store/items?change-item=${E2E_STORE.shirt}`);
-    const editor = page.getByRole("dialog", { name: "Change Marching band T-shirt" });
-    await expect(editor.getByLabel("QuickBooks product")).toHaveValue("9101");
-    await editor.getByLabel("QuickBooks product").scrollIntoViewIfNeeded();
-    await settle(page);
-    await page.screenshot(shot("store-p3-item-product", info.project.name));
 
     await context.addCookies([parentSessionCookie()]);
     await page.goto(`/store/orders/${waiting}`);
@@ -1025,8 +1017,195 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
     await sql`DELETE FROM qbo_store_invoice WHERE order_id IN (${waiting}, ${paid})`;
     await sql`DELETE FROM store_order_line WHERE order_id IN (${waiting}, ${paid})`;
     await sql`DELETE FROM store_order WHERE id IN (${waiting}, ${paid})`;
-    await sql`DELETE FROM qbo_store_item WHERE item_id = ${E2E_STORE.shirt}`;
-    await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9101', '9102') AND realm_id = ${REALM}`;
+  }
+});
+
+// The QuickBooks-native store, slice Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9): Items
+// from QuickBooks with the seed's portal items listed as items from before, three sweatpants ticked (light, dark and at
+// 2560), Group as sizes open on them, Change store details, and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,
+// QuickBooks' list and accounts stored, and all of it put back after; nothing is pressed and nothing reaches Intuit.
+test("the store in QuickBooks, for the owner to look at", async ({ page }, info) => {
+  // An open Drawer, slid all the way in, as the window shows it: a full-page picture resizes the page under it.
+  const drawerShot = async (drawer: import("@playwright/test").Locator, name: string) => {
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/${name}-${info.project.name}.png` });
+  };
+  const ids = { tee: "57a0e000-0000-4000-8000-0000000000f1", ym: "57a0e000-0000-4000-8000-0000000000f2", yl: "57a0e000-0000-4000-8000-0000000000f3", am: "57a0e000-0000-4000-8000-0000000000f4", ticket: "57a0e000-0000-4000-8000-0000000000f5",
+    group: "57a0e000-0000-4000-8000-0000000000f6", empty: "57a0e000-0000-4000-8000-0000000000f7" };
+  const books = { realmId: REALM, readAt: new Date().toISOString(), tracksQuantity: true, salesTax: true, accounts: [
+    { id: "79", name: "Sales of Product Income", type: "Income" }, { id: "80", name: "Spirit wear sales", type: "Income" }, { id: "81", name: "Inventory Asset", type: "Other Current Asset" },
+    { id: "82", name: "Cost of Goods Sold", type: "Cost of Goods Sold" }] };
+  try {
+    await sql`UPDATE setting SET value = ${sql.json({ where: "quickbooks" })} WHERE key = 'store.where'`;
+    await sql`INSERT INTO setting (key, value) VALUES ('quickbooks.store.books', ${sql.json(books)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, taxable, qty_on_hand, category, realm_id) VALUES
+      ('9201', 'Spirit tee', 'NonInventory', true, 1800, true, null, 'Spirit wear', ${REALM}),
+      ('9202', 'Sweatpants Youth M', 'Inventory', true, 2400, true, 9, 'Spirit wear', ${REALM}),
+      ('9203', 'Sweatpants Youth L', 'Inventory', true, 2400, true, 6, 'Spirit wear', ${REALM}),
+      ('9204', 'Sweatpants Adult M', 'Inventory', true, 2600, true, 0, 'Spirit wear', ${REALM}),
+      ('9205', 'Spring concert ticket', 'Service', true, 800, false, null, 'Tickets', ${REALM})`;
+    await sql`INSERT INTO store_item (id, source, source_id, name, shown, place) VALUES
+      (${ids.tee}, 'quickbooks', '9201', 'Spirit tee', true, 1), (${ids.ym}, 'quickbooks', '9202', 'Sweatpants Youth M', false, 2),
+      (${ids.yl}, 'quickbooks', '9203', 'Sweatpants Youth L', false, 3), (${ids.am}, 'quickbooks', '9204', 'Sweatpants Adult M', false, 4),
+      (${ids.ticket}, 'quickbooks', '9205', 'Spring concert ticket', true, 5)`;
+    await sql`INSERT INTO store_option (item_id, source_id, name, price_cents, stock, stock_at_source, place) VALUES
+      (${ids.tee}, '9201', 'One size', 1800, 30, false, 1), (${ids.ym}, '9202', 'One size', 2400, 9, true, 1), (${ids.yl}, '9203', 'One size', 2400, 6, true, 1),
+      (${ids.am}, '9204', 'One size', 2600, 0, true, 1), (${ids.ticket}, '9205', 'One size', 800, null, false, 1)`;
+    await sql`UPDATE store_item SET shown = false WHERE source = 'portal'`;
+
+    await page.goto("/staff/store/items");
+    await expect(page.getByRole("heading", { name: "Items from QuickBooks" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-items", info.project.name));
+
+    for (const name of ["Sweatpants Youth M", "Sweatpants Youth L", "Sweatpants Adult M"]) await page.getByRole("checkbox", { name: new RegExp(name) }).check();
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`store-q1-ticked-${scheme}`, info.project.name));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    if (info.project.name === "desktop") {
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      await settle(page);
+      await page.screenshot(shot("store-q1-ticked-2560", info.project.name));
+      await page.setViewportSize(size);
+    }
+    if (info.project.name === "phone") await page.getByRole("button", { name: /selected · Actions/ }).click();
+    await page.getByRole("button", { name: "Group 3 items as sizes" }).click();
+    const group = page.getByRole("dialog", { name: "Group 3 items as sizes" });
+    await expect(group.getByLabel("Name in the store")).toHaveValue("Sweatpants");
+    await drawerShot(group, "store-q1-group");
+
+    await page.goto(`/staff/store/items?details=${ids.tee}`);
+    const details = page.getByRole("dialog", { name: "Spirit tee" });
+    await expect(details.getByLabel("In stock")).toBeVisible();
+    await drawerShot(details, "store-q1-details");
+    await details.getByRole("button", { name: "Add a size" }).click();
+    await expect(details.getByText("Once saved, prices and stock for these sizes are kept here")).toBeVisible();
+    await details.getByRole("button", { name: "Save store details" }).scrollIntoViewIfNeeded();
+    await drawerShot(details, "store-q1-details-sizes");
+
+    await page.goto("/staff/store/items?create=item");
+    const create = page.getByRole("dialog", { name: "Create an item in QuickBooks" });
+    await expect(create.getByRole("group", { name: "Sales tax" })).toBeVisible();
+    await drawerShot(create, "store-q1-create");
+
+    // The widest rows there are: a shown group of two prices between two shown items (so both Move buttons), and a group
+    // none of whose sizes can be sold. At every laptop width the table stays inside its card and no button past it.
+    await sql`INSERT INTO store_item (id, source, source_id, name, shown, place) VALUES
+      (${ids.group}, 'quickbooks', ${`group-${ids.group}`}, 'Sweatpants', true, 2), (${ids.empty}, 'quickbooks', ${`group-${ids.empty}`}, 'Marching band jackets', true, 3)`;
+    await sql`UPDATE store_option SET item_id = ${ids.group}, name = source_id WHERE item_id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
+    await sql`UPDATE store_item SET gone_at = now(), shown = false WHERE id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
+    // Counted in QuickBooks and not, in one group, with a longer name and a three-digit price.
+    await sql`UPDATE store_option SET stock_at_source = false, price_cents = 12500 WHERE item_id = ${ids.group} AND source_id = '9204'`;
+    await sql`UPDATE store_item SET name = 'Sweatshirts' WHERE id = ${ids.group}`;
+    const size = page.viewportSize()!;
+    for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [840, 1200, 1280, 1440, 1599, 1600, 1919, 1920, 2560] : [390]) {
+      await page.setViewportSize({ width, height: size.height });
+      await page.goto("/staff/store/items");
+      await expect(page.getByText("Can't be sold now")).toBeVisible();
+      await page.evaluate((t) => { document.documentElement.dataset.text = t; }, textSize);
+      await settle(page);
+      const past = await page.locator(".table:has(.store-row-stack)").evaluate((table) => {
+        const edge = table.closest(".box")!.getBoundingClientRect().right; // a table reaches its card's edge
+        return Math.max(table.getBoundingClientRect().right, ...[...table.querySelectorAll(".btn:not(dialog *)")].map((b) => b.getBoundingClientRect().right)) - edge;
+      });
+      expect.soft(Math.round(past), `the table past its card at ${width}px, ${textSize} text`).toBeLessThanOrEqual(0);
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll at ${width}px, ${textSize} text`).toBe(0);
+      // Every row button is fully round, a 48px target, and holds all its words.
+      const buttons = await page.locator(".table .store-row-stack .btn:not(dialog *)").evaluateAll((all) => all.map((b) => {
+        const r = b.getBoundingClientRect();
+        return { label: (b.textContent ?? "").slice(0, 40), round: parseFloat(getComputedStyle(b).borderTopLeftRadius) >= r.height / 2, tall: Math.round(r.height), clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 };
+      }));
+      // The tick box for every row is there to see and press wherever the table has its row boxes' column or cards.
+      if (width >= 840) {
+        const all = await page.locator(".store-table thead .bulk-check label").boundingBox();
+        expect.soft(all && Math.min(all.width, all.height) >= 48 && all.x >= 0, `the select-all box at ${width}px, ${textSize} text: ${JSON.stringify(all)}`).toBe(true);
+        const lefts = await page.locator(".store-table .bulk-check input").evaluateAll((boxes) => [...new Set(boxes.map((b) => Math.round(b.getBoundingClientRect().left)))]);
+        expect.soft(lefts.length === 1 || Math.max(...lefts) - Math.min(...lefts) <= 1, `the tick boxes in one line at ${width}px, ${textSize} text: ${lefts}`).toBe(true);
+      }
+      expect.soft(buttons.length, "row buttons").toBeGreaterThan(6);
+      expect.soft(buttons.filter((b) => !b.round || b.tall < 48 || b.clipped), `row buttons at ${width}px, ${textSize} text`).toEqual([]);
+      if (textSize !== "standard" && [390, 1200, 1440, 1920].includes(width)) await page.screenshot(shot(`store-q1-grouped-${textSize}-${width}`, info.project.name));
+      if (textSize === "standard" && (width === 1200 || width === size.width)) await page.screenshot(shot(`store-q1-grouped${width === 1200 ? "-1200" : ""}`, info.project.name));
+    }
+    await page.setViewportSize(size);
+
+    // Read items pressed again less than a minute after staff's last read began: refused before anything is asked.
+    await sql`INSERT INTO setting (key, value) VALUES ('store.catalog.pace.quickbooks', ${sql.json({ scope: REALM, triedAt: new Date().toISOString(), failures: 0, failed: false, okAt: new Date().toISOString(), reading: null, staffAt: new Date(Date.now() - 5_000).toISOString() })})
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    // And with no token it could use, should that limit ever fail: nothing could reach Intuit.
+    await withoutQuickBooksTokens(sql, async () => {
+      await page.goto("/staff/store/items");
+      await page.getByRole("button", { name: "Read items from QuickBooks" }).click();
+      await expect(page.getByText(/The last read of the items began less than a minute ago\. You can read them again in \d+ seconds?\./)).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot("store-q1-read-limit", info.project.name));
+    });
+    await sql`DELETE FROM setting WHERE key = 'store.catalog.pace.quickbooks'`;
+
+    // The portal's store before it has moved into QuickBooks: staff read that it hasn't, and why.
+    await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
+    await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
+    await page.goto("/staff/store/items");
+    await expect(page.getByText("This store hasn't moved to QuickBooks yet")).toBeVisible();
+    await expect(page.getByText("Press Read items from QuickBooks to see what would move.")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-not-moved", info.project.name));
+    // A whole list has been read, and none of the items families see would move: there is no move to review.
+    await sql`INSERT INTO setting (key, value) VALUES ('quickbooks.items.read', ${sql.json({ realmId: REALM, at: new Date().toISOString() })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    await page.goto("/staff/store/items");
+    await expect(page.getByText("Moving now would leave families with no items")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Review moving this store" })).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("store-q1-move-blocked", info.project.name));
+    // One item tied to a priced product (one no store item is yet), and one to the same: Store items leads to the page that moves the store.
+    await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, taxable, category, realm_id) VALUES ('9206', 'Spirit wear sales', 'NonInventory', true, 1800, true, 'Sales', ${REALM})`;
+    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9206', ${REALM}), (${E2E_STORE.hoodie}, '9206', ${REALM})`;
+    for (const textSize of ["standard", "large", "larger"]) for (const width of info.project.name === "desktop" ? [1440, 1920] : [390]) {
+      const name = textSize === "standard" && width !== 1920 ? "" : `-${textSize}-${width}`;
+      await page.setViewportSize({ width, height: size.height });
+      await page.goto("/staff/store/items");
+      await page.evaluate((t) => { document.documentElement.dataset.text = t; }, textSize);
+      await expect(page.getByText("Would be hidden by the move")).toHaveCount(2);
+      await settle(page);
+      await page.screenshot(shot(`store-q1-move-ready${name}`, info.project.name));
+      await expect(page.getByRole("link", { name: "Review moving this store" })).toHaveAttribute("href", "/staff/store/items/move"); // its own page: store-move.spec.ts
+    }
+    await page.setViewportSize(size);
+    // QuickBooks turned off and on again since: the move isn't offered, and staff read why.
+    await sql`INSERT INTO setting (key, value) VALUES ('store.books_move', ${sql.json({ state: "left", why: "books_turned_on", at: new Date().toISOString() })})`;
+    await page.goto("/staff/store/items");
+    await expect(page.getByText("This store's items can't be moved to QuickBooks")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-stays", info.project.name));
+    await sql`DELETE FROM setting WHERE key = 'store.books_move'`;
+    await sql`UPDATE setting SET value = ${sql.json({ where: "quickbooks" })} WHERE key = 'store.where'`;
+
+    await page.goto("/staff/settings/store");
+    await expect(page.getByRole("heading", { name: "Where is the club's store?" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-settings", info.project.name));
+    await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
+    await page.goto("/staff/settings/store");
+    await page.getByRole("radio", { name: /^QuickBooks Online/ }).check();
+    await expect(page.getByText("To bring items along, use Store items instead.")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-settings-move", info.project.name));
+    await page.getByRole("radio", { name: /^Square/ }).check(); // any other choice gives the move up too
+    await expect(page.getByText("Your items can't move to QuickBooks after this")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-q1-settings-other", info.project.name));
+  } finally {
+    await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group})`;
+    await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;
+    await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205', '9206') AND realm_id = ${REALM}`;
+    await sql`DELETE FROM qbo_store_item WHERE item_id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie})`;
+    await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks', 'quickbooks.items.read', 'store.books_move')`;
+    await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
+    await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }
 });
 

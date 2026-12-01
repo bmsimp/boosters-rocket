@@ -187,9 +187,34 @@ export const quickbooks = {
     // The family's calendar (the calendar spec's slice C6): each of its own invoices on the day it is due, in words only,
     // from the figures last stored, asking QuickBooks nothing.
     "calendar.items": async (ask) => (await import("@/plugins/quickbooks/money/calendar-items")).invoiceDueDates(ask),
-    // The portal's own store paid through QuickBooks (the store spec, slice P3): an invoice per order on the family's own
-    // customer, through the write queue, with its Pay online link; families with no link, or an item with no product,
-    // pay at the booster table. Its invoices are read again every 15 minutes by the core's store job, and voided after 7 days unpaid.
+    // The club's store in QuickBooks (the store spec, section 9, slice Q1): its items are QuickBooks' own products and
+    // services, read hourly while any is shown and daily otherwise, with a photo, sizes and stock the store adds; staff who
+    // manage store items make new ones in QuickBooks, through the write queue. Each order is an invoice on the family's
+    // own customer (slice P3), with its Pay online link; families with no link pay at the booster table. Its invoices
+    // are read again every 15 minutes by the core's store job, and voided after 7 days unpaid.
+    "store.catalog": {
+      read: async (o) => (await import("@/plugins/quickbooks/store/catalog")).readStoreCatalog(o),
+      // Intuit meters every read, for all the clubs on Boosters Rocket Connect together (the store spec, section 9.8).
+      pace: { shownMs: 3_600_000, hiddenMs: 24 * 3_600_000, failedMaxMs: 6 * 3_600_000,
+        scope: async () => (await import("@/plugins/quickbooks/store/catalog")).readableCompany(),
+        still: async (tx, scope) => (await import("@/plugins/quickbooks/store/catalog")).stillCompany(tx, scope) },
+      counts: {
+        before: async () => (await import("@/plugins/quickbooks/store/counts")).countsBefore(),
+        left: async (tx, before, answer) => (await import("@/plugins/quickbooks/store/counts")).countsLeft(tx, before, answer),
+        fresh: async (ids) => (await import("@/plugins/quickbooks/store/counts")).freshCounts(ids),
+      },
+      problem: async () => (await import("@/plugins/quickbooks/store/catalog")).booksProblem(),
+      manageUrl: "https://qbo.intuit.com/app/items",
+      portalAdditions: true,
+      portalLinks: async (tx, scope, ids) => (await import("@/plugins/quickbooks/store/products")).portalLinks(tx, scope, ids),
+      portalPreview: async (ids) => (await import("@/plugins/quickbooks/store/products")).portalPreview(ids),
+      moveReady: async (tx, scope) => (await import("@/plugins/quickbooks/store/catalog")).moveReady(tx, scope),
+    },
+    "store.itemFacts": async (ids) => (await import("@/plugins/quickbooks/store/catalog")).storeItemFacts(ids),
+    "store.createItem": {
+      drawer: async (o) => (await import("@/plugins/quickbooks/store/create-drawer")).CreateItemDrawer(o),
+      open: async (o) => (await import("@/plugins/quickbooks/store/open-creates")).OpenItemCreates(o),
+    },
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/quickbooks/store/writes")).beginStoreCheckout(order),
       offers: async (ask, tx) => (await import("@/plugins/quickbooks/store/writes")).storeOffers(ask, tx),
@@ -199,6 +224,7 @@ export const quickbooks = {
       cancel: async (ref) => (await import("@/plugins/quickbooks/store/writes")).cancelStoreInvoice(ref),
       waitingMs: 7 * 86_400_000,
     },
+    // Until the portal's own store has moved into QuickBooks (section 9.5), each of its items sells to a product, as before.
     "store.itemProducts": {
       label: "QuickBooks product",
       hint: "Where this item's sales go in your books. Families pay for an item with none at the booster table.",

@@ -41,7 +41,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 20 | 0 | 1 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 23 | 4 | 1 | 2 | 0 |
-| **All** | **229** | **11** | **2** | **17** | **4** |
+| The club store: its move into QuickBooks | 5 | 0 | 0 | 0 | 0 |
+| **All** | **234** | **11** | **2** | **17** | **4** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of later specs are: the app-owned families spec's L.20, of
 its mapping screen, which a later slice of stage 4 builds (its row says why it waits), and the accounting plugin spec's
@@ -444,6 +445,19 @@ Built in slices P1 to P10, merged 2026-11-28 (PRs 118, 120 and 122 to 129). Test
 | A.28 | QuickBooks' code behind the boundary, its requests unchanged (section 4) | Built | `src/plugins/quickbooks/`; `quickbooks-writes.test.ts` "finds the QuickBooks code", "scans every module that calls the QuickBooks client" |
 | A.29 | `tests/integration/plugin-migration.test.ts`: a database as today, migrated, then every page and job compared (section 6) | Partly built | Not written. `plugins-on.test.ts` covers the migration, and the unchanged browser and integration runs on a QuickBooks club cover the pages and jobs |
 | A.30 | `tests/e2e/no-accounting.spec.ts`: setup with No accounting system, a family added by hand, a parent signing a form, at 390 and 1440 (section 8) | Partly built | Not written as one journey. `setup-books.test.ts`, `families-no-books.test.ts` and `tests/e2e/parent-no-books.spec.ts` cover its parts |
+
+## The club store: its move into QuickBooks
+
+`docs/superpowers/specs/2026-11-29-store-plugin-design.md`, section 9.5, as the owner changed it on 2026-11-30. The rest of
+the store spec has no rows here yet. Tests are in `tests/`, named by file.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.1 | The portal's store moves only when staff confirm it, for every club; no upgrade, worker's read, retry or Read items moves it (9.5) | Built | `items/move/confirm/route.ts`, `src/lib/store/books-move.ts`; `store-books-move.test.ts` "for 30 days with every item matched and nobody pressing…" and its neighbors; `store-move-press.test.ts` |
+| S.2 | A club where nobody confirms stays on the portal's store, with its checkout as it is (9.5) | Built | `store-quickbooks-portal.test.ts`; `store-books-move.test.ts` "the upgrade from main" and "for 30 days…" |
+| S.3 | Which items move, are hidden or are listed (9.5), but for one whose product can't be sold (9.7) | Built | `store-books-move.test.ts` "keeps each tied item's row, orders…", "gives a product two items share…", "keeps an item whose product is…" |
+| S.4 | Staff confirm just what they were shown: any change since, and nothing moves (9.7) | Built | `movePlan()`, `items/move/page.tsx`, `items/move/move-confirm.tsx`; `tests/e2e/store-move.spec.ts`, `tests/e2e/store-move-tick.spec.ts`, `tests/integration/store-move-route.test.ts`; `store-books-move.test.ts` "shows staff just what the move would do…", "moves nothing when … after they were shown it" |
+| S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
 
 ## What is partly built or missing, and what it would take
 

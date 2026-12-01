@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/cents";
 import { ActionOutcome, Button, LinkButton, Notice, Select } from "../../../components/ui";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
-type Option = { id: string; name: string; priceCents: number; upTo: number; soldOut: boolean };
+type Option = { id: string; name: string; priceCents: number; upTo: number; soldOut: boolean; notAtTable: boolean };
 
 /**
  * The item page's form: a quantity for each size (a sold out size can't be chosen), who it's for, the total of what is
@@ -28,25 +28,30 @@ export function AddToBag({ itemName, options, choices, add }: {
   }, null);
   const pieces = options.reduce((n, o) => n + (qty[o.id] ?? 0), 0);
   const total = options.reduce((n, o) => n + (qty[o.id] ?? 0) * o.priceCents, 0);
+  // No size this family can buy, for where it pays: the way on, not a form with nothing to choose.
+  const blocked = options.some((o) => o.notAtTable) && options.every((o) => o.notAtTable || o.soldOut);
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
       <div className="store-sizes">
         {options.map((o) => (
           <div className="store-size" key={o.id}>
-            <div><span className="store-size-name">{o.name}</span><span className="store-size-price hint num">{o.soldOut ? "Sold out" : formatMoney(o.priceCents)}</span></div>
-            <Select id={`qty-${o.id}`} label={<span className="visually-hidden">How many {o.name}</span>} disabled={o.soldOut}
+            <div><span className="store-size-name">{o.name}</span><span className="store-size-price hint num">{o.soldOut ? "Sold out" : o.notAtTable ? `${formatMoney(o.priceCents)} · Not at the booster table` : formatMoney(o.priceCents)}</span></div>
+            <Select id={`qty-${o.id}`} label={<span className="visually-hidden">How many {o.name}</span>} disabled={o.soldOut || o.notAtTable}
               value={String(qty[o.id] ?? 0)} onChange={(e) => setQty({ ...qty, [o.id]: Number(e.target.value) })}>
-              {Array.from({ length: (o.soldOut ? 0 : o.upTo) + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
+              {Array.from({ length: (o.soldOut || o.notAtTable ? 0 : o.upTo) + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
             </Select>
           </div>
         ))}
       </div>
+      {options.some((o) => o.notAtTable) && <Notice tone="info" live="none">Your family pays at the booster table, and {options.every((o) => o.notAtTable) ? "this item" : "some sizes"} can&apos;t be paid for there. Ask the club about {options.every((o) => o.notAtTable) ? "it" : "them"}.</Notice>}
+      {blocked ? <p><LinkButton href="/store" variant="outlined">Back to the store</LinkButton></p> : <>
       <Select id="for" label="For" hint="We put this name on the order at pickup." value={forKey} onChange={(e) => setForKey(e.target.value)}>
         {choices.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
       </Select>
       <p className="store-total"><span>{pieces === 0 ? "Nothing chosen yet" : `${pieces} ${pieces === 1 ? "piece" : "pieces"}`}</span><span className="num">{formatMoney(total)}</span></p>
       <p><Button type="submit" size="lg" busy={pending} aria-disabled={pieces === 0 || undefined}>{pending ? "Adding…" : "Add to bag"}</Button></p>
-      {pieces === 0 && !state && <p className="hint">Choose how many of {itemName} you&apos;d like first.</p>}
+      {pieces === 0 && !state && options.some((o) => !o.soldOut) && <p className="hint">Choose how many of {itemName} you&apos;d like first.</p>}
+      </>}
       {state && (state.ok ? (
         <Notice tone="done" ref={answer} tabIndex={-1}>{state.message}<div className="box-foot"><LinkButton variant="tonal" href="/store/bag">Go to your bag</LinkButton></div></Notice>
       ) : <ActionOutcome state={state} ref={answer} />)}

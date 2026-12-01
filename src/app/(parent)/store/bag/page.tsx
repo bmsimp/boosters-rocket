@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
-import { myBag } from "@/lib/store/my-store";
+import { bagAtTable, myBag } from "@/lib/store/my-store";
 import { piecesWords } from "@/lib/store/rules";
 import { payWayOf, payWords, storeWhere } from "@/lib/store/where";
 import { activeFamilyOf } from "@/lib/families/session-family";
@@ -21,10 +21,14 @@ export default async function BagPage() {
   const ctx = await requireParentPage("/store/bag");
   const w = await storeWhere();
   if (!(await payWayOf(w)) || !(await activeFamilyOf(ctx.familyId))) notFound();
-  const bag = await myBag(ctx.familyId, w);
+  const held = await myBag(ctx.familyId, w);
+  // A line that is only short of stock can still go once it is lowered; with none that can, no way to pay is named.
+  const payable = held.lines.filter((l) => l.problem?.kind !== "unavailable");
   // How this family pays for what is in its bag: online through the books, or at the booster table (no link, or an item with no product there).
-  const way = (await payWayOf(w, undefined, { familyId: ctx.familyId, itemIds: bag.lines.map((l) => l.itemId) }))!;
-  const words = payWords(way, bag.totalCents);
+  const way = (await payWayOf(w, undefined, { familyId: ctx.familyId, itemIds: payable.map((l) => l.itemId) }))!;
+  const bag = payable.length > 0 && way.kind === "table" ? bagAtTable(held) : held;
+  const canGo = bag.lines.some((l) => l.problem?.kind !== "unavailable" && l.problem?.kind !== "online_only");
+  const words = canGo ? payWords(way, bag.totalCents) : { button: "Check out", line: "" };
   return (
     <main className="wrap single">
       <PageHeader title="Your bag" back={{ href: "/store", label: "Back to the store" }} lede={piecesWords(bag.pieces)} />

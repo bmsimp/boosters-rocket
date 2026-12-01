@@ -2,6 +2,8 @@ import { eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
+import { leaveStore } from "@/lib/store/books-move";
+import { storedWhere } from "@/lib/store/where";
 import { PAYMENTS_SETTING } from "@/lib/settings/payments";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { setupAsksForClub } from "./club-step";
@@ -68,6 +70,11 @@ export async function saveSetupBooks(answer: BooksAnswer, ip: string | null): Pr
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.setup'))`);
     const before = await getSetupState(tx);
     if (before.status !== "open" || !(await setupAsksForBooks(tx))) return false;
+    // Reopened, setup may turn the books on over a portal's store: its move into them then isn't offered, as when
+    // Settings turns them on (the store spec, section 9.7). Saving the same answer again turns nothing on.
+    const [had] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY)).for("update");
+    const wasOn = Array.isArray(had?.value) && (had.value as unknown[]).includes("quickbooks");
+    if (on.length > 0 && !wasOn && (await storedWhere(tx)) === "portal") await leaveStore(tx, "books_turned_on");
     await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: on })
       .onConflictDoUpdate({ target: setting.key, set: { value: on, updatedAt: new Date() } });
     if (answer.books === "none") {

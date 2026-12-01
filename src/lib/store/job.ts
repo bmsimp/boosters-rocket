@@ -1,5 +1,6 @@
 // The worker's store job (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 4): every 15 minutes, while
-// the club's store is a plugin's (Square, Stripe), the catalog is read again into the core's tables, and orders waiting
+// the club's store is a plugin's (Square, Stripe; QuickBooks' own less often, at its pace: ./pace.ts, after the orders),
+// the catalog is read again into the core's tables, and orders waiting
 // for payment (and recently paid ones, for refunds) are read back from the plugin each was paid through. For the portal's
 // own store only the read-back runs, for orders paid through the books. Its mark keeps counts and times, for the Health
 // page's store line; never a family, a name or an id.
@@ -8,7 +9,9 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storeOrder } from "@/lib/db/schema";
 import { failedLast, markJob, readMark, type JobMark } from "@/lib/jobs/marks";
+import { readCatalogWhenDue } from "./pace";
 import { syncCatalog } from "./sync";
+import { booksToMoveInto } from "./books-move";
 import { readBackOrders } from "./read-back";
 import { storeWhere } from "./where";
 
@@ -39,7 +42,11 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
   try {
     let failed = 0;
     const counts: Record<string, number> = {};
-    if (w.kind === "provider" && (await w.plugin.slots["store.connect"]?.status())?.connected !== false) {
+    // The portal's store that staff may move into the books (./books-move.ts): their items are read, at their pace, for
+    // staff to look at. No read of this job moves it.
+    const into = w.kind === "portal" ? await booksToMoveInto() : null;
+    const paced = w.kind === "provider" && w.plugin.slots["store.catalog"]?.pace ? w.plugin : into;
+    if (w.kind === "provider" && !paced && (await w.plugin.slots["store.connect"]?.status())?.connected !== false) {
       const read = await syncCatalog(w.plugin);
       if (read.ok) Object.assign(counts, { items: read.items, added: read.added, gone: read.gone });
       else if (read.why !== "no_catalog") failed += 1;
@@ -47,6 +54,15 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
     const back = await readBackOrders(now);
     counts.ordersChanged = back.changed;
     failed += back.failed;
+    if (paced) {
+      // The mark is the orders' alone, and a check that works clears it, whatever it found. The items are read when
+      // their own pace says, after the orders, so nothing they do holds an order up, and keep how it went themselves.
+      await markJob(STORE_MARK, { counts: { ...counts, checked: 1 }, failed }, now);
+      // Still the portal's, after the orders' check: a choice made meanwhile is never read for as if it hadn't been.
+      if (into && (await booksToMoveInto())?.key !== into.key) return { ok: failed === 0 };
+      const read = await readCatalogWhenDue(paced, now, { review: into !== null }).catch(() => ({ ok: false as const, why: "threw" }));
+      return { ok: failed === 0 && read?.ok !== false };
+    }
     await markJob(STORE_MARK, { counts, failed }, now);
     return { ok: failed === 0 };
   } catch {

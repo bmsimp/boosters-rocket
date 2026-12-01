@@ -17,7 +17,8 @@ import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { parentActor } from "@/lib/parents/sessions";
 import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney } from "@/lib/cents";
-import { forChoices } from "./my-store";
+import type { StoreAnswer, StoreCountsBefore } from "@/plugins/types";
+import { forChoices, myBag } from "./my-store";
 import { bagStamp, leftOf, MAX_BAG_LINES, MAX_QUANTITY, STORE_WHERE_KEY } from "./rules";
 import { payWayOf, sourceOf, storeWhere, type PayWay } from "./where";
 
@@ -61,6 +62,11 @@ export async function addToBag(who: Shopper, itemId: string, picks: readonly { o
     const options = await tx.select().from(storeOption)
       .where(and(eq(storeOption.itemId, item.id), inArray(storeOption.id, wanted.map((p) => p.optionId)), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");
     if (options.length !== wanted.length) return GONE;
+    // A size its source counts is never sold at the booster table (checkout says the same, below).
+    const counted = options.find((o) => o.stockAtSource);
+    if (counted && (await payWayOf(w, tx, { familyId: who.familyId, itemIds: [item.id] }))?.kind === "table") {
+      return { ok: false, errors: [`${item.name}, ${counted.name} can't be paid for at the booster table. Ask the club about it.`] };
+    }
     const lines = await tx.select().from(storeBagLine).where(eq(storeBagLine.familyId, who.familyId));
     const sameFor = (l: typeof lines[number]) => (l.forStudentId === null ? forWhom.id === null : String(l.forStudentId) === String(forWhom.id));
     const newLines = wanted.filter((p) => !lines.some((l) => l.optionId === p.optionId && sameFor(l))).length;
@@ -105,6 +111,31 @@ export type CheckoutDone = { ok: true; go: string; orderId: string } | { ok: fal
 
 type Placed = { orderId: string; way: PayWay; lines: { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[]; totalCents: number };
 
+/** Said when a counted size's count couldn't be had: nothing is ordered, and the bag stays as it is. Never why. */
+const NO_COUNT = "We couldn't check how many are left, so nothing was ordered and your bag is as you left it. Try again in a few minutes.";
+type Fresh = { before: StoreCountsBefore; answer: StoreAnswer };
+
+/**
+ * The source's own counts, now, of the sizes in this family's bag that it counts (QuickBooks' Inventory items): its
+ * catalog is read too seldom for them, and QuickBooks takes an order for more than it has. Asked outside any
+ * transaction, and only for a bag that could go as it is, paid through the source: any other is refused anyway, with
+ * nothing asked. Null when the source couldn't be asked; undefined when there was nothing to ask.
+ */
+async function freshCountsFor(who: Shopper, seenStamp: string): Promise<Fresh | null | undefined> {
+  const w = await storeWhere();
+  const source = w.kind === "provider" ? w.plugin.slots["store.catalog"]?.counts : undefined;
+  if (!source) return undefined;
+  const bag = await myBag(who.familyId, w);
+  if (!bag.ready || bag.stamp !== seenStamp) return undefined;
+  const counted = await db.select({ sourceId: storeOption.sourceId }).from(storeBagLine).innerJoin(storeOption, eq(storeOption.id, storeBagLine.optionId))
+    .where(and(eq(storeBagLine.familyId, who.familyId), eq(storeOption.stockAtSource, true)));
+  const ids = [...new Set(counted.flatMap((c) => (c.sourceId ? [c.sourceId] : [])))];
+  if (ids.length === 0 || (await payWayOf(w, undefined, { familyId: who.familyId, itemIds: bag.lines.map((l) => l.itemId) }))?.kind !== "accounting") return undefined;
+  const before = await source.before();
+  const answer = await source.fresh(ids);
+  return answer === null ? null : { before, answer };
+}
+
 /**
  * Checks out the family's whole bag as one order. `seenStamp` is the bag's stamp as the Bag page drew it (bagStamp()):
  * a line or a price that changed since refuses the press, with the total as it now stands, rather than charging what
@@ -119,6 +150,8 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
     if (take === "first_refusal") await writeAudit({ actor, action: "store.checkout.limited", ip: who.ip });
     return { ok: false, errors: ["You've tried to check out several times in a short while. Try again in a little while."] };
   }
+  const fresh = await freshCountsFor(who, seenStamp);
+  if (fresh === null) return { ok: false, errors: [NO_COUNT] };
   const placed = await db.transaction(async (tx): Promise<Placed | { ok: false; errors: string[] }> => {
     if (!(await activeFamilyOf(who.familyId, tx))) return NOT_NOW as { ok: false; errors: string[] };
     await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, STORE_WHERE_KEY)).for("share");
@@ -136,19 +169,46 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
     const wantedOf = new Map<string, number>();
     for (const l of lines) wantedOf.set(l.optionId, (wantedOf.get(l.optionId) ?? 0) + l.quantity);
     const problems: string[] = [];
+    // What is left of the counted sizes, from the newest counts there are. A number that is sure is kept, whatever
+    // becomes of this checkout; one that may be too low for a moment only decides this checkout.
+    const countsOf = w.kind === "provider" ? w.plugin.slots["store.catalog"]?.counts : undefined;
+    const unsure = new Set<string>();
+    if (countsOf && fresh) {
+      const left = await countsOf.left(tx, fresh.before, fresh.answer);
+      for (const r of options) {
+        if (!r.o.stockAtSource || r.o.sourceId === null) continue;
+        const l = left.get(r.o.sourceId);
+        if (l === undefined) { problems.push(`${r.item.name}, ${r.o.name} isn't available now.`); continue; }
+        r.o.stock = l.left + r.o.held;
+        if (l.sure) await tx.update(storeOption).set({ stock: r.o.stock, updatedAt: new Date() }).where(eq(storeOption.id, r.o.id));
+        else unsure.add(r.o.id);
+      }
+    }
     for (const l of lines) {
       const r = options.find((x) => x.o.id === l.optionId);
       const forKey = l.forStudentId === null ? "family" : String(l.forStudentId);
-      if (!r || r.item.source !== source || !r.item.shown || r.item.goneAt || r.o.goneAt || !choices.has(forKey)) problems.push(`${r?.item.name ?? "An item"} isn't available now.`);
+      if (!r || r.item.source !== source || !r.item.shown || r.item.goneAt || r.o.goneAt || !choices.has(forKey)) problems.push(`${r ? `${r.item.name}, ${r.o.name}` : "An item"} isn't available now.`);
     }
+    let notSure = false;
     for (const [optionId, wanted] of wantedOf) {
       const r = options.find((x) => x.o.id === optionId);
       const left = r ? leftOf(r.o) : 0;
+      // Short perhaps only because another order's invoice is being made: never said to be sold out on that.
+      if (r && left !== null && left < wanted && unsure.has(optionId)) { notSure = true; continue; }
       if (r && left !== null && left < wanted) problems.push(left === 0 ? `${r.item.name}, ${r.o.name} is sold out.` : `Only ${left} of ${r.item.name}, ${r.o.name} ${left === 1 ? "is" : "are"} left.`);
     }
     if (problems.length) return { ok: false, errors: [...new Set(problems), "Change your bag, then check out again."] };
+    if (notSure) return { ok: false, errors: [NO_COUNT] };
     // How this family pays for these items: the books may take it online, or not (no link, an item with no product there).
     const way = (await payWayOf(w, tx, { familyId: who.familyId, itemIds: options.map((r) => r.item.id) }))!;
+    // A size its source counts (a QuickBooks Inventory item) is sold only through the source's own payment: a sale at the
+    // booster table would never reach its count there, and the next read would offer the pieces again.
+    if (way.kind === "table") {
+      const counted = options.filter((r) => r.o.stockAtSource);
+      if (counted.length) return { ok: false, errors: [...new Set(counted.map((r) => `${r.item.name}, ${r.o.name} can't be paid for at the booster table. Remove it to check out, or ask the club.`))] };
+    }
+    // The bag, or how this family pays, changed since the counts were asked for: never an order on an old count.
+    if (countsOf && options.some((r) => r.o.stockAtSource && (!fresh || !fresh.answer.counts.has(r.o.sourceId ?? "")))) return { ok: false, errors: ["Your bag changed since you opened it. Check it, then check out again."] };
     const out = lines.map((l) => {
       const r = options.find((x) => x.o.id === l.optionId)!;
       return { line: l, optionSourceId: r.o.sourceId, itemName: r.item.name, optionName: r.o.name, quantity: l.quantity, priceCents: r.o.priceCents,

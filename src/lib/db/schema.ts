@@ -613,14 +613,20 @@ export const familyMoney = pgTable("family_money", {
 
 /**
  * QuickBooks' products and services, as the worker or a staff member last read them (`select * from Item`), for staff to
- * choose what a payment requirement is met by. Never a source of truth. The ids belong to the company in `realm_id`; a
- * company change deletes every row, and each read replaces them all.
+ * choose what a payment requirement is met by, and, since the store spec's section 9 (slice Q1), the club's store items
+ * when the store is in QuickBooks. Never a source of truth. The ids belong to the company in `realm_id`; a company change
+ * deletes every row, and each read replaces them all.
  */
 export const qboItem = pgTable("qbo_item", {
   qboId: text("qbo_id").primaryKey(),
   name: text("name").notNull(),                       // QuickBooks text: shown as text only
   type: text("type"),                                 // Service, NonInventory, Inventory, Group, ...
   active: boolean("active").notNull(),
+  description: text("description").notNull().default(""), // QuickBooks text, cut to 4,000 characters
+  unitPriceCents: integer("unit_price_cents"),        // its UnitPrice; null when it has none
+  taxable: boolean("taxable"),                        // US sales tax; null when QuickBooks gave no answer
+  qtyOnHand: integer("qty_on_hand"),                  // an Inventory item's count, while it tracks one
+  category: text("category"),                         // the start of its FullyQualifiedName ("Spirit wear"), or null
   realmId: text("realm_id").notNull(),
   readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -785,7 +791,17 @@ export type StoreInvoiceWrite =
  * Everything the write queue holds: the staff roster writes, the buy-out invoice writes and the store invoice writes, as
  * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
  */
-export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite;
+/**
+ * A new QuickBooks item for the club's store (the store spec's section 9.4, slice Q1): what Create an item in QuickBooks
+ * sends, every try the same. `fromItemId`: the portal's own item from before (9.5) that becomes it once it is made.
+ */
+export type StoreItemWrite = {
+  op: "store_item_create"; name: string; type: "Service" | "NonInventory" | "Inventory"; priceCents: number; description: string;
+  incomeAccountQboId: string; incomeAccountName: string; taxable: boolean;
+  inventory: { qtyOnHand: number; startDate: string; assetAccountQboId: string; assetAccountName: string; expenseAccountQboId: string; expenseAccountName: string } | null;
+  fromItemId: string | null;
+};
+export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite;
 
 /**
  * Staff roster writes and buy-out invoice writes that QuickBooks didn't take at the time and may take later (v1 spec §4,
@@ -2042,6 +2058,11 @@ export const storeItem = pgTable("store_item", {
   photoId: uuid("photo_id").references(() => storePhoto.id, { onDelete: "restrict" }),
   shown: boolean("shown").notNull().default(false),
   place: integer("place").notNull().default(0),
+  // Sizes kept in the portal on one item of the source (the store spec's section 9.3, "Sizes here"): its sizes have no
+  // source id of their own, and the catalog's read leaves them as they are.
+  ownSizes: boolean("own_sizes").notNull().default(false),
+  // The store's own description of an item whose words are its source's (section 9.3): blank shows the source's.
+  ownDescription: text("own_description").notNull().default(""),
   goneAt: timestamp("gone_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),
@@ -2067,6 +2088,8 @@ export const storeOption = pgTable("store_option", {
   name: text("name").notNull(),
   priceCents: integer("price_cents").notNull(),
   stock: integer("stock"),
+  // The source counts this size's stock (a QuickBooks Inventory item): the catalog's read sets `stock`, and staff can't.
+  stockAtSource: boolean("stock_at_source").notNull().default(false),
   held: integer("held").notNull().default(0),
   place: integer("place").notNull().default(0),
   goneAt: timestamp("gone_at", { withTimezone: true }),
@@ -2271,6 +2294,8 @@ export const squarePaymentLink = pgTable("square_payment_link", {
  * The QuickBooks product (a `qbo_item`) each item of the portal's own store sells to (the store spec, slice P3): one
  * line of the order's invoice carries it. QuickBooks' own: in the company the roster was read from (`realm_id`), and
  * cleared when a different company is connected (src/plugins/quickbooks/store/company-change.ts). The QuickBooks plugin's.
+ * Kept after the store moves into QuickBooks (section 9.5), when no new one is written: an order placed just before
+ * still finds its product.
  */
 export const qboStoreItem = pgTable("qbo_store_item", {
   itemId: uuid("item_id").primaryKey().references(() => storeItem.id, { onDelete: "restrict" }),

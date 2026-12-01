@@ -1,11 +1,18 @@
 import { requireStaffPage } from "@/lib/guards";
-import { storeItemsForStaff } from "@/lib/store/staff";
-import { storeWhere } from "@/lib/store/where";
+import { can } from "@/lib/permissions/effective";
+import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
+import { booksCatalog, possessive, storeWhere } from "@/lib/store/where";
+import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
-import { portalItemsForEditing, productField, type EditItem, type ProductField } from "@/lib/store/catalog";
-import { BulkResults, BulkSelect, Card, DataTable, Drawer, EmptyState, LinkButton, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
-import { RowPress, ShowHideBulk } from "../store-presses";
-import { hideItemsAction, moveItemAction, saveItemAction, showItemsAction } from "../actions";
+import { booksToMoveInto, movePlan, moveState } from "@/lib/store/books-move";
+import { paceState } from "@/lib/store/pace";
+import { failedWords, notMovedWords } from "./move-words";
+import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, type EditItem, type ProductField } from "@/lib/store/catalog";
+import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
+import type { StaffItem } from "@/lib/store/staff";
+import type { StoreItemFacts } from "@/plugins/types";
+import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
+import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow, type ProductStart } from "./rows";
 import { BagIcon } from "@/app/(parent)/store/store-parts";
@@ -18,70 +25,184 @@ export const dynamic = "force-dynamic";
  * that its source still sells, shown ones first in the order families see them, then the hidden by name. Shown and
  * hidden many at once with the table's selection; a shown item moves up or down on its row. With a store plugin, items
  * and prices are changed in its own place (its `store.catalog`'s address); with the portal's own store (slice C2), Add an
- * item and each row's Change open a Drawer with the item's form. It shows no family's data.
+ * item and each row's Change open a Drawer with the item's form.
+ *
+ * With the store in the club's books (QuickBooks, section 9, slice Q1: the plugin's `store.catalog` with
+ * `portalAdditions`): Items from QuickBooks, each with its category and sales tax (`store.itemFacts`); Create an item
+ * in QuickBooks, the page's main press (`store.createItem`); Read items from QuickBooks; each row's Change store details
+ * (photo, sizes and stock); Group as sizes in bulk, and Ungroup on a group's row; and the items from before the store
+ * moved into the books, each with Create it in QuickBooks. It shows no family's data.
  */
-export default async function StoreItemsPage() {
-  await requireStaffPage("Store.Items.ReadWrite");
+export default async function StoreItemsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const ctx = await requireStaffPage("Store.Items.ReadWrite");
+  const sp = await searchParams;
   const w = await storeWhere();
   const { items } = await storeItemsForStaff();
-  const manage = w.kind === "provider" ? w.plugin.slots["store.catalog"]?.manageUrl : undefined;
+  const catalog = w.kind === "provider" ? w.plugin.slots["store.catalog"] : undefined;
+  const adds = catalog?.portalAdditions === true;
+  const books = w.kind === "provider" ? (w.plugin.nouns?.books ?? w.plugin.name) : "";
   const editing = w.kind === "portal" ? new Map((await portalItemsForEditing()).map((e) => [e.id, e])) : new Map<string, EditItem>();
+  const details = adds ? new Map((await itemsForDetails()).map((e) => [e.id, e])) : new Map<string, DetailItem>();
+  const facts: Map<string, StoreItemFacts> = adds && w.kind === "provider" ? await (w.plugin.slots["store.itemFacts"]?.(items.flatMap(factIds)) ?? Promise.resolve(new Map())) : new Map();
+  const create = adds && w.kind === "provider" ? w.plugin.slots["store.createItem"] : undefined;
+  const before = adds ? await itemsFromBefore() : [];
+  const createMain = create ? await create.drawer({ from: null, e: ctx.effective }) : null;
+  const createFrom = create ? new Map(await Promise.all(before.map(async (b) => [b.id, await create.drawer({ from: b, e: ctx.effective })] as const))) : new Map();
   const shown = items.filter((i) => i.shown);
-  // While the books pay for the portal's store: each item's product there, one more field of its form (slice P3).
+  // The portal's store: each item's product while the books pay for it, and how its move into them stands (section 9.5).
   const products = w.kind === "portal" ? await productField(items.map((i) => i.id)) : null;
   const noProduct = products ? shown.filter((i) => !products.chosen.get(i.id)?.active).length : 0;
-  const price = (i: (typeof items)[number]) => (i.low === i.high ? formatMoney(i.low) : `${formatMoney(i.low)} to ${formatMoney(i.high)}`);
+  const into = w.kind === "portal" ? await booksToMoveInto() : null;
+  const canRead = into ? (await into.slots["store.catalog"]!.pace!.scope()) !== null : false;
+  const plan = into && canRead ? await movePlan(into) : null;
+  const notMoved = into ? notMovedWords(into.nouns?.books ?? into.name, canRead, plan, true) : null;
+  const intoPace = into && canRead ? await paceState(into) : null;
+  const wouldHide = new Set(plan && !plan.blocked ? plan.rows.filter((r) => r.shown && r.outcome !== "moves").map((r) => r.id) : []);
+  // One its move isn't offered for, as someone chose since (Store settings, or QuickBooks turned on): staff read why.
+  const left = w.kind === "portal" && !into ? await leftInPortal() : null;
+  const price = (i: StaffItem) => (i.low === i.high ? formatMoney(i.low) : `${formatMoney(i.low)} to ${formatMoney(i.high)}`);
+  const categoriesOf = (i: StaffItem) => [...new Set(factIds(i).flatMap((id) => facts.get(id)?.category ?? []))];
+  // Each size of a group is taxed by its own item: one word only when they all agree.
+  const taxOf = (i: StaffItem): string => {
+    const each = new Set(factIds(i).map((id) => facts.get(id)?.taxable ?? null));
+    if (each.size === 0 || each.has(null)) return "Not known";
+    return each.size > 1 ? "Varies by size" : each.has(true) ? "Taxable" : "Tax exempt";
+  };
+  // Search and category (section 9.3). A category is matched only against those the items have.
+  const categories = [...new Set(items.flatMap(categoriesOf))].sort((a, b) => a.localeCompare(b));
+  const q = adds && typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
+  const category = adds && typeof sp.category === "string" && (sp.category === "" || categories.includes(sp.category) || sp.category === NO_CATEGORY) ? sp.category : "";
+  const filtered = q !== "" || category !== "";
+  const listed = items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase())
+    && (category === "" || (category === NO_CATEGORY ? categoriesOf(i).length === 0 : categoriesOf(i).includes(category))));
+  const columns: Column<StaffItem>[] = [
+    { key: "item", header: "Item", rowHeader: true, cell: (i) => (
+      <span className="store-item-cell">
+        {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session */}
+        {i.photoId ? <img className="store-thumb" src={`/staff/store/photos/${i.photoId}`} alt="" /> : <span className="store-thumb" aria-hidden="true"><BagIcon size={20} /></span>}
+        <span>{i.name}{categoriesOf(i).length > 0 && <span className="when">{categoriesOf(i).join(", ")}</span>}</span>
+      </span>
+    ) },
+    { key: "sizes", header: "Sizes", numeric: !adds, cell: (i) => (adds ? sizesWords(i) : i.sizes) },
+    { key: "price", header: "Price", numeric: true, cell: (i) => (i.sizes === 0 ? "None" : price(i)) },
+    ...(adds ? [{ key: "tax", header: "Sales tax", cell: taxOf }] : []),
+    { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.sizes === 0 ? "None" : i.countedAtSource === "none" ? i.left : <>{i.left}<span className="when">{i.countedAtSource === "all" ? "In" : "Some in"} {books}</span></>) },
+    { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Can&apos;t be sold now</StatusBadge>
+      : <><StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>{wouldHide.has(i.id) && <span className="when">Would be hidden by the move</span>}</>) },
+    ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
+      const e = editing.get(i.id);
+      return e ? <ChangeItem item={e} product={productStart(products, e.id)} /> : null;
+    } }] : []),
+    { key: "actions", header: "Actions", quiet: true, cell: (i) => {
+      const d = i.sizes > 0 ? details.get(i.id) : undefined; // a group whose items are all gone has only Ungroup
+      const at = shown.findIndex((s) => s.id === i.id);
+      if (!d && (filtered || at < 0) && i.sizesAre !== "group") return null;
+      const moves = !filtered && at >= 0 && shown.length > 1 ? <>
+          {at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
+          {at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
+      </> : null;
+      return (
+        <span className={`row-actions store-row-buttons${adds ? " store-row-stack" : ""}`}>
+          {d && <ChangeDetails item={d} books={books} />}
+          {i.sizesAre === "group" && <Ungroup name={i.name} shown={i.shown} empty={i.sizes === 0} act={ungroupItemAction.bind(null, i.id)} />}
+          {adds ? moves && <span className="row-actions">{moves}</span> : moves}
+        </span>
+      );
+    } },
+  ];
   return (
-    <main className="wrap single"><BulkResults>
-      <PageHeader title="Store items"
-        lede={w.kind === "provider" ? `Add items, prices and sizes in ${w.plugin.name}. Here you choose which ones families see.` : w.kind === "portal" ? "Add items, then choose which ones families see, and in what order." : "Choose which items families see, and in what order."}
-        actions={manage && w.kind === "provider" ? <LinkButton variant="outlined" plain href={manage}>Open {w.plugin.name}&apos;s item list</LinkButton>
-          : w.kind === "portal" ? <AddItem product={productStart(products, null)} /> : undefined} />
+    <main className="wrap single"><BulkResults><PageAnswer head={<PageHeader title="Store items"
+        lede={adds ? `Your products and services from ${books}. Choose which ones families see.` : w.kind === "provider" ? `Add items, prices and sizes in ${w.plugin.name}. Here you choose which ones families see.` : w.kind === "portal" ? "Add items, then choose which ones families see, and in what order." : "Choose which items families see, and in what order."}
+        actions={adds ? <>
+            <RowPress label={`Read items from ${books}`} busyLabel="Reading…" who="" variant="outlined" size="lg" onPage act={readItemsAction} />
+            {createMain}
+          </>
+          : catalog?.manageUrl && w.kind === "provider" ? <LinkButton variant="outlined" plain href={catalog.manageUrl}>Open {w.plugin.name}&apos;s item list</LinkButton>
+          : w.kind === "portal" ? <>
+            {into && canRead && <RowPress label={`Read items from ${into.nouns?.books ?? into.name}`} busyLabel="Reading…" who="" variant="outlined" size="lg" onPage act={readItemsAction} />}
+            <AddItem product={productStart(products, null)} />
+          </> : undefined} />}>
       {w.kind === "none" && <Notice tone="info" live="none">The club has no store yet. An Admin chooses where it is on <a href="/staff/settings/store">Settings, Store</a>.</Notice>}
+      {notMoved && into && (
+        <Notice tone="info" live="none" title={`This store hasn't moved to ${into.nouns?.books ?? into.name} yet`} titleId="not-moved-h">
+          {notMoved}
+          {plan && !plan.blocked && <div className="box-foot"><LinkButton variant="tonal" plain href="/staff/store/items/move">Review moving this store</LinkButton></div>}
+        </Notice>
+      )}
+      {into && intoPace?.failed && (
+        <Notice tone="warning" live="none" title={`The last read of ${into.nouns?.books ?? into.name} didn't work`} titleId="read-failed-h">
+          {failedWords(intoPace.why, into.nouns?.books ?? into.name)}{plan && " What would move may be out of date."}
+        </Notice>
+      )}
+      {left && (
+        <Notice tone="info" live="none" title={`This store's items can't be moved to ${left.books}`} titleId="stays-h">
+          {left.why === "books_turned_on" ? `${left.books} was turned on, or back on, after this store was set up.` : "This store was chosen in Store settings."} An Admin can choose {left.books} in Store settings, but these items won&apos;t move with it.
+          {can(ctx.effective, "Settings.Store.ReadWrite") && <div className="box-foot"><LinkButton variant="tonal" href="/staff/settings/store">Open Store settings</LinkButton></div>}
+        </Notice>
+      )}
       {noProduct > 0 && products && (
         <Notice tone="warning" live="none" title={`${noProduct === 1 ? "1 item has" : `${noProduct} items have`} no ${products.label}`} titleId="no-product-h">
-          Families pay for {noProduct === 1 ? "it" : "them"} at the booster table, not online. Choose one with Change this item.
+          Families pay for {noProduct === 1 ? "it" : "them"} at the booster table, not online. {noProduct === 1 ? "Choose one" : "Choose a product for each one"} with Change this item.
+        </Notice>
+      )}
+      {create && await create.open({ e: ctx.effective })}
+      {before.length > 0 && (
+        <Notice tone="info" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "isn't" : "aren't"} linked to ${books}`} titleId="before-h">
+          {before.length === 1 ? "Create it only if you still sell it. It stays hidden until you show it." : "Create only the ones you still sell. They stay hidden until you show them."}
+          <div className="box-foot"><LinkButton variant="tonal" href="#old-items-h">{before.length === 1 ? "See the item" : `See the ${before.length} items`}</LinkButton></div>
         </Notice>
       )}
       {w.kind !== "none" && (
-        <Card title="Items" titleId="items-h" description={`${shown.length} of ${items.length} shown to families.`}>
-          {items.length === 0 ? <EmptyState title="No items yet.">{w.kind === "provider" ? `Items you add in ${w.plugin.name} show here within 15 minutes, hidden until you show them.` : w.kind === "portal" ? "Add the first one with Add an item." : "Items show here once they are added."}</EmptyState> : (
-            <BulkSelect pageIds={items.map((i) => i.id)} noun={{ one: "item", many: "items" }}
-              actions={<ShowHideBulk rows={items.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />}>
-              <DataTable caption="Store items, shown ones first in the order families see them" captionHidden rows={items} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={[
-                { key: "item", header: "Item", rowHeader: true, cell: (i) => (
-                  <span className="store-item-cell">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session */}
-                    {i.photoId ? <img className="store-thumb" src={`/staff/store/photos/${i.photoId}`} alt="" /> : <span className="store-thumb" aria-hidden="true"><BagIcon size={20} /></span>}
-                    {i.name}
-                  </span>
-                ) },
-                { key: "sizes", header: "Sizes", numeric: true, cell: (i) => i.sizes },
-                { key: "price", header: "Price", numeric: true, cell: price },
-                { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.left) },
-                { key: "shown", header: "In the store", cell: (i) => <StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge> },
-                ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: (typeof items)[number]) => {
-                  const e = editing.get(i.id);
-                  return e ? <ChangeItem item={e} product={productStart(products, e.id)} /> : null;
-                } }] : []),
-                { key: "order", header: "Order", quiet: true, cell: (i) => {
-                  if (!i.shown) return null;
-                  const at = shown.findIndex((s) => s.id === i.id);
-                  return (
-                    <span className="row-actions store-row-buttons">
-                      {at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
-                      {at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
-                    </span>
-                  );
-                } },
-              ]} />
+        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}`}>
+          {adds && items.length > 0 && (
+            <form method="get" action="/staff/store/items" role="search">
+              <Toolbar label="Filter the items">
+                <TextInput id="items-q" label="Search" name="q" type="search" maxLength={100} defaultValue={q} autoComplete="off" />
+                {categories.length > 0 && (
+                  <Select id="items-category" label="Category" name="category" defaultValue={category}>
+                    <option value="">All categories</option>
+                    {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                    <option value={NO_CATEGORY}>No category</option>
+                  </Select>
+                )}
+                <Button type="submit" variant="outlined">Find items</Button>
+                {filtered && <LinkButton variant="text" href="/staff/store/items">Show every item</LinkButton>}
+              </Toolbar>
+            </form>
+          )}
+          {items.length > 0 && listed.length === 0 ? <Notice tone="info">No item matches that.</Notice> : items.length === 0 ? <EmptyState title="No items yet.">{adds ? `Create one in ${books}, or read the items again.` : w.kind === "provider" ? `Items you add in ${w.plugin.name} show here within 15 minutes, hidden until you show them.` : w.kind === "portal" ? "Add the first one with Add an item." : "Items show here once they are added."}</EmptyState> : (
+            <BulkSelect pageIds={listed.map((i) => i.id)} noun={{ one: "item", many: "items" }}
+              actions={<>
+                <ShowHideBulk rows={listed.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />
+                {adds && <GroupBulk rows={listed.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name, shown: i.shown, photo: i.photoId !== null }))} books={books} act={groupItemsAction} />}
+              </>}>
+              <DataTable caption="Store items, shown ones first in the order families see them" captionHidden className={adds ? "store-table" : undefined} rows={listed} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={columns} />
             </BulkSelect>
           )}
         </Card>
       )}
-    </BulkResults></main>
+      {before.length > 0 && (
+        <Card title="Items from the portal's old store" titleId="old-items-h" description={`After you create each one in ${books}, tick it in the items above to show it to families.`}>
+          <List label="Items from the portal's old store" className="store-before">
+            {before.map((b) => <ListRow key={b.id} title={b.name} action={createFrom.get(b.id)} />)}
+          </List>
+        </Card>
+      )}
+    </PageAnswer></BulkResults></main>
   );
 }
+
+/** The Category filter's value for items with none: never a category's own name, whose colons are replaced as it is read. */
+const NO_CATEGORY = ":none";
+
+/** The source's ids an item's facts are read by: its own, or, for a group, its sizes'. */
+const factIds = (i: StaffItem): string[] => (i.sizesAre === "group" ? i.sizeSourceIds : i.sourceId ? [i.sourceId] : []);
+
+/** How an item's sizes are held, in words. */
+const sizesWords = (i: StaffItem): string => {
+  const n = `${i.sizes} ${i.sizes === 1 ? "size" : "sizes"}`;
+  return i.sizesAre === "group" ? `${n}, grouped` : i.sizesAre === "here" ? `${n}, kept here` : "One size";
+};
 
 /**
  * The product field as one item's form starts it: the active products to choose from, and the item's own, kept in the
@@ -93,6 +214,12 @@ function productStart(p: ProductField | null, itemId: string | null): ProductSta
   const choices = p.choices.map((c) => ({ value: c.value, label: c.label }));
   if (own && !choices.some((c) => c.value === own.value)) choices.unshift({ value: own.value, label: `${own.label} (no longer active)` });
   return { label: p.label, hint: p.hint, choices, value: own?.value ?? null };
+}
+
+/** The books the portal's store could have been moved into, and why that isn't offered (one chosen again after it moved among them); null when that isn't so. */
+async function leftInPortal(): Promise<{ books: string; why: "chosen" | "books_turned_on" } | null> {
+  const books = await booksCatalog(), move = await moveState();
+  return books?.slots["store.catalog"]?.portalLinks && (move?.state === "left" || move?.state === "moved") ? { books: books.nouns?.books ?? books.name, why: move.state === "left" ? move.why : "chosen" } : null;
 }
 
 /** Add an item, the page's main press with the portal's own store: its Drawer holds the item's form, empty. */
@@ -110,6 +237,20 @@ function ChangeItem({ item, product }: { item: EditItem; product?: ProductStart 
     <Drawer param="change-item" value={item.id} label={<>Change this item<span className="visually-hidden">: {item.name}</span></>} title={`Change ${item.name}`} variant="tonal" size="sm">
       <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} product={product} label="Save the item" busyLabel="Saving…"
         save={saveItemAction.bind(null, item.id)} />
+    </Drawer>
+  );
+}
+
+/** A row's Change store details, for an item from the club's books: its description for families, photo, sizes and stock. */
+function ChangeDetails({ item, books }: { item: DetailItem; books: string }) {
+  return (
+    <Drawer param="details" value={item.id} label={<>Change store details<span className="visually-hidden">: {item.name}</span></>} title={item.name} variant="tonal" size="sm"
+      description={item.sizesAre === "here" ? `Its name and sales tax come from ${books}. Its description, sizes, prices and stock are kept here.`
+        : item.sizesAre === "group" ? `Each size's price and sales tax come from ${books}. Here you change the description, photo, size names and any stock kept here.`
+        : item.sizes.some((s) => s.atSource) ? `Its name, price, sales tax and stock come from ${books}. Here you add a description, photo and sizes.`
+        : `Its name, price and sales tax come from ${books}. Here you add a description, photo, sizes and stock.`}>
+      <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} details={{ sizesAre: item.sizesAre, booksName: books, booksOf: possessive(books) }}
+        label="Save store details" busyLabel="Saving…" save={saveDetailsAction.bind(null, item.id)} />
     </Drawer>
   );
 }

@@ -4,7 +4,13 @@ import { staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { NO_STORE, markPickedUp, moveItem, setItemShown, undoPickedUp } from "@/lib/store/staff";
-import { saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
+import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
+import { groupItems, ungroupItem } from "@/lib/store/groups";
+import { booksToMoveInto } from "@/lib/store/books-move";
+import { readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
+import { failedWords } from "./items/move-words";
+import { MAX_ITEMS } from "@/lib/store/sync";
+import { storeWhere } from "@/lib/store/where";
 import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
 import { MAX_SIZES } from "@/lib/store/rules";
 
@@ -15,16 +21,19 @@ import { MAX_SIZES } from "@/lib/store/rules";
 // time, each in its own transaction with its audit row (eachRow()).
 const ITEMS = "Store.Items.ReadWrite" as const;
 const ORDERS = "Store.Orders.ReadWrite" as const;
-type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE = { ok: false as const, errors: ["That didn't go through. Reload the page and try again."] };
 const op = (ctx: StaffCtx, permission: string) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission });
-const refreshItems = () => { revalidatePath("/staff/store/items"); revalidatePath("/store", "layout"); };
+const refreshItems = () => { revalidatePath("/staff/store/items"); revalidatePath("/staff/store/items/move"); revalidatePath("/store", "layout"); };
 const refreshOrders = () => { revalidatePath("/staff/store/orders"); revalidatePath("/staff"); revalidatePath("/staff/roster", "layout"); revalidatePath("/store", "layout"); };
 
 const showOrHide = (shown: boolean) => staffAction(ITEMS, async (ctx, raw: unknown): Promise<BulkDone> => {
   const ids = idsFrom(raw, isUuid);
   if (!ids) return NOT_FROM_PAGE;
   const o = op(ctx, ITEMS);
+  // Nothing shown is read once a day: its prices are brought up to date before families see one, when that is due. A
+  // read that fails changes nothing, and what was last read is shown.
+  if (shown) { const w = await storeWhere(); if (w.kind === "provider") await readCatalogWhenDue(w.plugin, new Date(), { showing: true }); }
   const r = await eachRow(ids, (id) => id, (id) => setItemShown(id, shown, o), { stop: (errors) => errors.includes(NO_STORE) });
   if (r.rows.some((x) => x.outcome === "done")) refreshItems();
   return { ok: true, message: bulkWords(r, shown ? "shown" : "hidden"), ...r };
@@ -83,6 +92,58 @@ export const saveItemAction = staffAction(ITEMS, async (ctx, itemId: unknown, in
     ...(input.product === undefined ? {} : { product: input.product }) }, ctx.staffUserId, op(ctx, ITEMS));
   if (r.ok) refreshItems();
   return r;
+});
+
+/**
+ * Change store details, for an item from the club's books (the store spec, section 9.3): the store's own description,
+ * its photo and sizes. The form sends its name too, which is the books' and is not read here.
+ */
+export const saveDetailsAction = staffAction(ITEMS, async (ctx, itemId: unknown, input: unknown): Promise<Saved> => {
+  if (!isUuid(itemId) || !item(input)) return NOT_FROM_PAGE;
+  const r = await saveDetails(itemId, { description: input.description, photo: input.photo, sizes: input.sizes.map((s) => ({ id: s.id, name: s.name, price: s.price, stock: s.stock, stockWas: s.stockWas })) },
+    ctx.staffUserId, op(ctx, ITEMS));
+  if (r.ok) refreshItems();
+  return r;
+});
+
+/** Group as sizes: the items ticked become one item, a size for each, named as the Drawer says, in its order. */
+export const groupItemsAction = staffAction(ITEMS, async (ctx, ids: unknown, name: unknown, sizes: unknown): Promise<Done> => {
+  if (!Array.isArray(ids) || ids.length > MAX_SIZES + 5 || !ids.every(isUuid) || !str(name, 400) || !Array.isArray(sizes) || sizes.length !== ids.length || !sizes.every((s) => str(s, 400))) return NOT_FROM_PAGE;
+  const r = await groupItems(ids, name, sizes as string[], op(ctx, ITEMS));
+  if (r.ok) refreshItems();
+  return r.ok ? { ok: true, message: r.message } : r;
+});
+
+/** Ungroup these sizes: each is its own item again. */
+export const ungroupItemAction = staffAction(ITEMS, async (ctx, id: unknown): Promise<Done> => {
+  if (!isUuid(id)) return NOT_FROM_PAGE;
+  const r = await ungroupItem(id, op(ctx, ITEMS));
+  if (r.ok) refreshItems();
+  return r;
+});
+
+/**
+ * Read items from the club's books (QuickBooks) now, rather than at their next read. While staff may move the portal's
+ * store into them (section 9.5), it reads their list again for staff to look at, and never moves the store. At most one
+ * read at a time, the worker's among them, and one a minute by staff (readCatalogNow()). A store plugin's items (Square,
+ * Stripe) have no such press.
+ */
+export const readItemsAction = staffAction(ITEMS, async (ctx): Promise<Done> => {
+  const w = await storeWhere();
+  const into = w.kind === "portal" ? await booksToMoveInto() : null;
+  const plugin = into ?? (w.kind === "provider" ? w.plugin : null);
+  if (!plugin?.slots["store.catalog"]?.pace) return NOT_FROM_PAGE;
+  const r = await readCatalogNow(plugin, op(ctx, ITEMS).actor, { review: into !== null });
+  const name = plugin.nouns?.books ?? plugin.name;
+  if (!r.ok && r.why === "reading") return { ok: true, status: "waiting", message: `${name} is being read already. Reload the page in a minute to see ${into ? "what would move" : "its items"}.` };
+  if (!r.ok && r.why === "too_soon" && "seconds" in r) {
+    return { ok: true, status: "waiting", message: `The last read of the items began less than a minute ago. You can read them again in ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"}.` };
+  }
+  refreshItems();
+  if (!r.ok) return { ok: false, errors: [`${failedWords(r.why, name)} Try again in a little while, or ask an Admin to check ${name} under Settings.`] };
+  if (into) return { ok: true, message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name} that can be sold. The store hasn't moved.` };
+  const problem = await plugin.slots["store.catalog"].problem?.();
+  return { ok: true, ...(problem ? { status: "attention" as const } : {}), message: `Read ${r.items} ${r.items === 1 ? "item" : "items"} from ${name}${r.items >= MAX_ITEMS && r.skipped > 0 ? " (the most that can be listed here)" : ""}${r.added ? `, ${r.added} new and hidden until you show ${r.added === 1 ? "it" : "them"}` : ""}.${problem ? ` ${problem}` : ""}` };
 });
 
 /** Mark paid's three fields, as the Drawer sends them. */

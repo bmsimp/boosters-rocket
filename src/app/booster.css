@@ -418,7 +418,8 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
 @media (max-width: 1599.98px) { .table .t-quiet .btn { white-space: normal; text-wrap: balance; max-width: 16rem; } }
 /* A row's Remove (or Reinstate) is its own action at the row's end, on the row's first line. */
 .table .row-change { margin-top: 0; justify-items: end; }
-.table a:not(.btn):not(.matrix-link) { display: inline-flex; align-items: center; min-height: var(--target); margin: -12px 0; color: var(--primary); font-weight: 600; } /* a 48px tap target, sized from the line, without a taller row */
+.table dialog { font: var(--body-l); } /* a row's drawer reads as any drawer, not as a cell */
+.table a:not(.btn):not(.matrix-link):not(dialog a) { display: inline-flex; align-items: center; min-height: var(--target); margin: -12px 0; color: var(--primary); font-weight: 600; } /* a 48px tap target, sized from the line, without a taller row */
 @media (hover: hover) { .table tbody tr:not(.t-group):hover > * { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--card)); } }
 .table tbody tr:has(.bulk-check input:checked) > * { background: var(--secondary-container); color: var(--on-secondary-container); }
 .table tbody tr:has(.bulk-check input:checked) .when { color: inherit; }
@@ -1103,7 +1104,8 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .store-photo.is-big img { object-fit: contain; }
 .store-item-cell { display: inline-flex; align-items: center; gap: var(--s3); }
-.store-thumb { flex: none; width: 40px; height: 40px; border-radius: var(--shape-s); object-fit: cover; background: var(--secondary-container); }
+.store-thumb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--shape-s); object-fit: cover; background: var(--secondary-container); }
+.table tbody :is(tr:has(.bulk-check input:checked), tr[aria-current="true"]) .store-thumb { background: var(--card); color: var(--on-surface); } /* as a tonal button there */
 .store-edit-photo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .store-edit-photo img { width: 8rem; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--shape-m); background: var(--secondary-container); }
 .store-edit-sizes { display: grid; gap: var(--s3); border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -1112,6 +1114,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
   padding-bottom: var(--s3); border-bottom: 1px solid var(--outline-variant); }
 .store-edit-size > .field:first-child { grid-column: 1 / -1; }
 .store-edit-remove { justify-self: start; }
+.field > .store-fixed { font: var(--body-l); display: flex; align-items: center; min-height: 56px; overflow-wrap: anywhere; } /* as tall as the fields beside it */
 @media (min-width: 600px) { .store-edit-size { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; } .store-edit-size > .field:first-child { grid-column: auto; } }
 .store-sizes { display: grid; gap: var(--s2); margin-top: var(--s3); }
 .store-size { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: var(--s3); align-items: center; min-height: 56px; }
@@ -1122,6 +1125,48 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
+.move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
+.checks.move-locked input { cursor: not-allowed; }
+.checks.move-locked label:hover input:not(:focus-visible) { background: transparent; }
+.btn-lg.store-move-press { padding-block: var(--s2); } /* its words may take two lines, and still not touch its edges */
+/* The QuickBooks store's table, the widest there is: its row buttons stack in their one cell while there is a rail.
+   Where that still leaves no room, its words wrap between words (never inside a figure) and its columns sit closer, so
+   it never runs past its card (measured in tests/e2e/screenshots.spec.ts). */
+@media (max-width: 839.98px), (min-width: 1600px) { .table .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
+@media (min-width: 840px) and (max-width: 1599.98px) {
+  .table .t-quiet .store-row-stack { flex-direction: column; align-items: flex-end; }
+  .table:has(.store-row-stack) :is(.t-num, .badge) { white-space: normal; }
+  .table:has(.store-row-stack) .badge { padding-block: var(--s1); }
+  .table:has(.store-row-stack) :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s2); }
+  .table .t-quiet .store-row-stack .btn:not(.btn-text, dialog *) { min-width: 8rem; padding-block: var(--s1); } /* two lines, not three */
+}
+/* At a larger text size its columns don't fit until a wide screen: each item is a card, as on a phone, its values side by
+   side under their labels and its buttons on a line of their own, fully round and each on one line. */
+@media (min-width: 840px) and (max-width: 1919.98px) {
+  :root:is([data-text="large"], [data-text="larger"]) .store-table {
+    &, caption, thead, tbody, tr, th, td { display: block; }
+    thead { position: static; width: auto; height: auto; clip: auto; overflow: visible; }
+    thead tr { position: relative; background: var(--surface-container-highest); }
+    thead th.t-check { box-sizing: border-box; width: calc(var(--box-pad, 0px) + 56px); height: auto; border: 0; padding: var(--s3) 0 var(--s3) var(--box-pad, 0px); } /* as wide as a row's, so their boxes are in one line */
+    thead th:not(.t-check) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    tbody tr { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--s3) var(--s4);
+      padding: var(--s4) var(--box-pad, 0px) var(--s4) calc(var(--box-pad, 0px) + 3.5rem); border-top: 1px solid var(--outline-variant); }
+    tbody tr:has(.bulk-check input:checked) { background: var(--secondary-container); color: var(--on-secondary-container); }
+    @media (hover: hover) {
+      tbody tr:hover { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--card)); }
+      tbody tr:has(.bulk-check input:checked):hover { background: color-mix(in srgb, var(--on-secondary-container) var(--sl-hover), var(--secondary-container)); }
+    }
+    tbody tr > *, tbody tr:hover > * { background: none; }
+    tbody :is(th, td) { height: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
+    tbody .t-check { position: absolute; top: var(--s4); left: var(--box-pad, 0px); }
+    tbody th[scope="row"], tbody td.t-quiet { grid-column: 1 / -1; }
+    .t-label { display: block; font: var(--label-m); font-weight: 500; line-height: 1.4; color: var(--on-surface-variant); }
+    tbody tr:has(.bulk-check input:checked) .t-label { color: inherit; }
+    .t-quiet .store-row-stack { flex-flow: row wrap; align-items: center; justify-content: flex-start; }
+    .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; min-width: 0; max-width: none; padding-block: 0; }
+  }
+}
+@media (max-width: 599.98px) { .store-before > .list-row { flex-wrap: wrap; } .store-before .list-trail { flex: 1 0 100%; } }
 .store-bag > .list-row { flex-wrap: wrap; }
 .store-bag .list-trail { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
 .store-bag .list-row:not(:has(.status-lead)) .list-trail { padding-left: 0; }
@@ -1251,9 +1296,9 @@ main.wrap.single > .page-head + p { margin-top: var(--s4); }
 .table tr.t-more > td { border-top: 0; padding-top: 0; padding-bottom: var(--s4); height: auto; }
 @media (hover: hover) { .table tbody tr.t-more:hover > * { background: var(--card); } }
 .table tbody :is(tr:has(.bulk-check input:checked), tr[aria-current="true"]) + tr.t-more > * { background: var(--secondary-container); color: var(--on-secondary-container); }
-/* A ticked or current row is in the secondary container, as a tonal button is: there the button takes the card's fill,
-   so it still reads as one. Not inside the row's own Review drawer, which has its own surface. */
-.links-table tbody :is(tr:has(.bulk-check input:checked), tr[aria-current="true"]) .btn-tonal:not(dialog *) { --btn-bg: var(--card); --btn-fg: var(--on-surface); }
+/* A ticked or current row is in the secondary container, as a tonal button is: in every table the button takes the
+   card's fill there, so it still reads as one. Not inside a row's own drawer, which has its own surface. */
+.table tbody :is(tr:has(.bulk-check input:checked), tr[aria-current="true"]) .btn-tonal:not(dialog *) { --btn-bg: var(--card); --btn-fg: var(--on-surface); }
 .links-more { display: grid; gap: var(--s2); }
 .links-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
 .links-cmp > section { background: var(--surface); border-radius: var(--shape-l); padding: var(--s3) var(--s4) var(--s4); min-width: 0; }

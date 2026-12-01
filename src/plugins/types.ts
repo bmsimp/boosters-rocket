@@ -281,8 +281,56 @@ export type StoreCheckoutOrder = {
  */
 export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string };
 
+/** How often a catalog is read by the worker, for a source whose reads are metered. Each is the least time between tries. */
+export type StorePace = {
+  /** While at least one of its items is shown to families. */
+  shownMs: number;
+  /** While none is. */
+  hiddenMs: number;
+  /** The longest wait after failures in a row, each wait twice the last (never less than the two above). */
+  failedMaxMs: number;
+  /** What would be read now (QuickBooks: the company, while it can be read; null otherwise): when it differs from the last try's, it is read at once. */
+  scope(): Promise<string | null>;
+  /**
+   * In the transaction that saves a read, before its other locks: whether `scope` is still what would be read, held so
+   * until it ends (QuickBooks: the roster lock, shared, which a change of company takes alone).
+   */
+  still(tx: Tx, scope: string): Promise<boolean>;
+};
+
+/**
+ * How the store's orders stood before a source was asked for its counts (`at`, by the database's clock): the open ones
+ * surely in its counts by then, the other open ones, and those lately closed. Their ids never leave the server.
+ */
+export type StoreCountsBefore = { at: string; inCount: readonly string[]; open: readonly string[]; closed: readonly string[] };
+/** A source's counts by its items' ids, when they were asked for (by the database's clock), and what was asked (QuickBooks: the company). */
+export type StoreAnswer = { at: string; scope: string; counts: ReadonlyMap<string, number> };
+/** How many of an item are left to promise, never too many; `sure` false when it may be too few for a moment, and so is never kept. */
+export type StoreLeft = { left: number; sure: boolean };
+/**
+ * How many are left of what a source counts. `before` is read before the source is asked; `left`, in the transaction
+ * that uses the answer and holds the sizes' rows in id order, is what is left of each item to promise, from the newest
+ * answer there is; `fresh` asks the source for these items alone, at checkout: those it counts and sells now, or null
+ * when it couldn't be asked.
+ */
+export type StoreCounts = {
+  before(): Promise<StoreCountsBefore>;
+  left(tx: Tx, before: StoreCountsBefore, answer: StoreAnswer): Promise<Map<string, StoreLeft>>;
+  fresh(sourceIds: readonly string[]): Promise<StoreAnswer | null>;
+};
+
+/** What the source says of one of its items, for Store items' table (slot `store.itemFacts`): its category and its sales tax, as text. */
+export type StoreItemFacts = { category: string | null; taxable: boolean | null };
+
 /** A product a store item's sales go to in the books (slot `store.itemProducts`): its id in the books and its name, as text. */
 export type StoreItemProduct = { value: string; label: string; active: boolean };
+
+/**
+ * The product a portal item is tied to (`portalLinks`), its words as the store keeps them, its category, and whether the newest list
+ * kept says it can be sold, or why not: no longer in the list, inactive, of a kind the store doesn't sell, with no
+ * price, or with no name that can be shown.
+ */
+export type StorePortalLink = { product: string; name: string; description: string; category: string | null; sold: boolean; unsold: "missing" | "inactive" | "kind" | "price" | "name" | null };
 
 /** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
 export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
@@ -418,8 +466,49 @@ export type Slots = {
    * staff change items and prices at the source.
    */
   "store.catalog": {
-    read(): Promise<StoreCatalogItem[]>;
+    /** `asked`: staff pressed for it; otherwise it is the worker's. `now` is the read's own time. */
+    read(o: { asked: boolean; now: Date; signal?: AbortSignal }): Promise<StoreCatalogItem[]>;
+    /** How often the worker reads it (src/lib/store/pace.ts). Left out: at every store job, every 15 minutes. */
+    pace?: StorePace;
+    /** For a source that takes an order's pieces out of its count before the portal lets go of them (QuickBooks): how its counts and the portal's holds fit together. Left out: `stock` as given. */
+    counts?: StoreCounts;
+    /** What part of the last read didn't work, in words for the staff member who pressed for it; null when all of it did. */
+    problem?(): Promise<string | null>;
     manageUrl: string;
+    /**
+     * The store adds its own to the source's items (the store spec's section 9.3, QuickBooks'): a photo kept in the
+     * portal, sizes kept in the portal on one item (`own_sizes`), sizes grouped from the source's items (Group as
+     * sizes), and a stock count for each size the source doesn't count.
+     */
+    portalAdditions?: boolean;
+    /**
+     * The books' product each of these portal items is tied to, in this `scope` (QuickBooks: the company), for the move
+     * of the portal's store into the books (src/lib/store/books-move.ts). Only books the store moves into have it.
+     */
+    portalLinks?(tx: Tx, scope: string, itemIds: readonly string[]): Promise<Map<string, StorePortalLink>>;
+    /** The same for these items now, in the list last kept, with the company and whether it lists anything to sell: null until its whole list has been read. */
+    portalPreview?(itemIds: readonly string[]): Promise<{ scope: string; links: Map<string, StorePortalLink>; sells: boolean } | null>;
+    /**
+     * Whether the store may move into these books now, held so until the transaction ends (QuickBooks: connected to this
+     * company, needing no Admin, with no change of company asked for). Asked after `pace.still()`, before the store's locks.
+     */
+    moveReady?(tx: Tx, scope: string): Promise<boolean>;
+  };
+  /**
+   * What the source says of its items for Store items' table, by the source's ids (section 9.3): each one's category and
+   * sales tax. Read from what the source last gave, never asked of it while the page draws.
+   */
+  "store.itemFacts": (sourceIds: readonly string[]) => Promise<Map<string, StoreItemFacts>>;
+  /**
+   * Making a new item at the source from Store items (section 9.4, QuickBooks'): the Drawer and its form, a server
+   * component the core draws in the page's head (`from` null), and beside each item from before it is to replace
+   * (`from` that item). `e` is what the person may do, for what it offers them. Its press is the plugin's own action,
+   * which checks everything again.
+   */
+  "store.createItem": {
+    drawer(o: { from: { id: string; name: string; priceCents: number; description: string } | null; e: Effective }): Promise<ReactNode>;
+    /** The items asked for and not yet at the source, or stuck on the way, drawn on Store items; nothing when there are none. */
+    open(o: { e: Effective }): Promise<ReactNode>;
   };
   /**
    * Paying for one order (the store spec, section 4): a payment page for the whole order, made at the source, or a
@@ -429,9 +518,9 @@ export type Slots = {
   "store.checkout": {
     begin(order: StoreCheckoutOrder): Promise<StoreCheckoutAnswer>;
     /**
-     * For an accounting plugin paying for the portal's own store (slice P3): whether this family can pay online for
-     * these items, given the session's family and the items of its bag. False: the family pays at the booster table
-     * (a family with no link to the books, or an item with no product there). Left out: every family can.
+     * For an accounting plugin that is the club's store (QuickBooks, the store spec's section 9): whether this family
+     * can pay online for these items, given the session's family and the items of its bag. False: the family pays at
+     * the booster table (a family with no link to the books, or an item no longer sold there). Left out: every family can.
      */
     offers?(ask: { familyId: AppFamilyId; itemIds: readonly string[] }, tx?: Tx): Promise<boolean>;
   };
