@@ -137,7 +137,7 @@ describe("the upgrade from main", () => {
     cpSync("drizzle", before, { recursive: true });
     const journal = path.join(before, "meta", "_journal.json");
     const j = JSON.parse(readFileSync(journal, "utf8")) as { entries: { idx: number; tag: string }[] };
-    expect(j.entries.filter((e) => e.idx >= 75).map((e) => e.tag)).toEqual(["0075_qbo_call_count", "0076_store_qbo_native"]);
+    expect(j.entries.filter((e) => e.idx === 75 || e.idx === 76).map((e) => e.tag)).toEqual(["0075_qbo_call_count", "0076_store_qbo_native"]);
     writeFileSync(journal, JSON.stringify({ ...j, entries: j.entries.filter((e) => e.idx <= 75) }));
     const pg = postgres(URL_, { max: 1, onnotice: () => {} });
     try {
