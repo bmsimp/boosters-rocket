@@ -207,7 +207,7 @@ async function tryRosterItem(item: Item, w: RosterWrite, now: Date, refreshedAt:
     // that may go through later waits for the next try, as a send would; one that won't makes it stuck. A stale answer
     // is settled by the Active flag (tryDeactivate(), stage 3's slice 9g), never simply stuck. One settled by the field
     // (`byTheField`) carries no version of its own, so it is sent with the one its read shows (`checked`).
-    const t = await tryDeactivate(byTheField ?{ ...w, syncToken: "" } : w, item.realmId, { mayWait: true, reason: "write_queue", name: "", showAmounts: false, actor: WORKER_ACTOR, ip: null });
+    const t = await tryDeactivate(byTheField ?{ ...w, syncToken: "" } : w, item.realmId, { mayWait: true, reason: "write_queue", name: "", showAmounts: false, actor: WORKER_ACTOR, ip: null, requestKey: item.requestKey });
     switch (t.is) {
       case "inactive_there": return finishFound(item, w, w.qboId, now);
       case "stopped": {
@@ -223,7 +223,7 @@ async function tryRosterItem(item: Item, w: RosterWrite, now: Date, refreshedAt:
       }
       case "answer": {
         const { cached } = await applyWritten(t.write, t.answer, { realmId: item.realmId, actor: WORKER_ACTOR, ip: null, queueId: item.id, linkedBy: item.askedBy,
-          filed: { familyId: item.familyId, studentId: item.studentId }, ...(t.resent ? { auditExtra: { resent: "stale" } } : {}),
+          filed: { familyId: item.familyId, studentId: item.studentId }, ...(t.resent ? { auditExtra: { resent: "stale" } } : {}), requestKey: item.requestKey,
           inside: (tx) => markDone(item, "sent", typeof t.answer.Id === "string" ? t.answer.Id.slice(0, 64) : null, item.tries + 1, tx) });
         return cached ? "done" : "waiting";
       }
@@ -244,7 +244,9 @@ async function tryRosterItem(item: Item, w: RosterWrite, now: Date, refreshedAt:
     if (!still) return "skipped";
   }
   try {
-    answer = await sendWrite(w, item.realmId, { mayWait: true, reason: "write_queue" });
+    // Intuit's request ID is made from the item's key and exactly what is sent: a retry of an unchanged request carries
+    // the ID of the try before it, and a changed one a new ID (src/plugins/quickbooks/connection/request-id.ts).
+    answer = await sendWrite(w, item.realmId, { mayWait: true, reason: "write_queue", requestKey: item.requestKey });
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
@@ -255,7 +257,7 @@ async function tryRosterItem(item: Item, w: RosterWrite, now: Date, refreshedAt:
     return settle(item, { ...next, code: e.code, sent: item.sent || failure.sent, tid: e.tid }, triedAt);
   }
   const { cached } = await applyWritten(w, answer, { realmId: item.realmId, actor: WORKER_ACTOR, ip: null, queueId: item.id, linkedBy: item.askedBy,
-    filed: { familyId: item.familyId, studentId: item.studentId },
+    filed: { familyId: item.familyId, studentId: item.studentId }, requestKey: item.requestKey,
     inside: (tx) => markDone(item, "sent", typeof answer.Id === "string" ? answer.Id.slice(0, 64) : null, item.tries + 1, tx) });
   return cached ? "done" : "waiting";
 }

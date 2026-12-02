@@ -484,6 +484,34 @@ const CHECK_GUARD = "async function allowed(run: CheckRun, targets: Target[]): P
 const GUARD_REFUSES = [`if (environmentOf(c, c.tokenMode) !== "sandbox") throw`, "if (c.realmId !== run.realmId) throw",
   "if (!row || row.runId !== (t.runId ?? run.id)) throw refused("];
 
+/** Each function of the client that POSTs to the QuickBooks API (not Intuit's token endpoint), with its text. */
+function apiPosts(source: string): { name: string; text: string }[] {
+  const text = code(source);
+  const starts = [...text.matchAll(/\n(?:export )?(?:async )?function (\w+)\(/g)];
+  return starts.map((m, i) => ({ name: m[1]!, text: text.slice(m.index, starts[i + 1]?.index ?? text.length) }))
+    .filter((f) => /method: "POST"/.test(f.text) && /qboEndpoints\(\)\.api\[/.test(f.text));
+}
+
+/**
+ * What is wrong with the request IDs of the client's writes; nothing when every POST to the API refuses a write with no
+ * ID before it asks for a token or anything else, and sets `requestid` from `o.requestId` beside `minorversion`.
+ */
+function requestIdProblems(source: string): string[] {
+  const problems: string[] = [];
+  const posts = apiPosts(source);
+  if (posts.length === 0) problems.push("no write found");
+  for (const f of posts) {
+    const guard = f.text.indexOf("requireRequestId(o);");
+    if (guard < 0) problems.push(`${f.name} doesn't refuse a write with no request ID`);
+    else for (const later of ["refuseWhenOnlyAnAdminCanFixIt()", "accessToken", "fetch("]) {
+      const at = f.text.indexOf(later);
+      if (at >= 0 && at < guard) problems.push(`${f.name} reaches ${later} before it refuses a write with no request ID`);
+    }
+    if (!/url\.searchParams\.set\("minorversion", QBO_MINOR_VERSION\);\n\s*url\.searchParams\.set\("requestid", o\.requestId\);/.test(f.text)) problems.push(`${f.name} doesn't send requestid beside minorversion`);
+  }
+  return problems;
+}
+
 /**
  * What is wrong with how the check reaches the client's writes; nothing when each write is imported under its own name
  * and called once, inside an exported function that first awaits the guard, and the guard refuses a company that isn't a
@@ -618,6 +646,15 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
     expect(callers.map((s) => s.file)).toEqual(expect.arrayContaining(["src/plugins/quickbooks/books/refresh.ts", "src/plugins/quickbooks/connection/connection.ts"]));
     const unscanned = callers.map((s) => s.file).filter((f) => !sources.some((s) => s.file === f));
     expect(unscanned, `These modules call the QuickBooks client and are not scanned here: ${unscanned.join(", ")}. Add their folder to \`sources\` in tests/unit/quickbooks-writes.test.ts.`).toEqual([]);
+  });
+
+  it("sends every write to the QuickBooks API with the caller's request ID, and none without one (Intuit's requestid)", () => {
+    expect(requestIdProblems(clientSource)).toEqual([]);
+    expect(apiPosts(clientSource).map((f) => f.name).sort()).toEqual(["qboUpdateCustomerContact", "qboUpdateCustomerEmail", "sendInvoiceWrite", "sendItemWrite", "sendRosterWrite"]);
+    // The ID is the caller's: the client never makes one (no random value, no hash) and refuses any that isn't a UUID.
+    expect(client).not.toMatch(/randomUUID|newRequestKey|requestIdOf|createHash/);
+    expect(client).toMatch(/function requireRequestId\(o: QboWriteOptions\): void \{\n\s*if \(!isRequestId\(o\.requestId\)\) throw new QboError\(/);
+    expect(client).toMatch(/\n {2}requestId: string;\n\};/);
   });
 
   it("still has no PUT, PATCH or DELETE, and never a request whose method it can't read", () => {
@@ -975,6 +1012,17 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
   });
 
   describe("and these checks refuse what would get past a careless scan", () => {
+    it("finds a write sent with no request ID, or one that asks for a token before it refuses one with none", () => {
+      for (const changed of [
+        clientSource.replace(/\n {4}url\.searchParams\.set\("requestid", o\.requestId\);/, ""),
+        clientSource.replace("  requireRequestId(o);\n  await refuseWhenOnlyAnAdminCanFixIt();", "  await refuseWhenOnlyAnAdminCanFixIt();"),
+        clientSource.replace(/(async function sendItemWrite\([^\n]*\n) {2}requireRequestId\(o\);\n([\s\S]*?)(\n {4}const timeout)/, "$1$2\n    requireRequestId(o);$3"),
+      ]) {
+        expect(changed).not.toBe(clientSource);
+        expect(requestIdProblems(changed)).not.toEqual([]);
+      }
+    });
+
     const fetchWith = (init: string, before = "") => `${before}\nexport async function send(url: string) { return fetch(url, ${init}); }\n`;
 
     it("a request method that isn't written out as GET or POST", () => {

@@ -1,0 +1,1 @@
+ALTER TABLE "write_queue" ADD COLUMN "request_key" uuid DEFAULT gen_random_uuid() NOT NULL;

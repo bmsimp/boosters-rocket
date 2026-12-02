@@ -6,6 +6,7 @@ import { errorNeedsAdmin, failureWords, intuitTid, qboEndpoints, QboError, QBO_M
 import { counted, readKind } from "./call-counts";
 import { oauthEndpoints } from "./discovery";
 import { relayRefresh } from "./relay";
+import { isRequestId } from "./request-id";
 
 const TIMEOUT_MS = 15_000;
 const REFRESH_EARLY_MS = 5 * 60_000;
@@ -494,7 +495,19 @@ export type QboWriteOptions = {
   timeoutMs?: number;
   /** The caller's own deadline for everything it is doing. */
   signal?: AbortSignal;
+  /**
+   * Intuit's `requestid`, sent beside `minorversion` (./request-id.ts): the same ID only for the same request. The
+   * caller makes it with requestIdOf() from the key it keeps for the change and the arguments it sends; this module
+   * never makes one up, and a write with none is refused before anything is sent (`no_request_id`). The 401's resend
+   * below sends the same request again, so it carries the same ID.
+   */
+  requestId: string;
 };
+
+/** Refuses a write with no request ID the portal made, before anything is sent: nothing reaches QuickBooks without one. */
+function requireRequestId(o: QboWriteOptions): void {
+  if (!isRequestId(o.requestId)) throw new QboError("The change has no request ID.", "no_request_id");
+}
 
 /**
  * Changes one customer's phone, billing address or both: the only request this module sends to the QuickBooks API
@@ -517,6 +530,7 @@ export type QboWriteOptions = {
 export async function qboUpdateCustomerContact(customerId: string, syncToken: string, change: CustomerContactChange, o: QboWriteOptions): Promise<Record<string, unknown>> {
   if (!isQboId(customerId) || !/^\d{1,20}$/.test(syncToken)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
   if (change.phone === undefined && change.address === undefined) throw new QboError("There is nothing to change.", "nothing_to_change");
+  requireRequestId(o);
   await refuseWhenOnlyAnAdminCanFixIt();
   const body = JSON.stringify(CUSTOMER_UPDATE.body(customerId, syncToken, change));
   let force = false, refreshed = false;
@@ -526,6 +540,7 @@ export async function qboUpdateCustomerContact(customerId: string, syncToken: st
     if (a.realmId !== o.realmId) throw new QboError("A different QuickBooks company is connected.", "other_company");
     const url = new URL(`${qboEndpoints().api[a.environment]}/v3/company/${encodeURIComponent(a.realmId)}/${CUSTOMER_UPDATE.path}`);
     url.searchParams.set("minorversion", QBO_MINOR_VERSION);
+    url.searchParams.set("requestid", o.requestId);
     const timeout = AbortSignal.timeout(o.timeoutMs ?? TIMEOUT_MS);
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
     let res: Response;
@@ -600,6 +615,7 @@ export const EMAIL_UPDATE = {
 export async function qboUpdateCustomerEmail(customerId: string, syncToken: string, field: string, o: QboWriteOptions): Promise<Record<string, unknown>> {
   if (!isQboId(customerId) || !/^\d{1,20}$/.test(syncToken)) throw new QboError("That isn't a QuickBooks customer.", "bad_id");
   if (typeof field !== "string" || !field.trim() || field.length > EMAIL_UPDATE.maxLength) throw new QboError("That email field can't be sent.", "bad_field");
+  requireRequestId(o);
   await refuseWhenOnlyAnAdminCanFixIt();
   const body = JSON.stringify(EMAIL_UPDATE.body(customerId, syncToken, field));
   let force = false, refreshed = false;
@@ -609,6 +625,7 @@ export async function qboUpdateCustomerEmail(customerId: string, syncToken: stri
     if (a.realmId !== o.realmId) throw new QboError("A different QuickBooks company is connected.", "other_company");
     const url = new URL(`${qboEndpoints().api[a.environment]}/v3/company/${encodeURIComponent(a.realmId)}/${EMAIL_UPDATE.path}`);
     url.searchParams.set("minorversion", QBO_MINOR_VERSION);
+    url.searchParams.set("requestid", o.requestId);
     const timeout = AbortSignal.timeout(o.timeoutMs ?? TIMEOUT_MS);
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
     let res: Response;
@@ -707,6 +724,7 @@ const isSyncToken = (v: string) => /^\d{1,20}$/.test(v);
  * change may have been made. A 401 is answered by one token refresh and one more try; nothing else is tried twice.
  */
 async function sendRosterWrite(payload: Record<string, unknown>, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  requireRequestId(o);
   await refuseWhenOnlyAnAdminCanFixIt();
   const body = JSON.stringify(payload);
   let force = false, refreshed = false;
@@ -717,6 +735,7 @@ async function sendRosterWrite(payload: Record<string, unknown>, o: QboRosterWri
     if (a.realmId !== o.realmId) throw new QboError("A different QuickBooks company is connected.", "other_company");
     const url = new URL(`${qboEndpoints().api[a.environment]}/v3/company/${encodeURIComponent(a.realmId)}/${CUSTOMER_WRITES.path}`);
     url.searchParams.set("minorversion", QBO_MINOR_VERSION);
+    url.searchParams.set("requestid", o.requestId);
     const timeout = AbortSignal.timeout(o.timeoutMs ?? TIMEOUT_MS);
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
     let res: Response;
@@ -885,6 +904,7 @@ const isUuidText = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
  * `mayWait` (the worker). A 401 is answered by one token refresh and one more try; nothing else is tried twice.
  */
 async function sendInvoiceWrite(payload: Record<string, unknown>, voiding: boolean, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  requireRequestId(o);
   await refuseWhenOnlyAnAdminCanFixIt();
   const body = JSON.stringify(payload);
   let force = false, refreshed = false;
@@ -895,6 +915,7 @@ async function sendInvoiceWrite(payload: Record<string, unknown>, voiding: boole
     if (a.realmId !== o.realmId) throw new QboError("A different QuickBooks company is connected.", "other_company");
     const url = new URL(`${qboEndpoints().api[a.environment]}/v3/company/${encodeURIComponent(a.realmId)}/${INVOICE_WRITES.path}`);
     url.searchParams.set("minorversion", QBO_MINOR_VERSION);
+    url.searchParams.set("requestid", o.requestId);
     if (voiding) url.searchParams.set("operation", INVOICE_WRITES.voidOperation);
     const timeout = AbortSignal.timeout(o.timeoutMs ?? TIMEOUT_MS);
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
@@ -1046,6 +1067,7 @@ export const ITEM_WRITES = {
  * row only with `mayWait` (the worker). A 401 is answered by one token refresh and one more try; nothing else twice.
  */
 async function sendItemWrite(payload: Record<string, unknown>, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  requireRequestId(o);
   await refuseWhenOnlyAnAdminCanFixIt();
   const body = JSON.stringify(payload);
   let force = false, refreshed = false;
@@ -1056,6 +1078,7 @@ async function sendItemWrite(payload: Record<string, unknown>, o: QboRosterWrite
     if (a.realmId !== o.realmId) throw new QboError("A different QuickBooks company is connected.", "other_company");
     const url = new URL(`${qboEndpoints().api[a.environment]}/v3/company/${encodeURIComponent(a.realmId)}/${ITEM_WRITES.path}`);
     url.searchParams.set("minorversion", QBO_MINOR_VERSION);
+    url.searchParams.set("requestid", o.requestId);
     const timeout = AbortSignal.timeout(o.timeoutMs ?? TIMEOUT_MS);
     const gaveUp = () => timeout.aborted || o.signal?.aborted === true;
     let res: Response;

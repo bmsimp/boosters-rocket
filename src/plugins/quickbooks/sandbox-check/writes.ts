@@ -8,6 +8,7 @@ import {
   environmentOf, isQboId, NO_TOKEN, qboCreateCustomer, qboCreateInvoice, qboCreateStoreInvoice, qboMoveCustomer, qboRenameCustomer, qboSetCustomerActive, qboUpdateCustomerContact, qboUpdateCustomerEmail, qboVoidInvoice,
   type CustomerContactChange,
 } from "@/plugins/quickbooks/connection/client";
+import { newRequestKey, requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 
 /**
  * The check's only way to change anything in QuickBooks (roadmap step 7; tests/unit/quickbooks-writes.test.ts). Each
@@ -40,7 +41,12 @@ async function allowed(run: CheckRun, targets: Target[]): Promise<void> {
   }
 }
 
-const options = (run: CheckRun) => ({ reason: "check" as const, realmId: run.realmId, signal: run.signal });
+/**
+ * How one of the check's writes is sent. Each is sent once, so each gets a key of its own, kept for that try alone, and
+ * Intuit's request ID made from it and what is sent (src/plugins/quickbooks/connection/request-id.ts).
+ */
+const options = (run: CheckRun, write: string, args: unknown, requestKey = newRequestKey()) =>
+  ({ reason: "check" as const, realmId: run.realmId, signal: run.signal, requestId: requestIdOf(requestKey, write, args) });
 const idOf = (record: Record<string, unknown>): string | null => (typeof record.Id === "string" && isQboId(record.Id) ? record.Id : null);
 
 /** Lists a record before its create is sent, so the check owns it even if the answer never comes. Returns the row's id. */
@@ -110,25 +116,26 @@ export async function noteCloseFailed(run: CheckRun, kind: CheckKind, qboId: str
 export async function checkCreateCustomer(run: CheckRun, c: { kind: "family" | "student" | "parent"; name: string; typeQboId: string; familyQboId: string | null; email: string | null }): Promise<Record<string, unknown>> {
   await allowed(run, c.familyQboId === null ? [] : [{ kind: "family", qboId: c.familyQboId }]);
   const rowId = await listBeforeCreate(run, c.kind, c.name);
-  return create(run, rowId, () => qboCreateCustomer({ name: c.name, typeQboId: c.typeQboId, parentQboId: c.familyQboId, billWithParent: c.kind === "student", email: c.email }, { ...options(run), mayWait: true }));
+  const ask = { name: c.name, typeQboId: c.typeQboId, parentQboId: c.familyQboId, billWithParent: c.kind === "student", email: c.email };
+  return create(run, rowId, () => qboCreateCustomer(ask, { ...options(run, "customer.create", ask), mayWait: true }));
 }
 
 /** A parent's contact update, sent to a record this run made. */
 export async function checkUpdateContact(run: CheckRun, target: { kind: CheckKind; qboId: string }, syncToken: string, change: CustomerContactChange): Promise<Record<string, unknown>> {
   await allowed(run, [target]);
-  return qboUpdateCustomerContact(target.qboId, syncToken, change, options(run));
+  return qboUpdateCustomerContact(target.qboId, syncToken, change, options(run, "customer.contact", [target.qboId, syncToken, change]));
 }
 
 /** A parent's email update, sent to a record this run made. */
 export async function checkUpdateEmail(run: CheckRun, target: { kind: CheckKind; qboId: string }, syncToken: string, field: string): Promise<Record<string, unknown>> {
   await allowed(run, [target]);
-  return qboUpdateCustomerEmail(target.qboId, syncToken, field, options(run));
+  return qboUpdateCustomerEmail(target.qboId, syncToken, field, options(run, "customer.email", [target.qboId, syncToken, field]));
 }
 
 /** A staff rename, of a record this run made; the record's name follows QuickBooks' answer. */
 export async function checkRename(run: CheckRun, target: { kind: CheckKind; qboId: string }, syncToken: string, name: string): Promise<Record<string, unknown>> {
   await allowed(run, [target]);
-  const renamed = await qboRenameCustomer(target.qboId, syncToken, name, { ...options(run), mayWait: true });
+  const renamed = await qboRenameCustomer(target.qboId, syncToken, name, { ...options(run, "customer.rename", [target.qboId, syncToken, name]), mayWait: true });
   await db.update(qboCheckRecord).set({ name }).where(and(eq(qboCheckRecord.realmId, run.realmId), eq(qboCheckRecord.kind, target.kind), eq(qboCheckRecord.qboId, target.qboId)));
   return renamed;
 }
@@ -136,7 +143,7 @@ export async function checkRename(run: CheckRun, target: { kind: CheckKind; qboI
 /** A staff move of a student this run made, to another family this run made. */
 export async function checkMove(run: CheckRun, studentQboId: string, syncToken: string, toFamilyQboId: string): Promise<Record<string, unknown>> {
   await allowed(run, [{ kind: "student", qboId: studentQboId }, { kind: "family", qboId: toFamilyQboId }]);
-  return qboMoveCustomer(studentQboId, syncToken, toFamilyQboId, { ...options(run), mayWait: true });
+  return qboMoveCustomer(studentQboId, syncToken, toFamilyQboId, { ...options(run, "customer.move", [studentQboId, syncToken, toFamilyQboId]), mayWait: true });
 }
 
 /**
@@ -145,7 +152,7 @@ export async function checkMove(run: CheckRun, studentQboId: string, syncToken: 
  */
 export async function checkSetActive(run: CheckRun, target: { kind: CheckKind; qboId: string; ofRun?: string }, syncToken: string, active: boolean): Promise<Record<string, unknown>> {
   await allowed(run, [{ kind: target.kind, qboId: target.qboId, runId: target.ofRun }]);
-  const answer = await qboSetCustomerActive(target.qboId, syncToken, active, { ...options(run), mayWait: true });
+  const answer = await qboSetCustomerActive(target.qboId, syncToken, active, { ...options(run, "customer.active", [target.qboId, syncToken, active]), mayWait: true });
   if (!active) await recordClosed(run, target.kind, target.qboId);
   else await db.update(qboCheckRecord).set({ closedAt: null }).where(and(eq(qboCheckRecord.realmId, run.realmId), eq(qboCheckRecord.kind, target.kind), eq(qboCheckRecord.qboId, target.qboId)));
   return answer;
@@ -160,8 +167,8 @@ export async function checkCreateInvoice(run: CheckRun, i: { studentQboId: strin
   // Only an address at example.com, which can receive no mail, ever goes on an invoice the check makes.
   if (i.billEmail !== undefined && !/^[a-z0-9.-]{1,80}@example\.com$/.test(i.billEmail)) throw refused("The check sends no email address but its own, at example.com.", "bad_email");
   const rowId = await listBeforeCreate(run, "invoice", i.marker);
-  return create(run, rowId, () => qboCreateInvoice({ customerQboId: i.studentQboId, itemQboId: i.itemQboId, units: i.units, unitCents: i.unitCents, buyoutId: i.marker,
-    ...(i.billEmail !== undefined ? { billEmail: i.billEmail } : {}) }, { ...options(run), mayWait: true }));
+  const ask = { customerQboId: i.studentQboId, itemQboId: i.itemQboId, units: i.units, unitCents: i.unitCents, buyoutId: i.marker, ...(i.billEmail !== undefined ? { billEmail: i.billEmail } : {}) };
+  return create(run, rowId, () => qboCreateInvoice(ask, { ...options(run, "invoice.create", ask), mayWait: true }));
 }
 
 /**
@@ -173,16 +180,18 @@ export async function checkCreateStoreInvoice(run: CheckRun, i: { familyQboId: s
   await allowed(run, [{ kind: "family", qboId: i.familyQboId }]);
   if (!/^[a-z0-9.-]{1,80}@example\.com$/.test(i.billEmail)) throw refused("The check sends no email address but its own, at example.com.", "bad_email");
   const rowId = await listBeforeCreate(run, "invoice", i.marker);
-  return create(run, rowId, () => qboCreateStoreInvoice({ customerQboId: i.familyQboId, orderId: i.marker, billEmail: i.billEmail, lines: [
+  const ask = { customerQboId: i.familyQboId, orderId: i.marker, billEmail: i.billEmail, lines: [
     { itemQboId: i.itemQboId, quantity: 2, unitCents: i.unitCents, description: "Check of the portal's requests, line 1" },
     { itemQboId: i.itemQboId, quantity: 1, unitCents: i.unitCents, description: "Check of the portal's requests, line 2" },
-  ] }, { ...options(run), mayWait: true }));
+  ] };
+  return create(run, rowId, () => qboCreateStoreInvoice(ask, { ...options(run, "invoice.storeCreate", ask), mayWait: true }));
 }
 
 /** Voids an invoice the check made, and marks it closed once QuickBooks has voided it. */
 export async function checkVoidInvoice(run: CheckRun, target: { qboId: string; ofRun?: string }, syncToken: string): Promise<Record<string, unknown>> {
   await allowed(run, [{ kind: "invoice", qboId: target.qboId, runId: target.ofRun }]);
-  const voided = await qboVoidInvoice(target.qboId, syncToken, { ...options(run), mayWait: true });
+  const voided = await qboVoidInvoice(target.qboId, syncToken, { ...options(run, "invoice.void", [target.qboId, syncToken]), mayWait: true });
   await recordClosed(run, "invoice", target.qboId);
   return voided;
 }
+

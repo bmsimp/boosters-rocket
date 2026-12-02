@@ -17,6 +17,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, NO_TOKEN, qboCreateCustomer, qboCustomerById, qboMoveCustomer, qboRenameCustomer, qboSetCustomerActive, qboUpdateCustomerContact,
   qboUpdateCustomerEmail } from "@/plugins/quickbooks/connection/client";
+import { newRequestKey, requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { currencyOf, formatMoney, toCents } from "@/lib/cents";
 import { lockRosterAs, rosterTagOf, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
@@ -450,15 +451,25 @@ async function prepare(ask: WriteAsk, rosterTag: string): Promise<Prepared> {
  * person's sign-in email changed in the portal first (`email`, today's EMAIL_UPDATE body, the whole field `o.field`,
  * made by tryEmail() from the field just read: never stored, and nothing is sent without one).
  */
-export async function sendWrite(w: RosterWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; field?: string }): Promise<Record<string, unknown>> {
-  const opts = { realmId, reason: o.reason, mayWait: o.mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) };
+export async function sendWrite(w: RosterWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; field?: string; requestKey: string }): Promise<Record<string, unknown>> {
+  // Intuit's request ID: the change's key (`write_queue.request_key`, or the at-once try's own, carried onto the queue
+  // when it is held there) and exactly what is sent, so the same request is sent with the same ID and a changed one
+  // (a new version after a read, a changed name) with a new one (src/plugins/quickbooks/connection/request-id.ts).
+  const optsFor = (write: string, args: unknown) => ({ realmId, reason: o.reason, mayWait: o.mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5),
+    requestId: requestIdOf(o.requestKey, write, args) });
   switch (w.op) {
-    case "create": return qboCreateCustomer({ name: w.name, typeQboId: w.typeQboId, parentQboId: w.familyQboId, billWithParent: w.role === "student", email: w.email }, opts);
-    case "rename": return qboRenameCustomer(w.qboId, w.syncToken, w.name, opts);
-    case "move": return qboMoveCustomer(w.qboId, w.syncToken, w.toFamilyQboId, opts);
-    case "deactivate": return qboSetCustomerActive(w.qboId, w.syncToken, false, opts);
-    case "contact": return qboUpdateCustomerContact(w.qboId, w.syncToken, w.change, opts);
-    case "email": return qboUpdateCustomerEmail(w.qboId, w.syncToken, o.field ?? "", opts);
+    case "create": {
+      const c = { name: w.name, typeQboId: w.typeQboId, parentQboId: w.familyQboId, billWithParent: w.role === "student", email: w.email };
+      return qboCreateCustomer(c, optsFor("customer.create", c));
+    }
+    case "rename": return qboRenameCustomer(w.qboId, w.syncToken, w.name, optsFor("customer.rename", [w.qboId, w.syncToken, w.name]));
+    case "move": return qboMoveCustomer(w.qboId, w.syncToken, w.toFamilyQboId, optsFor("customer.move", [w.qboId, w.syncToken, w.toFamilyQboId]));
+    case "deactivate": {
+      const opts = optsFor("customer.active", [w.qboId, w.syncToken, false]);
+      return qboSetCustomerActive(w.qboId, w.syncToken, false, opts);
+    }
+    case "contact": return qboUpdateCustomerContact(w.qboId, w.syncToken, w.change, optsFor("customer.contact", [w.qboId, w.syncToken, w.change]));
+    case "email": return qboUpdateCustomerEmail(w.qboId, w.syncToken, o.field ?? "", optsFor("customer.email", [w.qboId, w.syncToken, o.field ?? ""]));
   }
 }
 
@@ -685,7 +696,7 @@ type Filed = { familyId: AppFamilyId | null; studentId: AppStudentId | null };
  * Whether it was held (`held`) or went in given up (`given_up`); a queued try's item a clear gave up stays given up.
  */
 async function holdForTheQueue(tx: Tx, w: RosterWrite, code: string, o: { realmId: string; actor: Actor; ip: string | null; permission?: string; queueId?: string;
-  linkedBy: string | null; filed?: Filed; resultQboId?: string | null }): Promise<HeldAs> {
+  linkedBy: string | null; filed?: Filed; resultQboId?: string | null; requestKey: string }): Promise<HeldAs> {
   const resultQboId = o.resultQboId ?? null;
   const ours = await lockBooksAs(tx, rosterTagOf(o.realmId));
   if (ours) await askForRosterRefresh(tx);
@@ -700,7 +711,7 @@ async function holdForTheQueue(tx: Tx, w: RosterWrite, code: string, o: { realmI
   }
   const [item] = await tx.insert(writeQueue).values({
     realmId: o.realmId, request: w, targetQboId: w.op === "create" ? null : w.qboId, familyId: o.filed?.familyId ?? null, studentId: o.filed?.studentId ?? null,
-    sent: true, tries: 1, lastCode: code.slice(0, 40), askedBy: o.linkedBy, askedByLabel: o.actor.label, resultQboId, ...queuedAs(ours),
+    sent: true, tries: 1, lastCode: code.slice(0, 40), askedBy: o.linkedBy, askedByLabel: o.actor.label, resultQboId, requestKey: o.requestKey, ...queuedAs(ours),
   }).returning({ id: writeQueue.id });
   await writeAudit({ actor: o.actor, action: "roster.write.queued", permission: o.permission, ip: o.ip, targetType: "write_queue", targetId: item!.id,
     after: { op: w.op, role: w.role, code: code.slice(0, 40), sent: true, ...(ours ? {} : { state: "given_up", why: "company_changed" }) } }, tx);
@@ -754,7 +765,9 @@ async function queuedNoLonger(tx: Tx, queueId: string): Promise<boolean> {
  * later read of the roster will show the change.
  */
 export async function applyWritten(w: RosterWrite, answer: Record<string, unknown>, o: { realmId: string; actor: Actor; ip: string | null; permission?: string;
-  queueId?: string; linkedBy: string | null; filed?: Filed; inside?: (tx: Tx) => Promise<void>; auditExtra?: Record<string, unknown> }): Promise<{ cached: boolean; companyChanged: boolean }> {
+  queueId?: string; linkedBy: string | null; filed?: Filed; inside?: (tx: Tx) => Promise<void>; auditExtra?: Record<string, unknown>;
+  /** The key the write was sent with, kept on the item should it be held for the queue (holdForTheQueue()). */
+  requestKey: string }): Promise<{ cached: boolean; companyChanged: boolean }> {
   const answerToken = typeof answer.SyncToken === "string" ? answer.SyncToken : null;
   const targetId = w.op === "create" ? (typeof answer.Id === "string" ? answer.Id.slice(0, 64) : "unknown") : w.qboId;
   // The customer a create was answered with, kept on a held item so that it is never sent again (holdForTheQueue()).
@@ -882,12 +895,12 @@ export async function alignAfterWrite(tx: Tx, w: RosterWrite, realmId: string, t
  * change of company makes it so), the item goes in given up, with the change of company's note (holdForTheQueue()
  * says why it is kept), and the answer says so (`given_up`).
  */
-async function enqueue(p: { write: RosterWrite; realmId: string; familyId: AppFamilyId | null; studentId: AppStudentId | null }, code: string, sent: boolean, o: WriteOp & { staffUserId: string | null }): Promise<HeldAs> {
+async function enqueue(p: { write: RosterWrite; realmId: string; familyId: AppFamilyId | null; studentId: AppStudentId | null; requestKey: string }, code: string, sent: boolean, o: WriteOp & { staffUserId: string | null }): Promise<HeldAs> {
   return db.transaction(async (tx) => {
     const ours = await lockBooksAs(tx, rosterTagOf(p.realmId));
     const [item] = await tx.insert(writeQueue).values({
       realmId: p.realmId, request: p.write, targetQboId: p.write.op === "create" ? null : p.write.qboId, familyId: p.familyId, studentId: p.studentId,
-      sent, lastCode: code.slice(0, 40), askedBy: o.staffUserId, askedByLabel: o.actor.label, ...queuedAs(ours),
+      sent, lastCode: code.slice(0, 40), askedBy: o.staffUserId, askedByLabel: o.actor.label, requestKey: p.requestKey, ...queuedAs(ours),
     }).returning({ id: writeQueue.id });
     await writeAudit({ actor: o.actor, action: "roster.write.queued", permission: o.permission, ip: o.ip, targetType: "write_queue", targetId: item!.id,
       after: { op: p.write.op, role: p.write.role, code: code.slice(0, 40), sent, ...(ours ? {} : { state: "given_up", why: "company_changed" }) } }, tx);
@@ -1016,14 +1029,16 @@ export async function askRosterWrite(ask: WriteAsk, rosterTag: string, o: WriteO
     }
   }
   let answer: Record<string, unknown>;
+  // The change's key, kept on the queue's item should it be held there, so a retry of the same request carries the same ID.
+  const requestKey = newRequestKey();
   try {
-    answer = await sendWrite(p.write, p.realmId, { mayWait: false, reason: "staff" });
+    answer = await sendWrite(p.write, p.realmId, { mayWait: false, reason: "staff", requestKey });
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
     switch (failure.kind) {
       case "retry":
-        if ((await enqueue(p, e.code, failure.sent, { ...o, staffUserId: o.staffUserId })) === "given_up") return refuse(WRITE_COPY.givenUpForCompany);
+        if ((await enqueue({ ...p, requestKey }, e.code, failure.sent, { ...o, staffUserId: o.staffUserId })) === "given_up") return refuse(WRITE_COPY.givenUpForCompany);
         return { ok: true, queued: true, message: WRITE_COPY.queued };
       case "stale": {
         await audited(e.code, p.write, target);
@@ -1047,7 +1062,7 @@ export async function askRosterWrite(ask: WriteAsk, rosterTag: string, o: WriteO
       }
     }
   }
-  const { cached, companyChanged } = await applyWritten(p.write, answer, { realmId: p.realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed });
+  const { cached, companyChanged } = await applyWritten(p.write, answer, { realmId: p.realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed, requestKey });
   return { ok: true, message: companyChanged ? WRITE_COPY.doneCompanySince : cached ? DONE_WORDS[p.write.op] : WRITE_COPY.doneNotShown };
 }
 
@@ -1087,7 +1102,9 @@ export type DeactivateTry =
   | { is: "stopped"; stop: BalanceStop }
   | { is: "failed"; code: string; sent: boolean; write: DeactivateWrite; tid?: string | null }
   | { is: "stale_again"; write: DeactivateWrite };
-type DeactivateHow = { mayWait: boolean; reason: QboWriteReason; name: string; showAmounts: boolean; actor: Actor; ip: string | null; permission?: string };
+type DeactivateHow = { mayWait: boolean; reason: QboWriteReason; name: string; showAmounts: boolean; actor: Actor; ip: string | null; permission?: string;
+  /** The change's key, which its request IDs are made from (sendWrite()). */
+  requestKey: string };
 /**
  * A live read that showed the balance but no version to send with: nothing is sent. Its code is the one an answer that
  * couldn't be read has (`bad_answer`, so the worker tries it again later), and its words say what was missing, not that
@@ -1111,7 +1128,7 @@ export async function sendDeactivate(w: DeactivateWrite, read: Extract<Owed, { o
   const first = sentWith(w, read);
   if (first === null) return unreadAnswer(o.name);
   try {
-    return { is: "answer", write: first, answer: await sendWrite(first, realmId, { mayWait: o.mayWait, reason: o.reason }), resent: false };
+    return { is: "answer", write: first, answer: await sendWrite(first, realmId, { mayWait: o.mayWait, reason: o.reason, requestKey: o.requestKey }), resent: false };
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
@@ -1127,7 +1144,7 @@ export async function sendDeactivate(w: DeactivateWrite, read: Extract<Owed, { o
   const again = sentWith({ ...w, syncToken: "" }, live);
   if (again === null) return unreadAnswer(o.name);
   try {
-    return { is: "answer", write: again, answer: await sendWrite(again, realmId, { mayWait: o.mayWait, reason: o.reason }), resent: true };
+    return { is: "answer", write: again, answer: await sendWrite(again, realmId, { mayWait: o.mayWait, reason: o.reason, requestKey: o.requestKey }), resent: true };
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
@@ -1229,11 +1246,13 @@ async function deactivateHolding(kind: "family" | "student", recordId: string, r
     ? { ok: true, message: sent ? WRITE_COPY.inactiveMeanwhile : WRITE_COPY.inactiveFollowed } : refuse(ALREADY_INACTIVE));
   // The cache shows QuickBooks has it inactive already: nothing is read or sent; the record takes what was asked.
   if (p.already) return follows();
-  const t = await tryDeactivate(p.write, p.realmId, { mayWait: false, reason: "staff", name: p.name, showAmounts: o.showAmounts === true, actor: o.actor, ip: o.ip, permission: o.permission });
+  // The change's key, kept on the queue's item should it be held there, so a retry of the same request carries the same ID.
+  const requestKey = newRequestKey();
+  const t = await tryDeactivate(p.write, p.realmId, { mayWait: false, reason: "staff", name: p.name, showAmounts: o.showAmounts === true, actor: o.actor, ip: o.ip, permission: o.permission, requestKey });
   switch (t.is) {
     case "answer": {
       const { cached, companyChanged } = await applyWritten(t.write, t.answer, { realmId: p.realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed: p.filed,
-        ...(t.resent ? { auditExtra: { resent: "stale" } } : {}) });
+        ...(t.resent ? { auditExtra: { resent: "stale" } } : {}), requestKey });
       return { ok: true, message: companyChanged ? WRITE_COPY.doneCompanySince : cached ? DONE_WORDS.deactivate : WRITE_COPY.doneNotShown };
     }
     case "inactive_there": {
@@ -1252,7 +1271,7 @@ async function deactivateHolding(kind: "family" | "student", recordId: string, r
     case "failed": {
       const failure = classify(t.code);
       if (failure.kind === "retry") {
-        if ((await enqueue({ write: t.write, realmId: p.realmId, ...p.filed }, t.code, failure.sent, o)) === "given_up") return refuse(WRITE_COPY.givenUpForCompany);
+        if ((await enqueue({ write: t.write, realmId: p.realmId, ...p.filed, requestKey }, t.code, failure.sent, o)) === "given_up") return refuse(WRITE_COPY.givenUpForCompany);
         return { ok: true, queued: true, message: WRITE_COPY.queued };
       }
       await audited(t.code, t.write);
@@ -1502,7 +1521,7 @@ const listed = (names: string[]) => (names.length <= 1 ? names.join("") : `${nam
  * the app's own record inactive with it (since slice 9c no refresh does), never sending it twice. `maybe`: the step may
  * have been made. `changed`: the cache, the queue or the refresh ask changed, so the pages are made again.
  */
-async function stepStopped(code: string, step: FamilyStep, realmId: string, o: WriteOp & { staffUserId: string }, from: FamilyFrom = "page"): Promise<{ words: string; maybe: boolean; changed: boolean }> {
+async function stepStopped(code: string, step: FamilyStep, realmId: string, o: WriteOp & { staffUserId: string; requestKey: string }, from: FamilyFrom = "page"): Promise<{ words: string; maybe: boolean; changed: boolean }> {
   const e = { code };
   const name = step.name, isFamily = step.write.role === "family";
   if (isFamily && e.code === `fault_${CUSTOMER_WRITES.faults.activeUnder}`) {
@@ -1522,7 +1541,7 @@ async function stepStopped(code: string, step: FamilyStep, realmId: string, o: W
     case "retry":
       if (failure.sent) {
         // holdForTheQueue() takes the roster lock, then asks for the refresh.
-        const heldAs = await db.transaction((tx) => holdForTheQueue(tx, step.write, e.code, { realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed: step.filed }));
+        const heldAs = await db.transaction((tx) => holdForTheQueue(tx, step.write, e.code, { realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed: step.filed, requestKey: o.requestKey }));
         if (heldAs === "given_up") return { words: `The portal can't tell whether QuickBooks made ${name} inactive: ${COMPANY_SINCE}`, maybe: true, changed: true };
         return { words: `The portal can't tell whether QuickBooks made ${name} inactive: its answer didn't arrive. The roster is read again within a few minutes to see, and the portal finishes it then without sending it twice.`, maybe: true, changed: true };
       }
@@ -1596,7 +1615,7 @@ async function familyInactiveHolding(familyId: AppFamilyId, stamp: string, roste
     }
   };
   const ids = p.steps.map((s) => s.write.qboId);
-  const how: DeactivateHow = { mayWait: false, reason: "staff", name: p.familyName, showAmounts: o.showAmounts === true, actor: o.actor, ip: o.ip, permission: o.permission };
+  const how: Omit<DeactivateHow, "requestKey"> = { mayWait: false, reason: "staff", name: p.familyName, showAmounts: o.showAmounts === true, actor: o.actor, ip: o.ip, permission: o.permission };
 
   // 2. Each read before anything is sent: what it owes, whether it is active there, and its version, by the one
   // balance rule (balanceStops()): any balance, owed or a credit, stops it, and so does one that can't be read.
@@ -1697,11 +1716,13 @@ async function familyInactiveHolding(familyId: AppFamilyId, stamp: string, roste
     }
     // The family's own step is sent with the version just read (not `checked`: the link is aligned only when that is its own).
     const write = step.write.role === "family" ? { ...step.write, syncToken: read.syncToken ?? "" } : step.write;
-    const t = await sendDeactivate(write, read, p.realmId, { ...how, name: step.name });
+    // Each step is its own change, with its own key, kept on the queue's item should it be held there (stepStopped()).
+    const requestKey = newRequestKey();
+    const t = await sendDeactivate(write, read, p.realmId, { ...how, name: step.name, requestKey });
     switch (t.is) {
       case "answer": {
         const { cached, companyChanged } = await applyWritten(t.write, t.answer, { realmId: p.realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed: step.filed,
-          ...(t.resent ? { auditExtra: { resent: "stale" } } : {}) });
+          ...(t.resent ? { auditExtra: { resent: "stale" } } : {}), requestKey });
         if (!cached) allShown = false;
         if (companyChanged) { companySince = true; allShown = false; }
         made.push(step);
@@ -1721,9 +1742,9 @@ async function familyInactiveHolding(familyId: AppFamilyId, stamp: string, roste
         // Said of this step alone: whoever was made inactive before it was (the lead's decision 1 for slice 9g's review).
         return stop(i, t.stop.code, { words: t.stop.alone, maybe: false, changed: true });
       case "stale_again":
-        return stop(i, "fault_5010", await stepStopped("fault_5010", { ...step, write: t.write }, p.realmId, o, ask.from));
+        return stop(i, "fault_5010", await stepStopped("fault_5010", { ...step, write: t.write }, p.realmId, { ...o, requestKey }, ask.from));
       case "failed":
-        return stop(i, t.code, await stepStopped(t.code, { ...step, write: t.write }, p.realmId, o, ask.from));
+        return stop(i, t.code, await stepStopped(t.code, { ...step, write: t.write }, p.realmId, { ...o, requestKey }, ask.from));
     }
   }
   await summary("done", null, made.map((s) => s.write.qboId), [], { alreadyInactive: [...alreadyInactive, ...followedLate.map((s) => s.write.qboId)] });
@@ -2171,8 +2192,10 @@ type StepSent = { ok: true; cached: boolean; companyChanged: boolean; customerQb
  */
 async function sendCreateStep(write: CreateWrite, filed: Filed, said: string, realmId: string, o: WriteOp & { staffUserId: string }): Promise<StepSent> {
   let answer: Record<string, unknown>;
+  // The create's key, kept on the queue's item should it be held there, so a retry of the same create carries the same ID.
+  const requestKey = newRequestKey();
   try {
-    answer = await sendWrite(write, realmId, { mayWait: false, reason: "staff" });
+    answer = await sendWrite(write, realmId, { mayWait: false, reason: "staff", requestKey });
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
@@ -2186,7 +2209,7 @@ async function sendCreateStep(write: CreateWrite, filed: Filed, said: string, re
       case "retry":
         if (failure.sent) {
           // holdForTheQueue() takes the roster lock, then asks for the refresh.
-          const heldAs = await db.transaction((tx) => holdForTheQueue(tx, write, e.code, { realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed }));
+          const heldAs = await db.transaction((tx) => holdForTheQueue(tx, write, e.code, { realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed, requestKey }));
           if (heldAs === "given_up") return stop(`The portal can't tell whether QuickBooks made ${said}: ${COMPANY_SINCE}`, true);
           return stop(`The portal can't tell whether QuickBooks made ${said}: its answer didn't arrive. The roster is read again within a few minutes to see, and the portal links ${said} then, without making it twice.`, true);
         }
@@ -2197,7 +2220,7 @@ async function sendCreateStep(write: CreateWrite, filed: Filed, said: string, re
       default: return stop(e.code === "bad_id" ? `${said} couldn't be sent to QuickBooks, so it wasn't made there.` : `QuickBooks wouldn't make ${said}, so it isn't there. Check QuickBooks.`);
     }
   }
-  const { cached, companyChanged } = await applyWritten(write, answer, { realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed });
+  const { cached, companyChanged } = await applyWritten(write, answer, { realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed, requestKey });
   return { ok: true, cached, companyChanged, customerQboId: typeof answer.Id === "string" ? answer.Id.slice(0, 64) : null };
 }
 
@@ -2633,13 +2656,13 @@ export type RenameTry =
   | { is: "failed"; code: string; sent: boolean; write: RenameWrite; tid?: string | null }
   | { is: "changed"; code: string; holds: string | null }
   | { is: "stale_again" };
-export async function tryRename(w: RenameWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string }): Promise<RenameTry> {
+export async function tryRename(w: RenameWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string; requestKey: string }): Promise<RenameTry> {
   let why: "stale" | "no_version" | "differs" | "moved_on";
   if (o.readFirst) why = o.readFirst;
   else if (w.syncToken === "") why = "no_version";
   else {
     try {
-      return { is: "answer", write: w, answer: await sendWrite(w, realmId, { mayWait: o.mayWait, reason: o.reason }), resent: null };
+      return { is: "answer", write: w, answer: await sendWrite(w, realmId, { mayWait: o.mayWait, reason: o.reason, requestKey: o.requestKey }), resent: null };
     } catch (e) {
       if (!(e instanceof QboError)) throw e;
       const failure = classify(e.code);
@@ -2659,7 +2682,7 @@ export async function tryRename(w: RenameWrite, realmId: string, o: { mayWait: b
   }
   const again: RenameWrite = { ...w, syncToken: live.syncToken, checked: true };
   try {
-    return { is: "answer", write: again, answer: await sendWrite(again, realmId, { mayWait: o.mayWait, reason: o.reason }), resent: why === "moved_on" ? "stale" : why };
+    return { is: "answer", write: again, answer: await sendWrite(again, realmId, { mayWait: o.mayWait, reason: o.reason, requestKey: o.requestKey }), resent: why === "moved_on" ? "stale" : why };
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
@@ -2685,14 +2708,14 @@ type MoveTry =
   | { is: "failed"; code: string; sent: boolean; write: MoveWrite; tid?: string | null }
   | { is: "changed"; code: string; holds: string | null }
   | { is: "stale_again" };
-async function tryMove(w: MoveWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string }): Promise<MoveTry> {
+async function tryMove(w: MoveWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string; requestKey: string }): Promise<MoveTry> {
   let why: "stale" | "no_version" | "differs" | "moved_on";
   if (o.readFirst) why = o.readFirst;
   else if (w.syncToken === "") why = "no_version";
   else if (w.fromFamilyQboId === "") why = "differs";
   else {
     try {
-      return { is: "answer", write: w, answer: await sendWrite(w, realmId, { mayWait: o.mayWait, reason: o.reason }), resent: null };
+      return { is: "answer", write: w, answer: await sendWrite(w, realmId, { mayWait: o.mayWait, reason: o.reason, requestKey: o.requestKey }), resent: null };
     } catch (e) {
       if (!(e instanceof QboError)) throw e;
       const failure = classify(e.code);
@@ -2713,7 +2736,7 @@ async function tryMove(w: MoveWrite, realmId: string, o: { mayWait: boolean; rea
   }
   const again: MoveWrite = { ...w, syncToken: live.syncToken, checked: true };
   try {
-    return { is: "answer", write: again, answer: await sendWrite(again, realmId, { mayWait: o.mayWait, reason: o.reason }), resent: why === "moved_on" ? "stale" : why };
+    return { is: "answer", write: again, answer: await sendWrite(again, realmId, { mayWait: o.mayWait, reason: o.reason, requestKey: o.requestKey }), resent: why === "moved_on" ? "stale" : why };
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
@@ -2778,13 +2801,13 @@ type ContactTry =
   | { is: "failed"; code: string; sent: boolean; write: ContactWrite; tid?: string | null }
   | { is: "changed"; code: string }
   | { is: "stale_again" };
-async function tryContact(w: ContactWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string }): Promise<ContactTry> {
+async function tryContact(w: ContactWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; readFirst: "moved_on" | "differs" | null; actor: Actor; ip: string | null; permission?: string; requestKey: string }): Promise<ContactTry> {
   let why: "stale" | "no_version" | "differs" | "moved_on";
   if (o.readFirst) why = o.readFirst;
   else if (w.syncToken === "") why = "no_version";
   else {
     try {
-      return { is: "answer", write: w, answer: await sendWrite(w, realmId, { mayWait: o.mayWait, reason: o.reason }), resent: null };
+      return { is: "answer", write: w, answer: await sendWrite(w, realmId, { mayWait: o.mayWait, reason: o.reason, requestKey: o.requestKey }), resent: null };
     } catch (e) {
       if (!(e instanceof QboError)) throw e;
       const failure = classify(e.code);
@@ -2804,7 +2827,7 @@ async function tryContact(w: ContactWrite, realmId: string, o: { mayWait: boolea
   if (stands === "differs") return { is: "changed", code: CONTACT_DIFFERS };
   const again: ContactWrite = { ...w, syncToken: live.syncToken, checked: true };
   try {
-    return { is: "answer", write: again, answer: await sendWrite(again, realmId, { mayWait: o.mayWait, reason: o.reason }), resent: why === "moved_on" ? "stale" : why };
+    return { is: "answer", write: again, answer: await sendWrite(again, realmId, { mayWait: o.mayWait, reason: o.reason, requestKey: o.requestKey }), resent: why === "moved_on" ? "stale" : why };
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
@@ -3120,10 +3143,10 @@ type EmailTry =
   | { is: "failed"; code: string; sent: boolean; write: EmailWrite; tid?: string | null }
   | { is: "changed"; code: string }
   | { is: "stale_again" };
-async function tryEmail(w: EmailWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; preset?: string; actor: Actor; ip: string | null; permission?: string }): Promise<EmailTry> {
+async function tryEmail(w: EmailWrite, realmId: string, o: { mayWait: boolean; reason: QboWriteReason; preset?: string; actor: Actor; ip: string | null; permission?: string; requestKey: string }): Promise<EmailTry> {
   const send = async (sent: EmailWrite, field: string): Promise<{ answer: Record<string, unknown> } | { stale: true } | { failed: EmailTry }> => {
     try {
-      return { answer: await sendWrite(sent, realmId, { mayWait: o.mayWait, reason: o.reason, field }) };
+      return { answer: await sendWrite(sent, realmId, { mayWait: o.mayWait, reason: o.reason, field, requestKey: o.requestKey }) };
     } catch (e) {
       if (!(e instanceof QboError)) throw e;
       const failure = classify(e.code);
@@ -3714,7 +3737,7 @@ export async function trySavedItem(item: QueueRow, write: RenameWrite | CreateWr
     const resultQboId = typeof answer.Id === "string" ? answer.Id.slice(0, 64) : null;
     const extra = { ...(o.by === "press" ? { sentAgain: true } : {}), ...(resent ? { resent, fieldAsHeld: true } : {}) };
     const { cached } = await applyWritten(w, answer, { realmId: item.realmId, actor: o.actor, ip: o.ip, permission: o.permission, queueId: item.id, linkedBy: o.linkedBy, filed,
-      ...(Object.keys(extra).length ? { auditExtra: extra } : {}), inside: (tx) => doneIn(tx, item, resultQboId, triedAt, o) });
+      ...(Object.keys(extra).length ? { auditExtra: extra } : {}), inside: (tx) => doneIn(tx, item, resultQboId, triedAt, o), requestKey: item.requestKey });
     const [after] = await db.select({ state: writeQueue.state }).from(writeQueue).where(eq(writeQueue.id, item.id));
     return after?.state === "given_up" ? gone : { is: "done", cached };
   };
@@ -3723,7 +3746,7 @@ export async function trySavedItem(item: QueueRow, write: RenameWrite | CreateWr
     // The cache already shows another name than the one this rename is compared with: read live before anything is sent.
     const [c] = o.readFirst ? [] : await db.select({ name: qboCustomer.displayName }).from(qboCustomer).where(eq(qboCustomer.qboId, write.qboId));
     const readFirst = o.readFirst ?? (c !== undefined && c.name !== write.was ? "differs" : null);
-    const t = await tryRename(write, item.realmId, { mayWait, reason, readFirst, actor: o.actor, ip: o.ip, permission: o.permission });
+    const t = await tryRename(write, item.realmId, { mayWait, reason, readFirst, actor: o.actor, ip: o.ip, permission: o.permission, requestKey: item.requestKey });
     switch (t.is) {
       case "answer": return taken(t.write, t.answer, t.resent);
       case "in_place": return (await settleSaved(item, { state: "done", resultQboId: write.qboId }, triedAt, o)) ? { is: "found" } : gone;
@@ -3738,7 +3761,7 @@ export async function trySavedItem(item: QueueRow, write: RenameWrite | CreateWr
     // before anything is sent (stage 3's slice 9f, by the rule a rename follows).
     const [c] = o.readFirst ? [] : await db.select({ parentQboId: qboCustomer.parentQboId, active: qboCustomer.active }).from(qboCustomer).where(eq(qboCustomer.qboId, write.qboId));
     const readFirst = o.readFirst ?? (c !== undefined && ((c.parentQboId ?? TOP_OF_TREE) !== write.fromFamilyQboId || !c.active) ? "differs" : null);
-    const t = await tryMove(write, item.realmId, { mayWait, reason, readFirst, actor: o.actor, ip: o.ip, permission: o.permission });
+    const t = await tryMove(write, item.realmId, { mayWait, reason, readFirst, actor: o.actor, ip: o.ip, permission: o.permission, requestKey: item.requestKey });
     switch (t.is) {
       case "answer": return taken(t.write, t.answer, t.resent);
       case "in_place": {
@@ -3760,7 +3783,7 @@ export async function trySavedItem(item: QueueRow, write: RenameWrite | CreateWr
     // at once, leaves it for a later try for the worker, and as it was for a press. A stale answer is settled by the
     // Active flag (sendDeactivate()); one QuickBooks has inactive already is found made, the link not aligned. One the
     // queue's look found moved on (`readFirst`) carries no version of its own: it is sent with the one its read shows.
-    const t = await tryDeactivate(o.readFirst ? { ...write, syncToken: "" } : write, item.realmId, { mayWait, reason, name: "", showAmounts: false, actor: o.actor, ip: o.ip, permission: o.permission });
+    const t = await tryDeactivate(o.readFirst ? { ...write, syncToken: "" } : write, item.realmId, { mayWait, reason, name: "", showAmounts: false, actor: o.actor, ip: o.ip, permission: o.permission, requestKey: item.requestKey });
     switch (t.is) {
       case "answer": return taken(t.write, t.answer, t.resent ? "stale" : null);
       case "inactive_there": return (await settleSaved(item, { state: "done", resultQboId: write.qboId }, triedAt, o)) ? { is: "found" } : gone;
@@ -3786,7 +3809,7 @@ export async function trySavedItem(item: QueueRow, write: RenameWrite | CreateWr
     const knewNothing = (["phone", "address"] as const).every((f) => write.was[f] === undefined || detailKey(write.was[f]) === null);
     const readFirst = o.readFirst ?? (c === undefined || !c.active || (nothingCached && knewNothing)
       || contactStands(heldInCache(c), write) === "differs" ? "differs" : null);
-    const t = await tryContact(write, item.realmId, { mayWait, reason, readFirst, actor: o.actor, ip: o.ip, permission: o.permission });
+    const t = await tryContact(write, item.realmId, { mayWait, reason, readFirst, actor: o.actor, ip: o.ip, permission: o.permission, requestKey: item.requestKey });
     switch (t.is) {
       case "answer": return taken(t.write, t.answer, t.resent);
       case "in_place": return (await settleSaved(item, { state: "done", resultQboId: write.qboId }, triedAt, o)) ? { is: "found" } : gone;
@@ -3800,7 +3823,7 @@ export async function trySavedItem(item: QueueRow, write: RenameWrite | CreateWr
     // Otherwise the field is read live before anything is sent (tryEmail()), and nothing is kept on the cache's word.
     const [c] = o.readFirst || o.emailField !== undefined ? [] : await db.select({ email: qboCustomer.email }).from(qboCustomer).where(eq(qboCustomer.qboId, write.qboId));
     if (c !== undefined && emailStands(c.email, write, await othersSignInWith(write)).is === "in_place") return (await settleSaved(item, { state: "done", resultQboId: write.qboId }, triedAt, o)) ? { is: "found" } : gone;
-    const t = await tryEmail(write, item.realmId, { mayWait, reason, preset: o.emailField, actor: o.actor, ip: o.ip, permission: o.permission });
+    const t = await tryEmail(write, item.realmId, { mayWait, reason, preset: o.emailField, actor: o.actor, ip: o.ip, permission: o.permission, requestKey: item.requestKey });
     switch (t.is) {
       case "answer": return taken(t.write, t.answer, t.resent);
       case "in_place": return (await settleSaved(item, { state: "done", resultQboId: write.qboId }, triedAt, o)) ? { is: "found" } : gone;
@@ -3811,7 +3834,7 @@ export async function trySavedItem(item: QueueRow, write: RenameWrite | CreateWr
   }
   let answer: Record<string, unknown>;
   try {
-    answer = await sendWrite(write, item.realmId, { mayWait, reason });
+    answer = await sendWrite(write, item.realmId, { mayWait, reason, requestKey: item.requestKey });
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const failure = classify(e.code);
@@ -4951,11 +4974,13 @@ async function sendInactive(kind: "family" | "student", recordId: string, stamp:
       after: { field: "inactive", kind, familyId: String(p.filed.familyId), ...(kind === "student" ? { studentId: recordId } : {}), customerQboId: p.write.qboId, active: false, outcome,
         ...extra, replaced: replaced.map((x) => x.id) } }, tx);
   });
-  const t = await tryDeactivate(p.write, p.realmId, { mayWait: false, reason: "staff", name: p.name, showAmounts: o.showAmounts === true, actor: o.actor, ip: o.ip, permission: o.permission });
+  // The change's key, kept on the queue's item should it be held there, so a retry of the same request carries the same ID.
+  const requestKey = newRequestKey();
+  const t = await tryDeactivate(p.write, p.realmId, { mayWait: false, reason: "staff", name: p.name, showAmounts: o.showAmounts === true, actor: o.actor, ip: o.ip, permission: o.permission, requestKey });
   switch (t.is) {
     case "answer": {
       const { cached } = await applyWritten(t.write, t.answer, { realmId: p.realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed: p.filed,
-        auditExtra: { sentFrom: "accounting.difference.send", ...(t.resent ? { resent: "stale" } : {}) } });
+        auditExtra: { sentFrom: "accounting.difference.send", ...(t.resent ? { resent: "stale" } : {}) }, requestKey });
       await sendRow("sent");
       return { ok: true, message: `Made ${p.who} inactive in QuickBooks, as the portal has ${p.them}: QuickBooks showed no balance on the account first.${cached ? "" : " The roster here shows it after its next read of QuickBooks, usually within a few minutes."}` };
     }
@@ -4978,7 +5003,7 @@ async function sendInactive(kind: "family" | "student", recordId: string, stamp:
       const failure = classify(t.code);
       if (failure.kind === "retry") {
         // Given up when the roster is another company's by now (a change of company's clear ran while it was on its way).
-        if ((await enqueue({ write: t.write, realmId: p.realmId, ...p.filed }, t.code, failure.sent, o)) === "given_up") {
+        if ((await enqueue({ write: t.write, realmId: p.realmId, ...p.filed, requestKey }, t.code, failure.sent, o)) === "given_up") {
           await sendRow("refused", { code: short(t.code), sent: failure.sent, queue: "given_up" });
           return refuse(WRITE_COPY.givenUpForCompany);
         }
@@ -5218,11 +5243,13 @@ async function sendGuardianInactive(guardianId: string, stamp: string, rosterTag
       after: { field: "guardian_inactive", guardianId, familyId: String(p.filed.familyId), customerQboId: p.write.qboId, active: false, outcome, ...extra,
         replaced: replaced.map((x) => x.id) } }, tx);
   });
-  const t = await tryDeactivate(p.write, p.realmId, { mayWait: false, reason: "staff", name: p.name, showAmounts: o.showAmounts === true, actor: o.actor, ip: o.ip, permission: o.permission });
+  // The change's key, kept on the queue's item should it be held there, so a retry of the same request carries the same ID.
+  const requestKey = newRequestKey();
+  const t = await tryDeactivate(p.write, p.realmId, { mayWait: false, reason: "staff", name: p.name, showAmounts: o.showAmounts === true, actor: o.actor, ip: o.ip, permission: o.permission, requestKey });
   switch (t.is) {
     case "answer": {
       const { cached } = await applyWritten(t.write, t.answer, { realmId: p.realmId, actor: o.actor, ip: o.ip, permission: o.permission, linkedBy: o.staffUserId, filed: p.filed,
-        auditExtra: { sentFrom: "accounting.difference.send", ...(t.resent ? { resent: "stale" } : {}) } });
+        auditExtra: { sentFrom: "accounting.difference.send", ...(t.resent ? { resent: "stale" } : {}) }, requestKey });
       await sendRow("sent");
       return { ok: true, message: `Made ${whose} inactive in QuickBooks: QuickBooks showed no balance on the account first. ${stays}${cached ? "" : " The roster here shows it after its next read of QuickBooks, usually within a few minutes."}` };
     }
@@ -5245,7 +5272,7 @@ async function sendGuardianInactive(guardianId: string, stamp: string, rosterTag
       const failure = classify(t.code);
       if (failure.kind === "retry") {
         // Given up when the roster is another company's by now (a change of company's clear ran while it was on its way).
-        if ((await enqueue({ write: t.write, realmId: p.realmId, ...p.filed }, t.code, failure.sent, o)) === "given_up") {
+        if ((await enqueue({ write: t.write, realmId: p.realmId, ...p.filed, requestKey }, t.code, failure.sent, o)) === "given_up") {
           await sendRow("refused", { code: short(t.code), sent: failure.sent, queue: "given_up" });
           return refuse(WRITE_COPY.givenUpForCompany);
         }
