@@ -33,8 +33,9 @@ const ASH_PARENT = "7c0a9a1e-0000-4000-8000-000000000011", BIRCH_PARENT = "7c0a9
 const NOBODY = "5b0e7f0a-3c1d-4a52-9f0e-3a1b2c3d4e6f";
 const STATES = ["being_invoiced", "invoiced", "paid", "being_voided", "voided", "refused", "stuck"] as const;
 /** The columns the re-key changes or drops: every other column of a buy-out is kept exactly. */
-// last_intuit_tid and read_wait_seconds: later migrations (0056 and 0075) add them to the queue, empty and 0.
-const RE_KEYED = new Set(["family_id", "student_id", "family_qbo_id", "subject_qbo_id", "last_intuit_tid", "read_wait_seconds"]);
+// last_intuit_tid, read_wait_seconds and request_key: later migrations (0056, 0075 and 0077) add them to the queue,
+// empty, 0 and a key of its own for each item.
+const RE_KEYED = new Set(["family_id", "student_id", "family_qbo_id", "subject_qbo_id", "last_intuit_tid", "read_wait_seconds", "request_key"]);
 
 /** The migrations folder as it was up to `last` (by index), for the database as it was before this slice. */
 function migrationsUpTo(last: number): string {
@@ -205,6 +206,7 @@ describe("migrations 0030 and 0031: buy-outs name the app's own families and stu
       const queue = await q(async (pg) => [...await pg`SELECT * FROM write_queue ORDER BY id`]);
       expect(kept(queue)).toEqual(kept(queueBefore));
       expect(queue.map((i) => i.read_wait_seconds)).toEqual(queueBefore.map(() => 0));
+      expect(new Set(queue.map((i) => i.request_key)).size).toBe(queue.length);
     });
 
     it("drops the QuickBooks columns of the family and the subject, and keeps those of what is billed", async () => {
