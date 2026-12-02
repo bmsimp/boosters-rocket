@@ -132,6 +132,27 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(rows.every((m) => m.closedAt !== null)).toBe(true);
   });
 
+  it("voids a second invoice of the repeat whose answer was lost, giving its open row the invoice's id first", async () => {
+    await checkCompany(stub);
+    // The fifth invoice create is the repeat's second: QuickBooks makes it and its answer is lost.
+    let creates = 0;
+    stub.onApiRequest = (c) => {
+      const create = c.method === "POST" && c.path.endsWith("/invoice") && c.query.get("operation") === null;
+      if (create) creates++;
+      stub.loseInvoiceAnswer = create && creates === 5;
+    };
+    expect(await run()).toMatchObject({ ok: true, outcome: "passed" });
+    stub.onApiRequest = null;
+    const { run: r, byKey } = await lastRun();
+    expect(byKey.repeat_request_id).toMatchObject({ outcome: "learned", learned: { second: "unreachable", sameRecord: false, made: 2 } });
+    const rows = (await recordsOf(r.id)).filter((m) => m.kind === "invoice");
+    expect(rows).toHaveLength(5);
+    expect(rows.every((m) => m.qboId !== null && m.closedAt !== null)).toBe(true);
+    for (const m of rows) expect(stub.invoices.find((i) => i.Id === m.qboId)).toMatchObject({ TotalAmt: 0, Balance: 0 });
+    // The student's balance was the first invoice's alone again for the steps after it, as before.
+    expect(byKey.inactive_with_balance).toMatchObject({ outcome: "as_expected" });
+  });
+
   it("shows a step a run was made before as not part of that run, never as stopped (stage 3's slice 9h)", async () => {
     await checkCompany(stub);
     expect(await run()).toMatchObject({ ok: true, outcome: "passed" });

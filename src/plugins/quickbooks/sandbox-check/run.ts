@@ -535,6 +535,15 @@ class Check {
       const second = await this.answerTo(async () => { again.id = idOf(await checkCreateInvoice(run, ask)); });
       const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.student!.id, 1), include: INVOICE_INCLUDE })) ?? [];
       const made = rows.filter((r) => r.PrivateNote === `${INVOICE_WRITES.notePrefix}${marker}`);
+      // A second invoice whose answer was lost carries the marker but no row of the run names it yet: it is the second
+      // create's, made by this run, so its open row takes its id before anything is voided (the guard voids only listed records).
+      const listed = await db.select({ id: qboCheckRecord.id, qboId: qboCheckRecord.qboId }).from(qboCheckRecord)
+        .where(and(eq(qboCheckRecord.runId, run.id), eq(qboCheckRecord.kind, "invoice"), eq(qboCheckRecord.name, marker)));
+      const open = listed.filter((l) => l.qboId === null);
+      for (const r of made) {
+        const id = idOf(r);
+        if (id && !listed.some((l) => l.qboId === id) && open.length) await recordMade(run, open.shift()!.id, id);
+      }
       for (const r of made) if (idOf(r) && toCents(r.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: idOf(r)! }, tokenOf(r));
       this.set("repeat_request_id", "learned", { second, sameRecord: again.id !== null && again.id === idOf(first), made: made.length });
     });
