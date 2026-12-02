@@ -16,6 +16,14 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    # Never a new major version of @peculiar/x509 (the owner's choice, 2026-12-02). @better-auth/passkey pins
+    # @simplewebauthn/server ^13, which pins @peculiar/x509 1.14.3; a second copy of x509 registers in tsyringe's one
+    # global container beside it and breaks the Entra staff sign-in certificate (src/lib/auth/certificate-crypto.ts;
+    # pull request #158 failed tests/e2e/setup.spec.ts for this reason). Lift this rule once better-auth's passkey
+    # package moves to a @simplewebauthn/server whose x509 range matches, and move x509 to that version.
+    ignore:
+      - dependency-name: "@peculiar/x509"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: chore(deps)
 
