@@ -689,6 +689,29 @@ describe("Intuit's request ID on a queued write (docs/agents/quickbooks-writes.m
     expect(posts().map(idOf)).toEqual([renameId(item!.requestKey, "0"), renameId(item!.requestKey, "0")]);
   });
 
+  it("a create's key is on its item before its first send, and its retry after nothing was made carries the same ID", async () => {
+    const create = { op: "create" as const, role: "family" as const, name: "Okafor Family", typeQboId: "1", familyQboId: null, email: null };
+    const item = await seedQueued(create, { sent: false });
+    const createId = (key: string) => requestIdOf(key, "customer.create", { name: "Okafor Family", typeQboId: "1", parentQboId: null, billWithParent: false, email: null });
+    // What the database holds as each POST arrives: the item already marked as maybe sent, with the key its ID was made from.
+    const seen: { sent: boolean; id: string | null; key: string }[] = [];
+    let first = true;
+    stub.onApiRequest = async (c) => {
+      if (c.method !== "POST") return;
+      const row = (await queueItem(item.id))!;
+      seen.push({ sent: row.sent, id: c.query.get("requestid"), key: row.requestKey });
+      if (first) { first = false; stub.rateLimitNext = 1; } // throttled before QuickBooks acts on it: nothing made
+    };
+    await runWriteQueue();
+    await db.update(writeQueue).set({ nextTryAt: ago(MIN) }).where(eq(writeQueue.id, item.id));
+    await runWriteQueue();
+    stub.onApiRequest = null;
+    expect(seen).toHaveLength(2);
+    for (const s of seen) expect(s).toEqual({ sent: true, id: createId(item.requestKey), key: item.requestKey });
+    expect(await queueItem(item.id)).toMatchObject({ state: "done" });
+    expect(stub.customers.filter((c) => c.DisplayName === "Okafor Family")).toHaveLength(1);
+  });
+
   it("each queued change has a key of its own", async () => {
     const a = await seedQueued(RENAME, { sent: false });
     const b = await seedQueued(RENAME, { sent: false, state: "stuck" });
