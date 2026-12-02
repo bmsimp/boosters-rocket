@@ -293,6 +293,15 @@ export const EXPECTATIONS = [
     ifNot: "A family checking out the portal's store couldn't pay online through QuickBooks.", codeChange: true, where: "INVOICE_WRITES.storeCreate in src/plugins/quickbooks/connection/client.ts",
   },
   {
+    key: "repeat_request_id", group: "writes", title: "The same change sent twice with one request ID",
+    expects: "Every change the portal sends QuickBooks carries a request ID, the same one only when the very same change is sent again (after a lost answer, say). The check makes a small invoice on its student, then sends exactly the same request again with the same ID, and notes whether QuickBooks answered the second with the first invoice or made a second one. It voids whatever it made at once. Either answer is fine for the portal: before it sends a change again it still looks in QuickBooks for one that may have been made.",
+    learned: (l) => l.second !== "accepted" ? `QuickBooks answered the second with ${codeWords(l.second)}, and ${num(l.made) === 1 ? "made one invoice in all" : `made ${num(l.made)} invoices in all`}.`
+      : yes(l.sameRecord) ? `QuickBooks answered the second with the first invoice and ${num(l.made) === 1 ? "made no second one" : `made ${num(l.made)} invoices in all`}: it remembers a request by its ID.`
+      : `QuickBooks made a second invoice (${num(l.made)} in all): it doesn't answer a repeated request ID with the first request's result, so the portal's own look before sending again is the only guard.`,
+    ifNot: "Nothing in the portal is wrong either way: this says whether QuickBooks itself keeps a change sent twice from being made twice.", codeChange: false,
+    where: "src/plugins/quickbooks/connection/request-id.ts and the senders in src/plugins/quickbooks/connection/client.ts",
+  },
+  {
     key: "move", group: "writes", title: "Moving a student to another family",
     expects: "QuickBooks puts the student under the other family, billed with it, and changes nothing else.",
     learned: (l) => `${list(l.changed).length ? `The student moved, and these changed too: ${fields(l.changed)}.` : "The student moved, and nothing else changed."} Its open invoice ${yes(l.invoiceStayed) ? "stayed on the student, still open" : "didn't stay as it was"}.`,

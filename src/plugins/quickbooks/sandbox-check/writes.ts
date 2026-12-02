@@ -43,7 +43,8 @@ async function allowed(run: CheckRun, targets: Target[]): Promise<void> {
 
 /**
  * How one of the check's writes is sent. Each is sent once, so each gets a key of its own, kept for that try alone, and
- * Intuit's request ID made from it and what is sent (src/plugins/quickbooks/connection/request-id.ts).
+ * Intuit's request ID made from it and what is sent (src/plugins/quickbooks/connection/request-id.ts); only the check
+ * of a repeated ID (`repeat_request_id`) sends one invoice create twice with one key, through checkCreateInvoice().
  */
 const options = (run: CheckRun, write: string, args: unknown, requestKey = newRequestKey()) =>
   ({ reason: "check" as const, realmId: run.realmId, signal: run.signal, requestId: requestIdOf(requestKey, write, args) });
@@ -93,7 +94,13 @@ async function create(run: CheckRun, rowId: string, send: () => Promise<Record<s
     throw e;
   }
   const qboId = idOf(made);
-  if (qboId) await recordMade(run, rowId, qboId);
+  // A create answered with a record this run lists already (a repeated request ID answered with the first request's
+  // result) made nothing new: its row is closed with no id, so the record is closed once, by its first row.
+  const [row] = qboId ? await db.select({ kind: qboCheckRecord.kind }).from(qboCheckRecord).where(eq(qboCheckRecord.id, rowId)) : [];
+  const [listed] = qboId && row ? await db.select({ id: qboCheckRecord.id }).from(qboCheckRecord)
+    .where(and(eq(qboCheckRecord.runId, run.id), eq(qboCheckRecord.realmId, run.realmId), eq(qboCheckRecord.kind, row.kind), eq(qboCheckRecord.qboId, qboId))) : [];
+  if (listed) await closeUnmade(run, rowId, "same_record");
+  else if (qboId) await recordMade(run, rowId, qboId);
   return made;
 }
 
@@ -162,13 +169,13 @@ export async function checkSetActive(run: CheckRun, target: { kind: CheckKind; q
  * A buy-out invoice on a student this run made: one line, the item chosen, a small amount, the check's marker in its note.
  * `billEmail`, for the Pay link probe only: the check's own address at example.com, which can receive no mail.
  */
-export async function checkCreateInvoice(run: CheckRun, i: { studentQboId: string; itemQboId: string; units: number; unitCents: number; marker: string; billEmail?: string }): Promise<Record<string, unknown>> {
+export async function checkCreateInvoice(run: CheckRun, i: { studentQboId: string; itemQboId: string; units: number; unitCents: number; marker: string; billEmail?: string; requestKey?: string }): Promise<Record<string, unknown>> {
   await allowed(run, [{ kind: "student", qboId: i.studentQboId }]);
   // Only an address at example.com, which can receive no mail, ever goes on an invoice the check makes.
   if (i.billEmail !== undefined && !/^[a-z0-9.-]{1,80}@example\.com$/.test(i.billEmail)) throw refused("The check sends no email address but its own, at example.com.", "bad_email");
   const rowId = await listBeforeCreate(run, "invoice", i.marker);
   const ask = { customerQboId: i.studentQboId, itemQboId: i.itemQboId, units: i.units, unitCents: i.unitCents, buyoutId: i.marker, ...(i.billEmail !== undefined ? { billEmail: i.billEmail } : {}) };
-  return create(run, rowId, () => qboCreateInvoice(ask, { ...options(run, "invoice.create", ask), mayWait: true }));
+  return create(run, rowId, () => qboCreateInvoice(ask, { ...options(run, "invoice.create", ask, i.requestKey), mayWait: true }));
 }
 
 /**
