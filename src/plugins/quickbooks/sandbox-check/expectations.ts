@@ -294,12 +294,12 @@ export const EXPECTATIONS = [
   },
   {
     key: "repeat_request_id", group: "writes", title: "The same change sent twice with one request ID",
-    expects: "Every change the portal sends QuickBooks carries a request ID, the same one only when the very same change is sent again (after a lost answer, say). The check makes a small invoice on its student, then sends exactly the same request again with the same ID, and notes whether QuickBooks answered the second with the first invoice or made a second one. It voids whatever it made at once. Either answer is fine for the portal: before it sends a change again it still looks in QuickBooks for one that may have been made.",
+    expects: "The check sends one small invoice twice, exactly the same, and QuickBooks either answers the second with the first invoice or makes a second one; the check voids whatever it made. Either answer is fine: the portal looks in QuickBooks before it sends a change again.",
     learned: (l) => l.second !== "accepted" ? `QuickBooks answered the second with ${codeWords(l.second)}, and ${num(l.made) === 1 ? "made one invoice in all" : `made ${num(l.made)} invoices in all`}.`
-      : yes(l.sameRecord) ? `QuickBooks answered the second with the first invoice and ${num(l.made) === 1 ? "made no second one" : `made ${num(l.made)} invoices in all`}: it remembers a request by its ID.`
-      : num(l.made) >= 2 ? `QuickBooks made a second invoice (${num(l.made)} in all): it doesn't answer a repeated request ID with the first request's result, so the portal's own look before sending again is the only guard.`
-      : `QuickBooks took the second and answered with another invoice than the first, but the check found ${num(l.made) === 1 ? "only one" : `${num(l.made)}`} with its note: run the check again to see.`,
-    ifNot: "Nothing in the portal is wrong either way: this says whether QuickBooks itself keeps a change sent twice from being made twice.", codeChange: false,
+      : yes(l.sameRecord) && num(l.made) === 1 ? "QuickBooks answered the second with the first invoice and made no second one: it remembers a request by its ID."
+      : !yes(l.sameRecord) && num(l.made) >= 2 ? `QuickBooks made a second invoice (${num(l.made)} in all): it doesn't remember a request by its ID.`
+      : `QuickBooks answered the second with ${yes(l.sameRecord) ? "the first invoice" : "a different invoice"}, but the check found ${num(l.made) === 1 ? "only one" : num(l.made)} of its test invoices: run the check again to see.`,
+    ifNot: "Nothing in the portal is wrong: this only says whether QuickBooks itself stops a change sent twice from being made twice.", codeChange: false,
     where: "src/plugins/quickbooks/connection/request-id.ts and the senders in src/plugins/quickbooks/connection/client.ts",
   },
   {
