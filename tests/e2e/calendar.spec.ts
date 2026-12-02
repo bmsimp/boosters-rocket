@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { MIN_TARGET, layoutProblems } from "./a11y-checks";
 
 /**
  * The calendar's slice C1 end to end (docs/superpowers/specs/2026-11-29-calendar-design.md), on a phone and on a
@@ -152,4 +153,38 @@ test("the parent's Month and Home's Coming up", async ({ page, context }) => {
   await coming.getByRole("link", { name: "See the whole calendar" }).click();
   await expect(page).toHaveURL(/\/calendar$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calendar");
+});
+
+// An item that ends on a later day has the longest time words the Agenda draws ("8:30 pm to Thursday, December 3,
+// 2026, 1:30 am"). On a phone at the Larger text setting the time's box (10rem) was once wider than its row, so long
+// words ran under the card's hidden edge and axe could not read their contrast (tests/e2e/parent-a11y.spec.ts caught it
+// only when the seeded open shift crossed midnight). Here such an event is added for every family, so it is drawn at
+// any hour: its time keeps inside its row, nothing clips or covers it, and axe can measure it.
+test("a time that ends on a later day wraps inside the Agenda at 360px with larger text", async ({ browser, baseURL }, info) => {
+  title = `Overnight lock-in for the ${info.project.name} pass`;
+  const [admin] = await sql<{ id: string }[]>`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const [event] = await sql<{ id: string }[]>`INSERT INTO club_event (series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, place, audience, created_by)
+    VALUES (gen_random_uuid(), ${title}, 'other', current_date + 3, current_date + 4, false, '20:30', '01:30', 'Band room', 'everyone', ${admin!.id}) RETURNING id`;
+  await sql`UPDATE club_event SET series_id = id WHERE id = ${event!.id}`;
+
+  const page = await (await browser.newContext({ baseURL, viewport: { width: 360, height: 900 } })).newPage();
+  await page.context().addCookies([parentSessionCookie()]);
+  await page.goto("/calendar");
+  await page.evaluate(() => { document.documentElement.setAttribute("data-text", "larger"); return document.fonts.ready.then(() => undefined); });
+  const rows = page.getByRole("main").locator(`a[href="/calendar/${event!.id}"]`);
+  await expect(rows.first().locator(".calendar-time")).toContainText(/8:30 pm to \w+day, \w+ \d+, \d{4}, 1:30 am/);
+
+  // Each of its rows' time keeps inside its row, whatever its words, and nothing on the page clips or covers text.
+  const outside = await page.evaluate((href) => [...document.querySelectorAll(`a[href="${href}"] .calendar-time`)].flatMap((time) => {
+    const box = time.getBoundingClientRect(), row = time.closest(".calendar-row")!.getBoundingClientRect();
+    return box.left < row.left - 1 || box.right > row.right + 1 ? [`${time.textContent}: ${Math.round(box.left)} to ${Math.round(box.right)}, its row ${Math.round(row.left)} to ${Math.round(row.right)}`] : [];
+  }), `/calendar/${event!.id}`);
+  expect(outside).toEqual([]);
+  expect((await page.evaluate(layoutProblems, MIN_TARGET)).filter((p) => p.element.includes("calendar"))).toEqual([]);
+  // axe measures only what is on the screen, so each row is brought into view before its contrast is measured.
+  for (const row of await rows.all()) {
+    await row.scrollIntoViewIfNeeded();
+    const contrast = await new AxeBuilder({ page }).include(`a[href="/calendar/${event!.id}"]`).withRules(["color-contrast"]).analyze();
+    expect([...contrast.violations, ...contrast.incomplete].flatMap((v) => v.nodes.map((n) => `${n.target.join(" ")}: ${v.id}. ${n.failureSummary ?? ""}`))).toEqual([]);
+  }
 });
