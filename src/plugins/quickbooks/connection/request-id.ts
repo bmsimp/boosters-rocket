@@ -21,6 +21,8 @@ export const isRequestId = (v: unknown): v is string => typeof v === "string" &&
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? "null" : canonical(x))).join(",")}]`;
   if (typeof v === "object" && v !== null) {
+    // Only plain objects: a Date, a Map or a Set would hash as {} whatever it held, so two requests could share an ID.
+    if (Object.getPrototypeOf(v) !== Object.prototype && Object.getPrototypeOf(v) !== null) throw new TypeError("A request ID is made from plain values only.");
     const entries = Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     return `{${entries.map(([k, x]) => `${JSON.stringify(k)}:${canonical(x)}`).join(",")}}`;
   }

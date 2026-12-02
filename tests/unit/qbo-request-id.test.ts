@@ -24,6 +24,10 @@ describe("Intuit's request ID on a write (src/plugins/quickbooks/connection/requ
     ]).size).toBe(7);
   });
 
+  it("refuses anything but plain values, which would hash alike whatever they held", () => {
+    for (const v of [new Date(0), new Map([["a", 1]]), new Set([1])]) expect(() => requestIdOf(KEY, "invoice.create", { v }), String(v)).toThrow(TypeError);
+  });
+
   it("leaves out a field that isn't sent, as JSON does", () => {
     expect(requestIdOf(KEY, "invoice.create", { units: 1, billEmail: undefined })).toBe(requestIdOf(KEY, "invoice.create", { units: 1 }));
   });
