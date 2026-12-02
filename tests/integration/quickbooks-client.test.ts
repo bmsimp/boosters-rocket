@@ -586,13 +586,18 @@ describe("the one write: a customer's phone and billing address", () => {
   it("the stub keeps QuickBooks' rule for an update that isn't sparse: what isn't sent is gone", async () => {
     await seedConnected(stub);
     stub.customers = [ana()];
-    const res = await fetch(`${stub.base}/v3/company/${REALM}/customer`, { method: "POST", headers: { authorization: "Bearer at-seed", "content-type": "application/json" },
+    const res = await fetch(`${stub.base}/v3/company/${REALM}/customer?requestid=${TO.requestId}`, { method: "POST", headers: { authorization: "Bearer at-seed", "content-type": "application/json" },
       body: JSON.stringify({ Id: "11", SyncToken: "3", PrimaryPhone: { FreeFormNumber: "512-555-0199" } }) });
     expect(res.status).toBe(200);
     expect(stub.customers[0]!.DisplayName).toBeUndefined();
     // And it takes a write at the customer endpoint only.
-    const other = await fetch(`${stub.base}/v3/company/${REALM}/invoice`, { method: "POST", headers: { authorization: "Bearer at-seed" }, body: "{}" });
+    const other = await fetch(`${stub.base}/v3/company/${REALM}/invoice?requestid=8f0c1d2e-3a4b-8c5d-9e6f-0a1b2c3d4e60`, { method: "POST", headers: { authorization: "Bearer at-seed" }, body: "{}" });
     expect(other.status).toBe(400);
+    // And it refuses a write with no request ID, as no write of the portal's is sent (quirks.requireRequestId).
+    const none = await fetch(`${stub.base}/v3/company/${REALM}/customer`, { method: "POST", headers: { authorization: "Bearer at-seed", "content-type": "application/json" },
+      body: JSON.stringify({ Id: "11", SyncToken: "4", sparse: true, PrimaryPhone: { FreeFormNumber: "512-555-0100" } }) });
+    expect(none.status).toBe(400);
+    expect(stub.customers[0]!.PrimaryPhone).toEqual({ FreeFormNumber: "512-555-0199" });
   });
 
   it("the stub drops a slow request it was reset under: it never takes the next test's switches or changes its records", async () => {
