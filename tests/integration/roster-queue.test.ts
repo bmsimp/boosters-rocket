@@ -37,6 +37,7 @@ vi.mock("@/plugins/quickbooks/links/links", async (original) => {
     familyLinkedTo: (...args: Parameters<typeof m.familyLinkedTo>) => { if (linkFails.family) throw new Error("connection lost"); return m.familyLinkedTo(...args); } };
 });
 
+import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, buyout, family, formWithdrawal, jobRun, qboConnection, qboCustomer, setting, student, writeQueue } from "@/lib/db/schema";
@@ -44,6 +45,7 @@ import { giveUp, loadOpenWrites, queueCounts, runWriteQueue, tryAgainNow, TRY_AG
 import { addFamily, applyWritten, askRosterWrite, moveStudent, REFRESH_ASK_KEY } from "@/plugins/quickbooks/writes/writes";
 import { clearRosterOfOtherCompany, GIVEN_UP_FOR_COMPANY_NOTE, ROSTER_JOB } from "@/plugins/quickbooks/books/source";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
+import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { resetDb } from "../helpers/db";
 import { requestByCustomer, seedFormRequirement, seedRequest } from "../helpers/forms";
@@ -64,6 +66,7 @@ const refreshes = async () => (await db.select().from(jobRun).where(and(eq(jobRu
 const MIN = 60_000, HOUR = 3_600_000;
 const ago = (ms: number) => new Date(Date.now() - ms);
 const RENAME = { op: "rename" as const, role: "student" as const, qboId: "12", syncToken: "0", name: "Leon Rivera", was: "Leo Rivera" };
+const RENAME_BODY = (syncToken: string) => ({ Id: "12", SyncToken: syncToken, sparse: true, DisplayName: "Leon Rivera" });
 
 let op: ReturnType<typeof asOp>;
 beforeEach(async () => {
@@ -412,7 +415,7 @@ describe("a write QuickBooks may already have made is never simply sent again (v
 
   it("a create QuickBooks answered with another customer is held with that customer, and is never sent again when the read doesn't show it as sent", async () => {
     const w = { op: "create" as const, role: "family" as const, name: "Okafor Family", typeQboId: "1", familyQboId: null, email: null };
-    await applyWritten(w, { Id: "88", DisplayName: "Someone Else", SyncToken: "0" }, { realmId: REALM, actor: WORKER.actor, ip: null, linkedBy: op.staffUserId });
+    await applyWritten(w, { Id: "88", DisplayName: "Someone Else", SyncToken: "0" }, { realmId: REALM, actor: WORKER.actor, ip: null, linkedBy: op.staffUserId, requestKey: randomUUID() });
     const [item] = await db.select().from(writeQueue);
     expect(item).toMatchObject({ state: "waiting", sent: true, lastCode: "answer_other", resultQboId: "88", askedBy: op.staffUserId });
     await db.update(writeQueue).set({ nextTryAt: ago(MIN) });
@@ -638,5 +641,80 @@ describe("the worker", () => {
     const wake = await runDueJobs();
     expect(wake.ran).toContainEqual({ job: WRITE_QUEUE_JOB, ok: true });
     expect((await runDueJobs()).ran.map((r) => r.job)).not.toContain(WRITE_QUEUE_JOB);
+  });
+});
+
+describe("Intuit's request ID on a queued write (docs/agents/quickbooks-writes.md)", () => {
+  const idOf = (c: { query: URLSearchParams }) => c.query.get("requestid");
+  const renameId = (key: string, syncToken: string) => requestIdOf(key, "customer.rename", ["12", syncToken, "Leon Rivera"]);
+
+  it("is made from the key saved on the item when it went in, before any send, and a retry of the unchanged request carries the same ID", async () => {
+    const item = await seedQueued(RENAME, { sent: false });
+    const key = (await queueItem(item.id))!.requestKey;
+    expect(key).toMatch(/^[0-9a-f-]{36}$/);
+    stub.rateLimitNext = 1;
+    await runWriteQueue();
+    expect(await queueItem(item.id)).toMatchObject({ state: "waiting", lastCode: "http_429", requestKey: key });
+    await db.update(writeQueue).set({ nextTryAt: ago(MIN) }).where(eq(writeQueue.id, item.id));
+    await runWriteQueue();
+    expect(await queueItem(item.id)).toMatchObject({ state: "done", requestKey: key });
+    expect(posts().map((c) => JSON.parse(c.body))).toEqual([RENAME_BODY("0"), RENAME_BODY("0")]);
+    expect(posts().map(idOf)).toEqual([renameId(key, "0"), renameId(key, "0")]);
+  });
+
+  it("is a new ID once the request changes: a resend with the version just read", async () => {
+    inStub("12").SyncToken = "2";
+    const item = await seedQueued(RENAME, { sent: false });
+    const key = (await queueItem(item.id))!.requestKey;
+    await runWriteQueue();
+    expect(posts().map((c) => JSON.parse(c.body))).toEqual([RENAME_BODY("0"), RENAME_BODY("2")]);
+    expect(posts().map(idOf)).toEqual([renameId(key, "0"), renameId(key, "2")]);
+    expect(renameId(key, "0")).not.toBe(renameId(key, "2"));
+    expect(await queueItem(item.id)).toMatchObject({ state: "done" });
+  });
+
+  it("a staff member's send that goes on the queue keeps its ID there: the worker's send of the same request carries the same one", async () => {
+    // The staff member's send is throttled before QuickBooks acts on it.
+    let once = true;
+    stub.onApiRequest = (c) => { if (c.method === "POST" && once) { once = false; stub.rateLimitNext = 1; } };
+    const tag = await (await import("@/lib/seasons/roster-lock")).currentRosterTag();
+    expect(await askRosterWrite({ op: "rename", qboId: "12", syncToken: "0", name: "Leon Rivera" }, tag, op)).toMatchObject({ queued: true });
+    stub.onApiRequest = null;
+    const [item] = await db.select().from(writeQueue);
+    await db.update(writeQueue).set({ nextTryAt: ago(MIN) });
+    await runWriteQueue();
+    expect(await queueItem(item!.id)).toMatchObject({ state: "done" });
+    expect(posts()).toHaveLength(2);
+    expect(posts()[1]!.body).toBe(posts()[0]!.body);
+    expect(posts().map(idOf)).toEqual([renameId(item!.requestKey, "0"), renameId(item!.requestKey, "0")]);
+  });
+
+  it("a create's key is on its item before its first send, and its retry after nothing was made carries the same ID", async () => {
+    const create = { op: "create" as const, role: "family" as const, name: "Okafor Family", typeQboId: "1", familyQboId: null, email: null };
+    const item = await seedQueued(create, { sent: false });
+    const createId = (key: string) => requestIdOf(key, "customer.create", { name: "Okafor Family", typeQboId: "1", parentQboId: null, billWithParent: false, email: null });
+    // What the database holds as each POST arrives: the item already marked as maybe sent, with the key its ID was made from.
+    const seen: { sent: boolean; id: string | null; key: string }[] = [];
+    let first = true;
+    stub.onApiRequest = async (c) => {
+      if (c.method !== "POST") return;
+      const row = (await queueItem(item.id))!;
+      seen.push({ sent: row.sent, id: c.query.get("requestid"), key: row.requestKey });
+      if (first) { first = false; stub.rateLimitNext = 1; } // throttled before QuickBooks acts on it: nothing made
+    };
+    await runWriteQueue();
+    await db.update(writeQueue).set({ nextTryAt: ago(MIN) }).where(eq(writeQueue.id, item.id));
+    await runWriteQueue();
+    stub.onApiRequest = null;
+    expect(seen).toHaveLength(2);
+    for (const s of seen) expect(s).toEqual({ sent: true, id: createId(item.requestKey), key: item.requestKey });
+    expect(await queueItem(item.id)).toMatchObject({ state: "done" });
+    expect(stub.customers.filter((c) => c.DisplayName === "Okafor Family")).toHaveLength(1);
+  });
+
+  it("each queued change has a key of its own", async () => {
+    const a = await seedQueued(RENAME, { sent: false });
+    const b = await seedQueued(RENAME, { sent: false, state: "stuck" });
+    expect((await queueItem(a.id))!.requestKey).not.toBe((await queueItem(b.id))!.requestKey);
   });
 });

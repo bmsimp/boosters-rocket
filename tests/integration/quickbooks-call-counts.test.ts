@@ -33,6 +33,8 @@ beforeEach(async () => { await resetDb(); stub.reset(); Object.assign(stub, fznC
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 const STAFF = { reason: "staff" } as const;
+/** A write's request ID (src/plugins/quickbooks/connection/request-id.ts): a write carries one, a read none. */
+const REQUEST_ID = "8f0c1d2e-3a4b-8c5d-9e6f-0a1b2c3d4e5f";
 const CALL: QboCall = { environment: "production", kind: "query", reason: "parent" };
 const answered = async () => new Response("{}");
 const codeOf = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string }) => e.code ?? "other error");
@@ -62,7 +64,7 @@ describe("each answer from the QuickBooks data API is counted once, as its heade
     stub.accessTokens.clear();
     await qboCustomerTypes(STAFF);
     stub.accessTokens.clear();
-    await qboCreateCustomer({ name: "New Family", typeQboId: "1", parentQboId: null, billWithParent: false, email: null }, { ...STAFF, realmId: REALM });
+    await qboCreateCustomer({ name: "New Family", typeQboId: "1", parentQboId: null, billWithParent: false, email: null }, { ...STAFF, realmId: REALM, requestId: REQUEST_ID });
     expect(await saved()).toEqual({ "sandbox query staff other": 1, "sandbox query staff 2xx": 1, "sandbox write staff other": 1, "sandbox write staff 2xx": 1 });
   });
 
@@ -97,7 +99,7 @@ describe("each answer from the QuickBooks data API is counted once, as its heade
     expect(await codeOf(qboCustomerTypes(STAFF))).toBe("unreachable");
     stub.dropApi = false;
     stub.loseUpdateAnswer = true;
-    expect(await codeOf(qboRenameCustomer("12", "0", "Leon Rivera", { ...STAFF, realmId: REALM }))).toBe("unreachable");
+    expect(await codeOf(qboRenameCustomer("12", "0", "Leon Rivera", { ...STAFF, realmId: REALM, requestId: REQUEST_ID }))).toBe("unreachable");
     expect(await saved()).toEqual({ "sandbox query staff no_answer": 2, "sandbox write staff no_answer": 1 });
   });
 
@@ -315,9 +317,9 @@ describe("nothing but the six values is kept of a call", () => {
     const logs = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m));
     const audited = (await db.select().from(auditLog)).length;
     await qboCustomerById("12", STAFF);
-    await qboRenameCustomer("12", "0", "Leon Rivera", { ...STAFF, realmId: REALM });
+    await qboRenameCustomer("12", "0", "Leon Rivera", { ...STAFF, realmId: REALM, requestId: REQUEST_ID });
     stub.updateFault = "6000";
-    await codeOf(qboRenameCustomer("12", "1", "Leo R. Rivera", { ...STAFF, realmId: REALM }));
+    await codeOf(qboRenameCustomer("12", "1", "Leo R. Rivera", { ...STAFF, realmId: REALM, requestId: REQUEST_ID }));
     await saveAll();
     const kept = JSON.stringify(await db.select().from(qboCallCount));
     for (const secret of [REALM, "Rivera", "Leon", "at-seed", "customer/", "http", "6000", "\"12\""]) expect(kept).not.toContain(secret);

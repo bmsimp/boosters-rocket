@@ -72,7 +72,9 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     const invoicePosts = posts().filter((p) => p.path.endsWith("/invoice") && p.query.get("operation") === null).map((p) => JSON.parse(p.body) as Record<string, unknown>);
     // The third is the store order's invoice (slice P3): two lines, the check's own address as its bill-to.
     const own = { Address: expect.stringMatching(/^check-parent-[a-z0-9-]+@example\.com$/) };
-    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, own, own]);
+    // The last two are the check of a repeated request ID: one invoice create sent twice, exactly as it was.
+    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, own, own, null, null]);
+    expect(invoicePosts[4]).toEqual(invoicePosts[3]);
     expect((invoicePosts[2]!.Line as unknown[]).length).toBe(2);
     expect(byKey.store_invoice_create).toMatchObject({ outcome: "as_expected", learned: { wrong: [], found: true, linked: true, emailStatus: "NotSet" } });
     expect(invoicePosts.every((b) => b.EmailStatus === "NotSet")).toBe(true);
@@ -83,7 +85,9 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     const all = await recordsOf(r.id), made = all.filter((m) => m.qboId !== null);
     expect(all.filter((m) => m.qboId === null).map((m) => [m.kind, m.lastCode, m.closedAt !== null]).sort()).toEqual([["family", "fault_6240", true], ["parent", "fault_6240", true]]);
     expect(byKey.duplicate_name_other_parent).toMatchObject({ outcome: "learned", learned: { code: "fault_6240" } });
-    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "invoice", "parent", "student"]);
+    // This stub, as QuickBooks may, makes a second invoice for the repeat: the check voids both (repeat_request_id).
+    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "invoice", "invoice", "invoice", "parent", "student"]);
+    expect(byKey.repeat_request_id).toMatchObject({ outcome: "learned", code: null, learned: { second: "accepted", sameRecord: false, made: 2 } });
     expect(made.every((m) => m.closedAt !== null)).toBe(true);
     expect(checkCustomers()).toHaveLength(4);
     expect(checkCustomers().every((c) => c.Active === false)).toBe(true);
@@ -102,7 +106,51 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // Audited when it starts and ends, with counts.
     expect(await audits("quickbooks.check.start")).toHaveLength(1);
     const [end] = await audits("quickbooks.check.end");
-    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 7, open: 0 });
+    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 9, open: 0 });
+  });
+
+  it("sends every write with a request ID, the same one only for the repeat of one request, and learns what QuickBooks does with it", async () => {
+    await checkCompany(stub);
+    // This stub answers a repeated ID with its first answer, as QuickBooks may (not known of it: the check says).
+    stub.quirks.replayRequestIds = true;
+    expect(await run()).toMatchObject({ ok: true, outcome: "passed" });
+    const { run: r, byKey } = await lastRun();
+    const ids = posts().map((p) => p.query.get("requestid"));
+    expect(ids.every((id) => id !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id))).toBe(true);
+    // One ID twice, for the one request sent twice; every other write its own.
+    const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
+    expect(twice).toHaveLength(1);
+    const repeated = posts().filter((p) => p.query.get("requestid") === twice[0]);
+    expect(repeated.map((p) => p.path)).toEqual([`/v3/company/${REALM}/invoice`, `/v3/company/${REALM}/invoice`]);
+    expect(repeated[1]!.body).toBe(repeated[0]!.body);
+    expect(byKey.repeat_request_id).toMatchObject({ outcome: "learned", learned: { second: "accepted", sameRecord: true, made: 1 } });
+    expect(EXPECTATIONS.find((x) => x.key === "repeat_request_id")!.learned(byKey.repeat_request_id!.learned)).toContain("it remembers a request by its ID");
+    // The second answer named the first invoice: its row is closed with no id, and that invoice is voided once.
+    const rows = (await recordsOf(r.id)).filter((m) => m.kind === "invoice");
+    expect(rows.filter((m) => m.qboId === null).map((m) => m.lastCode)).toEqual(["same_record"]);
+    expect(rows.filter((m) => m.qboId !== null)).toHaveLength(4);
+    expect(rows.every((m) => m.closedAt !== null)).toBe(true);
+  });
+
+  it("voids a second invoice of the repeat whose answer was lost, giving its open row the invoice's id first, then stops as for any lost answer", async () => {
+    await checkCompany(stub);
+    // The fifth invoice create is the repeat's second: QuickBooks makes it and its answer is lost.
+    let creates = 0;
+    stub.onApiRequest = (c) => {
+      const create = c.method === "POST" && c.path.endsWith("/invoice") && c.query.get("operation") === null;
+      if (create) creates++;
+      stub.loseInvoiceAnswer = create && creates === 5;
+    };
+    expect(await run()).toMatchObject({ ok: true, outcome: "stopped" });
+    stub.onApiRequest = null;
+    const { run: r, byKey } = await lastRun();
+    expect(r).toMatchObject({ outcome: "stopped", stopCode: "unreachable" });
+    expect(byKey.repeat_request_id).toMatchObject({ outcome: "not_run", code: "stopped" });
+    // Both of the repeat's invoices were made, and both are voided and closed, the second by the id read back.
+    const rows = (await recordsOf(r.id)).filter((m) => m.kind === "invoice");
+    expect(rows).toHaveLength(5);
+    expect(rows.every((m) => m.qboId !== null && m.closedAt !== null)).toBe(true);
+    for (const m of rows) expect(stub.invoices.find((i) => i.Id === m.qboId)).toMatchObject({ TotalAmt: 0, Balance: 0 });
   });
 
   it("shows a step a run was made before as not part of that run, never as stopped (stage 3's slice 9h)", async () => {

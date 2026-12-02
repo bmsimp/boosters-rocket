@@ -38,6 +38,9 @@ import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
  * And Web Push's opt-in (docs/agents/push.md): the Display page's Notifications card, off and then on (the browser's
  * permission granted, and a subscription row put in for the seeded session and taken away after), at both widths,
  * light and dark. Nothing is pressed.
+ *
+ * And the check of the portal's requests with a repeated request ID's result (Intuit's requestid, 2026-12-02), at both
+ * widths, on a run put in and taken away after.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -98,6 +101,25 @@ test("the QuickBooks pages, for the owner to look at", async ({ page }, info) =>
   } finally {
     await sql`UPDATE setting SET value = ${sql.json({ realmId: REALM })} WHERE key = 'roster.source'`;
     await sql`UPDATE qbo_connection SET realm_id = ${REALM}`;
+  }
+});
+
+/**
+ * Settings › QuickBooks › Check the portal's requests, with a sandbox run whose one result is the check of a repeated
+ * request ID (`repeat_request_id`, the owner's slice of 2026-12-02): its row under Changing, learned, beside the rows a
+ * run made before it holds no result for. The run is put in and taken away after; nothing is pressed.
+ */
+test("the check of the portal's requests with a repeated request ID's result, for the owner to look at", async ({ page }, info) => {
+  const results = [{ key: "repeat_request_id", outcome: "learned", code: null, learned: { second: "accepted", sameRecord: true, made: 1 } }];
+  const [run] = await sql`INSERT INTO qbo_check_run (realm_id, environment, writes, tag, started_by_label, outcome, results, finished_at)
+    VALUES (${REALM}, 'sandbox', true, '2026-12-02 e2e1', 'admin@example.org', 'passed', ${sql.json(results)}, now()) RETURNING id`;
+  try {
+    await page.goto("/staff/settings/quickbooks/check");
+    await expect(page.getByRole("rowheader", { name: "The same change sent twice with one request ID" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("quickbooks-check-repeat-request-id", info.project.name));
+  } finally {
+    await sql`DELETE FROM qbo_check_run WHERE id = ${run!.id}`;
   }
 });
 

@@ -20,6 +20,7 @@ import { formatMoney, toCents } from "@/lib/cents";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
 import { parentActor } from "@/lib/parents/sessions";
 import { INVOICE_WRITES, isQboId, qboCreateInvoice, qboInvoices, qboVoidInvoice, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { errorNeedsAdmin, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rules";
@@ -113,7 +114,12 @@ export async function invoiceStandsLive(b: Pick<Row, "customerQboId" | "invoiceQ
 }
 
 /** A buy-out's writes count as the queue's, whoever tries its item: `parent` would name one guardian's buy-out (QboWriteReason). */
-const sendOptions = (realmId: string, mayWait: boolean) => ({ realmId, reason: "write_queue" as const, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
+/**
+ * How an invoice write is sent: with Intuit's request ID made from the item's key (`write_queue.request_key`) and exactly
+ * what is sent (src/plugins/quickbooks/connection/request-id.ts), so a try of the same request carries the same ID.
+ */
+const sendOptions = (item: { realmId: string; requestKey: string }, mayWait: boolean, write: string, args: unknown) =>
+  ({ realmId: item.realmId, reason: "write_queue" as const, mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5), requestId: requestIdOf(item.requestKey, write, args) });
 const short = (code: string) => code.slice(0, 40);
 
 /** The family's stored figures are behind QuickBooks now: its next page load reads QuickBooks (src/plugins/quickbooks/money/family-money.ts). */
@@ -395,7 +401,8 @@ export async function sendBuyoutWrite(item: Item, now: Date, o: { mayWait: boole
     let answer: Record<string, unknown>;
     try {
       // The bill-to address is the one the queued create carries: the chooser's own, as it was when they chose.
-      answer = await qboCreateInvoice({ customerQboId: w.customerQboId, itemQboId: w.itemQboId, units: w.units, unitCents: w.unitCents, buyoutId: b.id, billEmail: w.billEmail }, sendOptions(item.realmId, o.mayWait));
+      const ask = { customerQboId: w.customerQboId, itemQboId: w.itemQboId, units: w.units, unitCents: w.unitCents, buyoutId: b.id, billEmail: w.billEmail };
+      answer = await qboCreateInvoice(ask, sendOptions(item, o.mayWait, "invoice.create", ask));
     } catch (e) {
       if (!(e instanceof QboError)) throw e;
       const f = classify(e.code);
@@ -426,7 +433,7 @@ export async function sendBuyoutWrite(item: Item, now: Date, o: { mayWait: boole
   const [current] = await db.select({ state: writeQueue.state }).from(writeQueue).where(eq(writeQueue.id, item.id));
   if (current?.state !== "waiting") return GIVEN_UP_MEANWHILE;
   try {
-    await qboVoidInvoice(inv.qboId, inv.syncToken, sendOptions(item.realmId, o.mayWait));
+    await qboVoidInvoice(inv.qboId, inv.syncToken, sendOptions(item, o.mayWait, "invoice.void", [inv.qboId, inv.syncToken]));
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);

@@ -17,6 +17,7 @@ import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
 import { toCents } from "@/lib/cents";
 import { allAsExpected, EXPECTATIONS, untriedChanges, type ExpectationKey } from "./expectations";
 import { checkReadiness } from "./view";
+import { newRequestKey } from "@/plugins/quickbooks/connection/request-id";
 import {
   checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice,
   closeLostCreate, noteCloseFailed, recordClosed, recordMade, type CheckKind, type CheckRun,
@@ -442,7 +443,7 @@ class Check {
     // The invoice: on the check's m.student, with an active product or service from the company's own list.
     const item = this.items.find((i) => i.Active === true && idOf(i) && (i.Type === "Service" || i.Type === "NonInventory"));
     const itemId = item ? idOf(item)! : null;
-    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
+    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "repeat_request_id", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
     const studentInvoice = async (): Promise<Raw | null> => {
       const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.student!.id, 1), include: INVOICE_INCLUDE })) ?? [];
       return rows.find((r) => r.Id === m.invoice!.id) ?? null;
@@ -521,6 +522,42 @@ class Check {
       const unsafe = link !== null && safePayLink(link) === null;
       this.set("store_invoice_create", wrong.length || !back || unsafe || emailStatus !== "NotSet" ? "not_as_expected" : "as_expected",
         { wrong, found: back !== null, linked: link !== null, emailStatus });
+    });
+    // A repeated request ID (Intuit's `requestid`, docs/agents/quickbooks-writes.md): one invoice on the student, then
+    // the very same request with the same ID. Kept: whether the second answer named the first invoice, its code when it
+    // was refused, and how many invoices carry the marker; codes and counts only. Every one made is voided at once, so
+    // the student's balance is the first invoice's alone again for the steps that follow.
+    if (itemId) await this.step("repeat_request_id", [m.invoice, m.student], async () => {
+      const marker = randomUUID(), requestKey = newRequestKey();
+      const ask = { studentQboId: m.student!.id, itemQboId: itemId, units: 1, unitCents: CHECK_UNIT_CENTS, marker, requestKey };
+      const first = await checkCreateInvoice(run, ask);
+      const again: { id: string | null } = { id: null };
+      // A lost answer (a timeout, a lost connection) stops the run, as it does for every step, but only after the
+      // invoices this step made are voided: the run's clean-up looks for no invoice whose create's answer was lost.
+      let stop: unknown = null;
+      const second = await this.answerTo(async () => { again.id = idOf(await checkCreateInvoice(run, ask)); }).catch((e: unknown) => { stop = e; return codeOf(e); });
+      const voidMade = async (): Promise<number> => {
+        const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.student!.id, 1), include: INVOICE_INCLUDE })) ?? [];
+        const made = rows.filter((r) => r.PrivateNote === `${INVOICE_WRITES.notePrefix}${marker}`);
+        // A second invoice whose answer was lost carries the marker but no row of the run names it yet: it is the second
+        // create's, made by this run, so its open row takes its id before anything is voided (the guard voids only listed records).
+        const listed = await db.select({ id: qboCheckRecord.id, qboId: qboCheckRecord.qboId }).from(qboCheckRecord)
+          .where(and(eq(qboCheckRecord.runId, run.id), eq(qboCheckRecord.kind, "invoice"), eq(qboCheckRecord.name, marker)));
+        const open = listed.filter((l) => l.qboId === null);
+        for (const r of made) {
+          const id = idOf(r);
+          if (id && !listed.some((l) => l.qboId === id) && open.length) await recordMade(run, open.shift()!.id, id);
+        }
+        for (const r of made) if (idOf(r) && toCents(r.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: idOf(r)! }, tokenOf(r));
+        return made.length;
+      };
+      if (stop) {
+        // Best effort: what can't be voided now is left open, listed, and said on the page; the run still stops.
+        await voidMade().catch(() => {});
+        throw stop;
+      }
+      const made = await voidMade();
+      this.set("repeat_request_id", "learned", { second, sameRecord: again.id !== null && again.id === idOf(first), made });
     });
     await this.step("move", [m.student, m.famB], async () => {
       const before = await this.read(m.student!.id);

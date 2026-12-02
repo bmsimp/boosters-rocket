@@ -827,6 +827,9 @@ export const writeQueue = pgTable("write_queue", {
   id: uuid("id").primaryKey().defaultRandom(),
   realmId: text("realm_id").notNull(),               // the company it is for: never sent to another
   request: jsonb("request").$type<QueuedWrite>().notNull(),
+  // The key its Intuit `requestid` is made from with the request (src/plugins/quickbooks/connection/request-id.ts): kept
+  // from before its first send, so a try of the same request sends the same ID, and a changed request a new one.
+  requestKey: uuid("request_key").notNull().defaultRandom(),
   targetQboId: text("target_qbo_id"),                // the customer it changes; null for a create
   familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),     // the family it is filed under
   studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(), // the student it is for

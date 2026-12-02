@@ -22,6 +22,7 @@ import { formatMoney, toCents } from "@/lib/cents";
 import { sourceText } from "@/lib/store/rules";
 import { storeWhere } from "@/lib/store/where";
 import { isItemName, isQboId, qboAccountsById, qboCreateItem, qboItemsById, qboItemsNamed, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { errorNeedsAdmin, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rules";
@@ -359,8 +360,10 @@ export async function sendItemCreate(item: Item, now: Date, o: { mayWait: boolea
   if (!still) return { step: "stuck" };
   let answer: Record<string, unknown>;
   try {
-    answer = await qboCreateItem({ name: w.name, type: w.type, priceCents: w.priceCents, description: w.description, incomeAccountQboId: w.incomeAccountQboId, taxable: w.taxable,
-      inventory: w.inventory }, { realmId: item.realmId, reason: "store_items", mayWait: o.mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5) });
+    // Intuit's request ID: the item's key and exactly what is sent, so a try of the same create carries the same ID.
+    const ask = { name: w.name, type: w.type, priceCents: w.priceCents, description: w.description, incomeAccountQboId: w.incomeAccountQboId, taxable: w.taxable, inventory: w.inventory };
+    answer = await qboCreateItem(ask, { realmId: item.realmId, reason: "store_items", mayWait: o.mayWait, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5),
+      requestId: requestIdOf(item.requestKey, "item.create", ask) });
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);

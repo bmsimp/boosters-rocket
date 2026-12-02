@@ -14,6 +14,7 @@ const mail = vi.hoisted(() => ({ outbox: [] as Msg[], atSend: null as null | (()
 vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password",
   buildSender: async () => async (m: Msg) => { if (mail.atSend) mail.seen.push(await mail.atSend()); mail.outbox.push(m); } }));
 
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { buyout, formWithdrawal, jobRun, parent, qboCustomer, setting, signatureConsent, signedFormEvidence, student, volunteerCredit, volunteerSignup, writeQueue } from "@/lib/db/schema";
@@ -185,7 +186,7 @@ describe("a student moved, renamed or made inactive in QuickBooks, read by a ref
     await applyWritten({ op: "move", role: "student", qboId: LEO, syncToken: "0", fromFamilyQboId: RIVERA, toFamilyQboId: CHEN },
       { Id: "13", DisplayName: "Someone Else", SyncToken: "1", ParentRef: { value: CHEN } },
       // Filed under the records the staff action's checks found, as every real send is.
-      { realmId: REALM, actor: WORKER.actor, ip: null, linkedBy: null, filed: { familyId: await recordOfCustomer(RIVERA, "family"), studentId: await recordOfCustomer(LEO, "student") } });
+      { realmId: REALM, actor: WORKER.actor, ip: null, linkedBy: null, filed: { familyId: await recordOfCustomer(RIVERA, "family"), studentId: await recordOfCustomer(LEO, "student") }, requestKey: randomUUID() });
     expect(await followed()).toEqual([]);
     expect((await db.select().from(setting).where(eq(setting.key, REFRESH_ASK_KEY)))).toHaveLength(1);
     expect(await requestByCustomer(leo.open)).toMatchObject({ familyQboId: RIVERA });

@@ -147,10 +147,22 @@ export type StubQuirks = {
   createDrops: string[];              // fields a customer create leaves out of what it makes ("CustomerTypeRef", "BillWithParent")
   emailFirstOnly: boolean;            // an email field of several addresses is stored as its first address alone
   namesUnderParent: boolean;          // a create's or a rename's name is refused only when another customer under the same parent has it (not known of QuickBooks: the check's duplicate_name_other_parent says)
+  /**
+   * A write (a POST to the API) that carries no `requestid` is refused with 400 and code "no_request_id", which no
+   * QuickBooks code is: every write the portal sends carries one (docs/agents/quickbooks-writes.md), so any test that
+   * makes a write proves it. Not what QuickBooks does: it takes a write with none.
+   */
+  requireRequestId: boolean;
+  /**
+   * A write whose `requestid` the stub answered before is answered again with that earlier answer, its status and
+   * body, and changes nothing. One way QuickBooks might treat a repeated ID, not known of it: the check's
+   * `repeat_request_id` says what it does.
+   */
+  replayRequestIds: boolean;
 };
 export const defaultQuirks = (): StubQuirks => ({ emptyKeeps: false, limits: {}, limitCode: "6000", checkEmail: false, staleCode: "5010", duplicateCode: "6240", fullNames: false,
   balances: false, inactiveWithBalance: "6220", inactiveWithActiveUnder: "800", parentVersionFollows: false, copyFamilyContact: false, invoiceLinkHost: "connect.intuit.com", linkNeedsEmail: true, keepPrivateNote: true,
-  invoiceEmailStatus: null, createDrops: [], emailFirstOnly: false, namesUnderParent: false });
+  invoiceEmailStatus: null, createDrops: [], emailFirstOnly: false, namesUnderParent: false, requireRequestId: true, replayRequestIds: false });
 
 /** The first field of a write's body longer than its limit, as "Object.Field" or "Field". */
 function overLimit(sent: Record<string, unknown>, limits: Record<string, number>): boolean {
@@ -176,6 +188,8 @@ function withoutEmpty(value: unknown): unknown {
 /** Intuit's token and revoke endpoints and the QuickBooks query API, enough for the portal's real client to talk to. */
 export async function startQboStub(): Promise<QboStub> {
   let issued = 0, queries = 0, answering = 0, open = 0;
+  /** The answer the stub gave each write's `requestid` first (quirks.replayRequestIds): a 401, 429 or 5xx is not kept. */
+  const answered = new Map<string, { status: number; value: unknown }>();
   // reset() starts a new generation. A request remembers the one it arrived in and, after every wait in its handler, is
   // dropped (its socket destroyed) if a reset came in between: a slow request a test gave up on never reaches the next
   // test's switches, records, calls or counts. Within one generation nothing changes.
@@ -201,7 +215,11 @@ export async function startQboStub(): Promise<QboStub> {
       const url = new URL(req.url!, "http://stub");
       const call: StubCall = { method: req.method!, path: url.pathname, query: url.searchParams, auth: req.headers.authorization ?? "", body };
       stub.calls.push(call);
-      const json = (status: number, value: unknown) => { res.writeHead(status, { "content-type": "application/json", ...(stub.tid ? { intuit_tid: stub.tid } : {}) }); res.end(JSON.stringify(value)); };
+      const requestId = call.method === "POST" && url.pathname.startsWith("/v3/company/") ? url.searchParams.get("requestid") : null;
+      const json = (status: number, value: unknown) => {
+        if (requestId !== null && status !== 401 && status !== 429 && status < 500 && !answered.has(requestId)) answered.set(requestId, { status, value });
+        res.writeHead(status, { "content-type": "application/json", ...(stub.tid ? { intuit_tid: stub.tid } : {}) }); res.end(JSON.stringify(value));
+      };
       // A refused write, as QuickBooks sends one: always HTTP 400, told apart by the code. The words are never the portal's to keep.
       const fault = (code: string) => ({ Fault: { Error: [{ Message: "a message the portal must never store", Detail: "a detail the portal must never store", code, element: "" }], type: "ValidationFault" }, time: new Date().toISOString() });
       // Intuit's token and revoke endpoints take the app's keys as HTTP Basic: a Client ID and a secret, both present.
@@ -238,6 +256,9 @@ export async function startQboStub(): Promise<QboStub> {
       if (stale()) return;
       if (stub.dropApi) { req.socket.destroy(); return; }
       if (!stub.accessTokens.has(call.auth.replace(/^Bearer /, ""))) return json(401, { fault: { error: [{ code: "3200" }] } });
+      if (call.method === "POST" && requestId === null && stub.quirks.requireRequestId) return json(400, fault("no_request_id"));
+      const earlier = requestId !== null && stub.quirks.replayRequestIds ? answered.get(requestId) : undefined;
+      if (earlier) { res.writeHead(earlier.status, { "content-type": "application/json" }); res.end(JSON.stringify(earlier.value)); return; }
       answering++; stub.peakApi = Math.max(stub.peakApi, answering);
       // reset() sets the count back to 0, so a request of an earlier generation no longer counts down.
       res.once("close", () => { if (born === generation) answering--; });
@@ -453,7 +474,7 @@ export async function startQboStub(): Promise<QboStub> {
   stub.reset = () => {
     generation++; answering = 0;
     stub.otherNames = []; stub.inactiveTakesChildren = false; stub.updateFault = null; stub.beforeUpdate = null; stub.loseUpdateAnswer = false; stub.updateServerFault = null; stub.dropApi = false; stub.dropToken = false; stub.onApiRequest = null;
-    stub.invoiceFault = null; stub.loseInvoiceAnswer = false; stub.beforeVoid = null; stub.quirks = defaultQuirks();
+    stub.invoiceFault = null; stub.loseInvoiceAnswer = false; stub.beforeVoid = null; stub.quirks = defaultQuirks(); answered.clear();
     issued = 0; queries = 0; stub.calls.length = 0; stub.customers = []; stub.types = []; stub.companyName = "Stub Boosters";
     stub.invoices = []; stub.items = []; stub.accounts = []; stub.preferences = null; stub.itemFault = null; stub.loseItemAnswer = false; stub.failItems = false; stub.failAccounts = false; stub.beforeItemsAnswer = null; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
     stub.codes.clear(); stub.accessTokens.clear(); stub.refreshTokens.clear(); stub.failToken = null; stub.failQueryFrom = null; stub.tid = null; stub.nullQueryBody = false; stub.failRevoke = false; stub.revokeDelayMs = 0; stub.tokenDelayMs = 0; stub.queryDelayMs = 0; stub.companyInfoDelayMs = 0; stub.refreshExpiresIn = 8_640_000;

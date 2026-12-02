@@ -362,7 +362,7 @@ describe("what a parent's page load asks of the client", () => {
 
 describe("the one write: a customer's phone and billing address", () => {
   const REALM = "9130000000000001";
-  const TO = { reason: "staff", realmId: REALM } as const;
+  const TO = { reason: "staff", realmId: REALM, requestId: "8f0c1d2e-3a4b-8c5d-9e6f-0a1b2c3d4e5f" } as const;
   const ana = () => ({
     Id: "11", DisplayName: "Ana Rivera", Active: true, SyncToken: "3", ParentRef: { value: "10" }, Job: true, CustomerTypeRef: { value: "2" },
     PrimaryEmailAddr: { Address: "ana@example.com" }, PrimaryPhone: { FreeFormNumber: "555-0101" },
@@ -379,6 +379,7 @@ describe("the one write: a customer's phone and billing address", () => {
     expect(posts()).toHaveLength(1);
     expect(posts()[0]!.path).toBe(`/v3/company/${REALM}/customer`);
     expect(posts()[0]!.query.get("minorversion")).toBe("75");
+    expect(posts()[0]!.query.get("requestid")).toBe(TO.requestId);
     expect(posts()[0]!.auth).toBe("Bearer at-seed");
     // Exactly this: the constant CUSTOMER_UPDATE is what the owner's sandbox check confirms.
     expect(JSON.parse(posts()[0]!.body)).toEqual({ Id: "11", SyncToken: "3", sparse: true, PrimaryPhone: { FreeFormNumber: "512-555-0199" } });
@@ -490,6 +491,8 @@ describe("the one write: a customer's phone and billing address", () => {
     expect(stub.tokenCalls()).toHaveLength(1);
     expect(posts().map((c) => c.auth)).toEqual(["Bearer at-seed", "Bearer at-1"]);
     expect(posts()[0]!.body).toBe(posts()[1]!.body);
+    // The same request sent again: the same request ID, the caller's, beside minorversion.
+    expect(posts().map((c) => c.query.get("requestid"))).toEqual([TO.requestId, TO.requestId]);
   });
 
   it("says so when QuickBooks can't be reached, or takes too long, or the answer never arrives", async () => {
@@ -573,19 +576,28 @@ describe("the one write: a customer's phone and billing address", () => {
     for (const id of ["", "11 or 1=1", "11/../12", "QBO-11", "１１"]) expect(await codeOf(qboUpdateCustomerContact(id, "3", { phone: "x" }, TO)), id).toBe("bad_id");
     for (const version of ["", "3a", "-1", " 3"]) expect(await codeOf(qboUpdateCustomerContact("11", version, { phone: "x" }, TO)), version).toBe("bad_id");
     expect(await codeOf(qboUpdateCustomerContact("11", "3", {}, TO))).toBe("nothing_to_change");
+    // A write with no request ID the portal made (a UUID, under Intuit's 50 characters) is never sent.
+    for (const requestId of ["", "not-an-id", "8F0C1D2E-3A4B-8C5D-9E6F-0A1B2C3D4E5F", `${TO.requestId}x`, undefined]) {
+      expect(await codeOf(qboUpdateCustomerContact("11", "3", { phone: "x" }, { ...TO, requestId: requestId as string })), String(requestId)).toBe("no_request_id");
+    }
     expect(stub.calls).toHaveLength(0);
   });
 
   it("the stub keeps QuickBooks' rule for an update that isn't sparse: what isn't sent is gone", async () => {
     await seedConnected(stub);
     stub.customers = [ana()];
-    const res = await fetch(`${stub.base}/v3/company/${REALM}/customer`, { method: "POST", headers: { authorization: "Bearer at-seed", "content-type": "application/json" },
+    const res = await fetch(`${stub.base}/v3/company/${REALM}/customer?requestid=${TO.requestId}`, { method: "POST", headers: { authorization: "Bearer at-seed", "content-type": "application/json" },
       body: JSON.stringify({ Id: "11", SyncToken: "3", PrimaryPhone: { FreeFormNumber: "512-555-0199" } }) });
     expect(res.status).toBe(200);
     expect(stub.customers[0]!.DisplayName).toBeUndefined();
     // And it takes a write at the customer endpoint only.
-    const other = await fetch(`${stub.base}/v3/company/${REALM}/invoice`, { method: "POST", headers: { authorization: "Bearer at-seed" }, body: "{}" });
+    const other = await fetch(`${stub.base}/v3/company/${REALM}/invoice?requestid=8f0c1d2e-3a4b-8c5d-9e6f-0a1b2c3d4e60`, { method: "POST", headers: { authorization: "Bearer at-seed" }, body: "{}" });
     expect(other.status).toBe(400);
+    // And it refuses a write with no request ID, as no write of the portal's is sent (quirks.requireRequestId).
+    const none = await fetch(`${stub.base}/v3/company/${REALM}/customer`, { method: "POST", headers: { authorization: "Bearer at-seed", "content-type": "application/json" },
+      body: JSON.stringify({ Id: "11", SyncToken: "4", sparse: true, PrimaryPhone: { FreeFormNumber: "512-555-0100" } }) });
+    expect(none.status).toBe(400);
+    expect(stub.customers[0]!.PrimaryPhone).toEqual({ FreeFormNumber: "512-555-0199" });
   });
 
   it("the stub drops a slow request it was reset under: it never takes the next test's switches or changes its records", async () => {
