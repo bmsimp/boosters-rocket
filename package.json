@@ -71,7 +71,7 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "sass": "1.108.1",
+    "sass": "1.108.2",
     "smtp-server": "3.21.4",
     "tsx": "^4.23.15",
     "typescript": "^6",
