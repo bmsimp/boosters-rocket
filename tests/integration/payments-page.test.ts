@@ -576,7 +576,7 @@ describe("one family never sees another's money", () => {
 
 describe("a buy-out's invoice on Payments", () => {
   const onA = (qboId: string, balanceCents: number): StoredInvoice => ({ qboId, number: `BUY-${qboId}`, customerQboId: FAMILY_A.family.qboId, forName: null, date: "2026-10-02",
-    dueDate: balanceCents ? "2026-12-02" : null, totalCents: 7438, balanceCents, currency: "USD", payLink: null, itemQboIds: [BUYOUT_ITEM] });
+    dueDate: balanceCents ? new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) : null, totalCents: 7438, balanceCents, currency: "USD", payLink: null, itemQboIds: [BUYOUT_ITEM] });
   /** A's figures with two more invoices: its own buy-out's (9174, open) and one that carries B's buy-out's invoice id (9285, paid). */
   async function withBuyoutInvoices() {
     const { a, b } = await seedTwoFamilies();
