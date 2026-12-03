@@ -145,7 +145,7 @@ The feed is privacy-critical. It is the one place family data leaves the portal 
 `react-scheduler`, `scrollgrid`, `resource` or `timeline`, which are under its premium licence), its Monarch theme
 as shipped and a thin `calendar.scss` mapping its variables onto ours, as Tiptap is kept (owner-taste rule 9). A test
 fails a premium package in `package.json`. For the feed, **ical-generator** (MIT, no dependencies of its own, monthly
-releases). Pinned with no range: `@fullcalendar/react` 7.1.5, `@fullcalendar/core` 7.1.5, `temporal-polyfill` 1.0.8,
+releases). Pinned with no range: `@fullcalendar/react` 7.1.5, `@fullcalendar/core` 7.1.5, `temporal-polyfill` 1.0.9,
 `ical-generator` 11.1.3 (11.1.4 is under two weeks old today; take it if it is by the build). The owner's answer 1.
 
 What the library must not do here: drag, resize or select (no `interaction`), load events by itself from an address

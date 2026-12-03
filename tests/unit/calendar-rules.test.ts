@@ -106,7 +106,7 @@ describe("FullCalendar, as the spec takes it in", () => {
   it("is its MIT packages only, pinned with no range", () => {
     expect(pkg.dependencies["@fullcalendar/react"]).toBe("7.1.5");
     expect(pkg.dependencies["@fullcalendar/core"]).toBe("7.1.5");
-    expect(pkg.dependencies["temporal-polyfill"]).toBe("1.0.8");
+    expect(pkg.dependencies["temporal-polyfill"]).toBe("1.0.9");
     // The premium packages (its scheduler, scrollgrid, resource and timeline views) are under another licence.
     const premium = Object.keys(all).filter((name) => /^@fullcalendar\/(?!react$|core$)/.test(name) || /fullcalendar.*(scheduler|scrollgrid|resource|timeline|premium)/.test(name));
     expect(premium).toEqual([]);
