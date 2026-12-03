@@ -60,8 +60,11 @@
 
 // The words we draw in each row: the time, then what it is, its line of facts and its status label.
 // The row takes the whole of the list's content cell; on a phone the time sits on its own line above what it is.
+// The time is 10rem wide beside what it is, but never wider than the row: on a phone at a larger text size the row is
+// narrower than 10rem, and a long time ("8:30 pm to Thursday, December 3, 2026, 1:30 am") wraps inside it, never
+// running under the card's hidden edge.
 .calendar-row { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); align-items: baseline; width: 100%; padding: var(--s1) 0; }
-.calendar-time { flex: 0 0 10rem; color: var(--on-surface-variant); font: var(--body-m); font-variant-numeric: tabular-nums; }
+.calendar-time { flex: 0 1 10rem; min-width: 0; max-width: 100%; overflow-wrap: anywhere; color: var(--on-surface-variant); font: var(--body-m); font-variant-numeric: tabular-nums; }
 .calendar-what { flex: 1 1 14rem; display: grid; gap: var(--s1); justify-items: start; min-width: 0; overflow-wrap: anywhere; }
 // Our words in our type sizes, whatever the theme's classes around them set (rem, so the Larger text setting grows them).
 .calendar-what b { font: var(--body-l); font-weight: 600; }
