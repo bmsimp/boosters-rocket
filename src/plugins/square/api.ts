@@ -12,7 +12,7 @@ import { squareHosts, type SquareEnvironment } from "./hosts";
 export { squareHosts, type SquareEnvironment };
 
 /** The API version every request names, so a change at Square never changes an answer under the portal. */
-export const SQUARE_VERSION = "2025-10-16";
+export const SQUARE_VERSION = "2026-11-18";
 
 /**
  * What the portal asks a seller for: its name and locations, its items, images and stock, and to make orders with

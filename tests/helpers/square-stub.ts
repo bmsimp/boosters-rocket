@@ -9,7 +9,8 @@ import { newRelayKey } from "@/lib/connect/sign";
 // A stand-in for Square's API and for Boosters Rocket Connect's Square routes, on one local server, so the Square store
 // plugin's tests never reach the real Square (src/plugins/square/api.ts's squareHosts() and the relay's address are
 // replaced from outside with this server's). Its answers have the shapes of Square's own, as its API reference and a
-// sandbox seller give them (version 2025-10-16), trimmed to the fields the plugin reads plus a few it must ignore.
+// sandbox seller give them (version 2025-10-16; Square's changelogs through 2026-11-18 only add fields to these
+// shapes), trimmed to the fields the plugin reads plus a few it must ignore.
 
 export type StubCall = { method: string; path: string; body: unknown; headers: Record<string, string | string[] | undefined> };
 export type StubOrder = Record<string, unknown> & { id: string; state: string; tenders?: { id: string; payment_id: string; amount_money: { amount: number; currency: string } }[] };
