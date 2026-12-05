@@ -4,8 +4,9 @@ The code in this repository is open source under the [GNU Affero General Public 
 use, study, change and share it under that license.
 
 The name **Boosters Rocket**, the wordmark `boostersrocket`, the rocket mark ("Afterburn") and the other files in
-[`brand/logos/`](brand/logos/) are not covered by that license. They are reserved: they say where the software comes
-from, and a family reading "Powered by Boosters Rocket" should be able to trust that it is this software.
+[`brand/logos/`](brand/logos/) are not covered by that license. They belong to Simpson Technology Group LLC, the
+company that makes Boosters Rocket, and are reserved: they say where the software comes from, and a family reading
+"Powered by Boosters Rocket" should be able to trust that it is this software.
 
 ## What you may do
 
@@ -25,8 +26,8 @@ from, and a family reading "Powered by Boosters Rocket" should be able to trust 
   the "Powered by Boosters Rocket" badge and mail line, the setup pages' mark, the Boosters Rocket Connect item's logo
   and the product's name in the app.
   "Based on Boosters Rocket" is fine.
-- **A hosted service** offered to other clubs, changed or not, needs the project's written permission to use the name
-  or logos, so families are not led to think the project runs it.
+- **A hosted service** offered to other clubs, changed or not, needs written permission from Simpson Technology Group
+  LLC to use the name or logos, so families are not led to think the project runs it.
 - **Merchandise, domain names and social accounts** using the name or the logos need the same written permission.
 
 The brand guide, with how the logos may be drawn, is [`brand/BRAND.md`](brand/BRAND.md). Questions about using the
