@@ -176,7 +176,7 @@ Rules for all of them:
 - The product is "Boosters Rocket" wherever people read it; infrastructure identifiers keep `booster-rocket` (Docker names, paths, env names, the database, file names), and so do names stored in a club's Microsoft tenant or QuickBooks ("Booster Rocket (staff)", "Booster Rocket mail sender", the buy-out note "Booster Rocket buy-out", the staff certificate's subject), which existing installations look up. `TRADEMARKS.md` says who may use the name and logos.
 
 ### Git
-- Commit messages: `type(scope): what is now true`, a short body saying why, and the trailer `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`. See `git log`.
+- Commit messages: `type(scope): what is now true`, a short body saying why, and a `Co-Authored-By:` trailer naming the model that wrote the commit (`Co-Authored-By: Claude <model> <noreply@anthropic.com>`). See `git log`.
 - LF line endings. Small commits. Leave the tree clean. Do not reformat files you are not changing.
 - No new dependency unless the brief names it (the sign-in release's slice SI-7a named `@better-auth/passkey`, pinned with no range).
 - Never push, open a pull request or deploy unless the brief says the owner allowed it.
