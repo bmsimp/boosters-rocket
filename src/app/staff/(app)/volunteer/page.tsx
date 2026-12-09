@@ -6,6 +6,7 @@ import { getVolunteerSettings } from "@/lib/volunteer/settings";
 import { dateWords } from "@/lib/volunteer/clock";
 import { DataTable } from "@/app/components/data-table";
 import { Drawer } from "@/app/components/ui";
+import { ComingSoonLine } from "../coming-soon-line";
 import { createEventAction, saveCutoffAction } from "./actions";
 import { CutoffForm, EventForm } from "./forms";
 
@@ -35,6 +36,7 @@ export default async function VolunteerEventsPage() {
     <main className="wrap single">
       <h1 className="page-title">Volunteer</h1>
       <p className="lede">Events with shifts families sign up for. Parents see how many places are filled, never who.</p>
+      <ComingSoonLine part="volunteering" />
 
       <section className="box" aria-labelledby="upcoming-h"><h2 id="upcoming-h">Coming up</h2>
         {upcoming.length === 0 ? <p>No events coming up.{canChange ? " Add one below." : ""}</p> : <EventList events={upcoming} caption="Events coming up, the soonest first" />}

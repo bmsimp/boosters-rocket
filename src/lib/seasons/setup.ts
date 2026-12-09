@@ -9,6 +9,7 @@ import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { dropUnopenedForms, formsHolding, formsHoldingWords } from "@/lib/forms/removal";
 import { linkedShifts, placesHolding, placesHoldingWords } from "@/lib/volunteer/removal";
 import { paymentTracking } from "@/lib/settings/payments";
+import { partsInUse, type PartsInUse } from "@/lib/settings/parts";
 import { toCents } from "@/lib/cents";
 import { KIND_LABELS, isAvailableKind } from "./kinds";
 import { MAX_OWED_CENTS } from "./by-hand";
@@ -29,6 +30,12 @@ export const NAME_MAX = 60, TITLE_MAX = 120, STEPS_MAX = 20, REQUIREMENTS_MAX = 
 const GONE = "That isn't there any more. Reload the page.";
 /** Said when a payment requirement is asked for while the club doesn't track payments. */
 export const PAYMENTS_NOT_TRACKED = "The club doesn't track payments, so a payment can't be added. An Admin can change that under Settings, Integrations.";
+/** Said when a form or volunteering requirement is asked for while that part is coming soon (src/lib/settings/parts.ts). */
+export const FORMS_COMING_SOON = "Forms are set to coming soon, so a form can't be added. An Admin can change that under Settings, Forms and volunteering.";
+export const VOLUNTEERING_COMING_SOON = "Volunteering is set to coming soon, so a volunteering requirement can't be added. An Admin can change that under Settings, Forms and volunteering.";
+
+/** Whether a kind of requirement belongs to a part the club has set to coming soon. */
+const comingSoonKind = (kind: RequirementKind, parts: PartsInUse) => (kind === "form" && !parts.forms) || (kind === "volunteer" && !parts.volunteering);
 
 /**
  * An amount of money as staff type it ("150", "$150.00", "1,250.5"), in cents; null when it isn't one, or is 0 or less.
@@ -149,10 +156,11 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
       .where(inArray(requirement.id, sourceIds))).map(({ id, ...kept }) => [id, kept]));
     let copied = 0;
     // While the club doesn't track payments, no payment requirement can be added, a copy's included.
-    const untracked = (await paymentTracking(tx)).kind === "none";
+    // Nor, while forms or volunteering is coming soon, one of that kind.
+    const untracked = (await paymentTracking(tx)).kind === "none", parts = await partsInUse(tx);
     for (const [i, source] of (from?.steps ?? []).entries()) {
       const target = steps.find((s) => s.position === i)!;
-      for (const [position, r] of source.requirements.filter((x) => !untracked || x.kind !== "payment").entries()) {
+      for (const [position, r] of source.requirements.filter((x) => (!untracked || x.kind !== "payment") && !comingSoonKind(x.kind, parts)).entries()) {
         const [row] = await tx.insert(requirement).values({ stepId: target.id, kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo,
           amount: r.amount, amountUnit: r.amountUnit, dueOn: null, covers: r.covers, position,
           itemQboId: keptOf.get(r.id)?.itemQboId ?? null, buyoutUnitCents: keptOf.get(r.id)?.buyoutUnitCents ?? null, owedCents: keptOf.get(r.id)?.owedCents ?? null,
@@ -336,6 +344,11 @@ export async function addRequirement(stepId: string, input: NewRequirementInput,
   if (!isAvailableKind(input.kind)) return refuse("Choose a kind of requirement from the list.");
   // While the club doesn't track payments (src/lib/settings/payments.ts), none can be added.
   if (input.kind === "payment" && (await paymentTracking()).kind === "none") return refuse(PAYMENTS_NOT_TRACKED);
+  // Nor while its part is coming soon; requirements already saved are untouched.
+  if (input.kind === "form" || input.kind === "volunteer") {
+    const parts = await partsInUse();
+    if (comingSoonKind(input.kind, parts)) return refuse(input.kind === "form" ? FORMS_COMING_SOON : VOLUNTEERING_COMING_SOON);
+  }
   if (input.appliesTo !== "family" && input.appliesTo !== "student") return refuse("Say whether it is for each family or each student.");
   const checked = checkRequirement(input.kind, input);
   if (!checked.ok) return checked;

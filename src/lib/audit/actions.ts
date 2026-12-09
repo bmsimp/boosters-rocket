@@ -260,6 +260,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "email_template.test": "A test of an email the portal sends to families, sent by staff to their own address with sample values",
   "settings.messages.change": "Emailing messages to families allowed or stopped",
   "settings.calendar.change": "Families' calendar links turned on or off",
+  "settings.parts.change": "Forms or volunteering put in use, or set to coming soon",
   "settings.payments.save": "Payments choice saved (by hand, or not tracked)",
   "settings.parents.save": "Parent sign-in settings saved",
   "settings.quickbooks.save": "QuickBooks app keys saved",

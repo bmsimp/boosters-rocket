@@ -7,6 +7,14 @@ import { notificationView, keyBytes, type NotificationFacts } from "./notificati
 import { saveNotificationKindsAction, turnOffNotificationsAction, turnOnNotificationsAction } from "./notification-actions";
 
 type Kinds = { messages: boolean; dueDates: boolean; shifts: boolean };
+
+/** What Due dates covers, leaving out a part the club has set to coming soon. */
+function dueHint(forms: boolean, volunteering: boolean): string {
+  if (forms && volunteering) return "Forms, payments and volunteer hours due soon";
+  if (forms) return "Forms and payments due soon";
+  if (volunteering) return "Payments and volunteer hours due soon";
+  return "Payments due soon";
+}
 type Result = { ok: true; message: string } | { ok: false; errors: string[] };
 const FAILED: Result = { ok: false, errors: [ACTION_FAILED] };
 const NONE_TICKED: Result = { ok: false, errors: ["Tick at least one kind, or turn notifications off."] };
@@ -29,11 +37,13 @@ async function worker(): Promise<ServiceWorkerRegistration | null> {
 
 /**
  * This device's notifications, on the Display page: one switch per kind and one button. It is given whether the
- * server keeps notifications on for this session and with which kinds, and the portal's public push key, which the
- * browser needs to subscribe (it is public by design: the private half never leaves the server). Nothing about the
- * family or the person.
+ * server keeps notifications on for this session and with which kinds, the portal's public push key, which the
+ * browser needs to subscribe (it is public by design: the private half never leaves the server), and whether the
+ * club uses volunteering (`shifts`: while it is coming soon the shifts choice is left out, and kept as it was saved)
+ * and forms (`forms`: Due dates' line leaves out a part that is coming soon).
+ * Nothing about the family or the person.
  */
-export function NotificationSettings({ on, kinds: saved, publicKey }: { on: boolean; kinds: Kinds; publicKey: string }) {
+export function NotificationSettings({ on, kinds: saved, publicKey, shifts: showShifts, forms }: { on: boolean; kinds: Kinds; publicKey: string; shifts: boolean; forms: boolean }) {
   const [facts, setFacts] = useState<NotificationFacts | null>(null);
   const [kinds, setKinds] = useState<Kinds>(saved);
   const [busy, setBusy] = useState(false);
@@ -47,7 +57,8 @@ export function NotificationSettings({ on, kinds: saved, publicKey }: { on: bool
   if (view === "unknown") return null;
 
   const done = (result: Result) => { setAnswer((a) => ({ round: (a?.round ?? 0) + 1, result })); setBusy(false); };
-  const none = !kinds.messages && !kinds.dueDates && !kinds.shifts;
+  // A choice left out doesn't count as one ticked.
+  const none = !kinds.messages && !kinds.dueDates && !(showShifts && kinds.shifts);
   const turnOn = async () => {
     if (busy) return;
     if (none) return done(NONE_TICKED);
@@ -83,7 +94,9 @@ export function NotificationSettings({ on, kinds: saved, publicKey }: { on: bool
   const tick = (k: keyof Kinds) => (e: React.ChangeEvent<HTMLInputElement>) => setKinds({ ...kinds, [k]: e.target.checked });
 
   return (
-    <Card title="Notifications" titleId="notifications-h" description="Get a notice on this device when the club posts a message, something is due, or you're volunteering tomorrow.">
+    <Card title="Notifications" titleId="notifications-h" description={showShifts
+      ? "Get a notice on this device when the club posts a message, something is due, or you're volunteering tomorrow."
+      : "Get a notice on this device when the club posts a message or something is due."}>
       {view === "ios-install" && <Notice tone="info" live="none">On an iPhone, add the portal to your Home Screen first (below), then open it from there to turn notifications on.</Notice>}
       {view === "unsupported" && <Notice tone="info" live="none">This browser can&apos;t show notifications from the portal. Your email still gets everything.</Notice>}
       {view === "blocked" && <Notice tone="warning" live="none">Notifications are blocked for this site. Allow them in your browser or phone settings, then come back here.</Notice>}
@@ -92,8 +105,8 @@ export function NotificationSettings({ on, kinds: saved, publicKey }: { on: bool
           <fieldset className="checks">
             <legend>Tell me about</legend>
             <Checkbox id="push-messages" label="Club messages" checked={kinds.messages} onChange={tick("messages")} />
-            <Checkbox id="push-due" label="Due dates" hint="Forms, payments and volunteer hours due soon" checked={kinds.dueDates} onChange={tick("dueDates")} />
-            <Checkbox id="push-shifts" label="Volunteer shifts" hint="The day before a shift you signed up for" checked={kinds.shifts} onChange={tick("shifts")} />
+            <Checkbox id="push-due" label="Due dates" hint={dueHint(forms, showShifts)} checked={kinds.dueDates} onChange={tick("dueDates")} />
+            {showShifts && <Checkbox id="push-shifts" label="Volunteer shifts" hint="The day before a shift you signed up for" checked={kinds.shifts} onChange={tick("shifts")} />}
           </fieldset>
           {view === "off" && <p className="hint">Your email still gets everything. The notice never shows amounts or names.</p>}
           <div className="row-actions">

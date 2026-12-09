@@ -639,6 +639,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/calendar/feed.ts",
   "src/lib/calendar/ics.ts",
   "src/lib/settings/calendar.ts",
+  // Whether forms and volunteering are in use or coming soon (issue 214): read by the Forms, Volunteer and Display pages.
+  "src/lib/settings/parts.ts",
 ];
 
 /**
