@@ -117,11 +117,21 @@ describe("the installation, the runbooks and the release name no host and hold n
 
   it("gives every address and choice of the club's no default in the compose file, and reads every secret from the env", () => {
     const compose = read("deploy/compose.yml");
-    for (const name of ["APP_URL", "DOCUMENSO_URL", "CLUB_TIME_ZONE", "CLIENT_IP_HEADER", "POSTGRES_SUPERUSER_PASSWORD", "PORTAL_DB_PASSWORD", "DOCUMENSO_DB_PASSWORD",
-      "BETTER_AUTH_SECRET", "SETTINGS_ENCRYPTION_KEY", "DOCUMENSO_NEXTAUTH_SECRET", "DOCUMENSO_ENCRYPTION_KEY", "DOCUMENSO_ENCRYPTION_SECONDARY_KEY",
-      "DOCUMENSO_SIGNING_CERTIFICATE", "DOCUMENSO_SIGNING_PASSPHRASE", "BACKUP_DIR"]) {
+    for (const name of ["APP_URL", "CLUB_TIME_ZONE", "CLIENT_IP_HEADER", "POSTGRES_SUPERUSER_PASSWORD", "PORTAL_DB_PASSWORD",
+      "BETTER_AUTH_SECRET", "SETTINGS_ENCRYPTION_KEY", "BACKUP_DIR"]) {
       expect(compose, name).toContain(`\${${name}:?`);
       expect(compose, name).not.toMatch(new RegExp(`\\$\\{${name}:-`));
+    }
+    // Documenso's are the "documenso" profile's alone (forms), so Compose can't require them: it refuses a missing
+    // ${VAR:?} even in a service whose profile is off. deploy/documenso-check.sh requires them before Documenso starts,
+    // and none is given a value that could pass for the club's (the certificate's /dev/null only lets Compose read
+    // the file while it is empty).
+    const check = read("deploy/documenso-check.sh");
+    for (const name of ["DOCUMENSO_URL", "DOCUMENSO_DB_PASSWORD", "DOCUMENSO_NEXTAUTH_SECRET", "DOCUMENSO_ENCRYPTION_KEY",
+      "DOCUMENSO_ENCRYPTION_SECONDARY_KEY", "DOCUMENSO_SIGNING_CERTIFICATE", "DOCUMENSO_SIGNING_PASSPHRASE"]) {
+      expect(check, name).toMatch(new RegExp(`\\b${name}\\b`));
+      expect(compose, name).not.toContain(`\${${name}:?`);
+      for (const m of compose.matchAll(new RegExp(`\\$\\{${name}:-([^}]*)\\}`, "g"))) expect(["", "/dev/null"], name).toContain(m[1]);
     }
     for (const line of compose.split("\n").filter((l) => /^\s+[A-Z_]*(PASSWORD|SECRET|PASSPHRASE|_KEY):/.test(l))) expect(line, line).toMatch(/:\s+\$\{/);
   });

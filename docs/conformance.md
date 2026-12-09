@@ -64,7 +64,7 @@ are checked one by one after that.
 | 2.7 | Volunteer sign-up, reminders, check-in, credit, buy-outs | | Built | §11 below |
 | 2.8 | Permissions for staff | | Built | `src/lib/permissions/`; `tests/unit/permissions/rules.test.ts`, `registry.test.ts`, `tests/integration/roles.test.ts`, `roles-checklist.test.ts` |
 | 2.9 | Audit log | | Built | §13 below |
-| 2.10 | Setup flow, deployment image, backup and restore, QuickBooks runbooks | Setup spec; owner decision 6 (no host name in code) | Built | `src/app/setup/`, `deploy/`, `scripts/backup.sh`, `scripts/restore.sh`, `docs/runbooks/`; `tests/integration/setup-finish.test.ts`, `setup-club.test.ts`, `backup-restore.test.ts`, `tests/unit/deploy-names-no-host.test.ts`, `runbooks.test.ts`, `tests/e2e/setup.spec.ts` |
+| 2.10 | Setup flow, deployment image, backup and restore, QuickBooks runbooks | Setup spec; owner decision 6 (no host name in code) | Built | `src/app/setup/`, `deploy/`, `scripts/backup.sh`, `scripts/restore.sh`, `docs/runbooks/`; `tests/integration/setup-finish.test.ts`, `setup-club.test.ts`, `backup-restore.test.ts`, `tests/unit/deploy-names-no-host.test.ts`, `deploy-documenso-profile.test.ts` (Documenso is the optional `documenso` profile), `runbooks.test.ts`, `tests/e2e/setup.spec.ts` |
 
 ## §6 Roster management
 
