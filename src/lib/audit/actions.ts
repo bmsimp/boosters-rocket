@@ -23,6 +23,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "accounting.links.cleared": "QuickBooks links cleared after a company change: a row that says the families were kept (endedAs company_changed) moved the links into the link history and kept the families and students; an older row removed the links with the families and students",
   "admin.bootstrap": "First Admin made",
   "audit.export": "Audit log exported",
+  "audit.view.filtered": "Audit log opened by an Admin filtered to one person or one record, with the filters used",
   "backup.run.request": "A backup asked for by an Admin, for the backup service on the server to make",
   "backup.schedule.update": "The nightly backup's time, or how many backups are kept, changed by an Admin",
   "backup.download.request": "A backup asked for as a download by an Admin, for the backup service to prepare",
