@@ -12,6 +12,7 @@ The project is the one place for open work: what is in progress, what is waiting
 - Anything private (a security fix, a business decision, a club's or a host's details) is a draft item on the project, never a public issue: `gh project item-create 1 --owner Boosters-Rocket --title "..." --body "..."`. A public commit, pull request or issue never names it or describes it. A public fix for a private security item is described neutrally, and its draft is closed by hand.
 - An issue closes itself when a pull request that says `Fixes #<n>` merges into `main`.
 - Nothing is merged or deployed without Brian's word (`AGENTS.md`).
+- An agent that stops needing Brian's word (copy to approve, a question, a decision he may disagree with, red CI) marks it in three places, because an idle session looks the same whether it is done or waiting: the label `needs-owner` on the PR or issue, a comment whose first words are "Waiting on you:", and the board's Status set to Waiting on Brian. In an Orca worktree it also runs `orca worktree set --worktree active --comment "Waiting on Brian: <question>" --workspace-status in-review --unread`. Whoever carries on after his answer removes `needs-owner`. The weekday digest lists every `needs-owner` item first.
 
 ## Conventions
 
