@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses a commit whose subject breaks the convention (scripts/check-commit-message.sh). Installed by orca.yaml's
+# setup (git config core.hooksPath scripts/git-hooks); CI checks every pull request's commits the same way.
+exec sh "$(git rev-parse --show-toplevel)/scripts/check-commit-message.sh" --file "$1"
