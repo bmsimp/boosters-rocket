@@ -1,17 +1,18 @@
 # Boosters Rocket brand kit
 
 The brand kit, as the owner gave it (the second kit, of 2026-11-22, from Claude Design): the guide, the tokens, the
-logo files and their exports. It lives at `brand/` in the repo.
+logo files and the README's banners. It lives at `brand/` in the repo.
 
 - `BRAND.md` — the brand guide: co-branding rules, logo use, color, type, voice.
 - `tokens.css` / `tokens.json` — the brand's design tokens (see "In this repo" for how the app uses them).
 - `logos/` — outlined SVGs for code: every word is converted to paths, so no font is needed; the `-mono` files use
   `currentColor`.
-- `exports/` — ready-to-use files: outlined SVG, transparent PNG, vector PDF and EPS, a website icon set (`icons/`) and
-  social images and README banners (`social/`). `exports/README.md` says which file is for what. The kit's `print/`
-  folder (1.8 MB of 4096 px marks and 3600 px-wide lockup PNGs) is not kept here: its README says to prefer the PDF or
-  EPS for a printer, and those are kept. Ask the owner for the kit if a print PNG is ever needed.
-- `social-preview.png` — the repository's social preview (the kit's `exports/social/github-social-preview-1280x640.png`),
+- `readme-banner-dark-1280x320.svg` / `readme-banner-light-1280x320.svg` — the banner at the top of the repository's
+  README, in its dark and light forms.
+- The kit's other exports (outlined SVG, transparent PNG, vector PDF and EPS, a website icon set and the social images)
+  moved on 2026-12-08 to the private brand repository, `Boosters-Rocket/brand`: nothing in the app uses them. The kit's
+  `print/` folder was never kept; ask the owner for the kit if a print PNG is ever needed.
+- `social-preview.png` — the repository's social preview (the kit's `social/github-social-preview-1280x640.png`, in the brand repository),
   set by hand in the repository's Settings, General, Social preview.
 - `logos/qb-app-icon.png` — not part of the kit: the owner's 100 x 100 icon for the Boosters Rocket app's listing with
   Intuit (the QuickBooks app's icon in Intuit's developer portal). Kept here so it is versioned with the rest.
