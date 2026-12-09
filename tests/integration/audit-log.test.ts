@@ -161,6 +161,39 @@ describe("the audit log page", () => {
     expect(html).toContain('href="/staff/settings/audit/export?action=parent.block&amp;who=sam"');
   });
 
+  it("audits a view filtered to one person or one record before showing it, and not a view without either", async () => {
+    const a = await admin();
+    await seedRows(3, (i) => ({ action: "parent.block", actorLabel: "sam@club.org", targetType: "parent", targetId: `p-${i}` }));
+    const viewed = async () => (await allRows()).filter((r) => r.action === "audit.view.filtered");
+
+    // Unfiltered, or filtered only by action or date: nothing written.
+    await renderPage(AuditPage);
+    await renderPage(AuditPage, { searchParams: { action: "parent.block", from: "2026-11-01" } });
+    expect(await viewed()).toEqual([]);
+
+    // Filtered to a person: one row naming the Admin, the filters, the address, before the rows are read, so it is among
+    // what a look at the Admin's own rows finds.
+    const html = await renderPage(AuditPage, { searchParams: { who: "admin@", action: "audit.view.filtered" } });
+    const [first] = await viewed();
+    expect(first).toMatchObject({ door: "staff", actorId: a.id, actorLabel: "admin@club.org", permission: "Audit.Log.Read", targetType: "audit_log", targetId: null,
+      ip: "203.0.113.50", after: { who: "admin@", record: null, action: "audit.view.filtered", from: null, to: null } });
+    expect(html).toContain("1 row found");
+
+    // Filtered to a record: one more row, with the record as it was asked for.
+    await renderPage(AuditPage, { searchParams: { record: "parent:p-1", to: "2026-11-02" } });
+    const rows = await viewed();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.after).toEqual({ who: null, record: "parent:p-1", action: null, from: null, to: "2026-11-03T00:00:00.000Z" });
+  });
+
+  it("writes nothing for a filtered view someone without the permission tries to open, but the refusal", async () => {
+    await widestRole();
+    expect(await pageOutcome(AuditPage, { searchParams: { who: "sam" } })).toEqual({ redirect: "/refused" });
+    const actions = (await allRows()).map((r) => r.action);
+    expect(actions).toContain("access.refused");
+    expect(actions).not.toContain("audit.view.filtered");
+  });
+
   it("reads filters from an address strictly: what it can't read is no filter, never a guess", () => {
     expect(parseAuditFilters({})).toEqual(NO_FILTERS);
     expect(parseAuditFilters({ action: " signin ", who: ["sam", "x"], record: "parent:p-1" })).toEqual(filters({ action: "signin", who: "sam", record: { type: "parent", id: "p-1" } }));
