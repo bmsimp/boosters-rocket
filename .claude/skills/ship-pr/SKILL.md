@@ -132,6 +132,19 @@ Plain English, short, no jargon (`owner-taste.md`, rule 10). Say first if anythi
 - Left undone, and anything that surprised you.
 - What needs his word: "Ready to merge when you say."
 
+### Done or waiting: mark which
+
+An idle session looks the same whether it finished or is waiting on Brian, so end in one of two states and mark it. The report's first line is `WAITING ON YOU: <the question>` or `DONE: <one line>`.
+
+- **Waiting** when anything needs his word before the PR can merge: changed copy (every copy change needs his approval, `owner-taste.md` rule 10), a design-review finding left for him, a question, a decision he may disagree with, or CI not green. Mark it in all of these:
+  1. `gh pr edit <pr> --add-label needs-owner`.
+  2. A PR comment whose first words are "Waiting on you:", then the question in one or two plain sentences, with any copy as old then new. The PR body alone is not enough: he is not notified of it.
+  3. The board's Status set to Waiting on Brian (`docs/agents/issue-tracker.md`).
+  4. In an Orca worktree: `orca worktree set --worktree active --pr <pr> --comment "Waiting on Brian: <the question in a few words>" --workspace-status in-review --unread --json`.
+- **Done** when CI is green and nothing needs his approval (merging is always his word, and is no reason to wait). In an Orca worktree: `orca worktree set --worktree active --pr <pr> --comment "Done: PR #<pr>, CI green, ready for your word to merge" --workspace-status in-review --unread --json`.
+
+When you carry on after his answer, remove `needs-owner` and mark the new state again.
+
 ## Hard stop: merging and deploying are lead-only
 
 A builder stops at section 8. **Never run `gh pr merge`, never push to `main`, never deploy, never touch linuxdev's live containers or database.** Brian's go-ahead is for one PR or one deploy at a time; it is never standing.
