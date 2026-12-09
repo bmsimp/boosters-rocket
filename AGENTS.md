@@ -180,6 +180,7 @@ Rules for all of them:
 
 ### Git
 - Commit messages: `type(scope): what is now true`, a short body saying why, and a `Co-Authored-By:` trailer naming the model that wrote the commit (`Co-Authored-By: Claude <model> <noreply@anthropic.com>`). See `git log`.
+- The subject is checked: `scripts/check-commit-message.sh` (types `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `style`, `revert`; a lowercase scope, or several with commas), run by the `commit-msg` hook in `scripts/git-hooks/` (orca.yaml's setup sets `core.hooksPath`; elsewhere run `git config core.hooksPath scripts/git-hooks` once) and by CI's `commits` job on every commit a pull request brings and on its title. Never `--no-verify` past it: reword the commit.
 - LF line endings. Small commits. Leave the tree clean. Do not reformat files you are not changing.
 - No new dependency unless the brief names it (the sign-in release's slice SI-7a named `@better-auth/passkey`, pinned with no range).
 - Never push, open a pull request or deploy unless the brief says the owner allowed it.
