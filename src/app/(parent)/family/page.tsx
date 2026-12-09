@@ -5,20 +5,28 @@ import { hasPasskey } from "@/lib/parents/passkeys";
 import { howYouSignIn } from "@/lib/parents/signin-settings-copy";
 import { getParentSettings } from "@/lib/parents/settings";
 import { loadMyFamily } from "@/lib/parents/my-family";
+import { myFamilyNames } from "@/lib/parents/my-family-names";
 import { getClubSettings } from "@/lib/settings/club";
 import { Card, KeyValue, LinkButton, PageHeader } from "../../components/ui";
 import { DetailsBox, NotSetUpBox, StudentsBox } from "../family-boxes";
 
 export const metadata = { title: "Family" };
 
+const AND = new Intl.ListFormat("en-US", { style: "long", type: "conjunction" });
+
 /**
- * Family: the family's name, its students (a List), the parent's own details, the families they can switch between,
- * and their account with the way to their sign-in settings. Each region is a Card; nothing is a card inside a card.
+ * Family: the family's name, its students (a List), the parent's own details, the families they can switch between
+ * (each named, choice 10 of the runbook's choices to confirm, decided 2026-12-08), and their account with the way to
+ * their sign-in settings. Each region is a Card; nothing is a card inside a card.
  */
 export default async function FamilyPage() {
   const ctx = await requireParentPage("/family");
-  const [family, club, ownEmail, app, passkey, settings] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
-    hasPasskey(ctx.parentId), getParentSettings()]);
+  const many = ctx.families.length > 1;
+  // The person's own families come from the session (their open guardian rows), never from the page, and each is named
+  // from the app's own record through the person's own row (myFamilyNames()), the way the chooser names them.
+  const [family, club, ownEmail, app, passkey, settings, names] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
+    hasPasskey(ctx.parentId), getParentSettings(), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null]);
+  const others = names ? ctx.families.filter((f) => f.guardianId !== ctx.guardianId).map((f) => names.get(f.guardianId)).filter((n): n is string => !!n) : [];
   return (
     <main className="wrap single family-page">
       <PageHeader title={family ? family.name : "Your family"} />
@@ -28,10 +36,10 @@ export default async function FamilyPage() {
           <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} ownEmail={ownEmail && "below"} showEmail={false} />
         </>
       ) : <NotSetUpBox treasurerEmail={club.treasurerEmail} />}
-      {ctx.families.length > 1 && (
-        // Only the family being viewed is named here; the chooser lists the others.
+      {names && (
+        // Names as text only: nothing of the other families but their names.
         <Card title="Your families" titleId="fams-h" actions={<LinkButton plain variant="outlined" href="/choose-family">Switch family</LinkButton>}>
-          <p>You&apos;re a guardian in {ctx.families.length} families.{family ? <> You&apos;re looking at {family.name} now.</> : null}</p>
+          <p>You&apos;re looking at {names.get(ctx.guardianId)} now.{others.length > 0 && <> You&apos;re also a guardian in {AND.format(others)}.</>}</p>
         </Card>
       )}
       {/* No id in either link: each page takes whose sign-in it is from the session. */}

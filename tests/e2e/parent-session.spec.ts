@@ -170,6 +170,10 @@ test("every form request the seed gives another family is searched for", async (
     + `would find them on a parent page: ${unsearched.join(", ")}. Add a recognizable part of each.`).toEqual([]);
 });
 
+// What a page may name of Zelda's second family because it is hers: the Family page names a person's other families,
+// by name alone, from their own open guardian rows (issue #216). Nothing else of that family is allowed anywhere.
+const HER_OTHER_FAMILY: Record<string, readonly string[]> = { "/family": ["Second Family"] };
+
 test("no parent page sends the browser anything of another family, in the HTML or in the data sent with it", async ({ context, page }) => {
   // tests/integration/parent-isolation.test.ts searches each page's HTML. This reads the whole response, which also
   // carries every prop a server component passes to a client component, rendered or not.
@@ -191,7 +195,8 @@ test("no parent page sends the browser anything of another family, in the HTML o
     expect(res?.status(), own).toBe(200);
     const sent = await res!.text();
     expect(sent, own).toContain("Zelda"); // the signed-in parent's own page, not the sign-in page
-    for (const theirs of OTHER_FAMILIES) expect(sent, `${own} sent "${theirs}" to a parent of the Quetzalcoatl family`).not.toContain(theirs);
+    const hers = HER_OTHER_FAMILY[route] ?? [];
+    for (const theirs of OTHER_FAMILIES.filter((s) => !hers.includes(s))) expect(sent, `${own} sent "${theirs}" to a parent of the Quetzalcoatl family`).not.toContain(theirs);
 
     if (!params) continue;
     // Asked for another family's ids: a 404 or a page, but nothing of theirs. The address is echoed in what Next.js

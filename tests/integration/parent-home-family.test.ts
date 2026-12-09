@@ -524,22 +524,43 @@ describe("Family", () => {
     for (const marker of b.markers) expect(html).not.toContain(marker);
   });
 
-  it("a person in more than one family is offered Switch family, and only the family being viewed is named", async () => {
+  it("a person in more than one family is offered Switch family, and the Family page names their other families, by name alone", async () => {
     const a = await seedSignedInParent();
-    await addToCache([fam("CEDAR-FAM", "Cedarholm Family"), par("CEDAR-P1", "Ansgar Alderquist", "CEDAR-FAM", FAMILY_A.parent.email), stu("CEDAR-S1", "Cosima Cedarholm", "CEDAR-FAM")]);
+    await addToCache([fam("CEDAR-FAM", "Cedarholm Family"), par("CEDAR-P1", "Ansgar Alderquist", "CEDAR-FAM", FAMILY_A.parent.email), stu("CEDAR-S1", "Cosima Cedarholm", "CEDAR-FAM"),
+      fam("BIRCH-FAM", "Birchwood Family"), par("BIRCH-P1", "Ansgar Alderquist", "BIRCH-FAM", FAMILY_A.parent.email), stu("BIRCH-S1", "Bertil Birchwood", "BIRCH-FAM"),
+      fam("DUNE-FAM", "Dunmore Family"), par("DUNE-P1", "Ansgar Alderquist", "DUNE-FAM", FAMILY_A.parent.email), stu("DUNE-S1", "Dagny Dunmore", "DUNE-FAM")]);
     await seedGuardian({ parentId: a.identity.parentId, familyQboId: "CEDAR-FAM", status: "active", sourceQboId: "CEDAR-P1" });
+    await seedGuardian({ parentId: a.identity.parentId, familyQboId: "BIRCH-FAM", status: "active", sourceQboId: "BIRCH-P1" });
+    // A membership that is closed: the person may not enter that family, so it is not one of theirs to name.
+    await seedGuardian({ parentId: a.identity.parentId, familyQboId: "DUNE-FAM", status: "disabled", sourceQboId: "DUNE-P1" });
     await syncAppRecords();
-    const both = await identityNow(a.session.id);
-    expect(both.families).toHaveLength(2);
-    asParent(both);
+    const all = await identityNow(a.session.id);
+    expect(all.families).toHaveLength(3);
+    asParent(all);
     const html = await renderPage(FamilyPage);
     expect(html).toContain("Your families");
-    expect(html).toContain("a guardian in 2 families.");
-    expect(html).toContain("looking at Alderquist Family now.");
+    // The family being viewed, then the others in the chooser's order, as text.
+    expect(html).toMatch(/looking at Alderquist Family now\. You(&#x27;|')re also a guardian in (Cedarholm Family and Birchwood Family|Birchwood Family and Cedarholm Family)\./);
     expect(html).toContain(`<a class="btn btn-outlined" href="/choose-family">Switch family</a>`);
-    for (const page of [html, await renderPage(ParentHome), await renderPage(ParentLayout, { children: createElement("main", null, "the page") })]) {
-      expect(page).not.toMatch(/Cedarholm|Cosima|CEDAR-/);
+    // Nothing of the other families but their names; nothing of the closed one at all.
+    expect(html).not.toMatch(/Cosima|Bertil|CEDAR-|BIRCH-|Dunmore|Dagny|DUNE-/);
+    for (const page of [await renderPage(ParentHome), await renderPage(ParentLayout, { children: createElement("main", null, "the page") })]) {
+      expect(page).not.toMatch(/Cedarholm|Cosima|CEDAR-|Birchwood|Bertil|BIRCH-|Dunmore|DUNE-/);
     }
+  });
+
+  it("names the other families as text only", async () => {
+    const a = await seedSignedInParent();
+    await seedGuardian({ parentId: a.identity.parentId, familyQboId: "ZZ-HTML", status: "active" });
+    await syncAppRecords();
+    const other = await recordOfCustomer("ZZ-HTML", "family");
+    await db.update(family).set({ active: true, name: "<b>bold</b> & <script>alert(1)</script>" }).where(eq(family.id, other));
+    const who = await identityNow(a.session.id);
+    expect(who.families).toHaveLength(2);
+    asParent(who);
+    const html = await renderPage(FamilyPage);
+    expect(html).toContain("also a guardian in &lt;b&gt;bold&lt;/b&gt; &amp; &lt;script&gt;alert(1)&lt;/script&gt;.");
+    expect(html).not.toMatch(/<b>bold|<script>alert/);
   });
 
   it("names a family the portal has no name for, among two such, with the same numbered words on the Viewing line as on its chooser button", async () => {
@@ -566,6 +587,9 @@ describe("Family", () => {
     expect(frame).toContain(`Viewing ${unknown} (2). `);
     expect(frame).not.toContain(`${unknown} (1)`);
     expect(frame).not.toMatch(/ZZ-UNNAMED/);
+    // The Family page names them with the chooser's words: the one being viewed, then the others.
+    const page = await renderPage(FamilyPage);
+    expect(page).toMatch(new RegExp(`looking at ${unknown} \\(2\\) now\\. You(&#x27;|')re also a guardian in Alderquist Family and ${unknown} \\(1\\)\\.`));
   });
 });
 

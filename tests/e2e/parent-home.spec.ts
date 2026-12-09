@@ -100,10 +100,10 @@ test("Family shows the same students and details, the account, and the way to sw
   // The sign-in email is shown once, in Your account beside how it is used.
   await expect(page.getByRole("region", { name: "Your account" }).locator("dd")).toHaveText(["zelda@example.com"]);
 
-  // She is in two families: the page says so and names only the one she is looking at. The chooser lists them.
+  // She is in two families: the page names the one she is looking at and her other one, by name alone (issue #216).
   const families = page.getByRole("region", { name: "Your families" });
-  await expect(families).toContainText("You're a guardian in 2 families. You're looking at Quetzalcoatl Family now.");
-  await expect(page.getByRole("main")).not.toContainText(/Second Family|Wolfgang/);
+  await expect(families).toContainText("You're looking at Quetzalcoatl Family now. You're also a guardian in Second Family.");
+  await expect(page.getByRole("main")).not.toContainText(/Wolfgang/);
   await expect(families.getByRole("link", { name: "Switch family" })).toHaveAttribute("href", "/choose-family");
   await noSidewaysScroll(page);
 
