@@ -196,7 +196,7 @@ describe("a part coming soon, for families", () => {
     asParent(a.identity);
     card.props = null;
     await renderPage(DisplayPage);
-    expect(card.props).toMatchObject({ shifts: true });
+    expect(card.props).toMatchObject({ shifts: true, forms: true });
     await comingSoon("volunteering");
     card.props = null;
     await renderPage(DisplayPage);
@@ -228,8 +228,8 @@ describe("a part coming soon, for staff", () => {
     await comingSoon("forms", "volunteering");
 
     const page = await renderPage(SeasonSetupPage, { params: { id: fall.seasonId } });
-    expect(page).toContain(`<option value="form" disabled="">Form (coming soon)</option>`);
-    expect(page).toContain(`<option value="volunteer" disabled="">Volunteering (coming soon)</option>`);
+    expect(page).toContain(`<option value="form" disabled="">Form (set to coming soon in Settings)</option>`);
+    expect(page).toContain(`<option value="volunteer" disabled="">Volunteering (set to coming soon in Settings)</option>`);
     expect(page).toContain(`<option value="checklist" selected="">Checklist item</option>`);
     expect(await addRequirementAction(fall.stepIds["Join"]!, "form", "student", FIELDS)).toEqual({ ok: false, errors: [FORMS_COMING_SOON] });
     expect(await addRequirementAction(fall.stepIds["Join"]!, "volunteer", "family", { ...FIELDS, title: "Shifts", amount: 2, amountUnit: "shifts" }))

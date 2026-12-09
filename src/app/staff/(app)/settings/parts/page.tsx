@@ -14,13 +14,13 @@ const PART: Record<Part, { title: string; noun: string; inUse: string; soon: str
     title: "Forms", noun: "forms",
     inUse: "Families read and sign the season's forms on their Forms page.",
     soon: "Families' Forms page says forms are coming soon, and Seasons doesn't offer forms for new requirements.",
-    soonConsequence: "Families stop seeing their forms until you put forms in use again.",
+    soonConsequence: "Families' Forms page says forms are coming soon until you put them in use again.",
   },
   volunteering: {
     title: "Volunteering", noun: "volunteering",
     inUse: "Families find shifts and sign up on their Volunteer page.",
     soon: "Families' Volunteer page says sign-ups are coming soon, and Seasons doesn't offer volunteering for new requirements.",
-    soonConsequence: "Families stop seeing shifts and their sign-ups until you put volunteering in use again.",
+    soonConsequence: "Families' Volunteer page says sign-ups are coming soon until you put volunteering in use again.",
   },
 };
 

@@ -42,7 +42,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   const kinds: KindChoice[] = REQUIREMENT_KINDS.map((k) => (k === "payment" && payments === "none"
     ? { value: k, label: KIND_LABELS[k], available: false, why: "payments aren't tracked" }
     : (k === "form" && !parts.forms) || (k === "volunteer" && !parts.volunteering)
-      ? { value: k, label: KIND_LABELS[k], available: false, why: "coming soon" }
+      ? { value: k, label: KIND_LABELS[k], available: false, why: "set to coming soon in Settings" }
       : { value: k, label: KIND_LABELS[k], available: KIND_RULES[k] !== null }));
   const dated = season.steps.some((s) => s.startsOn !== null || s.endsOn !== null);
   // The current step follows the order of the steps, so one dated out of turn is passed over: staff are told which.
