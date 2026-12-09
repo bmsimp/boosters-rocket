@@ -41,6 +41,8 @@ import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
  *
  * And the check of the portal's requests with a repeated request ID's result (Intuit's requestid, 2026-12-02), at both
  * widths, on a run put in and taken away after.
+ *
+ * And the Family page naming a parent's other families (issue #216), at both widths, light and dark.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -1286,5 +1288,18 @@ test("the Health page's line about calls to QuickBooks, for the owner to look at
     await look("30-days-dark", "in the last 30 full days");
   } finally {
     await sql`DELETE FROM qbo_call_count`;
+  }
+});
+
+test("the Family page naming a parent's other families, for the owner to look at", async ({ page, context }, info) => {
+  // Issue #216: Zelda is in two families, and Your families names her other one beside Switch family. Both widths, light
+  // and dark. Nothing is pressed.
+  await context.addCookies([parentSessionCookie()]);
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/family");
+    await expect(page.getByRole("region", { name: "Your families" })).toContainText("also a guardian in Second Family");
+    await settle(page);
+    await page.screenshot(shot(`family-your-families-${scheme}`, info.project.name));
   }
 });
