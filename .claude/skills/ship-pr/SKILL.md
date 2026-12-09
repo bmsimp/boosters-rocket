@@ -127,10 +127,18 @@ Plain English, short, no jargon (`owner-taste.md`, rule 10). Say first if anythi
 
 - The PR's address, its branch, and in one or two sentences what it does for a club.
 - CI: green, red after fixes, flaky, environment, pre-existing, or timed out, with the one next step that state needs.
-- Reviews: which ran, how many findings acted on and skipped, the manifest's path, and any decision Brian may disagree with.
+- Reviews: which ran, how many findings acted on and skipped, and any decision Brian may disagree with.
 - Copy changes, old then new.
 - Left undone, and anything that surprised you.
 - What needs his word: "Ready to merge when you say."
+
+Last, once the report is written: clear the worktree's ignored working files, so Orca's workspace cleanup can remove the worktree after the merge (it keeps any workspace that holds ignored files, and treats a builder's worktree as Brian's):
+
+```bash
+git clean -fdX -- .reviews .impeccable
+```
+
+The manifest's findings live on in the PR body (section 6). Never write logs or scratch files beside the worktree (`../*.log`): nothing ever cleans them up. Use your scratchpad.
 
 ### Done or waiting: mark which
 
@@ -181,4 +189,4 @@ A builder stops at section 8. **Never run `gh pr merge`, never push to `main`, n
 
 ## The `.reviews/` folder
 
-Manifests live in `.reviews/`, which `.gitignore` leaves out of the repository: they are working notes, often with draft findings that turn out wrong, and the repository is public, so an unfixed finding must not be published by a stray `git add`. Keeping the tree clean also keeps them out of every slice's diff. What should last goes in the PR body, which GitHub keeps. A worktree's `.reviews/` goes when the worktree is removed, so the lead copies a manifest out first if Brian wants it kept.
+Manifests live in `.reviews/`, which `.gitignore` leaves out of the repository: they are working notes, often with draft findings that turn out wrong, and the repository is public, so an unfixed finding must not be published by a stray `git add`. Keeping the tree clean also keeps them out of every slice's diff. What should last goes in the PR body, which GitHub keeps. The builder clears its `.reviews/` at the end of section 8, once the PR body carries what should last.
