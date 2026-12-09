@@ -79,8 +79,9 @@ describe("deploy/compose.yml's documenso profile", () => {
 describe("deploy/documenso-check.sh", () => {
   const SCRIPT = path.resolve("deploy/documenso-check.sh");
   const run = (env: Record<string, string>) => {
-    const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("DOCUMENSO_")));
-    return spawnSync("sh", [SCRIPT], { encoding: "utf8", env: { ...clean, ...env } });
+    const clean: NodeJS.ProcessEnv = { ...process.env, ...env };
+    for (const name of Object.keys(clean)) if (name.startsWith("DOCUMENSO_") && !(name in env)) delete clean[name];
+    return spawnSync("sh", [SCRIPT], { encoding: "utf8", env: clean });
   };
   const all = Object.fromEntries(SETTINGS.map((name, i) => [name, `value-${i}-of-${name.toLowerCase()}`]));
 
