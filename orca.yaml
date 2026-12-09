@@ -1,2 +1,2 @@
 scripts:
-  setup: pnpm install --frozen-lockfile --prefer-offline
+  setup: git config core.hooksPath scripts/git-hooks && pnpm install --frozen-lockfile --prefer-offline
