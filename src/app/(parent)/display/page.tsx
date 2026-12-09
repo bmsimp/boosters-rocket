@@ -17,7 +17,8 @@ export default async function DisplayPage() {
   const ctx = await requireParentPage("/display");
   // This session's own notifications (the device is the session), and the portal's public push key for the subscribe.
   // Without a key (the settings key it was sealed with is gone), the card is left out: the page, and Sign out, still work.
-  // While volunteering is coming soon (src/lib/settings/parts.ts) there are no shifts to be told about, so that choice is left out.
+  // While volunteering is coming soon (src/lib/settings/parts.ts) there are no shifts to be told about, so that choice is
+  // left out, and a device turned on now starts without it: nothing is chosen for a parent that they couldn't see.
   const [push, publicKey, volunteering] = await Promise.all([myPush(ctx), pushPublicKey().catch(() => null), partInUse("volunteering")]);
   return (
     <main className="wrap single">
@@ -28,7 +29,7 @@ export default async function DisplayPage() {
         <List><ListRow href="/family" title="Family" meta="Your students, guardians and contact details" /></List>
       </nav>
       <DisplaySettings />
-      {publicKey && <NotificationSettings on={push.on} kinds={push.on ? push.kinds : ALL_KINDS} publicKey={publicKey} shifts={volunteering} />}
+      {publicKey && <NotificationSettings on={push.on} kinds={push.on ? push.kinds : volunteering ? ALL_KINDS : { ...ALL_KINDS, shifts: false }} publicKey={publicKey} shifts={volunteering} />}
       <InstallHint permanent />
       <section className="box" aria-labelledby="signout-h">
         <h2 id="signout-h">Signing out</h2>

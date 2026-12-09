@@ -42,8 +42,10 @@ export const partInUse = async (part: Part, tx: Tx | typeof db = db): Promise<bo
  */
 export async function setPartInUse(part: Part, inUse: boolean, o: { actor: Actor; ip: string | null }): Promise<{ ok: true; changed: boolean }> {
   return db.transaction(async (tx) => {
-    // Once the row exists it is locked while it is read, so two Admins pressing at once are taken in turn, each audited
-    // with its true before, and neither loses the other's part.
+    // The row is made first (as nothing stored reads: both coming soon) and then locked while it is read, so two Admins
+    // pressing at once are taken in turn, each audited with its true before, and neither loses the other's part, even
+    // on a new installation that has no row yet.
+    await tx.insert(setting).values({ key: PARTS_SETTING, value: { forms: false, volunteering: false } }).onConflictDoNothing({ target: setting.key });
     const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, PARTS_SETTING)).for("update");
     const before = readParts(row);
     if (before[part] === inUse) return { ok: true as const, changed: false };

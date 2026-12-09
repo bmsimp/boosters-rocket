@@ -15,7 +15,7 @@ import { db } from "@/lib/db/client";
 import { auditLog, requirement, role, roleAssignment, roleRule, season, seasonStep, setting } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
 import { GRANTABLE } from "@/lib/permissions/registry";
-import { PARTS_SETTING, partsInUse } from "@/lib/settings/parts";
+import { PARTS_SETTING, partsInUse, setPartInUse } from "@/lib/settings/parts";
 import { FORMS_COMING_SOON, VOLUNTEERING_COMING_SOON } from "@/lib/seasons/setup";
 import PartsSettingsPage from "@/app/staff/(app)/settings/parts/page";
 import { setPartInUseAction } from "@/app/staff/(app)/settings/parts/actions";
@@ -88,6 +88,17 @@ describe("whether forms and volunteering are in use", () => {
     expect(rows[0]).toMatchObject({ actorId: admin.id, permission: "Settings.Parts.ReadWrite", targetType: "setting", targetId: PARTS_SETTING,
       before: { forms: true, volunteering: true }, after: { forms: true, volunteering: false } });
     expect(rows[2]).toMatchObject({ before: { forms: false, volunteering: false }, after: { forms: false, volunteering: true } });
+  });
+
+  it("loses neither Admin's change when both press at once on a new installation, with no row yet", async () => {
+    await db.delete(setting).where(eq(setting.key, PARTS_SETTING));
+    const actor = { door: "staff" as const, id: (await seedStaff({ email: "admin@club.org", admin: true })).id, label: "admin@club.org" };
+    await Promise.all([setPartInUse("forms", true, { actor, ip: null }), setPartInUse("volunteering", true, { actor, ip: null })]);
+    expect(await partsInUse()).toEqual({ forms: true, volunteering: true });
+    const rows = await audits();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.before)).toContainEqual({ forms: false, volunteering: false });
+    expect(rows[1]!.after).toEqual({ forms: true, volunteering: true });
   });
 
   it("refuses a part it doesn't know and anything but a boolean", async () => {
@@ -189,7 +200,7 @@ describe("a part coming soon, for families", () => {
     await comingSoon("volunteering");
     card.props = null;
     await renderPage(DisplayPage);
-    expect(card.props).toMatchObject({ shifts: false });
+    expect(card.props).toMatchObject({ shifts: false, kinds: { messages: true, dueDates: true, shifts: false } });
   });
 });
 
