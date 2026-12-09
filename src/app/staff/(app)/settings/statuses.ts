@@ -10,6 +10,7 @@ import { apiFailing, formsSummary } from "@/lib/forms/settings";
 import { healthReport } from "@/lib/health/report";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
+import { partsInUse } from "@/lib/settings/parts";
 import { storeWhere } from "@/lib/store/where";
 import { emailStandings } from "@/lib/mail/template-store";
 import { newestAuditAt } from "@/lib/audit/query";
@@ -202,6 +203,14 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
   },
   async calendar() {
     return (await calendarFeedsAllowed()) ? { tone: "done", words: "Links on" } : { tone: "neutral", words: "Links off" };
+  },
+  async parts() {
+    // Coming soon may be by choice, so it is gray, never amber.
+    const p = await partsInUse();
+    return p.forms && p.volunteering ? { tone: "done", words: "Both in use" }
+      : p.forms ? { tone: "done", words: "Forms in use" }
+      : p.volunteering ? { tone: "done", words: "Volunteering in use" }
+      : { tone: "neutral", words: "Both coming soon" };
   },
   async emails() {
     const standings = Object.values(await emailStandings());

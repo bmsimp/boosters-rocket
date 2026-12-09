@@ -1,26 +1,29 @@
 # A first installation
 
 From an empty machine with Docker to a signed-in Admin and a first backup. Follow it at the keyboard, top to bottom.
+The main path runs the portal without forms. Forms (parents signing the club's forms in Documenso) are an optional
+part, the `documenso` profile: the steps marked **With forms** are only for a club that turns it on.
 Anything in `monospace` is typed exactly; words in `<angle brackets>` are yours to fill in. If a screen no longer
 matches what is written here, trust the screen.
 
-The other runbooks: [Intuit](intuit.md), [outgoing mail](mail.md), [Documenso](documenso.md), [backups](backups.md),
-[updates](updates.md), [restore](restore.md), [reconnecting QuickBooks](quickbooks-reconnect.md),
+The other runbooks: [Intuit](intuit.md), [outgoing mail](mail.md), [Documenso](documenso.md) (forms),
+[backups](backups.md), [updates](updates.md), [restore](restore.md), [reconnecting QuickBooks](quickbooks-reconnect.md),
 [Health page warnings](health-warnings.md), and [before the first family](before-the-first-family.md), the checks only
 a person can make before families use the portal.
 
 ## What you need before you start
 
-1. A machine that stays on, with Docker Engine and its compose plugin (`docker compose version` answers), git, and
-   openssl. Plan for 2 processor cores, 3 GB of memory and 20 GB of disk: Documenso alone uses about 1 GB of memory, and
-   its image is over 2 GB.
-2. Two addresses, both pointing at that machine: one for the portal (for example `https://portal.example.org`) and one
-   for Documenso, where forms are signed (for example `https://sign.example.org`). Each needs a name of its own; ask
-   whoever looks after the club's domain to add the two names.
-3. Either something already in front of the machine that gives those names https (a proxy or tunnel of your own), or
+1. A machine that stays on, with Docker Engine and its compose plugin, version 2.20 or newer (`docker compose version`
+   answers), git, and openssl. Plan for 2 processor cores, 3 GB of memory and 20 GB of disk. With forms, Documenso
+   alone uses about 1 GB of memory, and its image is over 2 GB; without it less is used, but building the portal's
+   image on the machine needs room too.
+2. An address pointing at that machine, for the portal (for example `https://portal.example.org`). **With forms**, a
+   second one for Documenso, where forms are signed (for example `https://sign.example.org`): a name of its own. Ask
+   whoever looks after the club's domain to add the names.
+3. Either something already in front of the machine that gives the names https (a proxy or tunnel of your own), or
    ports 80 and 443 of the machine reachable from the internet, so this installation's own proxy can get certificates.
 4. A mailbox the portal can send from (the parents' password links and sign-in codes come from it): [outgoing mail](mail.md).
-5. An hour. Documenso's first start alone takes a few minutes.
+5. An hour. With forms, Documenso's first start alone takes a few minutes.
 
 ## 1. Get the files
 
@@ -41,7 +44,8 @@ a person can make before families use the portal.
 
 ## 2. Make the signing certificate
 
-Documenso seals every signed form with a certificate of the club's own. Follow
+Without forms, skip to part 3. **With forms**: Documenso seals every signed form with a certificate of the club's
+own. Follow
 [Documenso, part 1](documenso.md#1-make-the-signing-certificate) now, and come back with the file
 `/srv/booster-rocket/documenso-signing.p12` and its passphrase.
 
@@ -53,8 +57,9 @@ Documenso seals every signed form with a certificate of the club's own. Follow
    cp .env.example .env
    chmod 600 .env
    ```
-2. Open `.env` in an editor (`nano .env`). Each line says what it is. Fill in every empty line:
-   - `APP_URL` and `DOCUMENSO_URL`: the two addresses, with `https://` and nothing after the name, not even a `/`
+2. Open `.env` in an editor (`nano .env`). Each line says what it is. Fill in every empty line but Documenso's, which
+   are for forms only and stay empty without them:
+   - `APP_URL`: the portal's address, with `https://` and nothing after the name, not even a `/`
      (this installation's proxy refuses to start with one, and says which line). Choose `APP_URL` for good: parents'
      passkeys belong to that address, so changing it later stops every one of them, while the sign-in page still asks
      for them and never sends an emailed code in their place, until an Admin removes them. The portal notes which
@@ -83,10 +88,16 @@ Documenso seals every signed form with a certificate of the club's own. Follow
      step again; stops every parent's backup codes, so a parent who has lost their passkey or app can't use one until
      they make new ones; and starts the counts of wrong passwords and of link requests again. Passwords, passkeys and
      authenticator apps keep working: the apps are sealed with `SETTINGS_ENCRYPTION_KEY`, not with this.
-   - `DOCUMENSO_SIGNING_CERTIFICATE`: `/srv/booster-rocket/documenso-signing.p12`, and `DOCUMENSO_SIGNING_PASSPHRASE`
-     its passphrase.
-   - `DOCUMENSO_SMTP_*`: Documenso's own account mail ([outgoing mail](mail.md#documensos-account-mail)).
    - `BACKUP_DIR`: `/srv/booster-rocket/backups`.
+   - **With forms**: take the `#` off the line `# COMPOSE_PROFILES=documenso` (with this installation's own proxy as
+     well, make it `COMPOSE_PROFILES=documenso,proxy`, and start with plain `docker compose up -d` wherever this
+     runbook says `docker compose --profile proxy`: a `--profile` typed on the command line takes the place of that
+     line). Then fill in Documenso's lines: `DOCUMENSO_URL`, its address, written as `APP_URL` is;
+     `DOCUMENSO_DB_PASSWORD` and the three Documenso secrets, made as the others are;
+     `DOCUMENSO_SIGNING_CERTIFICATE`, `/srv/booster-rocket/documenso-signing.p12`, and `DOCUMENSO_SIGNING_PASSPHRASE`
+     its passphrase; and `DOCUMENSO_SMTP_*`, Documenso's own account mail
+     ([outgoing mail](mail.md#documensos-account-mail)). Documenso won't start, and says which lines, while one it
+     needs is empty.
    Paths must be full paths, starting with `/`.
 3. Copy `.env` somewhere safe that is not this machine (a password manager the board shares is a good place). Without
    it a backup can't be read back.
@@ -120,20 +131,22 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
    ```bash
    docker compose --profile proxy up -d
    ```
-   With a proxy of your own, leave out `--profile proxy`.
-2. Watch it come up: `docker compose ps`. Within a few minutes `db`, `app` and `documenso` say `healthy`, `migrate`
-   says `Exited (0)`, and `worker` and `backup` say `Up`. Documenso's first start runs its own database set-up and is
-   the slowest. `migrate` sets up the portal's empty database; on later starts, before it changes a database that
-   holds data, it checks that a backup was made in the last 26 hours ([updates](updates.md#when-the-start-stops-for-a-backup)).
+   With a proxy of your own, leave out `--profile proxy`. **With forms** and this installation's own proxy, both
+   named in `COMPOSE_PROFILES` (part 3), leave it out too: `docker compose up -d`.
+2. Watch it come up: `docker compose ps`. Within a few minutes `db` and `app` say `healthy`, `migrate` says
+   `Exited (0)`, and `worker` and `backup` say `Up`. **With forms**, `documenso` says `healthy` too and
+   `documenso-settings` says `Exited (0)`; Documenso's first start runs its own database set-up and is the slowest.
+   `migrate` sets up the portal's empty database; on later starts, before it changes a database that holds data, it
+   checks that a backup was made in the last 26 hours ([updates](updates.md#when-the-start-stops-for-a-backup)).
    This first start has nothing to back up, so it is never stopped.
 3. If something stops, its log says why: `docker compose logs <name>` (for example `docker compose logs app`). A line
    that names a missing setting means a line of `.env` is still empty.
-4. Check both addresses from your own computer's browser: the portal's address shows the setup page, and
-   `<DOCUMENSO_URL>/api/health` shows `"status":"ok"`.
-5. Check that this machine can reach its own two addresses, with either kind of proxy. The portal calls Documenso at
-   `DOCUMENSO_URL`, and Documenso sends its webhook to `APP_URL`, both by their public names, from inside the machine.
-   A browser outside reaching them doesn't prove this: behind a router that doesn't send a machine's own traffic back
-   to it, these calls fail while every browser works. From `~/booster-rocket/deploy`:
+4. Check the portal's address from your own computer's browser: it shows the setup page. **With forms**,
+   `<DOCUMENSO_URL>/api/health` shows `"status":"ok"` too.
+5. **With forms**: check that this machine can reach its own two addresses, with either kind of proxy. The portal
+   calls Documenso at `DOCUMENSO_URL`, and Documenso sends its webhook to `APP_URL`, both by their public names, from
+   inside the machine. A browser outside reaching them doesn't prove this: behind a router that doesn't send a
+   machine's own traffic back to it, these calls fail while every browser works. From `~/booster-rocket/deploy`:
    ```bash
    docker compose exec app node -e "fetch(process.argv[1] + '/api/health').then(r => console.log(r.status), e => console.log(e.cause?.code ?? e.message))" "<DOCUMENSO_URL>"
    docker compose exec documenso node -e "fetch(process.argv[1] + '/api/health').then(r => console.log(r.status), e => console.log(e.cause?.code ?? e.message))" "<APP_URL>"
@@ -141,7 +154,8 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
    Each prints `200`. Anything else (a timeout, `ECONNREFUSED`) means the names lead somewhere this machine can't
    reach from inside. Ask whoever looks after the network to turn on "NAT loopback" (also called "hairpin NAT") on
    the router, or to make the two names lead to this machine's own address inside the network; with a proxy of your
-   own, ask whoever runs it. Then run both again. Until both print `200`, forms can't be signed.
+   own, ask whoever runs it. Then run both again. Until both print `200`, forms can't be signed. Without forms, there
+   is nothing to check here.
 
 ## 6. Setup
 
@@ -166,7 +180,7 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
    and sign in as them with Microsoft or Google. Setup closes and the staff home opens: you are signed in as the Admin.
 8. Open **Settings** in the staff menu, then **Health**. Every line should be there;
    [Health page warnings](health-warnings.md) says what each one means. QuickBooks (when step 4 chose it), Forms and
-   parent sign-ins say "Not set up" or "Off" until the next steps; with no accounting system there is no QuickBooks
+   parent sign-ins say "Not set up" or "Off" until the next steps (without forms, Forms stays "Off"); with no accounting system there is no QuickBooks
    line; the password breach check says "Not used yet" until a parent chooses a password.
 
 ## 7. The rest of the set-up
@@ -176,7 +190,7 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
    ([Connect through Boosters Rocket](intuit.md#connect-through-boosters-rocket)), which needs the portal's `APP_URL` to
    start with `https://`, and leave `QBO_RELAY_URL` unset in `deploy/.env`. A club with an Intuit app of its own uses
    parts 1 to 4 there instead.
-2. Forms: [Documenso, parts 2 to 4](documenso.md#2-the-first-documenso-account).
+2. **With forms**: [Documenso, parts 2 to 4](documenso.md#2-the-first-documenso-account). Without them, skip to 3.
 3. Parent sign-ins: under **Settings**, **Parent sign-ins**, **Configure**, in its three steps: **1. Parent sign-ins**
    (switched on once outgoing mail works), **2. Welcome emails**, and **3. Sign-in level**. A club starts at
    Standard: a password, and on a phone or computer the portal doesn't know yet, a code emailed to the guardian, or
@@ -216,9 +230,9 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
    ```bash
    docker compose run --rm backup --now
    ```
-   It prints `Backup written: /backups/booster-rocket-<time>.dump` and `Documenso's database written: ...`.
-   (`/backups` inside the container is `BACKUP_DIR` on this machine.)
-2. Open **Health** again: **Last backup** says "Recent" and names both files.
+   It prints `Backup written: /backups/booster-rocket-<time>.dump` and, **with forms**, `Documenso's database
+   written: ...`. (`/backups` inside the container is `BACKUP_DIR` on this machine.)
+2. Open **Health** again: **Last backup** says "Recent" and names the files.
 3. Read [backups](backups.md): the nightly schedule, what else to keep, and copying the backups off this machine.
 
 ## A proxy of your own
@@ -226,20 +240,20 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
 Leave out `--profile proxy` and point your proxy or tunnel at:
 
 - the portal: `http://127.0.0.1:3000` (`PORTAL_LOCAL_PORT` in `.env`), for the address in `APP_URL`;
-- Documenso: `http://127.0.0.1:3001` (`DOCUMENSO_LOCAL_PORT`), for the address in `DOCUMENSO_URL`.
+- **with forms**, Documenso: `http://127.0.0.1:3001` (`DOCUMENSO_LOCAL_PORT`), for the address in `DOCUMENSO_URL`.
 
-Those ports answer on this machine only. Your proxy must, for both:
+Those ports answer on this machine only. Your proxy must, for each:
 
 1. Serve each address over https, under exactly the name in `.env`.
-2. Replace `X-Forwarded-For` with the visitor's bare address: one address, no port, no list. Documenso writes the
-   first entry of it on each signed form's certificate and counts its limits by it; an address with a port is
+2. Replace `X-Forwarded-For` with the visitor's bare address: one address, no port, no list. With forms, Documenso
+   writes the first entry of it on each signed form's certificate and counts its limits by it; an address with a port is
    recorded as unknown, and a list lets a visitor write the first entry.
 3. Send the visitor's address in a header it sets itself, and put that header's name in `CLIENT_IP_HEADER`. A header
    the visitor could send instead lets them dodge the sign-in limits. The comments in `.env.example` at the top of the
    repository list the usual ones. Find out what your proxy sets rather than guessing.
 4. Compress responses (gzip or better). Documenso compresses nothing, and its signing page is several megabytes.
 
-The portal and Documenso also call each other at their public addresses, so run the check in
+With forms, the portal and Documenso also call each other at their public addresses, so run the check in
 [the first start](#5-the-first-start), item 5, once your proxy is in place.
 
 ## Changing a password
@@ -247,7 +261,8 @@ The portal and Documenso also call each other at their public addresses, so run 
 The database passwords are set when Postgres first starts, on an empty volume. Changing one in `.env` later does not
 change it in Postgres, and the portal (or Documenso) then can't connect. To change one:
 
-1. `docker compose exec db psql -U postgres -c "alter role booster password '<the new password>'"` (or `documenso`).
+1. `docker compose exec db psql -U postgres -c "alter role booster password '<the new password>'"` (or `documenso`,
+   with forms).
 2. Put the same password in `.env`, then `docker compose up -d`.
 
 ## When no Admin can sign in
@@ -263,7 +278,8 @@ It prints a new setup code. Open the portal's address, enter it, and fix Step 2,
 
 ## Stopping and starting
 
-- Stop everything, keeping all data: `docker compose --profile proxy stop`.
+- Stop everything, keeping all data: `docker compose --profile proxy stop` (with forms and this installation's proxy,
+  both named in `COMPOSE_PROFILES`: `docker compose stop`).
 - Start it again: `docker compose --profile proxy up -d`. A start with no database changes to make is never stopped
   for a backup; one that has changes to make (a new version) needs a backup from the last 26 hours, and says how to
   make one if not ([updates](updates.md#when-the-start-stops-for-a-backup), where `MIGRATE_WITHOUT_RECENT_BACKUP` is

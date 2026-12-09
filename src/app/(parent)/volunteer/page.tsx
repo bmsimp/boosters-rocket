@@ -5,6 +5,7 @@ import { loadMyFamily } from "@/lib/parents/my-family";
 import { loadMySeason, type MySeason } from "@/lib/seasons/my-season";
 import type { Line } from "@/lib/seasons/progress";
 import { getClubSettings } from "@/lib/settings/club";
+import { partInUse } from "@/lib/settings/parts";
 import { loadMyCredit } from "@/lib/volunteer/credit";
 import { loadMyVolunteering } from "@/lib/volunteer/my-volunteer";
 import { placesWords } from "@/lib/volunteer/rules";
@@ -14,6 +15,7 @@ import { Card, EmptyState, LinkButton, List, ListRow, ListSubRow, PageHeader, St
 import { cancelSignupAction } from "./actions";
 import { CancelSignup } from "./volunteer-forms";
 import { Announcer } from "../announce";
+import { ComingSoon } from "../coming-soon";
 
 export const metadata = { title: "Volunteer" };
 
@@ -33,10 +35,13 @@ function volunteerLines(season: MySeason | null): { key: string; who: string; li
 /**
  * Volunteer: what the club asks, the family's own sign-ups with a way to cancel, and the upcoming events with their
  * shifts. Of other families a parent sees only how many places each shift has filled. Everything is read for the
- * session's family alone (src/lib/volunteer/my-volunteer.ts).
+ * session's family alone (src/lib/volunteer/my-volunteer.ts). While the club has volunteering set to coming soon
+ * (src/lib/settings/parts.ts), the page says only that.
  */
 export default async function VolunteerPage() {
   const ctx = await requireParentPage("/volunteer");
+  // While the club has volunteering set to coming soon, the page says so and nothing else: nothing of the family is read.
+  if (!(await partInUse("volunteering"))) return <main className="wrap single volunteer-page"><PageHeader title="Volunteer" /><ComingSoon part="volunteering" /></main>;
   const [family, club] = await Promise.all([loadMyFamily(ctx), getClubSettings()]);
   if (!family) {
     return <main className="wrap single"><PageHeader title="Volunteer" /><NotSetUpBox treasurerEmail={club.treasurerEmail} /></main>;

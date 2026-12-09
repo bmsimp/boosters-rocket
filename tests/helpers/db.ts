@@ -12,6 +12,7 @@ import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { recordOfCustomer } from "./app-records";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
+import { PARTS_SETTING, partsInUse, type Part } from "@/lib/settings/parts";
 
 /**
  * How to empty the database, worked out once per process from the database itself (the schema doesn't change during a
@@ -98,6 +99,16 @@ export async function resetDb() {
   // The club the tests build is a QuickBooks club, as every club was before stage 5: QuickBooks is on. A test of the
   // portal with no books turns it off itself (accountingOff() below).
   await db.insert(setting).values({ key: PLUGINS_ON_KEY, value: ["quickbooks"] });
+  // And it uses forms and volunteering, as every club did before they could be "coming soon" (issue 214, migration
+  // 0078). A test of a part coming soon sets it so itself (comingSoon() below).
+  await db.insert(setting).values({ key: PARTS_SETTING, value: { forms: true, volunteering: true } });
+}
+
+/** Forms or volunteering (or both) set to coming soon, the rest left as it was (src/lib/settings/parts.ts). */
+export async function comingSoon(...parts: Part[]): Promise<void> {
+  const now = await partsInUse();
+  const value = { ...now, ...Object.fromEntries(parts.map((p) => [p, false])) };
+  await db.insert(setting).values({ key: PARTS_SETTING, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
 }
 
 /** Empties every table except the built-in Admin role, removes custom roles, and starts identity columns again from 1. */

@@ -35,14 +35,14 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | §10 Seasons | 17 | 1 | 0 | 0 | 0 |
 | §11 Volunteering | 26 | 0 | 0 | 0 | 0 |
 | §12 Privacy invariants | 9 | 0 | 0 | 0 | 0 |
-| §13 Audit log | 10 | 1 | 0 | 0 | 0 |
+| §13 Audit log | 11 | 0 | 0 | 0 | 0 |
 | §14 Operations | 9 | 3 | 0 | 2 | 0 |
 | Owner's decisions of 2026-11-14 | 5 | 0 | 0 | 0 | 0 |
 | App-owned families: the mapping screen | 20 | 0 | 1 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 23 | 4 | 1 | 2 | 0 |
 | The club store: its move into QuickBooks | 5 | 0 | 0 | 0 | 0 |
-| **All** | **234** | **11** | **2** | **17** | **4** |
+| **All** | **235** | **10** | **2** | **17** | **4** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of later specs are: the app-owned families spec's L.20, of
 its mapping screen, which a later slice of stage 4 builds (its row says why it waits), and the accounting plugin spec's
@@ -64,7 +64,7 @@ are checked one by one after that.
 | 2.7 | Volunteer sign-up, reminders, check-in, credit, buy-outs | | Built | §11 below |
 | 2.8 | Permissions for staff | | Built | `src/lib/permissions/`; `tests/unit/permissions/rules.test.ts`, `registry.test.ts`, `tests/integration/roles.test.ts`, `roles-checklist.test.ts` |
 | 2.9 | Audit log | | Built | §13 below |
-| 2.10 | Setup flow, deployment image, backup and restore, QuickBooks runbooks | Setup spec; owner decision 6 (no host name in code) | Built | `src/app/setup/`, `deploy/`, `scripts/backup.sh`, `scripts/restore.sh`, `docs/runbooks/`; `tests/integration/setup-finish.test.ts`, `setup-club.test.ts`, `backup-restore.test.ts`, `tests/unit/deploy-names-no-host.test.ts`, `runbooks.test.ts`, `tests/e2e/setup.spec.ts` |
+| 2.10 | Setup flow, deployment image, backup and restore, QuickBooks runbooks | Setup spec; owner decision 6 (no host name in code) | Built | `src/app/setup/`, `deploy/`, `scripts/backup.sh`, `scripts/restore.sh`, `docs/runbooks/`; `tests/integration/setup-finish.test.ts`, `setup-club.test.ts`, `backup-restore.test.ts`, `tests/unit/deploy-names-no-host.test.ts`, `deploy-documenso-profile.test.ts` (Documenso is the optional `documenso` profile), `runbooks.test.ts`, `tests/e2e/setup.spec.ts` |
 
 ## §6 Roster management
 
@@ -281,7 +281,7 @@ Each was read; the four marked "mutated" were also broken on purpose in this ste
 | 13.1 | Every create, update and delete is recorded | Rate-limit counts, a claim held while a form's document is made, the check of the portal's requests' own records, Documenso's and the worker's last answers for the Health page, the placeholder request rows a family's Forms page makes, which step of setup is showing and a connection's state before Intuit answers are not the club's records, and are named on purpose with why. Sign-in codes and sessions are ended inside the block, membership close, email change, password change or reset, Sign out everywhere, staff reset or switch to Strict that audits them; a session's renewal of its remembered device and the passkey offer's Not now are named on purpose | Built | `tests/unit/audit-rows.test.ts`: every insert, update and delete under `src/` (drizzle's, and SQL) sits in a function that writes an audit row, or in a helper only such functions call (kept to its file, or given the caller's transaction), or is in its `NOT_AUDITED` list with why; it found none of the club's records written without one. A heuristic: it follows calls by name, and can't tell that a caller's row is in the same transaction. Each write's own test still asserts its row (for example `seasons-staff.test.ts` "each with its audit row", `roster-writes.test.ts`), and `tests/unit/audit-actions.test.ts` holds every action to words |
 | 13.2 | Every sign-in, sign-out and refused sign-in, both doors | | Built | `tests/integration/signin-audit.test.ts`; `signin-codes.test.ts` (`signin.code_refused`, `signin.code_wrong`); `tests/integration/resolve.test.ts` (a refused staff sign-in, with its address since this step) |
 | 13.3 | Staff reads of family data: a family's details, balances, invoices, signed forms, any export | The forms matrix, a read of many families, is not audited on purpose | Built | `roster-pages.test.ts` "a family's page ... and the visit is audited"; `signed-forms-staff.test.ts` "is not audited" (the matrix, by design); `balances-pages.test.ts` "audits the read before anything is shown"; `signed-forms-staff.test.ts` "audits the read of a signed form's evidence before it is shown"; `signed-forms-downloads.test.ts`; `seasons-staff.test.ts` "shows where one family stands ... and audits the read"; `volunteer-credit-staff.test.ts` "is audited before it shows anything"; `parents-pages.test.ts` (`parent.read`); `audit-log.test.ts` "audits the export with its filters and count" |
-| 13.4 | Opening the audit log itself, filtered to one family or person | Not decided | Partly built | The export is audited; the page is not (roadmap Known gaps: the owner to say) |
+| 13.4 | Opening the audit log itself, filtered to one family or person | The owner's answer of 2026-12-08 (choice 12, issue #208): a view filtered to one person (who) or one record writes `audit.view.filtered` with its filters before the rows are read; a view with neither, or filtered only by action or date, is not audited | Built | `src/app/staff/(app)/settings/audit/page.tsx`; `audit-log.test.ts` "audits a view filtered to one person or one record before showing it"; the export's own row as before |
 | 13.5 | Parents viewing their own family are not recorded | | Built | `seasons-parent.test.ts` "is not audited: a parent looking at their own family's season leaves no row"; `parent-home-family.test.ts` "records nothing: a parent viewing their own family is not audited"; `payments-page.test.ts` (Payments leaves no audit row) |
 | 13.6 | Each entry: who (person and door), action and permission, record, before and after, when, request IP | | Built | `tests/integration/audit.test.ts` "records who, what, which record, before/after, and IP"; `doors.test.ts` (the refusal's permission) |
 | 13.7 | Admins can view and export it | Admin only (`Audit.Log.Read` is `ADMIN_ONLY`) | Built | `audit-log.test.ts` "is Admin only", "gives an Admin every matching row as CSV, never cached" |
@@ -464,7 +464,6 @@ the store spec has no rows here yet. Tests are in `tests/`, named by file.
 | Row | What is missing | Rough size | It would touch |
 |---|---|---|---|
 | 10.1.10 | Coverage by grade or section | Days, and an owner decision first: QuickBooks holds no grade | A data source for grade, `requirement_cover`, the coverage rules and pages |
-| 13.4 | Auditing a view of the audit log filtered to one family or person | An hour once the owner decides | `src/app/staff/(app)/settings/audit/page.tsx`, an action name |
 | 14.1, 14.4 | A release and the dependency updates actually run | Owner check once pushing is allowed | GitHub |
 | 14.6 | The restore runbook carried out once on real data | An hour of the owner's | The owner's runbook, part 1 item 7, and its Results table |
 | I.11 | A warning from setup (or a test that holds the runbook's) that a change of `APP_URL` stops every passkey | An hour for a test of the runbook's sentence; more for a warning in setup | `tests/unit/runbooks.test.ts`, or `src/app/setup/` |

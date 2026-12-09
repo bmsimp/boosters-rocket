@@ -39,11 +39,13 @@ describe("resetDb", () => {
 
     await resetDb();
 
-    // Only the one setting every test's club starts with: QuickBooks on (stage 5's plugins.on).
+    // Only the settings every test's club starts with: QuickBooks on (stage 5's plugins.on), and forms and volunteering
+    // in use (issue 214's parts.in_use).
     const after = await rowCounts();
     const notEmpty = Object.entries(after).filter(([t, n]) => t !== "role" && n > 0).map(([t, n]) => `${t} (${n})`);
-    expect(notEmpty, "tables resetDb left rows in").toEqual(["setting (1)"]);
-    expect(await db.select({ key: setting.key, value: setting.value }).from(setting)).toEqual([{ key: "plugins.on", value: ["quickbooks"] }]);
+    expect(notEmpty, "tables resetDb left rows in").toEqual(["setting (2)"]);
+    expect(await db.select({ key: setting.key, value: setting.value }).from(setting).orderBy(setting.key)).toEqual([
+      { key: "parts.in_use", value: { forms: true, volunteering: true } }, { key: "plugins.on", value: ["quickbooks"] }]);
     expect(await db.select({ key: role.key, builtin: role.builtin }).from(role)).toEqual([{ key: "admin", builtin: true }]);
   });
 

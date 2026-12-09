@@ -35,7 +35,7 @@ describe("the Settings items", () => {
     for (const g of SETTINGS_GROUPS) expect(g.slice(1), g).toBe(g.slice(1).toLowerCase());
     const order = railItems(ADMIN).map((s) => SETTINGS_GROUPS.indexOf(s.group));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(rail(ADMIN)).toEqual(["club", "messages", "emails", "calendar", "staff", "roles", "parents", "integrations", "store", "audit", "health", "backups", "design-system"]);
+    expect(rail(ADMIN)).toEqual(["club", "messages", "emails", "calendar", "parts", "staff", "roles", "parents", "integrations", "store", "audit", "health", "backups", "design-system"]);
     expect(integrationItems(ADMIN, []).map((s) => s.key)).toEqual(["quickbooks", "forms", "mail", "sign-in", "square", "connect"]);
   });
 
@@ -54,16 +54,16 @@ describe("the Settings items", () => {
 
   it("shows each item only to someone holding its permission", () => {
     for (const s of SETTINGS_ITEMS) expect(keys(only(s.see)), s.see).toContain(s.key);
-    expect(keys(only("Settings.Club.Read"))).toEqual(["club", "messages", "emails", "calendar", "design-system"]);
+    expect(keys(only("Settings.Club.Read"))).toEqual(["club", "messages", "emails", "calendar", "parts", "design-system"]);
     expect(keys(only("Staff.Users.Read"))).toEqual(["staff"]);
     expect(keys(only())).toEqual([]);
     expect(keys(only(...GRANTABLE.filter((p) => !p.startsWith("Settings.") && p !== "Staff.Users.Read")))).toEqual([]);
     expect(keys(ADMIN)).toEqual(SETTINGS_ITEMS.map((s) => s.key));
   });
 
-  it("keeps every Admin-only item Admin only: the widest custom role sees the Club, Messages, Emails, Calendar links, Staff and the design system", () => {
-    expect(rail(WIDEST)).toEqual(["club", "messages", "emails", "calendar", "staff", "design-system"]);
-    for (const s of SETTINGS_ITEMS.filter((x) => !["club", "messages", "emails", "calendar", "staff", "design-system"].includes(x.key))) expect(ADMIN_ONLY, s.key).toContain(s.see);
+  it("keeps every Admin-only item Admin only: the widest custom role sees the Club, Messages, Emails, Calendar links, Forms and volunteering, Staff and the design system", () => {
+    expect(rail(WIDEST)).toEqual(["club", "messages", "emails", "calendar", "parts", "staff", "design-system"]);
+    for (const s of SETTINGS_ITEMS.filter((x) => !["club", "messages", "emails", "calendar", "parts", "staff", "design-system"].includes(x.key))) expect(ADMIN_ONLY, s.key).toContain(s.see);
     // Messages is seen with the Club's read, but only an Admin may switch emailing on (club messages, spec section 10).
     const messages = SETTINGS_ITEMS.find((x) => x.key === "messages")!;
     expect(messages.see).toBe("Settings.Club.Read");
@@ -75,6 +75,12 @@ describe("the Settings items", () => {
     expect(calendar.change).toBe("Settings.Calendar.ReadWrite");
     expect(ADMIN_ONLY).toContain(calendar.change);
     expect(WIDEST.permissions.has("Settings.Calendar.ReadWrite")).toBe(false);
+    // Forms and volunteering likewise: seen with the Club's read, put in use or set to coming soon by an Admin alone (issue 214).
+    const parts = SETTINGS_ITEMS.find((x) => x.key === "parts")!;
+    expect(parts.see).toBe("Settings.Club.Read");
+    expect(parts.change).toBe("Settings.Parts.ReadWrite");
+    expect(ADMIN_ONLY).toContain(parts.change);
+    expect(WIDEST.permissions.has("Settings.Parts.ReadWrite")).toBe(false);
     // Emails' words are changed by a permission a custom role may hold (the owner's answer of 2026-11-28), seen with the Club's read.
     const emails = SETTINGS_ITEMS.find((x) => x.key === "emails")!;
     expect(emails.see).toBe("Settings.Club.Read");
@@ -97,9 +103,9 @@ describe("the Settings items", () => {
     for (const s of integrationItems(ADMIN, [])) expect(ADMIN_ONLY, s.key).toContain(s.see);
   });
 
-  it("splits seeing from changing only for the Club, Messages, Emails, Calendar links and Staff", () => {
+  it("splits seeing from changing only for the Club, Messages, Emails, Calendar links, Forms and volunteering and Staff", () => {
     const split = SETTINGS_ITEMS.filter((s) => s.change !== null && s.change !== s.see).map((s) => s.key);
-    expect(split).toEqual(["club", "messages", "emails", "calendar", "staff"]);
+    expect(split).toEqual(["club", "messages", "emails", "calendar", "parts", "staff"]);
     // A role that gives Settings.Club.ReadWrite gives Settings.Club.Read with it.
     expect(expandRules({ include: ["Settings.Club.ReadWrite"], exclude: [] }).has("Settings.Club.Read")).toBe(true);
   });

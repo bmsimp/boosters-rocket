@@ -3,6 +3,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { LocalTime } from "@/app/components/local-time";
 import { formatAuditDetails } from "@/lib/audit/format";
 import { actionName } from "@/lib/audit/actions";
+import { writeAudit } from "@/lib/audit/log";
 import { auditActions, auditPage, filtersQuery, hasFilters, parseAuditFilters, parseCursor, recordText } from "@/lib/audit/query";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
@@ -20,6 +21,13 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const ctx = await requireStaffPage("Audit.Log.Read");
   const sp = await searchParams;
   const filters = parseAuditFilters(sp);
+  // A look at one person's or one record's rows is itself recorded, as an export is: who looked, with which filters, and
+  // when. Written before the rows are read, so it is there before anything is shown. A view with neither is not audited.
+  if (filters.who || filters.record) {
+    await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "audit.view.filtered", permission: "Audit.Log.Read",
+      targetType: "audit_log", ip: ctx.ip, after: { who: filters.who, record: recordText(filters.record) || null, action: filters.action,
+        from: filters.from?.toISOString() ?? null, to: filters.to?.toISOString() ?? null } });
+  }
   const [page, actions] = await Promise.all([auditPage(filters, { before: parseCursor(sp, "before"), after: parseCursor(sp, "after") }), auditActions()]);
   const filtered = hasFilters(filters);
   return (
