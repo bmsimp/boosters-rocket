@@ -5,6 +5,7 @@ import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { KIND_LABELS, KIND_RULES, REQUIREMENT_KINDS } from "@/lib/seasons/kinds";
 import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
+import { partsInUse } from "@/lib/settings/parts";
 import { formatMoney } from "@/lib/cents";
 import { stepsOutOfOrder } from "@/lib/seasons/progress";
 import { describeRequirement, getSeasonSetup } from "@/lib/seasons/setup";
@@ -36,10 +37,13 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   if (!season) notFound();
   const canChange = can(ctx.effective, "Season.Steps.ReadWrite"), seesProgress = can(ctx.effective, "Season.Progress.Read");
   // While the club doesn't track payments, no payment requirement can be added (stage 5's slice P5b).
-  const payments = (await paymentTracking()).kind;
+  // While forms or volunteering is coming soon (src/lib/settings/parts.ts), its kind can't be chosen for a new one either.
+  const [{ kind: payments }, parts] = await Promise.all([paymentTracking(), partsInUse()]);
   const kinds: KindChoice[] = REQUIREMENT_KINDS.map((k) => (k === "payment" && payments === "none"
     ? { value: k, label: KIND_LABELS[k], available: false, why: "payments aren't tracked" }
-    : { value: k, label: KIND_LABELS[k], available: KIND_RULES[k] !== null }));
+    : (k === "form" && !parts.forms) || (k === "volunteer" && !parts.volunteering)
+      ? { value: k, label: KIND_LABELS[k], available: false, why: "coming soon" }
+      : { value: k, label: KIND_LABELS[k], available: KIND_RULES[k] !== null }));
   const dated = season.steps.some((s) => s.startsOn !== null || s.endsOn !== null);
   // The current step follows the order of the steps, so one dated out of turn is passed over: staff are told which.
   const outOfOrder = stepsOutOfOrder(season.steps).map((i) => season.steps[i]!.name);

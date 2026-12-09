@@ -6,6 +6,7 @@ import { messageCounts } from "@/lib/messages/staff";
 import { auditCountSince, newestAuditAt } from "@/lib/audit/query";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
+import { partsInUse } from "@/lib/settings/parts";
 import { feedCount } from "@/lib/calendar/feed";
 import { storeWhere } from "@/lib/store/where";
 import { shownItemCount } from "@/lib/store/staff";
@@ -56,6 +57,13 @@ const FACTS: Partial<Record<PageKey, (items: readonly SettingsItem[]) => Promise
     return [
       { key: "links", label: "Calendar links", text: on ? "On" : "Off" },
       { key: "made", label: "Links made", text: String(links) },
+    ];
+  },
+  async parts() {
+    const p = await partsInUse();
+    return [
+      { key: "forms", label: "Forms", text: p.forms ? "In use" : "Coming soon" },
+      { key: "volunteering", label: "Volunteering", text: p.volunteering ? "In use" : "Coming soon" },
     ];
   },
   async store() {

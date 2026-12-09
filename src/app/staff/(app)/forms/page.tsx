@@ -10,6 +10,7 @@ import { StateWords } from "../../../components/state-words";
 import { DataTable } from "../../../components/data-table";
 import { Notice } from "../../../components/notice";
 import { Drawer } from "../../../components/ui";
+import { ComingSoonLine } from "../coming-soon-line";
 import { remindFamilyAction, remindFormAction, saveScheduleAction } from "./actions";
 import { RemindButton, ScheduleForm } from "./forms";
 
@@ -66,6 +67,7 @@ export default async function SignedFormsPage({ searchParams }: { searchParams: 
     <main className="wrap single">
       <h1 className="page-title">Signed forms</h1>
       <p className="lede">Who has signed each of this season&apos;s forms. Open a signed form to see its evidence and download it.</p>
+      <ComingSoonLine part="forms" />
 
       {!matrix && <section className="box" aria-labelledby="none-h"><h2 id="none-h">No current season</h2><p>Once a season is the current one, its forms are listed here.</p></section>}
 

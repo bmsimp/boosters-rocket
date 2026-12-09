@@ -43,6 +43,8 @@ export const SETTINGS_ITEMS = [
     see: "Settings.Club.Read", change: "Settings.Emails.ReadWrite", href: "/staff/settings/emails", owns: ["/staff/settings/emails"] },
   { key: "calendar", kind: "page", group: "Club", title: "Calendar links", keywords: ["calendar", "subscribe", "feed", "ics", "google calendar", "apple calendar", "outlook"],
     see: "Settings.Club.Read", change: "Settings.Calendar.ReadWrite", href: "/staff/settings/calendar", owns: ["/staff/settings/calendar"] },
+  { key: "parts", kind: "page", group: "Club", title: "Forms and volunteering", keywords: ["coming soon", "in use", "forms", "volunteer", "volunteering", "shifts", "sign-ups"],
+    see: "Settings.Club.Read", change: "Settings.Parts.ReadWrite", href: "/staff/settings/parts", owns: ["/staff/settings/parts"] },
   { key: "staff", kind: "page", group: "People and access", title: "Staff", keywords: ["people", "board", "directors", "invite", "add someone", "block"],
     see: "Staff.Users.Read", change: "Staff.Users.ReadWrite", href: "/staff/settings/staff", owns: ["/staff/settings/staff"] },
   { key: "roles", kind: "page", group: "People and access", title: "Roles", keywords: ["permissions", "access", "treasurer", "admin"],

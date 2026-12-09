@@ -1288,3 +1288,39 @@ test("the Health page's line about calls to QuickBooks, for the owner to look at
     await sql`DELETE FROM qbo_call_count`;
   }
 });
+
+/**
+ * Forms and volunteering "coming soon" (issue 214): Settings › Forms and volunteering with forms in use and volunteering
+ * coming soon, the parent's Volunteer page and Display page while it is, the staff Volunteering page's line, and the
+ * parent's Forms page with forms coming soon too, at both widths. Both are put back in use after; nothing is pressed.
+ */
+test("forms and volunteering coming soon, for the owner to look at", async ({ page, context }, info) => {
+  const put = (value: { forms: boolean; volunteering: boolean }) =>
+    sql`INSERT INTO setting (key, value) VALUES ('parts.in_use', ${sql.json(value)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  await put({ forms: true, volunteering: false });
+  try {
+    await page.goto("/staff/settings/parts");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forms and volunteering");
+    await settle(page);
+    await page.screenshot(shot("parts-settings", info.project.name));
+    await page.goto("/staff/volunteer");
+    await expect(page.getByText("Families see volunteering as coming soon.")).toBeVisible();
+    await page.screenshot(shot("parts-staff-volunteer", info.project.name));
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto("/volunteer");
+    await expect(page.getByText("Volunteer sign-ups are coming soon")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("parts-parent-volunteer", info.project.name));
+    await page.goto("/display");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Display");
+    await settle(page);
+    await page.screenshot(shot("parts-parent-display", info.project.name));
+    await put({ forms: false, volunteering: false });
+    await page.goto("/forms");
+    await expect(page.getByText("Forms are coming soon")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("parts-parent-forms", info.project.name));
+  } finally {
+    await put({ forms: true, volunteering: true });
+  }
+});

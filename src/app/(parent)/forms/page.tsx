@@ -6,12 +6,14 @@ import { mySignedDownloads } from "@/lib/forms/my-evidence";
 import { STATE_WORDS } from "@/lib/forms/states";
 import { dueState } from "@/lib/due";
 import { getClubSettings } from "@/lib/settings/club";
+import { partInUse } from "@/lib/settings/parts";
 import { buttonClass } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { List, ListRow } from "../../components/ui/list";
 import type { Tone } from "../../components/ui/tone";
 import { NotSetUpBox } from "../family-boxes";
 import { RequirementDue, RequirementTitle } from "../season-parts";
+import { ComingSoon } from "../coming-soon";
 
 export const metadata = { title: "Forms" };
 
@@ -54,10 +56,12 @@ const stillToSign = (groups: MyFormGroup[]) => groups.some((g) => g.forms.some((
 /**
  * This season's forms for the signed-in family: for the family itself and for each student, every form with how it
  * stands, in words. The family comes from the session and nothing else. Until the club has set forms up, the page
- * says so calmly and asks nothing of the parent.
+ * says so calmly and asks nothing of the parent; while the club has forms set to coming soon, it says only that.
  */
 export default async function FormsPage() {
   const ctx = await requireParentPage("/forms");
+  // While the club has forms set to coming soon, the page says so and nothing else: nothing of the family is read.
+  if (!(await partInUse("forms"))) return <main className="wrap single forms-page"><h1 className="page-title">Forms</h1><ComingSoon part="forms" /></main>;
   const [family, club] = await Promise.all([loadMyFamily(ctx), getClubSettings()]);
   const forms = family ? await loadMyForms(ctx, family) : null;
   // The signed copies the club has kept, of this family's own forms only.
