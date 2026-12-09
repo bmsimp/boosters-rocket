@@ -51,6 +51,9 @@ Read the area documents for every area your slice touches before writing code; a
 | `docs/agents/email-templates.md` | The words of the emails the portal sends: the catalog, fixed parts and fields, the club's saved versions, Settings, Emails, the editor's email mode | `src/lib/email-templates/`, `src/lib/mail/` |
 | `docs/agents/push.md` | Web Push: the portal's keys, a device's subscription (the session's), the opt-in on Display, the queue and its sending, what a push may say | `src/lib/push/`, `public/sw.js`, `src/app/(parent)/display/` |
 | `docs/agents/ui.md` | The component index (need, component, import, don't), the tokens, `booster.css`'s sections, the gallery, and the installed app | `src/app/booster.css`, `src/app/components/`, `src/lib/theme/`, `src/lib/pwa/` |
+| `docs/agents/issue-tracker.md` | Where issues live: GitHub Issues, the private org project, milestones, and drafts for anything private | any issue, ticket, map or plan a skill makes |
+| `docs/agents/triage-labels.md` | The five triage labels the skills apply | triaging an issue |
+| `docs/agents/domain.md` | How skills read `GLOSSARY.md`, `docs/adr/` and, until the glossary exists, `PRODUCT.md`'s terms | naming a domain term, recording a decision |
 
 ### Privacy rules that are never traded
 - The family comes only from the session: `ctx.familyId` (the app's own family record, `AppFamilyId`, which the session stores as that record's id, `parent_auth_session.family_id`) from `requireParentPage()` or `parentAction`. An id from the URL, a form or an action argument is untrusted: look it up within that family, and answer `notFound()` or refuse when it isn't there. A student's id is the app's, the same in every family: a lookup by a student's id is always joined to the family (`studentsStillIn()`).
@@ -180,3 +183,17 @@ Rules for all of them:
 - LF line endings. Small commits. Leave the tree clean. Do not reformat files you are not changing.
 - No new dependency unless the brief names it (the sign-in release's slice SI-7a named `@better-auth/passkey`, pinned with no range).
 - Never push, open a pull request or deploy unless the brief says the owner allowed it.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on bmsimp/boosters-rocket (public), tracked on the private org project Boosters-Rocket #1, where private items are drafts. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five defaults: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the root, made when first needed; until then the terms are in `PRODUCT.md`. See `docs/agents/domain.md`.
