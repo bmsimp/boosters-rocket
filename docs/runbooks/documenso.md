@@ -4,6 +4,12 @@ Parents sign the club's forms inside the portal, in a Documenso the club runs it
 `deploy/compose.yml`, at the address in `DOCUMENSO_URL`). This runbook makes its signing certificate, its first
 account, and connects it to the portal. Documenso's own documentation is at https://docs.documenso.com.
 
+Documenso is optional: it runs only with the compose profile `documenso`, which a club that uses forms turns on with
+`COMPOSE_PROFILES=documenso` in `deploy/.env` (`COMPOSE_PROFILES=documenso,proxy` with this installation's own proxy;
+`deploy/.env.example` explains it), with every Documenso line there filled in. A club without forms skips this
+runbook. An installation that first started without forms needs Documenso's database made first:
+[Forms on an installation that started without them](#forms-on-an-installation-that-started-without-them).
+
 The commands run in `~/booster-rocket/deploy`. Where they say `docker compose`, add the `-f` files and `--profile` you
 start the installation with (for example `docker compose --profile proxy`).
 
@@ -128,3 +134,19 @@ The portal was checked against one version of Documenso (`deploy/compose.yml` na
 moves it is a pull request: read Documenso's release notes for every version in between before merging it, then follow
 [updates](updates.md), and afterwards sign a test form and check the Health page's forms line. Documenso updates its own
 database when it starts, and can't be moved back except by a restore.
+
+## Forms on an installation that started without them
+
+Postgres makes Documenso's role and database on its first start only, and only when `DOCUMENSO_DB_PASSWORD` was set
+then. To turn forms on later:
+
+1. Fill in Documenso's lines of `deploy/.env` ([A first installation](first-install.md#3-fill-in-the-settings), the
+   **With forms** item), the signing certificate first (part 1 above), but leave `COMPOSE_PROFILES` as it is for now.
+2. Make the role, with the same password as `DOCUMENSO_DB_PASSWORD`, and its database:
+   ```bash
+   docker compose exec db psql -U postgres -c "create role documenso login password '<DOCUMENSO_DB_PASSWORD>'"
+   docker compose exec db psql -U postgres -c "create database documenso owner documenso"
+   docker compose exec db psql -U postgres -c "revoke all on database documenso from public"
+   ```
+3. Add `documenso` to `COMPOSE_PROFILES` in `deploy/.env`, start with `docker compose up -d`, and go on from part 2
+   above. The nightly backup takes in Documenso's database from then on.

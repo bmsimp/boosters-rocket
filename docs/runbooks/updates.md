@@ -2,7 +2,9 @@
 
 Updating the portal to a new release, and Documenso or the other images when a dependency update moves them. Pick a
 quiet time: the portal is away for a minute or two. The commands run in `~/booster-rocket/deploy`; add `--profile proxy`
-if you use this installation's proxy.
+if you use this installation's proxy, unless `COMPOSE_PROFILES` in `.env` already names it (a `--profile` typed on the
+command line takes the place of that line). With forms (Documenso), the steps about Documenso apply; without, skip
+them.
 
 ## 1. Before anything
 
@@ -16,8 +18,13 @@ if you use this installation's proxy.
    "change your .env" means a new line to fill in: `.env.example` has it. A release that moves Postgres to a new major
    version says so: follow [Moving to a new major version of Postgres](#moving-to-a-new-major-version-of-postgres)
    instead of part 2.
-3. Back up both databases: `docker compose run --rm backup --now`. Note the time in the file names it prints: it is the
+3. Back up the databases: `docker compose run --rm backup --now`. Note the time in the file names it prints: it is the
    way back. The start in part 2 checks for it: see [When the start stops for a backup](#when-the-start-stops-for-a-backup).
+4. Once, if Documenso was running before Documenso became optional (`deploy/compose.yml` with `profiles: ["documenso"]`
+   is that change): add `COMPOSE_PROFILES=documenso` to `.env` before you update, or `COMPOSE_PROFILES=documenso,proxy`
+   with this installation's proxy (then leave `--profile proxy` off every command from now on). Without it, the update
+   runs the portal without Documenso and forms can't be signed. Your Documenso lines stay as they are. Check it after
+   part 2: `docker compose ps` lists `documenso`.
 
 ## 2a. With the published image
 
@@ -47,7 +54,7 @@ if you use this installation's proxy.
 
 ## 3. Check it
 
-1. `docker compose ps`: `app` and `documenso` say `healthy`, `migrate` says `Exited (0)`. If `migrate` failed,
+1. `docker compose ps`: `app` (and `documenso`, with forms) say `healthy`, `migrate` says `Exited (0)`. If `migrate` failed,
    `docker compose logs migrate` says why, and the app was not started on a database it couldn't bring up to date.
    One reason is the backup check, below. Another is a change the database refuses: the log shows a line starting
    "migration failed: Failed query", followed by the change itself, in which you'll find the words "Migration ...
