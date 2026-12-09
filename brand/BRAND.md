@@ -35,7 +35,7 @@ Implementation:
 
 **Mark ("Afterburn"):** a rocket climbing up and to the right, leaving a smoke trail shaped like a checkmark (balance paid, shift filled). The trail runs hot → cool: flame red at the engine, ember, glow, then white.
 
-All files in `logos/` have **text converted to outlines** (no fonts needed). Ready-made PNG/PDF/EPS/icons are in `exports/`.
+All files in `logos/` have **text converted to outlines** (no fonts needed). Ready-made PNG/PDF/EPS/icons are in the private brand repository, `Boosters-Rocket/brand`.
 
 | File (`logos/`) | Use |
 |---|---|
@@ -49,7 +49,7 @@ All files in `logos/` have **text converted to outlines** (no fonts needed). Rea
 | `lockup-stacked-color.svg`, `-color-dark-bg.svg`, `-mono.svg` | Mark over "BOOSTERS / ROCKET" |
 | `powered-by-color-light.svg`, `-color-dark.svg`, `-mono.svg` | Co-branding badge; readable at 20 px tall |
 
-Also in `exports/`: `icons/` (16, 32, 48, 180, 192, 512, maskable 512, favicon.ico/svg) and `social/github-social-preview-1280x640.png`.
+Also in the brand repository: `icons/` (16, 32, 48, 180, 192, 512, maskable 512, favicon.ico/svg) and `social/github-social-preview-1280x640.png`.
 
 Rules:
 - Clear space: half the mark's height on every side.
