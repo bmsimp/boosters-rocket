@@ -17,7 +17,7 @@ export function EmailLinkBody({ token, usable }: { token: string; usable: boolea
     safely(() => confirmEmailLinkAction(token), { ok: false as const, errors: [EMAIL_LINK_COPY.failed] }), null);
   const title = <h1 className="page-title">{EMAIL_LINK_COPY.title}</h1>;
   if (result?.ok) return <>{title}<Changed message={result.message} /></>;
-  if (!usable) return <>{title}<p role="status">{EMAIL_LINK_COPY.linkNoGood}</p></>;
+  if (!usable) return <>{title}<Notice tone="info">{EMAIL_LINK_COPY.linkNoGood}</Notice></>;
   return (
     <>
       {title}
@@ -38,7 +38,7 @@ function Changed({ message }: { message: string }) {
   return (
     <>
       <Notice tone="done" ref={line} tabIndex={-1}>{message}</Notice>
-      <p><LinkButton plain href="/sign-in">{EMAIL_LINK_COPY.signIn}</LinkButton></p>
+      <p><LinkButton size="lg" href="/sign-in">{EMAIL_LINK_COPY.signIn}</LinkButton></p>
     </>
   );
 }

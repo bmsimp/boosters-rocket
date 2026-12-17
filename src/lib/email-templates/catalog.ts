@@ -274,7 +274,7 @@ export const staffEmailConfirm: EmailDef<{ link: string }> = {
 };
 
 export const staffEmailNotice: EmailDef<Record<string, never>> = {
-  key: "email_change_staff_notice", group: "Sign-in", title: "Your sign-in email, changed by the club", sentWhen: "To the old address, when staff change a parent's sign-in email.",
+  key: "email_change_staff_notice", group: "Sign-in", title: "Your sign-in email, a change asked for by the club", sentWhen: "To the old address, when staff ask to change a parent's sign-in email.",
   fields: COMMON,
   values: (_d, b) => common(b),
   fixed: [
