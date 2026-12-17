@@ -857,7 +857,7 @@ test("the Display page's notifications card, off and on, for the owner to look a
 // count and Your orders (light and dark), an item, the Bag with its checkout, an order paid and ready to pick up, and
 // the staff Store items, Store orders and Settings, Store, at each project's width. The seed's store is the portal's
 // own, paid at the booster table: a store plugin's pages are the same but for the pay button's words. Nothing is
-// pressed, so the seed is left as it was.
+// pressed, and "No store", set for one picture of Store settings, is put back.
 test("the store, for the owner to look at", async ({ page, context }, info) => {
   await page.goto("/staff/store/items");
   await expect(page.getByRole("heading", { level: 1, name: "Store items" })).toBeVisible();
@@ -871,6 +871,16 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
   await expect(page.getByRole("heading", { level: 1, name: "Store" })).toBeVisible();
   await settle(page);
   await page.screenshot(shot("store-staff-settings", info.project.name));
+  const [where] = await sql`SELECT value FROM setting WHERE key = 'store.where'`;
+  try {
+    await sql`UPDATE setting SET value = ${sql.json({ where: "none" })} WHERE key = 'store.where'`;
+    await page.goto("/staff/settings/store");
+    await expect(page.getByRole("radio", { name: /^No store/ })).toBeChecked();
+    await settle(page);
+    await page.screenshot(shot("store-staff-settings-none", info.project.name));
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(where!.value)} WHERE key = 'store.where'`;
+  }
 
   await context.addCookies([parentSessionCookie()]);
   for (const scheme of SCHEMES) {
