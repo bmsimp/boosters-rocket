@@ -140,9 +140,12 @@ It saves the default as the next version, so it can be undone from Earlier versi
 - The pure parts (catalog, body check and render, the mail's frame) are in `src/lib/email-templates/`, so the
   editor's page can draw the preview in the browser; the reads and writes stay in `src/lib/mail/`.
 - One table, `email_template_version`, holds every version; an email with no row has its default words.
-- "Family name" is left for later: no sender passes a family's name today. The tests' hourly limit is counted from the
-  person's own `email_template.test` audit rows. Words set aside after a release are said on the list, the email's
-  page and the Settings rail, not yet on Health.
+- The tests' hourly limit is counted from the person's own `email_template.test` audit rows.
+- Since issue #194 (2026-12-17): "Family name" is offered by the four emails above that name it (Signed copy, Please
+  sign, Volunteering due, Something's due), with the sample "Ortiz family", filled with the name of the family's own
+  record and left out (its paragraph) for a family with none. Words set aside after a release are said on Health too,
+  by the line "Email words", only while some are; it reads the list's standings when the page is drawn, so there is
+  no start-up check.
 
 ## The owner's answers (2026-11-28)
 

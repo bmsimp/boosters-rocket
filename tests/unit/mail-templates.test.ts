@@ -189,3 +189,53 @@ describe("checkTemplate()", () => {
     expect(JSON.stringify(r)).toContain("\"xy\"");
   });
 });
+
+describe("the Family name field", () => {
+  const FAMILY_EMAILS = ["form_copy", "form_reminder", "volunteer_due", "requirement_due"];
+  const familyLine = (key: string) => {
+    const e = emailByKey(key)!;
+    const d = defaultTemplate(e);
+    return { subject: d.subject, body: { ...d.body, content: [{ type: "paragraph", content: [{ type: "text", text: "For the " }, { type: "field", attrs: { id: "familyName" } }, { type: "text", text: "." }] }, ...d.body.content] } };
+  };
+  const copy = { formTitle: "Release", forName: "Maya", pdf: null, link: "https://p/f" };
+  const reminder = { formTitle: "Release", forNames: ["Maya"], due: "Sep 4", link: "https://p/forms" };
+  const volunteer = { dueWords: "Friday", daysLeft: 7, items: [{ title: "Hours", whoMust: "Anyone", standing: "2 of 6" }], link: "https://p/v" };
+  const requirement = { dueWords: "Friday", daysLeft: 3, items: [{ title: "Fee", forName: "Maya", standing: "Not paid yet" }], season: "https://p/season", payments: null };
+
+  it("is offered, labelled Family name with the sample Ortiz family, by the four emails about one family and no other", () => {
+    for (const e of EMAILS) {
+      const f = (e.fields as { id: string; label: string; sample: string }[]).find((x) => x.id === "familyName");
+      if (FAMILY_EMAILS.includes(e.key)) expect(f, e.key).toEqual({ id: "familyName", label: "Family name", sample: "Ortiz family" });
+      else expect(f, e.key).toBeUndefined();
+    }
+  });
+
+  it("leaves the default words as they were, byte for byte, whatever name a send passes", () => {
+    const named = { familyName: "Ortiz <family>" };
+    expect(now.signedFormCopyMessage(B, "a@x.org", { ...copy, ...named })).toEqual(before.signedFormCopyMessage(B, "a@x.org", copy));
+    expect(now.formReminderMessage(B, "a@x.org", { ...reminder, ...named })).toEqual(before.formReminderMessage(B, "a@x.org", reminder));
+    expect(now.volunteerDueMessage(B, "a@x.org", { ...volunteer, ...named })).toEqual(before.volunteerDueMessage(B, "a@x.org", volunteer));
+    expect(now.requirementDueMessage(B, "a@x.org", { ...requirement, ...named })).toEqual(before.requirementDueMessage(B, "a@x.org", requirement));
+  });
+
+  it("fills the club's words with the name, escaped, and leaves its paragraph out for a family with none", () => {
+    for (const key of FAMILY_EMAILS) expect(checkTemplate(rulesOf(emailByKey(key)!), familyLine(key)).ok, key).toBe(true);
+    const b = (key: string) => ({ ...B, templates: { [key]: familyLine(key) } });
+    const sends = (name: string | null | undefined) => [
+      now.signedFormCopyMessage(b("form_copy"), "a@x.org", { ...copy, familyName: name }),
+      now.formReminderMessage(b("form_reminder"), "a@x.org", { ...reminder, familyName: name }),
+      now.volunteerDueMessage(b("volunteer_due"), "a@x.org", { ...volunteer, familyName: name }),
+      now.requirementDueMessage(b("requirement_due"), "a@x.org", { ...requirement, familyName: name }),
+    ];
+    for (const m of sends("Ortiz <b>& Sons</b>")) {
+      expect(m.text).toContain("For the Ortiz <b>& Sons</b>.");
+      expect(m.html).toContain("For the Ortiz &lt;b&gt;&amp; Sons&lt;/b&gt;.");
+      expect(m.html).not.toContain("<b>& Sons");
+    }
+    for (const name of [null, undefined, "  "]) for (const m of sends(name)) expect(`${m.text} ${m.html}`).not.toContain("For the");
+  });
+
+  it("shows its sample in the preview", () => {
+    for (const key of FAMILY_EMAILS) expect(sampleEmail(emailByKey(key)!, B, "a@x.org", familyLine(key) as never).text).toContain("For the Ortiz family.");
+  });
+});

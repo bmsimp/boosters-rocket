@@ -207,6 +207,16 @@ Intuit's own count decides. Changes sent to QuickBooks and calls to a sandbox co
   password (enter it again under **Outgoing mail**); for Microsoft 365, the mailbox renamed, or the app's permission removed
   (run the mail script again, [outgoing mail](mail.md#the-portal-microsoft-365)). Send a test email after the fix.
 
+## Email words
+
+Shown only while the club's own words for one or more emails have been set aside.
+
+- **"Needs a look"**: an update of the portal changed some emails (what they can say, or the parts the portal always
+  writes), so the words the club saved for them no longer fit, and those emails are sent with their default words
+  until someone looks. Nothing is lost: the club's words are kept. **Open emails** goes to **Settings**, **Emails**,
+  where each such email reads "Needs a look". Open it, put the words right (or press **Use the default words**), and
+  **Save the email**. The line goes once no email needs a look.
+
 ## Volunteer reminders
 
 The emails the worker sends the day before each volunteer shift, and 14 and 3 days before a volunteer due date, from

@@ -9,7 +9,7 @@ import { asc, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db/client";
 import {
-  auditLog, formReminderClaim, formReminderRound, formWithdrawal, parent, qboCustomer, requirement, requirementProgress, role, roleAssignment, roleRule, season, setting, signatureConsent, signatureRequest,
+  auditLog, family, formReminderClaim, formReminderRound, formWithdrawal, parent, qboCustomer, requirement, requirementProgress, role, roleAssignment, roleRule, season, setting, signatureConsent, signatureRequest,
   signedFormEvidence, signedFormFile,
 } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
@@ -34,6 +34,7 @@ import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpe
 import { addToCache, fam, moveInCache, par, seedParentSettings } from "../helpers/roster-cache";
 import { subjectColumns, syncAppRecords } from "../helpers/app-records";
 import { familyRecord, studentRecord } from "../helpers/volunteer";
+import { FAMILY_LINE, familyLine, saveFamilyNameWords } from "../helpers/email-words";
 
 /**
  * Signed forms for staff (v1 spec §9.3): the matrix, one request and one signed form's evidence (each audited when
@@ -286,6 +287,32 @@ describe("reminders", () => {
       expect(row).toMatchObject({ actorId: writer.id, permission: "Forms.Signature.ReadWrite" });
       expect(JSON.stringify(row.after)).not.toContain("@");
     }
+  });
+
+  it("fills the club's Family name field with each family's own name, escaped, and leaves its line out for a family with none", async () => {
+    await saveFamilyNameWords("form_reminder");
+    const travel = await requirementIdOf("Travel consent");
+    const [aId, bId] = [await familyRecord(FAMILY_A.family.qboId), await familyRecord(FAMILY_B.family.qboId)];
+    const named = async (aName: string | null, bName: string | null) => {
+      await db.update(family).set({ name: aName }).where(eq(family.id, aId));
+      await db.update(family).set({ name: bName }).where(eq(family.id, bId));
+      await db.delete(formReminderClaim);
+      mail.outbox.length = 0;
+      await remindFormAction(travel);
+      const toA = mail.outbox.filter((m) => m.to === FAMILY_A.parent.email), toB = mail.outbox.filter((m) => m.to === FAMILY_B.parent.email);
+      expect([toA.length, toB.length]).toEqual([1, 1]);
+      return [toA[0]!, toB[0]!] as const;
+    };
+    let [toA, toB] = await named("Alderquist Family QF1", "Brackenmoor Family QF2");
+    expect(toA.text).toContain(familyLine("Alderquist Family QF1"));
+    expect(toB.text).toContain(familyLine("Brackenmoor Family QF2"));
+    expect(`${toA.subject} ${toA.text} ${toA.html}`).not.toContain("QF2");
+    expect(`${toB.subject} ${toB.text} ${toB.html}`).not.toContain("QF1");
+    [toA, toB] = await named("Alder <b>& Co</b>", null);
+    expect(toA.html).toContain("Alder &lt;b&gt;&amp; Co&lt;/b&gt;");
+    expect(toA.html).not.toContain("<b>& Co");
+    expect(toB.text).not.toContain(FAMILY_LINE.before);
+    expect(toB.text.startsWith("A friendly reminder")).toBe(true);
   });
 
   it("for a form, reminds each family's own guardians, never a blocked one, and each at most once a day", async () => {

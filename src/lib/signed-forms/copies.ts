@@ -5,7 +5,7 @@ import "server-only";
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { env } from "@/env";
 import { db } from "@/lib/db/client";
-import { guardian, parent, signedFormCopy, signedFormEvidence, signedFormFile } from "@/lib/db/schema";
+import { family, guardian, parent, signedFormCopy, signedFormEvidence, signedFormFile } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { FORMS_WORKER, signedWithin } from "@/lib/forms/requests";
 import { signedFormCopyMessage } from "@/lib/mail/messages";
@@ -67,7 +67,11 @@ export async function sendOwedCopies(): Promise<CopyCounts> {
         continue;
       }
       const forName = evidence.subjectName ?? evidence.familyName ?? "your family";
-      const message = signedFormCopyMessage(await currentBrand(), to.email, { formTitle: evidence.formTitle, forName, pdf, parts: sealed.length,
+      // The Family name field: the family this copy is sent through, the guardian's own. The evidence keeps its name;
+      // a form whose student moved goes through the family it was signed in, read by its id.
+      const familyName = String(to.familyId) === String(evidence.familyId) ? evidence.familyName
+        : (await db.select({ name: family.name }).from(family).where(eq(family.id, to.familyId)))[0]?.name ?? null;
+      const message = signedFormCopyMessage(await currentBrand(), to.email, { familyName, formTitle: evidence.formTitle, forName, pdf, parts: sealed.length,
         link: sealed.length > 1 ? parentFormLink(evidence.requestId) : parentDownloadLink(evidence.requestId) });
       const sent = await sendMail(message, { purpose: "form_copy", actor: FORMS_WORKER });
       const how = pdf ? "attached" : "link";

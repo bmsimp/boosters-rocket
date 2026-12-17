@@ -7,7 +7,7 @@ import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { env } from "@/env";
 import { db } from "@/lib/db/client";
-import { formReminderClaim, formReminderRound, guardian, parent, requirement, signatureRequest, type FormReminders } from "@/lib/db/schema";
+import { family, formReminderClaim, formReminderRound, guardian, parent, requirement, signatureRequest, type FormReminders } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { getFormsConfig } from "@/lib/forms/settings";
 import { formReminderMessage } from "@/lib/mail/messages";
@@ -28,6 +28,7 @@ import { loadSeasonFamilies } from "@/lib/seasons/subjects";
 import { dateWords } from "@/lib/volunteer/clock";
 import { currentSeason, seasonForms } from "./matrix";
 import { REMINDER_HOUR, clubHour, isReminderDay, parseSchedule, whoStillHasToSign } from "./rules";
+import type { AppFamilyId } from "@/lib/families/ids";
 
 /** A family is named by the app's own id, as text (a uuid, checked by remindNow()). */
 export type ReminderScope = { kind: "form"; requirementId: string } | { kind: "family"; familyId: string } | { kind: "request"; requestId: string };
@@ -39,7 +40,7 @@ type Done<T = object> = ({ ok: true } & T) | { ok: false; errors: string[] };
 const base = () => env.APP_URL.replace(/\/+$/, "");
 
 /** One guardian to remind about one form: the people it is for, and the request to link to when there is just one. */
-type Owed = { requirementId: string; parentId: string; names: string[]; requestIds: (string | null)[] };
+type Owed = { requirementId: string; parentId: string; names: string[]; requestIds: (string | null)[]; familyIds: AppFamilyId[] };
 
 /**
  * Who is owed a reminder now, for the current season's forms with a template: for each family or student a form is
@@ -88,8 +89,9 @@ async function owedReminders(scope: ReminderScope | null, requirementIds: string
         const mode = f.row.form?.signers ?? "any";
         for (const parentId of whoStillHasToSign(mode, request, links.filter((l) => String(l.familyId) === String(fam.id)))) {
           const key = `${r.id}|${parentId}`;
-          const o = owed.get(key) ?? { requirementId: r.id, parentId, names: [], requestIds: [] };
+          const o = owed.get(key) ?? { requirementId: r.id, parentId, names: [], requestIds: [], familyIds: [] };
           o.names.push(subject.name); o.requestIds.push(request?.id ?? null);
+          if (!o.familyIds.some((id) => String(id) === String(fam.id))) o.familyIds.push(fam.id);
           owed.set(key, o);
         }
       }
@@ -112,12 +114,17 @@ async function sendOwed(o: { owed: Owed[]; forms: { id: string; title: string; d
     const got = new Set(claimed.map((c) => c.parentId));
     const counts: ReminderCounts = { emailed: 0, failed: 0, alreadyToday: mine.length - got.size };
     const people = got.size === 0 ? [] : await db.select({ id: parent.id, email: parent.email }).from(parent).where(inArray(parent.id, [...got]));
+    // The Family name field: the name of the one family a reminder is about, read only for the families already owed;
+    // a guardian of two families reminded of both at once is given none, so the paragraph with it is left out.
+    const theirFamilies = [...new Set(mine.filter((m) => got.has(m.parentId) && m.familyIds.length === 1).map((m) => m.familyIds[0]!))];
+    const names = theirFamilies.length === 0 ? new Map<string, string | null>()
+      : new Map((await db.select({ id: family.id, name: family.name }).from(family).where(inArray(family.id, theirFamilies))).map((f) => [String(f.id), f.name]));
     const brand = await currentBrand();
     for (const x of mine.filter((m) => got.has(m.parentId))) {
       const to = people.find((p) => p.id === x.parentId);
       if (!to) { counts.failed++; continue; }
       const only = x.requestIds.length === 1 ? x.requestIds[0] : null;
-      const sent = await sendMail(formReminderMessage(brand, to.email, { formTitle: form.title, forNames: [...new Set(x.names)], due: form.dueOn ? dateWords(form.dueOn) : null, pastDue: form.dueOn !== null && form.dueOn < how.today,
+      const sent = await sendMail(formReminderMessage(brand, to.email, { familyName: x.familyIds.length === 1 ? names.get(String(x.familyIds[0])) ?? null : null, formTitle: form.title, forNames: [...new Set(x.names)], due: form.dueOn ? dateWords(form.dueOn) : null, pastDue: form.dueOn !== null && form.dueOn < how.today,
         link: only ? `${base()}/forms/${only}` : `${base()}/forms` }), { purpose: "form_reminder", actor: op.actor, ip: op.ip });
       if (sent.ok) { counts.emailed++; total.guardians.add(x.parentId); } else counts.failed++;
     }

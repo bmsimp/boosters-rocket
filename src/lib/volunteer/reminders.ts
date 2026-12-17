@@ -7,7 +7,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { guardian, parent, requirement, season, seasonStep, volunteerEvent, volunteerReminder, volunteerShift, volunteerSignup } from "@/lib/db/schema";
+import { family, guardian, parent, requirement, season, seasonStep, volunteerEvent, volunteerReminder, volunteerShift, volunteerSignup } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { studentsStillIn } from "@/lib/families/session-family";
@@ -137,6 +137,9 @@ async function nudges(today: string, now: Date): Promise<{ sent: number; failed:
     .orderBy(asc(guardian.familyId), asc(parent.createdAt), asc(parent.id));
   const emails = owed.flatMap((o) => people.filter((p) => String(p.familyId) === String(o.familyId))
     .map((p) => ({ ...o, parentId: p.parentId, email: p.email, key: nudgeKey(o.familyId, o.dueOn, p.parentId) })));
+  // The Family name field: each owed family's own name, read only for the families already owed.
+  const names = new Map((await db.select({ id: family.id, name: family.name }).from(family)
+    .where(inArray(family.id, [...new Map(owed.map((o) => [String(o.familyId), o.familyId])).values()]))).map((f) => [String(f.id), f.name]));
   let sent = 0, failed = 0, tried = 0;
   const brand = await currentBrand();
   for (const kind of ["due_14", "due_3"] as const) {
@@ -147,7 +150,7 @@ async function nudges(today: string, now: Date): Promise<{ sent: number; failed:
       const id = await claim(kind, e.key, e.familyId, now);
       if (!id) continue;
       tried++;
-      const out = await sendMail(volunteerDueMessage(brand, e.email, { dueWords: dateWords(e.dueOn), daysLeft: e.days, items: e.items, link: volunteerLink() }), { purpose: "volunteer_reminder", actor: ACTOR });
+      const out = await sendMail(volunteerDueMessage(brand, e.email, { familyName: names.get(String(e.familyId)) ?? null, dueWords: dateWords(e.dueOn), daysLeft: e.days, items: e.items, link: volunteerLink() }), { purpose: "volunteer_reminder", actor: ACTOR });
       await settle(id, out.ok);
       if (out.ok) sent++; else failed++;
       // A volunteer requirement's due date is a due date to the parent's choice (docs/agents/push.md).

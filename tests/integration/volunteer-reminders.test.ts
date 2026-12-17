@@ -9,13 +9,14 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parent, requirement, requirementProgress, setting, volunteerReminder } from "@/lib/db/schema";
+import { auditLog, family as familyRow, parent, requirement, requirementProgress, setting, volunteerReminder } from "@/lib/db/schema";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
 import { REMINDER_BATCH, REMINDERS_JOB, nudgeKey, sendVolunteerReminders } from "@/lib/volunteer/reminders";
 import { resetDb, seedWorkingMail } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
-import { seedEvent, seedOutsideCredit, seedSignup } from "../helpers/volunteer";
+import { familyRecord, seedEvent, seedOutsideCredit, seedSignup } from "../helpers/volunteer";
+import { FAMILY_LINE, familyLine, saveFamilyNameWords } from "../helpers/email-words";
 import { recordOfCustomer, subjectColumns } from "../helpers/app-records";
 
 /**
@@ -177,6 +178,19 @@ describe("the nudges before a due date", () => {
       ["due_3", nudgeKey(famA, "2027-03-13", a.identity.parentId), String(famA)],
       ["due_3", nudgeKey(famB, "2027-03-13", b.identity.parentId), String(famB)],
     ].sort());
+  });
+
+  it("fills the club's Family name field with the family's own name, and leaves its line out for a family with none", async () => {
+    const { a, b } = await due();
+    await saveFamilyNameWords("volunteer_due");
+    await db.update(familyRow).set({ name: null }).where(eq(familyRow.id, await familyRecord(FAMILY_A.family.qboId)));
+    await db.update(familyRow).set({ name: "Brackenmoor Family QF4" }).where(eq(familyRow.id, await familyRecord(FAMILY_B.family.qboId)));
+    expect(await sendVolunteerReminders(at("2027-03-10T09:30:00Z"))).toEqual({ sent: 3, failed: 0 });
+    expect(to(b)).toHaveLength(2);
+    for (const m of to(b)) expect(m.text).toContain(familyLine("Brackenmoor Family QF4"));
+    expect(to(a)).toHaveLength(1);
+    expect(to(a)[0]!.text).not.toContain(FAMILY_LINE.before);
+    expect(to(a)[0]!.text + to(a)[0]!.html).not.toContain("QF4");
   });
 
   it("never sends a nudge again whose claim was carried over from before volunteering moved to the app's ids", async () => {
