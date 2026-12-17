@@ -69,19 +69,19 @@ const WAITS_MS = [3_000, 6_000, 12_000, 24_000];
 export function FinishingNote({ requestId }: { requestId: string }) {
   const [tries, setTries] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
-  const ask = useCallback(async () => {
-    const r = await safely(() => checkFormAction(requestId), failed);
+  const ask = useCallback(async (press: boolean) => {
+    const r = await safely(() => checkFormAction(requestId), failed, { press });
     setResult(r.ok ? null : r);
     setTries((n) => n + 1);
   }, [requestId]);
   useEffect(() => {
     if (tries >= WAITS_MS.length) return;
-    const timer = setTimeout(() => { void ask(); }, WAITS_MS[tries]);
+    const timer = setTimeout(() => { void ask(false); }, WAITS_MS[tries]);
     return () => clearTimeout(timer);
   }, [tries, ask]);
   return (
     <div className="one-button">
-      {tries >= WAITS_MS.length && <button type="button" className="btn btn-outlined" onClick={() => { void ask(); }}>Check again</button>}
+      {tries >= WAITS_MS.length && <button type="button" className="btn btn-outlined" onClick={() => { void ask(true); }}>Check again</button>}
       <Outcome result={result} />
     </div>
   );
@@ -108,7 +108,7 @@ export function SigningFrame({ requestId, frameUrl, origin, title }: { requestId
   const [result, setResult] = useState<Result | null>(null);
   const check = useCallback(async () => {
     setChecking(true);
-    const r = await safely(() => checkFormAction(requestId), failed);
+    const r = await safely(() => checkFormAction(requestId), failed, { press: false }); // Documenso's word, not a press here
     setResult(r);
     setChecking(false);
   }, [requestId]);
