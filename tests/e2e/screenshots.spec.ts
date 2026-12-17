@@ -1349,3 +1349,16 @@ test("forms and volunteering coming soon, for the owner to look at", async ({ pa
     await put({ forms: true, volunteering: true });
   }
 });
+
+test("the staff sign-in page after a sign-in that didn't finish, for the owner to look at", async ({ page, context }, info) => {
+  // Issue #200, at both widths, light and dark: signed out (this file's staff cookie taken off again), its one message
+  // above the sign-in buttons. The browser seed sets up no staff sign-in, so the page says so under it.
+  await context.clearCookies();
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/api/auth/staff/callback/google?state=e2e-no-such-state&code=x");
+    await expect(page.getByRole("alert")).toContainText("That sign-in didn't finish. Please try again.");
+    await settle(page);
+    await page.screenshot(shot(`staff-sign-in-unfinished-${scheme}`, info.project.name));
+  }
+});
