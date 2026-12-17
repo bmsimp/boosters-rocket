@@ -1,7 +1,9 @@
 import { requireStaffPage } from "@/lib/guards";
 import { listRoles } from "@/lib/staff/roles";
 import { checklistView } from "@/lib/permissions/checklist";
-import { ADMIN_ONLY_WORDS } from "@/lib/permissions/words";
+import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
+import { PERMISSION_AREAS, PERMISSION_WORDS } from "@/lib/permissions/words";
+import { permissionsHiddenWhileOff } from "@/plugins";
 import { DeleteRole, RoleForm } from "./role-form";
 
 import { SettingsHeader } from "../back-to-settings";
@@ -13,12 +15,20 @@ const people = (n: number) => (n === 0 ? "Nobody holds this role yet." : `${n} $
 export default async function RolesPage() {
   const ctx = await requireStaffPage("Admin.Roles.ReadWrite");
   const roles = await listRoles();
+  // A plugin's own permissions are left out while it is off; a role keeps any it holds (./actions.ts).
+  const hidden = await permissionsHiddenWhileOff();
+  const shown = (p: Permission) => !hidden.has(p);
+  const areas = PERMISSION_AREAS.map((a) => ({ area: a.area, permissions: a.permissions.filter(shown) })).filter((a) => a.permissions.length > 0);
+  const view = (r: (typeof roles)[number]) => {
+    const v = checklistView({ include: r.include, exclude: r.exclude });
+    return { ...v, granted: v.granted.filter(shown) };
+  };
   return (
     <main className="wrap single roles-page">
       <SettingsHeader effective={ctx.effective} title="Roles" lede="A role is a set of things staff may do. Tick what each role lets its people do, then save. A person can hold more than one role, and gets everything their roles give." />
       <section className="box roles-admin-only" aria-labelledby="admin-only-h"><h2 id="admin-only-h">What only an Admin can do</h2>
         <p>No other role can be given these. The audit log is one, as its rows hold staff notes about parents.</p>
-        <ul>{ADMIN_ONLY_WORDS.map((w) => <li key={w}>{w}</li>)}</ul>
+        <ul>{ADMIN_ONLY.filter(shown).map((p) => <li key={p}>{PERMISSION_WORDS[p]}</li>)}</ul>
       </section>
       {roles.map((r) => (
         <section className="box" key={r.id} aria-labelledby={`role-${r.id}`}>
@@ -26,13 +36,13 @@ export default async function RolesPage() {
           <p>{people(r.members)}</p>
           {r.builtin ? <p>Holds every permission, the Admin-only ones too. It can&apos;t be changed or deleted.</p> : (
             <>
-              <RoleForm role={{ id: r.id, name: r.name, members: r.members, ...checklistView({ include: r.include, exclude: r.exclude }) }} />
+              <RoleForm areas={areas} role={{ id: r.id, name: r.name, members: r.members, ...view(r) }} />
               <DeleteRole role={{ id: r.id, name: r.name, members: r.members }} />
             </>
           )}
         </section>
       ))}
-      <section className="box" aria-labelledby="new-role"><h2 id="new-role">New role</h2><RoleForm /></section>
+      <section className="box" aria-labelledby="new-role"><h2 id="new-role">New role</h2><RoleForm areas={areas} /></section>
     </main>
   );
 }

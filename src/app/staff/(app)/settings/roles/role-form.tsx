@@ -2,13 +2,15 @@
 import { ActionOutcome, Notice } from "@/app/components/notice";
 import { startTransition, useActionState, useState } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { PERMISSION_AREAS, PERMISSION_WORDS, readTwinOf, withReadTwins } from "@/lib/permissions/words";
+import { PERMISSION_WORDS, readTwinOf, withReadTwins } from "@/lib/permissions/words";
 import type { Permission } from "@/lib/permissions/registry";
 import { deleteRoleAction, saveRoleChecklistAction } from "./actions";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 export type RoleView = { id: string; name: string; members: number; granted: Permission[]; patterns: boolean };
+/** The checklist's areas as the page offers them: a plugin's own permissions are left out while it is off. */
+export type RoleAreas = { area: string; permissions: Permission[] }[];
 
 function Outcome({ state }: { state: Done | null }) {
   if (!state) return null;
@@ -20,7 +22,7 @@ function Outcome({ state }: { state: Done | null }) {
  * ticking one ticks the other and holds it there. The form keeps its values in state and uses no form `action`: React
  * resets a form after one, and a refusal would lose the ticks (see ../settings/quickbooks/forms.tsx).
  */
-export function RoleForm({ role }: { role?: RoleView }) {
+export function RoleForm({ role, areas }: { role?: RoleView; areas: RoleAreas }) {
   const [name, setName] = useState(role?.name ?? "");
   // Started from what a save writes: a change the role holds brings its "see" permission, ticked here as it will be saved.
   const [ticked, setTicked] = useState<Set<Permission>>(new Set(withReadTwins(role?.granted ?? [])));
@@ -48,7 +50,7 @@ export function RoleForm({ role }: { role?: RoleView }) {
       {added.length > 0 && (
         <Notice tone="warning" live="none" className="role-patterns">It doesn&apos;t give {added.map((p) => `“${PERMISSION_WORDS[p]}”`).join(" or ")} today, though a change it can make comes with it. Saving gives it.</Notice>
       )}
-      {PERMISSION_AREAS.map((a) => (
+      {areas.map((a) => (
         <fieldset key={a.area} className="checks role-area">
           <legend>{a.area}</legend>
           {a.permissions.map((p) => {

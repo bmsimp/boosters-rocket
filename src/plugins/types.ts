@@ -115,11 +115,13 @@ export type AccountingAbility = (typeof ACCOUNTING_ABILITIES)[number];
 export type BooksNouns = { books: string; customer: string; customers: string };
 
 /**
- * A permission the plugin brings, named here with whether it is Admin-only. Its name is in the registry
+ * A permission the plugin names, with whether it is Admin-only. Its name is in the registry
  * (src/lib/permissions/registry.ts, and ADMIN_ONLY when it is) and its words and area in src/lib/permissions/words.ts,
- * as every permission's; tests/unit/plugin-manifest.test.ts holds the two to each other.
+ * as every permission's; tests/unit/plugin-manifest.test.ts holds the two to each other. `own`: the plugin brings it of
+ * its own (QuickBooks' Balances), so the roles checklist leaves it out while the plugin is off
+ * (permissionsHiddenWhileOff(), ./index.ts); false for a core permission the plugin uses (the store's, in Stripe's).
  */
-export type PluginPermission = { name: Permission; adminOnly: boolean };
+export type PluginPermission = { name: Permission; adminOnly: boolean; own: boolean };
 
 /** A page the plugin brings: a staff menu entry, a parent tab, a Settings page or a page of its own, by address. */
 export type PluginPage = { path: string; door: "staff" | "parent"; permission: Permission | null };
