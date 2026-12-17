@@ -156,7 +156,7 @@ const GUARDIAN_EVENT = "guardianSaved";
 const MAY_GUARDIAN_EVENT = ["src/lib/families/guardian-events.ts", "src/lib/parents/guardians.ts", "src/lib/parents/people.ts"];
 /** The same for a person's or a family's details (slice P6): the contact edits' save and the email change's confirmation. */
 const DETAILS_EVENT = "detailsSaved";
-const MAY_DETAILS_EVENT = ["src/lib/families/events.ts", CONTACT_EDITS, EMAIL_CHANGE];
+const MAY_DETAILS_EVENT = ["src/lib/families/events.ts", CONTACT_EDITS, "src/lib/parents/email-address.ts"];
 /**
  * A staff member's change of a guardian's phone and mailing address (stage 3's slice 11c): saved through the one save
  * (saveDetails()), then tried at once after its commit, through the module's own try of a change saved first. Named

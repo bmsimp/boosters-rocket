@@ -3,7 +3,7 @@ import { db } from "@/lib/db/client";
 import { rateLimitEvent } from "@/lib/db/schema";
 
 export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip" | "contact_save_parent" | "form_open_parent"
-  | "volunteer_checkin_parent" | "volunteer_signup_parent" | "email_request_parent" | "email_confirm_parent" | "buyout_parent"
+  | "volunteer_checkin_parent" | "volunteer_signup_parent" | "email_request_parent" | "email_confirm_parent" | "staff_email_person" | "email_link_ip" | "email_link_token" | "buyout_parent"
   | "password_link_ip" | "password_link_token" | "password_ask_email" | "password_ask_ip" | "password_try_email" | "password_try_device"
   | "password_try_ip" | "password_reask_parent" | "password_change_parent" | "signin_settings_parent" | "second_step_parent"
   | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "store_check_parent" | "store_checkout_parent";
@@ -101,6 +101,13 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   // QuickBooks. Nobody changes their address more than once or twice, and a link that met a busy moment is tried again.
   email_request_parent: { max: 5, windowMs: 60 * 60 * 1000 },
   email_confirm_parent: { max: 10, windowMs: 60 * 60 * 1000 },
+  // Staff changing a parent's sign-in email (staff-email-change.ts; issue #192), counted per person changed, by their id:
+  // each may mail two addresses, one of them typed by staff, so it is held as the parent's own ask is (the owner's 5 an
+  // hour). Its link, opened with no session (email-link.ts), is held as a set-up link is (password_link_ip,
+  // password_link_token): a flood stop per IP address, not applied with no address, and 10 presses per link.
+  staff_email_person: { max: 5, windowMs: 60 * 60 * 1000 },
+  email_link_ip: { max: 60, windowMs: WINDOW_MS },
+  email_link_token: { max: 10, windowMs: WINDOW_MS },
   // A guardian choosing to pay instead of volunteering, or switching back (src/plugins/quickbooks/buyouts/writes.ts), counted per
   // person: each press may make or void an invoice in the club's QuickBooks. A family with a few students chooses for
   // each in a sitting, and may change its mind once or twice; this sits above that.

@@ -1,7 +1,7 @@
 // Parent-facing (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts): the core's events for a saved
 // person's or family's details, the first half of the slot `records.events` (docs/superpowers/specs/2026-11-28-accounting-plugin-design.md,
 // section 3, "Events"; slice P6). When the core saves a guardian's phone and mailing address (src/lib/parents/contact-edits.ts)
-// or a parent's confirmed sign-in email (src/lib/parents/email-change.ts), it calls detailsSaved() inside its own
+// or a sign-in email (src/lib/parents/email-address.ts), it calls detailsSaved() inside its own
 // transaction, with whose details they are and what changed. The accounting plugin's handler queues what it sends on,
 // in that same transaction, and answers the new items' ids for the save's audit row; the core never waits on the books.
 // The other half, a guardian's own record, is ./guardian-events.ts, staff code. It imports nothing staff-only.
@@ -30,7 +30,7 @@ export type DetailsEvent = ContactSaved | EmailSaved;
 
 /** Who saved a person's or a family's details, and how a staff member's save holds its items for the try it makes after the commit (QueueAs). */
 export type ContactEventOp = { actor: Actor; ip: string | null; permission?: string; queueAs?: QueueAs };
-/** Who confirmed a change of sign-in email: the parent, with no permission and nothing held for a try. */
+/** Who changed a sign-in email: the parent who confirmed it, or the staff member who changed it at once (issue #192). Nothing is held for a try. */
 export type EmailEventOp = { actor: Actor; ip: string | null };
 /** The options each event takes, and no others. */
 export type DetailsEventOp<E extends DetailsEvent> = E extends ContactSaved ? ContactEventOp : EmailEventOp;

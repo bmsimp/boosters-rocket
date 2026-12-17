@@ -141,6 +141,7 @@ const OTHER_PAGES: Record<string, string> = {
   "src/app/sign-in/set-up/[token]/page.tsx": "No session: the set-up link in its address is the guard (linkVerdict(), src/lib/parents/signin-links.ts). Opening it writes nothing; it shows the form or one message, the same for every refusal, and nothing of a person or family. Its action (beforeSignInAction, src/app/sign-in/password-actions.ts) checks the link again under the person's lock (tests/integration/password-links.test.ts).",
   "src/app/sign-in/password/page.tsx": "No session and no token: its guard is its limits and its one answer. The page asks for an email address and its action (askPasswordLinkAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) answers the same words for every address and every outcome, limited per address (counted under a keyed hash) and per IP address, and mails a set-up or reset link only to a person the portal may mail; opening the page writes nothing, and it shows nothing of a person or family (tests/integration/password-request.test.ts).",
   "src/app/sign-in/reset/[token]/page.tsx": "No session: the reset link in its address is the guard, as the set-up page's (linkVerdict(), src/lib/parents/signin-links.ts). Opening it writes nothing; it shows the form or one message, the same for every refusal, and nothing of a person or family (tests/integration/password-links.test.ts).",
+  "src/app/sign-in/email/[token]/page.tsx": "No session: the link of a staff change of a sign-in email is the guard (emailLinkVerdict(), src/lib/parents/email-link.ts). Opening it writes nothing; it shows one question or one message, the same for every refusal, and nothing of a person or a family; its action (confirmEmailLinkAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) checks the link again under the person's lock (tests/integration/staff-email-change.test.ts, tests/integration/doors.test.ts, tests/e2e/public-pages.spec.ts).",
   "src/app/staff/sign-in/page.tsx": "Public: the staff sign-in buttons. Shows no family data (tests/e2e/public-pages.spec.ts).",
   "src/app/refused/page.tsx": "Public: one fixed message, the same whoever is refused and whatever the reason.",
   "src/app/choose-family/page.tsx": "Reads getParentState() itself and redirects to /sign-in without a session; it lists only the signed-in parent's own families (tests/integration/choose-family-action.test.ts).",
@@ -255,6 +256,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/families/guardian-events", names: "all", why: "a guardian's save's event (records.events, slice P6): its handler queues writes to the books for any guardian row of any family" },
   { module: "@/lib/parents/people", names: "all", why: "staff block and rename people: a rename starts sends to QuickBooks for each membership's Parent customer (stage 3's slice 9h)" },
   { module: "@/lib/parents/signin-reset", names: "all", why: "an Admin's reset of a parent's sign-in reads and removes any person's sign-in, and the staff home's line reads every recent reset (the sign-in release, slice SI-9a)" },
+  { module: "@/lib/parents/staff-email-change", names: "all", why: "staff change any parent's sign-in email, and are told who else holds an address (issue #192)" },
   { module: "@/plugins/quickbooks/links/mapping", names: "all", why: "the accounting links screen reads every family's guardians' sign-in addresses and every customer of the roster cache (stage 4's slice M1)" },
   { module: "@/plugins/quickbooks/links/link-writes", names: "all", why: "the accounting links screen's presses link any family to any customer, reading every family's guardians and every customer of the roster cache to check it (stage 4's slice M3a)" },
   { module: "@/plugins/quickbooks/links/link-details", names: "all", why: "the accounting links screen's Show details reads any family's guardians' sign-in addresses and phones beside its customer's in the roster cache (the links redesign of 2026-11-27)" },
@@ -523,6 +525,10 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/parents/contact-fields.ts",
   "src/lib/parents/email-change.ts",
   "src/lib/parents/email-field.ts",
+  // The one change of a person's sign-in address, and the link a staff change is confirmed by, with no session (issue #192).
+  "src/lib/parents/email-address.ts",
+  "src/lib/parents/email-link.ts",
+  "src/lib/parents/email-link-copy.ts",
   // The names of the person's own families, from the app's records, for the chooser and the frame.
   "src/lib/parents/my-family-names.ts",
   "src/lib/seasons/my-season.ts",

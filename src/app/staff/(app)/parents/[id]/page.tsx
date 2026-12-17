@@ -7,14 +7,15 @@ import { getPerson, personContact, type PersonFamily } from "@/lib/parents/direc
 import { whoseDetails } from "@/lib/parents/my-family";
 import { getParentSettings, parentDoorClosed } from "@/lib/parents/settings";
 import { Card, DataTable, EmptyState, KeyValue, List, ListRow, LocalTime, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
-import { DetailsForm, NameForm, NoteAction, OneButton, ResetSigninForm } from "../forms";
-import { blockAction, unblockAction, resendWelcomeAction, renamePersonAction, resetSigninAction, savePersonDetailsAction } from "../actions";
+import { DetailsForm, NameForm, NoteAction, OneButton, ResetSigninForm, SigninEmailForm } from "../forms";
+import { askSigninEmailAction, blockAction, cancelSigninEmailAction, changeSigninEmailAction, unblockAction, resendWelcomeAction, renamePersonAction, resetSigninAction, savePersonDetailsAction } from "../actions";
 import { GuardianChange } from "../guardian-change";
 import { accessTone } from "../access-state";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { lifeWords } from "@/lib/parents/link-delivery";
 import { LINK_LIFE_MS } from "@/lib/parents/signin-links";
 import { signinHeld } from "@/lib/parents/signin-reset";
+import { signinEmailState } from "@/lib/parents/staff-email-change";
 import { accountingOn, recordLinks, recordSends } from "@/plugins";
 
 export const metadata = { title: "Parent" };
@@ -52,6 +53,15 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   // What they sign in with now is read only for a reader who may reset it, counts only.
   const mayReset = can(ctx.effective, "Parents.SignInReset.ReadWrite");
   const held = mayReset ? await signinHeld(p.parentId) : null;
+  // Their sign-in email (issue #192): read only for a reader who may change it. At Strict, for someone who has set up
+  // their sign-in, only one who may reset it does.
+  const signinEmail = changesGuardians ? await signinEmailState(p.parentId) : null;
+  const emailClosed = !signinEmail ? "Only staff who can change families can change this."
+    : signinEmail.setUp && settings.level === "strict" && !mayReset ? "Only an Admin can change this while the club is at Strict."
+    : p.blocked ? "This person is blocked. Unblock them first if they should sign in again."
+    : !canSignIn ? "This person can't sign in to any family right now."
+    : signinEmail.setUp && parentDoorClosed(settings) && !signinEmail.waiting ? "Parent sign-ins are switched off."
+    : null;
   const familyPages = !pagesStand ? [] : p.families.flatMap((f) => (!f.previousCompany && f.open && f.familyId !== null && f.pageStands ? [{ key: f.guardianId, id: f.familyId, name: f.familyName }] : []));
   // When they last signed in, their password and their welcome: shown to every reader of the page.
   const signinFacts = [
@@ -89,6 +99,18 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
 
       {/* How they sign in: its own card, or, for an Admin who may reset it, the top of Reset sign-in. */}
       {!held && <Card title="Sign-in" titleId="ps-h"><KeyValue items={signinFacts} /></Card>}
+
+      <Card title="Sign-in email" titleId="pe-h">
+        {emailClosed !== null || !signinEmail ? <Notice tone="info" live="none">{emailClosed}</Notice> : (
+          <>
+            {!signinEmail.waiting && <p>{signinEmail.setUp ? `We'll email a link to the new address and a notice to the old one. ${p.email} keeps working until they say yes.`
+              : `${p.name} hasn't set up their sign-in yet, so a new email counts at once.`}</p>}
+            <SigninEmailForm mode={signinEmail.waiting ? "waiting" : signinEmail.setUp ? "by_link" : "at_once"}
+              waiting={signinEmail.waiting && <Notice tone="info" live="none">Waiting for {signinEmail.waiting.newEmail} to confirm, until <LocalTime iso={signinEmail.waiting.until} />.</Notice>}
+              change={changeSigninEmailAction.bind(null, p.parentId)} ask={askSigninEmailAction.bind(null, p.parentId)} cancel={cancelSigninEmailAction.bind(null, p.parentId)} />
+          </>
+        )}
+      </Card>
 
       <Card title="Phone and mailing address" titleId="pd-h">
         {contact ? (
