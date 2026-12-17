@@ -162,6 +162,27 @@ test("a press goes at once while a link's page is loading, and the person stays 
   }
 });
 
+test("a second tap while the page that shows a press worked is loading doesn't keep anyone from it", async ({ page }, info) => {
+  const name = `E2E second tap ${info.project.name}`;
+  await sql`DELETE FROM club_group WHERE name = ${name}`;
+  try {
+    await page.goto("/staff/calendar/groups?add=group");
+    const drawer = page.getByRole("dialog", { name: "Add a group" });
+    await drawer.getByLabel("Name").fill(name);
+    const next = await hold(page, pageData); // the new group's own page
+    const add = drawer.locator("button[type=submit]"); // its words change while it is busy
+    await add.click();
+    await expect.poll(() => next.held.n).toBeGreaterThan(0);
+    await add.click({ force: true });
+    next.letGo();
+    await expect(page).toHaveURL(/\/staff\/calendar\/groups\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+    expect(await sql`SELECT 1 FROM club_group WHERE name = ${name}`).toHaveLength(1);
+  } finally {
+    await sql`DELETE FROM club_group WHERE name = ${name}`;
+  }
+});
+
 test("a ConfirmDialog stays while its press runs, whatever Esc does, and closes on Esc after", async ({ page }) => {
   await page.goto("/staff/settings/quickbooks");
   const press = await hold(page, (r) => r.action); // held, then dropped: it never reaches the server

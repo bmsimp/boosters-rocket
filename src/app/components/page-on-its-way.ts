@@ -5,16 +5,24 @@
  * drawn beside it. `safely()` (./action-error.ts) calls `stayForPress()` before
  * its action, and src/instrumentation-client.ts before any form is sent, for the forms that go straight to their action.
  *
- * Only a link's page is dropped. Another press still running, and a refresh, are left alone. If the dropped page's own
+ * Only a page the person asked for by pressing a link is dropped. One the portal opens itself is how a press that worked
+ * shows it (a message posted), so a second tap must not keep anyone from it. Another press still running, and a refresh,
+ * are left alone. If the dropped page's own
  * request then fails, Next.js may still load that page whole, as it would have without the press: it offers no way to stop that.
  */
 
 /** The address a link was pressed on, while its page may still be on its way; null once it landed or a press dropped it. */
 let leftFrom: string | null = null;
 
-/** Next.js's own word that it has started going to a page (src/instrumentation-client.ts). Back and Forward never hold a press. */
-export function pageAsked(kind: "push" | "replace" | "traverse"): void {
-  leftFrom = kind === "traverse" ? null : window.location.href;
+/** Next.js's own word that it has started going to a page (src/instrumentation-client.ts), as `by` happened, if anything did. */
+export function pageAsked(by: Event | undefined): void {
+  const link = by?.type === "click" && by.target instanceof Element && by.target.closest("a[href]") !== null;
+  leftFrom = link ? window.location.href : null;
+}
+
+/** A form is being sent. One whose button is busy already sends nothing, so it drops nothing. */
+export function formSent(e: SubmitEvent): void {
+  if (e.submitter?.getAttribute("aria-disabled") !== "true") stayForPress();
 }
 
 /** Drops the page on its way, if there is one. */
