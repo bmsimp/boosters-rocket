@@ -62,7 +62,7 @@ describe("database rate limits", () => {
     // 3 codes to one address; 60 requests and 180 checks from one IP address, which a school's shared Wi-Fi needs on a
     // registration night (spec §1 Rate limits). All in 15 minutes.
     const window = { windowMs: 15 * 60 * 1000 };
-    const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, buyout_parent,
+    const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, staff_email_person, email_link_ip, email_link_token, buyout_parent,
       password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, store_check_parent, store_checkout_parent, ...signIn } = RATE_LIMITS;
     expect(signIn).toEqual({ code_send_email: { max: 3, ...window }, code_send_ip: { max: 60, ...window }, code_check_ip: { max: 180, ...window },
       // Choosing a password from a set-up or reset link (src/lib/parents/password-set.ts): a flood per IP address, as
@@ -105,6 +105,11 @@ describe("database rate limits", () => {
     // mails two addresses, and each confirmation reads, and may write, the club's QuickBooks.
     expect(email_request_parent).toEqual({ max: 5, windowMs: 60 * 60 * 1000 });
     expect(email_confirm_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });
+    // Staff changing a parent's sign-in email (issue #192), counted per person changed; and its link, opened with no
+    // session, held as a set-up link is.
+    expect(staff_email_person).toEqual({ max: 5, windowMs: 60 * 60 * 1000 });
+    expect(email_link_ip).toEqual({ max: 60, ...window });
+    expect(email_link_token).toEqual({ max: 10, ...window });
     // Paying instead of volunteering, and switching back (src/plugins/quickbooks/buyouts/writes.ts), counted per person: each press
     // may make or void an invoice in the club's QuickBooks.
     expect(buyout_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });

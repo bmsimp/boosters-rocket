@@ -137,5 +137,5 @@ async function saveName(parentId: string, name: string, o: StaffOp, held: string
   });
 }
 
-// Staff do not change a parent's address in the portal yet (the app-owned families spec's open question 8 is a later
-// slice). A parent changes their own through src/lib/parents/email-change.ts.
+// A person's sign-in address is changed by src/lib/parents/staff-email-change.ts (staff, issue #192) and
+// src/lib/parents/email-change.ts (the parent's own), never here.

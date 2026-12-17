@@ -34,6 +34,10 @@ export const choosePasswordMessage = (b: Brand, to: string, o: { appUrl: string;
 export const emailChangeConfirmMessage = (b: Brand, to: string, o: { link: string }): MailMessage => renderEmail(T.emailChangeConfirm, b, to, o);
 /** The same change, to the old address: that it was asked for. No link, and not the new address. */
 export const emailChangeNoticeMessage = (b: Brand, to: string): MailMessage => renderEmail(T.emailChangeNotice, b, to, {});
+/** A change of sign-in address staff asked for, to the new address: the link that confirms it, with no signing in. */
+export const staffEmailConfirmMessage = (b: Brand, to: string, o: { link: string }): MailMessage => renderEmail(T.staffEmailConfirm, b, to, o);
+/** The same change, to the old address: that the club was asked for it. No link, not the new address, not who asked or why. */
+export const staffEmailNoticeMessage = (b: Brand, to: string): MailMessage => renderEmail(T.staffEmailNotice, b, to, {});
 /** A set-up link from "Set up or reset my password": the person has no password yet. */
 export const passwordSetupMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.passwordSetup, b, to, o);
 /** A reset link from "Set up or reset my password": the person has a password, and chooses a new one with it. */

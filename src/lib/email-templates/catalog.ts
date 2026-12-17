@@ -259,6 +259,34 @@ export const emailChangeNotice: EmailDef<Record<string, never>> = {
   sample: () => ({}),
 };
 
+export const staffEmailConfirm: EmailDef<{ link: string }> = {
+  key: "email_change_staff_confirm", group: "Sign-in", title: "Confirm your new email, asked by the club", sentWhen: "To the new address, when staff change a parent's sign-in email.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    { id: "link", label: "the link to confirm, within 24 hours", render: (o, b) => lines([`The club was asked to make this the email you sign in to ${b.clubName} with. To say yes, open this link within 24 hours:`, { link: o.link }]) },
+    { id: "notYou", label: "if they didn't ask", render: () => lines(["If you didn't ask the club for this, ignore this email and nothing changes."]) },
+  ],
+  links: false,
+  subject: { default: "Confirm your new email for {Club name}" },
+  body: doc(fixedPart("link"), para("You don't need to sign in first."), fixedPart("notYou")),
+  sample: (b) => ({ link: sampleLink(b, "/sign-in/email/sample") }),
+};
+
+export const staffEmailNotice: EmailDef<Record<string, never>> = {
+  key: "email_change_staff_notice", group: "Sign-in", title: "Your sign-in email, changed by the club", sentWhen: "To the old address, when staff change a parent's sign-in email.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    { id: "what", label: "what was asked", render: (_d, b) => lines([`The club was asked to change the email you sign in to ${b.clubName} with. Nothing changes until the new address is confirmed.`]) },
+    { id: "notYou", label: "if they didn't ask", render: () => lines(["If you didn't ask the club for this, please contact the club straight away."]) },
+  ],
+  links: false,
+  subject: { default: "Your {Club name} sign-in email" },
+  body: doc(fixedPart("what"), fixedPart("notYou")),
+  sample: () => ({}),
+};
+
 const FORM_NAME: FieldDef = { id: "formName", label: "Form name", sample: "Medical release 2026" };
 type CopyData = { formTitle: string; forName: string; pdf: Buffer | null; link: string; parts?: number };
 export const formCopy: EmailDef<CopyData> = {
@@ -517,7 +545,7 @@ export const calendarEventChanged: EmailDef<EventChangedData> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
-  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice,
+  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice,
   formReminder, formCopy,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged,

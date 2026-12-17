@@ -66,7 +66,7 @@ describe("email templates' defaults", () => {
   });
 
   it("are twenty-two emails, each with a unique key, and every default passes its own check", () => {
-    expect(EMAILS).toHaveLength(22);
+    expect(EMAILS).toHaveLength(24);
     expect(new Set(EMAILS.map((e) => e.key)).size).toBe(22);
     for (const e of EMAILS) {
       const d = defaultTemplate(emailByKey(e.key)!);

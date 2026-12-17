@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 
@@ -78,6 +78,9 @@ export async function readStoredSettings(tx?: Tx): Promise<{ settings: ParentSet
   if (parsed.success) return { settings: parsed.data, level: parsed.data.level };
   return { settings: { ...CLOSED_PARENT_SETTINGS }, level: storedLevel(row.value) };
 }
+
+/** The parents' settings lock, shared: for a write that reads the level or the door, so a switch (which takes it whole, change(), ./switches.ts) falls wholly before or after it. */
+export const holdParentSettings = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock_shared(hashtext(${PARENTS_KEY}))`);
 
 /** Writes the setting. The caller audits (`settings.parents.save`) in the same transaction. */
 export async function putParentSettings(tx: Tx, next: ParentSettings): Promise<void> {

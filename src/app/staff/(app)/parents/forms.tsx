@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome, Notice } from "@/app/components/notice";
 import { Button } from "@/app/components/ui/button";
@@ -58,6 +58,56 @@ export function ResetSigninForm({ act }: { act: (reason: string, calledBack: boo
       <TextArea id={`${id}-reason`} label="Why? (staff only)" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       <Outcome state={state} />
       <Button variant="danger" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? "Resetting…" : "Reset sign-in"}</Button>
+    </form>
+  );
+}
+
+/** How the card stands: never set up, set up, or a change waiting for the new address (`waiting`, the words that say so, drawn by the page). */
+export type SigninEmailMode = "at_once" | "by_link" | "waiting";
+
+/**
+ * A parent's sign-in email, changed by staff (issue #192). One component for the three ways the card stands, kept
+ * mounted as one becomes another, so an answer stays on the page when the action's refresh draws the next: the form of
+ * someone who never set up (the address alone), of someone who has (the call-back box and the reason too), and the
+ * cancel of a change that waits. Given only what it shows and the three bound actions. The server checks every field, so
+ * the button is never held back for them.
+ */
+export function SigninEmailForm({ mode, waiting, change, ask, cancel }: {
+  mode: SigninEmailMode; waiting: ReactNode; change: (email: string) => Promise<Done>; ask: (email: string, reason: string, calledBack: boolean) => Promise<Done>; cancel: () => Promise<Done>;
+}) {
+  const id = useId();
+  const [email, setEmail] = useState("");
+  const [calledBack, setCalledBack] = useState(false);
+  const [reason, setReason] = useState("");
+  const said = useRef<HTMLDivElement>(null);
+  const [state, run, pending] = useActionState(async () => {
+    const r = await safely(() => (mode === "waiting" ? cancel() : mode === "by_link" ? ask(email, reason, calledBack) : change(email)), failed);
+    if (r.ok) { setEmail(""); setCalledBack(false); setReason(""); }
+    return r;
+  }, null);
+  // The pressed button may be gone with its form: the focus goes to the answer.
+  useEffect(() => { if (state?.ok) said.current?.focus(); }, [state, mode]);
+  const press = () => { if (!pending) startTransition(() => run()); };
+  return (
+    <form onSubmit={noSubmit} className="stack">
+      {mode === "waiting" ? waiting : (
+        <>
+          <TextInput id={`${id}-email`} label="New email" type="email" maxLength={320} autoComplete="off" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
+          {mode === "by_link" && (
+            <>
+              <fieldset className="checks"><legend className="visually-hidden">Before you change it</legend>
+                <Checkbox id={`${id}-called`} required checked={calledBack} onChange={(e) => setCalledBack(e.target.checked)}
+                  label=" I called them back on a number the club already holds, and they asked for this" />
+              </fieldset>
+              <TextArea id={`${id}-reason`} label="Why? (staff only)" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </>
+          )}
+        </>
+      )}
+      {state ? <ActionOutcome state={state} ref={said} /> : null}
+      <Button variant="outlined" busy={pending} onClick={press}>
+        {mode === "waiting" ? (pending ? "Canceling…" : "Cancel this change") : mode === "by_link" ? (pending ? "Sending…" : "Email the confirmation link") : pending ? "Changing…" : "Change sign-in email"}
+      </Button>
     </form>
   );
 }

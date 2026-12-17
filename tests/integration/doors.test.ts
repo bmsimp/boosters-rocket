@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
+import { auditLog, parentEmailChange, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
+import { hashEmailLinkToken } from "@/lib/parents/email-link";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins";
 import { AccessDenied, guardOf } from "@/lib/guards";
 import { can, effectivePermissions } from "@/lib/permissions/effective";
@@ -170,10 +171,12 @@ describe("invariant 4: the public pages show no family data", () => {
   ];
   /** The set-up and reset links' pages: each folder under src/app/sign-in, and the purpose of the link it opens. */
   const LINK_PAGES = [["set-up", "setup"], ["reset", "reset"]] as const;
+  /** The page the link of a staff change of a sign-in email opens (issue #192): one question, no password to type. */
+  const EMAIL_LINK_PAGE = "src/app/sign-in/email/[token]/page.tsx";
   const markers = () => [...a.markers, ...b.markers, ...moneyMarkers(a.spec), ...moneyMarkers(b.spec), ...a.season!.staffOnly, ...b.season!.staffOnly];
 
   it("renders every page under src/app/sign-in, found on disk", () => {
-    const covered = new Set([...PUBLIC.map((p) => p.file), ...LINK_PAGES.map(([folder]) => `src/app/sign-in/${folder}/[token]/page.tsx`)]);
+    const covered = new Set([...PUBLIC.map((p) => p.file), EMAIL_LINK_PAGE, ...LINK_PAGES.map(([folder]) => `src/app/sign-in/${folder}/[token]/page.tsx`)]);
     const missing = filesUnder("src/app/sign-in").filter((f) => /\/page\.tsx$/.test(f) && !covered.has(f));
     expect(missing, "A page a visitor reaches before signing in is rendered here with no session: add it to PUBLIC (or, for a link's page, LINK_PAGES).").toEqual([]);
   });
@@ -197,6 +200,21 @@ describe("invariant 4: the public pages show no family data", () => {
       expect(outcome.html.includes('type="password"'), `${folder}: the form is shown only for a live link`).toBe(form);
       const text = outcome.html.toLowerCase();
       expect(markers().filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
+    }
+  });
+
+  it("a new sign-in email's link shows a visitor with no session none of either family's data, refused or live", async () => {
+    const Page = await load(EMAIL_LINK_PAGE);
+    const live = unknownToken();
+    await db.delete(parentEmailChange).where(eq(parentEmailChange.parentId, a.identity.parentId));
+    await db.insert(parentEmailChange).values({ parentId: a.identity.parentId, askedByStaff: "00000000-0000-4000-8000-000000000001", newEmail: "ansgar.moved@family-a-moving.example",
+      tokenHash: hashEmailLinkToken(live), expiresAt: new Date(Date.now() + 3_600_000) });
+    for (const [token, form] of [[unknownToken(), false], [live, true]] as const) {
+      const outcome = await pageOutcome(Page, { params: { token } });
+      if (!("html" in outcome)) expect.fail(`the page did not render for a visitor with no session: ${JSON.stringify(outcome)}`);
+      expect(outcome.html.includes("<form"), "the question is asked only for a live link").toBe(form);
+      const text = outcome.html.toLowerCase();
+      expect([...markers(), "ansgar.moved"].filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
     }
   });
 
