@@ -108,8 +108,10 @@ describe("checking out the portal's store through QuickBooks", () => {
     expect(lines[0]!.Description).toBe("Band T-shirt, Youth M, for Rafferty");
     expect(lines[1]!.Description).toBe("Club cap, One size, for The family");
     // Nothing of the other family, and no family name, goes to QuickBooks.
-    expect(JSON.stringify(body)).not.toContain(CHENOWETH.family.qboId);
-    expect(JSON.stringify(body)).not.toContain(RIVERA.family.name);
+    // The order's own id is left out: it is random, so it can hold any four digits by chance.
+    const said = JSON.stringify(body).replaceAll(r.orderId!, "");
+    expect(said).not.toContain(CHENOWETH.family.qboId);
+    expect(said).not.toContain(RIVERA.family.name);
 
     const order = await orderOf(r.orderId!);
     expect(order).toMatchObject({ state: "waiting", payPlugin: "quickbooks", providerRef: r.orderId, totalCents: 4800, familyId: a.identity.familyId });
