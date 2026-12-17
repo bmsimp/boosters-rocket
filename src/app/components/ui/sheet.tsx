@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { startTransition, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Button, buttonClass, type ButtonSize, type ButtonVariant } from "./button";
 import { cx } from "./cx";
@@ -49,6 +49,8 @@ export type SheetProps = {
   icon?: ReactNode;
   /** A Drawer that docks from 1600px: there a pane beside the page, not a modal (see Drawer's `dock`). */
   dock?: boolean;
+  /** Its press is running: nothing closes it until the answer is in, Esc and a phone's Back included. */
+  busy?: boolean;
   children?: ReactNode;
 };
 
@@ -69,14 +71,15 @@ function useDocks(on: boolean): boolean {
   return on && wide;
 }
 
-export function Sheet({ open, onClose, title, description, kind = "drawer", closeHref, returnFocusId, footer, icon, dock = false, children }: SheetProps) {
+export function Sheet({ open, onClose, title, description, kind = "drawer", closeHref, returnFocusId, footer, icon, dock = false, busy = false, children }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId(), descId = useId();
   const [drawnOpen] = useState(open); // the server's answer, kept as it was (see above)
   const back = useRef<HTMLElement | null>(null);
   const held = useRef(false); // whether this dialog holds the page still, so an unmount while open lets it go
   const closeRef = useRef(onClose);
-  useEffect(() => { closeRef.current = onClose; });
+  const now = useRef({ open, busy });
+  useEffect(() => { closeRef.current = onClose; now.current = { open, busy }; });
   const docked = useDocks(dock && kind === "drawer");
 
   useEffect(() => {
@@ -111,6 +114,8 @@ export function Sheet({ open, onClose, title, description, kind = "drawer", clos
   // Tab from the last control goes round to the first, and Shift+Tab from the first to the last, so the focus never
   // leaves an open dialog for the browser's own bar (which a modal <dialog> alone allows).
   const keepFocusIn = (e: KeyboardEvent<HTMLDialogElement>) => {
+    // Stopped here, at the key: a browser lets a page refuse `cancel` once, and closes the dialog itself on the next Esc.
+    if (e.key === "Escape" && busy) { e.preventDefault(); return; }
     // A docked pane isn't modal, so the browser sends no cancel for Esc: it closes it here, as Esc closes the sheet.
     if (e.key === "Escape" && docked && !e.defaultPrevented && ref.current?.open && !ref.current.matches(":modal")) { e.preventDefault(); closeRef.current(); return; }
     if (e.key !== "Tab" || e.defaultPrevented || !ref.current?.matches(":modal")) return;
@@ -121,10 +126,19 @@ export function Sheet({ open, onClose, title, description, kind = "drawer", clos
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
+  // The browser closed it without asking (Esc again with the focus outside it, a phone's Back): while its press runs it
+  // opens again, and otherwise the caller is told, as for any other close.
+  const closedByBrowser = () => {
+    const d = ref.current;
+    if (!d || d.open || !now.current.open) return; // closed here, or opened again already
+    if (!now.current.busy) { closeRef.current(); return; }
+    d.showModal();
+    d.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+  };
   return (
     <dialog ref={ref} open={drawnOpen || undefined} className={cx("sheet", kind === "confirm" ? "sheet-confirm" : "sheet-drawer", dock && kind === "drawer" && "sheet-dock")}
       aria-labelledby={titleId} aria-describedby={description ? descId : undefined}
-      onCancel={(e) => { e.preventDefault(); closeRef.current(); }} onKeyDown={keepFocusIn}>
+      onCancel={(e) => { e.preventDefault(); closeRef.current(); }} onClose={(e) => { if (e.target === ref.current) closedByBrowser(); }} onKeyDown={keepFocusIn}>
       <div className="sheet-head">
         {icon}
         <h2 id={titleId}>{title}</h2>
@@ -148,6 +162,21 @@ export function withParam(search: URLSearchParams | null, param: string, value: 
   const qs = next.toString();
   return qs ? `?${qs}` : (pathname ?? "?");
 }
+
+/** The Drawers drawn now, each told when one of them changes the address: the browser itself says so only for Back and Forward. */
+const addressReaders = new Set<() => void>();
+function readAddress(changed: () => void) {
+  addressReaders.add(changed);
+  window.addEventListener("popstate", changed);
+  return () => { addressReaders.delete(changed); window.removeEventListener("popstate", changed); };
+}
+/** Changes the address without a load, and tells every Drawer at once. */
+function setAddress(how: "pushState" | "replaceState", href: string) {
+  window.history[how](null, "", href);
+  for (const changed of addressReaders) changed();
+}
+/** The address's search as it is now, which the router's own (useSearchParams) may not have caught up with. */
+const searchNow = () => new URLSearchParams(window.location.search);
 
 /** The Drawer the last press opened, so its Close goes back a step in the history instead of adding one. */
 let pushedBy: string | null = null;
@@ -179,22 +208,28 @@ export function Drawer({ param, value = "1", label, title, description, variant 
 }) {
   const search = useSearchParams();
   const pathname = usePathname();
-  const open = search?.get(param) === value;
+  // Open while both say so. The router's answer waits for any refresh of the page still loading, so on its own it would
+  // keep a closed Drawer up until then (issue #198); the browser's address has changed the moment it is closed.
+  const asked = search?.get(param) === value;
+  const inAddress = useSyncExternalStore(readAddress, () => searchNow().get(param) === value, () => asked);
+  const open = asked && inAddress;
   const href = withParam(search, param, value, pathname);
-  const cleared = new URLSearchParams(search ? search.toString() : "");
-  for (const p of alsoClear) cleared.delete(p);
-  const closeHref = withParam(cleared, param, null, pathname);
+  const without = (from: URLSearchParams) => {
+    for (const p of alsoClear) from.delete(p);
+    return withParam(from, param, null, pathname);
+  };
+  const closeHref = without(new URLSearchParams(search ? search.toString() : ""));
   const key = `${param}=${value}`;
   const triggerId = `drawer-${param}-${value}`.replace(/[^A-Za-z0-9_-]/g, "_");
   const onOpen = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; // a new tab or window loads it as a page
     e.preventDefault();
     pushedBy = key;
-    window.history.pushState(null, "", href);
+    setAddress("pushState", withParam(searchNow(), param, value, pathname));
   };
   const onClose = () => {
     if (pushedBy === key) { pushedBy = null; window.history.back(); }
-    else window.history.replaceState(null, "", closeHref);
+    else setAddress("replaceState", without(searchNow()));
   };
   // Drawn away while open (its row changed: a waiver saved), it takes its part out of the address, so nothing else
   // opens it later; but only while the page is still this one, never on the way to another.
@@ -238,7 +273,7 @@ export function DrawerLink({ param, value, variant = "outlined", size, className
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     pushedBy = `${param}=${value}`;
-    window.history.pushState(null, "", href);
+    setAddress("pushState", withParam(searchNow(), param, value, pathname));
   };
   return <a className={buttonClass(variant, size, className)} href={href} onClick={onOpen}>{children}</a>;
 }
@@ -290,7 +325,7 @@ export function ConfirmDialog({ label, context, title, consequence, check, reaso
     <div className="confirm">
       <Button variant={variant} size={size} onClick={() => { setAnswer(null); setOpen(true); }}>{label}{context && <span className="visually-hidden">: {context}</span>}</Button>
       {answerHere && answer?.ok && <ActionOutcome state={answer} />}
-      <Sheet open={open} kind="confirm" title={title ?? `${label}?`} icon={variant === "danger" ? ALERT : undefined} onClose={() => { if (!pending) setOpen(false); }} footer={
+      <Sheet open={open} busy={pending} kind="confirm" title={title ?? `${label}?`} icon={variant === "danger" ? ALERT : undefined} onClose={() => { if (!pending) setOpen(false); }} footer={
         <>
           <Button variant="text" data-autofocus onClick={() => { if (!pending) setOpen(false); }}>{cancelLabel}</Button>
           <Button variant={variant === "danger" ? "danger-filled" : "filled"} busy={pending} aria-disabled={unusable || undefined} onClick={press}>{pending ? busyLabel : (confirmLabel ?? label)}</Button>
