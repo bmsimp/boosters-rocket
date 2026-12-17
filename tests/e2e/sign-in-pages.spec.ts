@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { staffSessionCookie } from "./staff-session";
 
 // Both doors carry the club bar, so they look like the rest of the portal: the club's name and monogram, and no menu
 // (the club's name is set by scripts/seed-e2e.ts).
@@ -27,4 +28,29 @@ test("the parent door asks for the email and password, and says a new device ask
   // Since the sign-in release's slice SI-3b: the email and password, and one more thing only on a device the portal
   // doesn't know (since SI-7a it never says which: a code, the app or a passkey).
   await expect(page.locator("main .lede").first()).toHaveText("Sign in with your email and password. On a new device, we'll ask for one more thing to be sure it's you.");
+});
+
+// Issue #200: a staff sign-in whose return address is loaded twice, or comes back too late, ends on the staff side. A
+// state no sign-in made is what the second load meets (its row was spent by the first).
+test("a staff sign-in that didn't finish lands on the staff sign-in page with one message, or the staff home when signed in", async ({ browser, baseURL }) => {
+  const callback = "/api/auth/staff/callback/google?state=e2e-no-such-state&code=x";
+  const signedOut = await browser.newContext({ baseURL });
+  const page = await signedOut.newPage();
+  await page.goto(callback);
+  await expect(page).toHaveURL(/\/staff\/sign-in\?error=/);
+  await expect(page.locator("main").getByRole("alert")).toHaveText("Problem That sign-in didn't finish. Please try again.");
+  expect((await signedOut.cookies()).filter((c) => c.name.includes("session_token"))).toEqual([]);
+  // Nothing from the address is shown, whatever it says (the HTML carries the page's own address for Next.js, so the text is read).
+  await page.goto("/staff/sign-in?error=%3Cb%3Ecall-us%3C/b%3E");
+  await expect(page.locator("main").getByRole("alert")).toHaveText("Problem That sign-in didn't finish. Please try again.");
+  expect(await page.locator("body").innerText()).not.toContain("call-us");
+  await expect(page.locator("b")).toHaveCount(0);
+  await signedOut.close();
+
+  const signedIn = await browser.newContext({ baseURL });
+  await signedIn.addCookies([staffSessionCookie()]);
+  const staff = await signedIn.newPage();
+  await staff.goto(callback);
+  await expect(staff).toHaveURL(/\/staff$/);
+  await signedIn.close();
 });
