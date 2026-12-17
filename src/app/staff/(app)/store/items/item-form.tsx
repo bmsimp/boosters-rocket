@@ -2,6 +2,7 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { redrawn } from "@/app/components/redrawn-picture";
 import { ActionOutcome, Button, Field, Notice, Select, TextArea, TextInput } from "@/app/components/ui";
 import { sizeRow, type ItemStart, type ProductStart, type Saved, type SizeRow } from "./rows";
 
@@ -26,31 +27,6 @@ const PHOTO_SIDE = 1600;
 const photoHref = (id: string) => `/staff/store/photos/${id}`;
 let made = 0;
 const blankSize = (price = ""): SizeRow => ({ key: `new-${++made}`, id: null, name: "", price, stock: "", stockWas: null, held: 0 });
-
-/**
- * The photo drawn again on a canvas, at most PHOTO_SIDE on its longest side, as a JPEG on white (a PNG as a PNG): upright as the camera
- * meant it, and without the location and the rest of what the camera wrote. Anything the browser can't draw is sent as
- * it is, for the server to accept or refuse.
- */
-async function smaller(file: File): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
-    // A PNG stays a PNG, keeping its see-through parts (a club logo); a photo becomes a JPEG, drawn on white.
-    const png = file.type === "image/png";
-    if (!png) { ctx.fillStyle = "white"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    return (await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, png ? "image/png" : "image/jpeg", 0.85))) ?? file;
-  } catch {
-    return file;
-  }
-}
 
 /** A value the books keep, shown as text where a field would be. */
 function Fixed({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -90,7 +66,8 @@ export function ItemForm({ start, details, product, label, busyLabel, fresh = fa
     if (!file) return;
     setUploading(true);
     try {
-      const body = await smaller(file);
+      // Anything the browser can't draw is sent as it is, for the server to accept or refuse.
+      const body = (await redrawn(file, PHOTO_SIDE, file.type === "image/png" ? "png" : "jpeg")) ?? file;
       if (body.size > 5 * 1024 * 1024) { say({ ok: false, errors: ["That photo is over 5 MB. Make it smaller, then add it again."] }); return; }
       const res = await fetch("/staff/store/photos", { method: "POST", body, headers: { "content-type": "application/octet-stream" } });
       const r = (await res.json().catch(() => failed)) as { ok: true; message: string; photo: { id: string } } | { ok: false; errors: string[] };

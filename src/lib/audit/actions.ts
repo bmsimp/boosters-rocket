@@ -258,6 +258,8 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "season.step.remove": "Step removed",
   "season.step.update": "Step changed",
   "settings.club.save": "Club settings saved",
+  "settings.club.logo.save": "Club logo saved",
+  "settings.club.logo.remove": "Club logo removed",
   "settings.forms.save": "Forms settings saved (Documenso's address or API token)",
   "settings.forms.webhook_secret": "New webhook secret made for Documenso",
   "settings.mail.save": "Mail settings saved",

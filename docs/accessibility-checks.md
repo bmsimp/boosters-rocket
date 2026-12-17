@@ -322,7 +322,7 @@ owner's list (`docs/runbooks/before-the-first-family.md`).
 ### For later
 
 A form's page is named for its form and every club bar starts with "Skip to the page" (both 2026-11-17). A shift's page
-is still titled "Sign up for a shift": it is in `docs/ui-backlog.md`.
+is titled with its event's name, found within the family's own shifts, and "Sign up for a shift" otherwise (2026-12-17).
 
 ### Owner's checks
 

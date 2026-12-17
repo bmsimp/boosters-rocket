@@ -86,3 +86,6 @@ export const MARK_PAIRS: readonly [fg: Token, bg: Token][] = SURFACES.map((bg) =
 
 /** The browser's theme color: the top bar's surface, in light and in dark. */
 export const THEME_COLOR = { light: PALETTE.light.surface, dark: PALETTE.dark.surface } as const;
+
+/** What is behind a club's logo when staff choose white (`--logo-ground`), on the tile and the app icons: white by day and at night. */
+export const LOGO_GROUND = "#ffffff";

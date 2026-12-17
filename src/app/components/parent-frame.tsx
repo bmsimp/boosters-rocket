@@ -23,7 +23,7 @@ export async function ParentFrame({ who, children }: { who: Pick<ParentIdentity,
   return (
     <>
       {/* The link's name starts with the initials it shows, so a person who says what they see ("click ZQ") reaches it (WCAG 2.5.3). */}
-      <ClubBar name={club.name} shortName={club.shortName} nav={nav}
+      <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={nav}
         account={{ href: "/display", initials: mine, label: `${mine}: Your account and display settings, ${who.name}` }} />
       {names && (
         <p className="wrap switch-family">Viewing {names.get(who.guardianId)}. <a href="/choose-family">Switch family</a></p>

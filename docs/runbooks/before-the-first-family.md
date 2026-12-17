@@ -240,8 +240,9 @@ from Chrome), on the proof-of-concept host, signed in as a test parent. First se
 Club, **Configure**): until it is set the portal uses UTC, so dates and shift times turn over at the wrong hour.
 
 1. **Install it on the iPhone:** in Safari, Share, **Add to Home Screen**.
-   **Pass:** the icon is the club's short name on the club's color, and the label under it is the club's name (12
-   characters or fewer) or its short name. **If not:** a picture of the home screen.
+   **Pass:** the icon is the club's short name on the club's color (or, once the club has a logo, the whole logo on
+   white or on the club's color, as chosen), and the label under it is the club's name (12 characters or fewer) or its
+   short name. **If not:** a picture of the home screen.
 2. **The installed app's edges, on the iPhone,** in light and dark mode and turned sideways.
    **Pass:** the status bar is readable above the club bar, nothing sits under the notch, the bottom tabs sit above the
    home indicator, and the last line of Home scrolls clear of the tabs. **If not:** a screenshot.
@@ -264,15 +265,17 @@ Club, **Configure**): until it is set the portal uses UTC, so dates and shift ti
    **Pass:** the box says to open the page in Safari first. **If not:** a screenshot.
 8. **Install on Android:** Chrome offers to install; on Display, and under the sign-in form, **Install** opens the
    install prompt.
-   **Pass:** both open it, and once installed the icon's letters aren't clipped on round, squircle or themed icon shapes,
+   **Pass:** both open it, and once installed the icon's letters (or the logo, corners and all) aren't clipped on round, squircle or themed icon shapes,
    and the status bar and splash screen take the club's color. **If not:** a screenshot.
 9. **Offline.** In the installed app, turn on airplane mode and reload.
    **Pass:** "You're offline" with **Try again**, which brings the page back once you're online again.
    **If not:** note what showed instead.
 10. **No install box inside the app.** In the installed app, open Display.
     **Pass:** no "Add the portal to your home screen" box. **If not:** a screenshot.
-11. **A new icon.** Change the club's color or short name (Settings, Club, **Configure**), then install again.
-    **Pass:** the new icon, and the browser tab's icon, show the change. **If not:** note which kept the old one.
+11. **A new icon.** Change the club's color or short name (Settings, Club, **Configure**), then install again. Then add
+    a logo in the Logo card on the same page, choose what is behind it, save, and install again.
+    **Pass:** the new icon, the browser tab's icon and the club bar show each change; a phone that already has the app
+    may keep the old icon until it is added again. **If not:** note which kept the old one.
 12. **The sign-in pages on a phone:** `/sign-in` and `/staff/sign-in`.
     **Pass:** the club bar shows on both; under the parent form the install box offers itself, and **Not now** keeps it
     away on that phone. **If not:** a screenshot.

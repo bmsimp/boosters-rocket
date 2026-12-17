@@ -333,7 +333,23 @@ describe("requirements", () => {
     expect(rows[1]).toMatchObject({ kind: "checklist", title: "Trophy returned", required: false, appliesTo: "family", amount: null, amountUnit: null, dueOn: "2026-11-30", covers: "everyone", position: 1 });
     expect((await audits("season.requirement.add"))[0]).toMatchObject({ targetType: "requirement", targetId: rows[1]!.id, permission: "Season.Steps.ReadWrite",
       after: { step: "Wrap-up", kind: "checklist", title: "Trophy returned", required: false, appliesTo: "family", dueOn: "2026-11-30", covers: "everyone" } });
-    expect(textOf(await renderPage(SeasonSetupPage, { params: { id: fall.seasonId } }))).toContain("Trophy returned Checklist item · Optional · Each family · Everyone Due 2026-11-30");
+    expect(textOf(await renderPage(SeasonSetupPage, { params: { id: fall.seasonId } }))).toContain("Trophy returned Checklist item · Optional Each family Everyone 2026-11-30");
+  });
+
+  it("lists a step's requirements as a table, with who has done each only for someone who may see progress", async () => {
+    const fall = await seedFall();
+    const headers = async () => {
+      const html = await renderPage(SeasonSetupPage, { params: { id: fall.seasonId } });
+      return { html, columns: [...html.slice(html.indexOf("<table")).split("</thead>")[0]!.matchAll(/<th role="columnheader"[^>]*>([^<]*)</g)].map((m) => m[1]) };
+    };
+    asStaff(reader);
+    const all = await headers();
+    expect(all.columns).toEqual(["Requirement", "Asked of", "Due", "Who has done it"]);
+    expect(all.html).toMatch(/>See who<span class="visually-hidden"> has done it: [^<]+<\/span><\/a>/);
+    asStaff(setter);
+    const some = await headers();
+    expect(some.columns).toEqual(["Requirement", "Asked of", "Due"]);
+    expect(some.html).not.toContain("See who");
   });
 
   it("offers a club whose roster lists no students only requirements for each family", async () => {

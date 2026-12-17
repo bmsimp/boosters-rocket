@@ -136,10 +136,10 @@ test("a staff member's session: the roster, a season, volunteering, forms, money
       await drawer.getByLabel("What it is, in your club's words").fill(title);
       if (kind === "Volunteering") await drawer.getByLabel("How much").fill("2");
       await drawer.getByRole("button", { name: "Add requirement" }).click();
-      await expect(page.getByRole("link", { name: title, includeHidden: true })).toBeAttached();
+      await expect(page.getByRole("link", { name: title, exact: true, includeHidden: true })).toBeAttached();
       await page.keyboard.press("Escape");
       await expect(drawer).toBeHidden();
-      await expect(step.getByRole("link", { name: title })).toBeVisible();
+      await expect(step.getByRole("link", { name: title, exact: true })).toBeVisible();
     }
     await expect(step).toContainText(/Walk checklist\s*Checklist item/);
     await expect(step).toContainText(/Walk form\s*Form/);

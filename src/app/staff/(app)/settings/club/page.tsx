@@ -2,6 +2,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { getClubSettings } from "@/lib/settings/club";
 import { clubSaved } from "@/lib/setup/club-step";
+import { LogoTile } from "@/app/components/logo-tile";
 import { StateWords } from "@/app/components/state-words";
 import { MailWarning } from "../../mail-warning";
 import { seesMailWarning } from "../../mail-warning-rule";
@@ -26,14 +27,15 @@ export default async function ClubSettingsPage() {
         <dl className="details">
           <dt>Club name</dt><dd>{club.name}</dd>
           <dt>Short name</dt><dd>{club.shortName}</dd>
-          <dt>Club color</dt><dd><span className="num">{club.color}</span>, the color of the bar at the top of this page</dd>
+          <dt>Logo</dt><dd>{club.logo ? <LogoTile shortName={club.shortName} logo={club.logo} alt="Club logo" /> : "None, so the short name shows"}</dd>
+          <dt>Club color</dt><dd><span className="num">{club.color}</span>, which sets the color of buttons, links and tabs</dd>
           <dt>Treasurer email</dt><dd>{club.treasurerEmail ?? "None"}</dd>
           <dt>Time zone</dt><dd>{club.timeZone.replaceAll("_", " ")}. It decides which day it is for a step&apos;s dates and a due date.</dd>
         </dl>
         {canChange ? <>
           <p>{!saved ? "Not set yet. Configure the club's name, color and time zone."
             : !club.storedColorValid ? "The saved color isn't valid. Configure to pick one."
-            : "Set. Configure to change the club's name, color, treasurer email or time zone."}</p>
+            : "Set. Configure to change the club's name, logo, color, treasurer email or time zone."}</p>
           <p className="settings-open"><a className="btn" href="/staff/settings/club/edit">Configure</a></p>
         </>
           : <p className="hint">Only someone who may change club settings can change these.</p>}

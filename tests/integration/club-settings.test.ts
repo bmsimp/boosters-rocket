@@ -10,7 +10,7 @@ describe("club settings", () => {
   beforeEach(resetDb);
 
   it("has neutral defaults before setup", async () => {
-    expect(await getClubSettings()).toEqual({ name: "Boosters Rocket", shortName: "BR", color: "#1e1b4b", treasurerEmail: null, timeZone: "UTC", storedColorValid: true });
+    expect(await getClubSettings()).toEqual({ name: "Boosters Rocket", shortName: "BR", color: "#1e1b4b", treasurerEmail: null, timeZone: "UTC", storedColorValid: true, logo: null });
   });
 
   it("saves, normalizes the color, and audits before/after", async () => {

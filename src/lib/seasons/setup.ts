@@ -441,6 +441,13 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
 
 /** A requirement's settings in a few words, for a list: "Checklist item · Required · Each student". */
 export function describeRequirement(r: Pick<Requirement, "kind" | "required" | "appliesTo" | "amount" | "amountUnit">): string {
-  return [KIND_LABELS[r.kind], r.required ? "Required" : "Optional", r.appliesTo === "family" ? "Each family" : "Each student",
-    ...(r.amount !== null && r.amountUnit ? [`${r.amount} ${r.amount === 1 ? r.amountUnit.replace(/s$/, "") : r.amountUnit}`] : [])].join(" · ");
+  return [KIND_LABELS[r.kind], r.required ? "Required" : "Optional", r.appliesTo === "family" ? "Each family" : "Each student", ...amountWords(r)].join(" · ");
 }
+
+/** The same without who it is asked of, for a table with a column for that: "Volunteering · Required · 10 hours". */
+export function describeRequirementAlone(r: Pick<Requirement, "kind" | "required" | "amount" | "amountUnit">): string {
+  return [KIND_LABELS[r.kind], r.required ? "Required" : "Optional", ...amountWords(r)].join(" · ");
+}
+
+const amountWords = (r: Pick<Requirement, "amount" | "amountUnit">) =>
+  (r.amount !== null && r.amountUnit ? [`${r.amount} ${r.amount === 1 ? r.amountUnit.replace(/s$/, "") : r.amountUnit}`] : []);

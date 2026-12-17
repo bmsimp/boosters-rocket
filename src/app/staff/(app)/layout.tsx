@@ -15,7 +15,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   const hubs = menu.flatMap((m) => (m.kind === "group" && m.links.length > 1 ? [{ hub: GROUP_HUBS[m.label]!, label: m.label, pages: m.links.map((l) => l.href) }] : []));
   return (
     <>
-      <ClubBar name={club.name} shortName={club.shortName} staff
+      <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} staff
         account={{ href: "/staff/account", initials: initials(ctx.name), label: `${initials(ctx.name)}: Your account and display settings, signed in as ${ctx.name}` }} />
       {/* From 1200px the rail beside the page, in a pane (D5): the expanded rail, or the compact one on a page with a list
           pane of its own (booster.css picks by the page's shape); below it, the page alone and the tab bar. */}

@@ -1368,6 +1368,94 @@ test("the staff sign-in page after a sign-in that didn't finish, for the owner t
 });
 
 /**
+ * The club's own logo (issue #195): Change club settings with no logo, a logo chosen and saved (uploaded through the page,
+ * redrawn by the browser), on White and then on the club's color; the Club page's Logo row; the parent's Home and the
+ * staff Home with the logo in the club bar; and the logo removed again through its confirm. At both widths, light and dark
+ * where the bar shows it. The club's logo is taken away after, whatever happens.
+ */
+test("the club's logo, saved and removed, for the owner to look at", async ({ page, context }, info) => {
+  const { logoPng } = await import("../helpers/pictures");
+  const p = info.project.name;
+  const bar = page.locator("header.bar .monogram-logo img");
+  try {
+    await page.goto("/staff/settings/club/edit");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("logo-edit-none", p));
+    await page.getByLabel("Club logo").setInputFiles({ name: "club-logo.png", mimeType: "image/png", buffer: Buffer.from(logoPng(300, 100)) });
+    await page.getByRole("radio", { name: "White" }).check();
+    await settle(page);
+    await page.screenshot(shot("logo-edit-chosen", p));
+    await page.getByRole("button", { name: "Save the logo" }).click();
+    await expect(page.getByText("Saved. Every page now shows your logo.")).toBeVisible();
+    await expect(bar).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("logo-edit-saved-white", p));
+    await page.getByRole("radio", { name: "The club's color" }).check();
+    await page.getByRole("button", { name: "Save the logo" }).click();
+    await expect(page.locator("header.bar .monogram-logo[data-behind='color']")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("logo-edit-saved-color", p));
+    await page.goto("/staff/settings/club");
+    await expect(page.getByRole("img", { name: "Club logo" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("logo-club-page", p));
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff");
+      await expect(bar).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`logo-staff-home-${scheme}`, p));
+    }
+    await page.goto("/staff/settings/club/edit");
+    await page.getByRole("button", { name: "Remove the logo" }).click();
+    await page.getByRole("dialog", { name: "Remove the logo?" }).getByRole("button", { name: "Remove the logo" }).click();
+    await expect(page.getByText("Removed. Every page shows your short name again.")).toBeVisible();
+    await expect(bar).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("logo-edit-removed", p));
+    // The parent's Home with a logo, put back by hand for the picture.
+    await sql`INSERT INTO club_logo (type, bytes, version, width, height, behind) VALUES ('png', ${Buffer.from(logoPng(300, 100))}, 'e2e0000000000195', 300, 100, 'white')`;
+    await context.addCookies([parentSessionCookie()]);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+      await expect(bar).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`logo-parent-home-${scheme}`, p));
+    }
+  } finally {
+    await sql`DELETE FROM club_logo`;
+  }
+});
+
+/**
+ * The smaller screen fixes of issue #195: a season's requirements as a table, the signed forms matrix naming each form's
+ * step, and a shift's page titled with its event. At both widths, light and dark. Nothing is pressed.
+ */
+test("a season's requirements, the signed forms matrix and a shift's page, for the owner to look at", async ({ page, context }, info) => {
+  const { E2E_VOLUNTEER } = await import("./volunteer-seed");
+  const p = info.project.name;
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/staff/seasons");
+    await page.getByRole("link", { name: "Fall 2026" }).click();
+    await expect(page.getByRole("region", { name: "2. Uniforms" }).getByRole("columnheader").first()).toHaveText("Requirement");
+    await settle(page);
+    await page.screenshot(shot(`season-requirements-${scheme}`, p));
+    await page.goto("/staff/forms");
+    await expect(page.locator(".matrix thead .t-note").first()).toBeAttached(); // on a phone the rows are stacked and the header hidden
+    await settle(page);
+    await page.screenshot(shot(`forms-matrix-${scheme}`, p));
+  }
+  await context.addCookies([parentSessionCookie()]);
+  await page.goto(`/volunteer/shifts/${E2E_VOLUNTEER.griddle}`);
+  await expect(page).not.toHaveTitle(/^Sign up for a shift/);
+  await settle(page);
+  await page.screenshot(shot("shift-page", p));
+});
+
+/**
  * A change of a parent's sign-in email by staff (issue #192), on a person of its own: the card for someone who has never
  * set up their sign-in, for someone who has, and while a link waits; the link's page asking, refused and done. The press
  * that confirms is made once, on that person, who is removed after.
