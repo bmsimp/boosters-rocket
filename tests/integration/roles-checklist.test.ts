@@ -139,6 +139,19 @@ describe("roles by checklist", () => {
     expect((await effectivePermissions(holder.id)).permissions.has("Finance.Balance.Read")).toBe(true);
   });
 
+  it("holds a box ticked that a kept permission brings, so a save never quietly ticks it again", async () => {
+    await asAdmin();
+    await roleWith("Linker", ["Accounting.Link.ReadWrite", "Roster.Read"]);
+    await accountingOff();
+    const html = (await renderPage(RolesPage)).replaceAll("&#x27;", "'");
+    expect(html).not.toContain(PERMISSION_WORDS["Accounting.Link.ReadWrite"]);
+    const box = /<h2 id="role-[^"]+">Linker<\/h2>(.*?)<\/section>/.exec(html)![1]!;
+    const input = /<input id="[^"]+-Roster\.Read"[^>]*>/.exec(box)![0];
+    expect(input).toContain('checked=""');
+    expect(input).toContain('disabled=""');
+    expect(box).toContain("(comes with a permission for your books that this role keeps)");
+  });
+
   it("refuses a save that sends a hidden permission the role doesn't hold, new role or old", async () => {
     await asAdmin();
     const r = await roleWith("Helper", ["Roster.Read"]);

@@ -8,7 +8,11 @@ import { deleteRoleAction, saveRoleChecklistAction } from "./actions";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
-export type RoleView = { id: string; name: string; members: number; granted: Permission[]; patterns: boolean };
+/**
+ * `keptBrings`: what a permission the page leaves out (a plugin's own, while it is off) brings, which the role keeps
+ * with it; never the left-out permission itself.
+ */
+export type RoleView = { id: string; name: string; members: number; granted: Permission[]; patterns: boolean; keptBrings?: Permission[] };
 /** The checklist's areas as the page offers them: a plugin's own permissions are left out while it is off. */
 export type RoleAreas = { area: string; permissions: Permission[] }[];
 
@@ -25,7 +29,8 @@ function Outcome({ state }: { state: Done | null }) {
 export function RoleForm({ role, areas }: { role?: RoleView; areas: RoleAreas }) {
   const [name, setName] = useState(role?.name ?? "");
   // Started from what a save writes: a change the role holds brings its "see" permission, ticked here as it will be saved.
-  const [ticked, setTicked] = useState<Set<Permission>>(new Set(withReadTwins(role?.granted ?? [])));
+  const [ticked, setTicked] = useState<Set<Permission>>(new Set(withReadTwins([...(role?.granted ?? []), ...(role?.keptBrings ?? [])])));
+  const kept = new Set(role?.keptBrings ?? []);
   const added = withReadTwins(role?.granted ?? []).filter((p) => !(role?.granted ?? []).includes(p));
   const [state, run, pending] = useActionState(async () => {
     const r = await safely(() => saveRoleChecklistAction(role?.id ?? null, name, [...ticked]), failed);
@@ -55,11 +60,13 @@ export function RoleForm({ role, areas }: { role?: RoleView; areas: RoleAreas })
           <legend>{a.area}</legend>
           {a.permissions.map((p) => {
             const by = broughtBy(p);
+            const keeps = by === null && kept.has(p);
             const id = `${prefix}-${p}`;
             return (
               <label key={p} htmlFor={id}>
-                <input id={id} type="checkbox" checked={ticked.has(p)} disabled={by !== null} onChange={() => toggle(p)} aria-describedby={by ? `${id}-by` : undefined} />
-                <span>{PERMISSION_WORDS[p]}{by && <span id={`${id}-by`} className="hint"> (comes with “{PERMISSION_WORDS[by]}”)</span>}</span>
+                <input id={id} type="checkbox" checked={ticked.has(p) || keeps} disabled={by !== null || keeps} onChange={() => toggle(p)} aria-describedby={by || keeps ? `${id}-by` : undefined} />
+                <span>{PERMISSION_WORDS[p]}{by && <span id={`${id}-by`} className="hint"> (comes with “{PERMISSION_WORDS[by]}”)</span>}
+                  {keeps && <span id={`${id}-by`} className="hint"> (comes with a permission for your books that this role keeps)</span>}</span>
               </label>
             );
           })}

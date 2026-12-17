@@ -2,7 +2,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { listRoles } from "@/lib/staff/roles";
 import { checklistView } from "@/lib/permissions/checklist";
 import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
-import { PERMISSION_AREAS, PERMISSION_WORDS } from "@/lib/permissions/words";
+import { PERMISSION_AREAS, PERMISSION_WORDS, readTwinOf } from "@/lib/permissions/words";
 import { permissionsHiddenWhileOff } from "@/plugins";
 import { DeleteRole, RoleForm } from "./role-form";
 
@@ -21,7 +21,9 @@ export default async function RolesPage() {
   const areas = PERMISSION_AREAS.map((a) => ({ area: a.area, permissions: a.permissions.filter(shown) })).filter((a) => a.permissions.length > 0);
   const view = (r: (typeof roles)[number]) => {
     const v = checklistView({ include: r.include, exclude: r.exclude });
-    return { ...v, granted: v.granted.filter(shown) };
+    // What a kept permission brings stays ticked and can't be unticked here: a save would bring it back.
+    const keptBrings = [...new Set(v.granted.filter((p) => hidden.has(p)).map(readTwinOf).filter((t): t is Permission => t !== null && shown(t)))];
+    return { ...v, granted: v.granted.filter(shown), keptBrings };
   };
   return (
     <main className="wrap single roles-page">
