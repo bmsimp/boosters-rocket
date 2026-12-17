@@ -132,7 +132,7 @@ Plain English, short, no jargon (`owner-taste.md`, rule 10). Say first if anythi
 - Left undone, and anything that surprised you.
 - Merged, with how each condition of the merge policy was met; or what needs his word.
 
-Last, once the report is written: clear the worktree's ignored working files, so Orca's workspace cleanup can remove the worktree after the merge (it keeps any workspace that holds ignored files, and treats a builder's worktree as Brian's):
+Last, once the report is written: clear the worktree's ignored working files, so the worktree sweep (`docs/agents/sweep-worktrees.md`) can remove the worktree after the merge (it keeps one that holds review notes):
 
 ```bash
 git clean -fdX -- .reviews .impeccable
@@ -150,7 +150,7 @@ An idle session looks the same whether it finished or is waiting on Brian, so en
   3. The board's Status set to Waiting on Brian (`docs/agents/issue-tracker.md`).
   4. In an Orca worktree: `orca worktree set --worktree active --pr <pr> --comment "Waiting on Brian: <the question in a few words>" --workspace-status in-review --unread --json`.
   5. Last, after the report: ask the question with the AskUserQuestion tool (load it with ToolSearch if it is deferred), the choices as its options. Orca lists a chat as needing him only while a question is open; a turn that ends in text looks finished. `.claude/hooks/ask-when-waiting.mjs` holds back a turn that ends without it.
-- **Done** when you merged it under section 9. In an Orca worktree: `orca worktree set --worktree active --pr <pr> --comment "Done: PR #<pr> merged" --workspace-status completed --json`.
+- **Done** when you merged it under section 9. In an Orca worktree: `orca worktree set --worktree active --pr <pr> --comment "Done: PR #<pr> merged" --workspace-status completed --json`. The sweep closes the chat after 30 idle minutes, so anything for Brian to try by hand goes in a PR comment that starts "To try by hand:", linked in the report.
 
 A pull request the merge policy leaves to Brian is **waiting**, even when CI is green and the only question is "Merge it?". Say in one sentence which rule left it to him.
 
@@ -170,7 +170,7 @@ Read `docs/agents/merge-policy.md` and check every condition, before the report.
 
 ### Lead only, after Brian says "merge"
 
-`gh pr merge <number> --merge` (a merge commit: never squash, never rebase); the merge hook asks Brian to confirm it in a pop-up unless the policy allows it. It goes through only when the PR's `test` and `image` checks are green. Then remove the slice's worktree (`orca worktree rm --worktree path:<path> --json`) and its branch once it is clean.
+`gh pr merge <number> --merge` (a merge commit: never squash, never rebase); the merge hook asks Brian to confirm it in a pop-up unless the policy allows it. It goes through only when the PR's `test` and `image` checks are green. Then run `node .claude/hooks/sweep-worktrees.mjs --now` from the main checkout: it removes the slice's worktree and branch once nothing is open or left in it.
 
 ### Lead only, after Brian separately says "deploy"
 
