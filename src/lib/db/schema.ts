@@ -4,6 +4,8 @@ import type { PgColumn, PgColumnBuilderBase, PgTableExtraConfigValue } from "dri
 import type { AppFamilyId, AppStudentId } from "../families/ids";
 import { MESSAGE_FILE_TYPES } from "../messages/file-types";
 import { CLUB_EVENT_KINDS } from "../calendar/kinds";
+import { PICTURE_TYPES } from "../pictures/picture";
+import { LOGO_BEHIND } from "../settings/club-logo-rules";
 import { STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -20,6 +22,9 @@ const mailingAddress = () => ({
   addressPostalCode: text("address_postal_code"),
   addressCountry: text("address_country"),
 });
+
+/** Bytes, as Postgres keeps them. postgres.js reads a bytea as a Buffer and writes a Buffer as one. */
+const bytes = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 /** Key/value runtime settings (club name, color, monogram, …). */
 export const setting = pgTable("setting", {
@@ -443,6 +448,28 @@ export const parentEmailChange = pgTable("parent_email_change", {
 export type QboEnvironment = "sandbox" | "production";
 /** How the portal reaches Intuit: through Boosters Rocket Connect's one Intuit app, or with the club's own app's keys. */
 export type QboMode = "own_app" | "relay";
+
+/**
+ * The club's logo (issue 195): one row at most, as `qbo_connection`; no row, and the club's short name shows in its
+ * place. The picture is a copy the portal keeps (a JPEG or PNG by its bytes, what a camera writes taken out,
+ * src/lib/settings/club-logo.ts), here so that a backup holds it. `version` is made from the bytes: the address pages
+ * load it from carries it. `behind` is what the logo is drawn on, in the club bar and on the app icons alike. Pages
+ * read every column but `bytes`.
+ */
+export const clubLogo = pgTable("club_logo", {
+  id: text("id").primaryKey().default("singleton"),
+  type: text("type", { enum: PICTURE_TYPES }).notNull(),
+  bytes: bytes("bytes").notNull(),
+  version: text("version").notNull(),
+  width: integer("width").notNull(),
+  height: integer("height").notNull(),
+  behind: text("behind", { enum: LOGO_BEHIND }).notNull(),
+  updatedAt: updated(),
+}, (t) => [
+  check("club_logo_singleton", sql`${t.id} = 'singleton'`),
+  check("club_logo_bytes", sql`octet_length(${t.bytes}) between 1 and 5242880`),
+  check("club_logo_size", sql`${t.width} between 1 and 2048 and ${t.height} between 1 and 2048`),
+]);
 
 /**
  * The club's QuickBooks connection (spec §2, §3): the Intuit app's keys and, once connected, the company and its tokens.
@@ -1319,8 +1346,6 @@ export const signatureConsent = pgTable("signature_consent", {
 
 /* ---- Signed forms kept (v1 spec §9.4): the evidence of each completed form, the copies sent, and reminders ---- */
 
-/** Bytes, as Postgres keeps them. postgres.js reads a bytea as a Buffer and writes a Buffer as one. */
-const bytes = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 /** A signer of a kept form, as the request recorded them when the evidence was stored. */
 export type EvidenceSigner = { parentId: string | null; name: string; email: string; signedAt: string | null };

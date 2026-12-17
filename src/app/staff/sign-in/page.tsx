@@ -13,7 +13,7 @@ export default async function StaffSignIn() {
   const ms = Boolean(p.staffMicrosoft), google = Boolean(p.staffGoogle);
   return (
     <>
-      <ClubBar name={club.name} shortName={club.shortName} nav={[]} />
+      <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
         <h1 className="page-title">Staff sign in</h1>
         <p className="lede">Sign in with the account the boosters added you with.</p>

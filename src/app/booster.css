@@ -33,7 +33,7 @@
 /* ===== 1. Tokens ===== */
 :root {
   /* the default club, Launch Indigo, made into its scheme (src/app/layout.tsx writes the club's own over these) */
-  --seed: #1e1b4b; --on-seed: #ffffff;
+  --seed: #1e1b4b; --on-seed: #ffffff; --logo-ground: #ffffff;
   --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c;
   --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb;
   --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666;
@@ -270,6 +270,10 @@ footer a { color: var(--primary); }
 .monogram { min-width: 40px; max-width: 4.5rem; height: 40px; padding: 0 6px; border-radius: var(--shape-m); background: var(--seed); color: var(--on-seed);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-surface) 12%, transparent);
   display: grid; place-items: center; font-size: var(--text-xs); font-weight: 800; letter-spacing: -0.01em; flex: none; overflow: hidden; white-space: nowrap; }
+/* The club's logo in the tile: the whole of it, never cropped or stretched, with the tile's edge clear around it. */
+.monogram-logo { padding: 4px; forced-color-adjust: none; }
+.monogram-logo[data-behind="white"] { background: var(--logo-ground); }
+.monogram-logo img { display: block; width: auto; height: 32px; max-width: calc(4.5rem - 8px); object-fit: contain; }
 .club { font: var(--title-l); letter-spacing: -0.01em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The staff bar, from 1200px, sits on the page's ground beside the rail's column (the pane is the surface). */
 @media (min-width: 1200px) { .bar-staff { background: var(--ground); } .bar-staff .wrap { max-width: none; padding-left: var(--s5); } }
@@ -1502,6 +1506,12 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .club-preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s2) var(--s4); background: var(--surface);
   color: var(--on-surface); border-radius: var(--shape-l-inc); }
 .club-preview .club { font: var(--title-m); flex: 1 1 8rem; }
+/* The app icon as a phone draws it, in the logo's preview (logo-form.tsx): the square ground, the logo at the icon's own share of it. */
+.app-icon-preview { display: grid; place-items: center; flex: none; width: 72px; height: 72px; border-radius: var(--shape-l); overflow: hidden; background: var(--seed);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-surface) 12%, transparent); forced-color-adjust: none; }
+.app-icon-preview[data-behind="white"] { background: var(--logo-ground); }
+.logo-preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.logo-preview .club-preview { flex: 1 1 14rem; min-width: 0; }
 .club-preview-button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--s4); border-radius: var(--shape-full); background: var(--primary); color: var(--on-primary); font: var(--label-l); }
 .club-preview-pill { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--s4); border-radius: var(--shape-full); background: var(--secondary-container); color: var(--on-secondary-container); font: var(--label-l); }
 /* The preview's own scheme (club-form.tsx writes its variables on it), picked for the theme the page is in. */

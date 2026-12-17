@@ -23,7 +23,7 @@ export default async function PasswordRequestPage() {
   const ready = mail && !parentDoorClosed(settings);
   return (
     <>
-      <ClubBar name={club.name} shortName={club.shortName} nav={[]} />
+      <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
         <h1 className="page-title">{PASSWORD_COPY.askTitle}</h1>
         {ready ? <PasswordRequestForm strict={settings.level === "strict"} /> : <p role="status">{SIGNIN_UNAVAILABLE}</p>}

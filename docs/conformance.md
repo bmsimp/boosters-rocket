@@ -315,7 +315,7 @@ Each was read; the four marked "mutated" were also broken on purpose in this ste
 |---|---|---|---|
 | D3 | Parents edit their phone and address; the portal writes to QuickBooks for the named paths only | Built | §6.2; `tests/unit/quickbooks-writes.test.ts` (every write and who may send it) |
 | D4 | A parent stays signed in for 90 days, renewed by use; every request re-checks links and blocks | Built; the session's renewal renews the remembered device it was made on too | `parent-door.test.ts` "lasts 90 days from sign-in", "starts its 90 days again when it is used, at most once a day", "signs a parent out at once when their last family goes, or they're blocked"; `device-renewal.test.ts` |
-| D5 | Installable on iOS and Android | Built | `src/app/manifest.ts`, `public/sw.js`; `tests/unit/pwa-static.test.ts`, `pwa-rules.test.ts`, `tests/integration/pwa-icons.test.ts`, `tests/e2e/pwa.spec.ts`, `parent-home.spec.ts`. Owner check: real phones |
+| D5 | Installable on iOS and Android | Built | `src/app/manifest.ts`, `public/sw.js`; `tests/unit/pwa-static.test.ts`, `pwa-rules.test.ts`, `tests/integration/pwa-icons.test.ts`, `tests/integration/club-logo.test.ts` (the club's own logo on the icons), `tests/e2e/pwa.spec.ts`, `parent-home.spec.ts`. Owner check: real phones |
 | D6 | The address is set by whoever installs it; no host name in code; no one provider | Built | `src/env.ts` (`APP_URL`), `PortalAddress`; `tests/unit/deploy-names-no-host.test.ts`, `health-address.test.ts` |
 | D1, D2 | Scope is the whole v1 spec; forms in Documenso from the start | Built | This page |
 
