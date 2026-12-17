@@ -130,6 +130,13 @@ describe("a staff sign-in that didn't finish (issue #200)", () => {
     expect(await sessions()).toBe(0);
   });
 
+  it("Better Auth's own error page sends the visitor to the staff sign-in page, never the parent side", async () => {
+    const res = await GET(new Request(`${env.APP_URL}/api/auth/staff/error?error=internal_server_error`));
+    const to = new URL(res.headers.get("location")!, env.APP_URL);
+    expect(to.pathname).toBe("/staff/sign-in");
+    await endsWithTheMessage(to);
+  });
+
   it("a signed-in account that staff access refuses ends at /refused, the return address loaded once or twice", async () => {
     const { state, cookie } = await start(); // nobody on the staff list has this address
     const first = await comeBack({ state, code: "c" }, cookie);

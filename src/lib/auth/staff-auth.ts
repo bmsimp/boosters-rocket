@@ -25,8 +25,8 @@ function stateFailuresToSignIn<A extends { handler: (req: Request) => Promise<Re
     const res = await handler(req);
     const location = res.headers.get("location");
     if (!location) return res;
-    const to = new URL(location, env.APP_URL);
-    if (to.origin !== new URL(env.APP_URL).origin || to.pathname !== "/refused" || to.searchParams.get("error") !== "state_mismatch") return res;
+    const to = URL.parse(location, env.APP_URL);
+    if (!to || to.origin !== new URL(env.APP_URL).origin || to.pathname !== "/refused" || to.searchParams.get("error") !== "state_mismatch") return res;
     const headers = new Headers(res.headers);
     headers.set("location", `${STAFF_SIGN_IN}?error=state_mismatch`);
     return new Response(null, { status: res.status, headers });
