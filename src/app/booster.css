@@ -1320,6 +1320,9 @@ main.wrap.single > .page-head + p { margin-top: var(--s4); }
 .links-say { font: var(--body-m); color: var(--on-surface-variant); }
 .sheet-foot:has(> .links-act) { display: grid; gap: var(--s3); }
 ul.links-acts { display: grid; gap: var(--s2); padding: 0; list-style: none; }
+/* A contact difference in Show details (issue #191): the books' value under the portal's, then its presses. */
+ul.links-contacts { display: grid; gap: var(--s2); margin-top: var(--s2); padding: 0 0 0 var(--s3); list-style: none; border-left: 2px solid var(--due-container); }
+ul.links-contacts > li { display: grid; gap: var(--s2); justify-items: start; }
 ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
 @media (max-width: 839.98px) {
   /* On a phone each family is a tile of M3 Expressive's segmented list: its name, its match, the main press, Show

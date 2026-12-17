@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { requirePluginPage, requireStaffAlso } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { filterLinkRows, filtersOf, givenUpCustomersOf, loadAccountingLinks, REVIEW_LEFT_WORDS, SEND_ALL_MAX, statusCounts, type ConfirmStep, type GuardianSendOffer, type GuardianShown, type InactiveRow, type KeptOffer, KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, type LinkMade, type LinkOffer, type LinkRow, type LinkStatus, type LinksState, type LinksView, type OwnLink, type SendAllOffer, type SendOffer, type TakeOffer } from "@/plugins/quickbooks/links/mapping";
-import { differenceWords, guardianDifferenceNext, noteSentence, type Difference } from "@/plugins/quickbooks/links/differences";
+import { CONTACT_NEXT, differenceWords, guardianDifferenceNext, noteSentence, type Difference } from "@/plugins/quickbooks/links/differences";
 import { NOT_A_FAMILY_WORDS, parseLinksFilter, searchMatches, SEARCH_MAX, STATUS_KEYS, STATUS_WORDS, type LinksFilter, type StatusKey } from "@/plugins/quickbooks/links/status";
 import { accountingWords, capitalized, type AccountingWords } from "@/plugins/quickbooks/links/words";
 import type { Holder } from "@/plugins/quickbooks/links/match";
@@ -163,6 +163,8 @@ function GuardianLine({ g, row, tag, w }: { g: GuardianShown; row: LinkRow; tag:
 function DifferenceLine({ d, take, note, send, sendNote, kept, tag }: { d: Difference; take: TakeOffer | undefined; note: string | undefined; send: SendOffer | GuardianSendOffer | undefined;
   sendNote: string | undefined; kept: KeptOffer | undefined; tag: string }) {
   const w = differenceWords(d);
+  // Issue #191: a contact difference is said with no value; it is seen and settled in Show details alone.
+  if (d.kind === "contact") return <li>{w.what} differs. {CONTACT_NEXT}</li>;
   const notes = kept !== undefined ? [] : d.kind === "guardians_unlinked" ? d.queue.map((q) => `For ${q.count} of them: ${noteSentence(q.note)}`)
     : d.kind === "student_customer" || d.kind === "parent_customers" || d.queue === null ? [] : [noteSentence(d.queue)];
   return (
