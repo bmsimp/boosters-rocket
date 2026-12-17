@@ -37,7 +37,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Every page waits for its title. Next.js otherwise sends the title after the page, so a page drawn again after a press
   // could be without one for a moment (issue #197). Its name is about bots, but this is Next.js's own way to turn that
-  // off for everyone. It costs nothing here: the title comes from the club's settings, which the page waits for anyway.
+  // off for everyone. It costs next to nothing here: a title needs the club's settings, which the page waits for anyway, and one form's name.
   htmlLimitedBots: /.*/,
   env: { BR_BUILD_VERSION: buildVersion() },
   async headers() {

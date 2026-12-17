@@ -143,7 +143,7 @@ test("a bulk action's Drawer stays while its press runs, whatever Esc does (issu
     for (let i = 1; i <= 3; i++) {
       await page.keyboard.press("Escape");
       await page.waitForTimeout(100);
-      expect(await drawer.evaluate((d) => d.matches("dialog:modal")), `Esc ${i}`).toBe(true);
+      expect(await page.locator("dialog:modal").count(), `Esc ${i}`).toBe(1);
     }
     dropIt();
     await expect(drawer.getByText("That didn't go through.")).toBeVisible();

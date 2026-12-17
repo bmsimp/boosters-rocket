@@ -106,9 +106,9 @@ export function SigningFrame({ requestId, frameUrl, origin, title }: { requestId
   const frame = useRef<HTMLIFrameElement>(null);
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const check = useCallback(async () => {
+  const check = useCallback(async (press: boolean) => {
     setChecking(true);
-    const r = await safely(() => checkFormAction(requestId), failed, { press: false }); // Documenso's word, not a press here
+    const r = await safely(() => checkFormAction(requestId), failed, { press });
     setResult(r);
     setChecking(false);
   }, [requestId]);
@@ -122,7 +122,7 @@ export function SigningFrame({ requestId, frameUrl, origin, title }: { requestId
       // Only Documenso's own frame, at Documenso's own address, is listened to.
       if (event.origin !== origin || event.source !== frame.current?.contentWindow) return;
       const action = actionOf(event.data);
-      if (action === "document-completed" || action === "document-rejected") void check();
+      if (action === "document-completed" || action === "document-rejected") void check(false); // Documenso's word, not a press here
     };
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
@@ -132,7 +132,7 @@ export function SigningFrame({ requestId, frameUrl, origin, title }: { requestId
       <iframe ref={frame} src={frameUrl} title={`Sign: ${title}`} />
       <p className="help">This page updates by itself once you&apos;ve signed. If it doesn&apos;t, press the button below.</p>
       <div className="one-button">
-        <button type="button" className="btn btn-outlined" aria-disabled={checking || undefined} onClick={() => { if (!checking) void check(); }}>{checking ? "Checking…" : "Check whether it's signed"}</button>
+        <button type="button" className="btn btn-outlined" aria-disabled={checking || undefined} onClick={() => { if (!checking) void check(true); }}>{checking ? "Checking…" : "Check whether it's signed"}</button>
         <Outcome result={result} />
       </div>
     </div>

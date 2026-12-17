@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import nextConfig from "../../next.config";
-import { onRouterTransitionStart } from "@/instrumentation-client";
 import { stayForPress } from "@/app/components/page-on-its-way";
 import { safely } from "@/app/components/action-error";
 
 /** A press goes ahead of a link's page still loading (issue #199). What Next.js does with it is in tests/e2e/pending-page.spec.ts. */
 const HERE = "https://portal.example/staff/here", THERE = "https://portal.example/staff/there";
-const replaceState = vi.fn();
+const replaceState = vi.fn(), addEventListener = vi.fn();
 const location = { href: HERE };
+vi.stubGlobal("window", { location, history: { replaceState }, addEventListener });
+const { onRouterTransitionStart } = await import("@/instrumentation-client");
+const onSubmit = addEventListener.mock.calls.find(([type]) => type === "submit")![1] as () => void;
 beforeEach(() => { location.href = HERE; replaceState.mockClear(); vi.stubGlobal("window", { location, history: { replaceState } }); stayForPress(); replaceState.mockClear(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 const press = () => safely(async () => { order.push("sent"); return "answer"; }, "failed");
@@ -31,6 +33,11 @@ describe("a press while a link's page is loading", () => {
     onRouterTransitionStart(HERE, "traverse");
     await press();
     expect(order).toEqual(["sent", "sent", "sent"]);
+  });
+  it("a form sent straight to its action drops that page too", () => {
+    onRouterTransitionStart("/staff/there", "push");
+    onSubmit();
+    expect(order).toEqual(["stayed"]);
   });
   it("a check the page makes by itself leaves the link alone", async () => {
     onRouterTransitionStart("/staff/there", "push");

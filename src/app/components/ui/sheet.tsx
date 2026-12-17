@@ -101,7 +101,7 @@ export function Sheet({ open, onClose, title, description, kind = "drawer", clos
       d.showModal();
       if (!held.current) { held.current = true; holdScroll(true); }
       d.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    } else if (!open && (modal || (docked && d.open))) {
+    } else if (!open && (modal || (docked && d.open) || held.current)) { // held: the browser closed it, and the page still waits
       d.close();
       if (held.current) { held.current = false; holdScroll(false); }
       const to = (returnFocusId && document.getElementById(returnFocusId)) || back.current;
@@ -126,6 +126,7 @@ export function Sheet({ open, onClose, title, description, kind = "drawer", clos
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
+  // React hands a dialog the `cancel` and `close` of one opened from inside it too: each answers only for itself.
   // The browser closed it without asking (Esc again with the focus outside it, a phone's Back): while its press runs it
   // opens again, and otherwise the caller is told, as for any other close.
   const closedByBrowser = () => {
@@ -138,7 +139,7 @@ export function Sheet({ open, onClose, title, description, kind = "drawer", clos
   return (
     <dialog ref={ref} open={drawnOpen || undefined} className={cx("sheet", kind === "confirm" ? "sheet-confirm" : "sheet-drawer", dock && kind === "drawer" && "sheet-dock")}
       aria-labelledby={titleId} aria-describedby={description ? descId : undefined}
-      onCancel={(e) => { e.preventDefault(); closeRef.current(); }} onClose={(e) => { if (e.target === ref.current) closedByBrowser(); }} onKeyDown={keepFocusIn}>
+      onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); closeRef.current(); }} onClose={(e) => { if (e.target === ref.current) closedByBrowser(); }} onKeyDown={keepFocusIn}>
       <div className="sheet-head">
         {icon}
         <h2 id={titleId}>{title}</h2>
