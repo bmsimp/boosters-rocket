@@ -180,17 +180,28 @@ describe("the nudges before a due date", () => {
     ].sort());
   });
 
-  it("fills the club's Family name field with the family's own name, and leaves its line out for a family with none", async () => {
+  it("fills the club's Family name field with each family's own name, never the other's, and leaves its line out for a family with none", async () => {
     const { a, b } = await due();
     await saveFamilyNameWords("volunteer_due");
-    await db.update(familyRow).set({ name: null }).where(eq(familyRow.id, await familyRecord(FAMILY_A.family.qboId)));
-    await db.update(familyRow).set({ name: "Brackenmoor Family QF4" }).where(eq(familyRow.id, await familyRecord(FAMILY_B.family.qboId)));
+    const [famA, famB] = [await familyRecord(FAMILY_A.family.qboId), await familyRecord(FAMILY_B.family.qboId)];
+    await db.update(familyRow).set({ name: "Alderquist Family QF8" }).where(eq(familyRow.id, famA));
+    await db.update(familyRow).set({ name: "Brackenmoor Family QF4" }).where(eq(familyRow.id, famB));
     expect(await sendVolunteerReminders(at("2027-03-10T09:30:00Z"))).toEqual({ sent: 3, failed: 0 });
     expect(to(b)).toHaveLength(2);
-    for (const m of to(b)) expect(m.text).toContain(familyLine("Brackenmoor Family QF4"));
+    for (const m of to(b)) {
+      expect(m.text).toContain(familyLine("Brackenmoor Family QF4"));
+      expect(m.text + m.html).not.toContain("QF8");
+    }
     expect(to(a)).toHaveLength(1);
-    expect(to(a)[0]!.text).not.toContain(FAMILY_LINE.before);
+    expect(to(a)[0]!.text).toContain(familyLine("Alderquist Family QF8"));
     expect(to(a)[0]!.text + to(a)[0]!.html).not.toContain("QF4");
+    // A family with no name: the line is left out.
+    await db.update(familyRow).set({ name: null }).where(eq(familyRow.id, famA));
+    await db.delete(volunteerReminder);
+    mail.outbox.length = 0;
+    expect(await sendVolunteerReminders(at("2027-03-10T09:30:00Z"))).toEqual({ sent: 3, failed: 0 });
+    expect(to(a)[0]!.text).not.toContain(FAMILY_LINE.before);
+    for (const m of to(b)) expect(m.text).toContain(familyLine("Brackenmoor Family QF4"));
   });
 
   it("never sends a nudge again whose claim was carried over from before volunteering moved to the app's ids", async () => {

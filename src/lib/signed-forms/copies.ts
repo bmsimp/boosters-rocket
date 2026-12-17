@@ -67,8 +67,9 @@ export async function sendOwedCopies(): Promise<CopyCounts> {
         continue;
       }
       const forName = evidence.subjectName ?? evidence.familyName ?? "your family";
-      // The Family name field: the family this copy is sent through, the guardian's own. The evidence keeps its name;
-      // a form whose student moved goes through the family it was signed in, read by its id.
+      // The Family name field: the family this copy is sent through, the guardian's own. The evidence keeps its name as
+      // it was when the form was kept (a rename since is not read: it is still that family's own name); a form whose
+      // student moved goes through the family it was signed in, whose name is read by its id.
       const familyName = String(to.familyId) === String(evidence.familyId) ? evidence.familyName
         : (await db.select({ name: family.name }).from(family).where(eq(family.id, to.familyId)))[0]?.name ?? null;
       const message = signedFormCopyMessage(await currentBrand(), to.email, { familyName, formTitle: evidence.formTitle, forName, pdf, parts: sealed.length,

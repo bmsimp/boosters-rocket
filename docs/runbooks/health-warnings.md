@@ -214,8 +214,8 @@ Shown only while the club's own words for one or more emails have been set aside
 - **"Needs a look"**: an update of the portal changed some emails (what they can say, or the parts the portal always
   writes), so the words the club saved for them no longer fit, and those emails are sent with their default words
   until someone looks. Nothing is lost: the club's words are kept. **Open emails** goes to **Settings**, **Emails**,
-  where each such email reads "Needs a look". Open it, put the words right (or press **Use the default words**), and
-  **Save the email**. The line goes once no email needs a look.
+  where each such email reads "Needs a look". Open it and either put the words right and press **Save the email**, or
+  press **Use the default words**. The line goes once no email needs a look.
 
 ## Volunteer reminders
 

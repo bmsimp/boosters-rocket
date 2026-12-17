@@ -9,7 +9,7 @@ import { asc, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db/client";
 import {
-  auditLog, family, formReminderClaim, formReminderRound, formWithdrawal, parent, qboCustomer, requirement, requirementProgress, role, roleAssignment, roleRule, season, setting, signatureConsent, signatureRequest,
+  auditLog, family, formReminderClaim, guardian, formReminderRound, formWithdrawal, parent, qboCustomer, requirement, requirementProgress, role, roleAssignment, roleRule, season, setting, signatureConsent, signatureRequest,
   signedFormEvidence, signedFormFile,
 } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
@@ -313,6 +313,20 @@ describe("reminders", () => {
     expect(toA.html).not.toContain("<b>& Co");
     expect(toB.text).not.toContain(FAMILY_LINE.before);
     expect(toB.text.startsWith("A friendly reminder")).toBe(true);
+  });
+
+  it("names no family in the Family name field of a reminder that covers a guardian's two families at once", async () => {
+    await saveFamilyNameWords("form_reminder");
+    await db.update(family).set({ name: "Alderquist Family QF9" }).where(eq(family.id, await familyRecord(FAMILY_A.family.qboId)));
+    await db.update(family).set({ name: "Brackenmoor Family QF10" }).where(eq(family.id, await familyRecord(FAMILY_B.family.qboId)));
+    // A's guardian is a guardian of B's family too, so one reminder about Travel consent covers both families.
+    await db.insert(guardian).values({ parentId: a.identity.parentId, familyId: await familyRecord(FAMILY_B.family.qboId), status: "active" });
+    await remindFormAction(await requirementIdOf("Travel consent"));
+    const toA = mail.outbox.filter((m) => m.to === FAMILY_A.parent.email);
+    expect(toA).toHaveLength(1);
+    expect(toA[0]!.text).not.toContain(FAMILY_LINE.before);
+    // (Travel consent is asked of each family, so "Who it's for" names both families it covers: that is the default words', not the field.)
+    expect(mail.outbox.find((m) => m.to === FAMILY_B.parent.email)!.text).toContain(familyLine("Brackenmoor Family QF10"));
   });
 
   it("for a form, reminds each family's own guardians, never a blocked one, and each at most once a day", async () => {

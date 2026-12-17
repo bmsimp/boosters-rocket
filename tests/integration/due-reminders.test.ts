@@ -127,19 +127,28 @@ describe("the reminders before a due date", () => {
     for (const email of [FAMILY_A.parent.email, FAMILY_B.parent.email]) expect(JSON.stringify(rows)).not.toContain(email);
   });
 
-  it("fills the club's Family name field with the family's own name, and leaves its line out for a family with none", async () => {
+  it("fills the club's Family name field with each family's own name, never the other's, and leaves its line out for a family with none", async () => {
     const { a, b } = await season();
     await saveFamilyNameWords("requirement_due");
-    await db.update(family).set({ name: "Alderquist Family QF3" }).where(eq(family.id, await familyRecord(FAMILY_A.family.qboId)));
-    await db.update(family).set({ name: null }).where(eq(family.id, await familyRecord(FAMILY_B.family.qboId)));
+    const [famA, famB] = [await familyRecord(FAMILY_A.family.qboId), await familyRecord(FAMILY_B.family.qboId)];
+    await db.update(family).set({ name: "Alderquist Family QF3" }).where(eq(family.id, famA));
+    await db.update(family).set({ name: "Brackenmoor Family QF7" }).where(eq(family.id, famB));
     expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 3, failed: 0 });
     expect(to(a)).toHaveLength(1);
     expect(to(a)[0]!.text).toContain(familyLine("Alderquist Family QF3"));
+    expect(to(a)[0]!.text + to(a)[0]!.html).not.toContain("QF7");
     expect(to(b)).toHaveLength(2);
     for (const m of to(b)) {
-      expect(m.text).not.toContain(FAMILY_LINE.before);
+      expect(m.text).toContain(familyLine("Brackenmoor Family QF7"));
       expect(m.text + m.html).not.toContain("QF3");
     }
+    // A family with no name: the line is left out.
+    await db.update(family).set({ name: null }).where(eq(family.id, famB));
+    await db.delete(requirementReminder);
+    mail.outbox.length = 0;
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 3, failed: 0 });
+    for (const m of to(b)) expect(m.text).not.toContain(FAMILY_LINE.before);
+    expect(to(a)[0]!.text).toContain(familyLine("Alderquist Family QF3"));
   });
 
   it("says a payment's amount only from figures within freshSeconds, and points to Payments instead", async () => {
