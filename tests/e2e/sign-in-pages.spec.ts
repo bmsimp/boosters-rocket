@@ -38,11 +38,11 @@ test("a staff sign-in that didn't finish lands on the staff sign-in page with on
   const page = await signedOut.newPage();
   await page.goto(callback);
   await expect(page).toHaveURL(/\/staff\/sign-in\?error=/);
-  await expect(page.getByRole("alert")).toHaveText("Problem That sign-in didn't finish. Please try again.");
+  await expect(page.locator("main").getByRole("alert")).toHaveText("Problem That sign-in didn't finish. Please try again.");
   expect((await signedOut.cookies()).filter((c) => c.name.includes("session_token"))).toEqual([]);
   // Nothing from the address is shown, whatever it says.
   await page.goto("/staff/sign-in?error=%3Cb%3Ecall-us%3C/b%3E");
-  await expect(page.getByRole("alert")).toHaveText("Problem That sign-in didn't finish. Please try again.");
+  await expect(page.locator("main").getByRole("alert")).toHaveText("Problem That sign-in didn't finish. Please try again.");
   expect(await page.content()).not.toContain("call-us");
   await signedOut.close();
 

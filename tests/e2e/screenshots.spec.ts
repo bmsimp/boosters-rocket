@@ -1357,7 +1357,7 @@ test("the staff sign-in page after a sign-in that didn't finish, for the owner t
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/api/auth/staff/callback/google?state=e2e-no-such-state&code=x");
-    await expect(page.getByRole("alert")).toContainText("That sign-in didn't finish. Please try again.");
+    await expect(page.locator("main").getByRole("alert")).toContainText("That sign-in didn't finish. Please try again.");
     await settle(page);
     await page.screenshot(shot(`staff-sign-in-unfinished-${scheme}`, info.project.name));
   }
