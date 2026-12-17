@@ -8,6 +8,7 @@ import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_STORE } from "./store-seed";
+import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 
 /**
@@ -43,6 +44,9 @@ import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
  * widths, on a run put in and taken away after.
  *
  * And the Family page naming a parent's other families (issue #216), at both widths, light and dark.
+ *
+ * And a change of a parent's sign-in email by staff (issue #192): the card in each of its states, and the link's page
+ * asking, done and refused, at both widths, light and dark.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -1347,5 +1351,49 @@ test("forms and volunteering coming soon, for the owner to look at", async ({ pa
     await page.screenshot(shot("parts-parent-forms", info.project.name));
   } finally {
     await put({ forms: true, volunteering: true });
+  }
+});
+
+/**
+ * A change of a parent's sign-in email by staff (issue #192), on a person of its own: the card for someone who has never
+ * set up their sign-in, for someone who has, and while a link waits; the link's page asking, refused and done. The press
+ * that confirms is made once, on that person, who is removed after.
+ */
+test("a staff change of a sign-in email, for the owner to look at", async ({ page, browser }, info) => {
+  const both = async (p: import("@playwright/test").Page, name: string) => {
+    for (const scheme of SCHEMES) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await settle(p);
+      await p.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const card = page.getByRole("region", { name: "Sign-in email" });
+  const visitor = await browser.newContext({ viewport: page.viewportSize()! }); // no session at all
+  try {
+    const fresh = await makeMover(sql, { setUp: false });
+    await page.goto(`/staff/parents/${fresh}`);
+    await expect(card).toContainText("so a new email counts at once");
+    await both(page, "signin-email-at-once");
+    const id = await makeMover(sql, { setUp: true });
+    await page.goto(`/staff/parents/${id}`);
+    await expect(card.getByRole("button", { name: "Email the confirmation link" })).toBeVisible();
+    await both(page, "signin-email-by-link");
+    const token = await mintMoverLink(sql, id);
+    await page.goto(`/staff/parents/${id}`);
+    await expect(card).toContainText(`Waiting for ${MOVER.newEmail} to confirm`);
+    await both(page, "signin-email-waiting");
+    const link = await visitor.newPage();
+    await link.goto(`/sign-in/email/${token}`);
+    await expect(link.getByRole("button", { name: "Yes, use this address" })).toBeVisible();
+    await both(link, "email-link-question");
+    await link.getByRole("button", { name: "Yes, use this address" }).click();
+    await expect(link.getByText("Done. From now on, sign in with your new email.")).toBeVisible();
+    await both(link, "email-link-done");
+    await link.goto(`/sign-in/email/${token}`);
+    await expect(link.getByText("This link has expired or has already been used.")).toBeVisible();
+    await both(link, "email-link-refused");
+  } finally {
+    await visitor.close();
+    await removeMover(sql);
   }
 });
