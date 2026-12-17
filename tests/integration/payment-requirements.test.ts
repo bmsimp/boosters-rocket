@@ -308,7 +308,7 @@ describe("staff choose the product or service from QuickBooks", () => {
     const step = async () => textOf(await renderPage(StaffSeasonPage, { params: { id: fall.seasonId } }));
     const before = await step();
     expect(before.match(new RegExp(NO_ITEM, "g"))).toHaveLength(1);
-    expect(before).toMatch(new RegExp(`Trip deposit Payment · Required · Each family · Everyone ${NO_ITEM}`));
+    expect(before).toMatch(new RegExp(`Trip deposit Payment · Required ${NO_ITEM}`));
     await readItemsAction();
     await chooseItemAction(fall.requirementIds["Trip deposit"]!, await currentRosterTag(), BAND_FEE);
     expect(await step()).not.toContain(NO_ITEM);

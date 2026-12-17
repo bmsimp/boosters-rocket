@@ -1,5 +1,5 @@
 {
-  "id": "c76d0463-d767-457a-808c-defabb3501a0",
+  "id": "479c2e0b-185f-4f9f-a130-2c548ff63903",
   "prevId": "b3a898f3-232f-4d2e-ad61-d6f7ab3b13fc",
   "version": "7",
   "dialect": "postgresql",
@@ -2107,9 +2107,13 @@
           "name": "club_logo_bytes",
           "value": "octet_length(\"club_logo\".\"bytes\") between 1 and 5242880"
         },
-        "club_logo_size": {
-          "name": "club_logo_size",
-          "value": "\"club_logo\".\"width\" between 1 and 2048 and \"club_logo\".\"height\" between 1 and 2048"
+        "club_logo_width": {
+          "name": "club_logo_width",
+          "value": "\"club_logo\".\"width\" between 1 and 2048"
+        },
+        "club_logo_height": {
+          "name": "club_logo_height",
+          "value": "\"club_logo\".\"height\" between 1 and 2048"
         }
       },
       "isRLSEnabled": false

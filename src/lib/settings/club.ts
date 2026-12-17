@@ -5,7 +5,7 @@ import { setting } from "@/lib/db/schema";
 import { normalizeHex } from "@/lib/theme/contrast";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { logoFacts } from "./club-logo";
-import type { ClubLogo } from "./club-logo-rules";
+import type { ClubLogo } from "@/lib/pictures/club-logo-rules";
 
 /** `timeZone` is the IANA name of the zone the club keeps its calendar in ("America/Chicago"): what "today" means for a step's dates and a due date. */
 export type ClubSettings = { name: string; shortName: string; color: string; treasurerEmail: string | null; timeZone: string };

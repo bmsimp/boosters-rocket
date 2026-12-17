@@ -7,7 +7,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { clientIpFrom } from "@/lib/request";
 import { readAtMost } from "@/lib/pictures/body";
 import { saveLogo } from "@/lib/settings/club-logo";
-import { isLogoBehind, LOGO_MAX_BYTES, PICTURE_TOO_BIG } from "@/lib/settings/club-logo-rules";
+import { isLogoBehind, LOGO_MAX_BYTES, PICTURE_TOO_BIG } from "@/lib/pictures/club-logo-rules";
 
 export const dynamic = "force-dynamic";
 

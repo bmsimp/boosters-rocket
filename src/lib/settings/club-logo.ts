@@ -4,7 +4,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { clubLogo } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { pictureSize, strippedPicture, type PictureType } from "@/lib/pictures/picture";
-import { CHOOSE_A_PICTURE, LOGO_MAX_BYTES, LOGO_MAX_SIDE, LOGO_REMOVED, LOGO_SAVED, NOT_A_PICTURE, PICTURE_TOO_BIG, type ClubLogo, type LogoBehind } from "./club-logo-rules";
+import { CHOOSE_A_PICTURE, LOGO_MAX_BYTES, LOGO_MAX_SIDE, LOGO_REMOVED, LOGO_SAVED, NOT_A_PICTURE, PICTURE_TOO_BIG, type ClubLogo, type LogoBehind } from "@/lib/pictures/club-logo-rules";
 
 // The club's logo (issue 195): one picture kept in the database, shown to everyone in the club bar, on the app icons and
 // on the browser tab. It holds no family's data. Every write is one transaction with its audit row, which names the

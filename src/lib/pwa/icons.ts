@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { DEFAULT_COLOR } from "@/lib/settings/club";
 import { inkOn, normalizeHex } from "@/lib/theme/contrast";
 import { LOGO_GROUND } from "@/lib/theme/palette";
-import type { ClubLogo } from "@/lib/settings/club-logo-rules";
+import type { ClubLogo } from "@/lib/pictures/club-logo-rules";
 import { ICONS } from "./icon-sizes";
 import { iconText } from "./icon-text";
 

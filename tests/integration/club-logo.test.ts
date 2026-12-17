@@ -9,7 +9,7 @@ import { getClubSettings } from "@/lib/settings/club";
 import { ICONS, iconVersion, type IconName } from "@/lib/pwa/icons";
 import { forgetRenderedIcons, renderIcon } from "@/lib/pwa/icon-render";
 import { pngPixels } from "@/lib/pwa/png-pixels";
-import { CHOOSE_A_PICTURE, LOGO_REMOVED, LOGO_SAVED, NOT_A_PICTURE, PICTURE_TOO_BIG } from "@/lib/settings/club-logo-rules";
+import { CHOOSE_A_PICTURE, LOGO_REMOVED, LOGO_SAVED, NOT_A_PICTURE, PICTURE_TOO_BIG } from "@/lib/pictures/club-logo-rules";
 import { removeLogoAction, saveLogoBehindAction } from "@/app/staff/(app)/settings/club/actions";
 import { POST } from "@/app/staff/(app)/settings/club/logo/route";
 import { GET as iconRoute } from "@/app/icons/[name]/route";

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { staffAction } from "@/lib/guards";
 import { saveClubSettings } from "@/lib/settings/club";
 import { removeLogo, saveLogoBehind } from "@/lib/settings/club-logo";
-import { isLogoBehind } from "@/lib/settings/club-logo-rules";
+import { isLogoBehind } from "@/lib/pictures/club-logo-rules";
 
 const NOT_FROM_PAGE = { ok: false as const, errors: ["That didn't go through. Reload the page and try again."] };
 

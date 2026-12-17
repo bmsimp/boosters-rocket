@@ -5,7 +5,7 @@ import type { AppFamilyId, AppStudentId } from "../families/ids";
 import { MESSAGE_FILE_TYPES } from "../messages/file-types";
 import { CLUB_EVENT_KINDS } from "../calendar/kinds";
 import { PICTURE_TYPES } from "../pictures/picture";
-import { LOGO_BEHIND } from "../settings/club-logo-rules";
+import { LOGO_BEHIND } from "../pictures/club-logo-rules";
 import { STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -468,7 +468,9 @@ export const clubLogo = pgTable("club_logo", {
 }, (t) => [
   check("club_logo_singleton", sql`${t.id} = 'singleton'`),
   check("club_logo_bytes", sql`octet_length(${t.bytes}) between 1 and 5242880`),
-  check("club_logo_size", sql`${t.width} between 1 and 2048 and ${t.height} between 1 and 2048`),
+  // Two checks, not one with "and": a dump and restore writes a check of several parts back with other brackets.
+  check("club_logo_width", sql`${t.width} between 1 and 2048`),
+  check("club_logo_height", sql`${t.height} between 1 and 2048`),
 ]);
 
 /**

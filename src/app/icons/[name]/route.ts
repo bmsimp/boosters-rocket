@@ -3,7 +3,7 @@ import { iconVersion, isIconName } from "@/lib/pwa/icons";
 import { renderIcon } from "@/lib/pwa/icon-render";
 import { PICTURE_MIME } from "@/lib/pictures/picture";
 import { logoFacts, logoPicture } from "@/lib/settings/club-logo";
-import { LOGO_NAME } from "@/lib/settings/club-logo-rules";
+import { LOGO_NAME } from "@/lib/pictures/club-logo-rules";
 
 export const dynamic = "force-dynamic";
 

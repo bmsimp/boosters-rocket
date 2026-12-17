@@ -1,4 +1,4 @@
-import type { ClubLogo } from "@/lib/settings/club-logo-rules";
+import type { ClubLogo } from "@/lib/pictures/club-logo-rules";
 import { LogoTile } from "./logo-tile";
 import { AccountLink, TopNav } from "./top-nav";
 

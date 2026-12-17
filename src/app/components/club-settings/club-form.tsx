@@ -3,7 +3,7 @@ import { ActionOutcome, Notice } from "@/app/components/notice";
 import { startTransition, useActionState, useState, type CSSProperties } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { LogoTile } from "@/app/components/logo-tile";
-import type { ClubLogo } from "@/lib/settings/club-logo-rules";
+import type { ClubLogo } from "@/lib/pictures/club-logo-rules";
 import { normalizeHex } from "@/lib/theme/contrast";
 import { clubCssVars, clubScheme } from "@/lib/theme/scheme";
 

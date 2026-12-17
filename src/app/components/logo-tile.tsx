@@ -1,4 +1,4 @@
-import { logoHref, type ClubLogo } from "@/lib/settings/club-logo-rules";
+import { logoHref, type ClubLogo } from "@/lib/pictures/club-logo-rules";
 
 /**
  * The club's tile, 40px high in the club bar: its logo, whole, on white or the club's color as staff chose, or, with

@@ -9,7 +9,7 @@ import { ActionOutcome, Button, ChoiceGroup, ConfirmDialog, Field } from "@/app/
 import { pictureSize, pictureTypeOf } from "@/lib/pictures/picture";
 import { ICONS } from "@/lib/pwa/icon-sizes";
 import { logoBox } from "@/lib/pwa/logo-box";
-import { CHOOSE_A_PICTURE, LOGO_MAX_BYTES, LOGO_SIDE, NOT_A_PICTURE, PICTURE_TOO_BIG, isLogoBehind, logoHref, type ClubLogo, type LogoBehind } from "@/lib/settings/club-logo-rules";
+import { CHOOSE_A_PICTURE, LOGO_MAX_BYTES, LOGO_SIDE, NOT_A_PICTURE, PICTURE_TOO_BIG, isLogoBehind, logoHref, type ClubLogo, type LogoBehind } from "@/lib/pictures/club-logo-rules";
 import { removeLogoAction, saveLogoBehindAction } from "../actions";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };

@@ -7,7 +7,7 @@ import { logoBox } from "@/lib/pwa/logo-box";
 import { plainIconPng } from "@/lib/pwa/plain-icon";
 import { isOneColor, pngPixels } from "@/lib/pwa/png-pixels";
 import { LOGO_GROUND } from "@/lib/theme/palette";
-import type { ClubLogo } from "@/lib/settings/club-logo-rules";
+import type { ClubLogo } from "@/lib/pictures/club-logo-rules";
 import { jpegFromPhone, logoPng, pngSaying } from "../helpers/pictures";
 
 const text = (s: string) => new Uint8Array(Buffer.from(s, "latin1"));
