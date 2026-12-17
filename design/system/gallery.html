@@ -354,6 +354,8 @@ footer a { color: var(--primary); }
 .setting legend { font: var(--title-m); padding: 0; }
 .setting .hint { margin-top: 2px; }
 .choices { display: grid; gap: var(--s2); margin-top: var(--s3); }
+/* A hidden legend (`legendHidden`) takes no room, and neither does the space that would set it off: the heading above keeps its own. */
+.setting:has(> legend.visually-hidden), .setting > legend.visually-hidden + .choices { margin-top: 0; }
 .choice { position: relative; display: block; cursor: pointer; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; } /* the whole tile: the keyboard scrolls all of it into view, and a screen reader outlines it */
 /* An option that can't be chosen now (a place already taken): drawn quiet, its words still readable. */

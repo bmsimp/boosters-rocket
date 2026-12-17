@@ -125,3 +125,15 @@ test("the Staff page shows each person's roles as ticks with their own Save, and
   await expect(page.getByRole("button", { name: "Change my name" })).toBeVisible();
   await noSidewaysScroll(page);
 });
+
+// Issue #201: the hidden legend's spacing left about 50px of nothing between the card's heading and its first choice.
+test("Store settings' choices start right under their heading", async ({ page }) => {
+  await page.goto("/staff/settings/store");
+  const card = page.getByRole("region", { name: "Where is the club's store?" });
+  const heading = (await card.getByRole("heading", { level: 2 }).boundingBox())!;
+  const first = (await card.locator(".choice").first().boundingBox())!;
+  const gap = first.y - (heading.y + heading.height);
+  expect(gap).toBeGreaterThanOrEqual(8);
+  expect(gap).toBeLessThanOrEqual(16);
+  await expect(card.getByRole("group", { name: "Where is the club's store?" })).toBeVisible(); // the legend is still read out
+});
