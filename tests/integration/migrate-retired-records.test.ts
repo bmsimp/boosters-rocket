@@ -109,7 +109,8 @@ describe("migration 0046: the retired reviews' records go", { timeout: 60_000 },
     it("keeps every email change, live, with every other column as it was", async () => {
       expect(changesBefore).toHaveLength(2);
       const after = [...await changes()];
-      expect(after).toEqual(withoutRecord(changesBefore));
+      // 0079 adds who on staff asked: null, the parent's own request, for every row before it.
+      expect(after).toEqual(withoutRecord(changesBefore).map((c) => ({ ...c, asked_by_staff: null })));
       expect(after.every((c) => c.used_at === null)).toBe(true);
     });
 

@@ -7,6 +7,7 @@ import { PARAMS } from "./parent-params";
 import { MIN_TARGET, focusStop, layoutProblems } from "./a11y-checks";
 import { mintZeldaLink, NO_SUCH_LINK, removeZeldaLinks, resetPasskeyOffer, takeZeldaPassword, type LinkPurpose } from "./signin-links";
 import { E2E_SIGNIN } from "./signin-seed";
+import { makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { appCodeAt, clearZeldaCounts, keepZeldaProof, proveZeldaSinceHerApp, removeZeldaSecondSteps, setUpAppOnPage, setZeldaProof } from "./authenticator-steps";
 import { enrollingSession, makeStrictParent, removeStrictParent, storeLevel } from "./strict-seed";
 
@@ -65,7 +66,7 @@ const summary = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").
  * a set-up or reset link made for Zelda just before the page is opened (tests/e2e/signin-links.ts), its token added to
  * the end of `address`; the links are removed as each page is closed (and after the run), so the seed is as it was.
  */
-type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose; app?: AppState;
+type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email"; app?: AppState;
   offer?: true; enrol?: EnrolState };
 /**
  * A state of the "Authenticator app" box of /family/sign-in that only presses reach (the sign-in release, slice SI-6b):
@@ -112,6 +113,9 @@ const BEFORE_SIGN_IN: Target[] = [
   { label: "/sign-in/set-up/[token]", address: "/sign-in/set-up/", signedIn: false, link: "setup" },
   { label: "/sign-in/reset/[token]", address: "/sign-in/reset/", signedIn: false, link: "reset" },
   { label: "/sign-in/set-up/[token], a link that can't be used", address: `/sign-in/set-up/${NO_SUCH_LINK}`, signedIn: false },
+  // The page the link of a staff change of a sign-in email opens (issue #192): the question, and the one message.
+  { label: "/sign-in/email/[token]", address: "/sign-in/email/", signedIn: false, link: "email" },
+  { label: "/sign-in/email/[token], a link that can't be used", address: `/sign-in/email/${NO_SUCH_LINK}`, signedIn: false },
   // "Set up or reset my password" (slice SI-3a): the form, never submitted here.
   { label: "/sign-in/password", address: "/sign-in/password", signedIn: false },
   { label: "/offline.html", address: "/offline.html", signedIn: false },
@@ -184,7 +188,7 @@ test("every page under src/app/sign-in is opened here", () => {
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 840, "one pass, in the desktop project, at its own widths: the phone project would repeat it");
 test.describe.configure({ timeout: 120_000 });
 let putProofBack: () => Promise<void> = async () => undefined;
-test.afterAll(async () => { await removeZeldaLinks(sql); await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await putProofBack();
+test.afterAll(async () => { await removeZeldaLinks(sql); await removeMover(sql); await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await putProofBack();
   await removeStrictParent(sql); await storeLevel(sql, "standard"); await sql.end(); });
 // A run cut off in the gold pass leaves the club gold: put the seeded color back first.
 test.beforeAll(async () => {
@@ -274,7 +278,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
   if (target.link === "setup") await takeZeldaPassword(sql);
   // An app state starts from none, in a session proved just now, with no count of an earlier opening in the way.
   if (target.app) { await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await setZeldaProof(sql, true); }
-  const address = target.link ? `${target.address}${await mintZeldaLink(sql, target.link)}` : target.address;
+  const address = target.link ? `${target.address}${target.link === "email" ? await mintMoverLink(sql, await makeMover(sql, { setUp: true })) : await mintZeldaLink(sql, target.link)}` : target.address;
   const res = await page.goto(address);
   expect(res?.status(), `${target.label} answered ${res?.status()} at ${address}: it can't be checked with the seeded data. `
     + `A dynamic parent page needs its ids in PARAMS (tests/e2e/parent-params.ts).`).toBe(target.status ?? 200);
@@ -288,7 +292,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
     // A link's page leaves nothing behind for the next target: its link goes, and the password a set-up link took is
     // put back, or every target after it (the gold pass's /family/sign-in and its app states among them) would find
     // Zelda with none.
-    if (target.link) await removeZeldaLinks(sql);
+    if (target.link) { await removeZeldaLinks(sql); await removeMover(sql); }
     if (target.app) { await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await putProofBack(); }
     if (removeOffer) await removeOffer();
     if (target.enrol) { await removeStrictParent(sql); await storeLevel(sql, "standard"); }

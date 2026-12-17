@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { startTransition, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Button, buttonClass, type ButtonSize, type ButtonVariant } from "./button";
 import { cx } from "./cx";
@@ -79,7 +79,8 @@ export function Sheet({ open, onClose, title, description, kind = "drawer", clos
   const held = useRef(false); // whether this dialog holds the page still, so an unmount while open lets it go
   const closeRef = useRef(onClose);
   const now = useRef({ open, busy });
-  useEffect(() => { closeRef.current = onClose; now.current = { open, busy }; });
+  // In the commit, not after it: an Esc pressed as the answer appears must meet the dialog that shows it, not the busy one.
+  useLayoutEffect(() => { closeRef.current = onClose; now.current = { open, busy }; });
   const docked = useDocks(dock && kind === "drawer");
 
   useEffect(() => {

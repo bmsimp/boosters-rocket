@@ -20,6 +20,15 @@ Most parents who are stuck don't need this:
 - **Phone lost, backup code kept.** A backup code they haven't used works in place of their passkey or authenticator
   app: the sign-in page asks for one beside them. Once in, they can make new backup codes and set up their new phone
   under **Sign-in settings**.
+- **Only the email address is wrong or has changed.** Don't reset: the link would go to the old address. Change it in
+  **Sign-in email** on the parent's page instead.
+  - Someone who has never set up their sign-in is changed at once, and gets the welcome at the new address when welcome
+    emails are on.
+  - For anyone else, call them back first, as below, then tick the box, say why and press **Email the confirmation
+    link**. Their old address keeps working until they press the button in that email, within 24 hours. Their password,
+    passkeys and authenticator app stay as they are.
+  - At Strict, only an Admin can do this for someone who has set up.
+  - If they have lost what they sign in with too, change the email first, and reset once the new address has said yes.
 
 ## Before you reset: call them back
 

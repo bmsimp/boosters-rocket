@@ -1,5 +1,5 @@
 {
-  "id": "479c2e0b-185f-4f9f-a130-2c548ff63903",
+  "id": "23829c7e-dc54-483a-8079-efbb59d56dd4",
   "prevId": "b3a898f3-232f-4d2e-ad61-d6f7ab3b13fc",
   "version": "7",
   "dialect": "postgresql",
@@ -2036,86 +2036,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.club_logo": {
-      "name": "club_logo",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "'singleton'"
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "bytes": {
-          "name": "bytes",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "width": {
-          "name": "width",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "height": {
-          "name": "height",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "behind": {
-          "name": "behind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "club_logo_singleton": {
-          "name": "club_logo_singleton",
-          "value": "\"club_logo\".\"id\" = 'singleton'"
-        },
-        "club_logo_bytes": {
-          "name": "club_logo_bytes",
-          "value": "octet_length(\"club_logo\".\"bytes\") between 1 and 5242880"
-        },
-        "club_logo_width": {
-          "name": "club_logo_width",
-          "value": "\"club_logo\".\"width\" between 1 and 2048"
-        },
-        "club_logo_height": {
-          "name": "club_logo_height",
-          "value": "\"club_logo\".\"height\" between 1 and 2048"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.message": {
@@ -4604,6 +4524,12 @@
         },
         "family_id": {
           "name": "family_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asked_by_staff": {
+          "name": "asked_by_staff",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false

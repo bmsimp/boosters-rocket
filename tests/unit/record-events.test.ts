@@ -15,7 +15,8 @@ const QUEUEING = ["queueContactChange", "queueEmailChange", "queueForGuardian"];
 /** Each core save and the event it calls. */
 const SAVES = [
   { file: "src/lib/parents/contact-edits.ts", event: "detailsSaved", from: "@/lib/families/events", calls: 1 },
-  { file: "src/lib/parents/email-change.ts", event: "detailsSaved", from: "@/lib/families/events", calls: 1 },
+  // A sign-in email's one change, for the parent's own confirm, a staff change's link and a staff change at once (issue #192).
+  { file: "src/lib/parents/email-address.ts", event: "detailsSaved", from: "@/lib/families/events", calls: 1 },
   { file: "src/lib/parents/guardians.ts", event: "guardianSaved", from: "@/lib/families/guardian-events", calls: 3 },
   { file: "src/lib/parents/people.ts", event: "guardianSaved", from: "@/lib/families/guardian-events", calls: 1 },
 ];
@@ -25,7 +26,7 @@ describe("the core's saves reach the books through their events", () => {
     it(`${s.file} names none of the queueing, and calls ${s.event}() inside its transaction`, () => {
       const text = code(read(s.file));
       for (const name of QUEUEING) expect(text, name).not.toMatch(new RegExp(`\\b${name}\\b`));
-      expect(text).toContain(`import { ${s.event} } from "${s.from}";`);
+      expect(text).toContain(`import { ${s.event}${s.file.endsWith("email-address.ts") ? ", type EmailEventOp" : ""} } from "${s.from}";`);
       expect([...text.matchAll(new RegExp(`\\b${s.event}\\(tx, \\{ record: "`, "g"))]).toHaveLength(s.calls);
     });
   }

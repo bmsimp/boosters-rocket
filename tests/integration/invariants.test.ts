@@ -126,8 +126,9 @@ describe("every server action is guarded (spec §7, §12)", () => {
   it("finds the actions taken before sign-in, guarded as such", async () => {
     expect(otherModules).toContain(BEFORE_SIGN_IN_FILE);
     const exported = await exportedFunctions(BEFORE_SIGN_IN_FILE);
-    // A link's form (slice SI-2), and the page that mails a set-up or reset link (slice SI-3a).
-    expect(exported.map(([name]) => name).sort()).toEqual(["askPasswordLinkAction", "choosePasswordAction"]);
+    // A link's form (slice SI-2), and the page that mails a set-up or reset link (slice SI-3a); and the link of a new
+    // sign-in email staff asked for (issue #192).
+    expect(exported.map(([name]) => name).sort()).toEqual(["askPasswordLinkAction", "choosePasswordAction", "confirmEmailLinkAction"]);
     for (const [, value] of exported) expect(guardOf(value)?.door).toBe("before-sign-in");
   });
 });

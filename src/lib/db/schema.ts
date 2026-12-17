@@ -426,14 +426,20 @@ export const rateLimitEvent = pgTable("rate_limit_event", {
  * under; it is confirmed only by that person, signed in to that family through that link. The family is the app's own
  * record (`family_id`, the session's family when it was asked; migration 0037 carried each request's QuickBooks family
  * over to it and 0038 dropped `family_qbo_id`). It names no QuickBooks record: the address is the person's. The link
- * and family were added after the table (0016, 0037): a row without them is never confirmed. A change of company
+ * and family were added after the table (0016, 0037): a row without them is never confirmed there. A change of company
  * deletes every row, before the app's records it names.
+ *
+ * `asked_by_staff` (0079, issue #192) marks a change a staff member asked for (src/lib/parents/staff-email-change.ts):
+ * who asked, as `write_queue.asked_by` names one, with no link and no family. Such a request is confirmed only on the
+ * page its own link opens, with no session (src/lib/parents/email-link.ts), never on the parent's signed-in page, and a
+ * parent's own (null here) never on that one. One live request per person covers both kinds.
  */
 export const parentEmailChange = pgTable("parent_email_change", {
   id: uuid("id").primaryKey().defaultRandom(),
   parentId: uuid("parent_id").notNull().references(() => parent.id, { onDelete: "cascade" }),
   guardianId: uuid("guardian_id").references(() => guardian.id, { onDelete: "cascade" }),
   familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  askedByStaff: uuid("asked_by_staff"), // staff_user.id
   newEmail: text("new_email").notNull(),
   tokenHash: text("token_hash").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

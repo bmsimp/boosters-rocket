@@ -107,8 +107,9 @@ export function parentAction<A extends unknown[], R>(fn: (ctx: ParentCtx, ...arg
 export type BeforeSignInCtx = { ip: string | null };
 
 /**
- * An action a visitor takes before they have signed in: choosing a password from a set-up or reset link, and asking
- * for such a link by email ("Set up or reset my password"). There is no session to check, so, as setupUnlockAction()'s
+ * An action a visitor takes before they have signed in: choosing a password from a set-up or reset link, confirming a
+ * new sign-in email staff asked for from its link (src/lib/parents/email-link.ts, issue #192), and asking
+ * for a password link by email ("Set up or reset my password"). There is no session to check, so, as setupUnlockAction()'s
  * (src/lib/setup/guard.ts), its guard is the check its function performs: the link it is given, looked up and checked
  * in full (src/lib/parents/signin-links.ts), limited per address and per link, with one answer for every refusal; or,
  * for the ask, which carries no token, its limits (per address, under a keyed hash, and per IP address) and its one
