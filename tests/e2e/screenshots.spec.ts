@@ -395,6 +395,37 @@ test("Accounting links with a row's details open and two rows ticked, and a Revi
 });
 
 /**
+ * Show details with contact differences (issue #191, conformance L.20): Ana Rivera's phone, mailing address and sign-in
+ * address beside her Parent customer's, each with Send the app's to QuickBooks and Take QuickBooks' into the app, at 390
+ * and 1440, for the design review. The take-in is marked done for the picture, and everything is put back after it.
+ */
+test("Accounting links' Show details with contact differences, for the owner to look at", async ({ page }, info) => {
+  const [held] = await sql`SELECT value FROM setting WHERE key = 'parents.contact_take_in'`;
+  const [ana] = await sql`SELECT id, phone, address_line1, address_city FROM parent WHERE email = 'ana@example.com'`;
+  const [books] = await sql`SELECT email, phone, address_line1, address_city FROM qbo_customer WHERE qbo_id = 'E2E-11'`;
+  const now = new Date().toISOString();
+  try {
+    await sql`INSERT INTO setting (key, value) VALUES ('parents.contact_take_in', ${sql.json({ after: now, doneAt: now, addressesReadAt: now })})
+              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    await sql`UPDATE parent SET phone = '(555) 010-2000', address_line1 = '12 Oak Street', address_city = 'Springfield' WHERE id = ${ana!.id}`;
+    await sql`UPDATE qbo_customer SET email = 'ana.rivera@example.net', address_line1 = '40 Elm Avenue', address_city = 'Springfield' WHERE qbo_id = 'E2E-11'`;
+    await page.goto("/staff/links");
+    const families = page.getByRole("region", { name: "Families" });
+    await families.getByRole("button", { name: /^Show details\s*:\s*Rivera Family$/ }).click();
+    const panel = page.getByRole("region", { name: "Details: Rivera Family" });
+    await expect(panel.getByRole("button", { name: /Send the app's to QuickBooks/ }).first()).toBeVisible();
+    await panel.scrollIntoViewIfNeeded();
+    await settle(page);
+    await page.screenshot(shot("links-details-contacts", info.project.name));
+  } finally {
+    await sql`UPDATE qbo_customer SET email = ${books!.email}, phone = ${books!.phone}, address_line1 = ${books!.address_line1}, address_city = ${books!.address_city} WHERE qbo_id = 'E2E-11'`;
+    await sql`UPDATE parent SET phone = ${ana!.phone}, address_line1 = ${ana!.address_line1}, address_city = ${ana!.address_city} WHERE id = ${ana!.id}`;
+    if (held === undefined) await sql`DELETE FROM setting WHERE key = 'parents.contact_take_in'`;
+    else await sql`UPDATE setting SET value = ${sql.json(held.value as Record<string, unknown>)} WHERE key = 'parents.contact_take_in'`;
+  }
+});
+
+/**
  * The row of an open Review drawer, marked current as a ticked row is (2026-11-28), as the person sees it: at 390 (the
  * drawer fills the phone's screen), at 1440 (the modal sheet over the table, the row under the scrim) and at 2560
  * (docked beside the table), in light and in dark, for the design review (.claude/agents/design-review.md).
