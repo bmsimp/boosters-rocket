@@ -117,6 +117,8 @@ describe("the matrix", () => {
   it("lists the season's students by family and its forms across, each cell in words, and is not audited", async () => {
     asStaff(reader);
     const html = await renderPage(SignedFormsPage, { searchParams: {} });
+    // Each form's column header names its step too, as words a screen reader reads with it.
+    expect(html).toMatch(/<th role="columnheader" scope="col">[^<]+ <span class="t-note">[^<]+<\/span><\/th>/);
     const text = textOf(html);
     for (const words of [FAMILY_A.family.name, FAMILY_B.family.name, ...FAMILY_A.students.map((s) => s.name), ...FAMILY_B.students.map((s) => s.name),
       "Travel consent", "Uniform agreement", "Photo release", "Bus waiver QA74", "Field trip waiver QB85",
@@ -139,7 +141,7 @@ describe("the matrix", () => {
     await db.insert(requirementProgress).values({ requirementId: travel, ...(await subjectColumns(FAMILY_B.family.qboId, "family")), waivedAt: new Date(), waivedReason: "Staff-only reason QZ19" });
     const oneHtml = await renderPage(SignedFormsPage, { searchParams: { form: travel } });
     const one = textOf(oneHtml);
-    expect(textOf(/<table[^>]*class="table matrix"[^>]*>[\s\S]*?(<thead[\s\S]*?<\/thead>)/.exec(oneHtml)![1]!).trim()).toBe("Family and students Travel consent");
+    expect(textOf(/<table[^>]*class="table matrix"[^>]*>[\s\S]*?(<thead[\s\S]*?<\/thead>)/.exec(oneHtml)![1]!).trim()).toBe("Family and students Travel consent Sign-up");
     expect(one).toContain("Waived");
     expect(one).not.toContain("Staff-only reason QZ19");
     const signed = await renderPage(SignedFormsPage, { searchParams: { state: "signed" } });

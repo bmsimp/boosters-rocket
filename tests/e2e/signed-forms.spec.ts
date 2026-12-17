@@ -33,7 +33,7 @@ test("staff open the matrix, filter it, open one signed form's evidence and down
   await page.locator("select[name=state]").selectOption({ label: "Signed" });
   await page.getByRole("button", { name: "Show" }).click();
   await expect(page).toHaveURL(/\/staff\/forms\?form=[0-9a-f-]{36}&state=signed&q=$/);
-  await expect(matrix.locator("thead th")).toHaveText(["Family and students", "Travel consent"]);
+  await expect(matrix.locator("thead th")).toHaveText(["Family and students", "Travel consent Join"]);
   await expect(matrix).not.toContainText("Waiting for a guardian");
   await expect(page.getByRole("link", { name: "Show everyone" })).toBeVisible();
   // Search by name.

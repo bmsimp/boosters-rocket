@@ -405,6 +405,7 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
 .table th:last-child, .table td:last-child { padding-right: var(--box-pad, 0px); }
 .table thead th { font: var(--title-s); color: var(--on-surface-variant); background: var(--surface-container-highest); height: 48px;
   border-top: 0; padding-top: var(--s2); padding-bottom: var(--s2); vertical-align: middle; overflow-wrap: normal; }
+.table .t-note { display: block; font: var(--body-m); font-size: var(--text-xs); color: var(--on-surface-variant); margin-top: 2px; } /* a column's second line, under its header */
 .table tbody th[scope="row"] { font: var(--title-s); font-weight: 600; }
 .table .t-num { text-align: right; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
 /* A figure, a date or a time never breaks across lines: the columns of words give way instead.
@@ -1045,6 +1046,14 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .sign-frame { margin-top: var(--s3); }
 .sign-frame iframe { display: block; width: 100%; height: min(80vh, 900px); min-height: 520px; border: 1px solid var(--outline-variant); border-radius: var(--shape-l); background: var(--card); }
 /* While the keyboard is inside Documenso's page (it takes the focus once the guardian agrees), the frame wears the ring. */
+/* Where the tab bar shows, the whole frame, its focus ring too, fits between the top of the screen and the bar (the 88px
+   scroll-padding keeps for it, and the phone's bottom inset), with the browser's own bars showing, so Documenso's Sign
+   button is never under the bar. The least height is for a phone held sideways, and is below an upright one's room. */
+@media (max-width: 839.98px) {
+  .sign-frame iframe { min-height: 360px; scroll-margin: 6px;
+    height: min(80vh, calc(100vh - 100px - env(safe-area-inset-bottom)));
+    height: min(80svh, calc(100svh - 100px - env(safe-area-inset-bottom))); }
+}
 .sign-frame iframe:focus { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 .signers { margin-top: var(--s4); }
 /* Staff signed forms: the matrix scrolls inside its box on a narrow screen, the names column staying put; hashes break anywhere. */
@@ -1057,7 +1066,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .matrix-wrap:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 .matrix { border-collapse: collapse; width: 100%; font-size: var(--text-control); }
 .matrix th, .matrix td { text-align: left; vertical-align: top; padding: var(--s2) var(--s3); border-top: 1px solid var(--outline-variant); min-width: 9rem; }
-.matrix thead th { font-size: var(--text-xs); font-weight: 500; color: var(--on-surface-variant); border-top: 0; }
+.matrix thead th { font-size: var(--text-sm); font-weight: 600; color: var(--on-surface); border-top: 0; }
 .matrix tbody th[scope="row"] { position: sticky; left: 0; background: var(--card); font-weight: 500; overflow-wrap: anywhere; }
 .matrix-link { display: inline-flex; min-height: var(--target); align-items: center; color: inherit; }
 .matrix .when { display: block; font-size: var(--text-sm); color: var(--on-surface-variant); }

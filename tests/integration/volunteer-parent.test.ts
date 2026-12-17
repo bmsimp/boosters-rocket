@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { asParent, renderPage, revalidatedPaths } from "../helpers/signed-in";
+import { asParent, renderPage, revalidatedPaths, signedOut } from "../helpers/signed-in";
 
 type Msg = { to: string; subject: string; text: string; html: string; attachments?: { filename: string; contentType: string; content: string }[] };
 const mail = vi.hoisted(() => ({ outbox: [] as Msg[] }));
@@ -18,7 +18,7 @@ import { checkIn, loadCheckInForMe } from "@/lib/volunteer/check-in";
 import { loadMyCredit } from "@/lib/volunteer/credit";
 import { VOLUNTEER_SETTINGS_KEY } from "@/lib/volunteer/settings";
 import VolunteerPage from "@/app/(parent)/volunteer/page";
-import ShiftPage from "@/app/(parent)/volunteer/shifts/[id]/page";
+import ShiftPage, { generateMetadata as generateShiftMetadata } from "@/app/(parent)/volunteer/shifts/[id]/page";
 import { cancelSignupAction, signUpAction } from "@/app/(parent)/volunteer/actions";
 import { resetDb, seedWorkingMail } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, seedTwoFamilies } from "../helpers/parent";
@@ -54,6 +54,21 @@ const MARCH_10 = "2027-03-10";
 // Each test seeds two families with a season and money: on a machine running other suites that has taken over 5 seconds.
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(async () => { await resetDb(); mail.outbox.length = 0; });
+
+describe("a shift page's title", () => {
+  it("is the event's name, and the same plain words for a shift that isn't offered or nobody signed in", async () => {
+    const { a } = await seedTwoFamilies();
+    const title = async (id: string) => (await generateShiftMetadata({ params: Promise.resolve({ id }) })).title;
+    asParent(a.identity);
+    expect(await title(a.volunteer!.shiftId)).toBe(TWO_FAMILY_EVENT);
+    for (const id of [NO_SUCH, "not-an-id"]) expect(await title(id)).toBe("Sign up for a shift");
+    await db.update(volunteerShift).set({ cancelledAt: new Date() }).where(eq(volunteerShift.id, a.volunteer!.shiftId));
+    expect(await title(a.volunteer!.shiftId)).toBe("Sign up for a shift");
+    await db.update(volunteerShift).set({ cancelledAt: null }).where(eq(volunteerShift.id, a.volunteer!.shiftId));
+    signedOut();
+    expect(await title(a.volunteer!.shiftId)).toBe("Sign up for a shift");
+  });
+});
 
 describe("invariant 7: each parent sees only a count and their own sign-up", () => {
   it("shows both families the shift they share with its count, and each only its own sign-up", async () => {

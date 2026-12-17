@@ -183,7 +183,10 @@ test("staff see the season's set-up: its steps, what each asks, and every kind o
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fall 2026");
   await expect(page.getByRole("heading", { level: 2, name: /^\d\. / })).toHaveText(["1. Join", "2. Uniforms", "3. Season", "4. Wrap-up"]);
   const uniforms = page.getByRole("region", { name: "2. Uniforms" });
-  await expect(uniforms).toContainText("Percussion truck crew sign-offChecklist item · Required · Each student · A chosen list of 1");
+  await expect(uniforms.getByRole("columnheader")).toHaveText(["Requirement", "Asked of", "Due", "Who has done it"]);
+  const truck = uniforms.getByRole("row").filter({ hasText: "Percussion truck crew sign-off" });
+  await expect(truck.getByRole("rowheader")).toHaveText("Percussion truck crew sign-offChecklist item · Required");
+  await expect(truck.locator(".t-value")).toHaveText(["Each student A chosen list of 1", "No due date", "See who has done it: Percussion truck crew sign-off"]);
   // Only a kind that can be met today can be added (checklist items and forms); the others are listed and can't be picked.
   await uniforms.getByRole("link", { name: "Add a requirement to Uniforms" }).click();
   const kinds = page.getByRole("dialog", { name: "Add a requirement to Uniforms" }).getByLabel("Kind").locator("option");
