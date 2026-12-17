@@ -10,6 +10,8 @@ import { E2E_VOLUNTEER } from "./volunteer-seed";
  * Drawer closes at once, a press is sent at once, and Esc doesn't close a dialog whose press is running.
  */
 const sql = postgres(process.env.DATABASE_URL!);
+// A route never sees a request that goes through the service worker, which takes the page over a moment after it opens.
+test.use({ serviceWorkers: "block" });
 test.afterAll(async () => { await sql.end(); });
 test.beforeEach(async ({ context }) => { await context.addCookies([staffSessionCookie()]); });
 
