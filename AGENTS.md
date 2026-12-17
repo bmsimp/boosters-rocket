@@ -23,7 +23,8 @@ Boosters Rocket is an open-source, self-hosted parent portal for booster clubs: 
 - One screen-sized slice at a time, from a short brief. Tests are written with the code. No long plans with code in them.
 - Do the slice in the brief and nothing else. Say in your report what you left undone, and anything that surprised you.
 - A PR that touches a screen or copy runs the design-review agent (`.claude/agents/design-review.md`) on itself and fixes its findings before it asks the owner; its verdict and any findings left go in the PR body.
-- From finished slice to open pull request with green CI: `.claude/skills/ship-pr/SKILL.md` (`/ship-pr`). It never merges or deploys.
+- From finished slice to open pull request with green CI: `.claude/skills/ship-pr/SKILL.md` (`/ship-pr`). A builder merges its own pull request only when every condition of `docs/agents/merge-policy.md` holds; any other merge, and every deploy, is the owner's word.
+- When you need the owner, ask with the AskUserQuestion tool. Orca lists a chat as needing him only while a question is open; one that ends its turn with the question in its text looks finished.
 
 ### Area documents
 
@@ -52,6 +53,7 @@ Read the area documents for every area your slice touches before writing code; a
 | `docs/agents/push.md` | Web Push: the portal's keys, a device's subscription (the session's), the opt-in on Display, the queue and its sending, what a push may say | `src/lib/push/`, `public/sw.js`, `src/app/(parent)/display/` |
 | `docs/agents/ui.md` | The component index (need, component, import, don't), the tokens, `booster.css`'s sections, the gallery, and the installed app | `src/app/booster.css`, `src/app/components/`, `src/lib/theme/`, `src/lib/pwa/` |
 | `docs/agents/issue-tracker.md` | Where issues live: GitHub Issues, the private org project, milestones, and drafts for anything private | any issue, ticket, map or plan a skill makes |
+| `docs/agents/merge-policy.md` | When a builder may merge its own pull request, and the paths that are always the owner's | any pull request |
 | `docs/agents/triage-labels.md` | The five triage labels the skills apply | triaging an issue |
 | `docs/agents/domain.md` | How skills read `GLOSSARY.md`, `docs/adr/` and, until the glossary exists, `PRODUCT.md`'s terms | naming a domain term, recording a decision |
 
@@ -183,7 +185,7 @@ Rules for all of them:
 - The subject is checked: `scripts/check-commit-message.sh` (types `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `style`, `revert`; a lowercase scope, or several with commas), run by the `commit-msg` hook in `scripts/git-hooks/` (orca.yaml's setup sets `core.hooksPath`; elsewhere run `git config core.hooksPath scripts/git-hooks` once) and by CI's `commits` job on every commit a pull request brings and on its title. Never `--no-verify` past it: reword the commit.
 - LF line endings. Small commits. Leave the tree clean. Do not reformat files you are not changing.
 - No new dependency unless the brief names it (the sign-in release's slice SI-7a named `@better-auth/passkey`, pinned with no range).
-- Never push, open a pull request or deploy unless the brief says the owner allowed it.
+- Never push, open a pull request or deploy unless the brief says the owner allowed it. Merging: `docs/agents/merge-policy.md`.
 
 ## Agent skills
 

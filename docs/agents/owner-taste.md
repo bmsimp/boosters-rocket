@@ -76,7 +76,7 @@ The owner's taste, in his words where we have them. Read this before you touch a
 - **Real words in review.** Every PR lists each changed piece of copy: old, then new.
 - **Walkthroughs:** one short step at a time, an action and how to tell it worked.
 - **Explain plainly.** Say what will happen and why, without jargon. When a change is risky, say so first.
-- **Autonomy within approval.** Do the work without asking at every turn, but merging, deploying, pushing to main and anything outward-facing waits for his word.
+- **Autonomy within approval.** Do the work without asking at every turn. A builder may merge its own small, safe pull request (`merge-policy.md`); any other merge, deploying, pushing to main and anything outward-facing waits for his word.
 - **Fewer, bigger PRs.** Keep his desktop light on weekdays: tests run on linuxdev and in CI.
 
 ## Before you hand anything over, check
