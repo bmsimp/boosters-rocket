@@ -1427,7 +1427,7 @@ test("a season's requirements, the signed forms matrix and a shift's page, for t
     await settle(page);
     await page.screenshot(shot(`season-requirements-${scheme}`, p));
     await page.goto("/staff/forms");
-    await expect(page.locator(".matrix thead .t-note").first()).toBeVisible();
+    await expect(page.locator(".matrix thead .t-note").first()).toBeAttached(); // on a phone the rows are stacked and the header hidden
     await settle(page);
     await page.screenshot(shot(`forms-matrix-${scheme}`, p));
   }
