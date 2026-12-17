@@ -63,7 +63,7 @@ function Row<R>({ row, columns, check, current }: { row: R; columns: Column<R>[]
       {check && <td role="cell" className="t-check">{check}</td>}
       {columns.map((c) => {
         const className = [c.numeric ? "t-num" : "", c.quiet ? "t-quiet" : ""].filter(Boolean).join(" ") || undefined;
-        const label = c.rowHeader || c.quiet ? null : <span className="t-label" aria-hidden="true">{c.header}</span>;
+        const label = c.rowHeader || c.quiet ? null : <span className="t-label" aria-hidden="true">{c.header}{c.headerNote && <> · {c.headerNote}</>}</span>;
         return c.rowHeader
           ? <th key={c.key} role="rowheader" scope="row" className={className}>{c.cell(row)}</th>
           : <td key={c.key} role="cell" className={className}>{label}<div className="t-value">{c.cell(row)}</div></td>;

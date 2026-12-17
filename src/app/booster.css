@@ -1520,7 +1520,8 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-surface) 12%, transparent); forced-color-adjust: none; }
 .app-icon-preview[data-behind="white"] { background: var(--logo-ground); }
 .logo-preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
-.logo-preview .club-preview { flex: 1 1 14rem; min-width: 0; }
+.logo-preview .club-preview { flex: 1 1 14rem; min-width: 0; flex-wrap: nowrap; } /* the name stays beside the tile, as in the bar */
+.logo-preview .club-preview .club { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .club-preview-button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--s4); border-radius: var(--shape-full); background: var(--primary); color: var(--on-primary); font: var(--label-l); }
 .club-preview-pill { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--s4); border-radius: var(--shape-full); background: var(--secondary-container); color: var(--on-secondary-container); font: var(--label-l); }
 /* The preview's own scheme (club-form.tsx writes its variables on it), picked for the theme the page is in. */

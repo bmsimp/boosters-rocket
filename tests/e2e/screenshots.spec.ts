@@ -1380,7 +1380,7 @@ test("the club's logo, saved and removed, for the owner to look at", async ({ pa
     await settle(page);
     await page.screenshot(shot("logo-edit-saved-color", p));
     await page.goto("/staff/settings/club");
-    await expect(page.getByRole("img", { name: /'s logo$/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Club logo" })).toBeVisible();
     await settle(page);
     await page.screenshot(shot("logo-club-page", p));
     for (const scheme of SCHEMES) {

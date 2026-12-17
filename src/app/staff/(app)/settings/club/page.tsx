@@ -27,7 +27,7 @@ export default async function ClubSettingsPage() {
         <dl className="details">
           <dt>Club name</dt><dd>{club.name}</dd>
           <dt>Short name</dt><dd>{club.shortName}</dd>
-          <dt>Logo</dt><dd>{club.logo ? <LogoTile shortName={club.shortName} logo={club.logo} alt={`${club.name}'s logo`} /> : "None, so the short name shows"}</dd>
+          <dt>Logo</dt><dd>{club.logo ? <LogoTile shortName={club.shortName} logo={club.logo} alt="Club logo" /> : "None, so the short name shows"}</dd>
           <dt>Club color</dt><dd><span className="num">{club.color}</span>, which sets the color of buttons, links and tabs</dd>
           <dt>Treasurer email</dt><dd>{club.treasurerEmail ?? "None"}</dd>
           <dt>Time zone</dt><dd>{club.timeZone.replaceAll("_", " ")}. It decides which day it is for a step&apos;s dates and a due date.</dd>

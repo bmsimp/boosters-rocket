@@ -252,7 +252,7 @@ describe("the club's logo", () => {
     for (const words of ["Short name (up to 4 letters, shown until you add a logo)", "The buttons and tabs this color gives. Whatever color you pick", "Club logo", "A PNG or JPEG. A square one fills the app icon best.", "Behind the logo", "White", "The club's color", "Save the logo"]) expect(blank).toContain(words);
     expect(blank).not.toContain("Remove the logo");
     await upload(PNG);
-    expect(await renderPage(ClubSettingsPage)).toContain('alt="Lakeside Band&#x27;s logo"');
+    expect(await renderPage(ClubSettingsPage)).toContain('alt="Club logo"');
     const edit = textOf(await renderPage(ClubEditPage));
     for (const words of ["At the top of every page, and as the app icon.", "Remove the logo?", "Every page and the app icon go back to your short name.", "Keep it"]) expect(edit).toContain(words);
   });
