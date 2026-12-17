@@ -40,10 +40,11 @@ test("a staff sign-in that didn't finish lands on the staff sign-in page with on
   await expect(page).toHaveURL(/\/staff\/sign-in\?error=/);
   await expect(page.locator("main").getByRole("alert")).toHaveText("Problem That sign-in didn't finish. Please try again.");
   expect((await signedOut.cookies()).filter((c) => c.name.includes("session_token"))).toEqual([]);
-  // Nothing from the address is shown, whatever it says.
+  // Nothing from the address is shown, whatever it says (the HTML carries the page's own address for Next.js, so the text is read).
   await page.goto("/staff/sign-in?error=%3Cb%3Ecall-us%3C/b%3E");
   await expect(page.locator("main").getByRole("alert")).toHaveText("Problem That sign-in didn't finish. Please try again.");
-  expect(await page.content()).not.toContain("call-us");
+  expect(await page.locator("body").innerText()).not.toContain("call-us");
+  await expect(page.locator("b")).toHaveCount(0);
   await signedOut.close();
 
   const signedIn = await browser.newContext({ baseURL });
