@@ -9,11 +9,16 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
 type Msg = { to: string; subject: string; text: string; html: string };
-const mail = vi.hoisted(() => ({ outbox: [] as Msg[], fail: false }));
+const mail = vi.hoisted(() => ({ outbox: [] as Msg[], fail: false, breaks: false }));
 vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", buildSender: async () => async (m: Msg) => {
   if (mail.fail) throw new Error("the mail server can't be reached");
   mail.outbox.push(m);
 } }));
+/** Throws around the send, as a database fault would, where a mail that is refused only answers so. */
+vi.mock("@/lib/mail/send", async (original) => {
+  const real = await original<typeof import("@/lib/mail/send")>();
+  return { ...real, currentBrand: async () => { if (mail.breaks) throw new Error("no database"); return real.currentBrand(); } };
+});
 /** Runs once, on its own connection, as the next change asks for its first address lock: what happens meanwhile. */
 const meanwhile = vi.hoisted(() => ({ before: null as null | (() => Promise<unknown>) }));
 vi.mock("@/lib/parents/sessions", async (original) => {
@@ -70,7 +75,7 @@ const refusal = (...errors: string[]) => ({ ok: false, errors });
 let registrar: Awaited<ReturnType<typeof staffWith>>, admin: Awaited<ReturnType<typeof seedStaff>>;
 let ana: Awaited<ReturnType<typeof seedParent>>, row: Awaited<ReturnType<typeof seedGuardian>>;
 beforeEach(async () => {
-  await resetDb(); stub.reset(); mail.outbox.length = 0; mail.fail = false; meanwhile.before = null;
+  await resetDb(); stub.reset(); mail.outbox.length = 0; mail.fail = false; mail.breaks = false; meanwhile.before = null;
   await connectRoster(stub);
   await seedWorkingMail();
   await seedParentSettings(SIGNINS_ON);
@@ -181,6 +186,7 @@ describe("someone who has never set up their sign-in: changed at once", () => {
     ["an authenticator app", async () => { await seedAuthenticator(ana.id); }],
     ["a session", async () => { await seedParentSession(ana.authUserId); }],
     ["a sign-in long ago and nothing left of it", async () => { await db.insert(auditLog).values({ door: "parent", actorId: ana.id, action: "signin", targetType: "parent", targetId: ana.id }); }],
+    ["a password once chosen, reset since, with no family ever entered", async () => { await db.insert(auditLog).values({ door: "parent", actorId: ana.id, action: "parent.password.set", targetType: "parent", targetId: ana.id }); }],
   ])("%s counts as set up: the link way, never at once", async (_what, give) => {
     await give();
     expect(await card()).toContain(`We'll email a link to the new address and a notice to the old one. ${OLD} keeps working until they say yes.`);
@@ -205,6 +211,7 @@ describe("someone who has set up: a link the new address confirms", () => {
     expect(await ask(OLD)).toEqual(refusal("Those are the details the portal holds already, so nothing was changed."));
     expect(await requests()).toEqual([]);
     expect(mail.outbox).toEqual([]);
+    expect((await audits("parent.email.staff_refused")).map((a) => (a.after as { reason: string }).reason)).toEqual(["invalid", "invalid", "invalid", "invalid_email", "same"]);
   });
 
   it("mails the new address the link and the old one a notice, and changes nothing else; the reason is in the audit row alone", async () => {
@@ -355,6 +362,29 @@ describe("someone who has set up: a link the new address confirms", () => {
     const counted = JSON.stringify(await db.select().from(rateLimitEvent));
     for (const t of [token, other]) expect(counted).not.toContain(t);
     expect(await confirmEmailLinkAction(token)).toMatchObject({ ok: true });
+  });
+
+  it("limits the presses per IP address first: over it, a live link gets the same sentence and is neither counted nor spent", async () => {
+    await anaSetUp();
+    await ask();
+    const token = linkTo(NEW);
+    for (let i = 0; i < 61; i++) expect(await confirmEmailLinkAction(unknownToken())).toEqual(refusal(EMAIL_LINK_COPY.linkNoGood));
+    const counted = async () => (await db.select().from(rateLimitEvent)).filter((r) => r.kind === "email_link_token").length;
+    const before = await counted();
+    expect(await confirmEmailLinkAction(token)).toEqual(refusal(EMAIL_LINK_COPY.linkNoGood));
+    expect(await counted()).toBe(before);
+    expect((await audits("parent.email.link_refused")).map((a) => a.after).filter((a) => (a as { reason: string }).reason === "rate_limited")).toEqual([{ reason: "rate_limited", limit: "ip" }]);
+    expect((await person()).email).toBe(OLD);
+    fromIp("203.0.113.61");
+    expect(await confirmEmailLinkAction(token)).toMatchObject({ ok: true });
+  });
+
+  it("drops the change when the mail can't even be written, and leaves no link live", async () => {
+    await anaSetUp();
+    mail.breaks = true;
+    expect(await ask()).toEqual(refusal("The email couldn't be sent. Check outgoing mail under Mail."));
+    expect(await requests()).toEqual([]);
+    expect(await audits("parent.email.staff_unsent")).toHaveLength(1);
   });
 
   it("keeps the two kinds of request apart: a staff link never works on the parent's signed-in page, nor a parent's on the new one", async () => {

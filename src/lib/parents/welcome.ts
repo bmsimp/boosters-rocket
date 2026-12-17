@@ -332,8 +332,7 @@ async function send(parentId: string, p: Extract<Prepared, { go: true }>, by: Se
         return { ok: false, why: "link_not_in_place" };
       }
     }
-    // Only while the address mailed is still theirs: one staff changed since (./staff-email-change.ts) was never welcomed.
-    await tx.update(parent).set({ welcomedAt: new Date(), welcomeOwed: false, welcomeTriedAt: null, updatedAt: new Date() }).where(and(eq(parent.id, parentId), eq(parent.email, p.to)));
+    await tx.update(parent).set({ welcomedAt: new Date(), welcomeOwed: false, welcomeTriedAt: null, updatedAt: new Date() }).where(eq(parent.id, parentId));
     await writeAudit({ ...row, action: "parent.welcome.sent", after: { ...base, link } }, tx);
     return { ok: true, link };
   });

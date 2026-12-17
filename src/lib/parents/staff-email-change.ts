@@ -6,7 +6,7 @@
 // nowhere else, in no mail and on no parent's page.
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { auditLog, parent, parentAuthAccount, parentAuthSession, parentAuthUser, parentEmailChange } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
@@ -30,8 +30,9 @@ type Reader = Pick<typeof db, "select">;
 
 /**
  * Whether the person has ever set up their sign-in (the owner's decision 2 of issue #192): a password, a passkey or an
- * authenticator app in force, or a sign-in at any time. A sign-in is told by its `signin` audit row, which nothing
- * deletes, or by a session still there (one who has yet to choose a family has no such row).
+ * authenticator app in force, or a sign-in at any time. What is gone now is told by its audit row, which nothing deletes:
+ * `signin`, or `parent.password.set`, since a parent of several families who stopped at the chooser has no `signin` row,
+ * and a reset takes their password and session. A session still there counts too.
  */
 async function hasSetUp(q: Reader, parentId: string): Promise<boolean> {
   if (await hasSecondFactor(parentId, q)) return true;
@@ -41,9 +42,9 @@ async function hasSetUp(q: Reader, parentId: string): Promise<boolean> {
   const [session] = await q.select({ id: parentAuthSession.id }).from(parentAuthSession).innerJoin(parentAuthUser, eq(parentAuthUser.id, parentAuthSession.userId))
     .where(eq(parentAuthUser.parentId, parentId)).limit(1);
   if (session) return true;
-  const [signin] = await q.select({ id: auditLog.id }).from(auditLog)
-    .where(and(eq(auditLog.action, "signin"), eq(auditLog.door, "parent"), eq(auditLog.targetId, parentId))).limit(1);
-  return signin !== undefined;
+  const [before] = await q.select({ id: auditLog.id }).from(auditLog)
+    .where(and(inArray(auditLog.action, ["signin", "parent.password.set"]), eq(auditLog.door, "parent"), eq(auditLog.targetId, parentId))).limit(1);
+  return before !== undefined;
 }
 
 /** What the card on the parent's page is drawn from: whether they ever set up, and the change staff asked for that still waits. */
@@ -63,7 +64,7 @@ export async function signinEmailState(parentId: string): Promise<SigninEmailSta
  * any family (`no_access`); parent sign-ins are off, for a change by link (`signins_off`); the club is at Strict, the
  * person has set up and the staff member may not reset a sign-in (`needs_admin`); the person has set up since the page
  * was drawn, or the request is gone (`stale`: reload); it is the address they have (`same`); or another person signs in
- * with it (`taken`, with their name). Each but the first two is audited `parent.email.staff_refused`.
+ * with it (`taken`, with their name). Each is audited `parent.email.staff_refused`; a full hour once, as every limit is.
  */
 export type EmailRefusal = "invalid_email" | "invalid" | "rate_limited" | "not_found" | "blocked" | "no_access" | "signins_off" | "needs_admin" | "stale" | "same";
 export type EmailRefused = { ok: false; reason: EmailRefusal } | { ok: false; reason: "taken"; name: string };
@@ -75,6 +76,12 @@ type Ready = { ok: true; person: Person; settings: ParentSettings };
 
 const refusedRow = (o: EmailOp, reason: string, targetId: string | null, tx?: Tx) => writeAudit({ actor: o.actor, action: "parent.email.staff_refused", permission: o.permission,
   ...(targetId ? { targetType: "parent", targetId } : {}), after: { reason }, ip: o.ip }, tx);
+
+/** A refusal of what was typed, before anything of the person is read or counted. */
+async function badInput(reason: "invalid_email" | "invalid", parentId: string, o: EmailOp): Promise<EmailRefused> {
+  await refusedRow(o, reason, parentId);
+  return { ok: false, reason };
+}
 
 /** Counts one change or ask against the person, before anything of them is read: a full hour is audited once. */
 async function overLimit(parentId: string, o: EmailOp): Promise<boolean> {
@@ -121,7 +128,7 @@ async function ready(tx: Tx, parentId: string, newEmail: string, byLink: boolean
 export async function changeEmailAtOnce(sentId: string, rawEmail: string, o: EmailOp): Promise<{ ok: true; name: string; email: string } | EmailRefused> {
   const parentId = sentId.toLowerCase();
   const email = normalizeEmail(rawEmail);
-  if (!email) return { ok: false, reason: "invalid_email" };
+  if (!email) return badInput("invalid_email", parentId, o);
   if (await overLimit(parentId, o)) return { ok: false, reason: "rate_limited" };
   return db.transaction(async (tx) => {
     const r = await ready(tx, parentId, email, false, o);
@@ -147,8 +154,8 @@ export async function askEmailChange(sentId: string, raw: { email: string; reaso
   const parentId = sentId.toLowerCase();
   const email = normalizeEmail(raw.email);
   const reason = raw.reason.trim();
-  if (!reason || reason.length > MOST_EMAIL_REASON || raw.calledBack !== true) return { ok: false, reason: "invalid" };
-  if (!email) return { ok: false, reason: "invalid_email" };
+  if (!reason || reason.length > MOST_EMAIL_REASON || raw.calledBack !== true) return badInput("invalid", parentId, o);
+  if (!email) return badInput("invalid_email", parentId, o);
   const staffId = o.actor.id;
   if (staffId === null) throw new Error("askEmailChange: no staff member");
   if (await overLimit(parentId, o)) return { ok: false, reason: "rate_limited" };
@@ -167,19 +174,21 @@ export async function askEmailChange(sentId: string, raw: { email: string; reaso
   if (!asked.ok) return asked;
 
   const by = { actor: o.actor, ip: o.ip };
-  const brand = await currentBrand().catch(() => null);
-  const sent = brand === null ? { ok: false as const, error: "The email couldn't be written." }
-    : await sendMail(staffEmailConfirmMessage(brand, email, { link: emailLinkAddress(token) }), { purpose: "email_change_staff_confirm", ...by });
-  if (brand === null || !sent.ok) {
+  // Whatever fails around the send counts as unsent: a link that may have gone out is dead before the old address, not
+  // yet told, would need to know of it.
+  const sent = await (async () => sendMail(staffEmailConfirmMessage(await currentBrand(), email, { link: emailLinkAddress(token) }), { purpose: "email_change_staff_confirm", ...by }))()
+    .catch(() => ({ ok: false as const, error: "The email couldn't be written." }));
+  if (!sent.ok) {
     await db.transaction(async (tx) => {
       await tx.select({ id: parent.id }).from(parent).where(eq(parent.id, asked.person.id)).for("update");
       await tx.delete(parentEmailChange).where(and(eq(parentEmailChange.id, asked.requestId), isNull(parentEmailChange.usedAt)));
       await writeAudit({ actor: o.actor, action: "parent.email.staff_unsent", permission: o.permission, targetType: "parent", targetId: asked.person.id,
-        after: { email, error: sent.ok ? null : sent.error }, ip: o.ip }, tx);
+        after: { email, error: sent.error }, ip: o.ip }, tx);
     });
     return { ok: false, reason: "mail_failed" };
   }
-  await sendMail(staffEmailNoticeMessage(brand, asked.person.email), { purpose: "email_change_staff_notice", ...by });
+  // The link has gone, so the change stands; a notice that fails shows on Health as any failed mail does.
+  await (async () => sendMail(staffEmailNoticeMessage(await currentBrand(), asked.person.email), { purpose: "email_change_staff_notice", ...by }))().catch(() => undefined);
   return { ok: true, email };
 }
 

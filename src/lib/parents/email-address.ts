@@ -17,10 +17,10 @@ type Reader = Pick<typeof db, "select">;
  * a staff page only (a parent is never told that an address is held, nor by whom). Null when nobody else does.
  */
 export async function holderOf(q: Reader, email: string, parentId: string): Promise<{ name: string } | null> {
+  // Both are always read, so a link's refusal makes the same reads whoever holds the address.
   const [person] = await q.select({ name: parent.name }).from(parent).where(and(eq(parent.email, email), ne(parent.id, parentId))).limit(1);
-  if (person) return person;
   const [account] = await q.select({ name: parentAuthUser.name }).from(parentAuthUser).where(and(eq(parentAuthUser.email, email), ne(parentAuthUser.parentId, parentId))).limit(1);
-  return account ?? null;
+  return person ?? account ?? null;
 }
 
 /** Whether a person other than `parentId` signs in with `email` (holderOf()). */
