@@ -24,11 +24,12 @@ import { loadAccountingLinks } from "@/plugins/quickbooks/links/mapping";
 import { SEND_CHANGED, TAKE_CHANGED } from "@/plugins/quickbooks/writes/writes";
 import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { saveShape } from "@/plugins/quickbooks/books/shape";
 import { linkDetailsAction, sendContactAction, takeContactAction, takeContactEmailAction } from "@/app/staff/(app)/links/actions";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
-import { inQuickBooks, setPersonDetails, takeInDone } from "../helpers/contact";
+import { inQuickBooks, setFamilyDetails, setPersonDetails, takeInDone } from "../helpers/contact";
 import { auditsOf, connectRoster, seedAnaRivera, staffWith, WORKER } from "../helpers/roster-writes";
 import { recordOfCustomer } from "../helpers/app-records";
 import { SIGNINS_ON, seedParentSettings } from "../helpers/roster-cache";
@@ -114,8 +115,8 @@ describe("Show details", () => {
     expect(d.portal.guardians[0]).toMatchObject({ id: seeded.row.id, phone: "512-555-0199", phoneMark: "differs", address: "1 Main St, Springfield", addressMark: "differs", emailMark: "matched" });
     expect(d.books).toMatchObject({ address: null, addressMark: null });
     expect(d.contacts).toEqual([
-      { guardianId: seeded.row.id, field: "phone", who: "Ana Rivera", portal: "512-555-0199", books: "555-0101", send: { stamp: expect.any(String) }, take: { stamp: expect.any(String), mode: "plain" } },
-      { guardianId: seeded.row.id, field: "address", who: "Ana Rivera", portal: "1 Main St, Springfield", books: "", send: { stamp: expect.any(String) }, take: null },
+      { guardianId: seeded.row.id, field: "phone", who: "Ana Rivera", books: "555-0101", send: { stamp: expect.any(String) }, take: { stamp: expect.any(String), mode: "plain" } },
+      { guardianId: seeded.row.id, field: "address", who: "Ana Rivera", books: "", send: { stamp: expect.any(String) }, take: null },
     ]);
     expect(await auditsOf("accounting.link.details.read")).toHaveLength(1);
   });
@@ -148,7 +149,7 @@ describe("Send the app's to QuickBooks", () => {
     Object.assign(inQuickBooks(stub, "11"), { PrimaryEmailAddr: { Address: "ana.old@example.com" } });
     await readAgain();
     const c = await contactOf("email");
-    expect(c).toMatchObject({ portal: "ana@example.com", books: "ana.old@example.com" });
+    expect(c).toMatchObject({ books: "ana.old@example.com" });
     expect(await sendContactAction(String(rivera), seeded.row.id, "email", c.send!.stamp)).toMatchObject({ ok: true });
     expect((await items())[0]!.request).toMatchObject({ op: "email", qboId: "11", from: "ana.old@example.com", to: "ana@example.com", add: true } satisfies Partial<RosterWrite>);
     await wake();
@@ -162,6 +163,55 @@ describe("Send the app's to QuickBooks", () => {
     expect(await sendContactAction(String(rivera), seeded.row.id, "email", c.send!.stamp)).toMatchObject({ ok: true });
     await wake();
     expect(inQuickBooks(stub, "11")).toMatchObject({ PrimaryEmailAddr: { Address: "ana@example.com" } });
+  });
+});
+
+describe("a change already on the queue", () => {
+  it("leaves Send out, and refuses it, while a change of that record waits, with the staff member's name on the one queued", async () => {
+    await setPersonDetails(seeded.ana.id, { phone: "512-555-0199" }, 1);
+    const c = await contactOf("phone");
+    expect(await sendContactAction(String(rivera), seeded.row.id, "phone", c.send!.stamp)).toMatchObject({ ok: true });
+    expect((await items())[0]).toMatchObject({ askedBy: settler.id });
+    // Still a difference until it is sent, but settled on Reconciliation: no Send beside it, and a second press refused.
+    expect((await contactOf("phone")).send).toBeNull();
+    expect(await sendContactAction(String(rivera), seeded.row.id, "phone", c.send!.stamp)).toEqual({ ok: false, errors: [SEND_CHANGED] });
+    expect(await items()).toHaveLength(1);
+    expect(await auditsOf("accounting.link.contact.send")).toHaveLength(1);
+  });
+});
+
+describe("books with no parent type", () => {
+  beforeEach(async () => {
+    await saveShape({ kind: "layered", familyTypeId: "1", studentTypeId: "3", parentTypeId: null }, { actor: WORKER.actor, ip: null });
+    await readAgain();
+    await takeInDone();
+    rivera = await recordOfCustomer("10", "family");
+  });
+
+  it("adds a guardian's sign-in email to the end of the family's field, and offers no Take of it", async () => {
+    Object.assign(inQuickBooks(stub, "10"), { PrimaryEmailAddr: { Address: "other@example.com" } });
+    await readAgain();
+    const c = await contactOf("email");
+    expect(c).toMatchObject({ guardianId: seeded.row.id, books: "other@example.com", take: null });
+    expect(await sendContactAction(String(rivera), seeded.row.id, "email", c.send!.stamp)).toMatchObject({ ok: true });
+    expect((await items())[0]!.request).toMatchObject({ op: "email", qboId: "10", add: true });
+    await wake();
+    const held = String((inQuickBooks(stub, "10").PrimaryEmailAddr as { Address: string }).Address);
+    expect(held.startsWith("other@example.com")).toBe(true);
+    expect(held).toContain("ana@example.com");
+  });
+
+  it("sends and takes the family's own phone", async () => {
+    Object.assign(inQuickBooks(stub, "10"), { PrimaryPhone: { FreeFormNumber: "555-0110" } });
+    await readAgain();
+    await setFamilyDetails(rivera, { phone: "512-555-0177" }, 1);
+    const c = await contactOf("phone");
+    expect(c).toMatchObject({ guardianId: null, books: "555-0110" });
+    expect(await sendContactAction(String(rivera), "", "phone", c.send!.stamp)).toMatchObject({ ok: true });
+    expect((await items())[0]!.request).toMatchObject({ op: "contact", qboId: "10", change: { phone: "512-555-0177" } });
+    // Take is still offered beside a waiting send, and its save takes that send's place.
+    expect(await takeContactAction(String(rivera), "", "phone", (await contactOf("phone")).take!.stamp)).toMatchObject({ ok: true });
+    expect((await rowOf()).differences.filter((d) => d.kind === "contact" && d.field === "phone")).toEqual([]);
   });
 });
 

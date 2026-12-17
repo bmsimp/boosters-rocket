@@ -87,7 +87,7 @@ export const sendContactAction = pluginAction("quickbooks", P, async (ctx: Staff
   const permission = await detailsPermission();
   await requireStaffActionAlso(ctx, permission);
   if (!isUuid(familyId) || !guardianArg(guardianId) || !isContactField(field) || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
-  const r = await sendContact({ familyId, guardianId: guardianId === "" ? null : guardianId, field, stamp }, { actor: op(ctx).actor, ip: ctx.ip, permission: P });
+  const r = await sendContact({ familyId, guardianId: guardianId === "" ? null : guardianId, field, stamp }, { actor: op(ctx).actor, ip: ctx.ip, permission: P, staffUserId: ctx.staffUserId });
   // A change queued shows on Reconciliation and the family's pages.
   if (r.ok) revalidatePath("/", "layout");
   else again();
@@ -104,7 +104,7 @@ export const takeContactAction = pluginAction("quickbooks", P, async (ctx: Staff
   const permission = await detailsPermission();
   await requireStaffActionAlso(ctx, permission);
   if (!isUuid(familyId) || !guardianArg(guardianId) || !(field === "phone" || field === "address") || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
-  const r = await takeContact({ familyId, guardianId: guardianId === "" ? null : guardianId, field, stamp }, { actor: op(ctx).actor, ip: ctx.ip, permission });
+  const r = await takeContact({ familyId, guardianId: guardianId === "" ? null : guardianId, field, stamp }, { actor: op(ctx).actor, ip: ctx.ip, permission, staffUserId: ctx.staffUserId });
   if (r.ok) revalidatePath("/", "layout");
   else again();
   return r;

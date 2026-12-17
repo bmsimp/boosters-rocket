@@ -9,7 +9,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { whoseDetails } from "@/lib/parents/my-family";
 import { loadAccountingLinks, readLinkBasics, type LinkRow } from "./mapping";
 import { addressLine, comparedKey, contactsOfFamily, phoneDigits, readContactFacts, valuesOf, type ContactFieldKey } from "./contacts";
-import { emailTakeMode } from "./contact-writes";
+import { emailTakeMode, openContactChanges, openKey } from "./contact-writes";
 import { contactStamp } from "./stamp";
 import type { Proposals } from "./proposals";
 
@@ -61,7 +61,7 @@ export type LinkDetails = {
  * Take, which for an email goes at once or by link (`mode`) as issue #192's change would now.
  */
 export type ContactShown = {
-  guardianId: string | null; field: ContactFieldKey; who: string; portal: string; books: string;
+  guardianId: string | null; field: ContactFieldKey; who: string; books: string;
   send: { stamp: string } | null;
   take: { stamp: string; mode: "plain" | "at_once" | "by_link" } | null;
 };
@@ -199,12 +199,15 @@ async function contactOf(row: LinkRow, may: ContactMay): Promise<NonNullable<Par
   const compared = new Set<string>();
   const diffs = contactsOfFamily(b, facts, key, row.customerId, compared);
   const whose = whoseDetails(b.shape);
+  // A change of the record already on the queue (waiting, stuck or kept) is settled on Reconciliation: no Send beside it.
+  const pending = await openContactChanges(db, diffs);
   const shown = await Promise.all(diffs.map(async (d): Promise<ContactShown> => {
     const stamp = (press: "send" | "take") => contactStamp(press, key, d.guardianId, d.field, d.customerId, d.portalKey, d.booksKey);
     const take = !d.take ? null
       : d.field !== "email" ? (may.details ? { stamp: stamp("take"), mode: "plain" as const } : null)
       : may.emailTake && d.parentId !== null ? { stamp: stamp("take"), mode: await emailTakeMode(d.parentId) } : null;
-    return { guardianId: d.guardianId, field: d.field, who: d.who, portal: d.portal, books: d.books, send: d.send && may.details ? { stamp: stamp("send") } : null, take };
+    const send = d.send && may.details && !pending.has(openKey(d)) ? { stamp: stamp("send") } : null;
+    return { guardianId: d.guardianId, field: d.field, who: d.who, books: d.books, send, take };
   }));
   const parentOf = new Map(row.guardians.map((g) => [g.id, (b.guardiansOf.get(key) ?? []).find((x) => x.id === g.id)?.parentId ?? null]));
   const addresses = new Map(row.guardians.map((g) => {

@@ -16,7 +16,9 @@
 //   of its rules: at once for someone who has never set up their sign-in, by link (the call-back tick and a reason) for
 //   someone who has, Admin only at Strict (the owner's decision 2). It never changes a sign-in any other way.
 import "server-only";
-import { db } from "@/lib/db/client";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
+import { family, parent, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { isUuid } from "@/lib/seasons/ids";
 import { formVersion } from "@/lib/parents/contact-fields";
@@ -42,7 +44,23 @@ export const TAKE_EMAIL_BY_LINK = "This mails a link to the address in QuickBook
 export const CONTACT_SENT = "Saved. It will be sent to QuickBooks shortly.";
 
 export type ContactDone = { ok: true; message: string } | { ok: false; errors: string[] };
-type Who = { actor: Actor; ip: string | null; permission: string };
+type Who = { actor: Actor; ip: string | null; permission: string; staffUserId: string };
+
+/** A record's change on the queue, by its customer, its guardian row (none for the family's own) and its kind. */
+export const openKey = (d: Pick<ContactDiff, "customerId" | "guardianId" | "field">) => `${d.customerId}:${d.guardianId ?? ""}:${d.field === "email" ? "email" : "contact"}`;
+
+/**
+ * The changes of these differences' records already on the queue, waiting, stuck or kept (openKey()): such a change is
+ * settled on Reconciliation, so Send is neither offered nor taken beside it (a second one would only replace it, and
+ * carry its before-value, which the books no longer hold).
+ */
+export async function openContactChanges(q: Tx | typeof db, ds: readonly ContactDiff[]): Promise<Set<string>> {
+  const ids = [...new Set(ds.map((d) => d.customerId))];
+  if (ids.length === 0) return new Set();
+  const rows = await q.select({ qboId: writeQueue.targetQboId, op: sql<string>`${writeQueue.request}->>'op'`, guardianId: sql<string | null>`${writeQueue.request}->>'guardianId'` })
+    .from(writeQueue).where(and(inArray(writeQueue.targetQboId, ids), inArray(writeQueue.state, ["waiting", "stuck", "refused"]), sql`${writeQueue.request}->>'op' in ('contact', 'email')`));
+  return new Set(rows.map((r) => `${r.qboId}:${r.guardianId ?? ""}:${r.op}`));
+}
 
 /** Which difference a press names: the family's app id, the guardian row (null for the family's own), the field. */
 export type ContactAsk = { familyId: string; guardianId: string | null; field: ContactFieldKey; stamp: string };
@@ -85,7 +103,24 @@ export async function sendContact(ask: ContactAsk, who: Who): Promise<ContactDon
   if (found === null || !found.d.send || !holds("send", ask, found.d)) return refuse;
   const { d, facts, familyKey, familyId } = found;
   const only = { guardianId: d.guardianId, qboId: d.customerId };
+  const queueAs = { askedBy: who.staffUserId, nextTryAt: new Date() };
   const ids = await db.transaction(async (tx) => {
+    // The record's row first (the queue's lock order), then the values the press was drawn from, again under it: a save
+    // or a confirmed change of sign-in email since is refused rather than replaced by this older value.
+    const row = detailsRowOf(d, facts, familyKey);
+    if (d.whose === "person") {
+      if (d.parentId === null) return null;
+      const [p] = await tx.select({ email: parent.email, version: parent.contactVersion }).from(parent).where(eq(parent.id, d.parentId)).for("update");
+      if (p === undefined || (d.field === "email" ? p.email !== d.portal : row === undefined || p.version !== row.contactVersion)) return null;
+    } else {
+      const [f] = await tx.select({ version: family.contactVersion }).from(family).where(eq(family.id, familyId)).for("update");
+      if (f === undefined || (d.field !== "email" && (row === undefined || f.version !== row.contactVersion))) return null;
+      if (d.field === "email" && d.parentId !== null) {
+        const [p] = await tx.select({ email: parent.email }).from(parent).where(eq(parent.id, d.parentId)).for("update");
+        if (p === undefined || p.email !== d.portal) return null;
+      }
+    }
+    if ((await openContactChanges(tx, [d])).size > 0) return null;
     let queued: string[];
     if (d.field === "email") {
       if (d.parentId === null) return null;
@@ -94,14 +129,13 @@ export async function sendContact(ask: ContactAsk, who: Who): Promise<ContactDon
       const from = d.whose === "person" ? parseEmailField(d.books).usable[0] ?? "" : "";
       queued = await queueEmailChange(tx, d.parentId, { from, to: d.portal }, { actor: who.actor, ip: who.ip }, { ...only, add: true });
     } else {
-      const row = detailsRowOf(d, facts, familyKey);
       if (row === undefined) return null;
       const v = valuesOf(row);
       const now = { phone: v.phone, address: { line1: v.line1, line2: v.line2, city: v.city, region: v.region, postalCode: v.postalCode, country: v.country } };
       const of = d.whose === "person" ? { kind: "person" as const, parentId: d.parentId! } : { kind: "family" as const, familyId };
       queued = await queueContactChange(tx, of, d.field === "phone"
         ? { change: { phone: now.phone }, was: { phone: d.booksValue as string }, now }
-        : { change: { address: now.address }, was: { address: d.booksValue as Exclude<ContactDiff["booksValue"], string> }, now }, { actor: who.actor, ip: who.ip }, only);
+        : { change: { address: now.address }, was: { address: d.booksValue as Exclude<ContactDiff["booksValue"], string> }, now }, { actor: who.actor, ip: who.ip, queueAs }, only);
     }
     if (queued.length === 0) return null;
     await writeAudit({ actor: who.actor, action: "accounting.link.contact.send", permission: who.permission, targetType: "family", targetId: familyKey,
@@ -126,7 +160,7 @@ export async function takeContact(ask: ContactAsk, who: Who): Promise<ContactDon
   const v = valuesOf(row);
   const values = d.field === "phone" ? { ...v, phone: d.booksValue as string } : { ...v, ...(d.booksValue as Exclude<ContactDiff["booksValue"], string>) };
   const of = d.whose === "person" ? { kind: "person" as const, parentId: d.parentId! } : { kind: "family" as const, familyId };
-  const r = await saveDetails(of, { values, version: formVersion(d.whose, row.contactVersion) }, { actor: who.actor, ip: who.ip, permission: who.permission });
+  const r = await saveDetails(of, { values, version: formVersion(d.whose, row.contactVersion) }, { actor: who.actor, ip: who.ip, permission: who.permission, queueAs: { askedBy: who.staffUserId, nextTryAt: new Date() } });
   if (r.is === "invalid") return { ok: false, errors: r.errors };
   if (r.is === "saved") return { ok: true, message: d.whose === "person" ? STAFF_DETAILS_COPY.savedPerson : STAFF_DETAILS_COPY.savedFamily };
   if (r.is === "unchanged") return { ok: true, message: STAFF_DETAILS_COPY.unchanged };
