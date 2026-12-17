@@ -55,7 +55,7 @@ function ResultsSheet({ shown, onClose, onNext }: { shown: Shown | null; onClose
   };
   const tried = s?.answer;
   return (
-    <Sheet open={s !== null} onClose={() => { if (!pending) { setRefused(null); onClose(); } }} title={s?.title ?? ""} footer={s && tried && (
+    <Sheet open={s !== null} busy={pending} onClose={() => { if (!pending) { setRefused(null); onClose(); } }} title={s?.title ?? ""} footer={s && tried && (
       <>
         {tried.left.length > 0 && <Button variant={pressVariant(s.variant)} busy={pending} onClick={more}>{pending ? s.busyLabel : `Do the next ${Math.min(tried.left.length, s.cap)}`}</Button>}
         <Button variant="text" onClick={() => { if (!pending) { setRefused(null); onClose(); } }}>Done</Button>
@@ -153,7 +153,7 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
   return (
     <>
       <Button variant={variant === "danger" ? "danger" : "tonal"} size="sm" onClick={() => { setRefused(null); setTitleN(n); setOpen(true); }} aria-disabled={n === 0 || undefined}>{label(n)}</Button>
-      <Sheet open={open} onClose={close} title={label(titleN)} description={description} footer={n > 0 && (
+      <Sheet open={open} busy={pending} onClose={close} title={label(titleN)} description={description} footer={n > 0 && (
         <>
           <Button variant={pressVariant(variant)} busy={pending} onClick={send}>{pending ? busyLabel : confirmLabel(Math.min(n, cap))}</Button>
           <Button variant="text" onClick={close}>Cancel</Button>

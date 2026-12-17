@@ -63,7 +63,7 @@ export function MessageForm({ families, emailTo, edit }: {
     if (file.size > MESSAGE_FILE_MAX_BYTES) return [`${file.name.slice(0, 200)} is over 10 MB. Make it smaller, or share it another way.`];
     const q = new URLSearchParams({ name: file.name });
     if (edit) q.set("message", edit.messageId);
-    const r = await safely(() => uploadTo(`${STAFF_UPLOAD_HREF}?${q}`, file), failed);
+    const r = await safely(() => uploadTo(`${STAFF_UPLOAD_HREF}?${q}`, file), failed, { press: false }); // an upload, never queued behind a page; several go one after another
     if (!r.ok) return r.errors;
     const added: FormFile = { ...r.file, held: true };
     setFiles((fs) => [...fs, added]);

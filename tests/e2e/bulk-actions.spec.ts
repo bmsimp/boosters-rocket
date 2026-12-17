@@ -121,3 +121,36 @@ test("Reconciliation: try two stuck changes again, then give them up with one no
     await sql`DELETE FROM write_queue WHERE id IN ${sql(items.map((i) => i.id as string))}`;
   }
 });
+
+test("a bulk action's Drawer stays while its press runs, whatever Esc does (issue #190)", async ({ page }, info) => {
+  const { drop } = await seedBulk(sql);
+  try {
+    await page.goto("/staff/links");
+    const families = page.getByRole("region", { name: "Families" });
+    await families.getByRole("checkbox", { name: `Select ${BULK.family}` }).check();
+    const drawer = await openAction(page, families.locator(".bulk"), info.project.name === "phone", 1, "family", "Link 1 to its suggested family");
+    // The press is held, then dropped: it never reaches the server.
+    let dropIt!: () => void, held = 0;
+    const dropped = new Promise<void>((r) => { dropIt = r; });
+    await page.route((u) => u.pathname === "/staff/links", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      held += 1;
+      await dropped;
+      await route.abort();
+    });
+    await drawer.getByRole("button", { name: "Link 1 family" }).click();
+    await expect.poll(() => held).toBe(1);
+    const open = await page.locator("dialog:modal").count(); // on a phone, the sheet it was opened from is behind it
+    for (let i = 1; i <= 3; i++) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(100);
+      expect(await page.locator("dialog:modal").count(), `Esc ${i}`).toBe(open);
+    }
+    dropIt();
+    await expect(drawer.getByText("That didn't go through.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  } finally {
+    await drop();
+  }
+});

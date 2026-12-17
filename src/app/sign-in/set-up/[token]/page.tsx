@@ -2,7 +2,7 @@ import { PasswordLinkPage } from "../../password-link-page";
 
 // The token is in the address, so it must never be sent on as a referrer. The answer's own header says so
 // (`Referrer-Policy: no-referrer`, next.config.ts), so even the head's first requests (styles, scripts, fonts, icons),
-// which go before this tag lands (the root layout's metadata is async, so Next.js streams it into the body), carry no
+// which go before this tag lands (it comes after them in the page), carry no
 // address; the tag says the same to anything the page links to.
 export const metadata = { title: "Choose a password", referrer: "no-referrer" as const };
 // Each open looks the link up again (a link is spent, or runs out, between one open and the next), and is sent no-store.

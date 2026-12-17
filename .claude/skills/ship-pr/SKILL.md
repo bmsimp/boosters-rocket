@@ -1,12 +1,12 @@
 ---
 name: ship-pr
-description: Takes a finished Boosters Rocket slice from its feature branch to an open pull request with green CI, ready for Brian to merge. Preflight, the AGENTS.md test gates, screenshots and the design review, an adversarial review for big or risky work, a triage manifest, one commit per fix group, push, the PR, a CI watch by run id, and a plain-English report. It never merges or deploys.
+description: Takes a finished Boosters Rocket slice from its feature branch to an open pull request with green CI, merged when the merge policy allows it and left for Brian otherwise. Preflight, the AGENTS.md test gates, screenshots and the design review, an adversarial review for big or risky work, a triage manifest, one commit per fix group, push, the PR, a CI watch by run id, and a plain-English report. It never deploys.
 disable-model-invocation: true
 ---
 
 # Ship a PR
 
-The builder-to-merge loop for this repository. Run it when a slice's code is written and its tests pass locally. It ends with an open pull request, CI green (or a clear reason why not), and a report Brian can read in a minute. **It never merges and never deploys**: those wait for Brian's word, and then only the lead does them (the last section).
+The builder-to-merge loop for this repository. Run it when a slice's code is written and its tests pass locally. It ends with an open pull request, CI green (or a clear reason why not), and a report Brian can read in a minute. **It merges only what `docs/agents/merge-policy.md` allows and never deploys**: the rest waits for Brian's word (the last sections).
 
 `AGENTS.md` still rules everything here. Where this skill and `AGENTS.md` or a brief disagree, they win; say so in the report.
 
@@ -91,7 +91,7 @@ Disagreeing with a reviewer is allowed; an unexplained omission is not. When tor
 
 1. `git push -u origin <branch>`. Never push to `main`.
 2. Delete any work-in-progress branch you pushed only for focused runs, once this PR is open (`git push origin --delete <wip-branch>`; never `main`).
-3. `gh pr create --base main --head <branch> --title "<what is now true>" --body-file <scratch file>`. The body, in plain words: what changed and why; the copy changes, old then new; the gates run and where (local, linuxdev, focused run ids); the review sources and how many findings were acted on or skipped (the manifest's table may go in as a section, without unfixed security details); what was left undone. It ends with the line:
+3. `gh pr create --base main --head <branch> --title "<what is now true>" --body-file <scratch file>`. The body, in plain words: what changed and why; the copy changes, old then new; the gates run and where (local, linuxdev, focused run ids); the review sources and how many findings were acted on or skipped (the manifest's table may go in as a section, without unfixed security details); what was left undone; and a **Merge danger** section: a two-way or a one-way door, and what could break (`docs/agents/merge-policy.md`). It ends with the line:
 
    `🤖 Generated with [Claude Code](https://claude.com/claude-code)`
 
@@ -130,7 +130,7 @@ Plain English, short, no jargon (`owner-taste.md`, rule 10). Say first if anythi
 - Reviews: which ran, how many findings acted on and skipped, and any decision Brian may disagree with.
 - Copy changes, old then new.
 - Left undone, and anything that surprised you.
-- What needs his word: "Ready to merge when you say."
+- Merged, with how each condition of the merge policy was met; or what needs his word.
 
 Last, once the report is written: clear the worktree's ignored working files, so Orca's workspace cleanup can remove the worktree after the merge (it keeps any workspace that holds ignored files, and treats a builder's worktree as Brian's):
 
@@ -144,26 +144,33 @@ The manifest's findings live on in the PR body (section 6). Never write logs or 
 
 An idle session looks the same whether it finished or is waiting on Brian, so end in one of two states and mark it. The report's first line is `WAITING ON YOU: <the question>` or `DONE: <one line>`.
 
-- **Waiting** when anything needs his word before the PR can merge: changed copy (every copy change needs his approval, `owner-taste.md` rule 10), a design-review finding left for him, a question, a decision he may disagree with, or CI not green. Mark it in all of these:
+- **Waiting** when anything needs his word before the PR can merge: the merge policy leaves it to him, changed copy (every copy change needs his approval, `owner-taste.md` rule 10), a design-review finding left for him, a question, a decision he may disagree with, or CI not green. Mark it in all of these:
   1. `gh pr edit <pr> --add-label needs-owner`.
-  2. A PR comment whose first words are "Waiting on you:", then the question in one or two plain sentences, with any copy as old then new. The PR body alone is not enough: he is not notified of it.
+  2. A PR comment whose first words are "Waiting on you:", then the question in one or two plain sentences, with any copy as old then new, and what to try by hand. The PR body alone is not enough: he is not notified of it.
   3. The board's Status set to Waiting on Brian (`docs/agents/issue-tracker.md`).
   4. In an Orca worktree: `orca worktree set --worktree active --pr <pr> --comment "Waiting on Brian: <the question in a few words>" --workspace-status in-review --unread --json`.
-- **Done** when CI is green and nothing needs his approval (merging is always his word, and is no reason to wait). In an Orca worktree: `orca worktree set --worktree active --pr <pr> --comment "Done: PR #<pr>, CI green, ready for your word to merge" --workspace-status in-review --unread --json`.
+  5. Last, after the report: ask the question with the AskUserQuestion tool (load it with ToolSearch if it is deferred), the choices as its options. Orca lists a chat as needing him only while a question is open; a turn that ends in text looks finished. `.claude/hooks/ask-when-waiting.mjs` holds back a turn that ends without it.
+- **Done** when you merged it under section 9. In an Orca worktree: `orca worktree set --worktree active --pr <pr> --comment "Done: PR #<pr> merged" --workspace-status completed --json`.
+
+A pull request the merge policy leaves to Brian is **waiting**, even when CI is green and the only question is "Merge it?". Say in one sentence which rule left it to him.
 
 When you carry on after his answer, remove `needs-owner` and mark the new state again.
 
-## Hard stop: merging and deploying are lead-only
+## 9. Merge, when the policy allows it
 
-A builder stops at section 8. **Never run `gh pr merge`, never push to `main`, never deploy, never touch linuxdev's live containers or database.** Brian's go-ahead is for one PR or one deploy at a time; it is never standing.
+Read `docs/agents/merge-policy.md` and check every condition, before the report. If all of them hold, run its one merge command and check the result as it says. If one doesn't, or you're unsure, leave the pull request open and end as waiting.
 
-`.claude/settings.json` backs this up for every session in the repository. Its `deny` list blocks outright: pushes to `main`, force-pushes, `--amend` and `--no-verify`, `gh repo delete`, `gh secret`, `gh variable set`/`delete`, recursive force-deletes (`rm -rf` in any spelling, `Remove-Item -Recurse`), Docker volume removal and prunes, `docker compose down -v`, and on linuxdev `docker volume` and `docker compose … down`. Its `ask` list makes Claude Code pop up a prompt for Brian each time: `gh pr merge`, and `ssh linuxdev` with `deploy`, `docker rm`, `DROP`, `drop` or `dropdb`. A builder running unattended can't answer the prompt, so it is still stopped. These rules match command text, not intent; they catch mistakes and are no reason to try a workaround.
+## Hard stop: deploying, and every other merge
+
+**Never merge outside the policy, never push to `main`, never deploy, never touch linuxdev's live containers or database.** Outside the policy, Brian's go-ahead is for one PR or one deploy at a time; it is never standing.
+
+`.claude/settings.json` backs this up for every session in the repository. Its `deny` list blocks outright: pushes to `main`, force-pushes, `--amend` and `--no-verify`, `gh repo delete`, `gh secret`, `gh variable set`/`delete`, recursive force-deletes (`rm -rf` in any spelling, `Remove-Item -Recurse`), Docker volume removal and prunes, `docker compose down -v`, and on linuxdev `docker volume` and `docker compose … down`. Its `ask` list makes Claude Code pop up a prompt for Brian each time: `ssh linuxdev` with `deploy`, `docker rm`, `DROP`, `drop` or `dropdb`. Its merge hook (`.claude/hooks/merge-gate.mjs`) does the same for any `gh pr merge` the policy doesn't allow, and says why. A builder running unattended can't answer the prompt, so it is still stopped. These rules match command text, not intent; they catch mistakes and are no reason to try a workaround.
 
 `main` is branch-protected on GitHub: every change reaches it through a pull request whose `test` and `image` checks pass, admins included, and no one can force-push to it. A direct push to `main` fails whatever the local rules say.
 
 ### Lead only, after Brian says "merge"
 
-`gh pr merge <number> --merge` (a merge commit: never squash, never rebase); Claude Code asks Brian to confirm it in a pop-up. It goes through only when the PR's `test` and `image` checks are green. Then remove the slice's worktree (`orca worktree rm --worktree path:<path> --json`) and its branch once it is clean.
+`gh pr merge <number> --merge` (a merge commit: never squash, never rebase); the merge hook asks Brian to confirm it in a pop-up unless the policy allows it. It goes through only when the PR's `test` and `image` checks are green. Then remove the slice's worktree (`orca worktree rm --worktree path:<path> --json`) and its branch once it is clean.
 
 ### Lead only, after Brian separately says "deploy"
 
