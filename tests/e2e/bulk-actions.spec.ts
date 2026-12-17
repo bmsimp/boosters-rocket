@@ -140,10 +140,11 @@ test("a bulk action's Drawer stays while its press runs, whatever Esc does (issu
     });
     await drawer.getByRole("button", { name: "Link 1 family" }).click();
     await expect.poll(() => held).toBe(1);
+    const open = await page.locator("dialog:modal").count(); // on a phone, the sheet it was opened from is behind it
     for (let i = 1; i <= 3; i++) {
       await page.keyboard.press("Escape");
       await page.waitForTimeout(100);
-      expect(await page.locator("dialog:modal").count(), `Esc ${i}`).toBe(1);
+      expect(await page.locator("dialog:modal").count(), `Esc ${i}`).toBe(open);
     }
     dropIt();
     await expect(drawer.getByText("That didn't go through.")).toBeVisible();
