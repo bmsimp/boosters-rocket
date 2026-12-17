@@ -409,6 +409,8 @@ test("Accounting links' Show details with contact differences, for the owner to 
               ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
     await sql`UPDATE parent SET phone = '(555) 010-2000', address_line1 = '12 Oak Street', address_city = 'Springfield' WHERE id = ${ana!.id}`;
     await sql`UPDATE qbo_customer SET email = 'ana.rivera@example.net', address_line1 = '40 Elm Avenue', address_city = 'Springfield' WHERE qbo_id = 'E2E-11'`;
+    // A sign-in of Ana's on record, so her email's Take goes by link (#192's rule), taken away after.
+    await sql`INSERT INTO audit_log (door, actor_label, action, target_type, target_id) VALUES ('parent', 'contacts-picture', 'signin', 'parent', ${ana!.id})`;
     await page.goto("/staff/links");
     const families = page.getByRole("region", { name: "Families" });
     await families.getByRole("button", { name: /^Show details\s*:\s*Rivera Family$/ }).click();
@@ -417,7 +419,14 @@ test("Accounting links' Show details with contact differences, for the owner to 
     await panel.scrollIntoViewIfNeeded();
     await settle(page);
     await page.screenshot(shot("links-details-contacts", info.project.name));
+    // Ana has set up her sign-in, so an email's Take goes by link: it asks first, with the call-back box and a reason.
+    await panel.getByRole("button", { name: /^Take QuickBooks' into the app\s*:\s*Ana Rivera's email$/ }).click();
+    const ask = page.getByRole("dialog", { name: "Take QuickBooks' into the app?" });
+    await expect(ask).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/links-contact-take-email-${info.project.name}.png` });
   } finally {
+    await sql`DELETE FROM audit_log WHERE actor_label = 'contacts-picture'`;
     await sql`UPDATE qbo_customer SET email = ${books!.email}, phone = ${books!.phone}, address_line1 = ${books!.address_line1}, address_city = ${books!.address_city} WHERE qbo_id = 'E2E-11'`;
     await sql`UPDATE parent SET phone = ${ana!.phone}, address_line1 = ${ana!.address_line1}, address_city = ${ana!.address_city} WHERE id = ${ana!.id}`;
     if (held === undefined) await sql`DELETE FROM setting WHERE key = 'parents.contact_take_in'`;
