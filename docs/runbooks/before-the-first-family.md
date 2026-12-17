@@ -508,6 +508,10 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     (a private window, a cleared browser, another browser on the same phone) is offered again at its next sign-in,
     until the third **Not now**: the month is kept on a device the portal still knows. **If not:** note the phone or
     computer, the browser or installed app, and what Home showed.
+46. **Staff sign-in beside the installed app,** on Android: with the portal installed and signed out of the staff side,
+    sign in as staff from a Chrome tab (`/staff/sign-in`).
+    **Pass:** the staff home opens, in Chrome or in the app, and opening `/staff` in the other one is signed in too.
+    **If not:** note the time, the page it ended on, and whether the audit log has a sign-in at that time.
 
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
 `tests/e2e/passkeys.spec.ts` and `tests/e2e/strict-enrolment.spec.ts` say so in their heads): a real authenticator, a
