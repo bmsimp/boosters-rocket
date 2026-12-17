@@ -554,6 +554,13 @@
       "when": 1796789345704,
       "tag": "0078_parts_in_use",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797541659903,
+      "tag": "0079_staff_email_change",
+      "breakpoints": true
     }
   ]
 }

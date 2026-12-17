@@ -187,6 +187,7 @@ async function emailTargetsOf(tx: Tx, parentId: string): Promise<{ realmId: stri
  * Who asked, as an email item names it on Reconciliation's and a family's lists ("by the parent"): never the actor's
  * label, which for a parent is their sign-in address, here the one they have just given up. Those lists write no audit
  * row and show no address (the lead's decision 5 for slice S11e); the compare view, audited, is where an address is shown.
+ * A staff member's change at once (issue #192) is named as theirs, as every other staff write is.
  */
 export const EMAIL_ASKED_BY = "the parent";
 
@@ -244,7 +245,7 @@ export async function queueEmailChange(tx: Tx, parentId: string, change: { from:
       ...(orFrom.length ? { orFrom } : {}), ...(t.guardianId !== null ? { guardianId: t.guardianId } : {}) };
     const [item] = await tx.insert(writeQueue).values({
       realmId: found.realmId, request: write, targetQboId: t.qboId, familyId: t.familyId, studentId: null,
-      state: "waiting", sent: false, tries: 0, lastCode: null, nextTryAt: new Date(), askedBy: null, askedByLabel: EMAIL_ASKED_BY,
+      state: "waiting", sent: false, tries: 0, lastCode: null, nextTryAt: new Date(), ...(o.actor.door === "staff" ? { askedBy: o.actor.id, askedByLabel: o.actor.label } : { askedBy: null, askedByLabel: EMAIL_ASKED_BY }),
     }).returning({ id: writeQueue.id });
     ids.push(item!.id);
   }

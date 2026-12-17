@@ -139,6 +139,12 @@ export async function renewParentSession(s: { id: string; expiresAt: Date }, now
  *   queueContactChange() (contact-queue.ts), the record's open contact items FOR UPDATE SKIP LOCKED (never waited for),
  *   then closes those it may and inserts its own items (a key share on each membership's family row, by the foreign
  *   key); it takes no roster lock and no "being sent" lock, and waits for none;
+ * - a staff change of a sign-in email (staff-email-change.ts, issue #192) takes the parents' settings lock shared (the
+ *   level and the door are read), then both address locks, then the person's row FOR UPDATE; the link's confirm
+ *   (confirmEmailFromLink(), email-link.ts) takes the same, then its request. What follows is moveSigninEmail()
+ *   (email-address.ts), the steps of confirmMyEmailChange() above, which goes through it too. Canceling takes no address
+ *   lock. A switch to Strict (switches.ts) takes the settings lock whole, then the person's row of every request staff
+ *   asked for that waits, in id order, then deletes those requests, before the sessions it ends;
  * - setSignins(false) (switches.ts) takes FOR UPDATE, in id order, the row of every person it will touch (an owed
  *   welcome, an unused code, an unused link, a device, a session), then clears the owed welcomes, then deletes the
  *   unused codes, then the unused links, then the devices, then the sessions; setWelcome() takes the rows whose welcome it changes the same way before it changes them;

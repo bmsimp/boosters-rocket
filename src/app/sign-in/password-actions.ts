@@ -1,5 +1,6 @@
 "use server";
 import { beforeSignInAction } from "@/lib/guards";
+import { confirmEmailFromLink, type EmailLinkResult } from "@/lib/parents/email-link";
 import { signInFromLink } from "@/lib/auth/parent-link-signin";
 import { PASSWORD_COPY } from "@/lib/parents/password-copy";
 import { choosePasswordFromLink, type PasswordSetResult } from "@/lib/parents/password-set";
@@ -41,3 +42,10 @@ export const askPasswordLinkAction = beforeSignInAction(async (ctx, email: unkno
   }
   return { ok: true, message: PASSWORD_COPY.askAnswer };
 });
+
+/**
+ * The one press of the page a staff change's link opens (./email/[token], issue #192): an action taken with no session,
+ * whose guard is the link. confirmEmailFromLink() (src/lib/parents/email-link.ts) checks the token, limits the presses
+ * per IP address and per link, and answers every refusal of the link the same way. It signs nobody in.
+ */
+export const confirmEmailLinkAction = beforeSignInAction(async (ctx, token: unknown): Promise<EmailLinkResult> => confirmEmailFromLink(token, { ip: ctx.ip }));

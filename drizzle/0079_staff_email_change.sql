@@ -1,0 +1,1 @@
+ALTER TABLE "parent_email_change" ADD COLUMN "asked_by_staff" uuid;

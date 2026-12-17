@@ -125,15 +125,15 @@ describe("response headers (next.config.ts)", () => {
       "content-security-policy": "default-src 'self'; script-src 'self'; frame-ancestors 'none'",
     });
   });
-  it("the pages a set-up or reset link opens, and a family's calendar link, send no referrer at all, by a rule after the one for every answer", async () => {
+  it("the pages a set-up, reset or new sign-in email link opens, and a family's calendar link, send no referrer at all, by a rule after the one for every answer", async () => {
     const all = await rules();
-    for (const source of ["/sign-in/set-up/:token", "/sign-in/reset/:token", "/api/calendar/:file"]) {
+    for (const source of ["/sign-in/set-up/:token", "/sign-in/reset/:token", "/sign-in/email/:token", "/api/calendar/:file"]) {
       const at = all.findIndex((r) => r.source === source);
       expect(at, source).toBeGreaterThan(all.findIndex((r) => r.source === "/:path*"));
       expect(of(all[at]!), source).toEqual({ "referrer-policy": "no-referrer" });
     }
     // Nothing else replaces the rule for every answer.
-    expect(all.map((r) => r.source)).toEqual(["/:path*", "/sw.js", "/sign-in/set-up/:token", "/sign-in/reset/:token", "/api/calendar/:file"]);
+    expect(all.map((r) => r.source)).toEqual(["/:path*", "/sw.js", "/sign-in/set-up/:token", "/sign-in/reset/:token", "/sign-in/email/:token", "/api/calendar/:file"]);
   });
   it("keeps Next.js's own body limits: 1 MB for every action, the pages before sign-in's included, and 10 MB through the proxy", () => {
     // A message's file of up to 10 MB is its bytes alone, sent to a staff route handler that checks the session first

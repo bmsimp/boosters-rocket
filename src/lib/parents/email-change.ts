@@ -11,7 +11,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { guardian, parent, parentAuthSession, parentAuthUser, parentEmailChange } from "@/lib/db/schema";
+import { guardian, parent, parentAuthSession, parentEmailChange } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { ParentCtx } from "@/lib/guards";
 import { env } from "@/env";
@@ -19,12 +19,12 @@ import { normalizeEmail } from "@/lib/email";
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { emailChangeConfirmMessage, emailChangeNoticeMessage } from "@/lib/mail/messages";
 import { takeRateLimit } from "./rate-limit";
-import { deleteUnusedSigninCodes, deleteUnusedSigninLinks, endParentSessions, enterableGuardianRows, forgetDevices, lockEmail, parentActor } from "./sessions";
+import { enterableGuardianRows, lockEmail, parentActor } from "./sessions";
 import { getParentSettings } from "./settings";
 import { sessionProvedRecently } from "./asking-again";
 import { hasAuthenticator } from "./authenticator";
 import { hasPasskey } from "./passkeys";
-import { detailsSaved } from "@/lib/families/events";
+import { heldByAnother, moveSigninEmail, pgCode, worthAnotherTry } from "./email-address";
 
 /** How long the link mailed to the new address works. */
 export const EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -85,8 +85,8 @@ export async function canChangeMyEmail(ctx: ParentCtx): Promise<boolean> {
 /**
  * Asks for the change: stores it, and mails a link to the new address and a notice to the old one. Nothing else
  * changes. `input` is what the browser sent, untrusted. The answer is the same whatever the new address is: whether
- * anyone in the portal or in QuickBooks has it is never said. An earlier request of the person that wasn't used is
- * replaced, so only the newest link works.
+ * anyone in the portal or in QuickBooks has it is never said. An earlier request of the person that wasn't used, a staff
+ * member's for them included, is replaced, so only the newest link works.
  */
 export async function requestMyEmailChange(ctx: ParentCtx, input: unknown): Promise<EmailResult> {
   const refused = async (code: string, errors: string[]): Promise<EmailResult> => {
@@ -136,12 +136,12 @@ type Request = typeof parentEmailChange.$inferSelect;
 /**
  * The live request this token is for, made by the session's own person under the session's own link, in the session's
  * own family: a request asked in another family (`parent_email_change.family_id`, the app's family it was asked in),
- * or in none, is never live here.
+ * or in none, is never live here; nor is one a staff member asked for, which only its own link confirms (./email-link.ts).
  */
 async function liveRequest(ctx: ParentCtx, token: unknown): Promise<Request | null> {
   if (!isToken(token)) return null;
   const [row] = await db.select().from(parentEmailChange).where(and(
-    eq(parentEmailChange.tokenHash, hashToken(token)), isNull(parentEmailChange.usedAt), gt(parentEmailChange.expiresAt, new Date()),
+    eq(parentEmailChange.tokenHash, hashToken(token)), isNull(parentEmailChange.askedByStaff), isNull(parentEmailChange.usedAt), gt(parentEmailChange.expiresAt, new Date()),
     eq(parentEmailChange.parentId, ctx.parentId), eq(parentEmailChange.guardianId, ctx.guardianId), eq(parentEmailChange.familyId, ctx.familyId)));
   return row ?? null;
 }
@@ -165,13 +165,6 @@ export async function findMyEmailChange(ctx: ParentCtx, token: unknown): Promise
   return { state: "ask", newEmail: row.newEmail };
 }
 
-/** The Postgres error code of a failure, if it has one. Drizzle wraps the driver's error, so its cause is read too. */
-const pgCode = (e: unknown): unknown => {
-  const code = (v: unknown) => (typeof v === "object" && v !== null ? (v as { code?: unknown }).code : undefined);
-  return code(e) ?? code((e as { cause?: unknown } | null)?.cause);
-};
-/** Postgres ended the transaction to break a deadlock (40P01), or for a serialization failure (40001): worth one more try. */
-const worthAnotherTry = (e: unknown): boolean => pgCode(e) === "40P01" || pgCode(e) === "40001";
 /** The confirm's finish found, under the person's row, that it may not change the address: why, for the audit row. */
 class NotFinished extends Error { constructor(readonly why: "session_ended" | "blocked" | "person_gone") { super(why); } }
 
@@ -265,20 +258,9 @@ export async function confirmMyEmailChange(ctx: ParentCtx, token: unknown): Prom
       await failed("address_taken", tx);
       return "taken";
     }
-    await tx.update(parent).set({ email: newEmail, updatedAt: new Date() }).where(eq(parent.id, ctx.parentId));
-    await tx.update(parentAuthUser).set({ email: newEmail, updatedAt: new Date() }).where(eq(parentAuthUser.parentId, ctx.parentId));
-    // Another link asked for before this one must not work, nor a code, set-up link or reset link sent to the old
-    // address; and every device remembered for the old address asks for the second step again (open question 36).
-    // The password stays.
-    await tx.delete(parentEmailChange).where(and(eq(parentEmailChange.parentId, ctx.parentId), isNull(parentEmailChange.usedAt)));
-    await deleteUnusedSigninCodes(ctx.parentId, tx);
-    const linksDeleted = await deleteUnusedSigninLinks(ctx.parentId, tx);
-    const devicesForgotten = await forgetDevices(ctx.parentId, tx);
-    // Every session was proved with the old address: the person signs in again, with the new one.
-    const sessionsEnded = await endParentSessions(ctx.parentId, tx);
-    // Stage 3's slice S11e: the new address is sent on to each record of the person's in QuickBooks, by the worker, queued
-    // by the change's event (`records.events`, slice P6) in this transaction.
-    const queueIds = await detailsSaved(tx, { record: "email", parentId: ctx.parentId, from: oldEmail, to: newEmail }, { actor, ip: ctx.ip });
+    // The address, what the old one held and the sessions, and the new address sent on to the books: shared with a staff
+    // member's change (./email-address.ts).
+    const { sessionsEnded, linksDeleted, devicesForgotten, queueIds } = await moveSigninEmail(tx, { parentId: ctx.parentId, from: oldEmail, to: newEmail }, { actor, ip: ctx.ip });
     await writeAudit({ actor, action: "parent.email.save", targetType: "parent", targetId: ctx.parentId, before: { email: oldEmail },
       after: { email: newEmail, familyId: String(ctx.familyId), sessionsEnded, linksDeleted, devicesForgotten, queueIds }, ip: ctx.ip }, tx);
     return "changed";
@@ -311,12 +293,4 @@ export async function confirmMyEmailChange(ctx: ParentCtx, token: unknown): Prom
   // The family the request was asked in, which liveRequest() matched to the session's own (ctx.familyId).
   const inFamily = (await enterableGuardianRows(ctx.parentId)).some((r) => r.familyId === row.familyId);
   return { ok: true, message: inFamily ? EMAIL_COPY.done(newEmail) : EMAIL_COPY.finishing, signedOut: true };
-}
-
-/** Whether a person other than `parentId` signs in with `email`, as the person or as their sign-in account. */
-async function heldByAnother(q: Pick<typeof db, "select">, email: string, parentId: string): Promise<boolean> {
-  const [person] = await q.select({ id: parent.id }).from(parent).where(and(eq(parent.email, email), ne(parent.id, parentId))).limit(1);
-  if (person) return true;
-  const [account] = await q.select({ id: parentAuthUser.id }).from(parentAuthUser).where(and(eq(parentAuthUser.email, email), ne(parentAuthUser.parentId, parentId))).limit(1);
-  return account !== undefined;
 }

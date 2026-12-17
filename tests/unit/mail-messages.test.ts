@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { changeCodeMessage, signinCodeMessage, welcomeMessage, emailChangeConfirmMessage, emailChangeNoticeMessage, testMessage, signedFormCopyMessage, formReminderMessage, volunteerSignupMessage,
+import { changeCodeMessage, signinCodeMessage, welcomeMessage, emailChangeConfirmMessage, emailChangeNoticeMessage, staffEmailConfirmMessage, staffEmailNoticeMessage, testMessage, signedFormCopyMessage, formReminderMessage, volunteerSignupMessage,
   passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, signinResetMessage, clubMessageMail } from "@/lib/mail/messages";
 
 const b = { clubName: "FZN <Band> Boosters", color: "#5b2a86" };
@@ -190,6 +190,18 @@ describe("mail messages", () => {
     expect(notice.text).not.toMatch(/https?:\/\//);
     expect(notice.text).toContain("Someone asked to change the email address you sign in to");
     expect(notice.text).toContain("If it wasn't you, please tell the club.");
+  });
+  it("writes a staff change's two emails in the owner's words: the link to the new address alone, and neither says who asked (issue #192)", () => {
+    const link = "https://p.example.org/sign-in/email/abc";
+    const confirm = staffEmailConfirmMessage(b, "new@example.com", { link });
+    expect(confirm.subject).toBe("Confirm your new email for FZN <Band> Boosters");
+    for (const said of ["The club was asked to make this the email you sign in to FZN <Band> Boosters with. To say yes, open this link within 24 hours:", link,
+      "You don't need to sign in first.", "If you didn't ask the club for this, ignore this email and nothing changes."]) expect(confirm.text).toContain(said);
+    const notice = staffEmailNoticeMessage(b, "old@example.com");
+    expect(notice.subject).toBe("Your FZN <Band> Boosters sign-in email");
+    for (const said of ["The club was asked to change the email you sign in to FZN <Band> Boosters with. Nothing changes until the new address is confirmed.",
+      "If you didn't ask the club for this, please contact the club straight away."]) expect(notice.text).toContain(said);
+    expect(notice.text).not.toMatch(/https?:\/\//);
   });
   it("has a plain test message", () => {
     expect(testMessage(b, "admin@example.org").subject).toBe("Test email from FZN <Band> Boosters");

@@ -1,6 +1,6 @@
 import { and, count, eq, exists, gt, inArray, isNotNull, isNull, not, notExists, or, sql, type SQL } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { family, guardian, parent, parentAuthAccount, parentAuthenticator, parentAuthPasskey, parentAuthSession, parentAuthUser, parentDevice, parentSigninToken, signinCode, student } from "@/lib/db/schema";
+import { family, guardian, parent, parentAuthAccount, parentAuthenticator, parentAuthPasskey, parentAuthSession, parentAuthUser, parentDevice, parentEmailChange, parentSigninToken, signinCode, student } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { mailWorking } from "@/lib/mail/settings";
 import type { StaffOp } from "./people";
@@ -227,7 +227,9 @@ export type LevelResult = { ok: true; signedOut: number; signinOn: boolean } | {
  * To Strict from Standard (or from a level that can't be read), refused, changing nothing and recording nothing, when
  * the count of people with neither read under the lock differs from the count the Admin was shown (`shownNeither`,
  * LEVEL_COUNT_CHANGED). Then, in the same transaction, in the lock order above lockedPerson() (sessions.ts): the row
- * of every person with a session, in id order (lockPeople()); the sessions of everyone FactorCounts counts as neither,
+ * of every person with a session or a change of sign-in email staff asked for, in id order (lockPeople()); those waiting
+ * requests deleted, so their links stop working (issue #192: under Strict such a change is an Admin's to ask for; a
+ * parent's own request stays), counted as `staffEmailRequestsCanceled` when there were any; the sessions of everyone FactorCounts counts as neither,
  * read again here, deleted; and `strong_at` cleared on every other session that has one, so no proof made under
  * Standard (an emailed code, a proof older than a factor) is a proof under Strict. Devices, passwords, apps, backup
  * codes and passkeys stay, and nobody is mailed: the gate and the enrolment tell each guardian at their next sign-in.
@@ -261,7 +263,9 @@ export async function setLevel(level: SigninLevel, shownNeither: number | null, 
 async function strictNow(tx: Tx): Promise<Record<string, unknown>> {
   const withSession = inArray(parent.id, tx.select({ id: parentAuthUser.parentId }).from(parentAuthUser)
     .innerJoin(parentAuthSession, eq(parentAuthSession.userId, parentAuthUser.id)));
-  await lockPeople(tx, withSession);
+  const askedByStaff = and(isNotNull(parentEmailChange.askedByStaff), isNull(parentEmailChange.usedAt));
+  await lockPeople(tx, or(withSession, inArray(parent.id, tx.select({ id: parentEmailChange.parentId }).from(parentEmailChange).where(askedByStaff))));
+  const canceled = (await tx.delete(parentEmailChange).where(askedByStaff).returning({ id: parentEmailChange.id })).length;
   const counts = await factorCounts(tx);
   const neither = tx.select({ id: parent.id }).from(parent)
     .where(and(canSignIn(await studentsRuleInForce(tx)), not(holdsPasskey()), not(holdsApp())));
@@ -269,7 +273,8 @@ async function strictNow(tx: Tx): Promise<Record<string, unknown>> {
     .where(inArray(parentAuthSession.userId, tx.select({ id: parentAuthUser.id }).from(parentAuthUser).where(inArray(parentAuthUser.parentId, neither))))
     .returning({ id: parentAuthSession.id, userId: parentAuthSession.userId });
   const cleared = await tx.update(parentAuthSession).set({ strongAt: null }).where(isNotNull(parentAuthSession.strongAt)).returning({ id: parentAuthSession.id });
-  return { counts, signedOut: new Set(ended.map((e) => e.userId)).size, sessionsEnded: ended.length, proofsCleared: cleared.length };
+  return { counts, signedOut: new Set(ended.map((e) => e.userId)).size, sessionsEnded: ended.length, proofsCleared: cleared.length,
+    ...(canceled ? { staffEmailRequestsCanceled: canceled } : {}) };
 }
 
 /** StudentsEffect, worked out from the rows that count with the setting off. */
