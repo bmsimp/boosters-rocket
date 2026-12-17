@@ -2,7 +2,7 @@ import { getClubSettings } from "@/lib/settings/club";
 import { iconVersion, isIconName } from "@/lib/pwa/icons";
 import { renderIcon } from "@/lib/pwa/icon-render";
 import { PICTURE_MIME } from "@/lib/pictures/picture";
-import { logoPicture } from "@/lib/settings/club-logo";
+import { logoFacts, logoPicture } from "@/lib/settings/club-logo";
 import { LOGO_NAME } from "@/lib/settings/club-logo-rules";
 
 export const dynamic = "force-dynamic";
@@ -33,10 +33,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ name: st
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
 
+/** The logo last read, so a public address answered again and again reads only the saved logo's version, not its bytes. */
+let held: Awaited<ReturnType<typeof logoPicture>> = null;
+
 /** The saved logo, with the type read from its bytes when it was kept. */
 async function logo(req: Request): Promise<Response> {
-  const picture = await logoPicture();
-  return picture ? kept(req, picture.version, PICTURE_MIME[picture.type], picture.bytes) : notFound();
+  const facts = await logoFacts();
+  if (!facts) return notFound();
+  if (held?.version !== facts.version) held = await logoPicture();
+  return held ? kept(req, held.version, PICTURE_MIME[held.type], held.bytes) : notFound();
 }
 
 /** A picture at its version: kept for good at the address that names it, and checked again at any other. */

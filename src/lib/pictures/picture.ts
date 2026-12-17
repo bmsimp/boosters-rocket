@@ -105,7 +105,7 @@ function strippedPng(b: Uint8Array): Uint8Array | null {
     const len = ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
     if (len > b.length - at - 12) return null;
     const type = String.fromCharCode(b[at + 4]!, b[at + 5]!, b[at + 6]!, b[at + 7]!);
-    if (!/^[A-Za-z]{4}$/.test(type) || (first && type !== "IHDR")) return null;
+    if (!/^[A-Za-z]{4}$/.test(type) || (first && (type !== "IHDR" || len !== 13))) return null;
     first = false;
     if (PNG_KEPT.has(type)) out.push(b.subarray(at, at + 12 + len));
     at += 12 + len;

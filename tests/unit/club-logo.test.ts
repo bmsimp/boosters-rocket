@@ -79,3 +79,21 @@ describe("reading a drawn icon back", () => {
     expect([width, height, channels, pixels.subarray(0, 3).toString("hex")]).toEqual([48, 48, 3, "5b2a86"]);
   });
 });
+
+describe("a PNG's header", () => {
+  it("is refused unless its first chunk is an IHDR of exactly 13 bytes, so its size is read from the right place", async () => {
+    const { logoPng } = await import("../helpers/pictures");
+    const good = Buffer.from(logoPng(8, 4));
+    expect(strippedPicture(good)).not.toBeNull();
+    const longer = Buffer.from(good);
+    longer.writeUInt32BE(14, 8); // the IHDR's length, stated one byte long
+    expect(strippedPicture(longer)).toBeNull();
+  });
+});
+
+describe("the signing frame taking the focus", () => {
+  it("is scrolled all into view, clear of the tab bar, right after it takes the focus", () => {
+    const source = readFileSync("src/app/(parent)/forms/[id]/signing.tsx", "utf8");
+    expect(source).toMatch(/frame\.current\?\.focus\(\);[^]{0,200}?frame\.current\?\.scrollIntoView\(\{ block: "nearest" \}\);/);
+  });
+});

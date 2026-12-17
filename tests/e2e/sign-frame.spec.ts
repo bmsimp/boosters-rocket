@@ -4,8 +4,9 @@ import { parentSessionCookie } from "./parent-session";
 // Issue #195: where the tab bar shows, Documenso's signing frame fits above it, its focus ring too, so the Sign button at
 // its foot is never under the bar. The seed has no Documenso (forms.spec.ts), so the frame is drawn here as the signing
 // page draws it (`.sign-frame` with its iframe, src/app/(parent)/forms/[id]/signing.tsx), on a parent page inside the
-// parent frame, and taken the focus and scrolled to as the page does once the guardian agrees. A real phone still checks
-// it (docs/runbooks/before-the-first-family.md).
+// parent frame, and taken the focus and scrolled to as the page does once the guardian agrees: this checks the stylesheet
+// (the frame's height, its scroll margin and the page's scroll padding); that the page scrolls it so is
+// tests/unit/club-logo.test.ts's. A real phone still checks it (docs/runbooks/before-the-first-family.md).
 
 async function drawFrame(page: Page) {
   await page.goto("/forms");

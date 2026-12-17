@@ -145,6 +145,14 @@ describe("the club's logo", () => {
       .toEqual({ "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "public, max-age=31536000, immutable", etag: `"${v}"` });
     expect((await ask("logo", { v: "old" })).headers.get("cache-control")).toBe("no-cache");
     expect((await ask("logo", { headers: { "if-none-match": `"${v}"` } })).status).toBe(304);
+    // The bytes are held between asks, but never past a change or a removal.
+    const again = await bytesOf(await ask("logo", { v }));
+    expect(again.equals((await kept())[0]!.bytes)).toBe(true);
+    await db.update(clubLogo).set({ type: "jpeg", bytes: Buffer.from(jpegFromPhone("x")), version: "0123456789abcdef", width: 24, height: 12 });
+    const changed = await ask("logo");
+    expect([changed.headers.get("content-type"), changed.headers.get("etag")]).toEqual(["image/jpeg", `"0123456789abcdef"`]);
+    await db.delete(clubLogo);
+    expect((await ask("logo", { v })).status).toBe(404);
   });
 
   it("is read with the club's settings as its facts alone, never its bytes", async () => {

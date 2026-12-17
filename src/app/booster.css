@@ -1045,7 +1045,6 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 /* Documenso's own page, in a frame: as wide as its box, and tall enough to read and sign a page on a phone. */
 .sign-frame { margin-top: var(--s3); }
 .sign-frame iframe { display: block; width: 100%; height: min(80vh, 900px); min-height: 520px; border: 1px solid var(--outline-variant); border-radius: var(--shape-l); background: var(--card); }
-/* While the keyboard is inside Documenso's page (it takes the focus once the guardian agrees), the frame wears the ring. */
 /* Where the tab bar shows, the whole frame, its focus ring too, fits between the top of the screen and the bar (the 88px
    scroll-padding keeps for it, and the phone's bottom inset), with the browser's own bars showing, so Documenso's Sign
    button is never under the bar. The least height is for a phone held sideways, and is below an upright one's room. */
@@ -1054,6 +1053,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
     height: min(80vh, calc(100vh - 100px - env(safe-area-inset-bottom)));
     height: min(80svh, calc(100svh - 100px - env(safe-area-inset-bottom))); }
 }
+/* While the keyboard is inside Documenso's page (it takes the focus once the guardian agrees), the frame wears the ring. */
 .sign-frame iframe:focus { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 .signers { margin-top: var(--s4); }
 /* Staff signed forms: the matrix scrolls inside its box on a narrow screen, the names column staying put; hashes break anywhere. */
