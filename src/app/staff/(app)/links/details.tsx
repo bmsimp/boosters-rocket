@@ -199,7 +199,7 @@ function ContactLine({ c, familyId, person }: { c: ContactShown; familyId: strin
             const r = await takeContactEmailAction(familyId, guardian, byLink.stamp, "by_link", text, true);
             if (r.ok) answered(familyId, r);
             return r;
-          }} />}
+          }}><p>{where}: {c.books}</p></ConfirmDialog>}
       </div>}
     </li>
   );
