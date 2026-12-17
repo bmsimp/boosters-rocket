@@ -766,9 +766,11 @@ export type RosterWrite =
    * is made at each try from the field as read live, never stored: `from` (or an `orFrom` address) replaced by `to`,
    * every other address left exactly as it was. `syncToken` is the link's own version (empty when it has none);
    * `checked`, that it was sent with a version read live after the field read as `from` or `orFrom`. Only `Id`,
-   * `SyncToken` and the field are sent.
+   * `SyncToken` and the field are sent. `add` (issue #191: Send the app's to QuickBooks on Accounting links): where the
+   * field holds none of the addresses it replaces, `to` is added by the rule "Send the portal's value" adds by (first on
+   * a Parent customer's own record or a member's, at the end of a family's), never a field over 100 characters.
    */
-  | { op: "email"; role: "parent" | "family" | "member"; qboId: string; syncToken: string; from: string; to: string; orFrom?: string[]; checked?: true; guardianId?: string };
+  | { op: "email"; role: "parent" | "family" | "member"; qboId: string; syncToken: string; from: string; to: string; orFrom?: string[]; checked?: true; guardianId?: string; add?: true };
 /** A phone and a mailing address as a contact item carries them (RosterWrite `contact`): each part a field of the portal's form. */
 export type ContactDetails = { phone?: string; address?: { line1: string; line2: string; city: string; region: string; postalCode: string; country: string } };
 /**

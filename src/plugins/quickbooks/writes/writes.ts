@@ -45,7 +45,7 @@ import { familyCreatesOnTheQueue, noFamilyPool } from "../books/no-family";
 import { customerRow } from "../books/refresh";
 import { checkName, freeName, nameKey, normalName } from "../books/names";
 import { deactivateOf, offers, renameOf, typeForNew, type RosterOperation } from "../books/operations";
-import { afterReadWait, afterFailedTry, beforeResend, classify, contactStands, emailBefores, emailRuleOf, emailStands, fieldHolds, heldInCache, type CachedCustomer, type ContactDiffer, type HeldContact } from "./write-rules";
+import { addedEmailField, afterReadWait, afterFailedTry, beforeResend, classify, contactStands, emailBefores, emailRuleOf, emailStands, fieldHolds, heldInCache, type CachedCustomer, type ContactDiffer, type HeldContact } from "./write-rules";
 import { EMAIL_FIELD_MAX, replaceAddressInField } from "@/lib/parents/email-field";
 import { parseEmailField } from "@/lib/parents/emails";
 import { sendStampHolds, takeStampHolds } from "@/plugins/quickbooks/links/stamp";
@@ -3167,9 +3167,11 @@ async function tryEmail(w: EmailWrite, realmId: string, o: { mayWait: boolean; r
     const stands = emailStands(field, w, taken);
     if (stands.is === "in_place") return { is: "in_place" };
     if (!live.active) return { is: "changed", code: INACTIVE_THERE_CODE };
-    if (stands.is === "differs") return { is: "changed", code: EMAIL_DIFFERS };
+    // Issue #191: a change Send the app's to QuickBooks queued on Accounting links adds the address where the field holds
+    // none it replaces (addedEmailField()); every other change is kept: nothing QuickBooks holds is overwritten.
+    if (stands.is === "differs" && w.add !== true) return { is: "changed", code: EMAIL_DIFFERS };
     // Only the address the portal knew there is replaced, wherever it stands; another person's is never touched.
-    const next = replaceAddressInField(field, stands.held, w.to);
+    const next = stands.is === "differs" ? addedEmailField(field, w) : replaceAddressInField(field, stands.held, w.to);
     if (!next.ok) return { is: "changed", code: next.reason === "too_long" ? EMAIL_TOO_LONG : next.reason === "already_there" ? EMAIL_ALREADY_THERE : EMAIL_DIFFERS };
     const sent: EmailWrite = { ...w, syncToken: live.syncToken, checked: true };
     const r = await send(sent, next.field);
