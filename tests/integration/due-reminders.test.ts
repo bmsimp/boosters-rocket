@@ -9,7 +9,7 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, familyMoney, guardian, parent, qboConnection, requirement, requirementProgress, requirementReminder, setting, student } from "@/lib/db/schema";
+import { auditLog, family, familyMoney, guardian, parent, qboConnection, requirement, requirementProgress, requirementReminder, setting, student } from "@/lib/db/schema";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { formatMoney } from "@/lib/cents";
 import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
@@ -23,6 +23,8 @@ import { TRIP_DEPOSIT_ITEM } from "../helpers/season";
 import { P_SHAPE } from "../helpers/roster-cache";
 import { SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
 import { recordOfCustomer, subjectColumns } from "../helpers/app-records";
+import { familyRecord } from "../helpers/volunteer";
+import { FAMILY_LINE, familyLine, saveFamilyNameWords } from "../helpers/email-words";
 
 /**
  * The reminders before a required payment's or checklist item's due date (src/lib/seasons/due-reminders.ts): 14 and 3
@@ -123,6 +125,30 @@ describe("the reminders before a due date", () => {
     const rows = await audits("season.due_reminders.sent");
     expect(rows).toMatchObject([{ door: "system", after: { clubDate: "2027-03-10", sent: 3, failed: 0 } }]);
     for (const email of [FAMILY_A.parent.email, FAMILY_B.parent.email]) expect(JSON.stringify(rows)).not.toContain(email);
+  });
+
+  it("fills the club's Family name field with each family's own name, never the other's, and leaves its line out for a family with none", async () => {
+    const { a, b } = await season();
+    await saveFamilyNameWords("requirement_due");
+    const [famA, famB] = [await familyRecord(FAMILY_A.family.qboId), await familyRecord(FAMILY_B.family.qboId)];
+    await db.update(family).set({ name: "Alderquist Family QF3" }).where(eq(family.id, famA));
+    await db.update(family).set({ name: "Brackenmoor Family QF7" }).where(eq(family.id, famB));
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 3, failed: 0 });
+    expect(to(a)).toHaveLength(1);
+    expect(to(a)[0]!.text).toContain(familyLine("Alderquist Family QF3"));
+    expect(to(a)[0]!.text + to(a)[0]!.html).not.toContain("QF7");
+    expect(to(b)).toHaveLength(2);
+    for (const m of to(b)) {
+      expect(m.text).toContain(familyLine("Brackenmoor Family QF7"));
+      expect(m.text + m.html).not.toContain("QF3");
+    }
+    // A family with no name: the line is left out.
+    await db.update(family).set({ name: null }).where(eq(family.id, famB));
+    await db.delete(requirementReminder);
+    mail.outbox.length = 0;
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 3, failed: 0 });
+    for (const m of to(b)) expect(m.text).not.toContain(FAMILY_LINE.before);
+    expect(to(a)[0]!.text).toContain(familyLine("Alderquist Family QF3"));
   });
 
   it("says a payment's amount only from figures within freshSeconds, and points to Payments instead", async () => {

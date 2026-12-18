@@ -47,6 +47,8 @@ import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
  *
  * And a change of a parent's sign-in email by staff (issue #192): the card in each of its states, and the link's page
  * asking, done and refused, at both widths, light and dark.
+ *
+ * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -576,6 +578,43 @@ test("Settings › Emails and one email open, for the owner to look at", async (
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reset your password");
   await settle(page);
   await page.screenshot(shot("email-password-reset", info.project.name));
+});
+
+// Issue #194: Health's "Email words" line, while one email's saved words are set aside (a version put in here and taken
+// away after), light and dark; Settings › Emails saying so; and Volunteering due's page with Family name among its fields.
+test("Health's Email words line and the Family name field, for the owner to look at", async ({ page }, info) => {
+  const [staff] = await sql<{ id: string }[]>`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const [row] = await sql<{ id: string }[]>`INSERT INTO email_template_version (email_key, n, subject, body, saved_by)
+    SELECT 'volunteer_due', coalesce(max(n), 0) + 1, 'Old words', '{"type":"doc","content":[{"type":"paragraph"}]}'::jsonb, ${staff!.id}
+    FROM email_template_version WHERE email_key = 'volunteer_due' RETURNING id`;
+  try {
+    const line = page.locator('li[data-health="email_words"]');
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/settings/health");
+      await expect(line).toContainText("Email words");
+      await settle(page);
+      await line.scrollIntoViewIfNeeded();
+      await page.screenshot(shot(`health-email-words-${scheme}`, info.project.name));
+      await line.screenshot({ path: `test-results/screenshots/health-email-words-line-${scheme}-${info.project.name}.png` });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/staff/settings/emails");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Emails");
+    await settle(page);
+    await page.screenshot(shot("emails-list-needs-a-look", info.project.name));
+  } finally {
+    await sql`DELETE FROM email_template_version WHERE id = ${row!.id}`;
+  }
+  await page.goto("/staff/settings/emails/volunteer_due");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Volunteering due");
+  await settle(page);
+  await page.screenshot(shot("email-volunteering-due", info.project.name));
+  await page.getByRole("button", { name: "Insert field" }).click();
+  await expect(page.getByRole("menuitem", { name: "Family name" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("email-volunteering-due-insert-field", info.project.name));
+  await page.keyboard.press("Escape");
 });
 
 // The calendar's slice C1 (docs/superpowers/specs/2026-11-29-calendar-design.md): the parent's Agenda (FullCalendar's

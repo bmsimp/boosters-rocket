@@ -59,10 +59,10 @@ export const volunteerChangeMessage = (b: Brand, to: string, o: { who: Volunteer
 export const volunteerCancelMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; whole: "event" | "shift"; contact: string; calendar: string }): MailMessage =>
   renderEmail(T.volunteerCancel, b, to, o);
 /** A signed form's copy, to a guardian who signed it, with the sealed PDF when it is small enough, else the download link. */
-export const signedFormCopyMessage = (b: Brand, to: string, o: { formTitle: string; forName: string; pdf: Buffer | null; link: string; parts?: number }): MailMessage =>
+export const signedFormCopyMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forName: string; pdf: Buffer | null; link: string; parts?: number }): MailMessage =>
   renderEmail(T.formCopy, b, to, o);
 /** A reminder that a form still needs this guardian's signature. */
-export const formReminderMessage = (b: Brand, to: string, o: { formTitle: string; forNames: string[]; due: string | null; pastDue?: boolean; link: string }): MailMessage =>
+export const formReminderMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forNames: string[]; due: string | null; pastDue?: boolean; link: string }): MailMessage =>
   renderEmail(T.formReminder, b, to, o);
 /** When the club gives up one place: staff removed the sign-up, or its student is no longer listed with the family. */
 export const volunteerRemovedMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved"; contact: string; link: string; calendar: string }): MailMessage =>
@@ -71,10 +71,10 @@ export const volunteerRemovedMessage = (b: Brand, to: string, o: { who: Voluntee
 export const volunteerReminderMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; contact: string; link: string }): MailMessage =>
   renderEmail(T.volunteerReminder, b, to, o);
 /** A nudge before a due date: what the family still has to do. Nothing about any other family. */
-export const volunteerDueMessage = (b: Brand, to: string, o: { dueWords: string; daysLeft: number; items: VolunteerDueWords[]; link: string }): MailMessage =>
+export const volunteerDueMessage = (b: Brand, to: string, o: { familyName?: string | null; dueWords: string; daysLeft: number; items: VolunteerDueWords[]; link: string }): MailMessage =>
   renderEmail(T.volunteerDue, b, to, o);
 /** A reminder before a due date of payments and checklist items. Nothing about any other family, and no note staff wrote. */
-export const requirementDueMessage = (b: Brand, to: string, o: { dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string; payments: string | null }): MailMessage =>
+export const requirementDueMessage = (b: Brand, to: string, o: { familyName?: string | null; dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string; payments: string | null }): MailMessage =>
   renderEmail(T.requirementDue, b, to, o);
 /** A club message, or an edit of one, to one parent's sign-in address. Nothing is attached and nothing is loaded. */
 export const clubMessageMail = (b: Brand, to: string, o: { poster: string; title: string; update: boolean; body: ClubMessageBody; files: string[]; link: string }): MailMessage =>
