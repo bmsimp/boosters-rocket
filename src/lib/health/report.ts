@@ -5,6 +5,7 @@ import { lastWake } from "@/lib/jobs/runner";
 import { CLEANUP_JOB } from "@/lib/jobs/cleanup";
 import { CHALLENGE_SWEEP_MARK, failedLast, readMark, WELCOME_MARK } from "@/lib/jobs/marks";
 import { mailFailing, mailSummary } from "@/lib/mail/settings";
+import { emailStandings, type EmailStanding } from "@/lib/mail/template-store";
 import { getParentSettings } from "@/lib/parents/settings";
 import { welcomesToSend } from "@/lib/parents/welcome";
 import { readBreachMark, type BreachMark } from "@/lib/parents/breach-mark";
@@ -38,7 +39,7 @@ import { env } from "@/env";
 export type HealthState = "ok" | "attention" | "off";
 export type HealthLine = {
   key: "database" | "worker" | "cleanup" | "quickbooks" | "money" | "mail" | "forms" | "parents" | "due_reminders" | "backup" | "version"
-    | "buyout_check" | "volunteer_reminders" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "push" | "square";
+    | "buyout_check" | "volunteer_reminders" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "push" | "square" | "email_words";
   title: string;
   /** "ok": working. "attention": something a person should look at. "off": not set up or switched off, which may be by choice. */
   state: HealthState;
@@ -96,6 +97,19 @@ export function backupOffsiteLine(on: boolean, rows: BackupRow[], now: Date): He
   if (now.getTime() - Date.parse(lastOk) > BACKUP_OLD_MS) return { ...base, state: "attention", word: "Needs attention",
     says: "No backup has been copied off-site for more than 2 days. Check the backup lines above." };
   return { ...base, state: "ok", word: "Copied", says: "Each backup is copied, encrypted, to the club's off-site storage." };
+}
+
+/**
+ * The line for the club's email words set aside (docs/agents/email-templates.md): only while a release changed an
+ * email so the words the club saved for it no longer fit, and its default words are sent instead (wordsFor(), `usable`
+ * false). It reads the same standings as Settings, Emails' list, and nothing about any family.
+ */
+export function emailWordsLine(standings: Record<string, EmailStanding>): HealthLine | null {
+  const n = Object.values(standings).filter((s) => s === "needs_look").length;
+  if (n === 0) return null;
+  return { key: "email_words", title: "Email words", state: "attention", word: "Needs a look", times: [], notes: [],
+    says: `The club's words for ${n === 1 ? "1 email" : `${n} emails`} no longer fit this version of the portal, so their default words are sent until someone looks at them.`,
+    fix: { href: "/staff/settings/emails", label: "Open emails" } };
 }
 
 /** Why the breach check last couldn't answer, in words. */
@@ -191,6 +205,10 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   } else {
     lines.push({ key: "mail", title: "Outgoing mail", state: "ok", word: "Working", says: `Tested and working, sending ${mail.config.method === "graph" ? "through Microsoft 365" : "by SMTP"}.`, times: mailTimes, notes: [], fix: null });
   }
+
+  // The club's words for an email set aside after a release changed it: only while there are some.
+  const wordsLine = emailWordsLine(await emailStandings());
+  if (wordsLine) lines.push(wordsLine);
 
   // The volunteer reminders the worker sends (./job-lines.ts).
   lines.push(await volunteerRemindersLine({ signin: parents.signin, welcome: parents.welcome, mailWorking: mail.working }));

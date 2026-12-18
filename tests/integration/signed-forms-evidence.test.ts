@@ -10,7 +10,7 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 import { createHash } from "node:crypto";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, guardian, parent, qboConnection, requirement, setting, signedFormCopy, signedFormEvidence, signedFormFile, signatureRequest } from "@/lib/db/schema";
+import { accountingLink, auditLog, family, guardian, parent, qboConnection, requirement, setting, signedFormCopy, signedFormEvidence, signedFormFile, signatureRequest } from "@/lib/db/schema";
 import { EVIDENCE_PER_WAKE, evidenceHealth, runEvidenceJob, storeEvidence } from "@/lib/signed-forms/evidence-job";
 import { formsForMovedStudent } from "@/lib/forms/moved";
 import { healthReport } from "@/lib/health/report";
@@ -22,6 +22,7 @@ import { connectForms, formSetting, requestNow, seedConsent, seedFormRequirement
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedSeason } from "../helpers/season";
 import { familyRecord, studentRecord } from "../helpers/volunteer";
+import { familyLine, saveFamilyNameWords } from "../helpers/email-words";
 import { seedConnected, startQboStub } from "../helpers/qbo-stub";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 
@@ -428,6 +429,28 @@ describe("the guardians' copies", () => {
     expect(mail.outbox.map((m) => m.to)).toEqual([FAMILY_A.parent.email]);
     expect(Buffer.compare(mail.outbox[0]!.attachments![0]!.content as Buffer, stub.sealedBytes(envelopeId))).toBe(0);
     expect((await audits("forms.copy.sent"))[0]!.after).toEqual({ parentId: a.identity.parentId, requestId: id, how: "attached" });
+  });
+
+  it("fills the club's Family name field with the name of the family the guardian signed it in, never another's", async () => {
+    await saveFamilyNameWords("form_copy");
+    const [famA, famB] = [await familyRecord(FAMILY_A.family.qboId), await familyRecord(FAMILY_B.family.qboId)];
+    await db.update(family).set({ name: "Alderquist Family QF5" }).where(eq(family.id, famA));
+    await db.update(family).set({ name: "Brackenmoor Family QF6" }).where(eq(family.id, famB));
+    await signedForA();
+    await runEvidenceJob();
+    expect(mail.outbox.map((m) => m.to)).toEqual([FAMILY_A.parent.email]);
+    expect(mail.outbox[0]!.text).toContain(familyLine("Alderquist Family QF5"));
+    expect(mail.outbox[0]!.text + mail.outbox[0]!.html).not.toContain("QF6");
+    // A form whose student moved to B before it was kept: the copy reaches A's guardian through A, and names A.
+    mail.outbox.length = 0;
+    await signedInStub(stub, { requirementId, templateId, familyQboId: FAMILY_A.family.qboId, subjectQboId: FAMILY_A.students[1]!.qboId,
+      subjectName: FAMILY_A.students[1]!.name, guardians: [guardianOf(a)] });
+    const studentId = await studentRecord(FAMILY_A.students[1]!.qboId);
+    await db.transaction((tx) => formsForMovedStudent(tx, { studentId, fromFamilyId: famA, toFamilyId: famB }));
+    await runEvidenceJob();
+    expect(mail.outbox.map((m) => m.to)).toEqual([FAMILY_A.parent.email]);
+    expect(mail.outbox[0]!.text).toContain(familyLine("Alderquist Family QF5"));
+    expect(mail.outbox[0]!.text + mail.outbox[0]!.html).not.toContain("QF6");
   });
 
   it("waits while outgoing mail isn't set up, and records a failed send without trying it again", async () => {

@@ -12,7 +12,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, buyout, family, jobRun, parentAuthPasskey, qboConnection, qboCustomerType, qboRelay, role, roleAssignment, roleRule, setting, writeQueue } from "@/lib/db/schema";
+import { auditLog, buyout, emailTemplateVersion, family, jobRun, parentAuthPasskey, qboConnection, qboCustomerType, qboRelay, role, roleAssignment, roleRule, setting, writeQueue } from "@/lib/db/schema";
 import HealthPage from "@/app/staff/(app)/settings/health/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/page";
@@ -21,6 +21,7 @@ import { QUICKBOOKS_USE, QUICKBOOKS_USE_TEXT, QUICKBOOKS_WRITE_ACTION } from "@/
 import { GET as liveness } from "@/app/api/health/route";
 import { healthReport, BACKUP_OLD_MS, MONEY_OLD_MS, SIGNIN_ADDRESS_LOOKBACK_MS, SWEEP_FAILED, WORKER_LATE_MS, type HealthLine } from "@/lib/health/report";
 import { env } from "@/env";
+import { defaultTemplate, emailByKey } from "@/lib/email-templates/catalog";
 import { BACKUP_KEY } from "@/lib/health/backup";
 import { BUILD_VERSION } from "@/lib/health/version";
 import { runDueJobs, WAKE_KEY } from "@/lib/jobs/runner";
@@ -632,5 +633,32 @@ describe("the lines for the worker's jobs with no run history of their own", () 
     ]);
     await markJob(BUYOUT_CHECK_MARK, "threw", new Date(Date.now() + 2000));
     expect((await check()).says).toBe("The last check of the buy-out invoices stopped with an error. The worker tries again at its next wake, a minute later.");
+  });
+});
+
+describe("the line for the club's email words set aside", () => {
+  /** Saved words for an email that no longer pass this release's rules (here, an empty body), as a release that changed it leaves them. */
+  const setAside = async (key: string, by: string) => db.insert(emailTemplateVersion).values({ emailKey: key, n: 1, subject: "Old words", body: { type: "doc", content: [{ type: "paragraph" }] }, savedBy: by });
+
+  it("is there only while some email's saved words are set aside, with their count, and leads to Settings, Emails", async () => {
+    const s = await admin();
+    expect((await healthReport(NOW)).map((l) => l.key)).not.toContain("email_words");
+    // Words the club saved that still fit: no line.
+    await db.insert(emailTemplateVersion).values({ emailKey: "form_reminder", n: 1, subject: "Sign {Form name}", body: defaultTemplate(emailByKey("form_reminder")!).body, savedBy: s.id });
+    expect((await healthReport(NOW)).map((l) => l.key)).not.toContain("email_words");
+    await setAside("volunteer_due", s.id);
+    let lines = await healthReport(NOW);
+    expect(lines.map((l) => l.key).indexOf("email_words")).toBe(lines.map((l) => l.key).indexOf("mail") + 1);
+    expect(line(lines, "email_words")).toEqual({ key: "email_words", title: "Email words", state: "attention", word: "Needs a look", times: [], notes: [],
+      says: "The club's words for 1 email no longer fit this version of the portal, so their default words are sent until someone looks at them.",
+      fix: { href: "/staff/settings/emails", label: "Open emails" } });
+    await setAside("requirement_due", s.id);
+    lines = await healthReport(NOW);
+    expect(line(lines, "email_words").says).toBe("The club's words for 2 emails no longer fit this version of the portal, so their default words are sent until someone looks at them.");
+    const html = await renderPage(HealthPage);
+    expect(html).toContain("Email words");
+    expect(html).toContain("Needs a look");
+    expect(html).toContain("/staff/settings/emails");
+    expect(html).toContain("Open emails");
   });
 });

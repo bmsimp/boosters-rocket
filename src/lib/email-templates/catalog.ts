@@ -287,12 +287,22 @@ export const staffEmailNotice: EmailDef<Record<string, never>> = {
   sample: () => ({}),
 };
 
+/**
+ * The name of the family an email is about, as its record holds it: offered only by the four emails about one family
+ * (Signed copy, Please sign, Volunteering due, Something's due). Null when the record has no name, so a paragraph that
+ * holds it is left out.
+ */
+const FAMILY_NAME: FieldDef = { id: "familyName", label: "Family name", sample: "Ortiz family" };
+/** Each sender passes the name of the family it chose the email for: never another's. Optional, so a send with none leaves the field empty. */
+type FamilyNamed = { familyName?: string | null };
+const familyNameOf = (d: FamilyNamed) => (d.familyName?.trim() ? d.familyName : null);
+
 const FORM_NAME: FieldDef = { id: "formName", label: "Form name", sample: "Medical release 2026" };
-type CopyData = { formTitle: string; forName: string; pdf: Buffer | null; link: string; parts?: number };
+type CopyData = FamilyNamed & { formTitle: string; forName: string; pdf: Buffer | null; link: string; parts?: number };
 export const formCopy: EmailDef<CopyData> = {
   key: "form_copy", group: "Forms", title: "Signed copy", sentWhen: "When everyone has signed a form.",
-  fields: [...COMMON, FORM_NAME, { id: "forName", label: "Who it's for", sample: "Maya Ortiz" }],
-  values: (d, b) => ({ ...common(b), formName: d.formTitle, forName: d.forName }),
+  fields: [...COMMON, FAMILY_NAME, FORM_NAME, { id: "forName", label: "Who it's for", sample: "Maya Ortiz" }],
+  values: (d, b) => ({ ...common(b), familyName: familyNameOf(d), formName: d.formTitle, forName: d.forName }),
   fixed: [
     { id: "copy", label: "the signed copy: attached, or where to download it", render: (o) => lines([o.pdf ? "The signed form is attached to this email, for your own records."
       : (o.parts ?? 1) > 1 ? `The signed form has ${o.parts} parts. You can download each of them here, after signing in: ${o.link}`
@@ -302,16 +312,16 @@ export const formCopy: EmailDef<CopyData> = {
   subject: { default: "Signed: {Form name}" },
   body: doc(para("Thank you for signing ", f("formName"), " for ", f("forName"), ". Everyone who needed to sign it has, and the club has kept the signed copy."),
     fixedPart("copy"), para("There's nothing more you need to do.")),
-  sample: (b) => ({ formTitle: FORM_NAME.sample, forName: "Maya Ortiz", pdf: null, link: sampleLink(b, "/forms") }),
+  sample: (b) => ({ familyName: FAMILY_NAME.sample, formTitle: FORM_NAME.sample, forName: "Maya Ortiz", pdf: null, link: sampleLink(b, "/forms") }),
   attachments: (o) => (o.pdf ? [{ filename: "signed-form.pdf", contentType: "application/pdf", content: o.pdf }] : undefined),
 };
 
-type ReminderData = { formTitle: string; forNames: string[]; due: string | null; pastDue?: boolean; link: string };
+type ReminderData = FamilyNamed & { formTitle: string; forNames: string[]; due: string | null; pastDue?: boolean; link: string };
 const namesOf = (n: string[]) => (n.length <= 1 ? n.join("") : `${n.slice(0, -1).join(", ")} and ${n.at(-1)}`);
 export const formReminder: EmailDef<ReminderData> = {
   key: "form_reminder", group: "Forms", title: "Please sign", sentWhen: "A reminder that a form still needs a signature.",
-  fields: [...COMMON, FORM_NAME, { id: "forNames", label: "Who it's for", sample: "Maya Ortiz" }, { id: "due", label: "Due date", sample: "Friday, September 4" }],
-  values: (d, b) => ({ ...common(b), formName: d.formTitle, forNames: namesOf(d.forNames), due: d.due }),
+  fields: [...COMMON, FAMILY_NAME, FORM_NAME, { id: "forNames", label: "Who it's for", sample: "Maya Ortiz" }, { id: "due", label: "Due date", sample: "Friday, September 4" }],
+  values: (d, b) => ({ ...common(b), familyName: familyNameOf(d), formName: d.formTitle, forNames: namesOf(d.forNames), due: d.due }),
   fixed: [
     { id: "due", label: "when it's due", render: (o) => lines(o.due ? [o.pastDue ? `It was due ${o.due}. It's not too late to sign it.` : `It's due ${o.due}.`] : []) },
     { id: "link", label: "the link to the form", render: (o) => lines([`You can read and sign it here: ${o.link}`]) },
@@ -320,7 +330,7 @@ export const formReminder: EmailDef<ReminderData> = {
   subject: { default: "Please sign: {Form name}" },
   body: doc(para("A friendly reminder: ", f("formName"), " for ", f("forNames"), " still needs your signature."), fixedPart("due"), fixedPart("link"),
     para("If you've signed it in the last day or so, thank you, and you can ignore this email.")),
-  sample: (b) => ({ formTitle: FORM_NAME.sample, forNames: ["Maya Ortiz"], due: "Friday, September 4", link: sampleLink(b, "/forms") }),
+  sample: (b) => ({ familyName: FAMILY_NAME.sample, formTitle: FORM_NAME.sample, forNames: ["Maya Ortiz"], due: "Friday, September 4", link: sampleLink(b, "/forms") }),
 };
 
 const calendarLine = <D>(words: string): FixedDef<D> => ({ id: "calendar", label: "the calendar file", render: () => lines([words]) });
@@ -421,11 +431,11 @@ export const volunteerReminder: EmailDef<TomorrowData> = {
 
 const DUE: FieldDef = { id: "due", label: "Due date", sample: "Friday, September 4" };
 const DAYS_LEFT: FieldDef = { id: "daysLeft", label: "Days left", sample: "7" };
-type VolunteerDueData = { dueWords: string; daysLeft: number; items: VolunteerDueWords[]; link: string };
+type VolunteerDueData = FamilyNamed & { dueWords: string; daysLeft: number; items: VolunteerDueWords[]; link: string };
 export const volunteerDue: EmailDef<VolunteerDueData> = {
   key: "volunteer_due", group: "Volunteering", title: "Volunteering due", sentWhen: "Before a family's volunteering is due.",
-  fields: [...COMMON, DUE, DAYS_LEFT],
-  values: (d, b) => ({ ...common(b), due: d.dueWords, daysLeft: String(d.daysLeft) }),
+  fields: [...COMMON, FAMILY_NAME, DUE, DAYS_LEFT],
+  values: (d, b) => ({ ...common(b), familyName: familyNameOf(d), due: d.dueWords, daysLeft: String(d.daysLeft) }),
   fixed: [
     { id: "items", label: "what the family still has to do", render: (o) => lines(o.items.map((i) => `${i.title}: ${i.standing}. ${i.whoMust}.`)) },
     { id: "link", label: "the link to pick a shift", render: (o) => lines([`You can pick a shift here: ${o.link}`]) },
@@ -434,14 +444,14 @@ export const volunteerDue: EmailDef<VolunteerDueData> = {
   subject: { default: "Volunteering due {Due date}" },
   body: doc(para("Just a heads-up: some of the volunteering the club asks of your family is due ", f("due"), ", ", f("daysLeft"), " days from now."),
     fixedPart("items"), fixedPart("link"), para("Thank you for everything you do for the club!")),
-  sample: (b) => ({ dueWords: DUE.sample, daysLeft: 7, items: [{ title: "Volunteer 6 hours", standing: "2 of 6 hours done", whoMust: "Any guardian can help" }], link: sampleLink(b, "/volunteer") }),
+  sample: (b) => ({ familyName: FAMILY_NAME.sample, dueWords: DUE.sample, daysLeft: 7, items: [{ title: "Volunteer 6 hours", standing: "2 of 6 hours done", whoMust: "Any guardian can help" }], link: sampleLink(b, "/volunteer") }),
 };
 
-type RequirementDueData = { dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string; payments: string | null };
+type RequirementDueData = FamilyNamed & { dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string; payments: string | null };
 export const requirementDue: EmailDef<RequirementDueData> = {
   key: "requirement_due", group: "Season and messages", title: "Something's due", sentWhen: "Before a payment or checklist item is due.",
-  fields: [...COMMON, DUE, DAYS_LEFT, { id: "whatsDue", label: "What's due", sample: "Band fee" }],
-  values: (d, b) => ({ ...common(b), due: d.dueWords, daysLeft: String(d.daysLeft), whatsDue: d.items.length === 1 ? d.items[0]!.title : `${d.items.length} things for the club` }),
+  fields: [...COMMON, FAMILY_NAME, DUE, DAYS_LEFT, { id: "whatsDue", label: "What's due", sample: "Band fee" }],
+  values: (d, b) => ({ ...common(b), familyName: familyNameOf(d), due: d.dueWords, daysLeft: String(d.daysLeft), whatsDue: d.items.length === 1 ? d.items[0]!.title : `${d.items.length} things for the club` }),
   fixed: [
     { id: "intro", label: "what is due, and when", render: (o) => {
       const one = o.items.length === 1;
@@ -456,7 +466,7 @@ export const requirementDue: EmailDef<RequirementDueData> = {
   links: true,
   subject: { default: "Due {Due date}: {What's due}" },
   body: doc(fixedPart("intro"), fixedPart("items"), fixedPart("links"), para("If you've taken care of this in the last day or so, thank you, and you can ignore this email.")),
-  sample: (b) => ({ dueWords: DUE.sample, daysLeft: 7, items: [{ title: "Band fee", forName: "Maya Ortiz", standing: "Not paid yet" }], season: sampleLink(b, "/season"), payments: sampleLink(b, "/payments") }),
+  sample: (b) => ({ familyName: FAMILY_NAME.sample, dueWords: DUE.sample, daysLeft: 7, items: [{ title: "Band fee", forName: "Maya Ortiz", standing: "Not paid yet" }], season: sampleLink(b, "/season"), payments: sampleLink(b, "/payments") }),
 };
 
 type ClubMessageData = { poster: string; title: string; update: boolean; body: ClubMessageBody; files: string[]; link: string };
