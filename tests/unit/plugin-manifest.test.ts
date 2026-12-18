@@ -120,6 +120,17 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
   });
 });
 
+describe("permissions", () => {
+  // A plugin's own permission is left off the roles checklist while it is off (permissionsHiddenWhileOff()): so one
+  // plugin alone brings it, and no other names it as a core permission it uses.
+  it("brought of a plugin's own are named by that plugin alone", () => {
+    const named = new Map<string, string[]>();
+    for (const p of INSTALLED) for (const x of p.permissions) named.set(x.name, [...(named.get(x.name) ?? []), `${p.key}${x.own ? " (own)" : ""}`]);
+    const shared = [...named].filter(([, by]) => by.length > 1 && by.some((b) => b.endsWith("(own)"))).map(([n, by]) => `${n}: ${by.join(", ")}`);
+    expect(shared).toEqual([]);
+  });
+});
+
 describe("tables", () => {
   const all = tables.map(nameOf);
 

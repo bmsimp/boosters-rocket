@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
+import type { Permission } from "@/lib/permissions/registry";
 import { PLUGINS_ON_KEY, type ConnectHolds, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
 import { quickbooks } from "./quickbooks/plugin";
 import { square } from "./square/plugin";
@@ -94,6 +95,18 @@ export async function pluginCalendarItems(ask: { familyId: AppFamilyId; from: st
 export async function settingsOff(tx?: Tx): Promise<string[]> {
   const on = await pluginsOn(tx);
   return INSTALLED.filter((p) => !on.includes(p) && p.settings !== "store").map((p) => p.settings);
+}
+
+/**
+ * The permissions the roles checklist leaves out now: those an installed plugin brings of its own (`own`) while it is
+ * off, unless a plugin that is on brings it too. A core permission a plugin uses is never among them. A role keeps any
+ * of them it holds: the checklist's save adds them back (src/app/staff/(app)/settings/roles/actions.ts).
+ */
+export async function permissionsHiddenWhileOff(tx?: Tx): Promise<Set<Permission>> {
+  const on = await pluginsOn(tx);
+  const ownOf = (ps: readonly Plugin[]) => ps.flatMap((p) => p.permissions.filter((x) => x.own).map((x) => x.name));
+  const kept = new Set(ownOf(on));
+  return new Set(ownOf(INSTALLED.filter((p) => !on.includes(p))).filter((n) => !kept.has(n)));
 }
 
 /** With no books installed: no company, no link and no shape. */

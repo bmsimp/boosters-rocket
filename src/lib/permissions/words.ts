@@ -1,4 +1,4 @@
-import { ADMIN_ONLY, GRANTABLE, type Permission } from "./registry";
+import { GRANTABLE, type Permission } from "./registry";
 
 /**
  * Every permission in plain words, for the roles checklist: what ticking it lets someone do. One entry per permission
@@ -19,7 +19,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Settings.Integrations.ReadWrite": "See the Integrations page, turn an accounting system on, and choose how payments are kept track of while none is on",
   "Settings.Forms.ReadWrite": "Connect the club's Documenso",
   "Roster.Read": "See the roster: families, students and parents",
-  "Roster.Family.ReadWrite": "Add, rename, move and make inactive families, students and parents in QuickBooks, and give or end a guardian's sign-in for a family: add, remove and reinstate its guardians, and let them sign in again after the family, or one of its students, was made active again from the books; and change a family's phone and mailing address, where the books keep them on the family; and, for someone who may also see every parent, change a parent's sign-in email",
+  "Roster.Family.ReadWrite": "Add, rename, move and make inactive families, students and parents, and send each change to your books when the club uses them; give or end a guardian's sign-in for a family: add, remove and reinstate its guardians, and let them sign in again after the family, or one of its students, was made active again from the books; and change a family's phone and mailing address, where the books keep them on the family; and, for someone who may also see every parent, change a parent's sign-in email",
   "Settings.Parents.ReadWrite": "Switch parent sign-ins and welcome emails on or off, and email set-up links to parents with no password",
   "Parents.ReadWrite": "See every parent, change a parent's name, block or unblock a parent, and resend a welcome email; and see and change a parent's phone and mailing address (and see a family's, where the books keep them on the family)",
   "Parents.SignInReset.ReadWrite": "Reset a parent's sign-in: sign them out everywhere, remove their password, passkeys and authenticator app, and email them a link to choose a new password; or remove every passkey made at an earlier address; and, while the club is at Strict, change the sign-in email of a parent who has set up their sign-in",
@@ -95,6 +95,3 @@ export function withReadTwins(granted: readonly Permission[]): Permission[] {
   for (const p of granted) { const twin = readTwinOf(p); if (twin) out.add(twin); }
   return [...out];
 }
-
-/** The words for each Admin-only permission, for the Roles page's note on what a role can't be given. */
-export const ADMIN_ONLY_WORDS: readonly string[] = ADMIN_ONLY.map((p) => PERMISSION_WORDS[p]);
