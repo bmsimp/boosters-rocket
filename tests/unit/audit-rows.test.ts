@@ -24,10 +24,8 @@ const files = (dir: string): string[] => readdirSync(path.resolve(dir), { recurs
  * and why. A change here is a decision, like an entry in ACTION_NAMES.
  */
 const NOT_AUDITED: Record<string, string> = {
-  // The Stripe store's connection (the store spec's slice P2): its connect is audited (store.connected, store.connect.refused, store.disconnected).
+  // The Stripe store's connection (the store spec's slice P2): its connect is audited (store.connected, store.disconnected).
   "src/plugins/stripe/connection.ts#lockedRow": "the connection's one row made empty, before it is locked, so two first connects take turns: no connection in it yet",
-  "src/plugins/stripe/connection.ts#dropState": "a connect's single-use state dropped, with the fixed word the step says; the connect's outcome is audited",
-  "src/plugins/stripe/connection.ts#beginRelayConnect": "a connect's single-use state, held ten minutes for the return; the connect's outcome is audited",
   "src/lib/push/queue.ts#queueParentPush": "a push queued beside a reminder email whose send is audited by its job (volunteer.reminders.sent, season.due_reminders.sent); the pushes' own sending is audited, push.sent",
   // The count of calls to QuickBooks, and the note of a roster read under way (docs/agents/quickbooks-writes.md).
   "src/plugins/quickbooks/connection/call-counts.ts#writeCallCounts": "how many calls the portal made to QuickBooks in a UTC day, with nobody and nothing named: not a record of anyone's, and an audit row for each save would only bury the log",

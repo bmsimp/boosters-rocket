@@ -78,7 +78,8 @@ expires after a day and its stock is returned.
 **Settings, Integrations, Store** (`/staff/settings/store`, an `integration` item, `Settings.Store.ReadWrite`, Admin
 only): first the question **Where is the club's store?**, a ChoiceGroup: Square, Stripe, The portal's store, or No
 store (the default). Choosing one decides before anything leaves the portal (owner-taste rule 5), then shows its
-step: **Connect Square** or **Connect Stripe** (their own sign-in, and back here), or, for the portal's store, how
+step: **Connect Square** (its own sign-in, and back here) or, for Stripe, **Use the club's own Stripe key** (since
+issue #236, see section 8, answer 2), or, for the portal's store, how
 families pay: "Through QuickBooks Online: each order becomes an invoice with a Pay online button" while QuickBooks is
 on, else "At the booster table: staff mark orders paid". Changing the choice later is refused while an order waits for
 payment, in words saying how many.
@@ -132,8 +133,8 @@ plugin, so the store's screens look the same whichever provider is on.
 `store.webhook` from `payment.updated`, then the order read back. Tables: `square_connection` (sealed tokens,
 merchant and location).
 
-**Stripe** (`src/plugins/stripe/`, kind `store`): Connect by Stripe Connect's OAuth (a Standard account, the club's
-own); `store.catalog` from active Products and their active Prices (a Price's nickname is the size; one Price, "One
+**Stripe** (`src/plugins/stripe/`, kind `store`): Connect with a secret or restricted key from the club's own Stripe
+account, the only way (issue #236: Stripe Connect's OAuth through the relay was removed, section 8, answer 2); `store.catalog` from active Products and their active Prices (a Price's nickname is the size; one Price, "One
 size"); stock is the portal's; `store.checkout` by a Checkout Session per order (`client_reference_id` the portal's
 reference, line items by Price, success and cancel back to the order page). Payment Links the club made by hand are
 not read: they can't carry the portal's order. `store.orders` and `store.webhook` from `checkout.session.completed`,
@@ -196,6 +197,11 @@ the portal posting Square or Stripe sales to QuickBooks (Intuit's own apps do th
 
 1. The portal's store with QuickBooks checkout is built first; Square and Stripe follow in parallel. **Yes, as recommended.**
 2. Square and Stripe connect through shared Boosters Rocket apps, with the club's own app as the other way. **Yes, as recommended.**
+   **Changed for Stripe on 2026-12-17** ([#236](https://github.com/bmsimp/boosters-rocket/issues/236)): Stripe connects
+   only with the club's own key. Stripe marks the OAuth `access_token` the relay way kept "(Deprecated)", and its
+   replacement (the platform's key with the `Stripe-Account` header) would put Boosters Rocket Connect in the path of
+   every Stripe call, holding one key that opens every club's account. A club's own key needs no developer account.
+   Square still connects through Boosters Rocket.
 3. Parents find the store from a Store card on Home and a top link on desktop, with no phone tab. **Yes, as recommended.**
 4. A bag now: a family puts several items, sizes and quantities in one bag and checks out once (section 2). **Changed from the recommendation**, which was one item per checkout.
 

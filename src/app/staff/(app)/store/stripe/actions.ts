@@ -1,11 +1,10 @@
 "use server";
-import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { pluginAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { syncCatalog } from "@/lib/store/sync";
 import { installedPlugin } from "@/plugins";
-import { beginRelayConnect, connectOwnKey, disconnectStripe } from "@/plugins/stripe/connection";
+import { connectOwnKey, disconnectStripe } from "@/plugins/stripe/connection";
 import { setStripeStock, STOCK_MAX } from "@/plugins/stripe/stock";
 
 // The Stripe store's presses (docs/superpowers/specs/2026-11-29-store-plugin-design.md, slice P2): connecting and
@@ -28,17 +27,7 @@ async function readNow(ctx: StaffCtx): Promise<boolean> {
   return r.ok;
 }
 
-/**
- * Connect Stripe through Boosters Rocket: the browser is sent to the relay, which sends it on to Stripe's own sign-in
- * and back to /api/stripe/callback. A refusal before anything leaves is said on Store settings.
- */
-export const connectStripeAction = pluginAction("stripe", SETTINGS, async (ctx): Promise<void> => {
-  const r = await beginRelayConnect(op(ctx, SETTINGS));
-  revalidatePath(STORE_SETTINGS);
-  redirect(r.ok ? r.url : STORE_SETTINGS);
-});
-
-/** The other way: a key pasted from the club's own Stripe account, checked with Stripe and kept sealed. */
+/** The only way (issue #236): a key pasted from the club's own Stripe account, checked with Stripe and kept sealed. */
 export const connectOwnKeyAction = pluginAction("stripe", SETTINGS, async (ctx, key: unknown): Promise<Done> => {
   if (typeof key !== "string" || key.length > 300) return NOT_FROM_PAGE;
   const r = await connectOwnKey(key, op(ctx, SETTINGS));

@@ -1,5 +1,5 @@
 // The portal's signed calls to Boosters Rocket Connect, the relay, for every service it connects through it
-// (QuickBooks, Square, Stripe; docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md, and the
+// (QuickBooks, Square; docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md, and the
 // relay's SPEC.md sections 2 and 4): one signed POST, the registration's check, and the relay's go address. Every call
 // is signed with the portal's one registration (qbo_relay: its portal id and its sealed Ed25519 key, made on Settings,
 // Boosters Rocket Connect, by ./registration.ts), with ./sign.ts, sent to the relay's address only (./address.ts), never

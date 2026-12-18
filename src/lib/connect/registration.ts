@@ -1,6 +1,6 @@
 // The portal's registration with Boosters Rocket Connect, the relay (docs/superpowers/specs/2026-11-24-connect-through-
 // boosters-rocket-design.md §5, "Registration"), one per portal whatever it connects through the relay (QuickBooks,
-// Square, Stripe): its stage, read from qbo_relay; making the portal's key; saving the portal id the relay's owner emails
+// Square): its stage, read from qbo_relay; making the portal's key; saving the portal id the relay's owner emails
 // back; and the check that the relay knows the portal by them. Drawn on Settings, Boosters Rocket Connect, and in
 // QuickBooks' setup step 1. The private key is made here and sealed at once: it is never returned, shown, logged or
 // audited (rows name the public key's first 8 characters at most). Nothing here reads a family.

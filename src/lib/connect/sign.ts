@@ -3,7 +3,7 @@
 // The signature is Ed25519, base64url, over
 //   BRC1\n<METHOD>\n<path>\n<Unix seconds>\n<nonce>\n<SHA-256 of the body, hex>
 // computed over the exact body bytes sent. The relay refuses a time more than 5 minutes from its own clock and a nonce
-// it has seen. One format for every service the relay connects (QuickBooks, Square, Stripe). Staff and worker code
+// it has seen. One format for every service the relay connects (QuickBooks, Square). Staff and worker code
 // only: the private key it is given is opened from qbo_relay just to sign (./relay.ts).
 import { createHash, randomBytes } from "node:crypto";
 

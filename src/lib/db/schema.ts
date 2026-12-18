@@ -2226,12 +2226,11 @@ export const storeOrderLine = pgTable("store_order_line", {
 
 /**
  * The Stripe store plugin's connection (src/plugins/stripe/, the store spec's slice P2): one row at most. `way` is how
- * it was connected: `relay`, through Boosters Rocket's shared Stripe app (Stripe Connect, a Standard account: the
- * club's own), or `own`, a key the club pasted from its own Stripe account. The key the portal calls Stripe with (the
- * Connect access token, or the club's key) is sealed under `stripe:key`, and the signing secret of the webhook endpoint
- * the portal made on the account under `stripe:webhook`; neither is ever shown, returned by a view, logged or audited.
- * While a connect through Boosters Rocket is under way, `state_hash` holds the hash of its single-use state, for this
- * staff member, until it expires. `refusal` is why the last connect didn't finish, in a fixed word, for the step to say.
+ * it was connected: `own`, a key the club pasted from its own Stripe account, the only way the code writes since issue
+ * #236 removed `relay` (through Boosters Rocket's shared Stripe app); the column and its check are kept as they were.
+ * The club's key is sealed under `stripe:key`, and the signing secret of the webhook endpoint the portal made on the
+ * account under `stripe:webhook`; neither is ever shown, returned by a view, logged or audited. `state_hash` and
+ * `refusal` were the relay connect's, no longer written: a connect clears them.
  * Not keyed by a QuickBooks id. Kept (KEPT_TABLES): it is the connection, cleared by Disconnect.
  */
 export const stripeConnection = pgTable("stripe_connection", {

@@ -1,13 +1,13 @@
-// The Stripe plugin's connection (the store spec's slice P2): connecting the club's Stripe account through Boosters
-// Rocket's shared Stripe app (Stripe Connect, through the relay: ./relay.ts) or with a key the club pastes from its own
-// account, the webhook endpoint the portal makes on that account, and Disconnect. One row, stripe_connection. The key
+// The Stripe plugin's connection (the store spec's slice P2): connecting the club's Stripe account with a key the club
+// pastes from its own account, the webhook endpoint the portal makes on that account, and Disconnect. One row,
+// stripe_connection. Since issue #236 that key is the only way: the connect through Boosters Rocket Connect (Stripe
+// Connect OAuth, whose access token Stripe now calls deprecated) was removed, and no call goes to the relay. The key
 // and the webhook's secret are sealed at once (secretBox(), under their own labels) and are never shown, returned by a
 // view, logged or audited: an audit row names the account id, the way and the mode. Stripe's words about the account
 // (its name) are kept as text only.
 //
 // Staff and worker code only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): it opens the account's key.
 import "server-only";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
@@ -17,11 +17,9 @@ import { STRIPE_AAD, stripeKey } from "./keys";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { sourceText, STORE_WHERE_KEY } from "@/lib/store/rules";
 import { field, str, stripeCall, StripeError, STRIPE_ID, STRIPE_VERSION } from "./api";
-import { STRIPE_KEY, StripeRelayError, stripeRelayDeauthorize, stripeRelayRedeem, stripeRelayStart, type StripeRedeemed } from "./relay";
-import { registrationStands } from "@/lib/connect/relay";
-import type { ConnectHeld } from "@/plugins/types";
 
-const STATE_TTL_MS = 10 * 60_000;
+/** A Stripe key the account answers to, of the mode it is in: a secret key or a restricted key. */
+export const STRIPE_KEY = /^(?:sk|rk)_(live|test)_[A-Za-z0-9]{10,247}$/;
 /** The events the portal's webhook endpoint asks for: a Checkout Session finished, paid later or given up, and a refund. */
 export const WEBHOOK_EVENTS = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed",
   "checkout.session.expired", "charge.refunded"] as const;
@@ -31,32 +29,11 @@ export const webhookUrl = (): string => new URL("/api/store/webhook/stripe", env
 export type StripeOp = { actor: Actor; ip: string | null; permission: string; staffUserId: string };
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 
-/** Why the last connect through Boosters Rocket didn't finish, as the step says it. */
+/** Why a connect was refused, as the step and the Drawer say it. */
 export const REFUSAL_WORDS = {
-  denied: "Stripe wasn't connected: the sign-in at Stripe was cancelled.",
-  state: "That connection took too long or was started by someone else. Press Connect Stripe again.",
-  code: "Boosters Rocket couldn't finish connecting Stripe. Press Connect Stripe again.",
-  key: "Stripe didn't accept the account's key. Press Connect Stripe again.",
-  unreachable: "Couldn't reach Boosters Rocket or Stripe just now. Try again in a few minutes.",
+  unreachable: "Couldn't reach Stripe just now. Try again in a few minutes.",
   connected: "Stripe is already connected. Disconnect it first to connect another account.",
-  not_registered: "This portal isn't registered with Boosters Rocket yet.",
 } as const;
-export type StripeRefusal = keyof typeof REFUSAL_WORDS;
-
-const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
-
-/**
- * What Stripe holds through Boosters Rocket Connect (the slot `connect.holds`): an account connected through the relay
- * (its Disconnect deauthorizes it there, signed by this registration), or a connect through it in progress (only the
- * relay's connect makes a state), not yet expired. Locked in the registration's transaction, as the connect locks it.
- */
-export async function relayHold(tx?: Tx, now = Date.now()): Promise<ConnectHeld> {
-  const cols = { way: stripeConnection.way, stateHash: stripeConnection.stateHash, stateExpiresAt: stripeConnection.stateExpiresAt };
-  const [r] = tx ? await tx.select(cols).from(stripeConnection).for("update") : await db.select(cols).from(stripeConnection);
-  if (r?.way === "relay") return "connected";
-  const left = r?.stateHash && r.stateExpiresAt ? r.stateExpiresAt.getTime() - now : 0;
-  return left > 0 ? { connectingMinutes: Math.ceil(left / 60_000) } : null;
-}
 
 export async function readConnection(tx?: Tx) {
   const [row] = await (tx ?? db).select().from(stripeConnection);
@@ -75,18 +52,16 @@ async function lockedRow(tx: Tx) {
 
 /** What Store settings shows of the connection: never a key or a secret. */
 export type StripeView = {
-  connected: boolean; way: "relay" | "own" | null; accountId: string | null; accountName: string | null; livemode: boolean | null;
-  webhook: boolean; refusal: string | null;
-  /** Connected in the last two minutes: the step says so, taking the focus, whichever way it was connected. */
+  connected: boolean; accountId: string | null; accountName: string | null; livemode: boolean | null; webhook: boolean;
+  /** Connected in the last two minutes: the step says so, taking the focus. */
   justConnected: boolean;
 };
 
 export async function stripeView(now = Date.now()): Promise<StripeView> {
   const c = await readConnection();
-  const recent = Boolean(c?.refusal && c.refusalAt && now - c.refusalAt.getTime() < 15 * 60_000 && c.refusal in REFUSAL_WORDS);
   return {
-    connected: Boolean(c?.way), way: (c?.way as StripeView["way"]) ?? null, accountId: c?.accountId ?? null, accountName: c?.accountName ?? null,
-    livemode: c?.livemode ?? null, webhook: Boolean(c?.webhookEndpointId), refusal: recent ? REFUSAL_WORDS[c!.refusal as StripeRefusal] : null,
+    connected: Boolean(c?.way), accountId: c?.accountId ?? null, accountName: c?.accountName ?? null,
+    livemode: c?.livemode ?? null, webhook: Boolean(c?.webhookEndpointId),
     justConnected: Boolean(c?.way && c.connectedAt && now - c.connectedAt.getTime() < 2 * 60_000),
   };
 }
@@ -129,7 +104,7 @@ async function dropWebhook(key: string, endpointId: string | null): Promise<void
   await stripeCall(key, "DELETE", `/v1/webhook_endpoints/${endpointId}`).catch(() => {});
 }
 
-type Connecting = { way: "relay" | "own"; accountId: string; name: string | null; livemode: boolean; key: string; webhook: { id: string; secret: string } | null };
+type Connecting = { way: "own"; accountId: string; name: string | null; livemode: boolean; key: string; webhook: { id: string; secret: string } | null };
 
 /**
  * Keeps a connection: the account, its name and mode, its sealed key and the webhook's, in one transaction with
@@ -158,8 +133,8 @@ const OWN_KEY_WORDS: Partial<Record<string, string>> = {
 };
 
 /**
- * The other way (the store spec's section 3): a key the club pastes from its own Stripe account, a secret key or a
- * restricted key. It is checked with Stripe (the account it opens), the webhook endpoint is made with it, then both are
+ * The one way (the store spec's section 3, as issue #236 left it): a key the club pastes from its own Stripe account, a
+ * secret key or a restricted key. It is checked with Stripe (the account it opens), the webhook endpoint is made with it, then both are
  * kept sealed. Refused while Stripe is connected.
  */
 export async function connectOwnKey(raw: string, op: StripeOp): Promise<Done> {
@@ -182,96 +157,11 @@ export async function connectOwnKey(raw: string, op: StripeOp): Promise<Done> {
   return { ok: true, message: `Stripe is connected${account.name ? ` to ${account.name}` : ""}.` };
 }
 
-/** A connect's state dropped, with why it didn't finish when there is a reason to say. */
-async function dropState(refusal?: StripeRefusal): Promise<void> {
-  const now = new Date();
-  await db.update(stripeConnection).set({ stateHash: null, stateStaffUserId: null, stateExpiresAt: null, ...(refusal ? { refusal, refusalAt: now } : {}), updatedAt: now });
-}
-
-/**
- * Connect through Boosters Rocket, step 1: a new single-use state for this Admin (replacing any earlier one), and the
- * relay's address that sends them on to Stripe. Refused while Stripe is connected, or when the relay can't start it.
- */
-export async function beginRelayConnect(op: StripeOp): Promise<{ ok: true; url: string } | { ok: false; reason: StripeRefusal }> {
-  const state = randomBytes(32).toString("base64url");
-  const now = new Date();
-  const set = { stateHash: sha256(state), stateStaffUserId: op.staffUserId, stateExpiresAt: new Date(now.getTime() + STATE_TTL_MS), refusal: null, refusalAt: null, updatedAt: now };
-  const begun = await db.transaction(async (tx) => {
-    if ((await lockedRow(tx)).way) return false;
-    await tx.update(stripeConnection).set(set);
-    return true;
-  });
-  if (!begun) return { ok: false, reason: "connected" };
-  try {
-    return { ok: true, url: await stripeRelayStart(state) };
-  } catch (e) {
-    const reason: StripeRefusal = e instanceof StripeRelayError && e.code === "not_registered" ? "not_registered" : "unreachable";
-    await dropState(reason);
-    return { ok: false, reason };
-  }
-}
-
-/**
- * Connect through Boosters Rocket, the return (/api/stripe/callback): the state is spent first (only when it matches,
- * for this Admin and not expired, so a stray return can't cancel a connect in progress), then the code is redeemed at
- * the relay, the key checked with Stripe as the account's, the webhook endpoint made, and all of it kept. A refusal is
- * kept in a fixed word for the step to say, and audited.
- */
-export async function finishRelayConnect(p: { code: string | null; state: string | null; error: string | null }, op: StripeOp): Promise<{ ok: true } | { ok: false; reason: StripeRefusal }> {
-  const spent = await db.transaction(async (tx) => {
-    const [c] = await tx.select().from(stripeConnection).for("update");
-    if (!c?.stateHash || !p.state || p.state.length > 200) return false;
-    const given = Buffer.from(sha256(p.state), "hex"), kept = Buffer.from(c.stateHash, "hex");
-    const good = kept.length === given.length && timingSafeEqual(given, kept) && c.stateStaffUserId === op.staffUserId
-      && c.stateExpiresAt !== null && c.stateExpiresAt.getTime() > Date.now();
-    if (!good) return false;
-    await tx.update(stripeConnection).set({ stateHash: null, stateStaffUserId: null, stateExpiresAt: null, updatedAt: new Date() });
-    return true;
-  });
-  const refuse = async (reason: StripeRefusal) => {
-    // A state that didn't match leaves any connect in progress as it is, and says nothing on the step: anyone could
-    // send an Admin's browser to this address. Every other refusal follows this Admin's own connect, and is said.
-    const now = new Date();
-    if (reason !== "state") await db.update(stripeConnection).set({ refusal: reason, refusalAt: now, updatedAt: now });
-    await writeAudit({ actor: op.actor, action: "store.connect.refused", permission: op.permission, ip: op.ip, targetType: "stripe_connection", targetId: "singleton",
-      after: { plugin: "stripe", reason } });
-    return { ok: false as const, reason };
-  };
-  if (!spent) return refuse("state");
-  if (p.error || !p.code) return refuse("denied");
-  let got: StripeRedeemed;
-  try {
-    got = await stripeRelayRedeem(p.code, { portalState: p.state! });
-  } catch (e) {
-    return refuse(e instanceof StripeRelayError && e.code === "unreachable" ? "unreachable" : "code");
-  }
-  let account: { id: string; name: string | null };
-  try {
-    account = await accountOf(got.key);
-  } catch (e) {
-    return refuse(e instanceof StripeError && (e.code === "unreachable" || e.code === "busy") ? "unreachable" : "key");
-  }
-  if (account.id !== got.accountId) return refuse("key");
-  const webhook = await makeWebhook(got.key);
-  // The registration the code was redeemed under must still be the portal's (a key replaced or an id changed since would
-  // leave an account the relay knows under another): locked first, before the connection's row.
-  const kept = await db.transaction(async (tx): Promise<StripeRefusal | null> => {
-    if (!(await registrationStands(tx, got.signedAs))) return "code";
-    return (await keepConnected(tx, { way: "relay", accountId: got.accountId, name: account.name, livemode: got.livemode, key: got.key, webhook }, op)) ? null : "connected";
-  });
-  if (kept !== null) {
-    if (webhook) await dropWebhook(got.key, webhook.id);
-    return refuse(kept);
-  }
-  return { ok: true };
-}
-
 /**
  * Disconnect Stripe: refused while an order waits for payment there (it could still be paid, and only the key reads
  * it back), counted under the store's own setting taken FOR UPDATE, as moving the store does, so no checkout makes an
  * order meanwhile. Otherwise the row is cleared with `store.disconnected`; after that commits, the webhook endpoint is
- * taken off the account and, through Boosters Rocket, the account deauthorized from its app (both best effort, with
- * the key as it was). Items copied from Stripe stay in the store's tables, as every source's do.
+ * taken off the account (best effort, with the key as it was). Items copied from Stripe stay in the store's tables, as every source's do.
  */
 export async function disconnectStripe(op: StripeOp): Promise<Done> {
   let key: string | null = null;
@@ -294,9 +184,6 @@ export async function disconnectStripe(op: StripeOp): Promise<Done> {
     return { ok: true as const, message: "Stripe is disconnected.", was: c };
   });
   if (!r.ok) return r;
-  if (r.was) {
-    if (key) await dropWebhook(key, r.was.webhookEndpointId);
-    if (r.was.way === "relay" && r.was.accountId) await stripeRelayDeauthorize(r.was.accountId);
-  }
+  if (r.was && key) await dropWebhook(key, r.was.webhookEndpointId);
   return { ok: true, message: r.message };
 }

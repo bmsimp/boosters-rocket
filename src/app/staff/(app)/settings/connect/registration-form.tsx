@@ -32,7 +32,7 @@ export type RegistrationWords = {
 
 /** The words on Settings, Boosters Rocket Connect: the one registration, for whatever the portal connects through it. */
 export const CONNECT_REGISTRATION_WORDS: RegistrationWords = {
-  first: "Boosters Rocket connects the portal to QuickBooks, Square and Stripe once it knows this portal. First the portal makes its own key: a public half to send to Boosters Rocket, and a private half that never leaves this server.",
+  first: "Boosters Rocket connects the portal to QuickBooks and Square once it knows this portal. First the portal makes its own key: a public half to send to Boosters Rocket, and a private half that never leaves this server.",
   ready: "The portal is registered with Boosters Rocket. Each service connects from its own settings.",
   environments: { production: "to real accounts", sandbox: "to test accounts" },
   noEnvironment: "Boosters Rocket hasn't allowed it to connect to anything yet. Email support@boostersrocket.com.",

@@ -25,7 +25,7 @@ const KINDS: { item: IntegrationKey; id: string; title: string; lede: string; ru
     rule: "Staff can sign in with either or both." },
   { item: "square", id: "store", title: "Store", lede: "Where the club's store is: its items, sizes and stock, and the page families pay on.",
     rule: "One store is used at a time, chosen on Store settings." },
-  { item: "connect", id: "connect", title: "Boosters Rocket Connect", lede: "Lets QuickBooks, Square and Stripe connect through Boosters Rocket's shared apps, so the club needs no app of its own.",
+  { item: "connect", id: "connect", title: "Boosters Rocket Connect", lede: "Lets QuickBooks and Square connect through Boosters Rocket's shared apps, so the club needs no app of its own.",
     rule: "One registration for this portal, whatever it connects." },
 ];
 
