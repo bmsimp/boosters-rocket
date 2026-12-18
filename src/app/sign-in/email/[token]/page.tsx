@@ -23,7 +23,7 @@ export default async function ConfirmEmailLinkPage({ params }: { params: Promise
   const [club, verdict] = await Promise.all([getClubSettings(), emailLinkVerdict(token)]);
   return (
     <>
-      <ClubBar name={club.name} shortName={club.shortName} nav={[]} />
+      <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
         <EmailLinkBody token={token} usable={verdict.ok} />
       </main>

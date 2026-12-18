@@ -8,7 +8,7 @@ import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
-import { guardian, parent, requirement, requirementReminder, season, seasonStep, setting } from "@/lib/db/schema";
+import { family, guardian, parent, requirement, requirementReminder, season, seasonStep, setting } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { requirementDueMessage } from "@/lib/mail/messages";
@@ -156,6 +156,9 @@ export async function sendDueReminders(now: Date = new Date()): Promise<{ sent: 
     .orderBy(asc(guardian.familyId), asc(parent.createdAt), asc(parent.id));
   const emails = owed.flatMap((o) => people.filter((p) => p.familyId === o.familyId).map((p) => ({ ...o, parentId: p.parentId, email: p.email })));
   const done = emails.length === 0 ? new Set<string>() : await taken(day.due.map((d) => d.dueOn), now);
+  // The Family name field: each owed family's own name, read only for the families already owed.
+  const names = emails.length === 0 ? new Map<string, string | null>()
+    : new Map((await db.select({ id: family.id, name: family.name }).from(family).where(inArray(family.id, [...new Set(owed.map((o) => o.familyId))]))).map((f) => [String(f.id), f.name]));
   let sent = 0, failed = 0, tried = 0;
   const brand = emails.length === 0 ? null : await currentBrand();
   for (const e of emails.filter((x) => !done.has(emailKey(x)))) {
@@ -164,6 +167,7 @@ export async function sendDueReminders(now: Date = new Date()): Promise<{ sent: 
     if (!id) continue;
     tried++;
     const message = requirementDueMessage(brand!, e.email, {
+      familyName: names.get(String(e.familyId)) ?? null,
       dueWords: dateWords(e.dueOn), daysLeft: e.days, items: e.items.map((i) => ({ title: i.title, forName: i.forName, standing: i.words })),
       // The Payments page is the books': by hand, a payment is on the season page alone.
       season: `${base()}/season`, payments: tracking === "books" && e.items.some((i) => i.kind === "payment") ? `${base()}/payments` : null,

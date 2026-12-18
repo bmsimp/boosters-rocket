@@ -47,6 +47,8 @@ import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
  *
  * And a change of a parent's sign-in email by staff (issue #192): the card in each of its states, and the link's page
  * asking, done and refused, at both widths, light and dark.
+ *
+ * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -618,6 +620,43 @@ test("Settings › Emails and one email open, for the owner to look at", async (
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reset your password");
   await settle(page);
   await page.screenshot(shot("email-password-reset", info.project.name));
+});
+
+// Issue #194: Health's "Email words" line, while one email's saved words are set aside (a version put in here and taken
+// away after), light and dark; Settings › Emails saying so; and Volunteering due's page with Family name among its fields.
+test("Health's Email words line and the Family name field, for the owner to look at", async ({ page }, info) => {
+  const [staff] = await sql<{ id: string }[]>`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const [row] = await sql<{ id: string }[]>`INSERT INTO email_template_version (email_key, n, subject, body, saved_by)
+    SELECT 'volunteer_due', coalesce(max(n), 0) + 1, 'Old words', '{"type":"doc","content":[{"type":"paragraph"}]}'::jsonb, ${staff!.id}
+    FROM email_template_version WHERE email_key = 'volunteer_due' RETURNING id`;
+  try {
+    const line = page.locator('li[data-health="email_words"]');
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/settings/health");
+      await expect(line).toContainText("Email words");
+      await settle(page);
+      await line.scrollIntoViewIfNeeded();
+      await page.screenshot(shot(`health-email-words-${scheme}`, info.project.name));
+      await line.screenshot({ path: `test-results/screenshots/health-email-words-line-${scheme}-${info.project.name}.png` });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/staff/settings/emails");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Emails");
+    await settle(page);
+    await page.screenshot(shot("emails-list-needs-a-look", info.project.name));
+  } finally {
+    await sql`DELETE FROM email_template_version WHERE id = ${row!.id}`;
+  }
+  await page.goto("/staff/settings/emails/volunteer_due");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Volunteering due");
+  await settle(page);
+  await page.screenshot(shot("email-volunteering-due", info.project.name));
+  await page.getByRole("button", { name: "Insert field" }).click();
+  await expect(page.getByRole("menuitem", { name: "Family name" })).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("email-volunteering-due-insert-field", info.project.name));
+  await page.keyboard.press("Escape");
 });
 
 // The calendar's slice C1 (docs/superpowers/specs/2026-11-29-calendar-design.md): the parent's Agenda (FullCalendar's
@@ -1394,6 +1433,107 @@ test("forms and volunteering coming soon, for the owner to look at", async ({ pa
   } finally {
     await put({ forms: true, volunteering: true });
   }
+});
+
+test("the staff sign-in page after a sign-in that didn't finish, for the owner to look at", async ({ page, context }, info) => {
+  // Issue #200, at both widths, light and dark: signed out (this file's staff cookie taken off again), its one message
+  // above the sign-in buttons. The browser seed sets up no staff sign-in, so the page says so under it.
+  await context.clearCookies();
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/api/auth/staff/callback/google?state=e2e-no-such-state&code=x");
+    await expect(page.locator("main").getByRole("alert")).toContainText("That sign-in didn't finish. Please try again.");
+    await settle(page);
+    await page.screenshot(shot(`staff-sign-in-unfinished-${scheme}`, info.project.name));
+  }
+});
+
+/**
+ * The club's own logo (issue #195): Change club settings with no logo, a logo chosen and saved (uploaded through the page,
+ * redrawn by the browser), on White and then on the club's color; the Club page's Logo row; the parent's Home and the
+ * staff Home with the logo in the club bar; and the logo removed again through its confirm. At both widths, light and dark
+ * where the bar shows it. The club's logo is taken away after, whatever happens.
+ */
+test("the club's logo, saved and removed, for the owner to look at", async ({ page, context }, info) => {
+  const { logoPng } = await import("../helpers/pictures");
+  const p = info.project.name;
+  const bar = page.locator("header.bar .monogram-logo img");
+  try {
+    await page.goto("/staff/settings/club/edit");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("logo-edit-none", p));
+    await page.getByLabel("Club logo").setInputFiles({ name: "club-logo.png", mimeType: "image/png", buffer: Buffer.from(logoPng(300, 100)) });
+    await page.getByRole("radio", { name: "White" }).check();
+    await settle(page);
+    await page.screenshot(shot("logo-edit-chosen", p));
+    await page.getByRole("button", { name: "Save the logo" }).click();
+    await expect(page.getByText("Saved. Every page now shows your logo.")).toBeVisible();
+    await expect(bar).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("logo-edit-saved-white", p));
+    await page.getByRole("radio", { name: "The club's color" }).check();
+    await page.getByRole("button", { name: "Save the logo" }).click();
+    await expect(page.locator("header.bar .monogram-logo[data-behind='color']")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("logo-edit-saved-color", p));
+    await page.goto("/staff/settings/club");
+    await expect(page.getByRole("img", { name: "Club logo" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("logo-club-page", p));
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff");
+      await expect(bar).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`logo-staff-home-${scheme}`, p));
+    }
+    await page.goto("/staff/settings/club/edit");
+    await page.getByRole("button", { name: "Remove the logo" }).click();
+    await page.getByRole("dialog", { name: "Remove the logo?" }).getByRole("button", { name: "Remove the logo" }).click();
+    await expect(page.getByText("Removed. Every page shows your short name again.")).toBeVisible();
+    await expect(bar).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("logo-edit-removed", p));
+    // The parent's Home with a logo, put back by hand for the picture.
+    await sql`INSERT INTO club_logo (type, bytes, version, width, height, behind) VALUES ('png', ${Buffer.from(logoPng(300, 100))}, 'e2e0000000000195', 300, 100, 'white')`;
+    await context.addCookies([parentSessionCookie()]);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+      await expect(bar).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`logo-parent-home-${scheme}`, p));
+    }
+  } finally {
+    await sql`DELETE FROM club_logo`;
+  }
+});
+
+/**
+ * The smaller screen fixes of issue #195: a season's requirements as a table, the signed forms matrix naming each form's
+ * step, and a shift's page titled with its event. At both widths, light and dark. Nothing is pressed.
+ */
+test("a season's requirements, the signed forms matrix and a shift's page, for the owner to look at", async ({ page, context }, info) => {
+  const { E2E_VOLUNTEER } = await import("./volunteer-seed");
+  const p = info.project.name;
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/staff/seasons");
+    await page.getByRole("link", { name: "Fall 2026" }).click();
+    await expect(page.getByRole("region", { name: "2. Uniforms" }).getByRole("columnheader").first()).toHaveText("Requirement");
+    await settle(page);
+    await page.screenshot(shot(`season-requirements-${scheme}`, p));
+    await page.goto("/staff/forms");
+    await expect(page.locator(".matrix thead .t-note").first()).toBeAttached(); // on a phone the rows are stacked and the header hidden
+    await settle(page);
+    await page.screenshot(shot(`forms-matrix-${scheme}`, p));
+  }
+  await context.addCookies([parentSessionCookie()]);
+  await page.goto(`/volunteer/shifts/${E2E_VOLUNTEER.griddle}`);
+  await expect(page).not.toHaveTitle(/^Sign up for a shift/);
+  await settle(page);
+  await page.screenshot(shot("shift-page", p));
 });
 
 /**

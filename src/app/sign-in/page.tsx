@@ -25,7 +25,7 @@ export default async function ParentSignIn({ searchParams }: { searchParams?: Pr
   const confirmingEmail = next?.startsWith("/family/email/") ?? false;
   return (
     <>
-      <ClubBar name={club.name} shortName={club.shortName} nav={[]} />
+      <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
         <h1 className="page-title">Sign in</h1>
         {ready && confirmingEmail && <p className="help">Sign in with the email you use now to confirm your new one.</p>}

@@ -8,9 +8,10 @@ import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
 import { partsInUse } from "@/lib/settings/parts";
 import { formatMoney } from "@/lib/cents";
 import { stepsOutOfOrder } from "@/lib/seasons/progress";
-import { describeRequirement, getSeasonSetup } from "@/lib/seasons/setup";
+import { describeRequirementAlone, getSeasonSetup } from "@/lib/seasons/setup";
 import { rosterListsNoStudents } from "@/lib/seasons/subjects";
 import { CalendarDate } from "@/app/components/calendar-date";
+import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
 import { Drawer } from "@/app/components/ui";
 import { StateWords } from "@/app/components/state-words";
@@ -86,18 +87,23 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
           <h2 id={`step-${step.id}`}>{i + 1}. {step.name}</h2>
           <p><StepDates startsOn={step.startsOn} endsOn={step.endsOn} /></p>
           {step.requirements.length === 0 ? <p>Nothing is asked in this step yet, so everyone has finished it.</p> : (
-            <ul className="lines">{step.requirements.map((r) => (
-              <li key={r.id}><div>
-                <Link className="what" href={`/staff/seasons/${season.id}/requirements/${r.id}`}>{r.title}</Link>
-                <span className="when">{describeRequirement(r)} · {r.covers === "everyone" ? "Everyone" : `A chosen list of ${r.coveredIds.length}`
-}</span>
-                {r.dueOn && <span className="when">Due <CalendarDate iso={r.dueOn} /></span>}
-                {/* A payment is met by invoices carrying its item: until one is chosen on its page, nothing can meet it. */}
-                {r.kind === "payment" && payments === "books" && r.itemQboId === null && <span className="when"><StateWords state="todo" words="No QuickBooks product or service chosen yet" /></span>}
-                {r.kind === "payment" && payments === "none" && <span className="when">{NOT_TRACKED_WORDS}</span>}
-                {r.kind === "payment" && payments === "byHand" && r.owedCents ? <span className="when">{formatMoney(r.owedCents)} owed by {r.appliesTo === "family" ? "each family" : "each student"}</span> : null}
-                {seesProgress && <span className="when"><Link className="link-line" href={`/staff/seasons/progress/${r.id}`}>Who has done it</Link></span>}
-              </div></li>))}</ul>
+            <DataTable caption={`What ${step.name} asks for`} captionHidden rows={step.requirements} rowKey={(r) => r.id} columns={[
+              { key: "requirement", header: "Requirement", rowHeader: true, cell: (r) => (
+                <>
+                  <Link href={`/staff/seasons/${season.id}/requirements/${r.id}`}>{r.title}</Link>
+                  <span className="when">{describeRequirementAlone(r)}</span>
+                  {/* A payment is met by invoices carrying its item: until one is chosen on its page, nothing can meet it. */}
+                  {r.kind === "payment" && payments === "books" && r.itemQboId === null && <span className="when"><StateWords state="todo" words="No QuickBooks product or service chosen yet" /></span>}
+                  {r.kind === "payment" && payments === "none" && <span className="when">{NOT_TRACKED_WORDS}</span>}
+                  {r.kind === "payment" && payments === "byHand" && r.owedCents ? <span className="when">{formatMoney(r.owedCents)} owed by {r.appliesTo === "family" ? "each family" : "each student"}</span> : null}
+                </>) },
+              { key: "asked", header: "Asked of", cell: (r) => (
+                <>{r.appliesTo === "family" ? "Each family" : "Each student"}{" "}
+                  <span className="when">{r.covers === "everyone" ? "Everyone" : `A chosen list of ${r.coveredIds.length}`}</span></>) },
+              { key: "due", header: "Due", cell: (r) => (r.dueOn ? <CalendarDate iso={r.dueOn} /> : "No due date") },
+              ...(seesProgress ? [{ key: "who", header: "Who has done it", cell: (r: (typeof step.requirements)[number]) => (
+                <Link href={`/staff/seasons/progress/${r.id}`}>See who<span className="visually-hidden"> has done it: {r.title}</span></Link>) }] : []),
+            ]} />
           )}
           {canChange && (
             <>

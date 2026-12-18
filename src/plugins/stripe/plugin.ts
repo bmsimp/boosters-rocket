@@ -16,8 +16,8 @@ export const stripe = {
   name: "Stripe",
   // It brings no permission of its own: Store settings' (Admin only) connects it, and Store items' sets its stock.
   permissions: [
-    { name: "Settings.Store.ReadWrite", adminOnly: true },
-    { name: "Store.Items.ReadWrite", adminOnly: false },
+    { name: "Settings.Store.ReadWrite", adminOnly: true, own: false },
+    { name: "Store.Items.ReadWrite", adminOnly: false, own: false },
   ],
   auditActions: Object.fromEntries(ACTIONS.map((a) => [a, ACTION_NAMES[a]!])),
   tables: ["stripe_connection"],

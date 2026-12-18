@@ -118,7 +118,7 @@ export default async function SignedFormsPage({ searchParams }: { searchParams: 
                       rowKey={(row: MatrixRow) => `${row.kind}-${row.id}`}
                       columns={[
                         { key: "who", header: "Family and students", rowHeader: true, cell: (row: MatrixRow) => (row.kind === "family" ? "The family" : row.name) },
-                        ...matrix.forms.map((f, i) => ({ key: f.id, header: f.title, cell: (row: MatrixRow) => <Cell cell={row.cells[i]!} title={f.title} who={row.name} /> })),
+                        ...matrix.forms.map((f, i) => ({ key: f.id, header: f.title, headerNote: f.stepName, cell: (row: MatrixRow) => <Cell cell={row.cells[i]!} title={f.title} who={row.name} /> })),
                       ]}
                       groups={matrix.families.map((fam) => ({ key: fam.id, rows: fam.rows, heading: (
                         <><span>{fam.name}</span>{writes && fam.remindable && <RemindButton label={`Remind ${fam.name}`} run={remindFamilyAction.bind(null, fam.id)} />}</>) }))} />

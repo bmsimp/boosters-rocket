@@ -116,6 +116,8 @@ export function SigningFrame({ requestId, frameUrl, origin, title }: { requestId
     if (!frameIsNext) return;
     frameIsNext = false;
     frame.current?.focus();
+    // All of it in view, clear of the tab bar (its scroll-padding): a browser's own scroll to the focus may stop short.
+    frame.current?.scrollIntoView({ block: "nearest" });
   }, []);
   useEffect(() => {
     const heard = (event: MessageEvent) => {

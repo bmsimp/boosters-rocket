@@ -18,7 +18,7 @@ export async function PasswordLinkPage({ purpose, token }: { purpose: LinkPurpos
   const [club, verdict] = await Promise.all([getClubSettings(), linkVerdict(purpose, token)]);
   return (
     <>
-      <ClubBar name={club.name} shortName={club.shortName} nav={[]} />
+      <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
         {/* The form, or the one message, drawn by one client component, so a sign-in's answer outlives the page being drawn again (./password-form.tsx). */}
         <PasswordLinkBody token={token} purpose={purpose} usable={verdict.ok} />

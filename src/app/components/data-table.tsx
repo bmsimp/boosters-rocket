@@ -15,6 +15,8 @@ export type Column<R> = {
   key: string;
   /** The header cell's words, and the label a cell carries when the rows stack on a phone. */
   header: string;
+  /** A smaller, quiet line under the header, read out with it (the step a form is in). Not on a phone's stacked labels. */
+  headerNote?: string;
   cell: (row: R) => ReactNode;
   /** Numbers and amounts: right-aligned, in tabular figures. */
   numeric?: boolean;
@@ -61,7 +63,7 @@ function Row<R>({ row, columns, check, current }: { row: R; columns: Column<R>[]
       {check && <td role="cell" className="t-check">{check}</td>}
       {columns.map((c) => {
         const className = [c.numeric ? "t-num" : "", c.quiet ? "t-quiet" : ""].filter(Boolean).join(" ") || undefined;
-        const label = c.rowHeader || c.quiet ? null : <span className="t-label" aria-hidden="true">{c.header}</span>;
+        const label = c.rowHeader || c.quiet ? null : <span className="t-label" aria-hidden="true">{c.header}{c.headerNote && <> · {c.headerNote}</>}</span>;
         return c.rowHeader
           ? <th key={c.key} role="rowheader" scope="row" className={className}>{c.cell(row)}</th>
           : <td key={c.key} role="cell" className={className}>{label}<div className="t-value">{c.cell(row)}</div></td>;
@@ -82,7 +84,7 @@ export function DataTable<R>({ caption, captionHidden = false, columns, rowKey, 
       <thead role="rowgroup">
         <tr role="row">{select && <th role="columnheader" scope="col" className="t-check"><HeaderCheck /></th>}{columns.map((c) => (
           <th key={c.key} role="columnheader" scope="col" aria-sort={c.sorted} className={c.numeric ? "t-num" : undefined}>
-            {c.quiet ? <span className="visually-hidden">{c.header}</span> : c.header}
+            {c.quiet ? <span className="visually-hidden">{c.header}</span> : c.header}{c.headerNote && <>{" "}<span className="t-note">{c.headerNote}</span></>}
           </th>))}</tr>
       </thead>
       {groups ? groups.map((g) => (

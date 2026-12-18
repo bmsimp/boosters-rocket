@@ -35,7 +35,7 @@ type Item = {
  * integration sees the page it is a row of (tests/unit/settings-sections.test.ts).
  */
 export const SETTINGS_ITEMS = [
-  { key: "club", kind: "page", group: "Club", title: "Club", keywords: ["name", "short name", "color", "colour", "time zone", "treasurer"],
+  { key: "club", kind: "page", group: "Club", title: "Club", keywords: ["name", "short name", "logo", "color", "colour", "time zone", "treasurer"],
     see: "Settings.Club.Read", change: "Settings.Club.ReadWrite", href: "/staff/settings/club", owns: ["/staff/settings/club"] },
   { key: "messages", kind: "page", group: "Club", title: "Messages", keywords: ["announcements", "news", "email families"],
     see: "Settings.Club.Read", change: "Settings.Messages.ReadWrite", href: "/staff/settings/messages", owns: ["/staff/settings/messages"] },

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireParentPage } from "@/lib/guards";
+import { parentLayoutCtx, requireParentPage } from "@/lib/guards";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { getClubSettings } from "@/lib/settings/club";
 import { loadShiftForMe } from "@/lib/volunteer/my-volunteer";
@@ -9,7 +9,16 @@ import { signUpAction } from "../../actions";
 import { SignUpForm } from "../../volunteer-forms";
 import { Card, KeyValue, Notice, PageHeader } from "../../../../components/ui";
 
-export const metadata = { title: "Sign up for a shift" };
+/**
+ * The page's title is the event's name, what a screen reader says on arriving. It is found as the page finds it, for the
+ * session's family (loadShiftForMe); with no session, or a shift that isn't offered, it is "Sign up for a shift", the
+ * same for every refusal. The guard itself is the page's: this only names it.
+ */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<{ title: string }> {
+  const [{ id }, ctx] = await Promise.all([params, parentLayoutCtx()]);
+  const view = ctx ? await loadShiftForMe(ctx, id) : null;
+  return { title: view?.event.name ?? "Sign up for a shift" };
+}
 
 /**
  * One shift, to sign up for: the event, the time, how many places are filled, who in the family is on it already, and

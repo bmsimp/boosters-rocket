@@ -117,7 +117,7 @@ test("a staff member sees the form part of a form requirement, and that forms mu
   await context.addCookies([staffSessionCookie()]);
   await page.goto("/staff/seasons");
   await page.getByRole("link", { name: "Fall 2026" }).click();
-  await page.getByRole("link", { name: "Medical release" }).click();
+  await page.getByRole("link", { name: "Medical release", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Medical release");
   const box = page.getByRole("region", { name: "The form to sign" });
   await expect(box).toContainText("No template is attached yet, so parents read that this form isn't ready.");

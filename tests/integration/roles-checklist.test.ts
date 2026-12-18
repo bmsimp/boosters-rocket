@@ -3,13 +3,15 @@ import { asStaff, renderPage, pageOutcome, asParent } from "../helpers/signed-in
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, role, roleAssignment, roleRule } from "@/lib/db/schema";
+import { auditLog, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
+import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { AccessDenied } from "@/lib/guards";
 import { effectivePermissions } from "@/lib/permissions/effective";
 import { listRoles } from "@/lib/staff/roles";
 import RolesPage from "@/app/staff/(app)/settings/roles/page";
 import { saveRoleChecklistAction, deleteRoleAction } from "@/app/staff/(app)/settings/roles/actions";
-import { resetDb, seedStaff, adminRoleId } from "../helpers/db";
+import { PERMISSION_WORDS } from "@/lib/permissions/words";
+import { accountingOff, resetDb, seedStaff, adminRoleId } from "../helpers/db";
 import { seedSignedInParent } from "../helpers/parent";
 
 const asAdmin = async () => { const a = await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true }); asStaff(a); return a; };
@@ -106,6 +108,63 @@ describe("roles by checklist", () => {
     expect(await deleteRoleAction("../../etc")).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
     expect((await listRoles()).map((x) => x.name)).toEqual(["Admin"]);
     expect(await audits("role.save")).toEqual([]);
+  });
+
+  // A plugin's own permissions are left off the checklist while it is off (issue 193); a role keeps those it holds.
+  const QUICKBOOKS_OWN = ["Settings.QuickBooks.ReadWrite", "Finance.Balance.Read", "Accounting.Link.ReadWrite"] as const;
+
+  it("leaves QuickBooks' own permissions off the page while it is off, keeps the store's, and shows them again when it is on", async () => {
+    await asAdmin();
+    await roleWith("Treasurer", ["Finance.Balance.Read", "Roster.Read"]);
+    await accountingOff();
+    // The page escapes an apostrophe as &#x27;.
+    const off = (await renderPage(RolesPage)).replaceAll("&#x27;", "'");
+    for (const p of QUICKBOOKS_OWN) expect(off, p).not.toContain(PERMISSION_WORDS[p]);
+    expect(off).toContain(PERMISSION_WORDS["Store.Items.ReadWrite"]);
+    expect(off).toContain(PERMISSION_WORDS["Settings.Store.ReadWrite"]);
+    expect(ticked(off, "Treasurer")).toEqual(["See the roster: families, students and parents"]);
+    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    const on = (await renderPage(RolesPage)).replaceAll("&#x27;", "'");
+    for (const p of QUICKBOOKS_OWN) expect(on, p).toContain(PERMISSION_WORDS[p]);
+    expect(ticked(on, "Treasurer")).toEqual(["See the roster: families, students and parents", "See what every family owes, and ask for a fresh read from QuickBooks"]);
+  });
+
+  it("keeps a hidden permission a role holds when it is saved while QuickBooks is off", async () => {
+    await asAdmin();
+    const r = await roleWith("Treasurer", ["Finance.Balance.Read", "Roster.Read"]);
+    await accountingOff();
+    expect(await saveRoleChecklistAction(r.id, "Money team", ["Roster.Read", "Season.Steps.Read"])).toEqual({ ok: true, message: "Saved." });
+    expect((await listRoles()).find((x) => x.id === r.id)!.include).toEqual(expect.arrayContaining(["Finance.Balance.Read", "Roster.Read", "Season.Steps.Read"]));
+    const holder = await hold(r.id, "money@club.org");
+    expect((await effectivePermissions(holder.id)).permissions.has("Finance.Balance.Read")).toBe(true);
+  });
+
+  it("holds a box ticked that a kept permission brings, so a save never quietly ticks it again", async () => {
+    await asAdmin();
+    await roleWith("Linker", ["Accounting.Link.ReadWrite", "Roster.Read"]);
+    await accountingOff();
+    const html = (await renderPage(RolesPage)).replaceAll("&#x27;", "'");
+    expect(html).not.toContain(PERMISSION_WORDS["Accounting.Link.ReadWrite"]);
+    const box = /<h2 id="role-[^"]+">Linker<\/h2>(.*?)<\/section>/.exec(html)![1]!;
+    const input = /<input id="[^"]+-Roster\.Read"[^>]*>/.exec(box)![0];
+    expect(input).toContain('checked=""');
+    expect(input).toContain('disabled=""');
+    expect(box).toContain("(comes with a permission for your books that this role keeps)");
+  });
+
+  it("refuses a save that sends a hidden permission the role doesn't hold, new role or old", async () => {
+    await asAdmin();
+    const r = await roleWith("Helper", ["Roster.Read"]);
+    await accountingOff();
+    const refused = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
+    expect(await saveRoleChecklistAction(r.id, "Helper", ["Roster.Read", "Finance.Balance.Read"])).toEqual(refused);
+    expect(await saveRoleChecklistAction(null, "Linker", ["Accounting.Link.ReadWrite"])).toEqual(refused);
+    expect((await listRoles()).find((x) => x.id === r.id)!.include).toEqual(["Roster.Read"]);
+    expect((await listRoles()).map((x) => x.name).sort()).toEqual(["Admin", "Helper"]);
+    expect(await audits("role.save")).toEqual([]);
+    // With QuickBooks on, the same save goes through.
+    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    expect((await saveRoleChecklistAction(r.id, "Helper", ["Roster.Read", "Finance.Balance.Read"])).ok).toBe(true);
   });
 
   it("is Admin only: a custom role that holds every permission it can is refused, page and actions alike", async () => {

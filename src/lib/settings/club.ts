@@ -4,6 +4,8 @@ import { db } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { normalizeHex } from "@/lib/theme/contrast";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { logoFacts } from "./club-logo";
+import type { ClubLogo } from "@/lib/pictures/club-logo-rules";
 
 /** `timeZone` is the IANA name of the zone the club keeps its calendar in ("America/Chicago"): what "today" means for a step's dates and a due date. */
 export type ClubSettings = { name: string; shortName: string; color: string; treasurerEmail: string | null; timeZone: string };
@@ -48,19 +50,20 @@ const input = z.object({
 
 /**
  * The color is always a validated hex: a stored value that fails normalization falls back to the default,
- * and storedColorValid says whether that happened, so callers can warn instead of failing silently.
+ * and storedColorValid says whether that happened, so callers can warn instead of failing silently. `logo` is the
+ * logo's facts (club-logo.ts), never its bytes: every page reads this.
  */
-export type ClubSettingsRead = ClubSettings & { storedColorValid: boolean };
+export type ClubSettingsRead = ClubSettings & { storedColorValid: boolean; logo: ClubLogo | null };
 
 export async function getClubSettings(): Promise<ClubSettingsRead> {
-  const [row] = await db.select().from(setting).where(eq(setting.key, KEY));
-  if (!row) return { ...DEFAULTS, storedColorValid: true };
+  const [[row], logo] = await Promise.all([db.select().from(setting).where(eq(setting.key, KEY)), logoFacts()]);
+  if (!row) return { ...DEFAULTS, storedColorValid: true, logo };
   const stored = row.value as Partial<ClubSettings>;
   const merged = { ...DEFAULTS, ...stored };
   const raw: unknown = stored.color !== undefined ? stored.color : DEFAULTS.color;
   const hex = typeof raw === "string" ? normalizeHex(raw) : null;
   // A stored zone this server can't use falls back to UTC, so a date is always computable.
-  return { ...merged, color: hex ?? DEFAULT_COLOR, timeZone: isTimeZone(stored.timeZone) ? stored.timeZone : DEFAULT_TIME_ZONE, storedColorValid: hex !== null };
+  return { ...merged, color: hex ?? DEFAULT_COLOR, timeZone: isTimeZone(stored.timeZone) ? stored.timeZone : DEFAULT_TIME_ZONE, storedColorValid: hex !== null, logo };
 }
 
 /**

@@ -22,7 +22,7 @@ const ROOT = path.resolve(__dirname, "../..");
 
 /** The core's tables: the portal with nothing added. A new table is added here or to one plugin's `tables`. */
 const CORE_TABLES = [
-  "setting", "auth_provider", "provider_certificate", "staff_user", "staff_auth_user", "staff_auth_session", "staff_auth_account", "staff_auth_verification", "role", "role_rule", "role_assignment", "audit_log", "job_run", "rate_limit_event",
+  "setting", "club_logo", "auth_provider", "provider_certificate", "staff_user", "staff_auth_user", "staff_auth_session", "staff_auth_account", "staff_auth_verification", "role", "role_rule", "role_assignment", "audit_log", "job_run", "rate_limit_event",
   "parent", "family", "student", "guardian", "signin_code", "parent_signin_token", "parent_device", "parent_authenticator", "parent_backup_code", "parent_email_change",
   "parent_auth_user", "parent_auth_session", "parent_auth_account", "parent_auth_verification", "parent_auth_passkey",
   "season", "season_step", "requirement", "requirement_cover", "requirement_progress", "requirement_reminder",
@@ -117,6 +117,17 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
     if (plugin.kind !== "accounting") return;
     expect(plugin.nouns?.books).toBeTruthy();
     for (const a of plugin.abilities ?? []) expect(ACCOUNTING_ABILITIES).toContain(a);
+  });
+});
+
+describe("permissions", () => {
+  // A plugin's own permission is left off the roles checklist while it is off (permissionsHiddenWhileOff()): so one
+  // plugin alone brings it, and no other names it as a core permission it uses.
+  it("brought of a plugin's own are named by that plugin alone", () => {
+    const named = new Map<string, string[]>();
+    for (const p of INSTALLED) for (const x of p.permissions) named.set(x.name, [...(named.get(x.name) ?? []), `${p.key}${x.own ? " (own)" : ""}`]);
+    const shared = [...named].filter(([, by]) => by.length > 1 && by.some((b) => b.endsWith("(own)"))).map(([n, by]) => `${n}: ${by.join(", ")}`);
+    expect(shared).toEqual([]);
   });
 });
 

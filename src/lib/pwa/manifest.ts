@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { appLabel } from "./label";
-import { ICONS, iconHref, iconVersion, type IconName } from "./icons";
+import { ICONS, iconHref, iconVersion, type IconClub, type IconName } from "./icons";
 import { PALETTE } from "@/lib/theme/palette";
 
 /**
@@ -10,7 +10,7 @@ import { PALETTE } from "@/lib/theme/palette";
  * the theme color is the top bar's surface and the splash the page's ground, so an installed app opens and sits
  * in the same calm frame as the page (the club's color is on its icon).
  */
-export function buildManifest(club: { name: string; shortName: string; color: string }): MetadataRoute.Manifest {
+export function buildManifest(club: IconClub & { name: string }): MetadataRoute.Manifest {
   const version = iconVersion(club);
   const icon = (name: IconName, purpose: "any" | "maskable") =>
     ({ src: iconHref(name, version), sizes: `${ICONS[name].size}x${ICONS[name].size}`, type: "image/png", purpose });

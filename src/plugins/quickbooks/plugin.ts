@@ -26,9 +26,9 @@ export const quickbooks = {
   // create and void.
   abilities: ACCOUNTING_ABILITIES,
   permissions: [
-    { name: "Settings.QuickBooks.ReadWrite", adminOnly: true },
-    { name: "Finance.Balance.Read", adminOnly: false },
-    { name: "Accounting.Link.ReadWrite", adminOnly: false },
+    { name: "Settings.QuickBooks.ReadWrite", adminOnly: true, own: true },
+    { name: "Finance.Balance.Read", adminOnly: false, own: true },
+    { name: "Accounting.Link.ReadWrite", adminOnly: false, own: true },
   ],
   auditActions: Object.fromEntries(Object.entries(ACTION_NAMES).filter(([action]) => ours(action))),
   tables: ["qbo_connection", "qbo_customer_type", "qbo_customer", "qbo_item", "family_money", "write_queue", "qbo_check_run", "qbo_check_record",

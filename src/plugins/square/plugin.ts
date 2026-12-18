@@ -13,7 +13,7 @@ export const square = {
   kind: "store",
   name: "Square",
   // Connecting the club's Square account is Store settings' own permission, an Admin's alone.
-  permissions: [{ name: "Settings.Store.ReadWrite", adminOnly: true }],
+  permissions: [{ name: "Settings.Store.ReadWrite", adminOnly: true, own: false }],
   auditActions: Object.fromEntries(ACTIONS.map((a) => [a, ACTION_NAMES[a]!])),
   tables: ["square_connection", "square_payment_link"],
   settings: "square",
