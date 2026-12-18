@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { requirePluginPage, requireStaffAlso } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { filterLinkRows, filtersOf, givenUpCustomersOf, loadAccountingLinks, REVIEW_LEFT_WORDS, SEND_ALL_MAX, statusCounts, type ConfirmStep, type GuardianSendOffer, type GuardianShown, type InactiveRow, type KeptOffer, KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, type LinkMade, type LinkOffer, type LinkRow, type LinkStatus, type LinksState, type LinksView, type OwnLink, type SendAllOffer, type SendOffer, type TakeOffer } from "@/plugins/quickbooks/links/mapping";
-import { differenceWords, guardianDifferenceNext, noteSentence, type Difference } from "@/plugins/quickbooks/links/differences";
+import { CONTACT_NEXT, differenceWords, guardianDifferenceNext, noteSentence, type Difference } from "@/plugins/quickbooks/links/differences";
 import { NOT_A_FAMILY_WORDS, parseLinksFilter, searchMatches, SEARCH_MAX, STATUS_KEYS, STATUS_WORDS, type LinksFilter, type StatusKey } from "@/plugins/quickbooks/links/status";
 import { accountingWords, capitalized, type AccountingWords } from "@/plugins/quickbooks/links/words";
 import type { Holder } from "@/plugins/quickbooks/links/match";
@@ -163,6 +163,8 @@ function GuardianLine({ g, row, tag, w }: { g: GuardianShown; row: LinkRow; tag:
 function DifferenceLine({ d, take, note, send, sendNote, kept, tag }: { d: Difference; take: TakeOffer | undefined; note: string | undefined; send: SendOffer | GuardianSendOffer | undefined;
   sendNote: string | undefined; kept: KeptOffer | undefined; tag: string }) {
   const w = differenceWords(d);
+  // Issue #191: a contact difference is said with no value; it is seen and settled in Show details alone.
+  if (d.kind === "contact") return <li>{w.what} differs.</li>;
   const notes = kept !== undefined ? [] : d.kind === "guardians_unlinked" ? d.queue.map((q) => `For ${q.count} of them: ${noteSentence(q.note)}`)
     : d.kind === "student_customer" || d.kind === "parent_customers" || d.queue === null ? [] : [noteSentence(d.queue)];
   return (
@@ -295,6 +297,12 @@ function Match({ row }: { row: LinkRow }) {
   );
 }
 
+/**
+ * Whether the row's differences are all contact details (issue #191): they are settled in Show details alone, so its
+ * toggle is the row's press, drawn tonal (the owner's word of 2026-12-17), and the row has no Settle press.
+ */
+const onlyContacts = (row: LinkRow) => row.status.key === "with_differences" && row.differences.length > 0 && row.differences.every((d) => d.kind === "contact");
+
 /** Whether the screen offers a Review drawer for the row: every row it can say anything about (not a family it can't check). */
 const hasReview = (row: LinkRow) => row.status.key !== "not_checked";
 
@@ -306,7 +314,11 @@ const hasReview = (row: LinkRow) => row.status.key !== "not_checked";
  */
 function ReviewDrawer({ row, tag, maySend, w }: { row: LinkRow; tag: string; maySend: boolean; w: AccountingWords }) {
   const id = String(row.familyId);
-  const settle = row.status.key === "with_differences";
+  // Contact differences are seen and settled in Show details alone (issue #191): the drawer's Settle counts the others,
+  // and a row whose differences are all contact details has no Settle press (Show details is beside it).
+  const settles = row.differences.filter((d) => d.kind !== "contact").length;
+  const settle = row.status.key === "with_differences" && settles > 0;
+  const contactsDiffer = row.differences.some((d) => d.kind === "contact");
   const guardians = row.guardians.filter(guardianActs);
   const foot: ReactNode[] = [];
   if (row.confirm !== null && row.customer !== null) foot.push(<Act key="confirm" say={linkEffect(row.customer.name)}><ConfirmPress familyId={id} about={row.name} offer={row.confirm} tag={tag} variant="filled" /></Act>);
@@ -320,7 +332,7 @@ function ReviewDrawer({ row, tag, maySend, w }: { row: LinkRow; tag: string; may
     foot.push(<Act key="unlink" say={ends}><LinkUnlink about={row.name} consequence={ends} act={unlinkAction.bind(null, id, row.unlink.linkId, tag, row.unlink.stamp)} /></Act>);
   }
   return (
-    <Drawer param="review" value={id} trigger={settle} label={<>Settle {plural(row.differences.length, "difference", "differences")}<span className="visually-hidden">: {row.name}</span></>}
+    <Drawer param="review" value={id} trigger={settle} label={<>Settle {plural(settles, "difference", "differences")}<span className="visually-hidden">: {row.name}</span></>}
       variant="tonal" size="sm" title={`Review ${row.name}`} footer={foot.length > 0 ? foot : undefined} dock>
       <LinkAnswersShown />
       <Match row={row} />
@@ -334,7 +346,8 @@ function ReviewDrawer({ row, tag, maySend, w }: { row: LinkRow; tag: string; may
           <LinkButton variant="tonal" size="sm" href={pickHref(id, c.qboId)}>Look at it before linking<span className="visually-hidden">: {c.name}</span></LinkButton></li>)}</ul>
         {row.status.alsoMatches.length > 0 && <p>Also matched by: {row.status.alsoMatches.join(", ")}.</p>}</>}
       {row.differences.length > 0 && <><h3>Where the portal and the books differ</h3><ul>{row.differences.map((d, i) => <DifferenceLine key={i} d={d} tag={tag} take={row.takes.find((t) => t.at === i)} note={row.takeNotes.find((n) => n.at === i)?.words}
-        send={maySend ? row.sends.find((x) => x.at === i) ?? row.guardianSends.find((x) => x.at === i) : undefined} sendNote={maySend ? row.sendNotes.find((n) => n.at === i)?.words : undefined} kept={row.kept.find((k) => k.at === i)} />)}</ul></>}
+        send={maySend ? row.sends.find((x) => x.at === i) ?? row.guardianSends.find((x) => x.at === i) : undefined} sendNote={maySend ? row.sendNotes.find((n) => n.at === i)?.words : undefined} kept={row.kept.find((k) => k.at === i)} />)}</ul>
+        {contactsDiffer && <p>{CONTACT_NEXT}</p>}</>}
       {row.kept.some((k) => k.at === null) && <><p>Changes kept in the portal that the roster&apos;s copy of the books has already:</p>
         <ul>{row.kept.filter((k) => k.at === null).map((k) => <KeptGoneLine key={k.itemId} kept={k} about={row.name} />)}</ul></>}
       {row.inactiveUnrecorded > 0 && <p>The books also have {plural(row.inactiveUnrecorded, "inactive student", "inactive students")} under this family with no student record in the portal.</p>}
@@ -548,7 +561,7 @@ export default async function AccountingLinksPage({ searchParams }: { searchPara
     { key: "match", header: "Match in your books", cell: (r) => <Match row={r} /> },
     { key: "do", header: "Actions", quiet: true, cell: (r) => (
       <span className="links-acts-cell">
-        <DetailsToggle familyId={String(r.familyId)} family={r.name} />
+        <DetailsToggle familyId={String(r.familyId)} family={r.name} main={onlyContacts(r)} />
         <MainAction row={r} tag={tag} w={w} />
         {hasReview(r) && <ReviewDrawer row={r} tag={tag} maySend={maySend} w={w} />}
       </span>

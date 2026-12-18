@@ -6,7 +6,8 @@ import { addGuardian, reinstateGuardian, releaseSigninHold, removeGuardian, sign
 import { familyRecordAt } from "@/lib/families/address";
 import { resendWelcome } from "@/lib/parents/welcome";
 import { resetSignin } from "@/lib/parents/signin-reset";
-import { askEmailChange, cancelEmailChange, changeEmailAtOnce, type EmailRefusal } from "@/lib/parents/staff-email-change";
+import { askEmailChange, cancelEmailChange, changeEmailAtOnce } from "@/lib/parents/staff-email-change";
+import { emailAskedWords, emailChangedWords, emailRefusedWords, type EmailFailure } from "@/lib/parents/staff-email-words";
 import { can } from "@/lib/permissions/effective";
 import { getPerson } from "@/lib/parents/directory";
 import { parseContactForm, type ContactForm } from "@/lib/parents/contact-fields";
@@ -104,25 +105,11 @@ export const resetSigninAction = staffAction(RESET, async (ctx, parentId: string
 // A parent's sign-in email, changed by staff (issue #192): at once for someone who has never set up their sign-in, else by
 // a link the new address confirms. It needs the permission that gives and ends a sign-in for a family, with this page's
 // own; and, at Strict for someone who has set up, the Admin-only reset's, which the library decides under its locks.
-const EMAIL_REFUSED: Record<EmailRefusal | "mail_failed", string> = {
-  invalid_email: "That isn't an email address the portal can send sign-in emails to. Check it and try again.",
-  invalid: RESET_REFUSED.invalid,
-  rate_limited: "This person's sign-in email has been changed a few times in the last hour. Please wait a little while before trying again.",
-  not_found: RESET_REFUSED.not_found,
-  blocked: RESET_REFUSED.blocked,
-  no_access: "This person can't sign in to any family right now, so nothing was changed.",
-  signins_off: "Parent sign-ins are switched off, so nothing was changed.",
-  needs_admin: "Only an Admin can change this while the club is at Strict.",
-  stale: "That didn't go through. Reload the page and try again.",
-  same: STAFF_DETAILS_COPY.unchanged,
-  mail_failed: RESEND_FAILED.mail_failed,
-};
 const emailOp = async (ctx: StaffCtx) => {
   await requireStaffActionAlso(ctx, P);
   return { ...op(ctx, R), mayReset: can(ctx.effective, RESET) };
 };
-type EmailFailure = { reason: keyof typeof EMAIL_REFUSED } | { reason: "taken"; name: string };
-const emailRefused = (r: EmailFailure): Done => ({ ok: false, errors: [r.reason === "taken" ? `This address already belongs to ${r.name}, so nothing was changed.` : EMAIL_REFUSED[r.reason]] });
+const emailRefused = (r: EmailFailure): Done => ({ ok: false, errors: [emailRefusedWords(r)] });
 
 export const changeSigninEmailAction = staffAction(R, async (ctx, parentId: string, email: string): Promise<Done> => {
   const o = await emailOp(ctx);
@@ -130,7 +117,7 @@ export const changeSigninEmailAction = staffAction(R, async (ctx, parentId: stri
   const r = await changeEmailAtOnce(parentId, email, o);
   if (!r.ok) return emailRefused(r);
   refresh();
-  return { ok: true, message: `Changed. ${r.name}'s sign-in email is now ${r.email}.` };
+  return { ok: true, message: emailChangedWords(r.name, r.email) };
 });
 
 export const askSigninEmailAction = staffAction(R, async (ctx, parentId: string, email: string, reason: string, calledBack: boolean): Promise<Done> => {
@@ -139,7 +126,7 @@ export const askSigninEmailAction = staffAction(R, async (ctx, parentId: string,
   const r = await askEmailChange(parentId, { email, reason, calledBack }, o);
   if (!r.ok) return emailRefused(r);
   refresh();
-  return { ok: true, message: `Sent to ${r.email}. The link works for 24 hours.` };
+  return { ok: true, message: emailAskedWords(r.email) };
 });
 
 export const cancelSigninEmailAction = staffAction(R, async (ctx, parentId: string): Promise<Done> => {

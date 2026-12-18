@@ -29,6 +29,7 @@ import { studentsRuleApplies } from "@/lib/parents/sessions";
 import { byRosterOrder, rosterShown } from "@/plugins/quickbooks/books/queries";
 import { getShape, missingTypes } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource, ofRosterCompany, ROSTER_JOB } from "@/plugins/quickbooks/books/source";
+import { contactKeysOf, contactsOfFamily, readContactFacts, type ContactKey } from "./contacts";
 import { differencesOf, type Difference, type GuardianToCompare, type LinkedStudent, type QueueFact } from "./differences";
 import { suggestCustomers, type Holder, type Suggestion } from "./match";
 import { pairKeys, proposeGuardians, proposeStudents, type Proposals } from "./proposals";
@@ -786,7 +787,9 @@ export async function loadAccountingLinks(reader: { mayChange?: boolean } = {}):
   const staffIds = [...new Set([...links.flatMap((l) => (l.linkedBy === null ? [] : [l.linkedBy])), ...[...leftOf.values()].flatMap((m) => (m.by === null ? [] : [m.by]))])];
   const staffNames = new Map(staffIds.length ? (await db.select({ id: staffUser.id, name: staffUser.name }).from(staffUser).where(inArray(staffUser.id, staffIds))).map((s) => [s.id, s.name]) : []);
 
-  const plainRows = linkRowsOf(b, queue, { studentsRule, staffNames });
+  // Issue #191: each standing link's contact differences, appended to its differences with no value (./contacts.ts).
+  const facts = state === "listed" ? await readContactFacts(b, b.families.map((f) => String(f.id))) : null;
+  const plainRows = linkRowsOf(b, queue, { studentsRule, staffNames, contacts: facts === null ? undefined : (key, customerId) => contactKeysOf(contactsOfFamily(b, facts, key, customerId)) });
   const familyName = new Map(b.families.map((f) => [String(f.id), recordNameWords(f.name, "family")]));
   const listed = state === "listed";
   const plainInactive = listed ? inactiveRowsOf(b, queue) : [];
@@ -843,7 +846,8 @@ export async function loadAccountingLinks(reader: { mayChange?: boolean } = {}):
  * made a link or a mark) and `studentsRule` (whether a student's take of active holds the family's sign-ins) only change
  * words and takes, never a row's filters, texts or sends; the press passes none.
  */
-function linkRowsOf(b: LinkBasics, queue: readonly QueueView[], o: { studentsRule: boolean; staffNames: ReadonlyMap<string, string> }): LinkRow[] {
+function linkRowsOf(b: LinkBasics, queue: readonly QueueView[], o: { studentsRule: boolean; staffNames: ReadonlyMap<string, string>;
+  contacts?: (familyKey: string, customerId: string) => ContactKey[] }): LinkRow[] {
   const { state, shape, roster, customers, customerById, links, realm, linkOfFamily, customerOfStudent, customerOfGuardian, studentsOf, guardiansOf, addressesOf, leftOf, suggestions } = b;
   const { studentsRule, staffNames } = o;
   // The differences of a link that stands, over this view's roster (none to work out while it has none: the state isn't `listed`).
@@ -945,10 +949,14 @@ function linkRowsOf(b: LinkBasics, queue: readonly QueueView[], o: { studentsRul
         guardians: (guardiansOf.get(key) ?? []).map((g) => ({ id: g.id, customerId: customerOfGuardian.get(g.id) ?? null })),
         ownParents: b.ownParentsOf(key),
       });
-      const status: LinkStatus = found !== null && found.differences.length > 0 ? { key: "with_differences", made } : made;
+      // Issue #191: the contact differences after every other, so each other difference keeps its place (`at`) for the
+      // presses that work the rows out again with none (sendAllShown(), keptOnLinksOf()): none is a take, a send or kept here.
+      const contacts: Difference[] = found === null || o.contacts === undefined ? [] : o.contacts(key, link.customerId).map((c) => ({ kind: "contact", ...c }));
+      const differences = found === null ? [] : [...found.differences, ...contacts];
+      const status: LinkStatus = differences.length > 0 ? { key: "with_differences", made } : made;
       const takes = found === null ? { takes: [], takeNotes: [] } : takeOffersOf(b, f, link.customerId, found.differences, queue, studentsRule);
       const sends = found === null || sendFacts === null ? { sends: [], guardianSends: [], sendNotes: [] } : sendOffersOf(b, sendFacts, f, link.customerId, found.differences, queue);
-      return { ...base, customer: shownCustomer, status, differences: found?.differences ?? [], inactiveUnrecorded: found?.inactiveUnrecorded ?? 0, review: b.reviewOf(key), unlink, ...takes, ...sends };
+      return { ...base, customer: shownCustomer, status, differences, inactiveUnrecorded: found?.inactiveUnrecorded ?? 0, review: b.reviewOf(key), unlink, ...takes, ...sends };
     }
     // Left unlinked, in every state: the matcher was never given it (readLinkBasics()).
     const left = leftOf.get(key);

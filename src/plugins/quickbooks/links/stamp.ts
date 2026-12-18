@@ -123,3 +123,16 @@ export function importStamp(keys: readonly string[]): string {
   return sealed("accounting-import", [...keys]);
 }
 export const importStampHolds = (keys: readonly string[], stamp: string): boolean => same(importStamp(keys), stamp);
+
+/**
+ * Send the app's to QuickBooks and Take QuickBooks' into the app for a contact difference, in Show details (issue
+ * #191): which press (`send` or `take`), the family's app id, the guardian row (`""` for the family's own phone or
+ * address), the field, the customer compared, and both values' normal forms as Show details showed them, sealed in a
+ * domain of its own, so no other press's stamp is ever one of these. The press works the difference out again and it
+ * must seal to the same stamp.
+ */
+export function contactStamp(press: "send" | "take", familyId: string, guardianId: string | null, field: string, customerId: string, portalKey: string, booksKey: string): string {
+  return sealed(`accounting-contact-${press}`, [familyId.toLowerCase(), (guardianId ?? "").toLowerCase(), field, customerId, portalKey, booksKey]);
+}
+export const contactStampHolds = (press: "send" | "take", familyId: string, guardianId: string | null, field: string, customerId: string, portalKey: string, booksKey: string, stamp: string): boolean =>
+  same(contactStamp(press, familyId, guardianId, field, customerId, portalKey, booksKey), stamp);

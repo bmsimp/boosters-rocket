@@ -1,8 +1,9 @@
 // The differences of the accounting links screen (stage 4's slice M2 of docs/superpowers/specs/2026-11-18-app-owned-families-design.md,
 // section 5, "Differences"): for a family whose link stands, where the portal's own records and the portal's copy of
 // the books disagree, each with both values. Only the structural differences are here: names, whether each record is
-// active, the family a student is under, and students and Parent customers on one side only. Phone, mailing address
-// and email wait for a later slice. Since slice M3c3 a guardian's own Parent customer is compared with the guardian
+// active, the family a student is under, and students and Parent customers on one side only. Since issue #191 a guardian's or a
+// family's email, phone and mailing address are differences too (`contact`), worked out by ./contacts.ts and appended
+// by the screen's reader after these, with no value: they are seen and settled in Show details alone. Since slice M3c3 a guardian's own Parent customer is compared with the guardian
 // too: its name with the person's, and whether it is active with whether they are the family's guardian. Worked out at
 // each view from what the screen's one reader already reads
 // (loadAccountingLinks(), ./mapping.ts) and stored nowhere. Pure: it reads nothing, and every input is passed in. It
@@ -13,6 +14,7 @@ import type { Cust, Family, Roster } from "@/plugins/quickbooks/books/model";
 import { normalName } from "@/plugins/quickbooks/books/names";
 import { placesOf, placeWords, type StudentPlace } from "@/plugins/quickbooks/books/place";
 import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
+import type { ContactFieldKey, ContactKey } from "./contacts";
 
 /** A change on the write queue that explains a difference, in the queue's own words (worded by the reader: queueNoteOf() in ./mapping.ts). */
 export type QueueNote = { state: "waiting" | "stuck" | "refused"; words: string };
@@ -55,7 +57,8 @@ export type Difference =
   | { kind: "parent_customers"; count: number }
   | { kind: "guardians_unlinked"; count: number; queue: { note: QueueNote; count: number }[] }
   | { kind: "guardian_name"; guardianId: string; who: string; portal: string; books: string; queue: QueueNote | null }
-  | { kind: "guardian_active"; guardianId: string; who: string; portalOpen: boolean; queue: QueueNote | null };
+  | { kind: "guardian_active"; guardianId: string; who: string; portalOpen: boolean; queue: QueueNote | null }
+  | ({ kind: "contact" } & ContactKey);
 /**
  * Whose `name` or `active` difference it is: the family's or the member's (the row's own record), or a student's, with
  * the student record's id (stage 4's slice M4a: Take QuickBooks' into the app names the record it changes).
@@ -261,8 +264,17 @@ export function differenceWords(d: Difference): { what: string; portal: string; 
     case "guardian_name": return { what: `${d.who}'s name on their Parent customer`, portal: quoted(d.portal), books: quoted(d.books) };
     case "guardian_active": return { what: `Whether ${d.who} is this family's guardian`, portal: d.portalOpen ? "A guardian of this family" : "Removed from this family",
       books: d.portalOpen ? "Their Parent customer is inactive" : "Their Parent customer is active" };
+    // No value: the list and the Settle drawer never show one (issue #191). Show details shows both, as an audited read.
+    case "contact": return { what: `${d.who}'s ${CONTACT_FIELD_WORDS[d.field]}`, portal: CONTACT_SEE_DETAILS, books: CONTACT_SEE_DETAILS };
   }
 }
+
+/** A contact field in words, as a sentence names it. */
+export const CONTACT_FIELD_WORDS: Record<ContactFieldKey, string> = { email: "email", phone: "phone", address: "mailing address" };
+/** Said for each side of a contact difference in the list, in place of its value. */
+export const CONTACT_SEE_DETAILS = "shown under Show details";
+/** What settles a contact difference, said after it in the Settle drawer. */
+export const CONTACT_NEXT = "Show details on the family's row shows both, with Send the app's to QuickBooks and Take QuickBooks' into the app.";
 
 /**
  * What staff can do about a guardian's difference (slice M3c3), in one sentence drawn after it: since slice M3c4 beside
@@ -293,7 +305,7 @@ export function differenceKinds(ds: readonly Difference[]): string[] {
   const groups: [string, Difference["kind"][]][] = [
     ["names", ["name"]], ["whether a record is active", ["active"]], ["where a student is", ["place", "student_elsewhere"]],
     ["students on one side only", ["student_customer", "student_unlinked"]], ["Parent customers or guardians on one side only", ["parent_customers", "guardians_unlinked"]],
-    ["guardians' Parent customers", ["guardian_name", "guardian_active"]],
+    ["guardians' Parent customers", ["guardian_name", "guardian_active"]], ["contact details", ["contact"]],
   ];
   return groups.filter(([, kinds]) => ds.some((d) => kinds.includes(d.kind))).map(([words]) => words);
 }

@@ -11,9 +11,13 @@ import { isChosen, isGuardianChosen } from "@/plugins/quickbooks/links/stamp";
 import { linkGuardian, unlinkGuardian, type GuardianLinkDone } from "@/plugins/quickbooks/links/guardian-links";
 import { DETAILS_GONE, loadLinkDetails, type LinkDetails } from "@/plugins/quickbooks/links/link-details";
 import { can } from "@/lib/permissions/effective";
+import { MOST_EMAIL_REASON } from "@/lib/parents/staff-email-change";
 import { isUuid } from "@/lib/seasons/ids";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { sendToBooks, takeFromBooks, type SendAsk } from "@/plugins/quickbooks/writes/writes";
+import { isContactField, sendContact, takeContact, takeContactEmail } from "@/plugins/quickbooks/links/contact-writes";
+import { getShape } from "@/plugins/quickbooks/books/shape";
+import { whoseDetails } from "@/lib/parents/my-family";
 
 // The accounting links screen's presses (stage 4's slice M3a; src/plugins/quickbooks/links/link-writes.ts): Confirm (a Suggested
 // row's customer, a Several possible row's candidate, or one picked from the customers no family is linked to), Leave
@@ -31,6 +35,8 @@ const NOT_FROM_PAGE: LinkDone = { ok: false, errors: [LINK_COPY.notFromPage] };
 const NO_FAMILY_NOT_FROM_PAGE: LinkDone = { ok: false, errors: [NO_FAMILY_COPY.notFromPage] };
 const str = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 const ID_MAX = 64, TAG_MAX = 64, STAMP_MAX = 64;
+// A reason staff give for a change by link: at most what the person's page takes (issue #192's MOST_EMAIL_REASON).
+const TEXT_MAX = MOST_EMAIL_REASON;
 // A customer id of the books as a page sends one: digits (the library checks isQboId() again).
 const digits = (v: unknown): v is string => typeof v === "string" && /^\d{1,19}$/.test(v);
 const op = (ctx: StaffCtx) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P, staffUserId: ctx.staffUserId });
@@ -57,8 +63,72 @@ export type DetailsDone = { ok: true; message: string; details: LinkDetails } | 
 export const linkDetailsAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string): Promise<DetailsDone> => {
   await requireStaffActionAlso(ctx, "Roster.Read");
   if (!str(familyId, ID_MAX)) return { ok: false, errors: [DETAILS_GONE] };
-  const details = await loadLinkDetails(familyId, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P });
+  // Issue #191: the contact presses drawn only for someone who may press them (each press checks again).
+  const may = { details: can(ctx.effective, await detailsPermission()), emailTake: can(ctx.effective, "Roster.Family.ReadWrite") && can(ctx.effective, "Parents.ReadWrite") };
+  const details = await loadLinkDetails(familyId, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P, may });
   return details === null ? { ok: false, errors: [DETAILS_GONE] } : { ok: true, message: "", details };
+});
+
+/**
+ * The permission that changes a phone and a mailing address on their own page (issue #191's "Who may press"): a
+ * person's (Parents.ReadWrite) in books with a parent type, a family's (Roster.Family.ReadWrite) in books with none.
+ */
+const detailsPermission = async () => (whoseDetails(await getShape()) === "person" ? "Parents.ReadWrite" as const : "Roster.Family.ReadWrite" as const);
+const guardianArg = (v: unknown): v is string => v === "" || isUuid(v);
+
+/**
+ * Send the app's to QuickBooks for a contact difference in Show details (issue #191): the family's app id, the guardian
+ * row's id ("" for the family's own phone or address), the field and the stamp Show details sealed it with. It needs the
+ * linking permission and Roster.Read, and the permission that changes those details on their own page, checked first
+ * and refused as the guard refuses. The library works the difference out again and queues the one record's change.
+ */
+export const sendContactAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string, guardianId: string, field: string, stamp: string): Promise<LinkDone> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
+  const permission = await detailsPermission();
+  await requireStaffActionAlso(ctx, permission);
+  if (!isUuid(familyId) || !guardianArg(guardianId) || !isContactField(field) || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
+  const r = await sendContact({ familyId, guardianId: guardianId === "" ? null : guardianId, field, stamp }, { actor: op(ctx).actor, ip: ctx.ip, permission: P, staffUserId: ctx.staffUserId });
+  // A change queued shows on Reconciliation and the family's pages.
+  if (r.ok) revalidatePath("/", "layout");
+  else again();
+  return r;
+});
+
+/**
+ * Take QuickBooks' into the app for a phone or a mailing address in Show details (issue #191): the same arguments and
+ * permissions as Send. The books' value is saved into the portal's own details by the one save, audited there, under
+ * the permission that changes those details; the parent is not told.
+ */
+export const takeContactAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string, guardianId: string, field: string, stamp: string): Promise<LinkDone> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
+  const permission = await detailsPermission();
+  await requireStaffActionAlso(ctx, permission);
+  if (!isUuid(familyId) || !guardianArg(guardianId) || !(field === "phone" || field === "address") || !str(stamp, STAMP_MAX)) return NOT_FROM_PAGE;
+  const r = await takeContact({ familyId, guardianId: guardianId === "" ? null : guardianId, field, stamp }, { actor: op(ctx).actor, ip: ctx.ip, permission, staffUserId: ctx.staffUserId });
+  if (r.ok) revalidatePath("/", "layout");
+  else again();
+  return r;
+});
+
+/**
+ * Take QuickBooks' into the app for an email in Show details (issue #191): issue #192's staff change of a sign-in email,
+ * filled in with the one address the books hold. The family's app id, the guardian row's id, the stamp, the way the
+ * page showed (`at_once` or `by_link`), and by link the reason and the call-back tick. It needs what that change needs
+ * on the person's page (Roster.Family.ReadWrite and Parents.ReadWrite; at Strict, for someone who has set up, the
+ * Admin-only reset's, which the change decides under its locks), with the linking permission and Roster.Read.
+ */
+export const takeContactEmailAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string, guardianId: string, stamp: string, mode: string,
+  reason: string, calledBack: boolean): Promise<LinkDone> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
+  await requireStaffActionAlso(ctx, "Roster.Family.ReadWrite");
+  await requireStaffActionAlso(ctx, "Parents.ReadWrite");
+  if (!isUuid(familyId) || !isUuid(guardianId) || !str(stamp, STAMP_MAX) || !(mode === "at_once" || mode === "by_link") || typeof reason !== "string" || reason.length > TEXT_MAX
+    || typeof calledBack !== "boolean") return NOT_FROM_PAGE;
+  const r = await takeContactEmail({ familyId, guardianId, field: "email", stamp, mode, reason, calledBack },
+    { actor: op(ctx).actor, ip: ctx.ip, permission: "Roster.Family.ReadWrite", mayReset: can(ctx.effective, "Parents.SignInReset.ReadWrite") });
+  if (r.ok) revalidatePath("/", "layout");
+  else again();
+  return r;
 });
 
 export const leaveUnlinkedAction = pluginAction("quickbooks", P, async (ctx: StaffCtx, familyId: string, rosterTag: string): Promise<LinkDone> => {

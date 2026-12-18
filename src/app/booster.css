@@ -1307,6 +1307,8 @@ main.wrap.single > .page-head + p { margin-top: var(--s4); }
 .links-toggle { --btn-fg: var(--on-surface-variant); font: var(--label-m); }
 .links-toggle svg { width: 20px; height: 20px; transition: transform var(--spring-fast-dur) var(--spring-fast); }
 .links-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* The row's one press when its differences are all contact details (issue #191): tonal, on one line. */
+.links-toggle.links-toggle-main { --btn-fg: var(--on-secondary-container); white-space: nowrap; }
 .table tr.t-more:has(> td > .links-more[hidden]) { display: none; }
 .table tr.t-more > td { border-top: 0; padding-top: 0; padding-bottom: var(--s4); height: auto; }
 @media (hover: hover) { .table tbody tr.t-more:hover > * { background: var(--card); } }
@@ -1333,6 +1335,9 @@ main.wrap.single > .page-head + p { margin-top: var(--s4); }
 .links-say { font: var(--body-m); color: var(--on-surface-variant); }
 .sheet-foot:has(> .links-act) { display: grid; gap: var(--s3); }
 ul.links-acts { display: grid; gap: var(--s2); padding: 0; list-style: none; }
+/* A contact difference in Show details (issue #191): the books' value under the portal's, then its presses. */
+ul.links-contacts { display: grid; gap: var(--s2); margin-top: var(--s2); padding: 0 0 0 var(--s3); list-style: none; border-left: 2px solid var(--due-container); }
+ul.links-contacts > li { display: grid; gap: var(--s2); justify-items: start; }
 ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
 @media (max-width: 839.98px) {
   /* On a phone each family is a tile of M3 Expressive's segmented list: its name, its match, the main press, Show
@@ -1345,7 +1350,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .links-table td { display: block; }
   .links-table .t-label { display: none; }
   .links-table .links-acts-cell { justify-content: flex-start; }
-  .links-table .links-toggle { margin-left: -12px; }
+  .links-table .links-toggle:not(.links-toggle-main) { margin-left: -12px; }
   .links-cmp { grid-template-columns: 1fr; gap: var(--s2); }
   .links-cmp dl { grid-template-columns: 5.5rem minmax(0, 1fr); }
 }
