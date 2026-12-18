@@ -88,6 +88,13 @@ describe("the worktree sweep removes", () => {
     go();
     expect(world.removed).toHaveLength(1);
   });
+
+  it("a merged one that still holds its review notes", () => {
+    world.status = "!! node_modules/\n!! .reviews/\n!! .impeccable/\n";
+    chat("one", [pr("MERGED")]);
+    go();
+    expect(world.removed).toHaveLength(1);
+  });
 });
 
 describe("the worktree sweep keeps", () => {
@@ -122,12 +129,18 @@ describe("the worktree sweep keeps", () => {
     ["commits main lacks", () => { world.own = "2\n"; }, "2 commits"],
     ["a changed file", () => { world.status = " M src/a.ts\n"; }, "uncommitted src/a.ts"],
     ["a new file", () => { world.status = "?? notes.md\n"; }, "uncommitted notes.md"],
-    ["review notes", () => { world.status = "!! node_modules/\n!! .reviews/\n"; }, "it holds .reviews/"],
     ["an env file", () => { world.status = "!! .env.local\n"; }, "it holds .env.local"],
   ])("%s, and says so", (_, change, words) => {
     chat("one", [pr("MERGED")]);
     change();
     expect(summary(go())).toContain(words);
+    expect(world.removed).toEqual([]);
+  });
+
+  it("review notes in a finished chat with no pull request, and says so", () => {
+    chat("one", [], { workspaceStatus: "completed" });
+    world.status = "!! .reviews/\n";
+    expect(summary(go())).toContain("it holds .reviews/");
     expect(world.removed).toEqual([]);
   });
 
@@ -193,6 +206,9 @@ describe("after a sweep", () => {
 
 it("knows what git prints", () => {
   expect(leftovers("")).toBeNull();
+  expect(leftovers("!! .reviews/\n")).toBe("it holds .reviews/");
+  expect(leftovers("!! .reviews/\n!! .impeccable/x.md\n", { merged: true })).toBeNull();
+  expect(leftovers("!! .reviews-old/\n", { merged: true })).toBe("it holds .reviews-old/");
   expect(leftovers("!! node_modules_old/\n")).toBe("it holds node_modules_old/");
   expect(leftovers('?? "a b.md"\n')).toBe("uncommitted a b.md");
 });
