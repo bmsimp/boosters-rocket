@@ -1,13 +1,16 @@
 // The Stripe store plugin's manifest (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 4 and slice P2):
 // the club's store is in its own Stripe account. Products and Prices are read from Stripe and copied by the core; the
 // portal keeps each size's stock, which Stripe doesn't; a family pays for its whole bag on one Stripe Checkout page and
-// is sent back to its order; Stripe's signed webhook names the Sessions to read back. Connected through Boosters
-// Rocket's shared Stripe app (the relay) or with the club's own key, on Store settings. Plain data, and functions that
-// load its code only when called: it imports none, so reading the plugin list pulls none in.
+// is sent back to its order; Stripe's signed webhook names the Sessions to read back. Connected with the club's own
+// key on Store settings, the only way since issue #236 (no call goes to Boosters Rocket Connect). Plain data, and
+// functions that load its code only when called: it imports none, so reading the plugin list pulls none in.
 import { ACTION_NAMES } from "@/lib/audit/actions";
 import type { Plugin } from "../types";
 
-/** The audit actions the Stripe store writes, beside the core store's. */
+/**
+ * The audit actions the Stripe store writes, beside the core store's. `store.connect.refused` is no longer written (the
+ * connect through Boosters Rocket was removed, issue #236), but keeps its words so old rows still read.
+ */
 const ACTIONS = ["store.connected", "store.disconnected", "store.connect.refused", "store.stock.set"] as const;
 
 export const stripe = {
@@ -31,13 +34,6 @@ export const stripe = {
   runJobs: async () => [],
   health: async () => [],
   slots: {
-    // What it holds through Boosters Rocket Connect, the core's registration: an account through the relay, or a connect in progress.
-    "connect.holds": {
-      name: "Stripe", settings: { href: "/staff/settings/store", label: "Store settings" },
-      connect: { href: "/staff/settings/store", label: "Connect Stripe" },
-      held: async (tx) => (await import("@/plugins/stripe/connection")).relayHold(tx),
-      connected: async () => (await (await import("@/plugins/stripe/connection")).stripeView()).connected,
-    },
     "store.catalog": {
       read: async () => (await import("@/plugins/stripe/catalog")).readStripeCatalog(),
       manageUrl: "https://dashboard.stripe.com/products",

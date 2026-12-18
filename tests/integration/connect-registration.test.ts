@@ -2,8 +2,8 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vites
 import { asc, eq } from "drizzle-orm";
 
 // Settings, Boosters Rocket Connect: the portal's one registration with the relay, moved from QuickBooks' setup into
-// the core so a club with no QuickBooks can use the shared Square and Stripe apps. Against the Square stub, which
-// stands in for Square and for Boosters Rocket Connect (its Square routes and the registration's check): a club with
+// the core so a club with no QuickBooks can use the shared Square app (Stripe connects only with the club's own key,
+// issue #236). Against the Square stub, which stands in for Square and for Boosters Rocket Connect (its Square routes and the registration's check): a club with
 // Square on and QuickBooks off registers here, then connects Square through the relay, and while it is connected the
 // key and the id stay as they are. Nothing here reaches the real relay: its address is replaced from outside.
 const stubBase = vi.hoisted(() => ({ url: "" }));
@@ -17,7 +17,7 @@ import { secretBox } from "@/lib/crypto/secret-box";
 import { AccessDenied } from "@/lib/guards";
 import { CONNECT_KEY_AAD, signedRelayPost } from "@/lib/connect/relay";
 import { registrationHolds } from "@/lib/connect/registration";
-import { pluginOn, settingsOff } from "@/plugins";
+import { connectHolders, pluginOn, settingsOff } from "@/plugins";
 import { checkConnectAction, makeConnectKeyAction, saveConnectPortalIdAction } from "@/app/staff/(app)/settings/connect/actions";
 import ConnectSettingsPage from "@/app/staff/(app)/settings/connect/page";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
@@ -63,8 +63,13 @@ describe("Boosters Rocket Connect with Square on and QuickBooks off", () => {
     const integrations = await renderPage(IntegrationsPage);
     expect(integrations).toContain('data-integration="connect"');
     expect(integrations).toContain("Not registered");
+    // It names QuickBooks and Square, the services that connect through it: Stripe connects only with the club's own key (issue #236).
+    expect(integrations).toContain("Lets QuickBooks and Square connect through Boosters Rocket");
     let page = await renderPage(ConnectSettingsPage);
     expect(page).toContain("Boosters Rocket Connect");
+    expect(page).toContain("Register this portal once, and QuickBooks and Square can connect through Boosters Rocket");
+    expect(page).toContain("Boosters Rocket connects the portal to QuickBooks and Square once it knows this portal.");
+    expect(page).not.toContain("Stripe");
     expect(page).toContain("Not registered yet");
     expect(page).toContain("Make this portal&#x27;s key");
     // Square, before the registration: it says where to register.
@@ -142,16 +147,12 @@ describe("Boosters Rocket Connect with Square on and QuickBooks off", () => {
     expect(await audits("store.connected")).toEqual([]);
   });
 
-  it("holds the key while Stripe is connected through the relay, or a connect is in progress", async () => {
+  it("holds the key while a Square connect is in progress, and never for Stripe, which connects only with the club's own key (issue #236)", async () => {
     expect(await makeConnectKeyAction(form())).toMatchObject({ ok: true });
     const sealed = secretBox().seal("sk_live_stubkey0000000000", "stripe:key");
-    await db.insert(stripeConnection).values({ way: "relay", accountId: "acct_stub0001", livemode: true, keyCiphertext: sealed.ciphertext, keyKeyId: sealed.keyId });
-    expect(await makeConnectKeyAction(form({ replace: "yes" }))).toEqual({
-      ok: false, errors: ["Stripe is connected through Boosters Rocket with this key. Disconnect first, from Store settings, then make a new key."],
-    });
-    await db.update(stripeConnection).set({ way: null, accountId: null, livemode: null, keyCiphertext: null, keyKeyId: null,
-      stateHash: "s".repeat(64), stateStaffUserId: admin.id, stateExpiresAt: new Date(Date.now() + 9 * 60_000 + 30_000) });
-    expect(await makeConnectKeyAction(form({ replace: "yes" }))).toEqual({ ok: false, errors: ["A connect through Boosters Rocket is in progress. Finish it, or wait 10 minutes, then try again."] });
+    await db.insert(stripeConnection).values({ way: "own", accountId: "acct_stub0001", livemode: true, keyCiphertext: sealed.ciphertext, keyKeyId: sealed.keyId });
+    expect(connectHolders().map((h) => h.key)).not.toContain("stripe");
+    expect(await makeConnectKeyAction(form({ replace: "yes" }))).toMatchObject({ ok: true });
     await db.delete(stripeConnection);
     await db.insert(squareConnection).values({ stateHash: "h".repeat(64), stateMode: "relay", stateEnvironment: "production", stateStaffUserId: admin.id, stateExpiresAt: new Date(Date.now() + 5 * 60_000) });
     const refused = await makeConnectKeyAction(form({ replace: "yes" }));

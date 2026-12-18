@@ -32,7 +32,7 @@ export default async function ConnectSettingsPage() {
   return (
     <main className="wrap single">
       <IntegrationHead of="connect" title="Boosters Rocket Connect" status={row.status}
-        lede="Register this portal once, and QuickBooks, Square and Stripe can connect through Boosters Rocket's shared apps. The club needs no app of its own." />
+        lede="Register this portal once, and QuickBooks and Square can connect through Boosters Rocket's shared apps. The club needs no app of its own." />
       {holds.length > 0 && (
         // Why the key and the id can't change is said once, in the registration below; this names who holds them.
         <Card title="Using this registration" titleId="connect-held-h">

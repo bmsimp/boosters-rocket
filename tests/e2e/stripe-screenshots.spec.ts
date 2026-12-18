@@ -6,8 +6,8 @@ import { E2E_STORE } from "./store-seed";
 
 /**
  * Pictures of the Stripe store (slice P2 of docs/superpowers/specs/2026-11-29-store-plugin-design.md) for the owner to
- * look at, not a check of pixels: Settings › Store with Stripe chosen and not yet connected (its Connect Stripe step,
- * and the club's own key in its Drawer), connected, the Stripe stock page with a product's Set stock Drawer open, and
+ * look at, not a check of pixels: Settings › Store with Stripe chosen and not yet connected (its step, and the club's
+ * own key in its Drawer, the only way since issue #236), connected, the Stripe stock page with a product's Set stock Drawer open, and
  * the checkout hand-off a family sees (the Bag's Pay on Stripe, and its order waiting while Stripe is asked), at each
  * project's width. Saved under test-results/screenshots/, which the focused run uploads as "screenshots". The seed's
  * store is the portal's own: Stripe is turned on and its rows put in for the pictures, and all of it taken away after.
@@ -27,13 +27,10 @@ const ID = {
   teeYS: "57a0e000-0000-4000-8000-0000000005b1", teeAL: "57a0e000-0000-4000-8000-0000000005b2", pinOne: "57a0e000-0000-4000-8000-0000000005b3",
   order: "57a0e000-0000-4000-8000-0000000005c1",
 };
-/** A public key's shape, for a registration the pictures need only to exist: it signs nothing, since nothing is pressed. */
-const FAKE_PUBLIC_KEY = "A".repeat(43);
 
 test("the Stripe store, for the owner to look at", async ({ page, context }, info) => {
   const [on] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = 'plugins.on'`;
   const [where] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = 'store.where'`;
-  const hadRelay = (await sql`SELECT 1 FROM qbo_relay`).length > 0;
   // The signed-in family's own (tests/e2e/store-seed.ts): its paid order's family and who placed it.
   const [fam] = await sql<{ family_id: string; parent_id: string }[]>`SELECT family_id, placed_by AS parent_id FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
   // The family's own bag holds the portal's items, which a Stripe store wouldn't sell: set aside for the pictures, and put back.
@@ -42,14 +39,12 @@ test("the Stripe store, for the owner to look at", async ({ page, context }, inf
     await sql`DELETE FROM store_bag_line WHERE family_id = ${fam!.family_id}`;
     await sql`UPDATE setting SET value = ${sql.json([...((on?.value as string[] | undefined) ?? []).filter((k) => k !== "stripe"), "stripe"])} WHERE key = 'plugins.on'`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "stripe" })} WHERE key = 'store.where'`;
-    if (!hadRelay) {
-      await sql`INSERT INTO qbo_relay (public_key, private_key_ciphertext, private_key_key_id, key_made_at, portal_id, portal_id_saved_at)
-        VALUES (${FAKE_PUBLIC_KEY}, 'unused', 'unused', now(), 'brp_e2e0screenshot01', now())`;
-    }
 
-    // 1. Stripe chosen, not connected: Connect Stripe, and the club's own key in its Drawer.
+    // 1. Stripe chosen, not connected: the club's own key, its one way, and its Drawer.
     await page.goto("/staff/settings/store");
-    await expect(page.getByRole("button", { name: "Connect Stripe" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Use the club's own Stripe key" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Connect Stripe" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Register this portal" })).toHaveCount(0);
     await settle(page);
     await page.screenshot(shot("stripe-connect", info.project.name));
     await page.goto("/staff/settings/store?stripe=own-key");
@@ -60,7 +55,7 @@ test("the Stripe store, for the owner to look at", async ({ page, context }, inf
     // 2. Connected, with its products copied in and the family's order waiting on Stripe.
     await sql`INSERT INTO stripe_connection (way, account_id, account_name, livemode, key_ciphertext, key_key_id, webhook_endpoint_id, webhook_secret_ciphertext,
         webhook_secret_key_id, connected_at)
-      VALUES ('relay', 'acct_1E2eScreenshot', 'Marching Band Boosters', true, 'unused', 'unused', 'we_e2eScreenshot', 'unused', 'unused', now())`;
+      VALUES ('own', 'acct_1E2eScreenshot', 'Marching Band Boosters', true, 'unused', 'unused', 'we_e2eScreenshot', 'unused', 'unused', now())`;
     await sql`INSERT INTO store_item (id, source, source_id, name, description, shown, place) VALUES
       (${ID.tee}, 'stripe', 'prod_E2eTee', 'Band T-shirt', 'Soft cotton, this year''s show on the front.', true, 1),
       (${ID.pin}, 'stripe', 'prod_E2ePin', 'Spirit pin', '', false, 2)`;
@@ -111,7 +106,6 @@ test("the Stripe store, for the owner to look at", async ({ page, context }, inf
     await sql`DELETE FROM store_option WHERE id IN (${ID.teeYS}, ${ID.teeAL}, ${ID.pinOne})`;
     await sql`DELETE FROM store_item WHERE id IN (${ID.tee}, ${ID.pin})`;
     await sql`DELETE FROM stripe_connection`;
-    if (!hadRelay) await sql`DELETE FROM qbo_relay WHERE portal_id = 'brp_e2e0screenshot01'`;
     await sql`UPDATE setting SET value = ${sql.json((on?.value ?? []) as string[])} WHERE key = 'plugins.on'`;
     await sql`UPDATE setting SET value = ${sql.json((where?.value ?? { where: "portal" }) as { where: string })} WHERE key = 'store.where'`;
   }

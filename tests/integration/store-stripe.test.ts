@@ -1,12 +1,15 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { asc, eq } from "drizzle-orm";
 
-// Stripe and the relay's Stripe half, faked on one local server (tests/helpers/stripe-stub.ts): nothing here calls Stripe.
+// Stripe, faked on one local server (tests/helpers/stripe-stub.ts), which also stands at the relay's address to record
+// any call to its old Stripe routes: nothing here calls Stripe or Boosters Rocket Connect.
 const base = vi.hoisted(() => ({ url: "" }));
 vi.mock("@/plugins/stripe/api-base", () => ({ stripeApiBase: () => base.url }));
 vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => base.url }));
 
-import { asStaff, redirectOf, signedOut } from "../helpers/signed-in";
+import { asStaff, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { AccessDenied } from "@/lib/guards";
 import { auditLog, qboRelay, setting, storeItem, storeOption, storeOrder, stripeConnection } from "@/lib/db/schema";
@@ -17,8 +20,7 @@ import { readBackOrders } from "@/lib/store/read-back";
 import { syncCatalog } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
 import { installedPlugin, PLUGINS_ON_KEY } from "@/plugins/index";
-import { connectOwnKeyAction, connectStripeAction, disconnectStripeAction, setStripeStockAction } from "@/app/staff/(app)/store/stripe/actions";
-import { GET as callback } from "@/app/api/stripe/callback/route";
+import { connectOwnKeyAction, disconnectStripeAction, setStripeStockAction } from "@/app/staff/(app)/store/stripe/actions";
 import { POST as webhook } from "@/app/api/store/webhook/[key]/route";
 import { STRIPE_AAD } from "@/plugins/stripe/keys";
 import { signatureHolds } from "@/plugins/stripe/webhook";
@@ -31,14 +33,14 @@ import { startStripeStub, type StripeStub } from "../helpers/stripe-stub";
 
 /**
  * The Stripe store plugin, slice P2 of docs/superpowers/specs/2026-11-29-store-plugin-design.md: connecting the club's
- * account with its own key or through Boosters Rocket (the relay), its Products and Prices copied with the portal's
+ * account with its own key (the only way since issue #236: nothing goes through Boosters Rocket Connect), its Products and Prices copied with the portal's
  * stock, one Checkout Session per order, and Stripe's signed notices, which only name Sessions to read back. The key
  * and the webhook's secret are kept sealed and never reach an audit row.
  */
 // Keys of Stripe's shape, made up and joined at run time, so no scanner takes the source for a real key.
 const fakeKey = (kind: string, body: string) => [kind, "live", `FAKE${body}`].join("_");
 const LIVE_KEY = fakeKey("sk", "ClubOwnKeyAbcdefghij0123456789");
-const RELAY_KEY = fakeKey("sk", "ConnectAccessTokenXyz9876543210");
+const OTHER_KEY = fakeKey("sk", "AnotherAccountsKeyXyz98765432");
 const PORTAL_ID = "brp_test0portal0id01";
 
 let stub: StripeStub;
@@ -79,7 +81,7 @@ beforeEach(async () => {
   signedOut();
   stub.reset();
   stub.keys.set(LIVE_KEY, { accountId: "acct_1ClubOwn", name: "Marching Band Boosters", livemode: true });
-  stub.keys.set(RELAY_KEY, { accountId: "acct_1Connected", name: "Band Boosters via Connect", livemode: true });
+  stub.keys.set(OTHER_KEY, { accountId: "acct_1Another", name: "Another club", livemode: true });
   stub.products.push({ id: "prod_Tee", name: "Band T-shirt", description: "Soft cotton." }, { id: "prod_Pin", name: "Spirit pin", description: null },
     { id: "prod_Old", name: "Old hoodie", description: null, active: false });
   stub.prices.push(
@@ -122,7 +124,7 @@ describe("connecting with the club's own key", () => {
     expect(all).not.toContain(LIVE_KEY);
     expect(all).not.toContain(hook!.secret);
     // A second account while one is connected is refused, and nothing else is made.
-    expect(await connectOwnKeyAction(RELAY_KEY)).toMatchObject({ ok: false, errors: ["Stripe is already connected. Disconnect it first to connect another account."] });
+    expect(await connectOwnKeyAction(OTHER_KEY)).toMatchObject({ ok: false, errors: ["Stripe is already connected. Disconnect it first to connect another account."] });
     expect(stub.webhooks.size).toBe(1);
   });
 
@@ -141,99 +143,26 @@ describe("connecting with the club's own key", () => {
     asStaff(admin);
     await expect(connectOwnKeyAction(LIVE_KEY)).rejects.toBeInstanceOf(AccessDenied);
     expect(await row()).toBeUndefined();
-    const off = await callback(new Request("http://localhost/api/stripe/callback?code=x&state=y"));
-    expect(off.status).toBe(404);
   });
 });
 
-describe("connecting through Boosters Rocket", () => {
-  async function registered() {
+describe("no way through Boosters Rocket (issue #236)", () => {
+  it("has no callback route, and the portal's code names none of the relay's Stripe routes", () => {
+    const root = path.resolve(__dirname, "../..");
+    expect(existsSync(path.join(root, "src/app/api/stripe"))).toBe(false);
+    const files = (readdirSync(path.join(root, "src"), { recursive: true }) as string[]).filter((f) => /\.(tsx?|mjs)$/.test(f));
+    expect(files.filter((f) => readFileSync(path.join(root, "src", f), "utf8").includes("/v1/stripe/"))).toEqual([]);
+  });
+
+  it("connects and disconnects with no call to the relay, even with the portal registered there", async () => {
     const key = await newRelayKey();
-    const sealed = secretBox().seal(key.privateKeyPkcs8, "qbo:relay-key");
+    const sealed = secretBox().seal(key.privateKeyPkcs8, CONNECT_KEY_AAD);
     await db.insert(qboRelay).values({ publicKey: key.publicKey, privateKeyCiphertext: sealed.ciphertext, privateKeyKeyId: sealed.keyId, keyMadeAt: new Date(), portalId: PORTAL_ID, portalIdSavedAt: new Date() });
-    stub.portals.set(PORTAL_ID, key.publicKey);
-  }
-  const back = (q: Record<string, string>) => callback(new Request(`http://localhost/api/stripe/callback?${new URLSearchParams(q)}`));
-
-  it("sends the Admin to the relay with a single-use state, and keeps the account only for that state, once", async () => {
-    await registered();
-    asStaff(admin);
-    const go = await redirectOf(connectStripeAction());
-    expect(go).toMatch(new RegExp(`^${stub.base}/v1/stripe/connect/go/[A-Za-z0-9_-]{16,}$`));
-    const state = stub.started[0]!;
-    expect((await row())!.stateHash).not.toContain(state);
-    // A return with another state stores nothing, and leaves the connect in progress as it was.
-    const wrong = await back({ code: stub.grantFor("not-the-state", { accountId: "acct_1Connected", key: RELAY_KEY, livemode: true }), state: "not-the-state" });
-    expect(wrong.headers.get("location")).toBe("http://localhost:3000/staff/settings/store");
-    expect((await row())!.way).toBeNull();
-    expect((await row())!.stateHash).not.toBeNull();
-    // Another Admin can't finish this one's connect.
-    const other = await seedStaff({ email: "other-admin@club.test", admin: true });
-    asStaff(other);
-    await back({ code: stub.grantFor(state, { accountId: "acct_1Connected", key: RELAY_KEY, livemode: true }), state });
-    expect((await row())!.way).toBeNull();
-    // This Admin, this state: connected, with the account's name read from Stripe with its key.
-    asStaff(admin);
-    await redirectOf(connectStripeAction());
-    const fresh = stub.started[1]!;
-    const code = stub.grantFor(fresh, { accountId: "acct_1Connected", key: RELAY_KEY, livemode: true });
-    const ok = await back({ code, state: fresh });
-    expect(ok.headers.get("location")).toBe("http://localhost:3000/staff/settings/store");
-    expect(ok.headers.get("cache-control")).toBe("no-store");
-    expect(await row()).toMatchObject({ way: "relay", accountId: "acct_1Connected", accountName: "Band Boosters via Connect", livemode: true, stateHash: null });
-    expect((await db.select().from(storeItem)).length).toBe(2);
-    // The same return again: the state is spent.
-    await back({ code, state: fresh });
-    expect((await auditsOf("store.connected"))).toHaveLength(1);
-    expect((await auditsOf("store.connect.refused")).map((r) => (r.after as { reason: string }).reason)).toEqual(["state", "state", "state"]);
-    expect(JSON.stringify(await db.select().from(auditLog))).not.toContain(RELAY_KEY);
-  });
-
-  it("refuses an account whose key isn't the account's, or a key of the other mode", async () => {
-    await registered();
-    asStaff(admin);
-    await redirectOf(connectStripeAction());
-    await back({ code: stub.grantFor(stub.started[0]!, { accountId: "acct_1SomeoneElse", key: RELAY_KEY, livemode: true }), state: stub.started[0]! });
-    expect((await row())!.way).toBeNull();
-    await redirectOf(connectStripeAction());
-    await back({ code: stub.grantFor(stub.started[1]!, { accountId: "acct_1Connected", key: RELAY_KEY, livemode: false }), state: stub.started[1]! });
-    expect((await row())!.way).toBeNull();
-    expect((await auditsOf("store.connect.refused")).map((r) => (r.after as { reason: string }).reason)).toEqual(["key", "code"]);
-  });
-
-  it("keeps nothing when the registration changed while the connect was under way", async () => {
-    await registered();
-    asStaff(admin);
-    await redirectOf(connectStripeAction());
-    // Between the redemption and the store, the portal's key is replaced (the state was spent, so nothing held it).
-    stub.beforeAccountRead = async () => {
-      const key = await newRelayKey();
-      const sealed = secretBox().seal(key.privateKeyPkcs8, "qbo:relay-key");
-      await db.update(qboRelay).set({ publicKey: key.publicKey, privateKeyCiphertext: sealed.ciphertext, privateKeyKeyId: sealed.keyId, portalId: null });
-    };
-    await back({ code: stub.grantFor(stub.started[0]!, { accountId: "acct_1Connected", key: RELAY_KEY, livemode: true }), state: stub.started[0]! });
-    expect(await row()).toMatchObject({ way: null, accountId: null, keyCiphertext: null, refusal: "code" });
-    expect([...stub.webhooks.values()]).toEqual([]);
-    expect((await auditsOf("store.connected"))).toHaveLength(0);
-  });
-
-  it("with no registration, starts nothing and says why", async () => {
-    asStaff(admin);
-    expect(await redirectOf(connectStripeAction())).toBe("/staff/settings/store");
-    expect(stub.started).toEqual([]);
-    expect((await row())!.refusal).toBe("not_registered");
-  });
-
-  it("Disconnect deauthorizes the account at the relay and takes the webhook endpoint off", async () => {
-    await registered();
-    asStaff(admin);
-    await redirectOf(connectStripeAction());
-    await back({ code: stub.grantFor(stub.started[0]!, { accountId: "acct_1Connected", key: RELAY_KEY, livemode: true }), state: stub.started[0]! });
-    expect(stub.webhooks.size).toBe(1);
+    await connectedWithOwnKey();
+    expect(await row()).toMatchObject({ way: "own", accountId: "acct_1ClubOwn" });
     expect(await disconnectStripeAction()).toEqual({ ok: true, message: "Stripe is disconnected." });
     expect(stub.webhooks.size).toBe(0);
-    expect(stub.deauthorized).toEqual(["acct_1Connected"]);
-    expect(await row()).toMatchObject({ way: null, accountId: null, keyCiphertext: null, webhookSecretCiphertext: null });
+    expect(stub.relayCalls).toEqual([]);
   });
 });
 

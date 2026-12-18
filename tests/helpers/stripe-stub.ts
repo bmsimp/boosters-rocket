@@ -1,9 +1,9 @@
-// A fake Stripe, and the Stripe half of a fake Boosters Rocket Connect: one HTTP server on a free port. As Stripe, it
-// answers the calls the Stripe store plugin makes (src/plugins/stripe/), in Stripe's shapes, for the keys it knows: the
-// account, webhook endpoints, Products and Prices, and Checkout Sessions (made, read with their payment expanded,
-// expired, listed by payment). As the relay, it checks every signed request as the relay does (the portal's
-// registered public key and the signature over the body; tests/helpers/relay-stub.ts) and answers the Stripe connect's
-// start, redeem and deauthorize. Set both by replacing the modules that name them:
+// A fake Stripe: one HTTP server on a free port. It answers the calls the Stripe store plugin makes
+// (src/plugins/stripe/), in Stripe's shapes, for the keys it knows: the account, webhook endpoints, Products and Prices,
+// and Checkout Sessions (made, read with their payment expanded, expired, listed by payment). It stands at Boosters
+// Rocket Connect's address too, only to record any call to the relay's old Stripe routes (`/v1/stripe/...`): since
+// issue #236 the plugin makes none, and the tests check `relayCalls` stays empty. Set both by replacing the modules
+// that name them:
 //
 //   const base = vi.hoisted(() => ({ url: "" }));
 //   vi.mock("@/plugins/stripe/api-base", () => ({ stripeApiBase: () => base.url }));
@@ -11,7 +11,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { canonical } from "@/lib/connect/sign";
 
 export type StubPrice = { id: string; product: string; nickname: string | null; unit_amount: number | null; currency?: string; type?: string; active?: boolean; created?: number };
 export type StubProduct = { id: string; name: string; description: string | null; active?: boolean };
@@ -34,14 +33,10 @@ export type StripeStub = {
   webhooks: Map<string, { url: string; secret: string; events: string[]; key: string }>;
   /** Refuse to make a webhook endpoint (an address Stripe can't reach). */
   refuseWebhook: boolean;
-  /** Run once before the account is read (GET /v1/account): something changing while a connect is under way. */
-  beforeAccountRead: (() => Promise<void>) | null;
   /** Answer a Session's create with this subtotal instead of the prices' (a price changed at Stripe meanwhile). */
   subtotalOverride: number | null;
-  /** The relay's half: registered portals (id to public key), the states it was asked to start, and the deauthorized accounts. */
-  portals: Map<string, string>; started: string[]; deauthorized: string[];
-  /** The redemption code the relay would hand the browser back with, for this state and account. */
-  grantFor(portalState: string, g: { accountId: string; key: string; livemode: boolean }): string;
+  /** Every request that reached the relay's old Stripe routes (`/v1/stripe/...`), by path: none is ever made. */
+  relayCalls: string[];
   /** Pays (or refunds) a Session as Stripe would; a bank debit leaves it complete and unpaid while it clears, or when it fails. */
   pay(id: string, o?: { amountTotal?: number; currency?: string }): void;
   debit(id: string, outcome: "processing" | "requires_payment_method"): void;
@@ -57,15 +52,6 @@ const send = (res: import("node:http").ServerResponse, status: number, body: unk
 };
 const refused = (message: string) => ({ error: { type: "invalid_request_error", message } });
 
-async function holds(publicKey: string, message: string, signature: string): Promise<boolean> {
-  try {
-    const key = await crypto.subtle.importKey("raw", Buffer.from(publicKey, "base64url"), { name: "Ed25519" }, false, ["verify"]);
-    return await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(signature, "base64url"), new TextEncoder().encode(message));
-  } catch {
-    return false;
-  }
-}
-
 /** Stripe's form, as the plugin sent it: every key as written (`line_items[0][price]`). */
 const formOf = (raw: string) => Object.fromEntries(new URLSearchParams(raw));
 
@@ -78,32 +64,11 @@ function sessionView(s: StubSession, expand: boolean) {
 }
 
 export async function startStripeStub(): Promise<StripeStub> {
-  const grants = new Map<string, { portalState: string; accountId: string; key: string; livemode: boolean }>();
   const stub = {
-    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), refuseWebhook: false, beforeAccountRead: null, subtotalOverride: null,
-    portals: new Map(), started: [], deauthorized: [],
+    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), refuseWebhook: false, subtotalOverride: null,
+    relayCalls: [],
   } as unknown as StripeStub;
   let made = 0;
-
-  const relay = async (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, path: string, raw: string) => {
-    const h = (k: string) => String(req.headers[k] ?? "");
-    const publicKey = stub.portals.get(h("x-brc-portal"));
-    if (!publicKey || !(await holds(publicKey, canonical("POST", path, h("x-brc-timestamp"), h("x-brc-nonce"), raw), h("x-brc-signature")))) return send(res, 401, { error: "unauthorized" });
-    const body = JSON.parse(raw) as Record<string, unknown>;
-    if (path === "/v1/stripe/connect/start") {
-      if (typeof body.portal_state !== "string") return send(res, 400, { error: "bad_request" });
-      stub.started.push(body.portal_state);
-      return send(res, 200, { url: `${stub.base}/v1/stripe/connect/go/${randomBytes(24).toString("base64url")}` });
-    }
-    if (path === "/v1/stripe/connect/redeem") {
-      const g = grants.get(String(body.code));
-      grants.delete(String(body.code));
-      if (!g) return send(res, 400, { error: "invalid_code" });
-      return send(res, 200, { portal_state: g.portalState, stripe_user_id: g.accountId, access_token: g.key, livemode: g.livemode, scope: "read_write" });
-    }
-    if (path === "/v1/stripe/deauthorize") { stub.deauthorized.push(String(body.stripe_user_id)); return send(res, 200, { status: "ok" }); }
-    return send(res, 404, { error: "not_found" });
-  };
 
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -111,14 +76,13 @@ export async function startStripeStub(): Promise<StripeStub> {
     req.on("end", () => void (async () => {
       const url = new URL(req.url ?? "/", "http://stub");
       const path = url.pathname, raw = Buffer.concat(chunks).toString("utf8"), verb = req.method ?? "GET";
-      if (path.startsWith("/v1/stripe/")) return relay(req, res, path, raw);
+      if (path.startsWith("/v1/stripe/")) { stub.relayCalls.push(path); return send(res, 404, { error: "not_found" }); }
       const bearer = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""))?.[1] ?? null;
       const form = verb === "POST" ? formOf(raw) : {};
       const query = Object.fromEntries(url.searchParams);
       stub.calls.push({ verb, path, key: bearer, form, query });
       const acct = bearer ? stub.keys.get(bearer) : undefined;
       if (!acct) return send(res, 401, refused("Invalid API Key provided"));
-      if (verb === "GET" && path === "/v1/account" && stub.beforeAccountRead) { const before = stub.beforeAccountRead; stub.beforeAccountRead = null; await before(); }
       if (verb === "GET" && path === "/v1/account") return send(res, 200, { id: acct.accountId, object: "account", settings: { dashboard: { display_name: acct.name } } });
       if (verb === "POST" && path === "/v1/webhook_endpoints") {
         if (stub.refuseWebhook) return send(res, 400, refused("Invalid URL"));
@@ -169,7 +133,6 @@ export async function startStripeStub(): Promise<StripeStub> {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   stub.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  stub.grantFor = (portalState, g) => { const code = randomBytes(24).toString("base64url"); grants.set(code, { portalState, ...g }); return code; };
   stub.pay = (id, o = {}) => {
     const s = stub.sessions.get(id)!;
     s.status = "complete"; s.payment_status = "paid"; s.payment_intent = `pi_${randomBytes(8).toString("hex")}`;
@@ -186,9 +149,9 @@ export async function startStripeStub(): Promise<StripeStub> {
     return `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${body}`, "utf8").digest("hex")}`;
   };
   stub.reset = () => {
-    grants.clear(); made = 0;
+    made = 0;
     stub.calls.length = 0; stub.keys.clear(); stub.products.length = 0; stub.prices.length = 0; stub.sessions.clear(); stub.webhooks.clear();
-    stub.refuseWebhook = false; stub.beforeAccountRead = null; stub.subtotalOverride = null; stub.portals.clear(); stub.started.length = 0; stub.deauthorized.length = 0;
+    stub.refuseWebhook = false; stub.subtotalOverride = null; stub.relayCalls.length = 0;
   };
   stub.close = () => new Promise<void>((r) => server.close(() => r()));
   return stub;

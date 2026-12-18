@@ -13,7 +13,7 @@ const using = (pattern: RegExp) => files.filter((f) => pattern.test(readFileSync
 
 const ROUTE = "src/app/staff/(app)/store/items/move/confirm/route.ts";
 /** Every file that names syncCatalog(): the job, staff's and the worker's paced reads, and Stripe's own. */
-const SYNC_CALLERS = ["src/app/api/stripe/callback/route.ts", "src/app/staff/(app)/store/stripe/actions.ts", "src/lib/store/job.ts", "src/lib/store/pace.ts", "src/lib/store/sync.ts"];
+const SYNC_CALLERS = ["src/app/staff/(app)/store/stripe/actions.ts", "src/lib/store/job.ts", "src/lib/store/pace.ts", "src/lib/store/sync.ts"];
 
 /** A source that names the route anywhere but in its notes: its file in an import, however it is reached, or its address, with anything after it. */
 const reachesRoute = (source: string) => /["'`](?:[^"'`\n]*\/)?move\/confirm(?=["'`?#/])|["'`]\.{1,2}\/(?:[^"'`\n]*\/)?confirm(?:\/route(?:\.ts)?)?["'`]/
