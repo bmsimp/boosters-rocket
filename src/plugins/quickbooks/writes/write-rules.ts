@@ -1,7 +1,7 @@
 import type { RosterWrite } from "@/lib/db/schema";
 import { NO_TOKEN } from "@/plugins/quickbooks/connection/client";
 import { detailKey } from "@/lib/parents/contact-fields";
-import { fieldSignsIn } from "@/lib/parents/email-field";
+import { EMAIL_FIELD_MAX, fieldSignsIn } from "@/lib/parents/email-field";
 import { parseEmailField } from "@/lib/parents/emails";
 import { nameKey } from "../books/names";
 
@@ -135,6 +135,19 @@ export function emailStands(field: string | null, w: Pick<EmailWrite, "role" | "
   const held = befores.find((a) => fieldSignsIn(field, a, rule));
   if (held !== undefined) return { is: "sendable", held };
   return fieldHolds(field, w.to) && !befores.some((a) => fieldHolds(field, a)) ? { is: "in_place" } : { is: "differs" };
+}
+/**
+ * The field a change of sign-in email that may add (`add`, issue #191) sends where the field holds none of the addresses
+ * it replaces: `to` put first on a Parent customer's own record or a member's, added at the end of a family's (the rule
+ * "Send the portal's value" adds by, portalEmailField() in ./writes.ts). `already_there`, the field holds `to`; `too_long`,
+ * the field made would be longer than EMAIL_FIELD_MAX. Pure.
+ */
+export function addedEmailField(field: string | null, w: Pick<EmailWrite, "role" | "to">): { ok: true; field: string } | { ok: false; reason: "already_there" | "too_long" } {
+  if (fieldHolds(field, w.to)) return { ok: false, reason: "already_there" };
+  const kept = (field ?? "").trim();
+  const to = w.to.trim().toLowerCase();
+  const made = kept === "" ? to : emailRuleOf(w) === "first" ? `${to}, ${kept}` : `${kept}, ${to}`;
+  return made.length > EMAIL_FIELD_MAX ? { ok: false, reason: "too_long" } : { ok: true, field: made };
 }
 /** Whether an email field holds this address anywhere in it, whatever the record's rule. */
 export const fieldHolds = (field: string | null, email: string) => parseEmailField(field).usable.includes(email.trim().toLowerCase());

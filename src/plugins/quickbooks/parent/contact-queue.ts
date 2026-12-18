@@ -29,6 +29,13 @@ export const CONTACT_REPLACED_NOTE = "Replaced by a later change to the same det
 /** A QuickBooks customer id, by the client's own rule (isQboId()): digits only. Nothing else is ever queued to be sent. */
 const isCustomerId = (id: string) => /^\d{1,19}$/.test(id);
 
+/**
+ * One record of those a change goes to, for Send the app's to QuickBooks on Accounting links (issue #191): the
+ * membership (null for a family's own phone and address) and its customer. Given, only that record's change is queued,
+ * by the same rules; none of the person's or family's other records.
+ */
+export type OnlyTarget = { guardianId: string | null; qboId: string };
+
 /** One record a change goes to: its customer, the link's version, the membership (none for a family's), the family it is filed under. */
 type Target = { role: ContactWrite["role"]; qboId: string; syncToken: string; guardianId: string | null; familyId: AppFamilyId };
 
@@ -99,11 +106,11 @@ const pick = (d: ContactDetails, fields: readonly Field[]): ContactDetails =>
  * are held for the at-once try that follows the commit, and the worker takes one once its lease has run out.
  */
 export async function queueContactChange(tx: Tx, of: DetailsOf, saved: { change: ContactDetails; was: ContactDetails; now: Required<ContactDetails> },
-  o: { actor: Actor; ip: string | null; queueAs?: QueueAs }): Promise<string[]> {
+  o: { actor: Actor; ip: string | null; queueAs?: QueueAs }, only?: OnlyTarget): Promise<string[]> {
   const found = await targetsOf(tx, of);
   if (found === null) return [];
   const ids: string[] = [];
-  for (const t of found.targets) {
+  for (const t of found.targets.filter((x) => only === undefined || (x.guardianId === only.guardianId && x.qboId === only.qboId))) {
     const sameRecord = and(eq(writeQueue.realmId, found.realmId), eq(writeQueue.targetQboId, t.qboId), sql`${writeQueue.request}->>'op' = 'contact'`,
       t.guardianId === null ? sql`${writeQueue.request}->>'guardianId' is null` : sql`${writeQueue.request}->>'guardianId' = ${t.guardianId}`);
     const open = await tx.select().from(writeQueue).where(and(sameRecord, inArray(writeQueue.state, ["waiting", "stuck", "refused"]))).orderBy(asc(writeQueue.createdAt), asc(writeQueue.id));
@@ -210,12 +217,13 @@ export const EMAIL_ASKED_BY = "the parent";
  * foreign key), which can wait briefly for a staff write holding that row FOR UPDATE; the comment above lockedPerson()
  * says why that is safe, and what a new writer must not do.
  */
-export async function queueEmailChange(tx: Tx, parentId: string, change: { from: string; to: string }, o: { actor: Actor; ip: string | null }): Promise<string[]> {
+export async function queueEmailChange(tx: Tx, parentId: string, change: { from: string; to: string }, o: { actor: Actor; ip: string | null },
+  only?: OnlyTarget & { add?: true }): Promise<string[]> {
   const found = await emailTargetsOf(tx, parentId);
   if (found === null) return [];
   const to = change.to.trim().toLowerCase();
   const ids: string[] = [];
-  for (const t of found.targets) {
+  for (const t of found.targets.filter((x) => only === undefined || (x.guardianId === only.guardianId && x.qboId === only.qboId))) {
     const sameRecord = and(eq(writeQueue.realmId, found.realmId), eq(writeQueue.targetQboId, t.qboId), sql`${writeQueue.request}->>'op' = 'email'`,
       t.guardianId === null ? sql`${writeQueue.request}->>'guardianId' is null` : sql`${writeQueue.request}->>'guardianId' = ${t.guardianId}`);
     const open = await tx.select().from(writeQueue).where(and(sameRecord, inArray(writeQueue.state, ["waiting", "stuck", "refused"]))).orderBy(asc(writeQueue.createdAt), asc(writeQueue.id));
@@ -242,7 +250,7 @@ export async function queueEmailChange(tx: Tx, parentId: string, change: { from:
     // Back to the address the oldest open change replaced, with nothing that may have been sent: nothing to send.
     if (from === to && !orFrom.length) continue;
     const write: EmailWrite = { op: "email", role: t.role, qboId: t.qboId, syncToken: t.syncToken, from, to,
-      ...(orFrom.length ? { orFrom } : {}), ...(t.guardianId !== null ? { guardianId: t.guardianId } : {}) };
+      ...(orFrom.length ? { orFrom } : {}), ...(t.guardianId !== null ? { guardianId: t.guardianId } : {}), ...(only?.add ? { add: true as const } : {}) };
     const [item] = await tx.insert(writeQueue).values({
       realmId: found.realmId, request: write, targetQboId: t.qboId, familyId: t.familyId, studentId: null,
       state: "waiting", sent: false, tries: 0, lastCode: null, nextTryAt: new Date(), ...(o.actor.door === "staff" ? { askedBy: o.actor.id, askedByLabel: o.actor.label } : { askedBy: null, askedByLabel: EMAIL_ASKED_BY }),

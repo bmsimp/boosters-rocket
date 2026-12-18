@@ -87,14 +87,18 @@ describe("Show details", () => {
     expect(r.details).toEqual({
       family: "Rivera Family",
       portal: {
-        guardians: [{ name: "Ana Rivera", email: "ana@example.com", emailMark: "matched", phone: "(555) 010-2000", phoneMark: "matched", blocked: false }],
+        whose: "person",
+        guardians: [{ id: expect.any(String), name: "Ana Rivera", email: "ana@example.com", emailMark: "matched", phone: "(555) 010-2000", phoneMark: "matched",
+          address: null, addressMark: null, blocked: false }],
+        own: null,
         students: [{ name: "Leo Rivera", mark: "matched" }],
       },
       books: {
-        name: "Rivera Family", email: "ana@example.com", emailMark: "matched", phone: "555.010.2000", phoneMark: "matched",
+        name: "Rivera Family", email: "ana@example.com", emailMark: "matched", phone: "555.010.2000", phoneMark: "matched", address: null, addressMark: null,
         under: [{ name: "Ana Rivera", kind: "parent", active: true, mark: "matched" }, { name: "Leo Rivera", kind: "student", active: true, mark: "matched" }],
       },
       possible: [],
+      contacts: [],
       confirms: "Confirm this link marks it as checked, with Leo Rivera.",
     });
     const audits = await detailAudits();
