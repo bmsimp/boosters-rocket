@@ -39,7 +39,7 @@ export const CONNECT_REGISTRATION_WORDS: RegistrationWords = {
   comeBack: "come back here",
 };
 
-/** "QuickBooks", "QuickBooks and Square", "QuickBooks, Square and Stripe". */
+/** "QuickBooks", "QuickBooks and Square", "A, B and C". */
 export const namesInWords = (names: readonly string[]): string =>
   names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
