@@ -413,6 +413,8 @@ test("Accounting links' Show details with contact differences, for the owner to 
     await sql`INSERT INTO audit_log (door, actor_label, action, target_type, target_id) VALUES ('parent', 'contacts-picture', 'signin', 'parent', ${ana!.id})`;
     await page.goto("/staff/links");
     const families = page.getByRole("region", { name: "Families" });
+    // Rivera's differences are all contact details: its Show details is the row's press, tonal (the owner's word of 2026-12-17).
+    await expect(families.getByRole("button", { name: /^Show details\s*:\s*Rivera Family$/ })).toHaveClass(/btn-tonal/);
     await families.getByRole("button", { name: /^Show details\s*:\s*Rivera Family$/ }).click();
     const panel = page.getByRole("region", { name: "Details: Rivera Family" });
     await expect(panel.getByRole("button", { name: /Send the app's to QuickBooks/ }).first()).toBeVisible();

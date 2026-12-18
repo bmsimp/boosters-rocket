@@ -60,12 +60,15 @@ const panelId = (familyId: string) => `links-more-${familyId}`;
 
 const CHEVRON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>;
 
-/** The row's Show details button. Its accessible name names the family too. */
-export function DetailsToggle({ familyId, family }: { familyId: string; family: string }) {
+/**
+ * The row's Show details button. Its accessible name names the family too. `main`: the row's one press (its
+ * differences are all contact details, settled here alone), drawn tonal rather than as text.
+ */
+export function DetailsToggle({ familyId, family, main = false }: { familyId: string; family: string; main?: boolean }) {
   const { open, toggle } = useContext(Ctx);
   const isOpen = open.has(familyId);
   return (
-    <button type="button" className="btn btn-text btn-sm links-toggle" aria-expanded={isOpen} aria-controls={panelId(familyId)} onClick={() => toggle(familyId)}>
+    <button type="button" className={`btn ${main ? "btn-tonal links-toggle-main" : "btn-text"} btn-sm links-toggle`} aria-expanded={isOpen} aria-controls={panelId(familyId)} onClick={() => toggle(familyId)}>
       {isOpen ? "Hide details" : "Show details"}<span className="visually-hidden">: {family}</span>{CHEVRON}
     </button>
   );

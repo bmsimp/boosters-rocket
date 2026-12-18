@@ -1294,6 +1294,8 @@ main.wrap.single > .page-head + p { margin-top: var(--s4); }
 .links-toggle { --btn-fg: var(--on-surface-variant); font: var(--label-m); }
 .links-toggle svg { width: 20px; height: 20px; transition: transform var(--spring-fast-dur) var(--spring-fast); }
 .links-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* The row's one press when its differences are all contact details (issue #191): tonal, on one line. */
+.links-toggle.links-toggle-main { --btn-fg: var(--on-secondary-container); white-space: nowrap; }
 .table tr.t-more:has(> td > .links-more[hidden]) { display: none; }
 .table tr.t-more > td { border-top: 0; padding-top: 0; padding-bottom: var(--s4); height: auto; }
 @media (hover: hover) { .table tbody tr.t-more:hover > * { background: var(--card); } }
@@ -1335,7 +1337,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .links-table td { display: block; }
   .links-table .t-label { display: none; }
   .links-table .links-acts-cell { justify-content: flex-start; }
-  .links-table .links-toggle { margin-left: -12px; }
+  .links-table .links-toggle:not(.links-toggle-main) { margin-left: -12px; }
   .links-cmp { grid-template-columns: 1fr; gap: var(--s2); }
   .links-cmp dl { grid-template-columns: 5.5rem minmax(0, 1fr); }
 }

@@ -297,6 +297,12 @@ function Match({ row }: { row: LinkRow }) {
   );
 }
 
+/**
+ * Whether the row's differences are all contact details (issue #191): they are settled in Show details alone, so its
+ * toggle is the row's press, drawn tonal (the owner's word of 2026-12-17), and the row has no Settle press.
+ */
+const onlyContacts = (row: LinkRow) => row.status.key === "with_differences" && row.differences.length > 0 && row.differences.every((d) => d.kind === "contact");
+
 /** Whether the screen offers a Review drawer for the row: every row it can say anything about (not a family it can't check). */
 const hasReview = (row: LinkRow) => row.status.key !== "not_checked";
 
@@ -555,7 +561,7 @@ export default async function AccountingLinksPage({ searchParams }: { searchPara
     { key: "match", header: "Match in your books", cell: (r) => <Match row={r} /> },
     { key: "do", header: "Actions", quiet: true, cell: (r) => (
       <span className="links-acts-cell">
-        <DetailsToggle familyId={String(r.familyId)} family={r.name} />
+        <DetailsToggle familyId={String(r.familyId)} family={r.name} main={onlyContacts(r)} />
         <MainAction row={r} tag={tag} w={w} />
         {hasReview(r) && <ReviewDrawer row={r} tag={tag} maySend={maySend} w={w} />}
       </span>
