@@ -14,8 +14,10 @@ const REPO = "bmsimp/boosters-rocket";
 const MAIN = "main";
 const THROTTLE_MS = 10 * 60_000;
 export const IDLE_MS = 30 * 60_000;
-// Ignored by git and made again by a command. Any other ignored file (.env, .reviews/) keeps its worktree.
+// Ignored by git and made again by a command. Any other ignored file (.env) keeps its worktree.
 const REGENERATED = /^(?:(?:.*\/)?node_modules|\.pnpm-store|\.next|out|build|coverage|\.e2e|test-results|playwright-report|next-env\.d\.ts|[^/]*\.tsbuildinfo)(?:\/|$)/;
+// A builder's working notes: once its pull request has merged, what should last is in the PR body.
+const NOTES = /^(?:\.reviews|\.impeccable)(?:\/|$)/;
 // A worker in any other state, a new one included, counts as running.
 const SETTLED = new Set(["succeeded", "failed", "canceled", "cancelled", "abandoned", "stopped", "blocked"]);
 
@@ -35,11 +37,11 @@ export function idleChat(w, now) {
   return times.length > 0 && now - Math.max(...times) >= IDLE_MS;
 }
 
-/** Why git says the worktree still holds something of its own, or null. */
-export function leftovers(status) {
+/** Why git says the worktree still holds something of its own, or null. With `merged`, review notes don't count. */
+export function leftovers(status, { merged = false } = {}) {
   for (const line of status.split("\n").filter(Boolean)) {
     const name = line.slice(3).replace(/^"|"$/g, "");
-    if (line.startsWith("!!") ? !REGENERATED.test(name) : true) return line.startsWith("!!") ? `it holds ${name}` : `uncommitted ${name}`;
+    if (line.startsWith("!!") ? !REGENERATED.test(name) && !(merged && NOTES.test(name)) : true) return line.startsWith("!!") ? `it holds ${name}` : `uncommitted ${name}`;
   }
   return null;
 }
@@ -98,7 +100,7 @@ export function sweep({ run, now, exists }, { here, dryRun = false }) {
     // main takes merge commits only, so a merged branch has no commit that main lacks.
     const own = Number(git(where, "rev-list", "--count", "HEAD", "--not", `origin/${MAIN}`).trim());
     if (own !== 0) { keep(`${own} commits that aren't on ${MAIN}`, Boolean(merged)); continue; }
-    const left = leftovers(git(where, "status", "--porcelain", "--ignored", "--untracked-files=normal"));
+    const left = leftovers(git(where, "status", "--porcelain", "--ignored", "--untracked-files=normal"), { merged: Boolean(merged) });
     if (left) { keep(left, true); continue; }
 
     const label = `${name} (${merged ? `PR #${merged.number} merged` : "finished, no pull request"})`;

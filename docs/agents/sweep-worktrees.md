@@ -6,9 +6,9 @@ Orca leaves an automation's chat and worktree open when its agent finishes. The 
 - its pull request merged; or it has none, an automation started it and its agent marked it `completed` (triage);
 - nothing is open in it, or only an automation's chat whose agent is done, with no question open, and idle for 30 minutes;
 - every commit is on `main`, and nothing is uncommitted;
-- the only ignored files in it are ones a command makes again (`node_modules/`, `.next/`, test output).
+- the only ignored files in it are ones a command makes again (`node_modules/`, `.next/`, test output), or, once its pull request has merged, a builder's review notes (`.reviews/`, `.impeccable/`: what should last is in the PR body).
 
-**Kept**: anything else. That includes a pinned workspace, the session's own worktree, a running worker's, an open or closed pull request, one labelled `needs-owner`, leftover `.reviews/` notes or `.env` files, and anything Orca doesn't report clearly. A merged worktree kept because something is left in it is named in the session that swept.
+**Kept**: anything else. That includes a pinned workspace, the session's own worktree, a running worker's, an open or closed pull request, one labelled `needs-owner`, `.env` files, `.reviews/` notes in a worktree with no merged pull request, and anything Orca doesn't report clearly. A merged worktree kept because something is left in it is named in the session that swept.
 
 - To keep a finished chat, pin its workspace.
 - What Brian needs after a chat closes has to be on the pull request or the issue: the chat's last message goes with it.
