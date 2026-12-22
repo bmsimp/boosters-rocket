@@ -8,7 +8,9 @@ import FamiliesHub from "@/app/staff/(app)/families/page";
 import SeasonHub from "@/app/staff/(app)/season/page";
 import MoneyHub from "@/app/staff/(app)/money/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
-import { setting } from "@/lib/db/schema";
+import { setting, staffUser } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { healthSwitchedOn } from "../helpers/student-health";
 
 /** Each entry is shown only to someone who can open the page it leads to. */
 const SEASONS = 'href="/staff/seasons"', PROGRESS = 'href="/staff/seasons/progress"', HEALTH = 'href="/staff/settings/health"';
@@ -162,6 +164,21 @@ describe("the staff menu", () => {
     await resetDb();
     await staffWith("Roster.Read", "Parents.ReadWrite");
     expect(await menu()).not.toContain('href="/staff/messages"');
+  });
+
+  it("shows Students' health details only to a reader an Admin named, and to no Admin for being one", async () => {
+    await healthSwitchedOn();
+    await asAdmin();
+    expect(await menu()).not.toContain('href="/staff/student-health"');
+    expect(await renderPage(FamiliesHub)).not.toContain('href="/staff/student-health"');
+    await resetDb();
+    await staffWith("Season.Steps.Read");
+    const [helper] = await db.select().from(staffUser);
+    await healthSwitchedOn({ readers: [helper!] });
+    expect(await entries()).toEqual(["Home", "Families: Students&#x27; health details", "Season: Seasons"]);
+    expect(await renderPage(FamiliesHub)).toContain('href="/staff/student-health"');
+    await db.delete(setting).where(eq(setting.key, "student_health")); // off: no one's
+    expect(await entries()).toEqual(["Home", "Season: Seasons"]);
   });
 
   it("shows Volunteer credit only to someone who may change credit, even without the events", async () => {

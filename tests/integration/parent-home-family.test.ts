@@ -511,7 +511,12 @@ describe("Family", () => {
     asParent(a.identity);
     const html = await renderPage(FamilyPage);
     expect(html).toContain(`<h1 class="page-title">Alderquist Family</h1>`);
-    for (const name of A_STUDENTS) expect(html).toContain(`<span class="list-title">${name}</span>`);
+    // Each student in a card of their own while the club keeps health details, with the way to theirs; else a plain list.
+    for (const name of A_STUDENTS) expect(html).toMatch(new RegExp(`<h2[^>]*>${name}</h2>`));
+    await db.delete(setting).where(eq(setting.key, "student_health"));
+    const off = await renderPage(FamilyPage);
+    for (const name of A_STUDENTS) expect(off).toContain(`<span class="list-title">${name}</span>`);
+    expect(off).not.toContain("/family/health/");
     expect(html).toContain(`<dd class="num">${FAMILY_A.parent.phone}</dd>`);
     expect(html).toContain("Your account");
     // The sign-in email is shown once on the page, in Your account beside how it is used; Your details has the name.

@@ -17,6 +17,7 @@ import { seedDevice, seedPassword } from "./signin-links";
 import { seedTwoFamilyMessages, type FamilyMessages } from "./messages";
 import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
 import { seedTwoFamilyStore, type FamilyStore } from "./store";
+import { detailsOf, healthSwitchedOn, seedHealth } from "./student-health";
 
 /** The password proveRecently() gives a person who has none: the door helper's (DOOR_PASSWORD, tests/helpers/parent-door.ts). */
 export const PROVEN_PASSWORD = "the parents' long test password";
@@ -67,6 +68,8 @@ export type SeededParent = {
   calendar?: FamilyCalendar & { everyoneId: string };
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
   store?: FamilyStore;
+  /** With seedTwoFamilies(): the club keeps health details, and this family has added every student's: the first one's id and what its page shows, and every string of the family's, which no other page may show. */
+  health?: { studentId: string; page: string[]; words: string[] };
 };
 
 /**
@@ -279,6 +282,15 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
   a.store = store.a; a.markers.push(...store.a.markers); a.season.staffOnly.push(...store.a.staffOnly);
   b.store = store.b; b.markers.push(...store.b.markers); b.season.staffOnly.push(...store.b.staffOnly);
+  // Students' health details, on, with every student's added: each string is its student's alone.
+  await healthSwitchedOn();
+  for (const p of [a, b]) {
+    const added = await Promise.all(p.spec.students.map(async (s, i) => ({ word: `${p === a ? "Quandelberry" : "Thistlewick"}${i + 1}`, studentId: await recordOfCustomer(s.qboId, "student") })));
+    for (const s of added) await seedHealth({ familyId: p.identity.familyId, studentId: s.studentId, parentId: p.identity.parentId }, { ...detailsOf(s.word), contacts: [{ name: `${s.word} Contactperson`, relation: `${s.word} neighbor`, phone: `512-${s.word}` }] });
+    const of = (word: string) => [`${word}-cashews`, `${word}-inhaler`, `${word}-faints`, `${word} Contactperson`, `${word} neighbor`, `512-${word}`];
+    p.health = { studentId: String(added[0]!.studentId), page: of(added[0]!.word), words: added.flatMap((s) => of(s.word)) };
+    p.markers.push(...p.health.words);
+  }
   return { a, b };
 }
 

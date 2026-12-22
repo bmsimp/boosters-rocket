@@ -13,6 +13,7 @@ import { hashPassword } from "better-auth/crypto";
 import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE } from "../tests/e2e/messages-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
+import { fixStudentIds, storeHealth } from "../tests/e2e/health-seed";
 import { storeStore } from "../tests/e2e/store-seed";
 import { appRecordsFillStatements } from "../tests/helpers/app-records-fill";
 
@@ -353,7 +354,10 @@ async function main() {
   // the import makes (importRecordsFromRoster(); no roster read makes or changes one since stage 3's slice 9c). One
   // connection: its scratch tables are the session's.
   const fill = appRecordsFillStatements();
-  await sql.begin(async (tx) => { for (const statement of fill) await tx.unsafe(statement); });
+  await sql.begin(async (tx) => {
+    for (const statement of fill) await tx.unsafe(statement);
+    await fixStudentIds(tx); // before anything else names a student (tests/e2e/health-seed.ts)
+  });
   // The family record the fill made of a family customer: each guardian row stands on its family's record and its own
   // link, as staff make one (src/lib/parents/guardians.ts), never on a QuickBooks id of its own.
   const familyRecordOf = async (customer: string): Promise<string> => {
@@ -428,6 +432,9 @@ async function main() {
     // The club store (tests/e2e/store-seed.ts): the portal's own, open, with the Quetzalcoatl family's bag and orders.
     await storeStore(tx, { zeldaId: p!.id as string, anaId: ana!.id as string, staffId: staff!.id as string,
       familyOf: (customer) => recordOf("family", customer, "a store order"), studentOf: (customer) => recordOf("student", customer, "a store line") });
+    // Students' health details (tests/e2e/health-seed.ts): on, with the seeded Admin as the reader.
+    await storeHealth(tx, box, { staffId: staff!.id as string, zeldaId: p!.id as string, familyOf: (customer) => recordOf("family", customer, "health details"),
+      studentOf: (customer) => recordOf("student", customer, "health details") });
     // Staff roster changes waiting to reach QuickBooks, for the Reconciliation page (tests/e2e/roster-writes.spec.ts):
     // one waiting, one stuck, each filed under its family's record, as migration 0034 files them (a parent's change
     // names no student). The worker never runs in this run, and their ids are not numbers, so nothing is ever sent.
