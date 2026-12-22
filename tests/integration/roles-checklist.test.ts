@@ -68,7 +68,7 @@ describe("roles by checklist", () => {
     await asAdmin();
     await roleWith("Season lead", ["Season.*"], ["Season.Steps.ReadWrite"]);
     const html = await renderPage(RolesPage);
-    expect(ticked(html, "Season lead")).toEqual(["See the seasons, their steps and requirements", "See which families have met each requirement", "Tick checklist items off and waive a requirement"]);
+    expect(ticked(html, "Season lead")).toEqual(["See the seasons, their steps and requirements", "See which families have met each requirement", "Tick checklist items off, answer a question for a family, and waive a requirement"]);
     expect(html).toContain("This role was written with patterns, so it also takes up new permissions by itself");
     expect(html).toContain("the role will then no longer take up new permissions by itself");
     // A role of plain names says nothing of patterns.

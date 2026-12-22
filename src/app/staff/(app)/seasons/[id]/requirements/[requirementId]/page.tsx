@@ -32,7 +32,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   const found = isUuid(id) && isUuid(requirementId) ? await getRequirementSetup(requirementId) : null;
   // The address names the season too: a requirement asked for under another season isn't there.
   if (!found || found.season.id !== id) notFound();
-  const { requirement: r, step, season, recorded, place } = found;
+  const { requirement: r, step, season, recorded, answered, place } = found;
   const canChange = can(ctx.effective, "Season.Steps.ReadWrite");
   // The tag first: a change of company before the roster is read leaves it the older one, and the save is refused.
   const rosterTag = await currentRosterTag();
@@ -68,10 +68,11 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
 
       <section className="box" aria-labelledby="req-h"><h2 id="req-h">Settings</h2>
         <p>{describeRequirement(r)}{r.dueOn ? <> · Due <CalendarDate iso={r.dueOn} /></> : null}</p>
+        {r.question && !canChange && <p>{r.question.help && <>{r.question.help} </>}Choices: {r.question.choices.map((c) => c.label).join(", ")}.</p>}
         {canChange && (
           <>
             <p className="hint">The kind, and whether it is asked of each family or each student, are set when a requirement is added and stay as they are.</p>
-            <RequirementForm kind={r.kind} initial={{ title: r.title, required: r.required, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn }} save={updateRequirementAction.bind(null, r.id)} />
+            <RequirementForm kind={r.kind} initial={{ title: r.title, required: r.required, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, question: r.question }} save={updateRequirementAction.bind(null, r.id)} />
           </>
         )}
       </section>
@@ -141,6 +142,8 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
         <section className="box" aria-labelledby="remove-h"><h2 id="remove-h">Remove</h2>
           {recorded > 0
             ? <p>It has {r.kind === "payment" ? (recorded === 1 ? "a payment mark or waiver" : `${recorded} payment marks and waivers`) : recorded === 1 ? "a tick or waiver" : `${recorded} ticks and waivers`}, so it can&apos;t be removed. Clear them on its progress page first, or make it optional.</p>
+            : answered > 0
+            ? <p>{answered === 1 ? `A ${r.appliesTo} has` : `${answered} ${noun} have`} answered it, so it can&apos;t be removed. Make it optional instead.</p>
             : <><p>Nothing is recorded against this requirement yet, so it can be removed.</p>
                 <OneButton label="Remove this requirement" pendingLabel="Removing…" act={removeRequirementAction.bind(null, r.id)} goTo={back} /></>}
         </section>

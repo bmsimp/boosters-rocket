@@ -566,7 +566,7 @@ export const volunteerDue: EmailDef<VolunteerDueData> = {
 
 type RequirementDueData = FamilyNamed & { dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string; payments: string | null };
 export const requirementDue: EmailDef<RequirementDueData> = {
-  key: "requirement_due", group: "Season and messages", title: "Something's due", sentWhen: "Before a payment or checklist item is due.",
+  key: "requirement_due", group: "Season and messages", title: "Something's due", sentWhen: "Before a payment, checklist item or question is due.",
   fields: [...COMMON, FAMILY_NAME, DUE, DAYS_LEFT, { id: "whatsDue", label: "What's due", sample: "Band fee" }],
   values: (d, b) => ({ ...common(b), familyName: familyNameOf(d), due: d.dueWords, daysLeft: String(d.daysLeft), whatsDue: d.items.length === 1 ? d.items[0]!.title : `${d.items.length} things for the club` }),
   fixed: [

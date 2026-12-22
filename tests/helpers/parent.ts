@@ -235,7 +235,7 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   // Each family's invoices and total, stored as fresh figures: the money box and the Payments page show them as they are.
   await seedFamilyMoney(FAMILY_A);
   await seedFamilyMoney(FAMILY_B);
-  const seasons = await seedTwoFamilySeason(FAMILY_A, FAMILY_B);
+  const seasons = await seedTwoFamilySeason(FAMILY_A, FAMILY_B, { a: a.identity.parentId, b: b.identity.parentId });
   a.season = seasons.a; a.markers.push(...seasons.a.markers);
   b.season = seasons.b; b.markers.push(...seasons.b.markers);
   // One volunteer shift with a place taken by each family: each parent sees the count and their own sign-up alone.

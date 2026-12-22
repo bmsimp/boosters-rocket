@@ -26,7 +26,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Season.Steps.Read": "See the seasons, their steps and requirements",
   "Season.Steps.ReadWrite": "Set seasons up: steps, requirements and the current season",
   "Season.Progress.Read": "See which families have met each requirement",
-  "Season.Progress.ReadWrite": "Tick checklist items off and waive a requirement",
+  "Season.Progress.ReadWrite": "Tick checklist items off, answer a question for a family, and waive a requirement",
   "Finance.Balance.Read": "See what every family owes, and ask for a fresh read from QuickBooks",
   "Volunteer.Event.Read": "See volunteer events, shifts and who signed up",
   "Volunteer.Event.ReadWrite": "Make, change and cancel volunteer events and shifts",

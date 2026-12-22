@@ -607,6 +607,10 @@ const PARENT_CODE_ELSEWHERE = [
   // The names of the person's own families, from the app's records, for the chooser and the frame.
   "src/lib/parents/my-family-names.ts",
   "src/lib/seasons/my-season.ts",
+  // The family's questions and the save of its answers, the answers for the families asked about, and the pure rules (issue #333).
+  "src/lib/seasons/my-questions.ts",
+  "src/lib/seasons/answers.ts",
+  "src/lib/seasons/question.ts",
   "src/lib/seasons/recorded.ts",
   "src/lib/seasons/kinds.ts",
   "src/lib/seasons/progress.ts",

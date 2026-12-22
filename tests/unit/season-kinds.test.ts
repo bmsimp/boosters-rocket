@@ -14,14 +14,14 @@ const item: Requirement = { id: "r1", kind: "checklist", title: "Uniform fitting
 const row = (o: Partial<Recorded>): Recorded => ({ requirementId: "r1", subjectId: LEO, metAt: null, metBy: null, waivedAt: null, waivedBy: null, waivedReason: null, ...o });
 
 describe("the kinds of requirement", () => {
-  it("has one entry for each of the four kinds, each with a name for staff", () => {
-    expect([...REQUIREMENT_KINDS].sort()).toEqual(["checklist", "form", "payment", "volunteer"]);
+  it("has one entry for each of the five kinds, each with a name for staff", () => {
+    expect([...REQUIREMENT_KINDS].sort()).toEqual(["checklist", "form", "payment", "question", "volunteer"]);
     expect(Object.keys(KIND_LABELS).sort()).toEqual([...REQUIREMENT_KINDS].sort());
     expect(KIND_LABELS.checklist).toBe("Checklist item");
   });
 
-  it("lets staff create every kind, since each has its rule: checklist items, forms, payments and volunteering", () => {
-    expect(availableKinds()).toEqual(["checklist", "form", "payment", "volunteer"]);
+  it("lets staff create every kind, since each has its rule: checklist items, forms, payments, volunteering and questions", () => {
+    expect([...availableKinds()].sort()).toEqual(["checklist", "form", "payment", "question", "volunteer"]);
     for (const kind of REQUIREMENT_KINDS) expect(isAvailableKind(kind)).toBe(true);
     for (const kind of ["raffle", "", null, 7]) expect(isAvailableKind(kind)).toBe(false);
     expect(NO_RULE_YET.met).toBe(false);

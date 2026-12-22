@@ -7,7 +7,8 @@ import {
   addRequirement, addStep, createSeason, deleteSeason, moveRequirement, moveStep, removeRequirement, removeStep, renameSeason, setCoverage, setCurrentSeason, updateRequirement, updateStep,
   type RequirementInput,
 } from "@/lib/seasons/setup";
-import { BULK_MAX, removeWaiver, setTicks, waiveRequirement } from "@/lib/seasons/staff-progress";
+import type { QuestionInput } from "@/lib/seasons/question";
+import { BULK_MAX, answerFor, removeWaiver, setTicks, waiveRequirement } from "@/lib/seasons/staff-progress";
 
 // Setting a season up, and recording who has done what, are two permissions: a volunteer who ticks names off at a
 // uniform fitting doesn't need to be able to change what the club asks of everyone.
@@ -32,15 +33,25 @@ const tag = (v: unknown): v is string => str(v, ID_MAX) && v.length > 0;
 const subjectIds = (v: unknown): v is string[] => Array.isArray(v) && v.length <= BULK_MAX && v.every(subjectId);
 const date = (v: unknown): v is string | null => v === null || str(v, DATE_MAX);
 
-type RequirementFields = { title: string; required: boolean; amount: number | null; amountUnit: "shifts" | "hours" | null; dueOn: string | null };
+type RequirementFields = { title: string; required: boolean; amount: number | null; amountUnit: "shifts" | "hours" | null; dueOn: string | null; question?: QuestionInput | null };
+// A question's help and choices: a choice kept carries its id, a new one none. How many and how long, the library says in words.
+const questionFields = (v: unknown): v is QuestionInput => {
+  if (typeof v !== "object" || v === null) return false;
+  const { help, choices, shown } = v as Record<string, unknown>;
+  const labelled = (c: unknown) => typeof c === "object" && c !== null && str((c as { label?: unknown }).label, TEXT_MAX);
+  return (shown === undefined || (Array.isArray(shown) && shown.length <= 500 && shown.every((c: unknown) => labelled(c) && uuid((c as { id?: unknown }).id)))) && (help === null || str(help, TEXT_MAX)) && Array.isArray(choices) && choices.length <= 500
+    && choices.every((c: unknown) => labelled(c) && ((c as { id?: unknown }).id === null || uuid((c as { id?: unknown }).id)));
+};
 const requirementFields = (v: unknown): v is RequirementFields => {
   if (typeof v !== "object" || v === null) return false;
   const f = v as Record<string, unknown>;
   return str(f.title, TEXT_MAX) && typeof f.required === "boolean" && (f.amount === null || typeof f.amount === "number")
-    && (f.amountUnit === null || f.amountUnit === "shifts" || f.amountUnit === "hours") && date(f.dueOn);
+    && (f.amountUnit === null || f.amountUnit === "shifts" || f.amountUnit === "hours") && date(f.dueOn)
+    && (f.question === undefined || f.question === null || questionFields(f.question));
 };
 // Only the fields named here go on: an object from the browser can carry anything else.
-const fieldsOf = (f: RequirementFields): RequirementInput => ({ title: f.title, required: f.required, amount: f.amount, amountUnit: f.amountUnit, dueOn: f.dueOn });
+const fieldsOf = (f: RequirementFields): RequirementInput => ({ title: f.title, required: f.required, amount: f.amount, amountUnit: f.amountUnit, dueOn: f.dueOn,
+  question: f.question ? { help: f.question.help, choices: f.question.choices.map((c) => ({ id: c.id, label: c.label })), shown: f.question.shown?.map((c) => ({ id: c.id, label: c.label })) } : null });
 
 /* ---- Seasons ---- */
 
@@ -126,7 +137,7 @@ export const removeStepAction = staffAction(SETUP, async (ctx, stepId: string): 
 
 export const addRequirementAction = staffAction(SETUP, async (ctx, stepId: string, kind: string, appliesTo: "family" | "student", fields: RequirementFields): Promise<Done> => {
   if (!uuid(stepId) || !str(kind, ID_MAX) || (appliesTo !== "family" && appliesTo !== "student") || !requirementFields(fields)) return NOT_FROM_PAGE;
-  if (kind !== "checklist" && kind !== "form" && kind !== "payment" && kind !== "volunteer") return NOT_FROM_PAGE;
+  if (kind !== "checklist" && kind !== "form" && kind !== "payment" && kind !== "volunteer" && kind !== "question") return NOT_FROM_PAGE;
   const r = await addRequirement(stepId, { kind, appliesTo, ...fieldsOf(fields) }, op(ctx, SETUP));
   if (!r.ok) return r;
   refresh();
@@ -134,12 +145,13 @@ export const addRequirementAction = staffAction(SETUP, async (ctx, stepId: strin
   return { ok: true, message: "Added. It is asked of everyone until you choose a list." };
 });
 
-export const updateRequirementAction = staffAction(SETUP, async (ctx, requirementId: string, fields: RequirementFields): Promise<Done> => {
+export const updateRequirementAction = staffAction(SETUP, async (ctx, requirementId: string, fields: RequirementFields): Promise<Done & { choices?: { id: string; label: string }[] }> => {
   if (!uuid(requirementId) || !requirementFields(fields)) return NOT_FROM_PAGE;
   const r = await updateRequirement(requirementId, fieldsOf(fields), op(ctx, SETUP));
   if (!r.ok) return r;
   refresh();
-  return { ok: true, message: "Saved." };
+  // A question's choices as saved: the form then knows each new one's id, and a second save keeps it.
+  return { ok: true, message: "Saved.", ...(r.question ? { choices: r.question.choices } : {}) };
 });
 
 export const moveRequirementAction = staffAction(SETUP, async (ctx, requirementId: string, direction: "earlier" | "later"): Promise<Done> => {
@@ -193,4 +205,18 @@ export const removeWaiverAction = staffAction(PROGRESS, async (ctx, requirementI
   if (!r.changed) return { ok: true, message: "There was no waiver to remove." };
   refresh();
   return { ok: true, message: "The waiver is removed." };
+});
+
+/* ---- Answers to a question ---- */
+
+/** Answers a question for one family or student, or changes their answer. `seen` is the choice the page showed. */
+export const answerForAction = staffAction(PROGRESS, async (ctx, requirementId: string, rosterTag: string, who: string, choiceId: string, seen: string | null): Promise<Done> => {
+  if (!uuid(requirementId) || !tag(rosterTag) || !subjectId(who) || (seen !== null && !uuid(seen))) return NOT_FROM_PAGE;
+  if (choiceId === "") return { ok: false, errors: ["Choose an answer first."] };
+  if (!uuid(choiceId)) return NOT_FROM_PAGE;
+  const r = await answerFor(requirementId, rosterTag, who, choiceId, seen, op(ctx, PROGRESS));
+  if (!r.ok) return r;
+  if (!r.changed) return { ok: true, message: "That is their answer already." };
+  refresh();
+  return { ok: true, message: "Saved. The family sees that the club chose it." };
 });

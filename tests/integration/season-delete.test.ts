@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { asStaff, pageOutcome, renderPage, revalidatedPaths } from "../helpers/signed-in";
+import { randomUUID } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import {
-  auditLog, buyout, clubGroup, clubGroupMember, formSignature, formVersion, requirement, requirementCover, requirementCoverGroup, requirementProgress, role, roleAssignment, roleRule, season, seasonStep, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile,
+  auditLog, buyout, clubGroup, clubGroupMember, formSignature, formVersion, requirement, requirementAnswer, requirementCover, requirementCoverGroup, requirementProgress, role, roleAssignment, roleRule, season, seasonStep, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile,
   volunteerCredit, volunteerShift, volunteerShiftRequirement, volunteerSignup,
 } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
@@ -40,7 +41,7 @@ const withRole = async (email: string, patterns: string[]): Promise<Staff> => {
 /** Everything a delete could touch, to prove a refusal changed nothing. */
 const everything = async () => JSON.stringify([
   await db.select().from(season).orderBy(asc(season.id)), await db.select().from(seasonStep).orderBy(asc(seasonStep.id)), await db.select().from(requirement).orderBy(asc(requirement.id)),
-  await db.select().from(requirementCover), await db.select().from(requirementCoverGroup), await db.select().from(requirementProgress), await db.select().from(signatureRequest).orderBy(asc(signatureRequest.id)), await db.select().from(signatureConsent),
+  await db.select().from(requirementCover), await db.select().from(requirementCoverGroup), await db.select().from(requirementProgress), await db.select().from(requirementAnswer), await db.select().from(signatureRequest).orderBy(asc(signatureRequest.id)), await db.select().from(signatureConsent),
   await db.select().from(signedFormEvidence), await db.select().from(formVersion).orderBy(asc(formVersion.id)), await db.select().from(formSignature), await db.select({ id: signedFormFile.id }).from(signedFormFile), await db.select().from(volunteerShiftRequirement), await db.select().from(volunteerSignup),
   await db.select().from(volunteerCredit), await db.select().from(buyout), await db.select().from(auditLog)]);
 
@@ -144,6 +145,39 @@ describe("Delete this season", () => {
     expect(await deleteSeasonAction(oops.seasonId)).toMatchObject({ ok: true });
     const made = await createSeasonAction("Spring 2027", "last");
     expect((await db.select().from(seasonStep).where(eq(seasonStep.seasonId, made.seasonId!))).map((x) => x.name)).toEqual(["Uniforms"]);
+  });
+
+  /** A question added to a season, asked of each student; `answer` gives Leo's. */
+  async function askSize(s: { stepIds: Record<string, string> }) {
+    const question = { help: "They run small", choices: [{ id: randomUUID(), label: "Adult S" }, { id: randomUUID(), label: "Adult M" }] };
+    const [r] = await db.insert(requirement).values({ stepId: s.stepIds.Join!, kind: "question", title: "Shirt size", appliesTo: "student", position: 9, question }).returning();
+    return { id: r!.id, question, answer: async (tx: Pick<typeof db, "insert"> = db) => tx.insert(requirementAnswer).values({ requirementId: r!.id, ...(await subjectColumns("12", "student")), choiceId: question.choices[1]!.id, answeredByStaff: setter.id }) };
+  }
+
+  it("takes a question nobody answered with it, and the audit row keeps its choices", async () => {
+    const s = await seedSpring(), size = await askSize(s);
+    expect(await deleteSeasonAction(s.seasonId)).toEqual({ ok: true, message: "Spring 2027 is deleted." });
+    const [row] = await audits("season.delete"), { steps } = row!.before as { steps: { requirements: { title: string; question?: unknown }[] }[] };
+    expect(steps.flatMap((x) => x.requirements).filter((r) => r.question !== undefined)).toMatchObject([{ title: "Shirt size", question: size.question }]);
+  });
+
+  it("is refused for a question somebody answered, also once they are no longer asked, and waits for an answer on its way", async () => {
+    const s = await seedSpring(), size = await askSize(s);
+    const why = "Spring 2027 can't be deleted because it has answers to questions on record. Keep it: parents don't see it.";
+    let press: ReturnType<typeof deleteSeasonAction> | undefined, answered = false;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock_shared(${RECORDS_LOCK})`);
+      await size.answer(tx);
+      press = deleteSeasonAction(s.seasonId).finally(() => { answered = true; });
+      await new Promise((r) => setTimeout(r, 400));
+      expect(answered).toBe(false);
+    });
+    expect(await press).toEqual({ ok: false, errors: [why] });
+    await db.update(requirement).set({ covers: "chosen" }).where(eq(requirement.id, size.id)); // the list names nobody now
+    const before = await everything();
+    expect(textOf(await renderPage(SeasonSetupPage, { params: { id: s.seasonId } }))).toContain(why);
+    expect(await deleteSeasonAction(s.seasonId)).toEqual({ ok: false, errors: [why] });
+    expect(await everything()).toBe(before);
   });
 
   const refusals: [string, string, (s: Spring) => Promise<unknown>][] = [
