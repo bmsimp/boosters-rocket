@@ -479,6 +479,12 @@ export type Slots = {
     pace?: StorePace;
     /** For a source that takes an order's pieces out of its count before the portal lets go of them (QuickBooks): how its counts and the portal's holds fit together. Left out: `stock` as given. */
     counts?: StoreCounts;
+    /**
+     * The items the store took from the source one at a time since `at` (Change in QuickBooks), as the source answered:
+     * their words and price stand over those of a read asked for before then, which may be the old ones, and one with a
+     * price isn't gone for being missing from that read.
+     */
+    changedSince?(tx: Tx, scope: string, at: string): Promise<Map<string, { name: string; description: string; priceCents: number | null }>>;
     /** What part of the last read didn't work, in words for the staff member who pressed for it; null when all of it did. */
     problem?(): Promise<string | null>;
     /** Whether a host is the source's own for item photos: the core fetches a `photoUrl` from no other. Left out, it fetches none. */
@@ -519,6 +525,12 @@ export type Slots = {
     /** The items asked for and not yet at the source, or stuck on the way, drawn on Store items; nothing when there are none. */
     open(o: { e: Effective }): Promise<ReactNode>;
   };
+  /**
+   * Changing an item at the source from its row on Store items (2026-12-22-quickbooks-item-changes-design.md,
+   * QuickBooks'): for each of these store items, by its id, its button and Drawer, or where a change of it stands; none
+   * for an item that can't be changed there. Asked once for the whole list. Its press is the plugin's own action.
+   */
+  "store.changeItem": (o: { itemIds: readonly string[]; e: Effective }) => Promise<Map<string, ReactNode>>;
   /**
    * Paying for one order (the store spec, section 4): a payment page for the whole order, made at the source, or a
    * refusal in words. Asked after the core's own transaction has made the order and held its stock, so nothing is held

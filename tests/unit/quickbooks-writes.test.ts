@@ -833,13 +833,25 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       const sender = client.slice(client.indexOf("async function sendItemWrite("), client.indexOf("\nexport const isItemName"));
       expect(methodsIn(sender).map((m) => m.is)).toEqual(["POST"]);
       expect(sender).toContain("/${ITEM_WRITES.path}`");
-      expect([...client.matchAll(/\bsendItemWrite\b/g)]).toHaveLength(2);
+      // Its declaration, the create, and the update (the item changes spec's slice I1).
+      expect([...client.matchAll(/\bsendItemWrite\b/g)]).toHaveLength(3);
       expect(client).not.toMatch(/export\s+(async\s+)?function\s+sendItemWrite/);
       expect(bodyOf("qboCreateItem")).toContain("return sendItemWrite(ITEM_WRITES.create(c), o);");
       expect(bodyOf("qboCreateItem")).toMatch(/!isQboId\(c\.incomeAccountQboId\)/);
       const constant = client.slice(client.indexOf("export const ITEM_WRITES = {"), client.indexOf("} as const;", client.indexOf("export const ITEM_WRITES = {")));
       const fields = [...constant.matchAll(/\b([A-Z][A-Za-z]+):/g)].map((m) => m[1]);
-      expect(fields).toEqual(["Name", "Type", "UnitPrice", "Description", "IncomeAccountRef", "Taxable", "TrackQtyOnHand", "QtyOnHand", "InvStartDate", "AssetAccountRef", "ExpenseAccountRef"]);
+      expect(fields).toEqual(["Name", "Type", "UnitPrice", "Description", "IncomeAccountRef", "Taxable", "TrackQtyOnHand", "QtyOnHand", "InvStartDate", "AssetAccountRef", "ExpenseAccountRef",
+        "Id", "SyncToken", "Name", "UnitPrice", "Description", "Taxable"]); // the update's: never an account or a count
+      expect(constant.slice(constant.indexOf("update:"))).toContain("Id: itemId, SyncToken: syncToken, sparse: true,");
+      expect(bodyOf("qboUpdateItem")).toContain("return sendItemWrite(ITEM_WRITES.update(itemId, syncToken, c), o);");
+      expect(bodyOf("qboUpdateItem")).toMatch(/!isQboId\(itemId\) \|\| !isSyncToken\(syncToken\)/);
+    });
+
+    it("is changed by one module alone, sent from it and the queue, and asked for from its own action (slice I1)", () => {
+      const CHANGER = "src/plugins/quickbooks/store/item-change.ts";
+      expect(naming("qboUpdateItem"), "A new caller is a decision for a slice brief, not a fix made in passing.").toEqual([CLIENT, CHANGER].sort());
+      expect(naming("sendItemChange")).toEqual([CHANGER, "src/plugins/quickbooks/writes/queue.ts"].sort());
+      expect(naming("askItemChange")).toEqual([CHANGER, "src/plugins/quickbooks/store/item-actions.ts"].sort());
     });
 
     it("is named by the client and the item writer alone, sent from the writer and the queue, and asked for from its own action", () => {

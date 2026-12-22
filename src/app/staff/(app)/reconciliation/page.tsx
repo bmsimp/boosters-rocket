@@ -39,6 +39,9 @@ const CODE_WORDS: Record<string, string> = {
   item_in_category: "QuickBooks has this item in a category. If it's yours, take it out of the category there and try again; if not, give this up and use another name",
   item_tax: "QuickBooks has this item with the other sales tax. Change it there and try again, or give this up: the item then shows on Store items, hidden, after the next read",
   accounts_changed: "an account it names changed in QuickBooks. Give this up, press Read items from QuickBooks on Store items, and create it again",
+  // A change to a store item (src/plugins/quickbooks/store/item-change.ts): read just before it goes.
+  item_moved_on: "someone changed this item in QuickBooks since. Give this up, then check the item on Store items and change it again there",
+  item_inactive: "the item is inactive in QuickBooks. Make it active there and try again, or give this up",
   fault_5010: "the record changed in QuickBooks since", fault_6240: "the name is taken in QuickBooks",
   // Making someone inactive (src/plugins/quickbooks/writes/writes.ts): never sent while they have any balance, and what QuickBooks refused, in words.
   open_balance: "they owe something in QuickBooks, so they weren't made inactive: it has to be paid or written off there first, then give this up and ask again",

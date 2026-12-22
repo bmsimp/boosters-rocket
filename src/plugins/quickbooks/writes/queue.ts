@@ -23,6 +23,7 @@ import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/pare
 import { isBuyoutWrite, sendBuyoutWrite } from "@/plugins/quickbooks/buyouts/writes";
 import { isStoreWrite, sendStoreWrite } from "@/plugins/quickbooks/store/writes";
 import { isItemWrite, sendItemCreate } from "@/plugins/quickbooks/store/item-create";
+import { describeItemChange, isItemChange, sendItemChange } from "@/plugins/quickbooks/store/item-change";
 import { formatMoney } from "@/lib/cents";
 import { customerOfFamily, familyLinkedTo, linksOf, linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { asAppStudentId, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
@@ -123,6 +124,11 @@ async function tryItem(item: Item, now: Date, refreshedAt: Date | null): Promise
   // A new store item (the store spec's slice Q1) likewise: it looks for the item by its name, not in the roster.
   if (isItemWrite(item.request)) {
     const { step } = await sendItemCreate(item, now, { mayWait: true });
+    return step === "waiting" || step === "stuck" ? step : "done";
+  }
+  // A change to a store item (the item changes spec's slice I1) likewise: it reads that one item before it sends.
+  if (isItemChange(item.request)) {
+    const { step } = await sendItemChange(item, now, { mayWait: true });
     return step === "waiting" || step === "stuck" ? step : "done";
   }
   const w = item.request as RosterWrite;
@@ -383,8 +389,8 @@ async function giveUpOtherCompanys(): Promise<number> {
   });
 }
 
-/** Whether an item's try reads what it needs itself (a buy-out's or a store order's invoices, a new store item by its name), never the roster. */
-const readsForItself = (i: Item) => isBuyoutWrite(i.request) || isStoreWrite(i.request) || isItemWrite(i.request);
+/** Whether an item's try reads what it needs itself (a buy-out's or a store order's invoices, a new store item by its name, a changed one by its id), never the roster. */
+const readsForItself = (i: Item) => isBuyoutWrite(i.request) || isStoreWrite(i.request) || isItemWrite(i.request) || isItemChange(i.request);
 /** Whether an item can't be tried before another roster read: QuickBooks may already have it, and no good read has started since its last try. */
 const needsRead = (i: Item, refreshedAt: Date | null) => !readsForItself(i) && i.sent && (!refreshedAt || refreshedAt <= i.lastTriedAt);
 
@@ -598,6 +604,7 @@ export function describeWrite(w: QueuedWrite, names: Map<string, string>, o: { s
     case "store_invoice_void": return `Void the store order invoice of ${name(w.customerQboId)}, as it wasn't paid in time`;
     // All that is compared with an item already there by its name (isWhatWasAsked()), so staff can make the two match.
     case "store_item_create": return `Make the store item “${w.name}” in QuickBooks: ${{ Service: "service", NonInventory: "product", Inventory: "product counted in QuickBooks" }[w.type]}, ${formatMoney(w.priceCents)}, ${w.taxable ? "taxable" : "tax exempt"}, income account ${w.incomeAccountName}${w.inventory ? `, stock account ${w.inventory.assetAccountName}, cost account ${w.inventory.expenseAccountName}` : ""}`;
+    case "store_item_update": return describeItemChange(w);
   }
 }
 
@@ -887,7 +894,7 @@ export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }
     const now = new Date();
     // A buy-out write whose first try, made at once for the guardian, may still be under way: trying it again now could
     // send it twice. It is the worker's once that try's hold runs out.
-    if ((isBuyoutWrite(item.request) || isStoreWrite(item.request) || isItemWrite(item.request)) && item.state === "waiting" && item.tries === 0 && item.nextTryAt && item.nextTryAt > now) {
+    if (readsForItself(item) && item.state === "waiting" && item.tries === 0 && item.nextTryAt && item.nextTryAt > now) {
       return { ok: false as const, errors: ["It is being tried right now. Reload the page in a few minutes to see how it went."] };
     }
     // Its count of tries and its age are kept, so a stuck item that fails again is stuck again at once.
@@ -997,6 +1004,7 @@ export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Pr
   if (isStoreWrite(item.request)) return { ok: true as const, message: STORE_GIVEN_UP };
   // A new store item (slice Q1): if QuickBooks made it, the next read of its items brings it into the store, hidden.
   if (isItemWrite(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item, it shows on Store items, hidden, after the next read." };
+  if (isItemChange(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the change, it shows on Store items after the next read." };
   return { ok: true as const, message: isBuyoutWrite(item.request) ? "Given up. Nothing more will be sent for it; if QuickBooks did make the change, the next roster refresh shows it."
     : `Given up. Nothing more will be sent for it. If QuickBooks did make the change, the roster's copy of QuickBooks shows it after its next read, but the portal's own family or student stays as it was. ${givenUpNext(item)}`.trim() };
 }

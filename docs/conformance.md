@@ -45,14 +45,14 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 49 | 3 | 1 | 3 | 3 |
+| The club store | 50 | 3 | 1 | 3 | 3 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| **All** | **324** | **6** | **1** | **22** | **8** |
+| **All** | **325** | **6** | **1** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -556,6 +556,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.55 | Turning QuickBooks off waits for open orders; a change of company ends the old one's items and invoices (9.2, 9.3) | Built | `store-quickbooks.test.ts` "is refused while a store order waits to be paid through QuickBooks", "ends every live store invoice of the earlier company…"; `store-qbo-native.test.ts` "ends the earlier company's items at a change of company…" |
 | S.56 | Against the Intuit sandbox: an invoice with a Pay link, paid there and read paid; voided after 7 days; an item made there with its account and tax (6, P3 and Q1) | Owner check | The check of the portal's requests makes a store order's invoice ("Making a store order's invoice"), but no item; `docs/runbooks/before-the-first-family.md`, part 9, checks 7 to 10 |
 | S.57 | Staff cancel an order QuickBooks holds no invoice for, asked first, and its stock returns (issue #188) | Built | `src/plugins/quickbooks/store/close.ts`; `store-quickbooks-close.test.ts` "is cancelled with its stock given back, audited…", "is kept when QuickBooks holds the invoice again…", "is kept while QuickBooks can't be asked…", "is kept when QuickBooks made it after all…" |
+| S.60 | Change an item's name, price, description or sales tax in QuickBooks, never over a change made there since; the store follows QuickBooks' answer (`2026-12-22-quickbooks-item-changes-design.md`, slice I1) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-change.ts`; `store-item-change.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 8 |
 
 ### Its move into QuickBooks
 

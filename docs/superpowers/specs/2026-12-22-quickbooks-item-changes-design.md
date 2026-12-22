@@ -1,6 +1,9 @@
 # Changing and retiring QuickBooks items from the portal — design
 
-**Status:** draft for the owner's review (2026-12-22). Nothing is built until he merges it. His answers are in section 8.
+**Status:** approved by the owner (2026-12-22, merged as #359), his answers in section 8. Slice I1 is built; I2 is not. As built, until
+[#340](https://github.com/bmsimp/boosters-rocket/issues/340): an item whose sizes are kept in the store says "Families
+pay each size's own price" in place of section 2's two lines about price; and a change on the queue keeps the version
+it was last sent with (section 4).
 **Issue:** [#346](https://github.com/bmsimp/boosters-rocket/issues/346). Research: [#317](https://github.com/bmsimp/boosters-rocket/issues/317), section 2d.
 **Builds on:** `2026-11-29-store-plugin-design.md`, section 9 (the store in QuickBooks), and the write queue
 (`docs/agents/quickbooks-writes.md`).

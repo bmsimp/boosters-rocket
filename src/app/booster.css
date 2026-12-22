@@ -1187,9 +1187,11 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 /* The QuickBooks store's table, the widest there is: its row buttons stack in their one cell while there is a rail.
    Where that still leaves no room, its words wrap between words (never inside a figure) and its columns sit closer, so
    it never runs past its card (measured in tests/e2e/screenshots.spec.ts). */
+.store-row-stack > .badge { align-self: center; } /* a label keeps its height beside the buttons */
 @media (max-width: 839.98px), (min-width: 1600px) { .table .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
 @media (min-width: 840px) and (max-width: 1599.98px) {
   .table .t-quiet .store-row-stack { flex-direction: column; align-items: flex-end; }
+  .table .t-quiet .store-row-stack > .badge { align-self: flex-end; }
   .table:has(.store-row-stack) :is(.t-num, .badge) { white-space: normal; }
   .table:has(.store-row-stack) .badge { padding-block: var(--s1); }
   .table:has(.store-row-stack) :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s2); }
@@ -1218,6 +1220,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
     .t-label { display: block; font: var(--label-m); font-weight: 500; line-height: 1.4; color: var(--on-surface-variant); }
     tbody tr:has(.bulk-check input:checked) .t-label { color: inherit; }
     .t-quiet .store-row-stack { flex-flow: row wrap; align-items: center; justify-content: flex-start; }
+    .t-quiet .store-row-stack > .badge { align-self: center; }
     .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; min-width: 0; max-width: none; padding-block: 0; }
   }
 }

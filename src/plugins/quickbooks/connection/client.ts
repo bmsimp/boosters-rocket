@@ -1036,8 +1036,11 @@ export type ItemCreate = {
   inventory: { qtyOnHand: number; startDate: string; assetAccountQboId: string; expenseAccountQboId: string } | null;
 };
 
+/** A change to an item: only the fields to change. */
+export type ItemUpdate = { name?: string; priceCents?: number; description?: string; taxable?: boolean };
+
 /**
- * The item write, exactly as it is sent. Built from Intuit's documentation of the Item entity, NOT YET TRIED AGAINST A
+ * The item writes, exactly as they are sent. Built from Intuit's documentation of the Item entity, NOT YET TRIED AGAINST A
  * REAL QUICKBOOKS COMPANY. The owner's sandbox check must confirm, with `minorversion` 75:
  *   1. `POST /v3/company/<realm>/item` with `{ Name, Type, UnitPrice, Description, IncomeAccountRef: { value }, Taxable }`
  *      answers 200 with `{ Item }` holding `Id`, `Name`, `Type`, `UnitPrice`, `Taxable` and `Active: true`, for `Service`
@@ -1046,7 +1049,13 @@ export type ItemCreate = {
  *      `AssetAccountRef` and `ExpenseAccountRef`, and is refused by a company that doesn't count stock;
  *   3. that a name already taken by any item, active or not, is refused with Fault "6240" (`faults.duplicateName`);
  *   4. that `Taxable` false makes the item's invoice lines untaxed in a company with automated sales tax.
- * Don't change the body without trying the new one in the sandbox first, and tests/helpers/qbo-stub.ts must follow it.
+ * And of the update (2026-12-22-quickbooks-item-changes-design.md, slice I1), at the same address, NOT YET TRIED either:
+ *   5. that `{ Id, SyncToken, sparse: true }` with some of `Name`, `UnitPrice`, `Description` and `Taxable` answers 200
+ *      with the whole `{ Item }`, changes those fields and no other (the income account and an Inventory item's count and
+ *      accounts among them), and raises `SyncToken`; and that `Description: ""` empties it;
+ *   6. that an old `SyncToken` is refused with Fault "5010" (`faults.stale`) and changes nothing;
+ *   7. that a name another item has is refused with "6240", as a create's is.
+ * Don't change a body without trying the new one in the sandbox first, and tests/helpers/qbo-stub.ts must follow it.
  */
 export const ITEM_WRITES = {
   path: "item",
@@ -1056,7 +1065,12 @@ export const ITEM_WRITES = {
     ...(c.inventory === null ? {} : { TrackQtyOnHand: true, QtyOnHand: c.inventory.qtyOnHand, InvStartDate: c.inventory.startDate,
       AssetAccountRef: { value: c.inventory.assetAccountQboId }, ExpenseAccountRef: { value: c.inventory.expenseAccountQboId } }),
   }),
-  faults: { duplicateName: "6240" },
+  /** Only the fields given: one left out isn't in the body, so QuickBooks keeps it. An empty description is sent, to empty it. */
+  update: (itemId: string, syncToken: string, c: ItemUpdate) => ({
+    Id: itemId, SyncToken: syncToken, sparse: true, Name: c.name, UnitPrice: c.priceCents === undefined ? undefined : qboAmount(c.priceCents),
+    Description: c.description, Taxable: c.taxable,
+  }),
+  faults: { duplicateName: "6240", stale: "5010" },
 } as const;
 
 /**
@@ -1114,4 +1128,13 @@ export async function qboCreateItem(c: ItemCreate, o: QboRosterWriteOptions): Pr
   if (c.inventory && (!isQboId(c.inventory.assetAccountQboId) || !isQboId(c.inventory.expenseAccountQboId) || !/^\d{4}-\d{2}-\d{2}$/.test(c.inventory.startDate)
     || !Number.isSafeInteger(c.inventory.qtyOnHand) || c.inventory.qtyOnHand < 0 || c.inventory.qtyOnHand > 100_000)) throw new QboError("That item can't be sent.", "bad_item");
   return sendItemWrite(ITEM_WRITES.create(c), o);
+}
+
+/** Changes some fields of one QuickBooks item, from the version just read, and nothing else on it. */
+export async function qboUpdateItem(itemId: string, syncToken: string, c: ItemUpdate, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  if (!isQboId(itemId) || !isSyncToken(syncToken)) throw new QboError("That item can't be sent.", "bad_id");
+  if (Object.values(c).every((v) => v === undefined) || (c.name !== undefined && !isItemName(c.name)) || (c.taxable !== undefined && typeof c.taxable !== "boolean")
+    || (c.description !== undefined && (typeof c.description !== "string" || c.description.length > 4000))) throw new QboError("That item can't be sent.", "bad_item");
+  if (c.priceCents !== undefined && (!Number.isSafeInteger(c.priceCents) || c.priceCents <= 0 || c.priceCents > 1_000_000)) throw new QboError("That amount can't be sent.", "bad_amount");
+  return sendItemWrite(ITEM_WRITES.update(itemId, syncToken, c), o);
 }

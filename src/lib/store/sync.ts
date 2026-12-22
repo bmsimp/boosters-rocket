@@ -134,6 +134,17 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       if (before) await tx.insert(setting).values({ key: `store.catalog.saved.${source}`, value: { at: before.at } })
         .onConflictDoUpdate({ target: setting.key, set: { value: { at: before.at }, updatedAt: new Date() } });
     }
+    // An item staff changed at the source while this read was being made: what the source answered to that stands.
+    if (before && catalog.changedSince) {
+      const changed = await catalog.changedSince(tx, scope ?? "", before.at);
+      items.forEach((i, at) => {
+        const c = changed.get(i.sourceId);
+        if (c) items[at] = { ...i, name: sourceText(c.name, 200, { oneLine: true }) || i.name, description: sourceText(c.description, 4000),
+          options: i.options.map((op) => ({ ...op, priceCents: c.priceCents !== null && c.priceCents > 0 ? c.priceCents : op.priceCents })) };
+      });
+      // One the read left out as it had no price then, which staff have priced since, is still sold.
+      for (const [id, c] of changed) if (c.priceCents !== null && c.priceCents > 0) given.add(id);
+    }
     const now = new Date();
     // What to keep as the stock of a size its source counts: what is left to promise, and what the size's own open
     // orders hold of it. A number that isn't sure is kept only for a new size; any other keeps the one it had.

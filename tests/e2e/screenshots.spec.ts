@@ -1608,11 +1608,30 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await expect(create.getByRole("group", { name: "Sales tax" })).toBeVisible();
     await drawerShot(create, "store-q1-create");
 
+    // Change in QuickBooks (docs/superpowers/specs/2026-12-22-quickbooks-item-changes-design.md): an item a season's payment uses too.
+    await sql`UPDATE qbo_item SET description = 'Soft cotton tee in the club''s colors.' WHERE qbo_id = '9201' AND realm_id = ${REALM}`;
+    await sql`INSERT INTO requirement (step_id, kind, item_qbo_id, title, required, applies_to, covers, position)
+      SELECT step_id, 'payment', '9201', 'Spirit wear package', required, applies_to, covers, 99 FROM requirement WHERE kind = 'payment' LIMIT 1`;
+    await page.goto(`/staff/store/items?change=${ids.tee}`);
+    const change = page.getByRole("dialog", { name: "Change Spirit tee in QuickBooks" });
+    await expect(change.getByText("Also used for Spirit wear package")).toBeVisible();
+    await expect(change.getByLabel("Price")).toHaveValue("18.00");
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page); // its colors change over a moment
+      await drawerShot(change, `store-i1-change-${scheme}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await change.getByRole("button", { name: "Save to QuickBooks" }).click(); // nothing changed: nothing is asked of QuickBooks
+    await expect(change.getByText("Nothing to save")).toBeVisible();
+    await drawerShot(change, "store-i1-change-answer");
+    await sql`DELETE FROM requirement WHERE item_qbo_id = '9201'`;
+
     // The widest rows there are: a shown group of two prices between two shown items (so both Move buttons), and a group
     // none of whose sizes can be sold. At every laptop width the table stays inside its card and no button past it.
     await sql`INSERT INTO store_item (id, source, source_id, name, shown, place) VALUES
       (${ids.group}, 'quickbooks', ${`group-${ids.group}`}, 'Sweatpants', true, 2), (${ids.empty}, 'quickbooks', ${`group-${ids.empty}`}, 'Marching band jackets', true, 3)`;
-    await sql`UPDATE store_option SET item_id = ${ids.group}, name = source_id WHERE item_id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
+    await sql`UPDATE store_option SET item_id = ${ids.group}, name = CASE source_id WHEN '9202' THEN 'Youth M' WHEN '9203' THEN 'Youth L' ELSE 'Adult M' END WHERE item_id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
     await sql`UPDATE store_item SET gone_at = now(), shown = false WHERE id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
     // Counted in QuickBooks and not, in one group, with a longer name and a three-digit price.
     await sql`UPDATE store_option SET stock_at_source = false, price_cents = 12500 WHERE item_id = ${ids.group} AND source_id = '9204'`;
@@ -1648,6 +1667,37 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       if (textSize === "standard" && (width === 1200 || width === size.width)) await page.screenshot(shot(`store-q1-grouped${width === 1200 ? "-1200" : ""}`, info.project.name));
     }
     await page.setViewportSize(size);
+
+    // A group's change starts with which size. Then one on its way for the ticket, and one that needs a look for the tee.
+    await page.goto(`/staff/store/items?change=${ids.group}`);
+    const sized = page.getByRole("dialog", { name: "Change Sweatshirts in QuickBooks" });
+    await expect(sized.getByLabel("Size", { exact: true })).toBeVisible();
+    await drawerShot(sized, "store-i1-change-group");
+    for (const [item, name, state] of [["9205", "Spring concert ticket", "waiting"], ["9201", "Spirit tee", "stuck"]] as const) {
+      const fields = { name, priceCents: 800, description: "", taxable: false };
+      await sql`INSERT INTO write_queue (realm_id, request, state, sent, last_code, next_try_at) VALUES
+        (${REALM}, ${sql.json({ op: "store_item_update", itemQboId: item, was: fields, change: { priceCents: 900 } })}, ${state}, false, ${state === "stuck" ? "item_moved_on" : "busy"}, ${state === "stuck" ? null : new Date(Date.now() + 3_600_000).toISOString()})`;
+    }
+    await page.goto("/staff/store/items");
+    await expect(page.getByText("Change on its way")).toBeVisible();
+    await expect(page.getByText("Change needs a look")).toBeVisible();
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`store-i1-open-${scheme}`, info.project.name));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    if (info.project.name === "desktop") {
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      await settle(page);
+      await page.screenshot(shot("store-i1-open-2560", info.project.name));
+      await page.setViewportSize(size);
+    }
+    await page.goto("/staff/reconciliation");
+    await expect(page.getByText("Spirit tee").first()).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-i1-reconciliation", info.project.name));
+    await sql`DELETE FROM write_queue WHERE request->>'op' = 'store_item_update'`;
 
     // Read items pressed again less than a minute after staff's last read began: refused before anything is asked.
     await sql`INSERT INTO setting (key, value) VALUES ('store.catalog.pace.quickbooks', ${sql.json({ scope: REALM, triedAt: new Date().toISOString(), failures: 0, failed: false, okAt: new Date().toISOString(), reading: null, staffAt: new Date(Date.now() - 5_000).toISOString() })})
@@ -1723,6 +1773,8 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await settle(page);
     await page.screenshot(shot("store-q1-settings-other", info.project.name));
   } finally {
+    await sql`DELETE FROM write_queue WHERE request->>'op' = 'store_item_update'`;
+    await sql`DELETE FROM requirement WHERE item_qbo_id = '9201'`;
     await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group})`;
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;
     await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205', '9206') AND realm_id = ${REALM}`;

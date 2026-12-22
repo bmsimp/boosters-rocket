@@ -1,9 +1,9 @@
 // Staff only: QuickBooks' products and services, read for staff to choose what a payment requirement is met by
 // (v1 spec §10.2), and the choice itself. Every write is one transaction with its audit row.
 import "server-only";
-import { and, asc, eq, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, ne, notInArray, or, sql, type AnyColumn } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { qboItem, requirement, setting, type QboCallReason } from "@/lib/db/schema";
+import { qboItem, requirement, setting, writeQueue, type QboCallReason } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { isQboId, qboItems } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -33,7 +33,7 @@ const text = (v: unknown, max: number): string | null => (typeof v === "string" 
  * taxable, an Inventory item's count while it tracks one, and its category (what its full name has before the last
  * colon). Each null when QuickBooks gave nothing usable; its words are QuickBooks text, kept as text.
  */
-function storeFieldsOf(r: Record<string, unknown>): { description: string; unitPriceCents: number | null; taxable: boolean | null; qtyOnHand: number | null; category: string | null } {
+export function storeFieldsOf(r: Record<string, unknown>): { description: string; unitPriceCents: number | null; taxable: boolean | null; qtyOnHand: number | null; category: string | null } {
   const price = toCents(r.UnitPrice);
   const full = typeof r.FullyQualifiedName === "string" ? r.FullyQualifiedName : "";
   const qty = typeof r.QtyOnHand === "number" && Number.isFinite(r.QtyOnHand) ? Math.max(0, Math.min(1_000_000, Math.floor(r.QtyOnHand))) : null;
@@ -52,6 +52,17 @@ export async function listItems(tx?: Tx): Promise<Item[]> {
   if (source === null) return [];
   return (tx ?? db).select({ qboId: qboItem.qboId, name: qboItem.name, type: qboItem.type, active: qboItem.active }).from(qboItem)
     .where(eq(qboItem.realmId, source)).orderBy(asc(qboItem.name), asc(qboItem.qboId));
+}
+
+/**
+ * The items whose words the store took from QuickBooks since `at` for a change staff asked for (Change in QuickBooks,
+ * ../store/item-change.ts), whether it was made or refused as someone had changed the item there, by the database's clock: an answer asked for before then may still hold their old words and price, so it never takes the
+ * place of what QuickBooks answered then. A time ahead of the clock counts for nothing.
+ */
+export async function itemsChangedSince(tx: Tx, realmId: string, at: string): Promise<string[]> {
+  const rows = await tx.select({ id: sql<string>`${writeQueue.request}->>'itemQboId'` }).from(writeQueue).where(and(eq(writeQueue.realmId, realmId),
+    sql`${writeQueue.request}->>'op' = 'store_item_update'`, sql`(${writeQueue.request}->>'keptAt')::timestamptz > ${at}::timestamptz`, sql`(${writeQueue.request}->>'keptAt')::timestamptz <= clock_timestamp()`));
+  return [...new Set(rows.map((r) => r.id))];
 }
 
 /** When the whole list was last read, or null: its oldest row's, as a checkout or a new item can make one of them newer. */
@@ -121,11 +132,15 @@ export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () =
     // Held in one order, the one a checkout's counts are kept in (store/counts.ts), so neither waits on the other in turn.
     await tx.select({ id: qboItem.qboId }).from(qboItem).orderBy(sql`length(${qboItem.qboId})`, sql`${qboItem.qboId} collate "C"`).for("update");
     await tx.delete(qboItem).where(or(ne(qboItem.realmId, realmId), and(stale, notInArray(qboItem.qboId, rows.map((r) => r.qboId)))));
+    // One the portal changed there since this was asked for keeps QuickBooks' answer to that change.
+    const changed = await itemsChangedSince(tx, realmId, clock!.at);
+    const newer = changed.length ? sql`${qboItem.qboId} in (${sql.join(changed.map((id) => sql`${id}`), sql`, `)})` : sql`false`;
+    const words = (kept: AnyColumn, given: string) => sql`case when ${newer} then ${kept} else ${sql.raw(`excluded.${given}`)} end`;
     for (let i = 0; i < rows.length; i += 500) {
       await tx.insert(qboItem).values(rows.slice(i, i + 500).map((r) => ({ ...r, readAt: began }))).onConflictDoUpdate({ target: qboItem.qboId, set: { // a count asked for since (a checkout's) stays; its words are this list's
         realmId: sql`excluded.realm_id`,
-        name: sql`excluded.name`, type: sql`excluded.type`, active: sql`excluded.active`, description: sql`excluded.description`, unitPriceCents: sql`excluded.unit_price_cents`,
-        taxable: sql`excluded.taxable`, category: sql`excluded.category`,
+        name: words(qboItem.name, "name"), type: sql`excluded.type`, active: sql`excluded.active`, description: words(qboItem.description, "description"),
+        unitPriceCents: words(qboItem.unitPriceCents, "unit_price_cents"), taxable: words(qboItem.taxable, "taxable"), category: sql`excluded.category`,
         qtyOnHand: sql`case when ${stale} then excluded.qty_on_hand else ${qboItem.qtyOnHand} end`, readAt: sql`case when ${stale} then excluded.read_at else ${qboItem.readAt} end` } });
     }
     await writeAudit({ actor: o.actor, action: "money.items.read", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { items: rows.length } }, tx);
