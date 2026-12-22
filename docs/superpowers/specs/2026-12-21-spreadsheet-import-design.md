@@ -1,6 +1,6 @@
 # Add families from a spreadsheet — design
 
-**Status:** draft for the owner's review, 2026-12-21. Nothing is built.
+**Status:** approved by the owner, 2026-12-22. Nothing is built.
 **Issue:** #259. **Research:** #247.
 **Mock:** `design/mocks/getting-families-in/index.html`, screens 1 to 3, with the real words.
 **Changes:** section 10 of `2026-11-18-app-owned-families-design.md`, which left a spreadsheet import out of that change.
@@ -121,9 +121,11 @@ The research counted three slices; keeping the rows out of the database removed 
 A file while books are on; Excel workbooks; phones, addresses, payments, forms or groups from a file; changing
 families already in the portal; editing rows on the review page.
 
-## 10. Questions for the owner
+## 10. The owner's answers (2026-12-22)
 
-| # | Question | Recommended |
+He approved the spec as written, with each of these.
+
+| # | Question | Answer |
 |---|---|---|
 | 1 | May the good families be saved while other rows still need fixing? | Yes. One bad address shouldn't hold up a hundred families, and the corrected file can be chosen again. |
 | 2 | Should a family whose guardian is already in the portal start unticked? | Yes. It gives that person a second family, so someone should look first. |

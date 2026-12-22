@@ -1,6 +1,6 @@
 # A parent asks for another guardian — design
 
-**Status:** draft for the owner's review, 2026-12-21. Nothing is built.
+**Status:** approved by the owner, 2026-12-22. Nothing is built.
 **Issue:** #275. **Research:** #247.
 **Mock:** `design/mocks/getting-families-in/index.html`, screens 4 to 7, with the real words.
 **Changes, once built:** section 6 of `2026-11-18-app-owned-families-design.md`, "Only staff add guardians. A parent
@@ -105,9 +105,11 @@ Both go in one release, so no parent asks where nobody can answer.
 A guardian added without staff; a parent removing a guardian; showing guardians to each other; telling the family's
 other guardians about a request; more than a name and an email.
 
-## 9. Questions for the owner
+## 9. The owner's answers (2026-12-22)
 
-| # | Question | Recommended |
+He approved the spec as written, with each of these.
+
+| # | Question | Answer |
 |---|---|---|
 | 1 | When someone asks, should staff see which guardians the family has now, on the request? | Yes. It is what tells them whether to call the family first. |
 | 2 | Should the family's other guardians be told that someone was asked for? | Not by the portal. Staff decide whom to call; an automatic note could start a dispute. |

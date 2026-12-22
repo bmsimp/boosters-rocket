@@ -1,6 +1,6 @@
 # A new family registers itself — design
 
-**Status:** draft for the owner's review, 2026-12-21. Nothing is built.
+**Status:** approved by the owner, 2026-12-22. Nothing is built.
 **Issue:** #284. **Research:** #247.
 **Mock:** `design/mocks/getting-families-in/index.html`, screens 8 to 13, with the real words.
 **Needs first:** the Requests page of `2026-12-21-guardian-requests-design.md`.
@@ -136,9 +136,11 @@ Adding a family without staff; payments, forms or volunteering while registering
 joining a registration to a family already here; a picture puzzle against robots (the limits, the random link and the
 emailed step come first).
 
-## 11. Questions for the owner
+## 11. The owner's answers (2026-12-22)
 
-| # | Question | Recommended |
+He approved the spec as written, with each of these.
+
+| # | Question | Answer |
 |---|---|---|
 | 1 | Who may turn registration on? | Admins only. It opens a public page, and it sits with the switches for sign-ins and welcomes. |
 | 2 | Should the link turn itself off? | Yes, on a day the Admin picks, 30 days ahead unless changed. |
