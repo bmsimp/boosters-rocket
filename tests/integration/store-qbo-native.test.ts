@@ -287,8 +287,12 @@ describe("a size kept here whose price is left blank", () => {
     expect((await storeRow("11"))!.sourcePriceCents).toBeNull();
     expect((await save(shirt.id, [{ id: shirt.youth.id, name: "Youth M", price: "" }, { id: shirt.adult.id, name: "Adult L", price: "20" }])).ok).toBe(true);
     expect((await pricesOf(shirt.id))[0]).toEqual(["Youth M", 1800, true]);
+    asStaff(keeper);
+    const html = await renderPage(StoreItemsPage, { searchParams: { details: shirt.id } });
+    expect(html).toContain("A blank price stays the same until QuickBooks has one.");
+    expect(html).not.toContain("Leave a price blank");
     const refused = await save(shirt.id, [{ id: shirt.youth.id, name: "Youth M", price: "" }, { id: shirt.adult.id, name: "Adult L", price: "" }, { id: null, name: "Adult XL", price: "" }]);
-    expect(refused).toEqual({ ok: false, errors: ["Adult L", "Adult XL"].map((n) => `QuickBooks has no price for this item, so ${n}'s can't be left blank. Enter one, such as 18 or 18.00.`) });
+    expect(refused).toEqual({ ok: false, errors: ["Adult L", "Adult XL"].map((n) => `No price above $0 has been read from QuickBooks for this item, so enter ${n}'s price, such as 18 or 18.00.`) });
     expect(await pricesOf(shirt.id)).toEqual([["Youth M", 1800, true], ["Adult L", 2000, false]]);
     await priceThere(21);
     expect((await pricesOf(shirt.id))[0]).toEqual(["Youth M", 2100, true]);
@@ -472,7 +476,8 @@ describe("Create an item in QuickBooks", () => {
     expect(await prices()).toEqual([["Small", 500, false], ["Large", 700, false]]);
     expect((await storeRow(String(made.Id)))!.sourcePriceCents).toBe(3200);
     made.UnitPrice = 40;
-    await syncCatalog(quickbooks);
+    expect((await syncCatalog(quickbooks)).ok).toBe(true);
+    expect((await storeRow(String(made.Id)))!.sourcePriceCents).toBe(4000);
     expect(await prices()).toEqual([["Small", 500, false], ["Large", 700, false]]);
     const live = await db.select().from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.name, "Car magnet"), sql`${storeItem.goneAt} is null`));
     expect(live.map((i) => i.id)).toEqual([lone.itemId]);

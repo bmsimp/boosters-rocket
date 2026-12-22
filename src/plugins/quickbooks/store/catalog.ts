@@ -48,7 +48,7 @@ export async function readableCompany(): Promise<string | null> {
  * its price, and QuickBooks' own count for an Inventory item it counts (what is left of it to sell is worked out as it
  * is saved: ./counts.ts). Any other item gives no count, so the portal keeps its own. One with no price, or one of 0,
  * isn't offered, as it would sell for nothing, but for an item whose sizes and prices are kept here, which doesn't sell
- * at QuickBooks' price. A read that fails throws: the core then changes nothing. The worker's read asks QuickBooks
+ * for nothing: a size that follows QuickBooks' price keeps its last one. A read that fails throws: the core then changes nothing. The worker's read asks QuickBooks
  * once; a staff member's, one more time when it is busy.
  */
 export async function readStoreCatalog(o: { asked: boolean; now: Date; signal?: AbortSignal }): Promise<StoreCatalogItem[]> {

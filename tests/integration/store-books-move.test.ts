@@ -551,8 +551,12 @@ describe("the move", () => {
       { id: tee.itemId, name: "Band T-shirt", shown: true, product: "71", outcome: "moved" },
       { id: hiddenOne.itemId, name: "Old scarf", shown: false, product: "90", outcome: "moved" },
       { id: lone.itemId, name: "Car magnet", shown: true, product: null, outcome: "no_product" }]));
-    // Families read the store's own description where there is one, after later reads too.
-    await syncCatalog(quickbooks);
+    // Families read the store's own description where there is one, after later reads too; and the sizes keep their
+    // typed prices whatever QuickBooks' becomes.
+    stub.items.find((i) => i.Id === "71")!.UnitPrice = 33;
+    expect((await syncCatalog(quickbooks)).ok).toBe(true);
+    expect((await itemRow(tee.itemId)).sourcePriceCents).toBe(3300);
+    expect((await db.select().from(storeOption).where(eq(storeOption.itemId, tee.itemId)).orderBy(asc(storeOption.place))).map((o) => [o.priceCents, o.priceFollows])).toEqual([[1800, false], [2000, false]]);
     const seen = (await shownItems(await storeWhere())).find((i) => i.id === tee.itemId)!;
     expect(seen.description).toBe("Soft, in the club's blue.");
     // Its invoice is found and voided after 7 days unpaid, as before, and its stock given back.

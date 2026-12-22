@@ -2145,7 +2145,7 @@ export const storeItem = pgTable("store_item", {
   shown: boolean("shown").notNull().default(false),
   place: integer("place").notNull().default(0),
   // Sizes kept in the portal on one item of the source (the store spec's section 9.3, "Sizes here"): its sizes have no
-  // source id of their own, and the catalog's read leaves them as they are.
+  // source id of their own, and the catalog's read leaves them as they are, but for a price that follows (`price_follows`).
   ownSizes: boolean("own_sizes").notNull().default(false),
   // While its sizes are kept here: the source's price of the item as last read, in cents, for the sizes that follow it.
   // Null when none was read, or it wasn't above 0; and for any other item, whose own size holds the source's price.

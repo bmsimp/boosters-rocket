@@ -1409,7 +1409,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await expect(details.getByLabel("In stock")).toBeVisible();
     await drawerShot(details, "store-q1-details");
     await details.getByRole("button", { name: "Add a size" }).click();
-    await expect(details.getByText("Once saved, stock and any price you type for these sizes are kept here")).toBeVisible();
+    await expect(details.getByText("Once saved, stock and filled-in prices for these sizes are kept here")).toBeVisible();
     await details.getByRole("button", { name: "Save store details" }).scrollIntoViewIfNeeded();
     await drawerShot(details, "store-q1-details-sizes");
 

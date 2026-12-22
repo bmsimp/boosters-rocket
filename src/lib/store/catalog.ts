@@ -144,7 +144,7 @@ export function checkItem(input: ItemInput, follow: Follow | null = null): Check
     seen.add(label.toLowerCase());
     const follows = follow !== null && s.price.trim() === "";
     const cents = follows ? follow.priceCents ?? (s.id === null ? undefined : follow.last.get(s.id)) ?? null : typedCents(s.price);
-    if (follows && cents === null) errors.push(`${follow.booksName} has no price for this item, so ${called}'s can't be left blank. Enter one, such as 18 or 18.00.`);
+    if (follows && cents === null) errors.push(`No price above $0 has been read from ${follow.booksName} for this item, so enter ${called}'s price, such as 18 or 18.00.`);
     else if (!follows && (cents === null || cents > MAX_PRICE_CENTS)) errors.push(`Enter ${called}'s price in dollars and cents, such as 18 or 18.00, up to $10,000.`);
     const stock = typedStock(s.stock);
     if (stock === undefined) errors.push(`Enter how many ${called} are in stock as a whole number, or leave it blank to not count them.`);
