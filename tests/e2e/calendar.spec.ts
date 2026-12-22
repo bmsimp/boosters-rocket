@@ -177,7 +177,7 @@ test("a parent says a student can't make it, staff move the day and mark who cam
   await expect(staff.getByRole("checkbox", { name: "Yaretzi Quetzalcoatl" })).toBeChecked();
   await checked(staff, "Mark who came");
   await staff.getByRole("button", { name: "Save who came" }).click();
-  await expect(staff.getByText(/^Saved\. \d+ of \d+ came\.$/)).toBeVisible();
+  await expect(staff.getByRole("status").filter({ hasText: /Saved\. \d+ of \d+ came\./ })).toBeVisible();
 
   await parent.goto(`/calendar/${id}`);
   await expect(main).toContainText(`${kid} was marked as not there. You told us ${kid} couldn't make it.`);
