@@ -52,7 +52,7 @@ export function SheetDrawer({ trips, students, days }: { trips: TripChoice[]; st
       </>}
       <TextInput id="sheet-find" type="search" label="Find a student" autoComplete="off" value={find} onChange={(e) => setFind(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
-      <div className="row-actions">
+      <div className="sheet-ticks">
         <span role="status">{ticked.size} of {students.length} ticked</span>
         {ticked.size < students.length
           ? <Button variant="text" onClick={() => setTicked(new Set(students.map((s) => s.id)))}>Tick every student</Button>

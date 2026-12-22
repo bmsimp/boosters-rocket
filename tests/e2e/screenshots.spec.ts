@@ -1973,6 +1973,7 @@ test("students' health details, for the owner to look at", async ({ page, browse
     // Someone who chose Dark still prints black, the labels too.
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
     await expect(page.locator(".health-sheet dt").first()).toHaveCSS("color", "rgb(0, 0, 0)");
+    await expect(page.locator("html")).toHaveCSS("background-color", "rgb(255, 255, 255)");
     await page.screenshot(shot("health-details-sheet-print-dark", p));
     // Making one prints it as it opens, once.
     await page.emulateMedia({ media: null });
