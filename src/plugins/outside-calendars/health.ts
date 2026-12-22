@@ -15,16 +15,20 @@ const TURN_MS = 15 * 60_000;
 /** A read is marked as unfinished until it ends, well within this: until then there is nothing to say of it. */
 const UNDER_WAY_MS = 5 * 60_000;
 
-/** Why the last read failed, in words an Admin can act on. The code follows them, for the runbook. */
+/** Why the last read failed, and what to do where waiting won't mend it. The same words head the runbook's list. */
+const NEW_ADDRESS = "Ask whoever runs it for its new address.", SMALLER = "Ask whoever runs it for a smaller calendar.";
 const WORDS: Record<ReadFailure, string> = {
-  bad_address: "its address, or one it leads to, isn't one the portal reads", secret_address: "its address is a secret one", own_address: "its address is the portal's own",
-  no_such_name: "there is no site at its address", not_public: "its address isn't on the public internet", too_many_redirects: "its address leads to too many others",
-  bad_status: "its site answered with an error", bad_encoding: "its site sent it in a form the portal can't unpack", too_big: "it is over 2 MB", too_slow: "its site took too long",
-  unreachable: "its site couldn't be reached", not_calendar: "its address opens something that isn't a calendar", cut_short: "it arrived cut short",
-  too_many_events: "it has more than 5,000 events", unreadable: "it couldn't be read", parse_too_slow: "it took too long to read", parse_too_big: "it took too much memory to read",
-  address_sealed: "its saved address can't be opened with this server's encryption key", interrupted: "the last read didn't finish", unexpected: "something went wrong in the portal",
+  bad_address: `Its address leads somewhere the portal doesn't go. ${NEW_ADDRESS}`, too_many_redirects: `Its address leads from place to place. ${NEW_ADDRESS}`,
+  no_such_name: `There is no site at its address. ${NEW_ADDRESS}`, bad_status: `Its site has no calendar to give at its address. If that lasts a day, ask whoever runs it for its new address.`,
+  not_calendar: `Its address opens something that isn't a calendar. ${NEW_ADDRESS}`, not_public: `Its address isn't open to everyone on the internet. ${NEW_ADDRESS}`,
+  secret_address: "Its address is a secret one. Use its public address.", own_address: "Its address is this portal's own. Use the calendar's address.",
+  bad_encoding: `Its site sends it in a way the portal can't read. ${NEW_ADDRESS}`, unreadable: "The portal can't make sense of it. Ask whoever runs it to check it.",
+  too_big: `It is over 2 MB. ${SMALLER}`, too_many_events: `It has more than 5,000 events. ${SMALLER}`, too_many_dates: `It names more than 20,000 dates. ${SMALLER}`,
+  parse_too_slow: `It takes too long to read. ${SMALLER}`, parse_too_big: `It takes too much memory to read. ${SMALLER}`,
+  too_slow: "Its site took too long to answer. The portal will try again.", unreachable: "Its site couldn't be reached. The portal will try again.", cut_short: "Only part of it arrived. The portal will try again.",
+  address_sealed: "The portal can't open its saved address. Give its address again.", interrupted: "The last read didn't finish. The portal will try again.", unexpected: "Something went wrong in the portal. It will try again.",
 };
-const wordsOf = (code: string) => `${WORDS[code as ReadFailure] ?? "it couldn't be read"} (${code})`;
+const wordsOf = (code: string) => WORDS[code as ReadFailure] ?? WORDS.unreadable;
 
 export async function outsideCalendarsHealthLines(now: Date): Promise<HealthLine[]> {
   const all = await db.select({ name: outsideCalendar.name, host: outsideCalendar.host, shownAt: outsideCalendar.shownAt, triedAt: outsideCalendar.triedAt, readAt: outsideCalendar.readAt, createdAt: outsideCalendar.createdAt, lastCode: outsideCalendar.lastCode })
@@ -36,15 +40,13 @@ export async function outsideCalendarsHealthLines(now: Date): Promise<HealthLine
   const recent = all.filter((c) => Math.abs(since(c.readAt)) <= READ_EVERY_MS + TURN_MS).length;
   // One never read has waited since it was added. A read dated ahead by a clock since put right is as old as it gets.
   const late = all.filter((c) => { const age = since(c.readAt ?? c.createdAt); return c.shownAt && (age > COPY_OLD_MS || age < -HOUR); });
-  const old = late.length;
   const underWay = (c: Row) => c.lastCode === "interrupted" && since(c.triedAt) < UNDER_WAY_MS;
   const last = all.reduce<Date | null>((at, c) => (c.readAt && (!at || c.readAt > at) ? c.readAt : at), null);
-  const count = `${recent === 0 ? "None" : recent} read in the last 6 hours.`;
-  return [{
-    ...base, times: [{ label: "Last read", at: last?.toISOString() ?? null }],
-    notes: all.filter((c) => c.lastCode && !underWay(c)).map((c) => `${c.name} (${c.host}): ${wordsOf(c.lastCode!)}.`),
-    ...(old > 0
-      ? { state: "attention", word: "Needs attention", says: `${count} ${old === 1 ? "A calendar families see hasn't" : `${old} calendars families see haven't`} been read for two days. ${late.some((c) => c.readAt) ? "Families still see the last copy, and the portal" : "The portal"} keeps trying.` }
-      : { state: "ok", word: "Working", says: count }),
-  }];
+  const notes = all.filter((c) => c.lastCode && !underWay(c)).map((c) => `${c.name} (${c.host}): ${wordsOf(c.lastCode!)}`);
+  if (late.length > 0) {
+    const names = new Intl.ListFormat("en-US").format(late.map((c) => c.name)), one = late.length === 1;
+    return [{ ...base, state: "attention", word: "Needs attention", notes, times: late.map((c) => ({ label: `${c.name} last read`, at: c.readAt?.toISOString() ?? null })),
+      says: `${names} ${one ? "hasn't" : "haven't"} been read for over two days.${late.every((c) => c.readAt) ? ` Families still see ${one ? "its last copy" : "their last copies"}.` : ""}` }];
+  }
+  return [{ ...base, state: "ok", word: "Working", notes, times: [{ label: "Last read", at: last?.toISOString() ?? null }], says: recent === 0 ? "None read in the last 6 hours. The portal will try again." : `${recent} read in the last 6 hours.` }];
 }

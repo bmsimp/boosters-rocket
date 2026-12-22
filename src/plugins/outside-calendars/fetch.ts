@@ -36,7 +36,8 @@ const publicOnly: LookupFunction = (hostname, options, callback) => {
     return found;
   }).then(
     (found) => { if (options.all) callback(null, found); else callback(null, found[0]!.address, found[0]!.family); },
-    (e: unknown) => callback(e instanceof Refused ? e : new Refused("no_such_name"), "", 0),
+    // Only an answer that there is no such name says so: with no answer, it may be this server that has lost the internet.
+    (e: unknown) => callback(e instanceof Refused ? e : new Refused(["ENOTFOUND", "ENODATA"].includes((e as NodeJS.ErrnoException).code ?? "") ? "no_such_name" : "unreachable"), "", 0),
   );
 };
 
@@ -46,7 +47,7 @@ function ask(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
     // Node looks up names only: an IP address here would be connected to unchecked. checkAddress() refuses them first.
     if (isIP(url.hostname.replace(/^\[|\]$/g, "")) !== 0) { reject(new Refused("bad_address")); return; }
     const req = request({ protocol: "https:", hostname: url.hostname, port: 443, path: `${url.pathname}${url.search}`, method: "GET",
-      headers: HEADERS, agent: false, lookup: publicOnly, rejectUnauthorized: true, signal });
+      headers: HEADERS, agent: false, lookup: publicOnly, signal });
     req.once("response", resolve);
     // "101 Switching Protocols" is no answer to this request, and Node hands its connection over without a word.
     req.once("upgrade", (_res, socket) => { socket.destroy(); reject(new Refused("bad_status")); });

@@ -15,7 +15,7 @@ const net = vi.hoisted(() => ({
 }));
 vi.mock("node:dns/promises", async (original) => ({
   ...(await original<typeof import("node:dns/promises")>()),
-  lookup: async (name: string) => { net.asked.push(name); const a = net.names.get(name); if (!a) throw new Error("ENOTFOUND"); return a(); },
+  lookup: async (name: string) => { net.asked.push(name); const a = net.names.get(name); if (!a) throw Object.assign(new Error("lookup"), { code: "ENOTFOUND" }); return a(); },
 }));
 vi.mock("node:https", async (original) => {
   const real = await original<typeof import("node:https")>();
@@ -126,7 +126,11 @@ describe("what it may reach", () => {
     expect(requests).toEqual([]);
   });
 
-  it("says no such name for one that isn't there", async () => { expect(await fetchCalendar("https://nobody.example.org/")).toEqual({ ok: false, code: "no_such_name" }); });
+  it("says no such name for one that isn't there, and not when the lookup itself fails", async () => {
+    expect(await fetchCalendar("https://nobody.example.org/")).toEqual({ ok: false, code: "no_such_name" });
+    net.names.set(HOST, () => { throw Object.assign(new Error("lookup"), { code: "EAI_AGAIN" }); });
+    expect(await at()).toEqual({ ok: false, code: "unreachable" });
+  });
 });
 
 describe("redirects", () => {

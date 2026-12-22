@@ -164,8 +164,8 @@ describe("the Health line", () => {
     await calendar({ ...old(400), failures: 9, lastCode: "too_slow", name: "Not shown" });
     expect((await line()).state).toBe("ok");
     const late = await line(after(MINUTE));
-    expect(late).toMatchObject({ state: "attention", word: "Needs attention", says: "None read in the last 6 hours. A calendar families see hasn't been read for two days. Families still see the last copy, and the portal keeps trying." });
-    expect(late.notes).toEqual(["School (calendar.example.org): its site answered with an error (bad_status).", "Not shown (calendar.example.org): its site took too long (too_slow)."]);
+    expect(late).toMatchObject({ state: "attention", word: "Needs attention", says: "School hasn't been read for over two days. Families still see its last copy.", times: [{ label: "School last read", at: after(-48 * HOUR).toISOString() }] });
+    expect(late.notes).toEqual(["School (calendar.example.org): Its site has no calendar to give at its address. If that lasts a day, ask whoever runs it for its new address.", "Not shown (calendar.example.org): Its site took too long to answer. The portal will try again."]);
     expect(JSON.stringify(late)).not.toMatch(/hidden-token|school\.ics/);
     await db.update(outsideCalendar).set({ shownAt: null }).where(eq(outsideCalendar.id, c.id));
     expect((await line(after(MINUTE))).state).toBe("ok");
@@ -176,12 +176,14 @@ describe("the Health line", () => {
     expect((await line(after(MINUTE))).notes).toEqual([]);
     expect((await line(after(10 * MINUTE))).notes).toHaveLength(1);
     await calendar({ shownAt: NOW, createdAt: after(-49 * HOUR) });
-    expect((await line()).says).toBe("1 read in the last 6 hours. A calendar families see hasn't been read for two days. The portal keeps trying.");
+    expect((await line()).says).toBe("School hasn't been read for over two days.");
+    await calendar({ ...old(60), shownAt: NOW, name: "District" });
+    expect((await line()).says).toBe("School and District haven't been read for over two days.");
   });
 
   it("takes a read dated ahead by a clock since put right as old, not new", async () => {
     await calendar({ ...old(-400), shownAt: NOW });
-    expect(await line()).toMatchObject({ state: "attention", says: expect.stringMatching(/^None read/) });
+    expect(await line()).toMatchObject({ state: "attention", says: expect.stringMatching(/^School hasn't/) });
   });
 
   it("is on the Health page while the plugin is on, and not while it is off", async () => {

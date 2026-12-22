@@ -18,7 +18,8 @@ What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration
 - The thread also runs as plain Node in the tests, so `parse-thread.ts` imports packages and types only, no `@/` path, and uses only TypeScript that Node can strip (no parameter properties, no enums).
 - Before node-ical sees a file, the thread reads its lines itself and writes it again (`trimmed()`) with only the properties kept, each checked: dates, lengths and rules in the forms it knows, nothing else. A file that isn't a calendar, is cut short, has over 5,000 events or names over 20,000 dates one by one is refused there.
 - **The thread joins a series, its moved dates (`RECURRENCE-ID`), exceptions (`EXDATE`) and extra dates (`RDATE`) itself.** Each event is handed to node-ical under a name of its own, so all node-ical does is read one date, one zone name or one rule. Left to join them, it reads a moved date by its series' kind (an all-day one lands on the wrong day) and keeps one event of several that share an id. Don't give that back to it.
-- Events that share an id: the latest `SEQUENCE` is the one kept, and several of the same version are kept apart, their keys made from what they say too.
+- Events that share an id: the latest `SEQUENCE` is the one kept, and several of the same version at different starts are kept apart. The key from the id alone goes to the one that starts last, so the one left as a file drops what is past keeps its key; the others' keys are made from what they say too, so a rename changes them. Of two at the same start the one changed later is kept.
+- A moved date takes the words and the length it leaves out from its series.
 - The copy covers the first of last month to the end of the month 12 ahead (`daysKept()`), at most 400 dates of one event and 2,000 of a calendar, soonest first. Whatever is left off, for these limits or because it couldn't be read, is counted (`events_left_off`), so staff can be told.
 - Times are on the club's clock: a time with no zone, or in a zone nobody can read, is the club's own. A zone known only by the file's own rules is the zone with those offsets in the year the copy begins, the club's own first (`byRules()`). An all-day event stays on its day.
 - Words are plain text by the time they are stored (`plain()`): tags out, entities read once, control characters and direction marks out, cut to 200, 200 and 2,000 characters. Text that looked like a tag once its entities were read is still only text, so it is drawn as text, never as HTML.
@@ -42,7 +43,7 @@ What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration
 
 ## Health (`health.ts`)
 
-- One line while the plugin is on: how many calendars were read in the last 6 hours (with a few minutes' grace for a turn), and in its notes each calendar whose last read failed, by name and host, with why in words and the code. It needs attention only when a calendar families see hasn't been read for 48 hours. `docs/runbooks/health-warnings.md` says what to do.
+- One line while the plugin is on: how many calendars were read in the last 6 hours (with a few minutes' grace for a turn), and in its notes each calendar whose last read failed, by name and host, with why in words and what to do (`WORDS`; the runbook's list is headed by the same words, so change both). It needs attention only when a calendar families see hasn't been read for 48 hours. `docs/runbooks/health-warnings.md` says what to do.
 
 ## Who may import what
 

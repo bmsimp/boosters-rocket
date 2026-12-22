@@ -205,18 +205,25 @@ Shown only while the Outside calendars plugin is on. The worker reads each calen
 families see the copy. After a failure it tries again in 1 hour, then in 6, then once a day.
 
 - **"None yet"**: it is on, with no calendar added.
-- A note such as "School (calendar.example.org): its site answered with an error (bad_status)" is about the last read
-  alone. It clears by itself at the next read that works, and nothing needs doing on the first day.
-- **"Needs attention"**: a calendar families see hasn't been read for two days. They still see the last copy. The note's
-  code says why:
-  - `bad_status`, `no_such_name`, `not_calendar`, `too_many_redirects`, `bad_address`: the calendar has most likely moved.
-    Open the school's site, find its iCal or Subscribe link, and give the portal the new address.
-  - `unreachable`, `too_slow`, `cut_short`: the other site is having trouble, or this server can't reach the internet.
-  - `not_public`: the calendar's name leads to a private network. The portal never reads those.
-  - `too_big`, `too_many_events`, `parse_too_slow`, `parse_too_big`: the calendar is too large for the portal.
-  - `address_sealed`: `SETTINGS_ENCRYPTION_KEY` was changed without keeping the old one. Put the old key back as
-    `SETTINGS_ENCRYPTION_KEY_PREVIOUS`, or give the calendar's address again.
-  - `interrupted`, `unexpected`: `docker compose logs app`.
+- **A note about a calendar** is about its last read alone, and clears by itself at the next one that works. Nothing needs
+  doing on the first day.
+- **"Needs attention"**: a calendar families see hasn't been read for over two days. The line names it and says when it
+  was last read; families see that copy meanwhile. Its note says why:
+  - "There is no site at its address", "Its site has no calendar to give at its address", "Its address opens something that
+    isn't a calendar", "leads from place to place", "leads somewhere the portal doesn't go", "sends it in a way the portal
+    can't read", "isn't open to everyone on the internet": the calendar has most likely moved. Open the school's site, find
+    its iCal or Subscribe link, and use that address.
+  - "Its address is a secret one": in Google Calendar, make the calendar public and use its public address in iCal format.
+  - "Its address is this portal's own": use the address of the calendar itself.
+  - "Its site couldn't be reached", "took too long to answer", "Only part of it arrived": wait a day. If several calendars
+    say it, check that this server reaches the internet.
+  - "It is over 2 MB", "more than 5,000 events", "more than 20,000 dates", "takes too long to read", "takes too much memory
+    to read": ask whoever runs it for a smaller calendar, such as one school's in place of the whole district's.
+  - "The portal can't make sense of it": ask whoever runs it to check the calendar.
+  - "The portal can't open its saved address": `SETTINGS_ENCRYPTION_KEY` was changed without keeping the old one. Put the
+    old key back as `SETTINGS_ENCRYPTION_KEY_PREVIOUS`, or give the calendar's address again.
+  - "The last read didn't finish", "Something went wrong in the portal": wait a day. If it stays, tell whoever maintains
+    the portal.
 
 ## Outgoing mail
 
