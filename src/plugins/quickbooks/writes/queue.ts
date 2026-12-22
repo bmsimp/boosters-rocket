@@ -837,7 +837,7 @@ export async function comparableContacts(itemIds: readonly string[]): Promise<Se
 /**
  * The creates staff gave up that QuickBooks made all the same, each with no record linked to its customer
  * (madeAfterGivingUp(), ./writes.ts), for the Reconciliation page to say so. `familyPage` is the family record it was
- * filed under, for the link to that family's page, only while that record is active (its page stands).
+ * filed under, for the link to that family's page, only while that record is active.
  */
 export type GivenUpMadeView = MadeAfterGivingUp & { familyPage: AppFamilyId | null };
 export async function loadMadeAfterGivingUp(): Promise<GivenUpMadeView[]> {
