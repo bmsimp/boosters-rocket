@@ -26,7 +26,7 @@ import { eachRow, type RowDone } from "@/lib/bulk";
 import { asAppFamilyId, QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { clearLeftUnlinked } from "@/lib/families/left-unlinked";
 import { recordNameWords } from "@/lib/families/words";
-import { forgetFamilyMoney } from "@/plugins/quickbooks/money/family-money";
+import { forgetFamilyMoney, holdFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { isQboId } from "@/plugins/quickbooks/connection/client";
 import { noFamilyPool, type AimedAt } from "@/plugins/quickbooks/books/no-family";
 import { blocksOthers, familyCreateWaiting, NO_FAMILY_CUSTOMER, queueSendIn, readyToSend, recordSendingFree } from "@/plugins/quickbooks/writes/writes";
@@ -410,8 +410,10 @@ const OPEN_ITEM = ["waiting", "stuck", "refused"] as const;
  * customer stays there as it is. A relink is this, then a link as Confirm or Pick a different customer makes it: nothing
  * is restored.
  *
- * In one transaction, under the roster lock held exclusively with the page's tag: the family record locked and active;
- * the state `listed`; its family link of the records' company locked and the one the page showed; its student records'
+ * In one transaction, under the family's money lock and then the roster lock held exclusively with the page's tag (the
+ * one order, holdFamilyMoney(): it waits for a read of the family's figures before it holds the roster lock, so no
+ * press but another unlink of the family waits for that read): the family record locked and active; the state `listed`; its family link of the
+ * records' company locked and the one the page showed; its student records'
  * links and its guardian rows' links locked; the stamp (unlinkStamp(): the family, the link, its customer and the
  * student links) sealing to what is read now. Then, refused keeping nothing: a buy-out of the family or its students
  * not settled (being invoiced, invoiced whatever the stored figures say, being voided or stuck: the owner's choice 3,
@@ -422,8 +424,7 @@ const OPEN_ITEM = ["waiting", "stuck", "refused"] as const;
  * shared, held to the transaction's end). A parent's change of their details or sign-in email refuses nothing: a waiting
  * one's own next try gives it up unsent, as its family is no longer linked; a stuck or kept one stays on Reconciliation. Then each link is moved to
  * `accounting_link_ended` as it was (its id, origin, `linked_at`, `linked_by`) with the press's time, the staff member
- * and `unlinked`, and deleted; the money row deleted under the family's
- * money lock, after the roster lock (the one order: nothing that holds the money lock takes the roster lock); and one
+ * and `unlinked`, and deleted; the money row deleted; and one
  * `accounting.link.remove` row. Nothing else: no record made, renamed, moved or made inactive, no guardian row opened,
  * closed, moved or otherwise changed, no session, sign-in, season, volunteering or forms record, the roster cache,
  * the queue or a paid buy-out touched.
@@ -434,10 +435,10 @@ export async function unlinkFamily(raw: { familyId: unknown; linkId: unknown; st
   const familyKey = rawFamily.toLowerCase(), linkKey = rawLink.toLowerCase();
   const familyId = asAppFamilyId(familyKey);
   return db.transaction(async (tx): Promise<LinkDone> => {
+    await holdFamilyMoney(tx, familyId); // before the roster lock, never after it: the one lock order
     if (!(await lockBooksAs(tx, rosterTag))) return no(ROSTER_MOVED);
-    // `no key update`, not `update`: it still keeps out every change of the record, but not the key share a money read's
-    // write of the family's money row takes on it (its foreign key). That read holds the family's money lock, which this
-    // waits for further on (forgetFamilyMoney()): with `update` the two waited for each other, a deadlock.
+    // `no key update`, not `update`: it still keeps out every change of the record, but not the key share a write of a
+    // row that points at the family takes on it (its foreign key).
     const [f] = await tx.select({ name: family.name, active: family.active }).from(family).where(eq(family.id, familyId)).for("no key update");
     if (!f || !f.active) return no(LINK_COPY.familyGone);
     const b = await readLinkBasics(tx);

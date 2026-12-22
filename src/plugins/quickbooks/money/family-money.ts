@@ -242,13 +242,21 @@ const familyLock = (familyId: AppFamilyId) => sql`${sql.raw(String(MONEY_LOCK))}
 export const RELINKED = "relinked";
 
 /**
+ * Takes one family's money lock in the caller's transaction, waiting for a page load's or the run's read of it to
+ * finish, and keeps it to the transaction's end. The one lock order is this lock, then the roster lock: a caller that
+ * needs both takes this one first, holding no other lock, since a read holds it for as long as QuickBooks takes to
+ * answer. Nothing that holds the roster lock waits for this one.
+ */
+export async function holdFamilyMoney(tx: Tx, familyId: AppFamilyId): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${familyLock(familyId)})`);
+}
+
+/**
  * Forgets one family's stored figures (stage 4's slice M3b, Unlink from the books), in the caller's transaction, which
- * holds the roster lock: the family's money lock is taken first, waiting for a page load's or the run's read of it to
- * finish (they take no roster lock while they hold it, so the order is always the roster lock, then this one), then
- * its row is deleted. Whether there was one.
+ * holds the family's money lock already (holdFamilyMoney(), taken before the roster lock), so no read of it is under
+ * way to keep figures after this. Whether there were any.
  */
 export async function forgetFamilyMoney(tx: Tx, familyId: AppFamilyId): Promise<boolean> {
-  await tx.execute(sql`select pg_advisory_xact_lock(${familyLock(familyId)})`);
   return (await tx.delete(familyMoney).where(eq(familyMoney.familyId, familyId)).returning({ familyId: familyMoney.familyId })).length > 0;
 }
 
@@ -275,8 +283,8 @@ async function liveRead(familyId: AppFamilyId, timeoutMs: number): Promise<boole
       if (!lock?.locked) return false;
       // Found again under the lock (stage 4's slice M3b): an unlink or a relink that committed between the first look and
       // the lock leaves nothing to read for the customer found before, so another customer's invoices are never kept for
-      // the family. The lock order is the roster lock, then this one: an unlink takes this lock after the roster lock
-      // (forgetFamilyMoney()), and nothing that holds this lock takes the roster lock.
+      // the family. The lock order is this one, then the roster lock (holdFamilyMoney()): an unlink takes both in
+      // that order, and a read takes no roster lock.
       if ((await customerOfFamily(familyId, tx)) !== familyQboId) return false;
       const before = await storedRow(familyId, tx);
       const family = await familyCustomers(familyQboId, tx);
@@ -299,7 +307,7 @@ async function liveRead(familyId: AppFamilyId, timeoutMs: number): Promise<boole
  */
 export async function readFamilyForRun(familyId: AppFamilyId, familyQboId: string, o: { pace: () => Promise<void>; timeoutMs?: number }): Promise<ReadOutcome> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${familyLock(familyId)})`);
+    await holdFamilyMoney(tx, familyId);
     // The family's link, read again under the lock (stage 4's slice M3b): a family unlinked, or linked to another
     // customer, since the run listed it is passed over, with nothing read or stamped (RELINKED, counted as not read).
     if ((await customerOfFamily(familyId, tx)) !== familyQboId) return { ok: false, code: RELINKED };
