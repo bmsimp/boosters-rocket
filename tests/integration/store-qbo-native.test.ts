@@ -163,9 +163,13 @@ describe("Group as sizes, and sizes kept here", () => {
   it("groups QuickBooks items into one item with a size each, keeps QuickBooks' prices and counts, and ungroups", async () => {
     await syncCatalog(quickbooks);
     const ids = await Promise.all(["13", "14", "15"].map(async (q) => (await storeRow(q))!.id));
+    await db.update(storeItem).set({ ships: "yes" }).where(eq(storeItem.id, ids[0]!));
+    for (const id of ids.slice(1)) await db.update(storeItem).set({ ships: "heavy" }).where(eq(storeItem.id, id));
     expect(sizeNamesOf(["Sweatpants Youth M", "Sweatpants Youth L", "Sweatpants Adult M"])).toEqual({ name: "Sweatpants", sizes: ["Youth M", "Youth L", "Adult M"] });
     const g = await groupItems(ids, "Sweatpants", ["Youth M", "Youth L", "Adult M"], op());
     expect(g.ok).toBe(true);
+    // One mark for the group, the most careful of its items'; ungrouped, each takes the group's as staff left it.
+    expect((await db.select().from(storeItem).where(eq(storeItem.id, g.itemId!)))[0]!.ships).toBe("heavy");
     const sizes = await optionsOf(g.itemId!);
     expect(sizes.map((s) => [s.name, s.sourceId, s.priceCents, s.stock])).toEqual([["Youth M", "13", 2400, 9], ["Youth L", "14", 2400, 6], ["Adult M", "15", 2600, 0]]);
     for (const id of ids) expect((await db.select().from(storeItem).where(eq(storeItem.id, id)))[0]!.goneAt).not.toBeNull();
@@ -180,6 +184,7 @@ describe("Group as sizes, and sizes kept here", () => {
     for (const id of ids) {
       const back = (await db.select().from(storeItem).where(eq(storeItem.id, id)))[0]!;
       expect(back.goneAt).toBeNull();
+      expect(back.ships).toBe("heavy");
       expect(await optionsOf(id)).toHaveLength(1);
     }
   });
