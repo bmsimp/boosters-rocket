@@ -3,8 +3,8 @@ import { LinkButton, PageHeader } from "@/app/components/ui";
 export const metadata = { title: "We can't find that page" };
 
 /**
- * A shop page that answers notFound(): the words alone, inside the shop's own layout. The root not-found page reads the
- * session to draw a parent's frame; the shop never does (src/app/shop/layout.tsx).
+ * A shop page that answers notFound(): the words alone, inside the shop's own layout. The root not-found page's
+ * words are for the portal's own pages; for a shop address it reads no session (src/lib/shop-request.ts).
  */
 export default function ShopNotFound() {
   return (
