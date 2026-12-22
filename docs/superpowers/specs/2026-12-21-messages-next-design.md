@@ -1,17 +1,17 @@
 # Messages, what comes next — design
 
 **Status:** approved by the owner on 2026-12-21, with his answers in section 13. Details marked *(proposed)* were the drafter's and are approved with it. Nothing here is built yet.
-**Builds on:** `main` at `f5b0b655`: club messages (`2026-11-23-club-messages-design.md`), the calendar's groups (`2026-11-29-calendar-design.md`) and Web Push (`2026-11-29-native-apps-design.md`).
+**Builds on:** club messages (`2026-11-23-club-messages-design.md`), messages to chosen groups (`2026-12-21-groups-everywhere-design.md`, section 5, its slice G2) and Web Push (`2026-11-29-native-apps-design.md`).
 **Changes:** the club messages spec's section 2, decision 1 (every family) and section 15 (not in scope). Its decision 2 stands: staff post, parents read, and there are no replies, comments or reactions in the portal.
 **Issues:** #252, with #277 to #282 under it. The research is #251.
 
-In one line: staff choose who a message is for and when it posts, keep one on top, and see who has opened it; parents can search their messages and stop the emails.
+In one line: staff can message one family, choose when a message posts, keep one on top, and see who has opened it; parents can search their messages and stop the emails.
 
 ## 1. What changes
 
 | | Today | After |
 | --- | --- | --- |
-| Who it's for | Every family | Every family, chosen groups, or one family |
+| Who it's for | Every family (chosen groups too, once G2 ships) | One family too |
 | When it posts | At once | At once, or at a day and time staff pick |
 | Order | Newest first | One pinned message first, then newest first |
 | Finding one | Scroll | Scroll, or search |
@@ -23,34 +23,18 @@ All of it is core. It works the same with QuickBooks on or with no books.
 
 ## 2. Who a message is for
 
-A message has an **audience**: `everyone`, `groups` or `family`.
+**Messages to chosen groups are the groups spec's** (`2026-12-21-groups-everywhere-design.md`, section 5), approved the same day, and are built by its slice G2. This spec adds to it and changes nothing in it. What it settles holds here:
 
-- **Everyone:** every family whose record is active.
-- **Groups:** a family with an active student in one of the message's groups, read now, as the calendar reads it. A student who joins a group later brings its earlier messages with them, as a family that joins the club sees every message today. A student who leaves takes them away.
-- **One family:** that family alone, while its record is active.
+- Who may read a message is decided by the person signed in, through any family they are a guardian of, not by the family on screen. So an email's link opens whichever family is showing.
+- One condition, `seenByParent(parentId)`, decides for every page, file, count, email and push.
+- Who a message is for can't change after it posts. An inactive group keeps the messages already posted to it.
 
-**It can't change after posting.** The email and the push have gone, so changing it would only seem to take the message back. A message sent to the wrong families is deleted by an Admin, as today. An edit keeps the audience.
-
-**An inactive group** can't be chosen for a new message. A message already posted to it keeps its families *(proposed)*: it is old news, not a date to come, which is where this differs from the calendar.
-
-**One module decides.** `src/lib/messages/audience.ts` (parent code) holds the one condition, `messageSeenBy(familyId)`. Every reader uses it:
-
-| Reader | Today | After |
-| --- | --- | --- |
-| `myMessages()`, `myMessagesSummary()`, `openMyMessage()` | takes the parent | takes the session's family and parent |
-| `staffProfile()` | any message by the poster | only messages this family sees; with none, "not found" |
-| `parentFile()` | any posted file | only a file of a message this family sees |
-| `recipients()` (mail) | every guardian | guardians of the families it is for |
-| `queueMessagePush()` | every device | devices of those guardians |
-| The mail and push workers, before each send | guardian still counts | and is still in a family it is for |
-
-"New" stays the person's own (`message_read`). The family is always `ctx.familyId`.
-
-**A parent with two families** may open an email's link while the other family is chosen. The message's page then says "This message is for your other family." with **Switch family**, which goes to `/choose-family` and comes back. It says so only when one of the signed-in person's own open guardian rows, in a family that sees the message, allows it. Anything else is "not found", in the same words as for a message that doesn't exist.
+**This spec adds a third audience, `family`:** the people who are guardians, by a row that counts at the gate, of that one family while its record is active. It goes into `seenByParent()`, so no reader needs a check of its own.
 
 ## 3. A message to one family
 
 - **Permission:** `Messages.Family.ReadWrite`, "Send messages to one family, and read them". Not Admin-only: an Admin holds it and may give it to a role. It brings `Roster.Read` with it, since the way in is the family's page.
+- **What a parent sees** is "For the Rivera family" under the title, by name, since a parent of two families may read it while the other is showing.
 - **The way in** is **Message this family**, a button on the family's staff page, with or without QuickBooks. It opens New message with "For the Rivera family" in place of the choice of who it's for. The new-message form itself doesn't offer one family, so nobody picks the wrong one from a list.
 - **Who sees it:** staff without the permission never see it: not in the list, not by its address, not its files, not in a count. It is "not found" for them, its poster included if they lose the permission.
 - **Audit:** opening its staff page writes `message.family.read`, naming the family, before anything is shown. The staff list names the family but shows no content beyond the title, and isn't audited, like the roster *(proposed)*. Posting, editing and deleting are audited as today, with the family.
@@ -72,7 +56,7 @@ A message has an **audience**: `everyone`, `groups` or `family`.
 | --- | --- |
 | The writer can no longer sign in or no longer holds the permission | It doesn't post |
 | None of its groups is active, or its family isn't | It doesn't post |
-| Some of its groups are inactive | It posts to the others |
+| Only some of its groups are active | It posts to those |
 | The club's email switch is off | It posts, without email |
 | The portal was off and it is over 24 hours late | It doesn't post |
 
@@ -90,7 +74,7 @@ A message has an **audience**: `everyone`, `groups` or `family`.
 
 - A search box on the parent's Messages page and the staff's: a GET form, `?q=`, with **Find**. The box appears once there are more than ten messages *(proposed)*, so a new club's page stays bare.
 - It looks for the words in the current version's title and text, any case or accent. It doesn't look inside files or earlier versions.
-- It searches only what the reader may already see: the audience's condition first, then the words. An empty result says "No messages with \"camp\"." with **Show all messages**.
+- It searches only what the reader may already see: `seenByParent()` first, then the words. An empty result says "No messages with \"camp\"." with **Show all messages**.
 - The text is kept beside each version when it is saved (`message_version.search_text`, made from the checked body), and filled for existing versions by the migration.
 - What a parent types is never logged or audited.
 
@@ -123,66 +107,60 @@ New or changed, approved with this spec.
 | Where | Words |
 | --- | --- |
 | Staff Messages, lede | "News for your families. To message one family, open the family's page." (the second sentence only for staff who may) |
-| Form, who | "Who it's for": "Everyone", or "Chosen groups" with "Families with a student in a group you tick." |
-| Form, reach | "This goes to 48 families." |
 | Form, when | "When to post": "Now", "At a day and time" |
-| Form, after posting | "You can't change who it's for after it posts." |
 | Button | "Post", or "Schedule message" |
-| One family | "Message this family"; "For the Rivera family" |
+| One family | "Message this family"; "For the Rivera family", on the form and under the title for that family's guardians |
 | Didn't post | "Didn't post: Dana Reyes can no longer post messages." "Didn't post: its groups are no longer active." "Didn't post: the portal was off at that time." |
 | Pin | "Pin to the top", "Take down from the top", "Pinned" |
 | Parent's Messages, lede | "News from the club." (was "News from the club, for every family.") |
-| Parent's message | "Posted by Dana Reyes · Dec 21 · For Drumline", or "For your family"; nothing for everyone |
-| Other family | "This message is for your other family." with "Switch family" |
 | Search | "Find a message", "Find", "Show all messages" |
 | Display, Emails card | "Email me club messages". "You can always read them here." |
-| Email, first line | "Dana Reyes posted a message for Drumline." or "… for your family." (everyone: unchanged) |
+| Email, first line | One family only: "Dana Reyes posted a message for your family." |
 | Email, last line | "Stop these emails" |
 | Stop page | "Club message emails", "You'll still find every message in the portal.", button "Stop these emails", then "Done. We won't email you club messages anymore." |
 | Stop page, bad link | "This link doesn't work. You can turn these emails off in the portal, under Display." |
 
-Pages and mail name a message's groups, never who is in them, as the calendar does.
+The words for groups are in the groups spec and its mock.
 
-A mock of the form, the staff list, a message's staff page and the parent's page, with these words, goes to the owner before slice 1's screens are built (`docs/agents/owner-taste.md`, rule 10).
+A mock of the form, the staff list, a message's staff page and the parent's page, with these words, goes to the owner before the first screen is built (`docs/agents/owner-taste.md`, rule 10).
 
 ## 11. Data, permissions and audit
 
 **Tables.** None is keyed by a QuickBooks id, so a change of company clears nothing here.
 
-- `message`: `audience` (existing rows `everyone`), `family_id` (set exactly when the audience is `family`, `restrict`), `pinned_at` and `pinned_by` (together; one row at most, by a partial unique index; never with `family`).
-- `message_group`: `message_id`, `group_id` (`restrict`), unique together. An Admin's delete clears them, and `family_id` with them; the check allows that on a deleted row.
+- `message`: a third `audience`, `family` (G2 adds the column), `family_id` (set exactly when the audience is `family`, `restrict`), `pinned_at` and `pinned_by` (together; one row at most, by a partial unique index; never with `family`).
+- An Admin's delete clears `family_id`; the check allows that on a deleted row.
 - `message_scheduled`: writer, title, body (checked), `audience`, `family_id`, `email`, `post_at`, `state` (`waiting`, `stopped`), `reason`; and `message_scheduled_group`. The row goes when it posts or is deleted.
 - `message_file.scheduled_id`: the scheduled message a held file is for.
 - `message_version.search_text`; `parent.message_emails`.
 
 **Permissions.** One is new: `Messages.Family.ReadWrite` (section 3). Everything else is `Messages.Post.ReadWrite`.
 
-**Audit.** `message.post` gains the audience, its groups' ids or its family. New: `message.family.read`, `message.schedule`, `message.schedule.edit`, `message.schedule.delete`, `message.schedule.stopped`, `message.pin`, `message.unpin`, `parent.message_emails.change`. No row holds a title, a body or a file's name, as today.
+**Audit.** `message.post` gains the family, beside G2's audience and group ids. New: `message.family.read`, `message.schedule`, `message.schedule.edit`, `message.schedule.delete`, `message.schedule.stopped`, `message.pin`, `message.unpin`, `parent.message_emails.change`. No row holds a title, a body or a file's name, as today.
 
 ## 12. Tests and slices
 
 **Tests that hold it**
-- `seedTwoFamilies()` gives each family a group message and a message of its own, each with a file. `parent-isolation.test.ts` proves family A sees none of B's on Home, Messages, a search, a message's page, a poster's profile or the file route.
-- The queue and the workers: B's guardian is never mailed or pushed A's message, nor one whose student left the group before the send.
+- `seedTwoFamilies()` gives each family a message of its own, with a file (its group message comes with G2). `parent-isolation.test.ts` proves family A sees none of B's on Home, Messages, a search, a message's page, a poster's profile or the file route.
+- The queue and the workers: B's guardian is never mailed or pushed A's message, nor is one whose guardian row closed before the send. A guardian of both can open B's while A is showing.
 - Staff without `Messages.Family.ReadWrite` get "not found" for one family's message, its files and its readers.
 - A scheduled message is in no parent read, posts once with two wakes at once, and each row of section 4's table does what it says.
 - The stop page: a GET changes nothing; a bad token's answer is the same byte for byte; a live one names no one.
 - The usual gates: `page-guards`, `PARAMS`, `doors`, `invariants`, `audit-actions`, `permission-words`, `cleanup`.
 
-**Slices, in order**
-1. **Groups:** the audience in the tables, in every parent read, file, mail and push, then the form, the list and "Switch family". Privacy lands whole, in one slice.
-2. **One family:** the permission, the button on the family's page, the audit row.
-3. **Scheduling:** the table, the form's When to post, the worker, the Scheduled card, the staff home line.
-4. **Pin and search:** one slice, since both change the two lists.
-5. **Stopping the emails:** the choice and its card, the link and its page, and the reply-to address.
-6. **Who has opened it:** the count, the names, the line for parents.
+**Slices, in order,** after the groups spec's G2, which adds the audience they stand on
+1. **One family:** the permission, the button on the family's page, the audit row, the third audience.
+2. **Scheduling:** the table, the form's When to post, the worker, the Scheduled card, the staff home line.
+3. **Pin and search:** one slice, since both change the two lists.
+4. **Stopping the emails:** the choice and its card, the link and its page, and the reply-to address. It doesn't need G2.
+5. **Who has opened it:** the count, the names, the line for parents.
 
-Slices 1 and 2 go as one pull request, 3 alone, and 4 to 6 as one. None of it holds up the pilot (#204). Slices 4 to 6 don't need 2 or 3, so the order can change.
+Slices 1 and 2 are a pull request each, and 3 to 5 go as one. None of it holds up the pilot (#204).
 
 **Documents that change with the code:** `AGENTS.md` (the privacy list), `docs/agents/messages.md`, `push.md`, `email-templates.md`, and `PRODUCT.md`, which still lists messaging as "Not v1".
 
 **Risks**
-- Slice 1 turns a message from the club's into something only some families may see. A reader that is missed shows it to everyone, which is why one module decides and the isolation test covers each reader.
+- A message to one family can hold a private matter. A reader that goes around `seenByParent()` would show it to others, which is why the isolation test covers each one.
 - Staff may read "Not opened" as "didn't read". The sentence beside the count is there for that.
 - A parent who stops the emails and has no notifications on learns of a message only by opening the portal. #244 (offer notifications on Home) helps.
 
@@ -192,6 +170,7 @@ Slices 1 and 2 go as one pull request, 3 alone, and 4 to 6 as one. None of it ho
 2. **Tell parents that staff can see who opened a message:** yes, one line on each message's page.
 3. **Who may send and read messages to one family:** a permission of its own, which Admins hold and can give to a role.
 4. **Replies to a message's email:** they go to the poster's contact email. The portal stays one-way.
+5. **Groups** are built by the groups spec, approved the same day, and this spec follows it.
 
 Not included: a message to a season (a season has no list of families, so it means everyone).
 
