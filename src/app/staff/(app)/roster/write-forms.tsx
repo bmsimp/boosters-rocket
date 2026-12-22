@@ -220,10 +220,19 @@ export function ActivateStudentButton({ name, opens, act }: { name: string; open
   );
 }
 
-/** Making someone inactive, behind a second press that says what follows: a danger button and a quiet way back. */
-export function DeactivateForm({ label, warning, act }: { label: string; warning: string; act: () => Promise<WriteResult> }) {
+/**
+ * Making someone inactive, behind a second press that says what follows: a danger button and a quiet way back.
+ * `answerOnPage`: the form goes once it has worked (a record of the portal's own, whose page then offers Make active
+ * again), so the answer is the page's, in place of any earlier one.
+ */
+export function DeactivateForm({ label, warning, act, answerOnPage = false }: { label: string; warning: string; act: () => Promise<WriteResult>; answerOnPage?: boolean }) {
+  const say = usePageAnswer();
   const [sure, setSure] = useState(false);
-  const [state, run, pending] = useActionState(async () => safely(() => act(), failed), null);
+  const [state, run, pending] = useActionState(async () => {
+    const r = await safely(() => act(), failed);
+    if (answerOnPage && r.ok) say?.(r);
+    return r;
+  }, null);
   return (
     <form onSubmit={noSubmit} className="stack">
       {!sure ? <Button variant="outlined" onClick={() => setSure(true)}>{label}</Button> : (
