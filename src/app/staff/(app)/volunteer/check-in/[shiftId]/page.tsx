@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 /**
  * One shift's check-in sheet (v1 spec §11.4), to print or show at the event: the event, the shift's time in words, the
  * code as a QR code drawn on the server, and the address it opens written out. A guardian who scans it signs in, then
- * checks in their own family's people on the shift. Staff can make a new code; the printed one then opens nothing.
+ * checks in themselves and their students on the shift. Staff can make a new code; the printed one then opens nothing.
  */
 export default async function CheckInSheetPage({ params }: { params: Promise<{ shiftId: string }> }) {
   await requireStaffPage("Volunteer.Event.ReadWrite");
@@ -30,7 +30,7 @@ export default async function CheckInSheetPage({ params }: { params: Promise<{ s
         <p className="lede">{sheet.dateWords}, {sheet.timeWords}{sheet.role ? `, ${sheet.role}` : ""} · {sheet.location}</p>
         {sheet.cancelled && <p className="state">This shift is cancelled, so nobody can check in with this code.</p>}
         <QrCode text={address} label={`Check-in code for ${sheet.event}, ${sheet.timeWords}`} />
-        <p>Scan with your phone&apos;s camera, sign in, and check in everyone from your family helping on this shift. It opens in your browser, so sign in there even if you use the app.</p>
+        <p>Each guardian scans for themselves and for their students: use your phone&apos;s camera, sign in, then check in. It opens in your browser, so sign in there even if you use the app.</p>
         <p className="checkin-address">Or open: {address}</p>
         <p>If your phone can&apos;t scan the code, tell the person running the shift: they can record your check-in for you.</p>
         <p className="hint">Check-in opens half an hour before the shift starts and closes when it ends.</p>
