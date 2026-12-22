@@ -7,10 +7,10 @@ import type { Permission } from "@/lib/permissions/registry";
 import { requestIp } from "@/lib/request";
 import { writeAudit } from "@/lib/audit/log";
 import { withReturnPath } from "@/lib/auth/return-path";
-import { pluginOn } from "@/plugins";
 import { isHealthReader } from "@/lib/student-health/readers";
 import { sheetsWaiting } from "@/lib/student-health/sheets-waiting";
 import { healthOn } from "@/lib/student-health/state";
+import { pluginOfPage, pluginOn } from "@/plugins";
 
 export class AccessDenied extends Error {
   constructor() { super("Not allowed"); } // same message whatever the reason (spec §5.1)
@@ -145,6 +145,16 @@ export async function requireStaffPage(permission?: Permission): Promise<StaffCt
  */
 export async function requirePluginPage(key: string, permission?: Permission): Promise<StaffCtx> {
   if (!(await pluginOn(key))) notFound();
+  return requireStaffPage(permission);
+}
+
+/**
+ * The guard of a page accounting plugins share (the Xero spec, section 5: Balances, Accounting links, the Money hub),
+ * by the page's own address: `notFound()` unless a plugin that is on names it in its manifest, before anything about the
+ * visitor is read; then requireStaffPage() with the page's permission, the same whichever plugin draws it.
+ */
+export async function requireBooksPage(path: string, permission?: Permission): Promise<StaffCtx> {
+  if (!(await pluginOfPage(path))) notFound();
   return requireStaffPage(permission);
 }
 

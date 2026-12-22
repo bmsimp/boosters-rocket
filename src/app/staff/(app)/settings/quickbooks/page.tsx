@@ -17,7 +17,8 @@ import { disconnectWarning, SWITCH_PAGE, SWITCH_WORDS } from "./switch-words";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { lastCheck, lastCheckWords } from "@/plugins/quickbooks/sandbox-check/view";
 import { IntegrationHead, IntegrationHealth } from "../integration-head";
-import { healthLines, quickbooksRow } from "../statuses";
+import { accountingRow, healthLines } from "../statuses";
+import { quickbooks } from "@/plugins/quickbooks/plugin";
 import { SupportLine } from "../../support-line";
 import { connectRelayUrl } from "@/lib/connect/address";
 import { turnOffBlockers } from "@/lib/settings/turn-off";
@@ -88,7 +89,7 @@ export default async function QuickBooksSettingsPage({ searchParams }: { searchP
   const intuit = (await searchParams)?.intuit;
   const fromQuickBooks = typeof intuit === "string" && Object.hasOwn(FROM_QUICKBOOKS, intuit) ? FROM_QUICKBOOKS[intuit] : undefined;
   const [conn, page, wake, problems, settings, people, checked, source, row, lines] = await Promise.all([connectionView(), loadRosterPage(), lastWake(), quickbooksProblems(),
-    getParentSettings(), peopleWithAccess(), lastCheck(), getRosterSource(), quickbooksRow(), can(ctx.effective, "Admin.Health.Read") ? healthLines() : []]);
+    getParentSettings(), peopleWithAccess(), lastCheck(), getRosterSource(), accountingRow("quickbooks"), can(ctx.effective, "Admin.Health.Read") ? healthLines() : []]);
   const when = (iso: string | null) => (iso ? <LocalTime iso={iso} /> : "Not yet");
   const warning = settings.signin && people > 0 ? disconnectWarning(people) : undefined;
   // Turning QuickBooks off (stage 5's slice P9) is the Integrations page's own permission: Admins hold both.
@@ -96,7 +97,7 @@ export default async function QuickBooksSettingsPage({ searchParams }: { searchP
   const blockers = mayTurnOff ? await turnOffBlockers() : [];
   return (
     <main className="wrap single">
-      <IntegrationHead of="quickbooks" title="QuickBooks" status={row.status}
+      <IntegrationHead of={quickbooks.offer.logo} title="QuickBooks" status={row.status}
         lede={<>{row.does} Only Admins can change these settings, because they reach the club&apos;s books.</>} />
       {fromQuickBooks && <Notice tone="info">{fromQuickBooks}</Notice>}
       {/* Only for someone who may change these settings: the page's own guard says so today, and this keeps it so if that guard ever widens. */}

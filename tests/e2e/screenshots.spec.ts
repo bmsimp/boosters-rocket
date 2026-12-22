@@ -75,6 +75,7 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  *
  * And club files (issue #342): the staff page with its Drawers and Remove asking, the parent's page and Home's card.
+ * And the Parents list and a person's page with QuickBooks on and with no books (issue #355), light and dark.
  *
  * And an iPhone's Home Screen steps on the sign-in page and on Display, with the Notifications card's iPhone notice
  * (issue #331).
@@ -321,6 +322,33 @@ test("the parent's Home, Family and tabs with no books, for the owner to look at
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
     if (shape) await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
+  }
+});
+
+/**
+ * The Parents list and one person's page (issue #355), with QuickBooks on and with no books: the sentences about sending
+ * and the "In QuickBooks" column are there only for books the portal writes to. The person is made and taken away here,
+ * and nothing is pressed.
+ */
+test("Parents and a person's page, with books and without, for the owner to look at", async ({ page }, info) => {
+  try {
+    const id = await makeMover(sql, { setUp: true });
+    for (const [on, name] of [[["quickbooks"], "books"], [[], "no-books"]] as const) {
+      await sql`UPDATE setting SET value = ${sql.json([...on])} WHERE key = 'plugins.on'`;
+      for (const [path, what] of [["/staff/parents", "parents"], [`/staff/parents/${id}`, "person"]] as const) {
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        if (!on.length) await expect(page.locator("main")).not.toContainText("QuickBooks");
+        for (const scheme of SCHEMES) {
+          await page.emulateMedia({ colorScheme: scheme });
+          await settle(page);
+          await page.screenshot(shot(`${what}-${name}-${scheme}`, info.project.name));
+        }
+      }
+    }
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await removeMover(sql);
   }
 });
 

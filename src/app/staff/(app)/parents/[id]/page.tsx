@@ -4,7 +4,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { getPerson, personContact, type PersonFamily } from "@/lib/parents/directory";
-import { whoseDetails } from "@/lib/parents/my-family";
+import { whoseDetailsNow } from "@/lib/parents/my-family";
 import { getParentSettings, parentDoorClosed } from "@/lib/parents/settings";
 import { Card, DataTable, EmptyState, KeyValue, List, ListRow, LocalTime, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
 import { DetailsForm, NameForm, NoteAction, OneButton, ResetSigninForm, SigninEmailForm } from "../forms";
@@ -16,7 +16,7 @@ import { lifeWords } from "@/lib/parents/link-delivery";
 import { LINK_LIFE_MS } from "@/lib/parents/signin-links";
 import { signinHeld } from "@/lib/parents/signin-reset";
 import { signinEmailState } from "@/lib/parents/staff-email-change";
-import { accountingOn, recordLinks, recordSends } from "@/plugins";
+import { accountingOn, booksWrittenTo, recordSends } from "@/plugins";
 
 export const metadata = { title: "Parent" };
 
@@ -33,22 +33,25 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const canSignIn = !p.blocked && p.families.some((f) => f.kind === "can");
   // Removing and reinstating give or end the person's sign-in for a family: Roster.Family.ReadWrite's, beside this page's own.
   const changesGuardians = can(ctx.effective, "Roster.Family.ReadWrite");
-  // Where QuickBooks stands for each membership's own Parent customer (stage 3's slice 9h), in words; QuickBooks text as text.
-  const inQuickBooks = await recordSends().guardianStandings(p.families.filter((f) => !f.previousCompany).map((f) => ({ guardianId: f.guardianId, familyId: f.familyId, name: p.name, open: f.open })));
+  // Where the books stand for each membership's own Parent customer (stage 3's slice 9h), in words; the books' text as
+  // text. Only while the books that are on take what the portal saves: otherwise nothing here speaks of sending.
+  const books = await booksWrittenTo();
+  const inBooks = !books ? new Map<string, string>() : await recordSends().guardianStandings(p.families.filter((f) => !f.previousCompany).map((f) => ({ guardianId: f.guardianId, familyId: f.familyId, name: p.name, open: f.open })));
   // A guardian's phone and mailing address are the portal's own (stage 3's slices 11a to 11c): each person's in books with
   // parents of their own, shown and changed here; otherwise each family's, on each family's page. What QuickBooks holds
   // for a kept difference is shown only in Reconciliation's compare view, audited there, which is linked for a reader
   // who may open that page (its own guard, Roster.Read).
-  const whose = whoseDetails(await recordLinks().shape());
+  const whose = await whoseDetailsNow();
   const contact = whose === "person" ? await personContact(p.parentId) : null;
-  // While no books are on (stage 5's slice P9) Reconciliation isn't there: nothing kept is offered to compare.
-  const booksOn = (await accountingOn()) !== null;
-  const kept = booksOn ? await recordSends().keptContactsOf(p.families.filter((f) => !f.previousCompany && f.open).map((f) => f.guardianId)) : new Map<string, string>();
-  const mayCompare = booksOn && can(ctx.effective, "Roster.Read");
+  // Without books the portal writes to (stage 5's slice P9) Reconciliation isn't there: nothing kept is offered to compare.
+  const kept = books ? await recordSends().keptContactsOf(p.families.filter((f) => !f.previousCompany && f.open).map((f) => f.guardianId)) : new Map<string, string>();
+  const mayCompare = books !== null && can(ctx.effective, "Roster.Read");
   // Only the families they are a guardian of now: a removed membership's family details are no longer theirs.
   // A family's page answers Not found while the membership shape is missing or names a customer type QuickBooks no
   // longer has, or the roster cache is another company's: then none is linked for the details, and the page says why.
   const pagesStand = whose === "family" ? await recordSends().familyPagesStand() : true;
+  // Only the books' own family page has the family's phone and mailing address for staff to change.
+  const staffChange = (await accountingOn())?.slots["staff.familyPages"] !== undefined;
   // An Admin's reset of their sign-in (the sign-in release, slice SI-9a): Admin-only, beside this page's own permission.
   // What they sign in with now is read only for a reader who may reset it, counts only.
   const mayReset = can(ctx.effective, "Parents.SignInReset.ReadWrite");
@@ -84,17 +87,17 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
               { key: "family", header: "Family", rowHeader: true, cell: (f) => (f.previousCompany || f.familyId === null || !f.pageStands ? f.familyName
                 : <Link href={familyPage(f.familyId)}>{f.familyName}</Link>) },
               { key: "access", header: "Sign-in", cell: (f) => <StatusBadge tone={accessTone(f.kind, p.hasPassword)}>{f.words}</StatusBadge> },
-              { key: "quickbooks", header: "In QuickBooks", cell: (f) => {
-                const said = inQuickBooks.get(f.guardianId) ?? "Nothing in QuickBooks for this membership.";
+              ...(books ? [{ key: "books", header: `In ${books.books}`, cell: (f: PersonFamily) => {
+                const said = inBooks.get(f.guardianId) ?? `Nothing in ${books.books} for this membership.`;
                 const item = kept.get(f.guardianId);
                 if (item === undefined) return said;
                 return <>{said}{mayCompare ? <Link className="link-line" href={`/staff/reconciliation?compare=${item}#writes-h`}>Compare the two<span className="visually-hidden"> for {f.familyName}</span></Link>
                   : <span className="when">Someone who may see the Reconciliation page can compare the two there.</span>}</>;
-              } },
+              } }] : []),
               ...(changesGuardians ? [{ key: "change", header: "Change", quiet: true, cell: (f: PersonFamily) => <GuardianChange name={f.familyName} removeLabel={`Remove them from ${f.familyName}`} guardianId={f.guardianId} open={f.open} reinstatable={f.reinstatable} /> }] : []),
             ]} />
         )}
-        <p className="hint">Their name, sign-in email, phone and mailing address are the portal&apos;s own: a new name here is sent to their Parent customer in each family, and removing them makes that customer inactive only if it has no balance. Add a guardian to a family from that family&apos;s page.</p>
+        <p className="hint">Their name, sign-in email, phone and mailing address are the portal&apos;s own{books && <>: a new name here is sent to their Parent {books.customer} in each family, and removing them makes that {books.customer} inactive only if it has no balance</>}. Add a guardian to a family from that family&apos;s page.</p>
       </Card>
 
       {/* How they sign in: its own card, or, for an Admin who may reset it, the top of Reset sign-in. */}
@@ -115,19 +118,20 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       <Card title="Phone and mailing address" titleId="pd-h">
         {contact ? (
           <>
-            <p>They can change these on their Family page, and you can change them here. Each change is saved here first, then sent to their Parent customer in each family. If QuickBooks has details the portal didn&apos;t know of, nothing is sent over them. Reconciliation lists those, so you can compare the two.</p>
-            <DetailsForm initial={contact} act={savePersonDetailsAction.bind(null, p.parentId)} />
+            <p>They can change these on their Family page, and you can change them here.{books && <> Each change is saved here first, then sent to their Parent {books.customer} in each family. If {books.books} has details the portal didn&apos;t know of, nothing is sent over them. Reconciliation lists those, so you can compare the two.</>}</p>
+            <DetailsForm initial={contact} sentTo={books?.books ?? null} act={savePersonDetailsAction.bind(null, p.parentId)} />
           </>
         ) : (
           <>
-            <p>The books have no parents of their own, so each family has one phone and mailing address, shared by its guardians. Change them on the family&apos;s page.</p>
-            {!pagesStand && <Notice tone="info" live="none">Staff can&apos;t see or change a family&apos;s phone and mailing address right now: family pages are closed until the customer types are set again in Settings, QuickBooks. The parent can still change them on their Family page.</Notice>}
-            {familyPages.length > 0 && <List>{familyPages.map((f) => <ListRow key={f.key} title={<Link className="link-line" href={familyPage(f.id)}>{f.name}</Link>} />)}</List>}
+            <p>{staffChange ? <>The books have no parents of their own, so each family has one phone and mailing address, shared by its guardians. Change them on the family&apos;s page.</>
+              : <>Each family has one phone and mailing address, shared by its guardians. They can change it on their Family page.</>}</p>
+            {books && !pagesStand && <Notice tone="info" live="none">Staff can&apos;t see or change a family&apos;s phone and mailing address right now: family pages are closed until the customer types are set again in Settings, {books.books}. The parent can still change them on their Family page.</Notice>}
+            {staffChange && familyPages.length > 0 && <List>{familyPages.map((f) => <ListRow key={f.key} title={<Link className="link-line" href={familyPage(f.id)}>{f.name}</Link>} />)}</List>}
           </>
         )}
       </Card>
 
-      <Card title="Name" titleId="pn-h" description={<>Changes the name staff see and the portal uses. Where the books have parents, it&apos;s sent to their Parent customer in each family.</>}>
+      <Card title="Name" titleId="pn-h" description={<>Changes the name staff see and the portal uses.{books && <> Where the books have parents, it&apos;s sent to their Parent {books.customer} in each family.</>}</>}>
         <NameForm name={p.name} act={renamePersonAction.bind(null, p.parentId)} />
       </Card>
 

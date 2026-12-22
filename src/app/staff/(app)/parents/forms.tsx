@@ -214,9 +214,9 @@ const detailsFailed: DetailsDone = { ok: false, errors: [ACTION_FAILED] };
  * fields and the version they were read at, which goes back with the save so a change saved meanwhile (by the parent, or
  * someone else here) is noticed and not overwritten. Given only those: whose details they are is bound into `act` on the
  * server. After an answer that brings the details as they stand (saved, or changed meanwhile), the fields show those;
- * otherwise what was typed stays. A kept change's compare view is linked for a reader who may open it (`compare`).
+ * otherwise what was typed stays. `sentTo`: the books a save is sent on to, by name, or null. A kept change's compare view is linked for a reader who may open it (`compare`).
  */
-export function DetailsForm({ initial, act }: { initial: ContactForm; act: (sent: Record<string, string>) => Promise<DetailsDone> }) {
+export function DetailsForm({ initial, sentTo, act }: { initial: ContactForm; sentTo: string | null; act: (sent: Record<string, string>) => Promise<DetailsDone> }) {
   const id = useId();
   const [shown, setShown] = useState(initial);
   const [values, setValues] = useState<ContactValues>(initial.values);
@@ -235,7 +235,7 @@ export function DetailsForm({ initial, act }: { initial: ContactForm; act: (sent
       {state?.ok && state.compare.map((c) => (
         <Link key={c} className="link-line" href={`/staff/reconciliation?compare=${c}#writes-h`}>Compare the two on the Reconciliation page</Link>
       ))}
-      <Button variant="outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving, then sending to QuickBooks…" : "Save details"}</Button>
+      <Button variant="outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? (sentTo ? `Saving, then sending to ${sentTo}…` : "Saving…") : "Save details"}</Button>
     </form>
   );
 }

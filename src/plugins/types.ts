@@ -3,7 +3,7 @@
 // (tests/unit/plugin-boundary.test.ts). It imports nothing from a plugin.
 import type { Permission } from "@/lib/permissions/registry";
 import type { Effective } from "@/lib/permissions/effective";
-import type { StaffCtx } from "@/lib/guards";
+import type { ParentCtx, StaffCtx } from "@/lib/guards";
 import type { HealthLine } from "@/lib/health/report";
 import type { DetailsEvents, DetailsOf } from "@/lib/families/events";
 import type { GuardianEvents, GuardianOp, GuardianQueued } from "@/lib/families/guardian-events";
@@ -15,6 +15,12 @@ import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked
 
 /** The setting that says which installed plugins are on: a list of their keys (read through ./index.ts). */
 export const PLUGINS_ON_KEY = "plugins.on";
+
+/**
+ * The setting that says which accounting plugin was the last one on, its key, written as it is turned off
+ * (src/lib/settings/turn-off.ts): whose links the core's records are read through while none is on (./index.ts).
+ */
+export const LAST_ACCOUNTING_KEY = "plugins.accounting.last";
 
 /**
  * How the club's membership is laid out in its books, by customer type id (the QuickBooks connection spec, section 1):
@@ -36,8 +42,8 @@ export type FamilyLinkState = { state: "linked"; customerId: string } | { state:
 /**
  * What the books' plugin says of the core's records (slot `records.links`, slice P7): the company the records were
  * read from, the links of a family or student to its customer, and the membership shape. Read through
- * recordLinks() (./index.ts) from the installed plugin whether it is on or not, as the core read them before the move:
- * turning a plugin off keeps its links (section 5).
+ * recordLinks() (./index.ts) from the accounting plugin that is on, or while none is, from the last one that was:
+ * turning a plugin off keeps its links (section 5). A plugin that keeps no such links leaves it out.
  */
 export type RecordLinks = {
   /** The company the roster cache was read from, or null. */
@@ -62,8 +68,8 @@ export type ContactSaid = { sentences: string[]; status?: "waiting" | "attention
 /**
  * The books' side of a saved guardian and of a person's details (slot `records.sends`, slice P7): whether anything
  * could be sent, the "being sent" locks held across the save and its at-once try, that try and its words, and what
- * the books hold for a person's memberships. Read from the installed plugin whether it is on or not, as before the
- * move; with it off its event handler queues nothing, so nothing is sent.
+ * the books hold for a person's memberships. Read from the same plugin as `records.links`; while it is off its event
+ * handler queues nothing, so nothing is sent. A plugin that only reads its books leaves it out.
  */
 export type RecordSends = {
   /** Whether anything could be sent for these memberships (a linked family, books with a parent type, or an item of theirs on the queue). */
@@ -110,6 +116,30 @@ export const ACCOUNTING_ABILITIES = [
   "contact.update", "email.update", "invoice.create", "invoice.void",
 ] as const;
 export type AccountingAbility = (typeof ACCOUNTING_ABILITIES)[number];
+
+/** A page's query string, as Next.js gives it: untrusted. */
+export type PageSearch = Promise<Record<string, string | string[] | undefined>>;
+
+/**
+ * A system's mark for its tile (src/app/staff/(app)/settings/integration-logo.tsx): the vendor's own file under
+ * public/integrations/, unaltered, its size in px, and `roomy` for a mark its owner asks to keep more space around.
+ */
+export type PluginLogo = { src: string; size: number; roomy?: true };
+
+/** How an accounting system is offered and listed, in its own words, with its own mark. */
+export type AccountingOffer = {
+  logo: PluginLogo;
+  /** Under its name in setup's Your books step. */
+  setupHint: string;
+  /** Beside its Turn on button on Integrations, while no accounting system is on. */
+  turnOnHint: string;
+  /** What the portal does with it: its row on Integrations. */
+  does: string;
+  /** Its own Settings page. */
+  href: string;
+  /** Where an Admin goes to connect it, once it is turned on. */
+  connectHref: string;
+};
 
 /** How the screens name the books of the plugin that is on: "QuickBooks", "customer", "customers". */
 export type BooksNouns = { books: string; customer: string; customers: string };
@@ -366,7 +396,8 @@ export type Slots = {
   /**
    * The Families pages' own changes while the plugin is on (slice P7): a record with no link changed in the portal
    * only, by the books' rules (the roster's company and lock), and a student moved, sent on for a linked one. Each
-   * answers as an add does. With no books, the core's ways (src/lib/families/by-hand.ts) are taken instead.
+   * answers as an add does. With no books, or books that fill neither this nor `families.howToAdd`, the core's ways
+   * (src/lib/families/by-hand.ts) are taken instead (familiesByHand(), ./index.ts).
    */
   "families.howToChange": {
     inPortal(ask: PortalChange, rosterTag: string, o: ChangeOp): Promise<AddResult>;
@@ -378,9 +409,9 @@ export type Slots = {
    * writes to the books there and answers them; with no plugin on, nothing is queued.
    */
   "records.events": DetailsEvents & GuardianEvents;
-  /** The books' side of a saved guardian and of a person's details (slice P7): read whether the plugin is on or not. */
+  /** The books' side of a saved guardian and of a person's details (slice P7): read from the plugin that is on, or the last one that was. */
   "records.sends": RecordSends;
-  /** What the books say of the core's records (slice P7): read whether the plugin is on or not. */
+  /** What the books say of the core's records (slice P7): read from the plugin that is on, or the last one that was. */
   "records.links": RecordLinks;
   /**
    * The payment kind (slice P5): how a payment requirement is met from the books, in place of marks by hand. Asked by
@@ -457,6 +488,21 @@ export type Slots = {
     list(o: { ctx: StaffCtx; typed: string }): Promise<ReactNode>;
     family(o: { ctx: StaffCtx; familyId: AppFamilyId }): Promise<ReactNode>;
   };
+  /**
+   * The Balances page (the Xero spec, section 5): what each family owes, from these books. The core's page is a thin one
+   * that guards it (requireBooksPage(), Finance.Balance.Read); `searchParams` is the address's own, untrusted.
+   */
+  "staff.balances": (o: { ctx: StaffCtx; searchParams: PageSearch }) => Promise<ReactNode>;
+  /**
+   * The Accounting links page (the Xero spec, section 5): which family is which customer in these books. Guarded by the
+   * core's thin page (Accounting.Link.ReadWrite, and Roster.Read beside it).
+   */
+  "staff.links": (o: { ctx: StaffCtx; searchParams: PageSearch }) => Promise<ReactNode>;
+  /**
+   * The parent's Payments page (the Xero spec, section 5), for the session's family (`ctx.familyId`) and no other: the
+   * core's thin page guards it with requireParentPage(). Parent code.
+   */
+  "parent.payments": (ctx: ParentCtx) => Promise<ReactNode>;
   /** The staff menu, its group hubs and the phone's tab bar (slice P3): the plugin's pages, each for whom may open it. */
   "staff.menu": readonly PluginMenuEntry[];
   /**
@@ -631,6 +677,8 @@ export type Plugin = {
   nouns?: BooksNouns;
   /** Accounting only. */
   abilities?: readonly AccountingAbility[];
+  /** Accounting only: how setup, Integrations and Settings list it among the accounting systems a club may choose. */
+  offer?: AccountingOffer;
   permissions: readonly PluginPermission[];
   /** Action -> words, as ACTION_NAMES (src/lib/audit/actions.ts) holds them. */
   auditActions: Readonly<Record<string, string>>;

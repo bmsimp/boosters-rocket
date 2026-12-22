@@ -5,6 +5,7 @@ import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { KIND_LABELS, KIND_RULES, REQUIREMENT_KINDS } from "@/lib/seasons/kinds";
 import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
+import { accountingOn } from "@/plugins";
 import { partsInUse } from "@/lib/settings/parts";
 import { formatMoney } from "@/lib/cents";
 import { stepsOutOfOrder } from "@/lib/seasons/progress";
@@ -42,6 +43,9 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   // While the club doesn't track payments, no payment requirement can be added (stage 5's slice P5b).
   // While forms or volunteering is coming soon (src/lib/settings/parts.ts), its kind can't be chosen for a new one either.
   const [{ kind: payments }, parts] = await Promise.all([paymentTracking(), partsInUse()]);
+  // A payment met by a product of the books chosen on its page (the slot `seasons.requirementBoxes`): the books' name, or null.
+  const on = await accountingOn();
+  const productOf = on?.slots["seasons.requirementBoxes"] && payments === "books" ? on.nouns?.books ?? on.name : null;
   const kinds: KindChoice[] = REQUIREMENT_KINDS.map((k) => (k === "payment" && payments === "none"
     ? { value: k, label: KIND_LABELS[k], available: false, why: "payments aren't tracked" }
     : (k === "form" && !parts.forms) || (k === "volunteer" && !parts.volunteering)
@@ -107,7 +111,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
                   <Link href={`/staff/seasons/${season.id}/requirements/${r.id}`}>{r.title}</Link>
                   <span className="when">{describeRequirementAlone(r)}</span>
                   {/* A payment is met by invoices carrying its item: until one is chosen on its page, nothing can meet it. */}
-                  {r.kind === "payment" && payments === "books" && r.itemQboId === null && <span className="when"><StateWords state="todo" words="No QuickBooks product or service chosen yet" /></span>}
+                  {r.kind === "payment" && productOf !== null && r.itemQboId === null && <span className="when"><StateWords state="todo" words={`No ${productOf} product or service chosen yet`} /></span>}
                   {r.kind === "payment" && payments === "none" && <span className="when">{NOT_TRACKED_WORDS}</span>}
                   {r.kind === "payment" && payments === "byHand" && r.owedCents ? <span className="when">{formatMoney(r.owedCents)} owed by {r.appliesTo === "family" ? "each family" : "each student"}</span> : null}
                 </>) },

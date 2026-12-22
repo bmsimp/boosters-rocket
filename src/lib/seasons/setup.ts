@@ -21,7 +21,7 @@ import { toRequirement, type RequirementRow } from "./recorded";
 import { everyCover } from "./everyone";
 import { groupsStand } from "@/lib/groups/groups";
 import { candidatesFor, loadSeasonFamilies, type SeasonSubject } from "./subjects";
-import { lockRosterAs, ROSTER_MOVED } from "./roster-lock";
+import { lockRosterAs, rosterMovedWords } from "./roster-lock";
 
 export type SeasonOp = { actor: Actor; ip: string | null; permission?: string };
 export type Refused = { ok: false; errors: string[] };
@@ -491,7 +491,7 @@ export async function setCoverage(requirementId: string, rosterTag: string, cove
   if (chosen.length > COVER_MAX) return refuse("That list is too long.");
   return db.transaction(async (tx) => {
     // Under the roster lock, and against the company the page was shown: the list is checked against the roster it is kept with.
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const families = covers === "chosen" ? await loadSeasonFamilies() : [];
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
