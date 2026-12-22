@@ -26,7 +26,7 @@ const CORE_TABLES = [
   "parent", "family", "student", "guardian", "signin_code", "parent_signin_token", "parent_device", "parent_authenticator", "parent_backup_code", "parent_email_change",
   "parent_auth_user", "parent_auth_session", "parent_auth_account", "parent_auth_verification", "parent_auth_passkey",
   "season", "season_step", "requirement", "requirement_cover", "requirement_cover_group", "requirement_progress", "requirement_reminder",
-  "volunteer_event", "volunteer_shift", "volunteer_shift_requirement", "volunteer_signup", "volunteer_credit", "volunteer_reminder",
+  "volunteer_event", "volunteer_shift", "volunteer_shift_requirement", "volunteer_signup", "volunteer_waitlist", "volunteer_credit", "volunteer_reminder",
   "signature_request", "signature_consent", "signed_form_evidence", "signed_form_file", "signed_form_copy", "form_reminder_claim", "form_reminder_round", "form_withdrawal",
   "message", "message_version", "message_file", "message_version_file", "message_read", "message_mail",
   "backup_request", "backup_file", "email_template_version",

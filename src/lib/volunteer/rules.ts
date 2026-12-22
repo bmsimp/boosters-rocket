@@ -50,6 +50,12 @@ export const whoMustWords = (requirement: Pick<Requirement, "appliesTo">, studen
 /** "3 of 5 places filled": the one thing about other families a parent is told, and never who. */
 export const placesWords = (s: { filled: number; places: number }): string => `${s.filled} of ${s.places} ${s.places === 1 ? "place" : "places"} filled`;
 
+/** 1 is "1st", 2 "2nd", 3 "3rd", 4 "4th", 11 "11th", 21 "21st". */
+export function ordinal(n: number): string {
+  const tens = n % 100, ones = n % 10;
+  return `${n}${tens >= 11 && tens <= 13 ? "th" : ones === 1 ? "st" : ones === 2 ? "nd" : ones === 3 ? "rd" : "th"}`;
+}
+
 /** One of the moved student's live places, as the rule reads it. */
 export type MovedPlace = { id: string; start: Date; cancelled: boolean; checkedIn: boolean };
 

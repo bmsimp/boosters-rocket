@@ -89,6 +89,7 @@ export const KEPT_TABLES: Record<string, string> = {
   requirement_progress: "ticks and waivers: a season's record",
   volunteer_event: "volunteer history: what happened stays readable", volunteer_shift: "volunteer history", volunteer_shift_requirement: "volunteer history",
   volunteer_signup: "who volunteered: kept, a change of company included",
+  volunteer_waitlist: "who waited for a place on a shift, and what became of it: kept as sign-ups are, a change of company included",
   volunteer_credit: "volunteering done, the record a requirement is met by: kept, a change of company included",
   volunteer_reminder: "one row per reminder email, so none goes twice: kept, a change of company included",
   qbo_store_item: "the QuickBooks product each store item sells to, staff's choice: kept while the item is; cleared at a change of company",

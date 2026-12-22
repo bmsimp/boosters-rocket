@@ -8,11 +8,15 @@ import { formatMoney } from "@/lib/cents";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { getClubSettings } from "@/lib/settings/club";
+import { partInUse } from "@/lib/settings/parts";
+import { loadMyWaits } from "@/lib/volunteer/my-waitlist";
 import { NotSetUpBox } from "../../../../family-boxes";
 import { confirmBuyoutAction, switchBackAction } from "../../actions";
 import { ConfirmBuyout, SwitchBack } from "../../pay-instead-forms";
+import { leaveWaitlistAction } from "../../../actions";
+import { LeaveWaitlist } from "../../../volunteer-forms";
 import { Announcer } from "../../../../announce";
-import { Card, PageHeader } from "../../../../../components/ui";
+import { Card, List, ListRow, PageHeader } from "../../../../../components/ui";
 
 export const metadata = { title: "Pay instead of volunteering" };
 export const dynamic = "force-dynamic";
@@ -40,6 +44,10 @@ export default async function PayInsteadPage({ params }: { params: Promise<{ req
   const v = found.view;
   const forWhom = v.key === "family" ? "your family" : v.who;
   const b = v.buyout;
+  // A family that pays instead stays in line (the waitlist spec, the owner's answer 2): what it still waits for toward
+  // this, for whoever it is asked of, with the way to leave.
+  const waits = b && b.state !== "being_voided" && (await partInUse("volunteering")) ? await loadMyWaits(ctx, { requirementId: v.requirementId }) : [];
+  const still = v.key === "family" ? waits : waits.filter((w) => w.studentId !== null && w.studentId === String(found.studentId));
   return (
     <main className="wrap single volunteer-page">
       <PageHeader title="Pay instead of volunteering" back={{ href: "/volunteer", label: "Back to Volunteer" }} lede={<>{v.title}, for {forWhom}.</>} />
@@ -70,6 +78,14 @@ export default async function PayInsteadPage({ params }: { params: Promise<{ req
             </>
           )}
           {b.state === "invoiced" && b.invoicePaid && <p className="help">It&apos;s paid, so it can&apos;t be switched back here. If something isn&apos;t right, the club&apos;s treasurer can sort it out.</p>}
+          {still.length > 0 && (
+            <List>
+              {still.map((w) => (
+                <ListRow key={w.id} title={w.who === "You" ? `You're still on the waitlist for ${w.eventName}.` : `${w.who} is still on the waitlist for ${w.eventName}.`} meta={<>{w.dateWords}, {w.timeWords}</>}
+                  detail={<LeaveWaitlist label={w.who === "You" ? "Leave the waitlist" : `Take ${w.who} off the waitlist`} about={`${w.eventName}, ${w.timeWords}`} act={leaveWaitlistAction.bind(null, w.id)} />} />
+              ))}
+            </List>
+          )}
         </Card>
       ) : v.quote.ok && v.stamp ? (
         <Card title="What it costs" titleId="cost-h">

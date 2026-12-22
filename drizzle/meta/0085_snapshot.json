@@ -1,5 +1,5 @@
 {
-  "id": "12557e14-90e8-4be8-b823-a1b0cfaab40d",
+  "id": "732a29ba-3bec-4c4d-8652-637d012b7f3a",
   "prevId": "ef6f85ba-cdfc-4567-84e7-1580c2922d38",
   "version": "7",
   "dialect": "postgresql",
@@ -9836,100 +9836,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.store_bag_code": {
-      "name": "store_bag_code",
-      "schema": "",
-      "columns": {
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "code_id": {
-          "name": "code_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_by": {
-          "name": "added_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "store_bag_code_code_ix": {
-          "name": "store_bag_code_code_ix",
-          "columns": [
-            {
-              "expression": "code_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "store_bag_code_family_id_family_id_fk": {
-          "name": "store_bag_code_family_id_family_id_fk",
-          "tableFrom": "store_bag_code",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "store_bag_code_code_id_store_code_id_fk": {
-          "name": "store_bag_code_code_id_store_code_id_fk",
-          "tableFrom": "store_bag_code",
-          "tableTo": "store_code",
-          "columnsFrom": [
-            "code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "store_bag_code_added_by_parent_id_fk": {
-          "name": "store_bag_code_added_by_parent_id_fk",
-          "tableFrom": "store_bag_code",
-          "tableTo": "parent",
-          "columnsFrom": [
-            "added_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.store_bag_line": {
       "name": "store_bag_line",
       "schema": "",
@@ -10116,253 +10022,6 @@
           "value": "\"store_bag_line\".\"quantity\" between 1 and 20"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.store_code": {
-      "name": "store_code",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "words": {
-          "name": "words",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "capitals": {
-          "name": "capitals",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_cents": {
-          "name": "amount_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "percent": {
-          "name": "percent",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "chosen_items": {
-          "name": "chosen_items",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_on": {
-          "name": "ends_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uses_max": {
-          "name": "uses_max",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "once_each": {
-          "name": "once_each",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "in_public_shop": {
-          "name": "in_public_shop",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "made_by": {
-          "name": "made_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "store_code_running_uq": {
-          "name": "store_code_running_uq",
-          "columns": [
-            {
-              "expression": "capitals",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "ended_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "store_code_made_by_staff_user_id_fk": {
-          "name": "store_code_made_by_staff_user_id_fk",
-          "tableFrom": "store_code",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "made_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_code_words": {
-          "name": "store_code_words",
-          "value": "\"store_code\".\"words\" ~ '^[A-Za-z0-9-]{3,20}$'"
-        },
-        "store_code_capitals": {
-          "name": "store_code_capitals",
-          "value": "\"store_code\".\"capitals\" = upper(\"store_code\".\"words\")"
-        },
-        "store_code_one_kind": {
-          "name": "store_code_one_kind",
-          "value": "num_nonnulls(\"store_code\".\"amount_cents\", \"store_code\".\"percent\") = 1"
-        },
-        "store_code_kind": {
-          "name": "store_code_kind",
-          "value": "(\"store_code\".\"kind\" = 'amount') = (\"store_code\".\"amount_cents\" is not null)"
-        },
-        "store_code_amount": {
-          "name": "store_code_amount",
-          "value": "\"store_code\".\"amount_cents\" between 1 and 100000"
-        },
-        "store_code_percent": {
-          "name": "store_code_percent",
-          "value": "\"store_code\".\"percent\" between 1 and 100"
-        },
-        "store_code_uses_max": {
-          "name": "store_code_uses_max",
-          "value": "\"store_code\".\"uses_max\" between 1 and 100000"
-        },
-        "store_code_public_not_once": {
-          "name": "store_code_public_not_once",
-          "value": "not (\"store_code\".\"in_public_shop\" and \"store_code\".\"once_each\")"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.store_code_item": {
-      "name": "store_code_item",
-      "schema": "",
-      "columns": {
-        "code_id": {
-          "name": "code_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "item_id": {
-          "name": "item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "store_code_item_item_ix": {
-          "name": "store_code_item_item_ix",
-          "columns": [
-            {
-              "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "store_code_item_code_id_store_code_id_fk": {
-          "name": "store_code_item_code_id_store_code_id_fk",
-          "tableFrom": "store_code_item",
-          "tableTo": "store_code",
-          "columnsFrom": [
-            "code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "store_code_item_item_id_store_item_id_fk": {
-          "name": "store_code_item_item_id_store_item_id_fk",
-          "tableFrom": "store_code_item",
-          "tableTo": "store_item",
-          "columnsFrom": [
-            "item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "store_code_item_code_id_item_id_pk": {
-          "name": "store_code_item_code_id_item_id_pk",
-          "columns": [
-            "code_id",
-            "item_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.store_item": {
@@ -10840,24 +10499,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "code_id": {
-          "name": "code_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "code_words": {
-          "name": "code_words",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "discount_cents": {
-          "name": "discount_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -10937,22 +10578,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "store_order_code_ix": {
-          "name": "store_order_code_ix",
-          "columns": [
-            {
-              "expression": "code_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "code_id is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -11020,19 +10645,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "store_order_code_id_store_code_id_fk": {
-          "name": "store_order_code_id_store_code_id_fk",
-          "tableFrom": "store_order",
-          "tableTo": "store_code",
-          "columnsFrom": [
-            "code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -11050,14 +10662,6 @@
         "store_order_total": {
           "name": "store_order_total",
           "value": "\"store_order\".\"total_cents\" >= 0"
-        },
-        "store_order_code_together": {
-          "name": "store_order_code_together",
-          "value": "num_nonnulls(\"store_order\".\"code_id\", \"store_order\".\"code_words\", \"store_order\".\"discount_cents\") in (0, 3)"
-        },
-        "store_order_discount": {
-          "name": "store_order_discount",
-          "value": "\"store_order\".\"discount_cents\" > 0"
         },
         "store_order_paid_at": {
           "name": "store_order_paid_at",
@@ -12424,6 +12028,295 @@
         "volunteer_signup_filler_record": {
           "name": "volunteer_signup_filler_record",
           "value": "(\"volunteer_signup\".\"filler_kind\" = 'guardian' and \"volunteer_signup\".\"filler_parent_id\" is not null and \"volunteer_signup\".\"student_id\" is null) or (\"volunteer_signup\".\"filler_kind\" = 'student' and \"volunteer_signup\".\"student_id\" is not null and \"volunteer_signup\".\"filler_parent_id\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.volunteer_waitlist": {
+      "name": "volunteer_waitlist",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "shift_id": {
+          "name": "shift_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "asked_by": {
+          "name": "asked_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "filler_kind": {
+          "name": "filler_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "filler_parent_id": {
+          "name": "filler_parent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "filler_name": {
+          "name": "filler_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ended_why": {
+          "name": "ended_why",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "signup_id": {
+          "name": "signup_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tell": {
+          "name": "tell",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tried_at": {
+          "name": "tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "volunteer_waitlist_shift_ix": {
+          "name": "volunteer_waitlist_shift_ix",
+          "columns": [
+            {
+              "expression": "shift_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "volunteer_waitlist_family_id_ix": {
+          "name": "volunteer_waitlist_family_id_ix",
+          "columns": [
+            {
+              "expression": "family_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "volunteer_waitlist_student_id_ix": {
+          "name": "volunteer_waitlist_student_id_ix",
+          "columns": [
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "volunteer_waitlist_tell_ix": {
+          "name": "volunteer_waitlist_tell_ix",
+          "columns": [
+            {
+              "expression": "tell",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "tell is not null and outcome is distinct from 'sent'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "volunteer_waitlist_guardian_uq": {
+          "name": "volunteer_waitlist_guardian_uq",
+          "columns": [
+            {
+              "expression": "shift_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "filler_parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "ended_at is null and filler_kind = 'guardian'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "volunteer_waitlist_student_id_uq": {
+          "name": "volunteer_waitlist_student_id_uq",
+          "columns": [
+            {
+              "expression": "shift_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "ended_at is null and filler_kind = 'student'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "volunteer_waitlist_shift_id_volunteer_shift_id_fk": {
+          "name": "volunteer_waitlist_shift_id_volunteer_shift_id_fk",
+          "tableFrom": "volunteer_waitlist",
+          "tableTo": "volunteer_shift",
+          "columnsFrom": [
+            "shift_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "volunteer_waitlist_family_id_family_id_fk": {
+          "name": "volunteer_waitlist_family_id_family_id_fk",
+          "tableFrom": "volunteer_waitlist",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "volunteer_waitlist_student_id_student_id_fk": {
+          "name": "volunteer_waitlist_student_id_student_id_fk",
+          "tableFrom": "volunteer_waitlist",
+          "tableTo": "student",
+          "columnsFrom": [
+            "student_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "volunteer_waitlist_signup_id_volunteer_signup_id_fk": {
+          "name": "volunteer_waitlist_signup_id_volunteer_signup_id_fk",
+          "tableFrom": "volunteer_waitlist",
+          "tableTo": "volunteer_signup",
+          "columnsFrom": [
+            "signup_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "volunteer_waitlist_filler_record": {
+          "name": "volunteer_waitlist_filler_record",
+          "value": "(\"volunteer_waitlist\".\"filler_kind\" = 'guardian' and \"volunteer_waitlist\".\"filler_parent_id\" is not null and \"volunteer_waitlist\".\"student_id\" is null) or (\"volunteer_waitlist\".\"filler_kind\" = 'student' and \"volunteer_waitlist\".\"student_id\" is not null and \"volunteer_waitlist\".\"filler_parent_id\" is null)"
+        },
+        "volunteer_waitlist_ended": {
+          "name": "volunteer_waitlist_ended",
+          "value": "(\"volunteer_waitlist\".\"ended_at\" is null) = (\"volunteer_waitlist\".\"ended_why\" is null)"
+        },
+        "volunteer_waitlist_given": {
+          "name": "volunteer_waitlist_given",
+          "value": "(\"volunteer_waitlist\".\"signup_id\" is not null) = (\"volunteer_waitlist\".\"ended_why\" is not distinct from 'given')"
         }
       },
       "isRLSEnabled": false

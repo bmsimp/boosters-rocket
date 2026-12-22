@@ -19,6 +19,7 @@ import { goToStepAction, saveSetupBooksAction } from "@/app/setup/actions";
 import { getSetupState, updateSetupState } from "@/lib/setup/state";
 import { saveClubSettings } from "@/lib/settings/club";
 import { PAYMENTS_SETTING, paymentsByHand } from "@/lib/settings/payments";
+import { ADDRESS_FOR_GOOD } from "@/lib/health/address";
 import { accountingOn } from "@/plugins";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { db } from "@/lib/db/client";
@@ -49,6 +50,21 @@ describe("setup's Your books step", () => {
     await saveClubSettings({ name: "Lakeside Band", shortName: "LB", color: "#225588", treasurerEmail: "", timeZone: "UTC" }, { door: "system", id: null, label: "setup" }, null);
     await seedProvider("staff-google", { clientId: "x.apps.googleusercontent.com" });
     await seedWorkingMail();
+  });
+
+  it("says at every step, and before the setup code is entered, that changing the portal's address stops its passkeys", async () => {
+    expect(ADDRESS_FOR_GOOD).toBe("Choose it for good: passkeys work only at this address, so changing it stops every one already made.");
+    state.setup = false;
+    const locked = await page();
+    expect(locked).toContain("Enter the setup code");
+    expect(textOf(locked)).toContain(ADDRESS_FOR_GOOD);
+    state.setup = true;
+    for (const [i, step] of ["club", "staff", "mail", "books", "admin"].entries()) {
+      if (step === "admin") await updateSetupState({ books: "none" });
+      const html = await page(step);
+      expect(html, step).toMatch(new RegExp(`<li aria-current="step">${i + 1}\\. `));
+      expect(textOf(html), step).toContain(ADDRESS_FOR_GOOD);
+    }
   });
 
   it("comes after Outgoing mail and before First Admin, with No accounting system chosen and the payments choice under it", async () => {

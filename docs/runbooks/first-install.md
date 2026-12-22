@@ -60,9 +60,9 @@ own. Follow
 2. Open `.env` in an editor (`nano .env`). Each line says what it is. Fill in every empty line but Documenso's, which
    are for forms only and stay empty without them:
    - `APP_URL`: the portal's address, with `https://` and nothing after the name, not even a `/`
-     (this installation's proxy refuses to start with one, and says which line). Choose `APP_URL` for good: parents'
-     passkeys belong to that address, so changing it later stops every one of them, while the sign-in page still asks
-     for them and never sends an emailed code in their place, until an Admin removes them. The portal notes which
+     (this installation's proxy refuses to start with one, and says which line). Choose it for good: passkeys work
+     only at this address, so changing it stops every one already made. The parents' sign-in page still asks for them
+     and never sends an emailed code in their place, until an Admin removes them. The portal notes which
      address each passkey was made at: after a change, the Health page's Parent sign-ins line says how many no longer
      work, and on Settings, Parent sign-ins, the box "Passkeys from an earlier address" removes them all in one press,
      keeping any a parent has already added at the new address
