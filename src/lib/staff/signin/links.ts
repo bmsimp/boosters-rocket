@@ -13,7 +13,8 @@ import { mailWorking } from "@/lib/mail/settings";
 import { staffSetupMessage } from "@/lib/mail/messages";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
 import { env } from "@/env";
-import { holdsAdminRole, lockAdmins } from "../roles";
+import { lockAdmins } from "@/lib/auth/bootstrap";
+import { holdsAdminRole } from "../roles";
 import { holdSwitch, portalSigninOn } from "./state";
 
 /** How long a set-up link works (the owner's answer 3: 3 days, since a staff account sees every family). */

@@ -255,7 +255,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/parents/guardians", names: "all", why: "staff add, remove and reinstate guardians: it gives any address a sign-in for any family" },
   { module: "@/lib/families/guardian-events", names: "all", why: "a guardian's save's event (records.events, slice P6): its handler queues writes to the books for any guardian row of any family" },
   { module: "@/lib/parents/people", names: "all", why: "staff block and rename people: a rename starts sends to QuickBooks for each membership's Parent customer (stage 3's slice 9h)" },
-  ...["links", "setup", "passkey-signin", "state", "switch", "ways-in", "list", "release", "copy", "webauthn-input"].map((m) => (
+  ...["links", "setup", "passkey-signin", "state", "switch", "ways-in", "last-admin", "list", "release", "copy", "webauthn-input"].map((m) => (
     { module: `@/lib/staff/signin/${m}`, names: "all" as const, why: "staff portal sign-in: the staff door's own, never the parents' (issue #312)" })),
   ...["staff-passkey-check", "staff-passkey-plugin", "staff-signin-finish"].map((m) => (
     { module: `@/lib/auth/${m}`, names: "all" as const, why: "the staff door's own passkey check and finish, never the parents' (issue #312)" })),

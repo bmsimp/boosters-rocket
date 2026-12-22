@@ -15,6 +15,7 @@ import { auditLog, authProvider, staffAuthAccount, staffAuthPasskey, staffAuthSe
 import { removeProvider } from "@/lib/auth/providers";
 import { hashStaffLink } from "@/lib/staff/signin/links";
 import { portalSigninOn } from "@/lib/staff/signin/state";
+import { setStaffRoles, setStaffStatus } from "@/lib/staff/roles";
 import { emailSetupLinkAction, inviteStaffAction } from "@/app/staff/(app)/settings/staff/actions";
 import { turnOffPortalSigninAction, turnOnPortalSigninAction } from "@/app/staff/(app)/settings/sign-in/actions";
 import SignInSettings from "@/app/staff/(app)/settings/sign-in/page";
@@ -90,7 +91,7 @@ describe("turning it off", () => {
     expect(await portalSigninOn()).toBe(false);
     for (const t of [staffAuthPasskey, staffAuthSession, staffSigninToken]) expect(await db.select().from(t)).toEqual([]);
     expect((await db.select().from(staffAuthUser)).map((u) => u.id)).toEqual(["u-gail"]);
-    expect((await db.select().from(staffUser).where(eq(staffUser.id, pat.id)))[0]).toMatchObject({ authUserId: null, status: "active" });
+    expect((await db.select().from(staffUser).where(eq(staffUser.id, pat.id)))[0]).toMatchObject({ authUserId: null, status: "invited" });
     expect((await audits("staff.portal_signin.off")).map((r) => [r.before, r.after])).toEqual([[{ on: true, people: [pat.id] }, { on: false, linksRemoved: 1 }]]);
   });
 
@@ -149,6 +150,33 @@ describe("removing Microsoft or Google", () => {
     asStaff(gail);
     const said = await Promise.all([remove("staff-google"), turnOffPortalSigninAction()]);
     expect(said.filter((r) => r.ok)).toHaveLength(1);
+  });
+});
+
+describe("changing who is an Admin while portal sign-in is on", () => {
+  it("never takes the last Admin who could get in, by role or by turning them off, and lets anyone else go", async () => {
+    await storePortalSignin(true);
+    await seedProvider("staff-google", { clientId: G });
+    const gail = await outsideAdmin("gail", "google"), pat = await seedStaff({ email: "pat@example.org", admin: true });
+    await seedStaffPasskey(pat.id);
+    const opts = { actor: { door: "staff" as const, id: gail.id, label: "gail" }, ip: null };
+    expect(await removeProvider("staff-google", { actor, ip: null })).toEqual({ ok: true });
+    // Gail's session goes on for hours, but Pat is now the only Admin who could sign in.
+    const refused = { ok: false, error: expect.stringMatching(/^No other Admin could sign in after this\./) };
+    expect(await setStaffStatus(pat.id, "disabled", opts.actor, null)).toEqual(refused);
+    expect(await setStaffRoles(pat.id, [], { ...opts, actorStaffUserId: gail.id })).toEqual(refused);
+    expect((await audits("staff.status.refused", "role.unassign.refused")).map((r) => r.after)).toEqual(Array(2).fill({ reason: "no_admin_could_sign_in" }));
+    expect(await setStaffRoles(gail.id, [], { ...opts, actorStaffUserId: gail.id })).toEqual({ ok: true });
+  });
+
+  it("after it is turned off, an Admin who used it doesn't count until they sign in again", async () => {
+    await storePortalSignin(true);
+    await seedProvider("staff-google", { clientId: G });
+    const gail = await outsideAdmin("gail", "google"), pat = await seedStaff({ email: "pat@example.org", admin: true });
+    await seedStaffPasskey(pat.id);
+    asStaff(gail);
+    expect(await turnOffPortalSigninAction()).toMatchObject({ ok: true });
+    expect(await setStaffRoles(gail.id, [], { actor: { door: "staff", id: gail.id, label: "gail" }, actorStaffUserId: gail.id, ip: null })).toMatchObject({ ok: false });
   });
 });
 

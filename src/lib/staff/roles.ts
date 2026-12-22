@@ -5,6 +5,7 @@ import { role, roleRule, roleAssignment, staffUser } from "@/lib/db/schema";
 import { validateRules } from "@/lib/permissions/rules";
 import { adminCount } from "@/lib/auth/bootstrap";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { holdAdmins, isLastWhoCouldGetIn, NO_OTHER_ADMIN } from "./signin/last-admin";
 
 const PERM = "Admin.Roles.ReadWrite";
 const LAST_ADMIN = "There must always be at least one admin.";
@@ -68,9 +69,6 @@ export async function deleteRole(id: string, actor: Actor, ip: string | null) {
   return { ok: true };
 }
 
-/** The lock every change of who is an Admin takes, first of all its locks but `booster.auth_provider`. */
-export const lockAdmins = (tx: Tx) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.admins'))`);
-
 /** True when this person holds the Admin role and is counted by adminCount (status active). */
 async function isCountedAdmin(tx: Tx, staffUserId: string): Promise<boolean> {
   const rows = await tx.execute(sql`SELECT 1 FROM role_assignment ra JOIN role r ON r.id = ra.role_id
@@ -98,7 +96,7 @@ export async function setStaffRoles(staffUserId: string, roleIds: string[], opts
   Promise<{ ok: true } | { ok: false; error: string }> {
   const wanted = [...new Set(roleIds)];
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.admins'))`);
+    await holdAdmins(tx);
     const refuse = async (reason: string, error: string, unassign: boolean) => {
       await writeAudit({ actor: opts.actor, action: unassign ? "role.unassign.refused" : "role.assign.refused", permission: STAFF_PERM,
         targetType: "staff_user", targetId: staffUserId, after: { reason }, ip: opts.ip }, tx);
@@ -118,6 +116,7 @@ export async function setStaffRoles(staffUserId: string, roleIds: string[], opts
     if (remove.some((c) => c.key === "admin") && (await isCountedAdmin(tx, staffUserId)) && (await adminCount(tx)) <= 1) {
       return refuse("last_admin", LAST_ADMIN, true);
     }
+    if (remove.some((c) => c.key === "admin") && (await isLastWhoCouldGetIn(tx, staffUserId))) return refuse("no_admin_could_sign_in", NO_OTHER_ADMIN, true);
 
     for (const r of add) {
       await tx.insert(roleAssignment).values({ roleId: r.id, staffUserId });
@@ -183,7 +182,7 @@ export async function setStaffStatus(id: string, rawStatus: "active" | "disabled
   if (!parsed.success) return { ok: false, error: "That status isn't allowed." };
   const status = parsed.data;
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.admins'))`);
+    await holdAdmins(tx);
     if (!actor.id || !(await holdsAdminRole(tx, actor.id))) {
       await writeAudit({ actor, action: "staff.status.refused", permission: STAFF_PERM, targetType: "staff_user", targetId: id, after: { reason: "not_admin" }, ip }, tx);
       return { ok: false, error: NOT_ADMIN_STATUS };
@@ -191,6 +190,10 @@ export async function setStaffStatus(id: string, rawStatus: "active" | "disabled
     const [s] = await tx.select().from(staffUser).where(eq(staffUser.id, id));
     if (!s) return { ok: false, error: "That person is no longer on the staff list." };
     if (status !== "active" && (await isCountedAdmin(tx, id)) && (await adminCount(tx)) <= 1) return { ok: false, error: LAST_ADMIN };
+    if (status !== "active" && (await isLastWhoCouldGetIn(tx, id))) {
+      await writeAudit({ actor, action: "staff.status.refused", permission: STAFF_PERM, targetType: "staff_user", targetId: id, after: { reason: "no_admin_could_sign_in" }, ip }, tx);
+      return { ok: false, error: NO_OTHER_ADMIN };
+    }
     await tx.update(staffUser).set({ status, updatedAt: new Date() }).where(eq(staffUser.id, id));
     await writeAudit({ actor, action: "staff.status", permission: "Staff.Users.ReadWrite", targetType: "staff_user", targetId: id,
       before: { status: s.status }, after: { status }, ip }, tx);

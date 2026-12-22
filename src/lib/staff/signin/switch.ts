@@ -6,7 +6,7 @@ import { db } from "@/lib/db/client";
 import { setting, staffAuthPasskey, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { workingStaffProviders } from "@/lib/auth/providers";
-import { lockAdmins } from "../roles";
+import { holdAdmins } from "./last-admin";
 import { PORTAL_SIGNIN_READY } from "./release";
 import { holdSwitch, PORTAL_SIGNIN_SETTING, portalSigninOn } from "./state";
 import { anAdminCouldGetIn } from "./ways-in";
@@ -39,13 +39,13 @@ export async function turnOnPortalSignin(o: Opts): Promise<SwitchOutcome> {
 /**
  * Turns it off. Refused when no active Admin could still get in with Microsoft or Google. Otherwise everyone who used it
  * loses what they set up (their sign-in account, and with it their passkeys and sessions) and every unused set-up link
- * goes, so each may sign in with Microsoft or Google at once, as someone newly added does. One transaction, one row
+ * goes, so each may sign in with Microsoft or Google at once, as someone newly added does: they count as not yet signed
+ * in (`invited`) until then, so an Admin among them isn't counted as one who could get in. One transaction, one row
  * naming whom it touched.
  */
 export async function turnOffPortalSignin(o: Opts): Promise<SwitchOutcome> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.auth_provider'))`);
-    await lockAdmins(tx);
+    await holdAdmins(tx);
     if (!(await holdSwitch(tx, "alone"))) return { ok: true as const, message: "Portal sign-in is off." };
     if (!(await anAdminCouldGetIn(tx, { providers: await workingStaffProviders(tx), portal: false }))) {
       await writeAudit({ actor: o.actor, action: "staff.portal_signin.off_refused", permission: PERMISSION, targetType: "setting", targetId: PORTAL_SIGNIN_SETTING,
@@ -55,7 +55,7 @@ export async function turnOffPortalSignin(o: Opts): Promise<SwitchOutcome> {
     const people = await tx.select({ id: staffUser.id, authUserId: staffUser.authUserId }).from(staffUser)
       .where(inArray(staffUser.authUserId, tx.select({ id: staffAuthPasskey.userId }).from(staffAuthPasskey))).for("update");
     if (people.length) {
-      await tx.update(staffUser).set({ authUserId: null, updatedAt: new Date() }).where(inArray(staffUser.id, people.map((p) => p.id)));
+      await tx.update(staffUser).set({ authUserId: null, status: sql`CASE WHEN ${staffUser.status} = 'active' THEN 'invited' ELSE ${staffUser.status} END`, updatedAt: new Date() }).where(inArray(staffUser.id, people.map((p) => p.id)));
       await tx.delete(staffAuthUser).where(inArray(staffAuthUser.id, people.map((p) => p.authUserId!)));
     }
     const links = await tx.delete(staffSigninToken).returning({ id: staffSigninToken.id });

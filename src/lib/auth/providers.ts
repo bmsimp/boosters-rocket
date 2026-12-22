@@ -6,8 +6,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { secretBox, SecretBoxError, type SecretBox } from "@/lib/crypto/secret-box";
 import { PROVIDER_KEYS, PROVIDER_FIELDS, isProviderKey, type ProviderKey, type SaveOutcome } from "./provider-fields";
 import type { AssertionKey } from "./client-assertion";
-import { adminCount } from "./bootstrap";
-import { lockAdmins } from "@/lib/staff/roles";
+import { adminCount, lockAdmins } from "./bootstrap";
 import { holdSwitch } from "@/lib/staff/signin/state";
 import { anAdminCouldGetIn, type OutsideAccount } from "@/lib/staff/signin/ways-in";
 import {
