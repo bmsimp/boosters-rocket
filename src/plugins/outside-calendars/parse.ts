@@ -5,7 +5,7 @@ import "server-only";
 import { Worker } from "node:worker_threads";
 import { daysAfter, wallTimeToInstant } from "@/lib/volunteer/clock";
 
-export type ParseFailure = "not_calendar" | "cut_short" | "too_many_events" | "unreadable" | "parse_too_slow" | "parse_too_big";
+export type ParseFailure = "not_calendar" | "cut_short" | "too_many_events" | "too_many_dates" | "unreadable" | "parse_too_slow" | "parse_too_big";
 /** An event of the copy, as the thread gives it: plain text, on the club's clock. */
 export type OutsideRow = {
   key: string; title: string; place: string; details: string;
