@@ -521,6 +521,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/push/mine.ts",
   "src/lib/push/keys.ts",
   "src/lib/push/rules.ts",
+  // Home's offer of notifications (issue #244): the session's own device, the public key and the device's "Not now" cookie.
+  "src/lib/push/offer.ts",
   "src/lib/parents/my-family.ts",
   // A parent's own requests for another guardian of the session's family, and the words of an answered one (issue #275).
   "src/lib/parents/guardian-requests.ts",
