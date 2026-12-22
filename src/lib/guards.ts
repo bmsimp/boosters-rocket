@@ -8,6 +8,9 @@ import { requestIp } from "@/lib/request";
 import { writeAudit } from "@/lib/audit/log";
 import { withReturnPath } from "@/lib/auth/return-path";
 import { pluginOn } from "@/plugins";
+import { isHealthReader } from "@/lib/student-health/readers";
+import { sheetsWaiting } from "@/lib/student-health/sheets-waiting";
+import { healthOn } from "@/lib/student-health/state";
 
 export class AccessDenied extends Error {
   constructor() { super("Not allowed"); } // same message whatever the reason (spec §5.1)
@@ -17,6 +20,8 @@ export type StaffCtx = StaffIdentity & { effective: Effective; ip: string | null
 export type ParentCtx = ParentIdentity & { ip: string | null };
 
 export type GuardInfo = { door: "staff" | "parent" | "setup" | "setup-unlock" | "before-sign-in" | "enrolment"; permission?: Permission; self?: true;
+  /** Only for a named reader of students' health details (healthReaderAction()), Admins included. */
+  healthReader?: true;
   /** A plugin's action (pluginAction(), pluginParentAction()): refused while that plugin is off. */
   plugin?: string };
 const registry = new WeakMap<object, GuardInfo>();
@@ -245,5 +250,38 @@ export function enrolmentAction<A extends unknown[], R>(fn: (ctx: EnrolmentCtx, 
     return fn({ parentId: s.parentId, sessionId: s.sessionId, email: s.email, ip: await requestIp() }, ...args);
   };
   registry.set(wrapped, { door: "enrolment" });
+  return wrapped;
+}
+
+/** A signed-in staff member an Admin named as a reader, or null, with a refusal recorded: holding every permission isn't enough. */
+async function readerCtx(): Promise<StaffCtx | null> {
+  const ctx = await staffCtx();
+  if (!ctx || (await isHealthReader(ctx.staffUserId))) return ctx;
+  await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "access.refused", after: { reason: "not_health_reader" }, ip: ctx.ip });
+  return null;
+}
+
+/**
+ * The guard of a page of students' health details (docs/superpowers/specs/2026-12-21-health-details-design.md, section
+ * 4): Not found for everyone but a named reader, an Admin included, and for everyone while the club has them off.
+ * `sheets`: the readers' list, which stays while off for as long as a printed sheet waits to be marked destroyed.
+ */
+export async function requireHealthReaderPage(o: { sheets?: true } = {}): Promise<StaffCtx & { healthOn: boolean }> {
+  await requireStaffPage();
+  const on = await healthOn();
+  if (!on && !(o.sheets && (await sheetsWaiting()))) notFound();
+  const ctx = await readerCtx();
+  if (!ctx) notFound();
+  return { ...ctx, healthOn: on };
+}
+
+/** A server action for a named reader alone, refused for anyone else, an Admin included. Registered with `healthReader`, which tests/integration/invariants.test.ts accepts in place of a permission. */
+export function healthReaderAction<A extends unknown[], R>(fn: (ctx: StaffCtx, ...args: A) => Promise<R>) {
+  const wrapped = async (...args: A): Promise<R> => {
+    const ctx = await readerCtx();
+    if (!ctx) throw new AccessDenied();
+    return fn(ctx, ...args);
+  };
+  registry.set(wrapped, { door: "staff", healthReader: true });
   return wrapped;
 }

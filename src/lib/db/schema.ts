@@ -2419,3 +2419,45 @@ export const qboStoreInvoice = pgTable("qbo_store_invoice", {
   check("qbo_store_invoice_made", sql`${t.state} in ('being_invoiced', 'refused', 'stuck', 'ended', 'voided') or ${t.invoiceQboId} is not null`),
   check("qbo_store_invoice_pay_url", sql`${t.payUrl} is null or (${t.payUrl} like 'https://%' and char_length(${t.payUrl}) <= 2000)`),
 ]);
+
+/**
+ * What a guardian wrote about one student for trips (docs/superpowers/specs/2026-12-21-health-details-design.md): one
+ * row a student, sealed as one value bound to the student and the family (src/lib/student-health/seal.ts), so the
+ * database alone says only that a guardian answered, and when. `version` is new at every save, so a save made from an
+ * older one is refused. Deleted, never closed: when the student is made inactive or moves family, on the club's date,
+ * and when a guardian asks (src/lib/student-health/delete.ts).
+ */
+export const studentHealth = pgTable("student_health", {
+  studentId: uuid("student_id").primaryKey().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  detailsCiphertext: text("details_ciphertext").notNull(),
+  detailsKeyId: text("details_key_id").notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  checkedBy: uuid("checked_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  version: uuid("version").notNull(),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [index("student_health_family_ix").on(t.familyId)]);
+
+/** The staff an Admin named to read students' health details: a list of people, not a permission, so no role and no Admin has it unasked. Taking one off deletes the row. */
+export const healthReader = pgTable("health_reader", {
+  staffUserId: uuid("staff_user_id").primaryKey().references(() => staffUser.id, { onDelete: "restrict" }),
+  addedBy: uuid("added_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A trip sheet a reader printed: who, when, for which trip and students, and when its copies were destroyed. It holds none of the details. */
+export const healthSheet = pgTable("health_sheet", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripName: text("trip_name").notNull(),
+  tripOn: date("trip_on").notNull(),
+  tripEndsOn: date("trip_ends_on").notNull(),
+  studentIds: uuid("student_ids").array().notNull(),
+  printedBy: uuid("printed_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  printedAt: timestamp("printed_at", { withTimezone: true }).notNull().defaultNow(),
+  destroyedAt: timestamp("destroyed_at", { withTimezone: true }),
+  destroyedBy: uuid("destroyed_by").references(() => staffUser.id, { onDelete: "restrict" }),
+}, (t) => [
+  check("health_sheet_days", sql`${t.tripEndsOn} >= ${t.tripOn}`),
+  check("health_sheet_destroyed", sql`(${t.destroyedAt} is null) = (${t.destroyedBy} is null)`),
+]);

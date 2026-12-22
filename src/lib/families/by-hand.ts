@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { family, student } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { deleteHealthOf, deleteHealthOfFamily } from "@/lib/student-health/delete";
 import { studentsRuleInForce } from "@/lib/parents/sessions";
 import { accountingOn } from "@/plugins";
 import type { AddFamilyAsk, AddResult } from "@/plugins/types";
@@ -149,6 +150,7 @@ export async function changeByHand(ask: ByHandChange, o: ByHandOp): Promise<ByHa
       const under = await tx.select({ id: student.id }).from(student).where(and(eq(student.familyId, f.id), eq(student.active, true))).for("update");
       if (under.length) await tx.update(student).set({ active: false, updatedAt: now }).where(inArray(student.id, under.map((s) => s.id)));
       await tx.update(family).set({ active: false, updatedAt: now }).where(eq(family.id, f.id));
+      await deleteHealthOfFamily(tx, f.id, o);
       await audit("roster.record.made_inactive", "family", String(f.id), { active: true }, { kind: "family", familyId: String(f.id), students: under.map((s) => String(s.id)) });
       return { ok: true, message: under.length ? `Made ${familyWords} inactive, with ${under.length === 1 ? "its student" : `its ${under.length} students`}.` : `Made ${familyWords} inactive.` };
     }
@@ -166,6 +168,7 @@ export async function changeByHand(ask: ByHandChange, o: ByHandOp): Promise<ByHa
     }
     const rule = await studentsRuleInForce(tx);
     await tx.update(student).set({ active: false, updatedAt: now }).where(eq(student.id, s.id));
+    await deleteHealthOf(tx, [s.id], { reason: "inactive", actor: o.actor, ip: o.ip });
     await audit("roster.record.made_inactive", "student", String(s.id), { active: true }, { kind: "student", studentId: String(s.id), familyId: String(s.familyId) });
     const last = rule && !(await hasActiveStudent(tx, s.familyId));
     return { ok: true, message: said(`Made ${studentWords} inactive.`, [last ? closes(recordNameWords(at.familyName, "family")) : null]) };
