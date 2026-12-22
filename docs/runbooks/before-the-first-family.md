@@ -92,7 +92,7 @@ sandbox company and the club's Microsoft 365 mail, but no Documenso.
     **ci**, **Run workflow**). CI runs on pull requests, not on pushes to `main`, and the release workflow publishes only
     a commit CI has passed on. Then on GitHub, **Releases**, draft a release with the tag `v<that version>` and publish
     it. The release workflow builds, checks and pushes the image.
-    **Pass:** the workflow is green, and the repository's **Packages** shows `booster-rocket` with three tags: the
+    **Pass:** the workflow is green, and the repository's **Packages** shows `boosters-rocket` with three tags: the
     version, the commit's first 12 characters and `stable`. If clubs are to pull it without signing in, open the
     package's settings and make it public. **If not:** the workflow's log; a tag that doesn't match `package.json`
     stops it at once and says so.

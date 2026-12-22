@@ -108,13 +108,15 @@ There are two ways. Both run the same portal.
 
 - **The published image.** Releases are published to the GitHub Container Registry. Use it once a release exists: it
   is built and checked by the project, and an update is a pull. In `.env`, set
-  `BOOSTER_ROCKET_IMAGE=ghcr.io/<owner>/booster-rocket:stable`, where `<owner>` is the GitHub account in the
+  `BOOSTER_ROCKET_IMAGE=ghcr.io/<owner>/boosters-rocket:stable`, where `<owner>` is the GitHub account in the
   repository's address, in lower case. (`stable` follows each new release; put a version such as `1.0.0` instead to
   stay on one until you change it.) Left empty, a start without `compose.build.yml` stops with "invalid reference
   format" and the words `SET-BOOSTER_ROCKET_IMAGE-IN-ENV`: the image hasn't been named.
-- **A build from this checkout.** Use it until a release has been published, or to run a change that hasn't been
-  released yet. Leave `BOOSTER_ROCKET_IMAGE` empty. Every command below then names two files,
-  `-f compose.yml -f compose.build.yml`, and the first start builds the image here (ten minutes or more).
+  The published image is for x86-64 servers (`uname -m` prints `x86_64`). An ARM server builds its own, the second way.
+- **A build from this checkout.** Use it until a release has been published, to run a change that hasn't been
+  released yet, or on an ARM server (`uname -m` prints `aarch64`). Leave `BOOSTER_ROCKET_IMAGE` empty. Every command
+  below then names two files, `-f compose.yml -f compose.build.yml`, and the first start builds the image here (ten
+  minutes or more).
 
 The commands below are written for the published image. For a build, put `-f compose.yml -f compose.build.yml` after
 `docker compose` in each one, and start it the first time with:
