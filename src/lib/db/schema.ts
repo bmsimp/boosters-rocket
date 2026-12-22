@@ -1597,6 +1597,52 @@ export const staffAuthSession = staffAuth.session;
 export const staffAuthAccount = staffAuth.account;
 export const staffAuthVerification = staffAuth.verification;
 
+/**
+ * A staff member's passkeys (staff portal sign-in, slice 1; docs/superpowers/specs/2026-12-21-staff-portal-sign-in-design.md):
+ * the staff door's alone, with the columns of `parent_auth_passkey` (below, which says what each holds) under the names
+ * the passkey library's adapter matches. The library never inserts, updates or deletes one: the portal does, in its own
+ * transactions with their audit rows (src/lib/staff/signin/). `origin` is the portal's address it was made at, since a
+ * passkey works only there. Gone with the sign-in account, which turning portal sign-in off deletes.
+ */
+export const staffAuthPasskey = pgTable("staff_auth_passkey", {
+  id: text("id").primaryKey(),
+  name: text("name"),
+  publicKey: text("public_key").notNull(),
+  userId: text("user_id").notNull().references(() => staffAuthUser.id, { onDelete: "cascade" }),
+  credentialID: text("credential_id").notNull(),
+  counter: bigint("counter", { mode: "number" }).notNull(),
+  deviceType: text("device_type").notNull(),
+  backedUp: boolean("backed_up").notNull(),
+  transports: text("transports"),
+  createdAt: created(),
+  aaguid: text("aaguid"),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  // The portal's own column, which the library never writes, so it can't be required: every set-up fills it (setup.ts).
+  origin: text("origin"),
+}, (t) => [
+  index("staff_auth_passkey_user_ix").on(t.userId),
+  uniqueIndex("staff_auth_passkey_credential_id_uq").on(t.credentialID),
+]);
+
+/**
+ * A staff member's one-time set-up link (the same slice): the keyed hash of the token its address carries, never the
+ * token. It works once, for 3 days, and only while the person has no sign-in (src/lib/staff/signin/links.ts). One unused
+ * link a person: a new one deletes the last. The daily clean-up deletes one 30 days past its expiry, so until then
+ * Settings, Staff can say when it was emailed.
+ */
+export const staffSigninToken = pgTable("staff_signin_token", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  purpose: text("purpose", { enum: ["setup"] }).notNull(),
+  staffUserId: uuid("staff_user_id").notNull().references(() => staffUser.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  createdAt: created(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("staff_signin_token_one_live_uq").on(t.staffUserId, t.purpose).where(sql`used_at IS NULL`),
+  uniqueIndex("staff_signin_token_hash_uq").on(t.tokenHash),
+]);
+
 // A parent session's family (Better Auth's additional field `familyId`, src/lib/auth/parent-auth.ts): the app's own
 // family record the session chose, null until it chooses one. The gate matches it to the person's own open guardian
 // rows by their `family_id` on every request (src/lib/auth/resolve.ts); it is never a QuickBooks id. Migration 0037
