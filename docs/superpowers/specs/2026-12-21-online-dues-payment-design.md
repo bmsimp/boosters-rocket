@@ -187,8 +187,8 @@ Stripe or Square; refunds made from the portal; fundraising credit (#269); donat
 ## 9. The owner's answers (2026-12-21)
 
 1. **Several dues at once:** yes, one payment for everything ticked.
-2. **Part payments:** yes, any amount, with the portal tracking what is left. (Against the draft's recommendation. The
-   $10.00 least amount is the draft's own, since a card payment has a fixed cost: strike it if any amount means any.)
+2. **Part payments:** yes, any amount, with the portal tracking what is left. The least is $10.00, or all
+   that is left when that is less, since each card payment has a fixed cost.
 3. **The card fee:** the family pays it, as a flat fee the club sets. Asked again after the card rules were read
    (section 5), because a percentage isn't available on the pages this uses.
 4. **An email when a payment is in:** yes, one, to the guardian who paid.
