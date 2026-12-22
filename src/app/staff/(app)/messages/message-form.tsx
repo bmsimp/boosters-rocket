@@ -7,6 +7,7 @@ import { RichTextEditor, type RichTextHandle } from "@/app/components/rich-text-
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { checkBody, hasContent, NO_BODY, type MessageBody } from "@/lib/messages/body";
 import { fileSizeWords, MESSAGE_FILE_MAX_BYTES, MESSAGE_FILE_WORDS, MESSAGE_FILES_MAX, type MessageFileType } from "@/lib/messages/file-types";
+import { FILE_ACCEPT, PICTURE_ACCEPT } from "@/lib/files/types";
 import { editMessageAction, postMessageAction, removeHeldFileAction } from "./actions";
 import { STAFF_UPLOAD_HREF, staffFileHref, staffFileIdOf } from "./paths";
 
@@ -15,10 +16,8 @@ const failed = { ok: false as const, errors: [ACTION_FAILED] };
 /** A file the form lists: `held` while it is this form's upload, not yet saved in a version. */
 export type FormFile = { id: string; name: string; type: MessageFileType; size: number; picture: boolean; held?: boolean };
 
-const PICTURE_ACCEPT = "image/jpeg,image/png,image/gif,image/webp";
 /** A file sent as a picture that is kept as an attachment instead: said as done, not as a refusal. */
 class KeptAsFile extends Error {}
-const FILE_ACCEPT = `${PICTURE_ACCEPT},application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx`;
 
 /**
  * Sends one file's bytes to the staff upload route, which answers as an action does: the file kept, or why not. An
