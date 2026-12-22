@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { db } from "@/lib/db/client";
 import { desc, eq, inArray, or, sql } from "drizzle-orm";
-import { accountingLink, accountingLinkEnded, auditLog, family, guardian, student } from "@/lib/db/schema";
+import { accountingLink, accountingLinkEnded, auditLog, family, guardian, setting, student } from "@/lib/db/schema";
 import { asAppFamilyId, asAppStudentId } from "@/lib/families/ids";
 import { writeAudit } from "@/lib/audit/log";
 import { auditExportRows, auditExportScope, auditPage, parseAuditFilters } from "@/lib/audit/query";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
+import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY } from "@/plugins/types";
 import { resetDb, seedParent } from "../helpers/db";
+import { installTestBooks, removeTestBooks } from "../helpers/test-books";
 import { fam, seedCache, seedShape, stu } from "../helpers/roster-cache";
 import { recordOfCustomer } from "../helpers/app-records";
 import { seedSeason } from "../helpers/season";
@@ -83,6 +85,18 @@ describe("the audit page's filter for one family or student", () => {
     expect((await auditExportScope(parseAuditFilters({ record: `family:${rivera}` }))).rows).toBe(7);
     // A kept form's read is never matched by a number: an earlier company's evidence may hold Rivera's.
     for (const record of [`family:${rivera}`, rivera]) for (const e of [EVIDENCE_OLD, EVIDENCE_NEW]) expect(await targets(record)).not.toContain(`signed_form_evidence:${e}`);
+  });
+
+  it("still finds them by customer once other books are on, or were the last on: the rows are QuickBooks' own history", async () => {
+    const before = await targets(`family:${rivera}`);
+    expect(before).toContain("qbo_customer:10");
+    installTestBooks();
+    try {
+      for (const [key, value] of [[PLUGINS_ON_KEY, ["test-books"]], [PLUGINS_ON_KEY, []], [LAST_ACCOUNTING_KEY, "test-books"]] as const) {
+        await db.insert(setting).values({ key, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
+        expect(await targets(`family:${rivera}`)).toEqual(before);
+      }
+    } finally { removeTestBooks(); }
   });
 
   it("finds a family's money rows written before the money cache moved, by its customer, and those written since, by its record", async () => {

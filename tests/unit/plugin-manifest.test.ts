@@ -136,6 +136,11 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
     for (const href of [o.href, o.connectHref]) expect(plugin.pages.some((p) => p.path === href && p.door === "staff"), href).toBe(true);
   });
 
+  it("says how a family is added and how one is changed, or neither", () => {
+    // familiesByHand() (src/plugins/index.ts) reads the first for both.
+    expect(Boolean(plugin.slots["families.howToAdd"])).toBe(Boolean(plugin.slots["families.howToChange"]));
+  });
+
   it("fills the slot of each shared page it names", () => {
     if (plugin.kind !== "accounting") return;
     const slots = { "/staff/balances": "staff.balances", "/staff/links": "staff.links", "/payments": "parent.payments" } as const;

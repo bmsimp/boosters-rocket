@@ -3,8 +3,8 @@ import { asParent, asStaff, pageOutcome, renderPage, type Page } from "../helper
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, setting, student, writeQueue } from "@/lib/db/schema";
-import { familiesByHand, recordLinks, recordSends, permissionsHiddenWhileOff } from "@/plugins";
-import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY } from "@/plugins/types";
+import { INSTALLED, familiesByHand, recordLinks, recordSends, permissionsHiddenWhileOff } from "@/plugins";
+import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type Plugin } from "@/plugins/types";
 import { DETAILS_WHOSE_KEY, loadMyFamily, whoseDetailsNow } from "@/lib/parents/my-family";
 import { currentRosterTag, ROSTER_MOVED, rosterMovedWords } from "@/lib/seasons/roster-lock";
 import { turnOffAccounting } from "@/lib/settings/turn-off";
@@ -27,7 +27,7 @@ import { booksOffered, parseBooksForm } from "@/lib/setup/books";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { recordOfCustomer } from "../helpers/app-records";
-import { installTestBooks, removeTestBooks } from "../helpers/test-books";
+import { installTestBooks, removeTestBooks, testBooks } from "../helpers/test-books";
 
 // The core with a second accounting plugin (issue #355; docs/superpowers/specs/2026-12-22-xero-plugin-design.md, sections
 // 5 and 8): one that only reads its books, in a club that had QuickBooks. Families are kept by hand, the shared pages are
@@ -75,7 +75,20 @@ describe("the links the core reads", () => {
     expect(await db.select().from(accountingLink)).toEqual(links);
   });
 
-  it("with no books on are the last one's that was: QuickBooks' for a club that turned it off, by the setting or before it was kept", async () => {
+  it("stay QuickBooks' once an Admin turns it off, which records it as the last one on", async () => {
+    await db.delete(writeQueue);
+    // Another accounting plugin first in the list: what was stored answers, not the first installed.
+    const list = INSTALLED as Plugin[];
+    const at = list.indexOf(testBooks);
+    list.unshift(...list.splice(at, 1));
+    try {
+      expect(await turnOffAccounting("quickbooks", { payments: "none", acknowledged: true, drawnFor: "none" }, op())).toMatchObject({ ok: true });
+      expect(await stored(LAST_ACCOUNTING_KEY)).toBe("quickbooks");
+      expect(await recordLinks().customerOfFamily(familyA as never)).toBe(a.spec.family.qboId);
+    } finally { list.push(list.shift()!); }
+  });
+
+  it("with no books on are the last one's that was, and QuickBooks' for a club that turned it off before that was kept", async () => {
     await accountingOff();
     // Turned off by an earlier release: nothing stored says which was on.
     expect(await stored(LAST_ACCOUNTING_KEY)).toBeUndefined();

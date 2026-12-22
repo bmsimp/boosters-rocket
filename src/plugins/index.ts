@@ -204,11 +204,12 @@ export async function booksWrittenTo(tx?: Tx): Promise<BooksNouns | null> {
 
 /**
  * Whether staff keep families and students by hand (src/lib/families/by-hand.ts): with no accounting plugin on, and with
- * one that fills neither `families.howToAdd` nor `families.howToChange`, which only reads its books.
+ * one that doesn't say how a family is added, which only reads its books. A plugin says how one is added and how one is
+ * changed, or neither (tests/unit/plugin-manifest.test.ts), so the first slot answers for both.
  */
 export async function familiesByHand(tx?: Tx): Promise<boolean> {
   const on = await accountingOn(tx);
-  return !on || (!on.slots["families.howToAdd"] && !on.slots["families.howToChange"]);
+  return !on || !on.slots["families.howToAdd"];
 }
 
 /**
