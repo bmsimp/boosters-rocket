@@ -56,7 +56,7 @@ export const ITEM_COPY = {
 } as const;
 
 /** Can a write go now: QuickBooks connected, not waiting for an Admin, and to the company the roster cache came from. */
-async function writableCompany(tx?: Tx): Promise<string | null> {
+export async function writableCompany(tx?: Tx): Promise<string | null> {
   const [c, source] = await Promise.all([getConnection(tx), getRosterSource(tx)]);
   return c?.realmId && c.refreshTokenCiphertext && !errorNeedsAdmin(c.lastError) && source === c.realmId ? source : null;
 }
@@ -74,7 +74,7 @@ export async function openItemCreates(): Promise<{ id: string; name: string; stu
 }
 
 /** A name free among QuickBooks' items as last read: "Name (2)", "Name (3)"... */
-async function freeName(name: string, realmId: string): Promise<string> {
+export async function freeName(name: string, realmId: string): Promise<string> {
   const taken = new Set((await db.select({ name: qboItem.name }).from(qboItem).where(eq(qboItem.realmId, realmId))).map((r) => r.name.toLowerCase()));
   for (let n = 2; n < 100; n++) { const v = `${name.slice(0, 94)} (${n})`; if (!taken.has(v.toLowerCase())) return v; }
   return `${name.slice(0, 90)} (new)`;
@@ -177,7 +177,7 @@ const described = (w: StoreItemWrite) => ({ name: w.name, type: w.type, price: f
   ...(w.inventory ? { onHand: w.inventory.qtyOnHand } : {}), ...(w.fromItemId ? { fromItem: w.fromItemId } : {}) });
 
 /** The roster lock shared, then the queue item: whether it is still waiting. A change of company holds the lock alone. */
-async function lockForFinish(tx: Tx, item: Item): Promise<boolean> {
+export async function lockForFinish(tx: Tx, item: Item): Promise<boolean> {
   await tx.execute(sql`set local lock_timeout = '10s'`);
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
   await tx.execute(sql`set local lock_timeout to default`);
@@ -217,7 +217,7 @@ function isWhatWasAsked(raw: Record<string, unknown>, w: StoreItemWrite, but?: "
 }
 
 /** A try that may go through later: the item waits for its next try, or is stuck once it is old or tried often. */
-async function tryFailed(item: Item, code: string, sent: boolean, now: Date, actor: Actor, tid: string | null = null): Promise<{ step: ItemStep; code: string }> {
+export async function tryFailed(item: Item, code: string, sent: boolean, now: Date, actor: Actor, tid: string | null = null): Promise<{ step: ItemStep; code: string }> {
   const next = afterFailedTry(item.tries + 1, item.createdAt, now);
   const went = await db.transaction(async (tx) => {
     if (!(await lockForFinish(tx, item))) return false;

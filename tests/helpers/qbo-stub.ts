@@ -44,6 +44,10 @@ export type QboStub = {
   preferences: Record<string, unknown> | null;
   itemFault: string | null;
   loseItemAnswer: boolean;
+  /** Run once as an item update arrives, on the item it is for: a change made in QuickBooks between the portal's read and its write. */
+  beforeItemUpdate: ((held: Record<string, unknown>) => void) | null;
+  /** Fields QuickBooks keeps as these, whatever an item update asked for. */
+  itemUpdateKeeps: Record<string, unknown> | null;
   failItems: boolean;           // answer every Item query with HTTP 500
   failAccounts: boolean;        // answer every Account query with HTTP 500
   /** Run while a read of the whole item list is being answered; the rows it gives back are that answer. */
@@ -200,7 +204,7 @@ export async function startQboStub(): Promise<QboStub> {
     void answer().finally(() => { if (--open === 0) for (const wake of waitingForIdle.splice(0)) wake(); });
   };
   const stub = { calls: [], customers: [], types: [], companyName: "Stub Boosters", codes: new Set(), accessTokens: new Set(), refreshTokens: new Set(),
-    invoices: [], items: [], accounts: [], preferences: null, itemFault: null, loseItemAnswer: false, failItems: false, failAccounts: false, beforeItemsAnswer: null, oddItemAnswer: null, refuseInQuery: false, oddInvoiceAnswer: null, oddRosterAnswer: null, rateLimitNext: 0, failNext: 0, apiDelayMs: 0, peakApi: 0,
+    invoices: [], items: [], accounts: [], preferences: null, itemFault: null, loseItemAnswer: false, beforeItemUpdate: null, itemUpdateKeeps: null, failItems: false, failAccounts: false, beforeItemsAnswer: null, oddItemAnswer: null, refuseInQuery: false, oddInvoiceAnswer: null, oddRosterAnswer: null, rateLimitNext: 0, failNext: 0, apiDelayMs: 0, peakApi: 0,
     otherNames: [], inactiveTakesChildren: false, updateFault: null, beforeUpdate: null, loseUpdateAnswer: false, updateServerFault: null, dropApi: false, dropToken: false, onApiRequest: null,
     invoiceFault: null, loseInvoiceAnswer: false, beforeVoid: null, quirks: defaultQuirks(),
     failToken: null, failQueryFrom: null, tid: null, nullQueryBody: false, failRevoke: false, revokeDelayMs: 0, tokenDelayMs: 0, queryDelayMs: 0, companyInfoDelayMs: 0, refreshExpiresIn: 8_640_000 } as unknown as QboStub;
@@ -270,6 +274,19 @@ export async function startQboStub(): Promise<QboStub> {
         if (stub.itemFault) return json(400, fault(stub.itemFault));
         let sent: Record<string, unknown>;
         try { sent = JSON.parse(body) as Record<string, unknown>; } catch { return json(400, fault("2020")); }
+        if (sent.Id !== undefined) {
+          // A sparse update (ITEM_WRITES.update), from Intuit's documentation, not checked against a real company: the
+          // fields sent and no other, from the version it holds (else 5010), a name no other item has (else 6240).
+          const held = stub.items.find((i) => i.Id === sent.Id);
+          if (!held || sent.sparse !== true) return json(400, fault("610"));
+          if (stub.beforeItemUpdate) { const act = stub.beforeItemUpdate; stub.beforeItemUpdate = null; act(held); }
+          if (sent.SyncToken !== held.SyncToken) return json(400, fault("5010"));
+          if (typeof sent.Name === "string" && stub.items.some((i) => i !== held && String(i.Name).toLowerCase() === String(sent.Name).toLowerCase())) return json(400, fault("6240"));
+          const fields = Object.fromEntries(Object.entries(sent).filter(([k]) => !["Id", "SyncToken", "sparse"].includes(k)));
+          Object.assign(held, fields, { SyncToken: String(Number(held.SyncToken) + 1) }, stub.itemUpdateKeeps ?? {});
+          if (stub.loseItemAnswer) { stub.loseItemAnswer = false; return json(503, {}); }
+          return json(200, { Item: held });
+        }
         const name = typeof sent.Name === "string" ? sent.Name : "";
         if (!name || !(sent.IncomeAccountRef as { value?: unknown } | undefined)?.value) return json(400, fault("2020"));
         if (stub.items.some((i) => String(i.Name).toLowerCase() === name.toLowerCase())) return json(400, fault("6240"));
@@ -476,7 +493,7 @@ export async function startQboStub(): Promise<QboStub> {
     stub.otherNames = []; stub.inactiveTakesChildren = false; stub.updateFault = null; stub.beforeUpdate = null; stub.loseUpdateAnswer = false; stub.updateServerFault = null; stub.dropApi = false; stub.dropToken = false; stub.onApiRequest = null;
     stub.invoiceFault = null; stub.loseInvoiceAnswer = false; stub.beforeVoid = null; stub.quirks = defaultQuirks(); answered.clear();
     issued = 0; queries = 0; stub.calls.length = 0; stub.customers = []; stub.types = []; stub.companyName = "Stub Boosters";
-    stub.invoices = []; stub.items = []; stub.accounts = []; stub.preferences = null; stub.itemFault = null; stub.loseItemAnswer = false; stub.failItems = false; stub.failAccounts = false; stub.beforeItemsAnswer = null; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
+    stub.invoices = []; stub.items = []; stub.accounts = []; stub.preferences = null; stub.itemFault = null; stub.loseItemAnswer = false; stub.beforeItemUpdate = null; stub.itemUpdateKeeps = null; stub.failItems = false; stub.failAccounts = false; stub.beforeItemsAnswer = null; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
     stub.codes.clear(); stub.accessTokens.clear(); stub.refreshTokens.clear(); stub.failToken = null; stub.failQueryFrom = null; stub.tid = null; stub.nullQueryBody = false; stub.failRevoke = false; stub.revokeDelayMs = 0; stub.tokenDelayMs = 0; stub.queryDelayMs = 0; stub.companyInfoDelayMs = 0; stub.refreshExpiresIn = 8_640_000;
   };
   stub.close = () => new Promise<void>((r) => server.close(() => r()));

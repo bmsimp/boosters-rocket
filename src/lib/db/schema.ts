@@ -838,7 +838,15 @@ export type StoreItemWrite = {
   inventory: { qtyOnHand: number; startDate: string; assetAccountQboId: string; assetAccountName: string; expenseAccountQboId: string; expenseAccountName: string } | null;
   fromItemId: string | null;
 };
-export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite;
+/** The fields of a QuickBooks item that Change in QuickBooks may change: never its income account or its count. */
+export type StoreItemFields = { name: string; priceCents: number | null; description: string; taxable: boolean | null };
+/**
+ * A change to a QuickBooks item the store sells (2026-12-22-quickbooks-item-changes-design.md, slice I1). `change` holds
+ * only the fields staff changed; `was` is the whole item as their Drawer showed it, which QuickBooks must still agree
+ * with, for those fields, before anything is sent. The item's version is never kept: each try reads it.
+ */
+export type StoreItemChange = { op: "store_item_update"; itemQboId: string; was: StoreItemFields; change: Partial<StoreItemFields> };
+export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite | StoreItemChange;
 
 /**
  * Staff roster writes and buy-out invoice writes that QuickBooks didn't take at the time and may take later (v1 spec §4,

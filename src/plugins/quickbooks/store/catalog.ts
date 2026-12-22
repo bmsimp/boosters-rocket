@@ -17,7 +17,7 @@ import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { errorNeedsAdmin } from "@/plugins/quickbooks/connection/endpoints";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource, getSwitchRecord } from "@/plugins/quickbooks/books/source";
-import { readItems } from "@/plugins/quickbooks/money/items";
+import { itemsChangedSince, readItems } from "@/plugins/quickbooks/money/items";
 
 /** The kinds of QuickBooks item the store sells: never a category (it is never on a line) or a bundle (QuickBooks splits it on the invoice). */
 export const SOLD_TYPES = ["Service", "NonInventory", "Inventory"] as const;
@@ -67,6 +67,15 @@ export async function readStoreCatalog(o: { asked: boolean; now: Date; signal?: 
     sourceId: i.qboId, name: i.name, description: i.description,
     options: [{ sourceId: i.qboId, name: "One size", priceCents: i.unitPriceCents ?? 0, ...(i.type === "Inventory" && i.qtyOnHand !== null ? { stock: i.qtyOnHand } : {}) }],
   }));
+}
+
+/** The items Change in QuickBooks changed since `at`, as QuickBooks answered (the slot's `changedSince`). */
+export async function changedSince(tx: Tx, realmId: string, at: string): Promise<Map<string, { name: string; description: string; priceCents: number | null }>> {
+  const ids = await itemsChangedSince(tx, realmId, at);
+  if (ids.length === 0) return new Map();
+  const rows = await tx.select({ id: qboItem.qboId, name: qboItem.name, description: qboItem.description, priceCents: qboItem.unitPriceCents }).from(qboItem)
+    .where(and(eq(qboItem.realmId, realmId), inArray(qboItem.qboId, ids)));
+  return new Map(rows.map(({ id, ...r }) => [id, r]));
 }
 
 /** Whether the roster is still this company's, held so until the transaction ends (its lock shared: a change of company takes it alone). */

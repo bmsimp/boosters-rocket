@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
  * With the store in the club's books (QuickBooks, section 9, slice Q1: the plugin's `store.catalog` with
  * `portalAdditions`): Items from QuickBooks, each with its category and sales tax (`store.itemFacts`); Create an item
  * in QuickBooks, the page's main press (`store.createItem`); Read items from QuickBooks; each row's Change store details
- * (photo, sizes and stock); Group as sizes in bulk, and Ungroup on a group's row; and the items from before the store
+ * (photo, sizes and stock) and Change in QuickBooks (`store.changeItem`); Group as sizes in bulk, and Ungroup on a group's row; and the items from before the store
  * moved into the books, each with Create it in QuickBooks. It shows no family's data.
  */
 export default async function StoreItemsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -44,6 +44,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const details = adds ? new Map((await itemsForDetails()).map((e) => [e.id, e])) : new Map<string, DetailItem>();
   const facts: Map<string, StoreItemFacts> = adds && w.kind === "provider" ? await (w.plugin.slots["store.itemFacts"]?.(items.flatMap(factIds)) ?? Promise.resolve(new Map())) : new Map();
   const create = adds && w.kind === "provider" ? w.plugin.slots["store.createItem"] : undefined;
+  const changeAtSource = adds && w.kind === "provider" ? await (w.plugin.slots["store.changeItem"]?.({ itemIds: items.map((i) => i.id), e: ctx.effective }) ?? Promise.resolve(new Map())) : new Map();
   const before = adds ? await itemsFromBefore() : [];
   const createMain = create ? await create.drawer({ from: null, e: ctx.effective }) : null;
   const createFrom = create ? new Map(await Promise.all(before.map(async (b) => [b.id, await create.drawer({ from: b, e: ctx.effective })] as const))) : new Map();
@@ -93,7 +94,8 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "actions", header: "Actions", quiet: true, cell: (i) => {
       const d = i.sizes > 0 ? details.get(i.id) : undefined; // a group whose items are all gone has only Ungroup
       const at = shown.findIndex((s) => s.id === i.id);
-      if (!d && (filtered || at < 0) && i.sizesAre !== "group") return null;
+      const change = changeAtSource.get(i.id);
+      if (!d && !change && (filtered || at < 0) && i.sizesAre !== "group") return null;
       const moves = !filtered && at >= 0 && shown.length > 1 ? <>
           {at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
           {at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
@@ -101,6 +103,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       return (
         <span className={`row-actions store-row-buttons${adds ? " store-row-stack" : ""}`}>
           {d && <ChangeDetails item={d} books={books} />}
+          {change}
           {i.sizesAre === "group" && <Ungroup name={i.name} shown={i.shown} empty={i.sizes === 0} act={ungroupItemAction.bind(null, i.id)} />}
           {adds ? moves && <span className="row-actions">{moves}</span> : moves}
         </span>
