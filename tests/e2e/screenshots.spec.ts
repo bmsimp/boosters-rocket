@@ -1325,7 +1325,7 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/store/bag");
-      await expect(page.getByRole("button", { name: /^Pay \$[\d.,]+ on Square$/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Pay on Square", exact: true })).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`square-parent-bag-${scheme}`, info.project.name));
       await page.goto(`/store/orders/${waiting}`);
@@ -1333,6 +1333,25 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
       await settle(page);
       await page.screenshot(shot(`square-parent-order-waiting-${scheme}`, info.project.name));
     }
+
+    // Paid there, with sales tax added and then already in the prices, as the family and Store orders show it.
+    await sql`UPDATE store_order SET state = 'paid', paid_at = now(), taken_cents = 4085, tax_cents = 285 WHERE id = ${waiting}`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/orders/${waiting}`);
+      await expect(page.getByText("$40.85")).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`square-parent-order-tax-${scheme}`, info.project.name));
+      await page.goto("/staff/store/orders");
+      await expect(page.getByText("$2.85 sales tax")).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`square-store-orders-tax-${scheme}`, info.project.name));
+    }
+    await sql`UPDATE store_order SET taken_cents = 3800, tax_cents = 265 WHERE id = ${waiting}`;
+    await page.goto(`/store/orders/${waiting}`);
+    await expect(page.getByText("Includes $2.65 sales tax.")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("square-parent-order-tax-included", info.project.name));
   } finally {
     await sql`DELETE FROM store_order_line WHERE order_id = ${waiting}`;
     await sql`DELETE FROM store_order WHERE id = ${waiting}`;

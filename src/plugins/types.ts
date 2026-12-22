@@ -344,8 +344,10 @@ export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
 /**
  * What the source says of one order: its state, and for a paid or refunded one the amount it took in cents (null when
  * it can't say). An amount below the order's total is never marked paid (a part payment is for the treasurer).
+ * `taxCents`: the sales tax in that amount, added or already in the prices, as the source gives it; 0 only when it says
+ * there was none, and null or left out when it doesn't say. Never worked out here.
  */
-export type StoreOrderStanding = { state: StoreOrderState; paidCents: number | null };
+export type StoreOrderStanding = { state: StoreOrderState; paidCents: number | null; taxCents?: number | null };
 
 /**
  * The places on core screens a plugin fills (section 3, "Slots"). Each takes only what the core gives it. A slot no
@@ -544,6 +546,12 @@ export type Slots = {
      * the booster table (a family with no link to the books, or an item no longer sold there). Left out: every family can.
      */
     offers?(ask: { familyId: AppFamilyId; itemIds: readonly string[] }, tx?: Tx): Promise<boolean>;
+    /**
+     * Whether the payment page may add sales tax to the order's total (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md),
+     * asked for the words on the bag and a waiting order alone: "Total before tax". Left out: it adds none, or the
+     * page's own words stand (QuickBooks). Asks the source nothing: a parent's page calls it.
+     */
+    mayAddTax?(): Promise<boolean>;
   };
   /**
    * Where orders stand at the source (the store spec, section 4), by its own ids: each id it knows, with its state.

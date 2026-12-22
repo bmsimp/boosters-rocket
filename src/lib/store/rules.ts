@@ -29,6 +29,16 @@ export const MAX_STOCK = 100_000;
 /** Where the club's store is, as `store.where` holds it: no store, the portal's own, or a store plugin's key. */
 export const STORE_WHERE_KEY = "store.where";
 
+/**
+ * An order's sales tax as the service it was paid on gave it (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md,
+ * section 5): what it took, the tax in that, and whether the tax was added to the prices (what it took is the order's
+ * total and the tax together) or was already in them. Null when either isn't known.
+ */
+export function taxOf(o: { totalCents: number; takenCents: number | null; taxCents: number | null }): { takenCents: number; taxCents: number; added: boolean } | null {
+  if (o.takenCents === null || o.taxCents === null) return null;
+  return { takenCents: o.takenCents, taxCents: o.taxCents, added: o.taxCents > 0 && o.takenCents === o.totalCents + o.taxCents };
+}
+
 /** Where an order stands: waiting for its payment page, to pay at the booster table, paid, or closed unpaid or refunded. */
 export const STORE_ORDER_STATES = ["waiting", "table", "paid", "expired", "cancelled", "refunded"] as const;
 export type OrderState = (typeof STORE_ORDER_STATES)[number];

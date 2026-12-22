@@ -12,7 +12,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { firstName } from "@/lib/parents/first-name";
 import { isUuid } from "@/lib/seasons/ids";
-import { bagStamp, leftOf, offerUpTo, type OrderState, type StorePhotoType } from "./rules";
+import { bagStamp, leftOf, offerUpTo, taxOf, type OrderState, type StorePhotoType } from "./rules";
 import { sourceOf, type StoreWhere } from "./where";
 
 /**
@@ -137,6 +137,8 @@ export type MyOrder = {
   id: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; paidAt: Date | null; payUrl: string | null;
   /** The plugin whose payment page it is paid on, for the "we're checking with" line; null at the booster table. */
   payPluginKey: string | null;
+  /** What the store service took and the sales tax in it, as it said; null when it isn't known. */
+  tax: ReturnType<typeof taxOf>;
   lines: { itemName: string; optionName: string; forName: string; quantity: number; priceCents: number }[];
 };
 
@@ -147,7 +149,7 @@ async function ordersOf(familyId: AppFamilyId, where: ReturnType<typeof and> | u
   const lines = await q.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((o) => o.id))).orderBy(asc(storeOrderLine.createdAt), asc(storeOrderLine.id));
   return orders.map((o) => ({
     id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt,
-    payUrl: o.state === "waiting" ? o.payUrl : null, payPluginKey: o.payPlugin,
+    payUrl: o.state === "waiting" ? o.payUrl : null, payPluginKey: o.payPlugin, tax: taxOf(o),
     lines: lines.filter((l) => l.orderId === o.id).map((l) => ({ itemName: l.itemName, optionName: l.optionName, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents })),
   }));
 }

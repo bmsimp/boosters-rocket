@@ -44,6 +44,16 @@ export async function holdAgain(tx: Tx, orderId: string): Promise<void> {
   }
 }
 
+/**
+ * What the plugin took and the sales tax in it, as the order keeps them: each only as a whole number of cents that can
+ * be so (the tax never more than what was taken, nor known without it), else null, not known. Never worked out.
+ */
+export function takenOf(said: StoreOrderStanding): { takenCents: number | null; taxCents: number | null } {
+  const cents = (n: number | null | undefined) => (typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 2_147_483_647 ? n : null);
+  const takenCents = cents(said.paidCents), tax = cents(said.taxCents);
+  return { takenCents, taxCents: takenCents !== null && tax !== null && tax <= takenCents ? tax : null };
+}
+
 /** Writes what the plugin said of one order, if it moves the order forward. Answers whether anything changed. */
 export async function applyOne(orderId: string, said: StoreOrderStanding, now: Date): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -57,11 +67,11 @@ export async function applyOne(orderId: string, said: StoreOrderStanding, now: D
       return false;
     }
     if (o.state === "waiting" && took) {
-      const next = said.state === "refunded" ? "refunded" : "paid";
+      const next = said.state === "refunded" ? "refunded" : "paid", taken = takenOf(said);
       await moveStock(tx, o.id, true);
-      await tx.update(storeOrder).set({ state: next, paidAt: now, closedAt: next === "refunded" ? now : null, updatedAt: now }).where(eq(storeOrder.id, o.id));
+      await tx.update(storeOrder).set({ state: next, ...taken, paidAt: now, closedAt: next === "refunded" ? now : null, updatedAt: now }).where(eq(storeOrder.id, o.id));
       await writeAudit({ actor: SYSTEM, action: said.state === "paid" ? "store.order.paid" : "store.order.refunded", targetType: "store_order", targetId: o.id,
-        before: { state: o.state }, after: { state: said.state, plugin: o.payPlugin, family: String(o.familyId), paidCents: said.paidCents } }, tx);
+        before: { state: o.state }, after: { state: said.state, plugin: o.payPlugin, family: String(o.familyId), paidCents: said.paidCents, taxCents: taken.taxCents } }, tx);
       return true;
     }
     if (o.state === "waiting" && said.state === "expired") {
@@ -71,9 +81,10 @@ export async function applyOne(orderId: string, said: StoreOrderStanding, now: D
       return true;
     }
     if (o.state === "paid" && said.state === "refunded") {
+      // What was charged stays as it was kept when the order was paid, and not known for one paid before it was kept.
       await tx.update(storeOrder).set({ state: "refunded", closedAt: now, updatedAt: now }).where(eq(storeOrder.id, o.id));
       await writeAudit({ actor: SYSTEM, action: "store.order.refunded", targetType: "store_order", targetId: o.id,
-        before: { state: o.state, pickedUp: o.pickedUpAt !== null }, after: { state: "refunded", plugin: o.payPlugin } }, tx);
+        before: { state: o.state, pickedUp: o.pickedUpAt !== null }, after: { state: "refunded", plugin: o.payPlugin, paidCents: o.takenCents, taxCents: o.taxCents } }, tx);
       return true;
     }
     return false;
