@@ -15,6 +15,7 @@ import { saveDetails } from "@/lib/parents/contact-edits";
 import { whoseDetails } from "@/lib/parents/my-family";
 import { SAVED_LEASE_MS, STAFF_DETAILS_COPY } from "@/lib/parents/staff-details";
 import { accountingOn, recordLinks, recordSends } from "@/plugins";
+import { ADD_REFUSED, BEING_CHANGED_WORDS, BUSY_WORDS, CHANGING_WORDS, HELD_STILL, listed, MAKING_WORDS, NOT_FROM_PAGE_WORDS, OTHER_COMPANY_WORDS, QBO_PENDING_WORDS, WAITING_WORDS, withQuickBooks } from "./guardian-words";
 
 // Seeing parents, their names, blocking and the welcome are Parents.ReadWrite's. Giving an address a family's sign-in,
 // or ending one, is Roster.Family.ReadWrite's (with the Roster.Read it brings): the permission that changes a family
@@ -29,7 +30,7 @@ const refresh = () => revalidatePath("/staff", "layout");
 
 // A server action can be called with any values, not only the ones its page sends: each argument is checked here,
 // before the library sees it. A value no page sends gets one plain refusal.
-const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
+const NOT_FROM_PAGE: Done = { ok: false, errors: [NOT_FROM_PAGE_WORDS] };
 const str = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
 const ID_MAX = 64, TEXT_MAX = 2000;
 // A person's ID is a UUID; anything else would reach Postgres as a bad cast and throw.
@@ -141,43 +142,8 @@ export const cancelSigninEmailAction = staffAction(R, async (ctx, parentId: stri
 // A family's guardians (stage 3's slice 7b), from a family's roster page or a person's page. Each id is the app's own
 // (a family record's, a guardian row's, a person's): one that isn't a uuid, or isn't there, gets the plain refusal.
 const NAME_FIELD_MAX = 200, EMAIL_FIELD_MAX = 320, NOTE_MAX = 2000;
-// A roster read holds the roster lock for its whole QuickBooks read: a write that can't have it within a few seconds
-// changes nothing and says so.
-const BUSY_WORDS = "The roster is being read from QuickBooks just now, so nothing was changed. Try again in a minute.";
-const WAITING_WORDS = "Making this family in QuickBooks is still waiting on the queue, so nobody can be added to it for now. Once it has gone through, or been given up on the Reconciliation page, try again.";
-const MAKING_WORDS = "This family is being made in QuickBooks at this moment, so nobody can be added to it. Try again in a minute.";
-// The family being changed in QuickBooks at this moment (made inactive with everyone under it, or renamed): stage 3's slice 9h.
-const CHANGING_WORDS = "This family is being changed in QuickBooks at this moment, so nobody can be added to it. Try again in a minute.";
-// A change to the guardian's own Parent customer in QuickBooks waiting or stuck on the queue (stage 3's slice 9h).
-const QBO_PENDING_WORDS = "A change to this guardian's Parent customer in QuickBooks is waiting or stuck on the Reconciliation page, so nothing was changed. Once it has gone through, or been given up there, try again.";
-// Someone holds the guardian row's "being sent" lock at this moment: another staff member's change to them being saved,
-// or a change to their Parent customer on its way to QuickBooks. Each refusal says its own cause.
-const BEING_CHANGED_WORDS = "This guardian is being changed at this moment (by someone else here, or a change to their Parent customer on its way to QuickBooks), so nothing was changed. Try again in a minute.";
-// Another add of the same address to the same family got there first.
-const RACED_WORDS = "Someone else changed this guardian at the same moment, so nothing was changed. Reload the page to see where they stand, then try again if you need to.";
-/** What became of the Parent customer in QuickBooks, after the portal's own sentence (stage 3's slice 9h). */
-const withQuickBooks = (said: string, quickbooks: string[]) => [said, ...quickbooks].join(" ");
-const OTHER_COMPANY_WORDS = "QuickBooks is connected to a different company from the one this roster was read from, so the portal can't tell which customer this family is linked to, and nobody was added. An Admin can sort that out under QuickBooks.";
-const ADD_REFUSED = {
-  invalid_name: "Give the guardian's name, up to 100 characters.",
-  invalid_email: "That isn't an email address the portal can send sign-in emails to. Check it and try again.",
-  no_family: NOT_FROM_PAGE.errors[0]!,
-  inactive: "This family is inactive in the portal, so nobody can be added to it.",
-  waiting: WAITING_WORDS,
-  making: MAKING_WORDS,
-  changing: CHANGING_WORDS,
-  other_company: OTHER_COMPANY_WORDS,
-  blocked: "The person with this address is blocked. Unblock them on their page first.",
-  already: "The person with this address is already one of this family's guardians.",
-  busy: BUSY_WORDS,
-  qbo_pending: QBO_PENDING_WORDS,
-  being_changed: BEING_CHANGED_WORDS,
-  raced: RACED_WORDS,
-} as const;
-
 /** An add that found the address held by a person already: nothing was written, and staff are asked whether it is them. */
 type AddDone = Done | { ok: false; errors: string[]; samePerson: string };
-const listed = (names: string[]) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
 // `samePerson`: null on a first press; on the press that answers "Is this the same person?", the id of the person the
 // page was shown. The library checks it again under the locks and asks again if the address belongs to anyone else now.
@@ -226,10 +192,6 @@ const REINSTATE_REFUSED = {
   qbo_pending: QBO_PENDING_WORDS,
   being_changed: BEING_CHANGED_WORDS,
 } as const;
-
-// Said after an add or a reinstate in a family whose sign-ins a take from the books held (stage 4's slice M4b): the
-// guardian's row is open, and the gate still keeps them out until the hold is ended on the family's page.
-const HELD_STILL = "This family's sign-ins are held all the same, so they can't sign in to it until someone who may change families lets its guardians in, under Sign-ins held on this page.";
 
 export const reinstateGuardianAction = staffAction(R, async (ctx, guardianId: string): Promise<Done> => {
   if (!personId(guardianId)) return NOT_FROM_PAGE;

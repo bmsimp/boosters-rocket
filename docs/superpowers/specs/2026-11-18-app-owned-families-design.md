@@ -212,7 +212,8 @@ screen and the differences. Nobody's sign-in changes because of what it reads.
 - A guardian can sign in while they are an active guardian of an active family in the app, whatever QuickBooks holds.
   Blocking stays.
 - The review for an email under two families goes away: one guardian simply belongs to both.
-- Only staff add guardians. A parent cannot invite a second guardian.
+- Only staff add guardians. A parent cannot invite a second guardian. *(Since `2026-12-21-guardian-requests-design.md`:
+  a parent may ask the club for one, and staff add or decline them.)*
 - Staff remove a guardian from a family. The owner, on 2026-11-18: "a removed guardian loses portal access at once;
   their Parent record in QuickBooks is made inactive only under the balance rule". So removing ends the guardian's
   access to that family in the app at once, whatever the family owes; their own Parent record in QuickBooks is made
@@ -405,7 +406,8 @@ reminders, the money cache.
 ## 10. Not in this change
 
 A spreadsheet import; parents registering themselves or inviting a second guardian; more than one accounting system at
-once; staff raising other invoices; a second accounting system (the interface only makes room for one).
+once; staff raising other invoices; a second accounting system (the interface only makes room for one). *(A parent asking the
+club for a second guardian came later: `2026-12-21-guardian-requests-design.md`.)*
 *(Proposed:)* parents signing in with a Google, Apple or Microsoft account, or with a code by text message; staff
 signing in with a password or a passkey.
 

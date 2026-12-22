@@ -11,6 +11,7 @@ import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { shirtPng } from "./store-photo";
 import { E2E_STORE } from "./store-seed";
+import { clearRequests, E2E_REQUEST } from "./guardian-request-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { e2ePort } from "./run-config";
@@ -63,6 +64,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  *
  * And the portal's address on setup (before the code, and at a step), on Health, and with its mismatch warning (issue
  * #315), at both widths, light and dark.
+ *
+ * And a parent's request for another guardian (issue #275): the Family card, its Drawer, and staff's Requests pages, at
+ * 2560 too.
  *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  *
@@ -2143,5 +2147,50 @@ test("the portal's address and its passkeys, on setup and Health, for the owner 
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(held!.value as Record<string, unknown>)} WHERE key = 'setup.state'`;
     await sql`DELETE FROM setting WHERE key = 'setup.code'`;
+  }
+});
+
+/**
+ * A parent's request for another guardian (issue #275): the Family card with one waiting, one added and one declined,
+ * and its Drawer; the staff home's line, the Requests list, the seeded request, its Decline asking first, one whose
+ * address the portal knows, and an answered one with its note. The requests put in here are taken away after.
+ */
+test("a request for another guardian, for the owner to look at", async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const widths = info.project.name === "phone" ? [390] : [1440, 2560];
+  const [zelda] = await sql`SELECT p.id, l.family_id FROM parent p, accounting_link l WHERE p.email = 'zelda@example.com' AND l.customer_id = 'E2E-FAMILY' AND l.family_id IS NOT NULL`;
+  const [staff] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const put = async (name: string, email: string, state: string, note: string | null = null) => (await sql`INSERT INTO guardian_request (family_id, asked_by, name, email, state, note, answered_by, answered_at)
+    VALUES (${zelda!.family_id}, ${zelda!.id}, ${name}, ${email}, ${state}, ${note}, ${state === "waiting" ? null : staff!.id}, ${state === "waiting" ? null : new Date()}) RETURNING id`)[0]!.id as string;
+  try {
+    const declined = await put("Jordan Alvarez", "jordan@e2e-asked.example", "declined", "Not on the school's contact card.");
+    await put("Casey Alvarez", "casey@e2e-asked.example", "added");
+    const known = await put("Ana Rivera", "ana@example.com", "waiting");
+    for (const width of widths) {
+      for (const scheme of SCHEMES) {
+        const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 1000 }, colorScheme: scheme, ...(width === 390 ? { isMobile: true, hasTouch: true } : {}) });
+        await context.addCookies([parentSessionCookie(), staffSessionCookie()]);
+        const page = await context.newPage();
+        const take = async (name: string, fullPage = true) => { await settle(page); await page.screenshot({ path: `test-results/screenshots/request-${name}-${scheme}-${width}.png`, fullPage }); };
+        await page.goto("/family");
+        await expect(page.getByRole("region", { name: "Add another guardian" })).toContainText("The club added Casey Alvarez.");
+        await take("family");
+        await page.goto("/family?ask=guardian");
+        await expect(page.getByRole("dialog", { name: "Ask the club to add someone" })).toBeVisible();
+        await take("ask", false);
+        for (const [name, path] of [["staff-home", ""], ["list", "/roster/requests"], ["new", `/roster/requests/${E2E_REQUEST.id}`], ["known", `/roster/requests/${known}`], ["answered", `/roster/requests/${declined}`]] as const) {
+          await page.goto(`/staff${path}`);
+          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await take(name);
+        }
+        await page.goto(`/staff/roster/requests/${E2E_REQUEST.id}`);
+        await page.getByRole("button", { name: "Decline this request" }).click();
+        await expect(page.getByRole("dialog", { name: "Decline this request" })).toBeVisible();
+        await take("decline", false);
+        await context.close();
+      }
+    }
+  } finally {
+    await clearRequests(sql);
   }
 });

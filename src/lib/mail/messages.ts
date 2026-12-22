@@ -47,6 +47,9 @@ export const staffSetupMessage = (b: Brand, to: string, o: { link: string; life:
 /** The mail of an Admin's reset of a parent's sign-in. It names no family, student, other person or Admin. */
 export const signinResetMessage = (b: Brand, to: string, o: { link: string; life: string; contact: string | null; strict: boolean }): MailMessage =>
   renderEmail(T.signinReset, b, to, o);
+/** The club's answer to a parent who asked for another guardian: the name they typed, never why, nor who has the address. */
+export const guardianRequestAnsweredMessage = (b: Brand, to: string, o: { name: string; added: boolean; link: string }): MailMessage =>
+  renderEmail(T.guardianRequestAnswered, b, to, o);
 /** The notice after a parent changed their password in sign-in settings. No link that acts. */
 export const passwordChangedMessage = (b: Brand, to: string, o: { passwordPage: string; contact: string | null }): MailMessage =>
   renderEmail(T.passwordChanged, b, to, o);
