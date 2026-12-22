@@ -1,6 +1,6 @@
 # Questions for families — design
 
-**Status:** draft for the owner's review (2026-12-22). Nothing is built until he merges it. His answers go in section 11.
+**Status:** the owner answered its questions on 2026-12-22 (section 11). Nothing is built until he merges it.
 **Issue:** #333. **Research:** #318, section 1.
 **Mock:** `design/mocks/questions/index.html` (the parent's Home and answering page; staff writing a question and reading the
 answers), with the real words.
@@ -29,11 +29,17 @@ question shows its choices as a `ChoiceGroup`, or a `Select` when there are more
 answers**. A parent may answer some now and the rest later. The answer in place: "Saved. You have 1 question left."
 
 **After answering.** The line reads "Done", with "You chose Adult M" on the Questions page. Either guardian sees it and may
-change it until the due date has passed. After that the page says: "The due date has passed. Ask the club if this needs to
-change." A question nobody answered in time can still be answered late, once, and a line by
-**Save answers** says so before the press: "The due date for Shirt size has passed, so you can't change it once it's saved."
-The line "You can change an answer until its due date." is shown only when a question has a due date
-ahead. With no due date, an answer can change for as long as the season is the current one.
+change it until the due date has passed. The line "You can change an answer until its due date." is shown only when a
+question has a due date ahead. With no due date, an answer can change for as long as the season is the current one.
+
+**After the due date** the question is closed to parents, answered or not. It closes at the end of that day by the club's
+clock, and opens again if staff move the date later.
+
+- Answered: "The due date has passed. Ask the club if this needs to change."
+- Not answered: the row reads "Not answered", with "The due date has passed. Ask the club to answer this for you." Home's To
+  do keeps the line with those words, and with no **Answer** button. It goes once staff answer or waive it.
+- A page opened before the date passed, and saved after it, is refused with the same words, and says which answers were
+  saved.
 
 With no question asked, the page says "The club has no questions for you right now."
 
@@ -52,8 +58,9 @@ per family or per student, stay fixed as for every requirement.
 - A first card, **Answers**: each choice with its count, "Adult M: 14", then "Not answered: 9".
 - The table that is there today gains an **Answer** column, in words, and a filter by choice.
 - **Download this list** (#341) gains the same column.
-- **Change this answer**, on a row, opens a `Drawer` for staff with `Season.Progress.ReadWrite`: for the family that emailed
-  instead. The parent then reads "The club chose Adult M for you." Staff may do this after the due date too.
+- **Change this answer**, on a row, or **Answer for them** where there is none, opens a `Drawer` for staff with `Season.Progress.ReadWrite`: for the family that emailed
+  instead. The parent then reads "The club chose Adult M for you." Staff may do this after the due date too, and
+  then it is the only way.
 
 A family's progress page shows its answers as well. That page is already audited.
 
@@ -106,9 +113,9 @@ calendar's `DUE_HREF`.
 
 ## 8. Slices
 
-1. **Q1, ask and answer.** The kind, the table, writing and changing a question, the Questions page, Home and Season, and
-   copying a season.
-2. **Q2, read the answers.** The counts, the column, the filter, staff changing an answer, and the column in the download
+1. **Q1, ask and answer.** The kind, the table, writing and changing a question, the Questions page, Home and Season, staff
+   answering or changing an answer for a family, and copying a season.
+2. **Q2, read the answers.** The counts, the column, the filter, and the column in the download
    (after #341, or without it until then).
 3. **Q3, reminders.** The due-date email and the notification that goes with it.
 
@@ -119,7 +126,8 @@ Each is the owner's to merge: Q1 changes the database, all three change words, a
 - `seedTwoFamilies()` gives each family a question for a group only its own student is in, with an answer. The question and
   the choice are that family's markers, so `parent-isolation.test.ts` fails a page that shows the other's.
 - The action, called as family A with B's requirement, student and choice ids in every field, changes nothing of B's.
-- A choice of another question, a past season's question, and a change after the due date are each refused.
+- A choice of another question, a past season's question, and a first answer or a change after the due date are each
+  refused. Staff may do both.
 - A student who moves family takes the answer along, and the old family no longer sees it.
 - A renamed choice reads the same on the parent's page, the staff table and the download.
 
@@ -128,10 +136,10 @@ Each is the owner's to merge: Q1 changes the database, all three change words, a
 Typed answers, picking several, files, questions that depend on another answer, answers from people with no sign-in, and
 anything about health.
 
-## 11. Questions for the owner
+## 11. The owner's answers
 
-| # | Question | Recommended |
+| # | Question | His answer (2026-12-22) |
 | --- | --- | --- |
 | 1 | Should families only pick from choices, or also type short answers, such as a name for a jacket? | **Choices only at first.** Typed answers invite private details, and would need rules for a student who moves family |
-| 2 | Can a parent change an answer after the due date? | **No.** The order may have gone in, so they ask the club, and staff can change it |
+| 2 | Can a parent change an answer after the due date? | **A due date always locks the answers**, and a family that never answered can't answer late: they ask the club, and staff answer for them. With no due date, answers stay open to changes |
 | 3 | May staff answer for a family? | **Yes**, and the parent sees that the club did it |

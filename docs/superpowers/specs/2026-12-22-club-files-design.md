@@ -1,6 +1,6 @@
 # Club files — design
 
-**Status:** draft for the owner's review (2026-12-22). Nothing is built until he merges it. His answers go in section 11.
+**Status:** the owner answered its questions on 2026-12-22 (section 11). Nothing is built until he merges it.
 **Issue:** #342. **Research:** #318, section 3.
 **Mock:** `design/mocks/club-files/index.html` (the parent's Home card and Club files page; the staff page and its Drawers), with the
 real words.
@@ -120,9 +120,9 @@ Both are the owner's to merge: they add a table, a permission, route handlers an
 One goes in the runbook: on a real iPhone, in the installed app, open a PDF and come back to the portal. The file route
 sends it as a download, and how the installed app handles that hasn't been tried.
 
-## 11. Questions for the owner
+## 11. The owner's answers
 
-| # | Question | Recommended |
+| # | Question | His answer (2026-12-22) |
 | --- | --- | --- |
 | 1 | Where do parents find it: a card on Home, or a tab? | **A card on Home.** The phone's bar already holds five |
 | 2 | Is 100 MB in all enough? | **Yes.** A handbook is a few MB, and each backup grows by the total |
