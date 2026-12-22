@@ -1312,15 +1312,34 @@ test("undoing an order's payment by hand, for the owner to look at", async ({ pa
       VALUES (${byHand}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'paid', 3600, now(), ${staff!.id}, 3600, current_date, 'Paid by check', now() - interval '9 days')`;
     await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
       VALUES (${byHand}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 2, 1800)`;
+    // The button's words stay within its shape, on two lines at most, and the page never scrolls sideways.
+    const fits = async () => {
+      const box = await page.getByRole("button", { name: /^Undo this payment/ }).evaluate((b) => {
+        const words = document.createRange();
+        words.selectNode(b.firstChild!);
+        const w = words.getBoundingClientRect(), r = b.getBoundingClientRect();
+        return { inside: w.top >= r.top && w.bottom <= r.bottom && w.left >= r.left && w.right <= r.right, lines: Math.round(w.height / parseFloat(getComputedStyle(b).lineHeight)),
+          sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+      });
+      expect(box).toMatchObject({ inside: true, sideways: false });
+      expect(box.lines).toBeLessThanOrEqual(2);
+    };
+    await page.goto("/staff/store/orders?show=all");
+    await settle(page);
+    await fits();
+    await page.screenshot(shot("store-undo-paid-all", info.project.name));
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/staff/store/orders");
+      await settle(page);
+      await fits();
       const undo = page.getByRole("button", { name: /^Undo this payment/ });
       await expect(undo).toHaveCount(1);
       await settle(page);
       await page.screenshot(shot(`store-undo-paid-${scheme}`, info.project.name));
       await undo.click();
-      const confirm = page.getByRole("dialog", { name: "Undo this payment?" });
+      const confirm = page.getByRole("dialog", { name: /^Undo the payment for .+\?$/ });
+      await expect(confirm).toContainText("Marching band T-shirt Youth M ×2, $36.00.");
       await expect(confirm).toContainText("The family sees the order as not paid yet.");
       await settle(page);
       await page.screenshot({ path: `test-results/screenshots/store-undo-paid-confirm-${scheme}-${info.project.name}.png` });

@@ -73,7 +73,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
         ...(mayChange && (show.key === "picked" || show.key === "all" || orders.some((o) => o.canUndoPayment)) ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
           ? <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
               consequence="The family sees the order as ready to pick up again." act={undoPickedUpAction.bind(null, o.id)} />
-          : o.canUndoPayment ? <UndoPaid familyName={o.familyName} act={undoPaidAction.bind(null, o.id)} />
+          : o.canUndoPayment ? <UndoPaid familyName={o.familyName} what={`${o.items}, ${formatMoney(o.totalCents)}.`} act={undoPaidAction.bind(null, o.id)} />
           : null }] : []),
       ]} />
   );
