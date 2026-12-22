@@ -340,6 +340,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "store.disconnected": "The club's store service disconnected by an Admin",
   "store.item.hidden": "A store item hidden from families",
   "store.item.moved": "A store item moved up or down in the order families see",
+  "store.item.public_changed": "A store item put in the public shop, or taken out of it",
   "store.item.saved": "An item of the club store added or changed: its name, photo, sizes, prices or stock (for an item from the club's books, its description, photo, sizes and stock)",
   "store.items.grouped": "Items from the club's books grouped as sizes of one store item",
   "store.items.ungrouped": "A store item's grouped sizes made separate items again",

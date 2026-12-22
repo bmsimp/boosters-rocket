@@ -2154,6 +2154,8 @@ export const storeItem = pgTable("store_item", {
   description: text("description").notNull().default(""),
   photoId: uuid("photo_id").references(() => storePhoto.id, { onDelete: "restrict" }),
   shown: boolean("shown").notNull().default(false),
+  // Staff sell it in the public shop too (docs/superpowers/specs/2026-12-22-public-shop-design.md). It counts only while `shown`.
+  publicShop: boolean("public_shop").notNull().default(false),
   place: integer("place").notNull().default(0),
   // Sizes kept in the portal on one item of the source (the store spec's section 9.3, "Sizes here"): its sizes have no
   // source id of their own, and the catalog's read leaves them as they are.

@@ -509,6 +509,18 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.30 | The store's permissions, `Settings.Store.ReadWrite` for an Admin only, and its audit words (5) | Built | `src/lib/permissions/registry.ts`; `tests/unit/permissions/rules.test.ts`, `tests/unit/audit-actions.test.ts`; `store-portal.test.ts` "refuses staff who may only see orders…" |
 | S.31 | The store can't move while an order waits for payment (3) | Built | `store.test.ts` "can't move the store while an order waits for payment"; an order left waiting is still read: "reads back an order still waiting after the store was turned off…" |
 
+### The public shop
+
+`docs/superpowers/specs/2026-12-22-public-shop-design.md` (issue #351), by its slices.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.60 | A shop for anyone with no sign-in, showing only the items staff chose, with their photos; closed until it is opened (S1) | Built | `src/app/shop`, `src/lib/store/public-shop.ts`; `public-shop.test.ts` "show only the items staff chose…", "are closed until the setting says open…" |
+| S.61 | No shop page shows anything of a family, or reads a session (7) | Built | `public-shop.test.ts` "show nothing of two families…", "imports nothing that reads a session or a family"; `doors.test.ts` "the public shop shows a visitor…" |
+| S.62 | Staff choose which items are sold there, many at once, audited; only for a store in Square or Stripe (3) | Built | `setItemPublic()`; `public-shop.test.ts` "is staff's choice…", "is drawn on Store items only while…" |
+| S.63 | The bag, checkout and a buyer's order (S2) | Not built | Waits for sandbox payments on Square and Stripe (#181) |
+| S.64 | Open the shop, buyers' orders for staff, the receipt, and the removal of a buyer's details (S3) | Not built | After S.63 |
+
 ### In Square
 
 | # | Requirement | State | Proof |

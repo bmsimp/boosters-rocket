@@ -14,14 +14,15 @@ export function BagIcon({ size = 20 }: { size?: number }) {
 
 /**
  * An item's picture: its photo, served by the portal's own route (src/app/(parent)/store/photos/[id]/route.ts), or the
- * store's own mark for an item with none. Drawn beside the item's name, so it says nothing the name doesn't. `big`: the
+ * store's own mark for an item with none. `from`: the route that sends it, the public shop's its own
+ * (src/app/shop/photos/[id]/route.ts). Drawn beside the item's name, so it says nothing the name doesn't. `big`: the
  * item's own page, capped so its sizes stay in the first screenful.
  */
-export function ItemPhoto({ photoId, big = false }: { photoId: string | null; big?: boolean }) {
+export function ItemPhoto({ photoId, big = false, from = "/store/photos" }: { photoId: string | null; big?: boolean; from?: "/store/photos" | "/shop/photos" }) {
   return (
     <span className={big ? "store-photo is-big" : "store-photo"} aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session and is never cached */}
-      {photoId ? <img src={`/store/photos/${photoId}`} alt="" loading={big ? undefined : "lazy"} /> : <BagIcon size={48} />}
+      {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks what may be seen and is never cached */}
+      {photoId ? <img src={`${from}/${photoId}`} alt="" loading={big ? undefined : "lazy"} /> : <BagIcon size={48} />}
     </span>
   );
 }

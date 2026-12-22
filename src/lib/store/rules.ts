@@ -26,6 +26,8 @@ export const MAX_STOCK = 100_000;
 
 /** Where the club's store is, as `store.where` holds it: no store, the portal's own, or a store plugin's key. */
 export const STORE_WHERE_KEY = "store.where";
+/** Whether the public shop is open, and how its orders are picked up (./public-shop.ts). */
+export const PUBLIC_SHOP_KEY = "store.public";
 
 /** Where an order stands: waiting for its payment page, to pay at the booster table, paid, or closed unpaid or refunded. */
 export const STORE_ORDER_STATES = ["waiting", "table", "paid", "expired", "cancelled", "refunded"] as const;

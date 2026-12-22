@@ -147,6 +147,8 @@ const OTHER_PAGES: Record<string, string> = {
   "src/app/refused/page.tsx": "Public: one fixed message, the same whoever is refused and whatever the reason.",
   "src/app/choose-family/page.tsx": "Reads getParentState() itself and redirects to /sign-in without a session; it lists only the signed-in parent's own families (tests/integration/choose-family-action.test.ts).",
   "src/app/one-more-step/page.tsx": "requireEnrolmentPage() (src/lib/guards.ts), its first line: only an enrolling session under Strict (the gate's `enrol`) sees it; a whole session goes home and none to /sign-in. It shows nothing of a person or a family, and its actions (enrolmentAction, src/app/one-more-step/actions.ts) only set up the session's own person's first second factor (tests/integration/enrolment.test.ts, tests/integration/parent-isolation.test.ts).",
+  "src/app/shop/page.tsx": "Public on purpose: the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md), for anyone with no sign-in. While it is closed, one fixed line; while open, only the items staff chose for it (publicItems()). It reads no session, family, student or guardian, and writes nothing (tests/integration/public-shop.test.ts, tests/integration/doors.test.ts).",
+  "src/app/shop/[itemId]/page.tsx": "Public on purpose, as the shop: the id is looked for only among the items staff chose for the open shop (publicItem()); a hidden or unchosen item's and an unknown one are the same Not found, and while the shop is closed every id gets the same line (tests/integration/public-shop.test.ts, tests/integration/doors.test.ts).",
   "src/app/setup/page.tsx": "Answers 404 once setup is finished; while it is open, everything past the unlock form needs the setup session cookie (tests/integration/setup-state.test.ts, tests/e2e/setup.spec.ts).",
 };
 
@@ -173,6 +175,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/staff/(app)/settings/audit/export/route.ts": "A staff session with Audit.Log.Read, which only an Admin holds, checked in the handler before anything is read; anyone else is redirected with no rows. Each export is audited and sent no-store (tests/integration/audit-log.test.ts).",
   "src/app/(parent)/forms/[id]/signed/route.ts": "The parent session, checked first in the handler by requireParentPage() (signed out: to sign-in and back; refused: /refused). The request id is looked up within the session's app family (activeFamilyOf()) and its evidence by request, by that app family and by the roster's company, never an earlier company's (findMySignedPdf); an id that isn't a uuid, nobody's, another family's or one with no kept evidence all answer the same 404 with no bytes. Sent no-store with a fixed file name (tests/integration/signed-forms-downloads.test.ts).",
   "src/app/(parent)/store/photos/[id]/route.ts": "A store item's photo for a parent: the parent session (a family chosen), checked first in the handler by parentLayoutCtx(); without one, a staff session among them, the same 404 as for anything else, with no bytes. Only the photo of an item shown now in the club's store (shownPhoto()); a photo a staff member's form holds, a hidden item's, an unknown id: that 404. No-store, nosniff, the type read from the bytes and a fixed file name (tests/integration/store-portal.test.ts).",
+  "src/app/shop/photos/[id]/route.ts": "Public on purpose: a photo for the public shop, with no session. Only the photo of an item the open shop shows now (publicPhoto()); a hidden or unchosen item's, one a staff member's form holds, an unknown id, and every photo while the shop is closed: the same 404, with no bytes. No-store, nosniff, noindex, the type read from the bytes and a fixed file name (tests/integration/public-shop.test.ts).",
   "src/app/staff/(app)/store/photos/route.ts": "A store item form's photo upload (POST): a staff session with Store.Items.ReadWrite, checked in the handler before the body is read, anyone else refused in the same words; then the portal's own Origin; a Content-Length of at most 5 MB, the bytes counted as they arrive and dropped past it; then uploadPhoto()'s checks (JPEG or PNG by its bytes, its camera data stripped, ten held at most), held by the uploader, audited. JSON, no-store (tests/integration/store-portal.test.ts).",
   "src/app/staff/(app)/store/items/move/confirm/route.ts": "The confirmed move of the portal's store into the books (POST alone), the only way to it (tests/unit/store-move-press.test.ts): a 404 with no books to move into; refused while setup is open; then the portal's own Origin, and Sec-Fetch-Site same-origin where it is sent, and JSON alone, with no CORS headers; then staffAction() itself with Store.Items.ReadWrite, as a server action has it; then at most 256 bytes, counted as they arrive, that are one digest, worked out again under the locks. Every refusal answers the same words, none redirects, and every answer is JSON, no-store (tests/integration/store-move-route.test.ts).",
   "src/app/staff/(app)/store/photos/[id]/route.ts": "A staff session with Store.Items.ReadWrite, checked in the handler before anything is read; anyone else is redirected with no bytes. A photo an item shows, to anyone who may change items; a held one to the staff member whose form holds it alone; anything else the same 404. No-store, nosniff, the type read from the bytes and a fixed file name (tests/integration/store-portal.test.ts).",
@@ -649,6 +652,9 @@ const PARENT_CODE_ELSEWHERE = [
   // The club store for a parent (the store spec, section 2): the items shown, the session family's bag and orders, its
   // checkout, where the club's store is, the plain rules, and "Check again" on one of its own orders.
   "src/lib/store/my-store.ts",
+  // The items a store page shows, for a family or the public, and the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md).
+  "src/lib/store/shown.ts",
+  "src/lib/store/public-shop.ts",
   "src/lib/store/bag.ts",
   "src/lib/store/where.ts",
   "src/lib/store/rules.ts",
@@ -676,6 +682,8 @@ const PARENT_CODE_ELSEWHERE = [
 const BEFORE_SIGN_IN_CODE = "src/app/sign-in/";
 /** Strict's enrolment (/one-more-step, slice SI-10a): its page, its client parts and its actions, scanned whole as parent code. */
 const ENROLMENT_CODE = "src/app/one-more-step/";
+/** The public shop, for anyone with no sign-in (docs/superpowers/specs/2026-12-22-public-shop-design.md): scanned whole as parent code. */
+const SHOP_CODE = "src/app/shop/";
 
 /**
  * Parent-facing folders under src/lib/ and a plugin's (src/plugins/quickbooks/money): code that parent pages call to read one family's data. The scan reads every
@@ -689,6 +697,7 @@ describe("parent code never imports the staff-only queries", () => {
     ...app.filter((f) => f.startsWith(PARENT_PAGES) && isSource(f)),
     ...app.filter((f) => f.startsWith(BEFORE_SIGN_IN_CODE) && isSource(f)),
     ...app.filter((f) => f.startsWith(ENROLMENT_CODE) && isSource(f)),
+    ...app.filter((f) => f.startsWith(SHOP_CODE) && isSource(f)),
     ...PARENT_CODE_ELSEWHERE,
     ...PARENT_FACING_LIB.flatMap(filesUnder).filter(isSource),
   ];
@@ -701,6 +710,7 @@ describe("parent code never imports the staff-only queries", () => {
       "src/app/sign-in/password-actions.ts", "src/app/sign-in/set-up/[token]/page.tsx", "src/app/sign-in/reset/[token]/page.tsx",
       "src/app/sign-in/password/page.tsx", "src/app/sign-in/password-request-form.tsx"]));
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/one-more-step/page.tsx", "src/app/one-more-step/actions.ts", "src/app/one-more-step/enrolment-steps.tsx"]));
+    expect(parentCode).toEqual(expect.arrayContaining(["src/app/shop/page.tsx", "src/app/shop/[itemId]/page.tsx", "src/app/shop/photos/[id]/route.ts", "src/app/shop/layout.tsx"]));
     // read() throws for a file that is gone, so a module renamed or removed can't stay listed and unscanned.
     for (const file of PARENT_CODE_ELSEWHERE) expect(read(file).length, file).toBeGreaterThan(0);
   });

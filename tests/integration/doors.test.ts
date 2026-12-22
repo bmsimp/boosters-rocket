@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parentEmailChange, role, roleAssignment, roleRule, setting, staffSigninToken } from "@/lib/db/schema";
+import { auditLog, parentEmailChange, role, roleAssignment, roleRule, setting, staffSigninToken, storeItem } from "@/lib/db/schema";
 import { hashEmailLinkToken } from "@/lib/parents/email-link";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins";
 import { AccessDenied, guardOf } from "@/lib/guards";
@@ -12,6 +12,8 @@ import { can, effectivePermissions } from "@/lib/permissions/effective";
 import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { moneyMarkers, seedTwoFamilies, type SeededParent } from "../helpers/parent";
+import { openPublicShop, storeIsAt } from "../helpers/public-shop";
+import { seedStoreItem } from "../helpers/store";
 import { mintLink, unknownToken } from "../helpers/signin-links";
 import { STAFF_SIGNIN_COPY } from "@/lib/staff/signin/copy";
 import { hashStaffLink } from "@/lib/staff/signin/links";
@@ -190,6 +192,28 @@ describe("invariant 4: the public pages show no family data", () => {
     if (shows) expect(outcome.html, `${file}: rendered in its ready state`).toContain(shows);
     const text = outcome.html.toLowerCase();
     expect(markers().filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
+  });
+
+  // The public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md): every page under src/app/shop, closed and open.
+  it("the public shop shows a visitor with no session none of either family's data, closed or open", async () => {
+    const pages = filesUnder("src/app/shop").filter((f) => /\/page\.tsx$/.test(f)).sort();
+    expect(pages).toEqual(["src/app/shop/[itemId]/page.tsx", "src/app/shop/page.tsx"]);
+    const kept = await db.select().from(setting);
+    try {
+      await storeIsAt("stripe");
+      const { itemId } = await seedStoreItem({ name: "Shop pennant", source: "stripe", options: [{ name: "One size", priceCents: 700 }] });
+      await db.update(storeItem).set({ publicShop: true }).where(eq(storeItem.id, itemId));
+      for (const open of [false, true]) {
+        await openPublicShop({ open });
+        for (const file of [...pages, "src/app/shop/not-found.tsx"]) {
+          const outcome = await pageOutcome(await load(file), { params: { itemId } });
+          if (!("html" in outcome)) expect.fail(`${file} did not render for a visitor with no session: ${JSON.stringify(outcome)}`);
+          if (!file.endsWith("not-found.tsx")) expect(outcome.html.includes("Shop pennant"), `${file}: the item is drawn only while the shop is open`).toBe(open);
+          const text = outcome.html.toLowerCase();
+          expect(markers().filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
+        }
+      }
+    } finally { await db.delete(setting); await db.insert(setting).values(kept); }
   });
 
   // The set-up and reset pages (slice SI-2) are public too: with a token that names no link (the refusal), and with a
