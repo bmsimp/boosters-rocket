@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { ONLY_THIS_PORTAL } from "./only-this-portal";
-import { answerOf, aSecondLater, changedList, confirm, done, ended, hold, limited, movable, MOVE, on, openMove, pictures, refresh, sql, start, toBottom, TOO_SOON, underWay } from "./store-move-page";
+import { answerOf, aSecondLater, changedList, CONFIRM, confirm, done, ended, hold, limited, movable, MOVE, on, openMove, pictures, refresh, sql, start, toBottom, TOO_SOON, underWay } from "./store-move-page";
 
 /**
  * What the page that moves the portal's store says around a press (issue #185): an old answer goes when the next press
@@ -43,6 +43,19 @@ test("a second try: the first answer goes at once, nothing on the page moves, an
     await expect(m.answer).toContainText(READING); // the one with the focus
     await expect(page.getByText(TOO_SOON)).toHaveCount(0);
     await page.unrouteAll({ behavior: "wait" });
+  });
+});
+
+test("a second answer with the same words as the first takes the focus as well", async ({ page }) => {
+  await movable(async () => {
+    const m = on(page), unknown = "We couldn't confirm whether the store moved. Reload the page to see where it is now.";
+    await openMove(page);
+    await page.route((u) => u.pathname === CONFIRM, (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
+    for (let n = 0; n < 2; n++) {
+      await confirm(page);
+      await expect(m.moving).toHaveCount(0);
+      await expect(m.answer).toContainText(unknown); // the one with the focus
+    }
   });
 });
 
@@ -182,8 +195,8 @@ for (const place of ["bottom", "middle"] as const) {
             const hit = [document.elementFromPoint(x!, y!) as HTMLElement | null, open, document.querySelector<HTMLElement>("footer a")];
             const opened: string[] = [];
             for (const el of hit) { // whether the browser would have gone on to open it
-              const click = new MouseEvent("click", { bubbles: true, cancelable: true, view: window });
-              if (el?.closest("a") && el.dispatchEvent(click)) opened.push(el.textContent ?? "");
+              // A press of the mouse would take the focus from the answer, and the click would open the link.
+              for (const type of ["mousedown", "click"]) if (el?.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }))) opened.push(`${type} ${el.tagName} ${el.textContent}`);
             }
             resolve(opened);
           }).observe(document, { subtree: true, childList: true });

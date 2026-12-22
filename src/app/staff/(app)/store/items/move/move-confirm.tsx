@@ -108,7 +108,7 @@ export function MoveConfirm({ books, hides, seen, moving, lede, children }: { bo
       setTick(null); // each try needs its own
       running.current = null;
       setPending(false);
-      setState(a);
+      setState({ ...a }); // one of its own, even with the last one's words, so it takes the focus
       if (!hasMoved(a)) router.refresh();
     });
   };
