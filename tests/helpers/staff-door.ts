@@ -1,0 +1,71 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { setting, staffAuthPasskey, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
+import { env } from "@/env";
+import { GET, POST } from "@/app/api/auth/staff/[...all]/route";
+import { hashStaffLink } from "@/lib/staff/signin/links";
+import { PORTAL_SIGNIN_SETTING } from "@/lib/staff/signin/state";
+import { cookiesSetBy } from "./page-request";
+import { unknownToken } from "./signin-links";
+import { assertionFor, makePasskeyKey, type PasskeyKey } from "./passkey-keys";
+
+/**
+ * Staff portal sign-in in a test (slice 1, issue #312): the switch stored as an installation holds it, since no release
+ * lets it be turned on yet (src/lib/staff/signin/release.ts); a set-up link and a passkey seeded as the portal stores
+ * them; and the staff door's own requests, through its route handler.
+ */
+export const STAFF_ORIGIN = new URL(env.APP_URL).origin;
+export const STAFF_RP_ID = new URL(env.APP_URL).hostname;
+export const STAFF_IP = "203.0.113.77";
+
+export async function storePortalSignin(on: boolean): Promise<void> {
+  await db.insert(setting).values({ key: PORTAL_SIGNIN_SETTING, value: { on } }).onConflictDoUpdate({ target: setting.key, set: { value: { on } } });
+}
+
+/** A live set-up link for the person: its token. */
+export async function seedStaffLink(staffUserId: string, o: { expiresAt?: Date; usedAt?: Date } = {}): Promise<string> {
+  const token = unknownToken();
+  await db.insert(staffSigninToken).values({ purpose: "setup", staffUserId, tokenHash: hashStaffLink(token), expiresAt: o.expiresAt ?? new Date(Date.now() + 86_400_000), usedAt: o.usedAt ?? null });
+  return token;
+}
+
+/** The person set up with a passkey, as setUpStaffPasskey() leaves them: a sign-in account of its own, bound, active. */
+export async function seedStaffPasskey(staffUserId: string, o: { counter?: number; origin?: string } = {}): Promise<PasskeyKey & { rowId: string; authUserId: string }> {
+  const key = makePasskeyKey();
+  const [p] = await db.select().from(staffUser).where(eq(staffUser.id, staffUserId));
+  const authUserId = randomUUID(), rowId = randomUUID();
+  await db.insert(staffAuthUser).values({ id: authUserId, name: p!.name, email: p!.email, emailVerified: false });
+  await db.insert(staffAuthPasskey).values({ id: rowId, userId: authUserId, credentialID: key.id, publicKey: key.publicKey, counter: o.counter ?? 0,
+    deviceType: "multiDevice", backedUp: true, transports: "internal", origin: o.origin ?? STAFF_ORIGIN });
+  await db.update(staffUser).set({ authUserId, status: "active" }).where(eq(staffUser.id, staffUserId));
+  return { ...key, rowId, authUserId };
+}
+
+const base = `${env.APP_URL}/api/auth/staff`;
+const headersOf = (o: { cookie?: string; ip?: string }) => ({ "cf-connecting-ip": o.ip ?? STAFF_IP, ...(o.cookie ? { cookie: o.cookie } : {}) });
+export const getStaffDoor = (path: string, o: { cookie?: string; ip?: string } = {}) => GET(new Request(`${base}${path}`, { headers: headersOf(o) }));
+export const postStaffDoor = (path: string, body: unknown, o: { cookie?: string; ip?: string } = {}) =>
+  POST(new Request(`${base}${path}`, { method: "POST", headers: { ...headersOf(o), "content-type": "application/json", origin: STAFF_ORIGIN }, body: JSON.stringify(body) }));
+
+/** The registration options for a link's hash, as its page asks for them: the challenge and the cookie that carries it. */
+export async function staffRegisterOptions(link: string, o: { cookie?: string } = {}) {
+  const res = await getStaffDoor(`/passkey/generate-register-options?context=${link}`, o);
+  const body = res.status === 200 ? (await res.json()) as { challenge: string; user: { name: string; displayName: string }; rp: { id: string } } : null;
+  return { res, body, cookie: cookiesSetBy(res, "br_staff.better-auth-passkey") };
+}
+
+export type StaffTry = { flags?: number; origin?: string; rpId?: string; counter?: number; signWith?: PasskeyKey; id?: string };
+/** A sign-in with a passkey, as the button makes one: the challenge, an answer signed by `key`, and the portal's check. */
+export async function staffPasskeySignin(key: PasskeyKey, o: StaffTry & { cookie?: string; ip?: string } = {}) {
+  const asked = await getStaffDoor("/passkey/generate-authenticate-options", o);
+  const { challenge } = (await asked.json()) as { challenge: string };
+  const assertion = assertionFor(key, challenge, { origin: STAFF_ORIGIN, rpId: STAFF_RP_ID, ...o });
+  const cookie = [o.cookie, cookiesSetBy(asked, "br_staff.better-auth-passkey")].filter(Boolean).join("; ");
+  return { ...(await postStaffAssertion(assertion, { cookie, ip: o.ip })), assertion, cookie };
+}
+export async function postStaffAssertion(assertion: unknown, o: { cookie?: string; ip?: string } = {}) {
+  const res = await postStaffDoor("/portal-passkey/check", { response: assertion }, o);
+  const text = await res.text();
+  return { res, status: res.status, body: (() => { try { return JSON.parse(text) as unknown; } catch { return text; } })(), session: cookiesSetBy(res, "br_staff.session_token") };
+}

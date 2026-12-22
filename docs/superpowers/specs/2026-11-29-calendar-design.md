@@ -1,6 +1,6 @@
 # Calendar — design
 
-**Status:** approved by the owner on 2026-11-29, with his answers in section 12. Nothing is built yet.
+**Status:** approved by the owner on 2026-11-29, with his answers in section 12. All six slices are built (the roadmap).
 **Mock:** `design/mocks/calendar/index.html` (the parent agenda on a phone, the month on a desktop, an event, Add to my
 calendar, the staff Add an event Drawer and the staff calendar list), with the real words.
 **Changes:** `PRODUCT.md`'s "Not v1: … a general events calendar" goes when slice C1 ships.
@@ -180,7 +180,8 @@ our `DataTable` and Drawer; only the parent's views are FullCalendar's.
 ## 10. Later, as a plugin
 
 Reading an outside calendar in (a Google Calendar, the school district's) is a plugin through a slot such as
-`calendar.sources`, as accounting is. Not designed here. Slice C6 adds the slot `calendar.items` that QuickBooks
+`calendar.sources`, as accounting is. Not designed here: its own spec is
+`2026-12-21-outside-calendars-design.md` (issue #264). Slice C6 adds the slot `calendar.items` that QuickBooks
 fills with the family's own invoice due dates, without amounts in the feed.
 
 ## 11. Slices
