@@ -67,6 +67,7 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
   "/volunteer/check-in/[code]": (family) => ({ code: family.volunteer!.code }),
   // The family's own request for a form that is signed and finished: its page shows what is stored, and asks Documenso nothing.
   "/forms/[id]": (family) => ({ id: family.forms!.ids.complete }),
+  "/forms/[id]/record": (family) => ({ id: family.forms!.portal.id }),
   // The link mailed to the address the parent asked to change to: their own pending request. Opening it changes nothing.
   "/family/email/[token]": (family) => ({ token: family.emailChange!.token }),
   // The family's own volunteer requirement with a buy-out: its page shows the buy-out's state and amount, never the other's.
@@ -126,6 +127,7 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // The address the parent signs in with now, and, since the sign-in release's slice SI-5a, what comes before the new
   // address: the seeded parents have no password yet, so the offer of a link to choose one.
   "/family/email": (family) => [family.spec.parent.email, "Email me a link to choose a password"],
+  "/forms/[id]/record": (family) => ["Band room rules", "We will leave the band room as we found it.", family.spec.parent.name, family.forms!.portal.typedName, "Print the signed form"],
   "/forms/[id]": (family) => ["Uniform agreement", family.spec.students[1]!.name, "nothing more to do for this form", `${family.spec.parent.name} (you)`],
 };
 /** The family as the roster cache has it: its name, its students, and the parent's own name, address and number. */

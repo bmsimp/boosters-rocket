@@ -1,7 +1,8 @@
 // Staff only: starting a form that isn't complete again (v1 spec §9.2, verification 1a "Rejection is a state" and
 // section 6 "Withdrawing a document"). Its document is withdrawn (deleted while nobody has signed it, cancelled once
 // someone has; a completed one is never touched), and the request goes back to not opened, so the next open makes a
-// new document. The reason is kept for staff, in the audit row; the parent reads only that the form is ready to sign.
+// new document. A form signed in the portal has no document: its signatures are kept, ended, and the family signs the
+// form's words as they are now. The reason is kept for staff, in the audit row; the parent reads only that the form is ready to sign.
 import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -10,12 +11,14 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { cancelEnvelope, deleteEnvelope } from "@/lib/documenso/client";
 import { NO_DOCUMENT, asking, claim, readAndStore, release, requestRecords } from "@/lib/forms/requests";
 import { getFormsConfig } from "@/lib/forms/settings";
+import { endSignatures } from "@/lib/forms/words";
 import { isUuid } from "@/lib/seasons/ids";
 import { RESTART_REASONS, restartPlan, type RestartReason } from "./rules";
 
 type Op = { actor: Actor; ip: string | null; permission?: string };
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 export const NOTE_MAX = 500;
+const CHANGED = "This form changed while it was being started again. Reload the page to see where it stands.";
 const GONE = "That form isn't there any more. Reload the page.";
 
 export async function startRequestAgain(requestId: unknown, reason: unknown, rawNote: unknown, op: Op, now: Date = new Date()): Promise<Done> {
@@ -27,6 +30,7 @@ export async function startRequestAgain(requestId: unknown, reason: unknown, raw
   if (!stored) return { ok: false, errors: [GONE] };
   const first = restartPlan(stored, reason as RestartReason, now);
   if (!first.ok) return { ok: false, errors: [first.why] };
+  if (stored.signedIn === "portal") return startHereAgain(stored.id, reason as RestartReason, note, op, now);
   const config = await getFormsConfig();
   if (!config) return { ok: false, errors: ["Forms aren't set up, so the document in Documenso can't be withdrawn. An Admin can connect Documenso under Forms settings."] };
   // What Documenso says now, not what the portal last stored: a guardian may have signed, or the form been sealed,
@@ -55,8 +59,24 @@ export async function startRequestAgain(requestId: unknown, reason: unknown, raw
       return true;
     });
     return done ? { ok: true, message: "Started again. The family can sign it from their Forms page; the next open makes a new document." }
-      : { ok: false, errors: ["This form changed while it was being started again. Reload the page to see where it stands."] };
+      : { ok: false, errors: [CHANGED] };
   } finally {
     await release(row.id);
   }
+}
+
+/** The same for a form signed in the portal, in one transaction: a guardian signing at this moment is waited for, and then counts. */
+async function startHereAgain(requestId: string, reason: RestartReason, note: string, op: Op, now: Date): Promise<Done> {
+  return db.transaction(async (tx): Promise<Done> => {
+    const [row] = await tx.select().from(signatureRequest).where(eq(signatureRequest.id, requestId)).for("update");
+    if (!row || row.signedIn !== "portal") return { ok: false, errors: [CHANGED] };
+    const plan = restartPlan(row, reason, now);
+    if (!plan.ok) return { ok: false, errors: [plan.why] };
+    await endSignatures(tx, row.id, now);
+    await tx.update(signatureRequest).set({ ...NO_DOCUMENT, updatedAt: now }).where(eq(signatureRequest.id, row.id));
+    await writeAudit({ actor: op.actor, action: "forms.request.restart", permission: op.permission, targetType: "signature_request", targetId: row.id, ip: op.ip,
+      before: { state: row.state, signedIn: row.signedIn, signers: row.signers.map((s) => ({ parentId: s.parentId, name: s.name, signedAt: s.signedAt })), ...requestRecords(row) },
+      after: { state: "not_opened", reason, note: note || null } }, tx);
+    return { ok: true, message: "Started again. The family can sign it from their Forms page." };
+  });
 }

@@ -48,11 +48,11 @@ describe("the Forms page, from what the portal has stored (forms not set up)", (
     expect(text).toMatch(/Aurelio Alderquist Uniform agreement \(optional\) Signed, being finished · Uniforms/);
     expect(text).toMatch(/Photo release \(optional\) Declined · Uniforms/);
     expect(text).toMatch(/Azalea Alderquist Uniform agreement \(optional\) Signed · Uniforms Open/);
-    expect(text).toMatch(/Photo release \(optional\) Waiting for the other guardian · Uniforms/);
+    expect(text).toMatch(/Photo release \(optional\) Waiting for another guardian · Uniforms/);
     // A way to each form that has something behind it, by the family's own request ids; none for the one that isn't ready.
     const ids = a.forms!.ids;
     // and the download of the signed one, whose evidence is kept (src/lib/forms/my-evidence.ts).
-    expect(linksIn(html).sort()).toEqual([...[ids.waiting, ids.signed, ids.complete, ids.declined, ids.waitingOther].map((id) => `/forms/${id}`), `/forms/${ids.complete}/signed`].sort());
+    expect(linksIn(html).sort()).toEqual([...[ids.waiting, ids.signed, ids.complete, ids.declined, ids.waitingOther, a.forms!.portal.id].map((id) => `/forms/${id}`), `/forms/${ids.complete}/signed`].sort());
     expect(html).not.toContain(ids.not_opened);
     for (const theirs of Object.values(b.forms!.ids)) expect(html).not.toContain(theirs);
     expect(html).toContain('Sign<span class="visually-hidden">: Travel consent</span>'); // the link names what it opens, for a screen reader
@@ -87,7 +87,7 @@ describe("the Forms page, from what the portal has stored (forms not set up)", (
     expect(waiting.text).toContain("Not signed yet");
     expect(waiting.text).toContain("The club is still getting this form ready");
     const other = await page(a.forms!.ids.waitingOther);
-    expect(other.text).toContain("Waiting for the other guardian");
+    expect(other.text).toContain("Waiting for another guardian");
     expect(other.text).toContain("Ansgar Alderquist (you) Has signed");
     expect(other.text).toContain("Ottoline Alderquist-Voss Hasn't signed yet");
     const declined = await page(a.forms!.ids.declined);
@@ -116,7 +116,7 @@ describe("the Forms page, from what the portal has stored (forms not set up)", (
       expect(await startFormAgainAction(odd as never)).toEqual(NOT_YOURS);
     }
     expect(await db.select().from(signatureRequest).orderBy(signatureRequest.id)).toEqual(before);
-    expect(await db.select().from(signatureConsent)).toEqual([]);
+    expect((await db.select().from(signatureConsent)).map((c) => c.requestId).sort()).toEqual([a.forms!.portal.id, b.forms!.portal.id].sort()); // the two seeded signed ones' alone
     expect((await db.select().from(auditLog)).filter((r) => r.action.startsWith("form."))).toEqual([]);
     expect(revalidatedPaths()).toEqual([]);
   });
@@ -210,12 +210,12 @@ describe("signing a form on its page", () => {
     // The first guardian signs: their page says so, holds no token, and names who is still to sign.
     stub.sign(document.id, FAMILY_A.parent.email);
     asParent(a.identity);
-    expect(await checkFormAction(id)).toEqual({ ok: true, message: "Waiting for the other guardian", settled: true });
+    expect(await checkFormAction(id)).toEqual({ ok: true, message: "Waiting for another guardian", settled: true });
     const waiting = await renderPage(FormPage, { params: { id } });
     expect(waiting).not.toContain("<iframe");
     for (const r of document.recipients) expect(waiting).not.toContain(r.token);
     expect(textOf(waiting)).toContain("Thank you, you've signed. It still needs Astrid Alderquist to sign.");
-    expect(textOf(await renderPage(FormsPage))).toContain("Waiting for the other guardian");
+    expect(textOf(await renderPage(FormsPage))).toContain("Waiting for another guardian");
   });
 
   it("shows on Home and on Season the same words as the Forms page, and done only when the document is complete", async () => {

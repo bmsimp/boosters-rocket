@@ -49,7 +49,7 @@ export function ScheduleForm({ before, weeklyAfter, hasDueDate, save }: { before
 }
 
 /** Starting a form again: why (kept for staff), an optional note, and the one button. */
-export function StartAgainForm({ reasons, run }: { reasons: { value: string; label: string }[]; run: (reason: string, note: string) => Promise<Done> }) {
+export function StartAgainForm({ reasons, consequence, run }: { reasons: { value: string; label: string }[]; consequence: string; run: (reason: string, note: string) => Promise<Done> }) {
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [state, act, pending] = useActionState(async () => safely(() => run(reason, note), failed), null);
@@ -57,7 +57,7 @@ export function StartAgainForm({ reasons, run }: { reasons: { value: string; lab
     <form onSubmit={noSubmit} className="stack">
       <ChoiceGroup name="restart-reason" legend="Why it is being started again" value={reason} onChange={setReason} cols={1} options={reasons} />
       <label className="field"><span>A note for staff (optional; families never see it)</span><textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <p className="hint">The document in Documenso is withdrawn, and the family reads only that the form is ready to sign again.</p>
+      <p className="hint">{consequence}</p>
       <Outcome state={state} />
       <button type="button" className="btn btn-outlined" disabled={pending} onClick={() => startTransition(() => act())}>{pending ? "Starting again…" : "Start again"}</button>
     </form>

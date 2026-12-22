@@ -77,7 +77,7 @@ export default async function SignedFormsPage({ searchParams }: { searchParams: 
             <h2 id="forms-h">{matrix.season.name}: the forms</h2>
             {matrix.allForms.length === 0 ? <p>This season asks for no forms.</p> : (
               <DataTable caption="Each form this season asks for, and how many have signed it" captionHidden rows={matrix.allForms} rowKey={(f) => f.id} columns={[
-                { key: "form", header: "Form", rowHeader: true, cell: (f) => <>{f.title}{!f.setting && <span className="when">No template attached yet</span>}</> },
+                { key: "form", header: "Form", rowHeader: true, cell: (f) => <>{f.title}{!f.setting && <span className="when">Not written yet</span>}</> },
                 { key: "step", header: "Step", cell: (f) => f.stepName },
                 { key: "asked", header: "Asked of", cell: (f) => (f.appliesTo === "family" ? "Each family" : "Each student") },
                 { key: "due", header: "Due", cell: (f) => (f.dueOn ? <CalendarDate iso={f.dueOn} /> : "No due date") },

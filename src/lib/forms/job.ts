@@ -62,8 +62,8 @@ export async function checkOpenForms(now: Date = new Date()): Promise<FormsCheck
   return done;
 }
 
-/** For the Health page: forms out and not finished, and those every guardian signed more than an hour ago that still aren't sealed. */
+/** For the Health page: forms out in Documenso and not finished (one signed in the portal waits for a guardian alone, never for a service), and those every guardian signed more than an hour ago that still aren't sealed. */
 export async function formsWaiting(now: Date = new Date()): Promise<{ open: number; sealingLate: number }> {
-  const rows = await db.select({ state: signatureRequest.state, allSignedAt: signatureRequest.allSignedAt }).from(signatureRequest).where(inArray(signatureRequest.state, [...UNFINISHED]));
+  const rows = await db.select({ state: signatureRequest.state, allSignedAt: signatureRequest.allSignedAt }).from(signatureRequest).where(and(inArray(signatureRequest.state, [...UNFINISHED]), isNotNull(signatureRequest.envelopeId)));
   return { open: rows.length, sealingLate: rows.filter((r) => r.state === "signed" && r.allSignedAt !== null && now.getTime() - r.allSignedAt.getTime() > SEALING_LATE_MS).length };
 }

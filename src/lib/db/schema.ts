@@ -951,11 +951,20 @@ export const qboCheckRecord = pgTable("qbo_check_record", {
 export type RequirementKind = "form" | "payment" | "volunteer" | "checklist";
 
 /**
- * What a form requirement points at (v1 spec §9.1), kept in `requirement.form`: the Documenso template staff attached,
- * as it was when the portal read and checked it, and who must sign. Documenso templates have no version: its id and
- * its last-changed time are what there is.
+ * A form signed in the portal (docs/superpowers/specs/2026-12-21-signing-design.md, section 2), kept in
+ * `requirement.form`: only that, and who must sign. Its words are the newest `form_version` of the requirement.
  */
-export type FormSetting = {
+export type PortalFormSetting = {
+  signedIn: "portal";
+  signers: "any" | "every";           // any one guardian, or every guardian with a sign-in
+};
+/**
+ * A form signed in Documenso (v1 spec §9.1): the template staff attached, as it was when the portal read and checked
+ * it, and who must sign. Documenso templates have no version: its id and its last-changed time are what there is. A
+ * setting saved before forms could be signed in the portal has no `signedIn`, and is one of these.
+ */
+export type DocumensoFormSetting = {
+  signedIn?: "documenso";
   templateId: string;                 // Documenso's envelope id of the template
   templateTitle: string;              // Documenso's name for it, shown to staff only
   templateUpdatedAt: string;          // Documenso's last-changed time when staff attached it (ISO)
@@ -963,6 +972,8 @@ export type FormSetting = {
   signers: "any" | "every";           // any one guardian, or every guardian with a sign-in (up to the template's roles)
   attachedAt: string;                 // when staff attached it (ISO)
 };
+/** What a form requirement points at, kept in `requirement.form`: how it is signed, and who must sign. */
+export type FormSetting = PortalFormSetting | DocumensoFormSetting;
 
 /** A season, such as "Fall 2027". At most one is the current season, the one parents see (`season_current_uq`). */
 export const season = pgTable("season", {
@@ -1007,7 +1018,7 @@ export const requirement = pgTable("requirement", {
   owedCents: integer("owed_cents"),                    // payment only, tracked by hand: what each family or student owes, in cents ("$150 owed"); null for no amount (src/lib/seasons/by-hand.ts)
   countInvoicesFrom: date("count_invoices_from", { mode: "string" }), // payment only, met by the books: an invoice dated before this day doesn't count toward it; null counts every invoice (src/plugins/quickbooks/money/payment-rule.ts)
   position: integer("position").notNull(),
-  form: jsonb("form").$type<FormSetting>(),              // the form kind only: the Documenso template and who must sign; null until staff attach one
+  form: jsonb("form").$type<FormSetting>(),              // the form kind only: how it is signed and who must sign; null until staff write it or attach a template
   formReminders: jsonb("form_reminders").$type<FormReminders>(), // the form kind only: when reminders go (staff Forms page); null for none
   createdAt: created(),
   updatedAt: updated(),
@@ -1325,21 +1336,49 @@ export const buyout = pgTable("buyout", {
 ]);
 export type BuyoutState = (typeof buyout.$inferSelect)["state"];
 
-/* ---- Forms signed in Documenso (v1 spec §9; docs/superpowers/specs/2026-11-15-documenso-verification.md) ---- */
+/* ---- Forms: signed in the portal (docs/superpowers/specs/2026-12-21-signing-design.md) or in Documenso (v1 spec §9; docs/superpowers/specs/2026-11-15-documenso-verification.md) ---- */
+
+/** Where a request's signatures are, or a kept form's were, made: in the portal itself, or in Documenso. */
+export type SignedIn = "portal" | "documenso";
 
 export type SignatureRequestState = "not_opened" | "waiting" | "signed" | "complete" | "declined";
-/** A guardian the Documenso document was made for. The signing token is never kept: it is read from Documenso at each open. */
+/**
+ * A guardian a request waits for or was signed by: one the Documenso document was made for, or, signed in the portal,
+ * one of those who had to sign when the first of them did. Documenso's signing token is never kept: it is read at each open.
+ */
 export type RequestSigner = {
-  parentId: string;                   // parent.id: the signed-in person this recipient is
-  recipientId: number;                // Documenso's id of their recipient on this document
-  name: string;                       // as filled into the document
+  parentId: string;                   // parent.id: the signed-in person this signer is
+  recipientId: number | null;         // Documenso's id of their recipient on this document; null when signed in the portal
+  name: string;                       // as filled into the document, or as on file when the first guardian signed in the portal
   email: string;
-  signedAt: string | null;            // Documenso's time, once it says they signed (ISO)
+  signedAt: string | null;            // when they signed (ISO): Documenso's time, or the portal's
 };
 
 /**
+ * One saved state of the words of a form signed in the portal: never changed once saved, numbered from 1 for its
+ * requirement; the newest is the one signed next. `body` is the exact text that is hashed (`sha256`): the JSON of the
+ * document checkBody() rebuilt from its allowlist (src/lib/messages/body.ts), kept as text so its bytes stay the same.
+ * A requirement anyone has signed for can't be removed; an unsigned one's versions go with it (src/lib/forms/removal.ts).
+ */
+export const formVersion = pgTable("form_version", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "restrict" }),
+  n: integer("n").notNull(),
+  body: text("body").notNull(),
+  sha256: text("sha256").notNull(),
+  savedBy: uuid("saved_by"),                               // staff_user.id, with no foreign key: the record outlives the person's row
+  savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("form_version_n_uq").on(t.requirementId, t.n),
+  check("form_version_n_positive", sql`${t.n} >= 1`),
+]);
+
+/**
  * One form to be signed for one family or one student: one row per form requirement and subject, and so per season.
- * Its id is what Documenso holds as the document's `externalId`. `state` is what the portal last read from
+ * `signed_in` says where its signatures are made, null while it is not opened. A request signed in the portal has no
+ * document: it is waiting once one guardian of several has signed, and complete the moment the last one does, with its
+ * evidence stored in the same transaction (src/lib/forms/sign-here.ts); it is never "signed" or "declined".
+ * For Documenso, its id is what Documenso holds as the document's `externalId`. `state` is what the portal last read from
  * Documenso's API, never what a webhook said: not opened (no document), waiting for a guardian, signed by everyone and
  * waiting for the sealed copy, complete (Documenso says COMPLETED: the only state that meets the requirement), or
  * declined. `family_id` is the app's own family whose request it is: every parent lookup starts from it. A per-student
@@ -1355,7 +1394,8 @@ export const signatureRequest = pgTable("signature_request", {
   familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
   studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(), // a per-student form's student; null for a per-family form
   state: text("state", { enum: ["not_opened", "waiting", "signed", "complete", "declined"] }).notNull().default("not_opened"),
-  // The document in Documenso, and what it was made from. All null while there is none.
+  signedIn: text("signed_in", { enum: ["portal", "documenso"] }),
+  // The document in Documenso, and what it was made from. All null while there is none, and always for a form signed in the portal.
   envelopeId: text("envelope_id"),
   envelopeStatus: text("envelope_status"),                 // Documenso's own word, as last read
   templateId: text("template_id"),
@@ -1385,6 +1425,31 @@ export const signatureRequest = pgTable("signature_request", {
   index("signature_request_family_id_ix").on(t.familyId),
   index("signature_request_student_id_ix").on(t.studentId),
   index("signature_request_state_ix").on(t.state, t.checkedAt),
+  check("signature_request_portal", sql`${t.signedIn} is distinct from 'portal' or (${t.envelopeId} is null and ${t.state} in ('waiting', 'complete'))`),
+]);
+
+/**
+ * One guardian's signature on a form signed in the portal: the version of the words they had on the screen, the name
+ * they typed beside the name on file, and when, from which address and in which browser. One open row per request and
+ * guardian. Starting the request again stamps `ended_at`; no row is ever changed otherwise or deleted.
+ */
+export const formSignature = pgTable("form_signature", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requestId: uuid("request_id").notNull().references(() => signatureRequest.id, { onDelete: "restrict" }),
+  parentId: uuid("parent_id").notNull(),                   // parent.id, with no foreign key: the record outlives the person's row
+  versionId: uuid("version_id").notNull().references(() => formVersion.id, { onDelete: "restrict" }),
+  formTitle: text("form_title").notNull(),                 // the form's title when they signed: staff can rename it before the next guardian does
+  typedName: text("typed_name").notNull(),
+  name: text("name").notNull(),                            // as the portal knew them then
+  email: text("email").notNull(),
+  signedAt: timestamp("signed_at", { withTimezone: true }).notNull(),
+  ip: inet("ip"),
+  userAgent: text("user_agent"),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("form_signature_open_uq").on(t.requestId, t.parentId).where(sql`ended_at is null`),
+  index("form_signature_version_ix").on(t.versionId),
+  check("form_signature_typed_name", sql`char_length(${t.typedName}) between 1 and 200`),
 ]);
 
 /**
@@ -1417,7 +1482,8 @@ export type EvidenceOriginal = { itemId: string; sha256: string; size: number };
 
 /**
  * The evidence of one signed form (v1 spec §9.4, as the Documenso verification changed it): one row per completed
- * request, stored once every file of it is in signed_form_file. It is the club's record and outlives everything it came
+ * request, stored once every file of it is in signed_form_file. A form signed in the portal (`signed_in`) has no
+ * document, so `envelope_id` is null exactly then, and its one file is the portal's own record (`portal_record`). It is the club's record and outlives everything it came
  * from: it has no foreign key to the request, the requirement or the consents, and nothing in the portal deletes it.
  * The names, signers and consents are copies as they were. `realm_id` is the QuickBooks company the family belonged to
  * (the roster cache's company then), or null when the family had no link there, or the roster named no company: a
@@ -1451,7 +1517,8 @@ export const signedFormEvidence = pgTable("signed_form_evidence", {
   familyName: text("family_name"),
   subjectName: text("subject_name"),
   seasonName: text("season_name"),
-  envelopeId: text("envelope_id").notNull(),
+  signedIn: text("signed_in", { enum: ["portal", "documenso"] }).notNull().default("documenso"),
+  envelopeId: text("envelope_id"),                         // Documenso's document; null exactly when signed in the portal
   templateId: text("template_id"),
   templateUpdatedAt: timestamp("template_updated_at", { withTimezone: true }),
   signers: jsonb("signers").$type<EvidenceSigner[]>().notNull(),
@@ -1467,6 +1534,7 @@ export const signedFormEvidence = pgTable("signed_form_evidence", {
   index("signed_form_evidence_family_id_ix").on(t.familyId),
   index("signed_form_evidence_student_id_ix").on(t.studentId),
   index("signed_form_evidence_earlier_ix").on(t.earlierCompanyAt),
+  check("signed_form_evidence_document", sql`(${t.signedIn} = 'portal') = (${t.envelopeId} is null)`),
   // An earlier company's evidence names no app record; the current company's names its family, and its student exactly when it is a student's.
   check("signed_form_evidence_app_records", sql`(${t.earlierCompanyAt} is not null and ${t.familyId} is null and ${t.studentId} is null) or (${t.earlierCompanyAt} is null and ${t.familyId} is not null and (${t.studentId} is null) = (${t.subjectKind} = 'family'))`),
 ]);
@@ -1474,12 +1542,13 @@ export const signedFormEvidence = pgTable("signed_form_evidence", {
 /**
  * One file of a signed form's evidence, its bytes kept in the portal's database: each item's sealed PDF, the signing
  * certificate and the audit log as PDFs, and the audit log as JSON (every page, in order). The certificate and the
- * audit log are kept as their own files whether or not Documenso also put them inside the sealed PDF. Never deleted.
+ * audit log are kept as their own files whether or not Documenso also put them inside the sealed PDF. A form signed in
+ * the portal has one file, the portal's own record as JSON (`portal_record`, src/lib/forms/portal-record.ts). Never deleted.
  */
 export const signedFormFile = pgTable("signed_form_file", {
   id: uuid("id").primaryKey().defaultRandom(),
   evidenceId: uuid("evidence_id").notNull().references(() => signedFormEvidence.id, { onDelete: "restrict" }),
-  kind: text("kind", { enum: ["sealed_pdf", "certificate_pdf", "audit_log_pdf", "audit_log_json"] }).notNull(),
+  kind: text("kind", { enum: ["sealed_pdf", "certificate_pdf", "audit_log_pdf", "audit_log_json", "portal_record"] }).notNull(),
   position: integer("position").notNull().default(1),     // the item's place, for a document of several items
   itemId: text("item_id"),                                 // Documenso's envelope item, for a sealed PDF
   bytes: bytes("bytes").notNull(),
@@ -1497,7 +1566,7 @@ export const signedFormCopy = pgTable("signed_form_copy", {
   evidenceId: uuid("evidence_id").notNull().references(() => signedFormEvidence.id, { onDelete: "restrict" }),
   parentId: uuid("parent_id").notNull(),                   // parent.id, with no foreign key
   outcome: text("outcome", { enum: ["sending", "sent", "failed", "skipped"] }).notNull().default("sending"),
-  how: text("how", { enum: ["attached", "link"] }),
+  how: text("how", { enum: ["attached", "link", "words"] }), // "words": signed in the portal, the words and who signed in the email itself
   claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
   doneAt: timestamp("done_at", { withTimezone: true }),
 }, (t) => [uniqueIndex("signed_form_copy_uq").on(t.evidenceId, t.parentId)]);

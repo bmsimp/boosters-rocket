@@ -1066,6 +1066,18 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 /* While the keyboard is inside Documenso's page (it takes the focus once the guardian agrees), the frame wears the ring. */
 .sign-frame iframe:focus { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 .signers { margin-top: var(--s4); }
+/* A form signed in the portal: its words in the page itself, never in a box that scrolls, then the name and the button. */
+.form-words { margin-top: var(--s3); scroll-margin-top: var(--s4); }
+.sign-here { display: grid; gap: var(--s3); margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--outline-variant); max-width: 520px; }
+.box > .details + .details { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--outline-variant); }
+/* The signed form on paper: the page's words alone. */
+@media print {
+  html:has(.record-page) :is(.tabs, .switch-family, footer, .no-print, .box-foot) { display: none; }
+  .record-page .box { border: 0; box-shadow: none; background: none; padding-inline: 0; }
+  /* Dark ink on paper, whatever the display mode. */
+  html:root:has(.record-page), html:root:has(.record-page) body { color-scheme: light; background: Canvas; }
+  .record-page * { color: CanvasText !important; } /* over every quieter ink of the dark scheme, the labels' too */
+}
 /* Staff signed forms: the matrix scrolls inside its box on a narrow screen, the names column staying put; hashes break anywhere. */
 .matrix-filter { display: grid; gap: var(--s3); margin-top: var(--s3); }
 @media (min-width: 840px) { .matrix-filter { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; } }

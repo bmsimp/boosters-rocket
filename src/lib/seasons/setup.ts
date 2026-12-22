@@ -7,6 +7,7 @@ import { clubGroup, requirement, requirementCover, requirementCoverGroup, requir
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { dropUnopenedForms, formsHolding, formsHoldingWords } from "@/lib/forms/removal";
+import { copyWords } from "@/lib/forms/words";
 import { linkedShifts, placesHolding, placesHoldingWords } from "@/lib/volunteer/removal";
 import { paymentTracking } from "@/lib/settings/payments";
 import { clubToday } from "@/lib/settings/club";
@@ -152,13 +153,15 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
     const stepNames = start === "template" ? [...TEMPLATE_STEPS] : (from?.steps ?? []).map((s) => s.name);
     const steps = stepNames.length ? await tx.insert(seasonStep).values(stepNames.map((n, position) => ({ seasonId: made!.id, name: n, position }))).returning() : [];
     // What each kind is met or billed by goes with it: a payment's QuickBooks product or service and its amount owed by hand, a volunteer
-    // requirement's buy-out (its price and item), and a form's Documenso template with who must sign and when
-    // reminders go. Each open checks the template again, so a copied one is never trusted beyond what it was.
+    // requirement's buy-out (its price and item), and a form's Documenso template, or its words when it is signed in the
+    // portal, with who must sign and when reminders go. Each open checks a template again, so a copied one is never
+    // trusted beyond what it was; copied words are version 1 of the new form.
     const sourceIds = (from?.steps ?? []).flatMap((x) => x.requirements.map((r) => r.id));
     const keptOf = new Map(sourceIds.length === 0 ? [] : (await tx.select({ id: requirement.id, itemQboId: requirement.itemQboId,
       buyoutUnitCents: requirement.buyoutUnitCents, owedCents: requirement.owedCents, form: requirement.form, formReminders: requirement.formReminders }).from(requirement)
       .where(inArray(requirement.id, sourceIds))).map(({ id, ...kept }) => [id, kept]));
     let copied = 0;
+    const forms: { from: string; to: string }[] = [];
     // While the club doesn't track payments, no payment requirement can be added, a copy's included.
     // Nor, while forms or volunteering is coming soon, one of that kind.
     const untracked = (await paymentTracking(tx)).kind === "none", parts = await partsInUse(tx);
@@ -173,6 +176,7 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
         // The chosen list goes as it is: the same app records, whoever is on the roster now.
         const chosen = r.covers === "chosen" ? await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id)) : [];
         if (chosen.length) await tx.insert(requirementCover).values(chosen.map((c) => ({ requirementId: row!.id, familyId: c.familyId, studentId: c.studentId })));
+        if (r.kind === "form") forms.push({ from: r.id, to: row!.id });
         // Its groups go with it while they are active: an inactive one is on nothing new. One left with none asks nobody,
         // and the season's page says so.
         const groups = r.covers === "groups" ? await tx.select({ groupId: requirementCoverGroup.groupId }).from(requirementCoverGroup)
@@ -182,6 +186,7 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
         copied++;
       }
     }
+    await copyWords(tx, forms, o.actor);
     await writeAudit({ actor: o.actor, action: "season.create", permission: o.permission, targetType: "season", targetId: made!.id, ip: o.ip,
       after: { name: name.value, start, steps: stepNames, requirements: copied, ...(last ? { copiedFrom: { id: last.id, name: last.name } } : {}) } }, tx);
     return { ok: true as const, seasonId: made!.id };

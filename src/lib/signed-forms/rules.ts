@@ -2,7 +2,7 @@
 // long the worker waits after a failed fetch of evidence, the words of each cell of the staff matrix, who still has to
 // sign, which days a scheduled reminder falls on, and when a form can be started again. No database, no clock but the
 // one passed in: each is unit-tested (tests/unit/signed-forms-rules.test.ts).
-import type { FormReminders, RequestSigner, SignatureRequestState } from "@/lib/db/schema";
+import type { FormReminders, RequestSigner, SignatureRequestState, SignedIn } from "@/lib/db/schema";
 
 /* ---- Fetching the evidence ---- */
 
@@ -28,7 +28,7 @@ export const CELL_WORDS: Record<CellState, string> = {
   not_ready: "Not ready yet",
   not_opened: "Not opened yet",
   waiting: "Waiting for a guardian",
-  waiting_other: "Waiting for the other guardian",
+  waiting_other: "Waiting for another guardian",
   sealing: "Signed, being sealed",
   signed: "Signed",
   declined: "Declined",
@@ -46,9 +46,10 @@ export const REMINDABLE_STATES: readonly CellState[] = ["not_opened", "waiting",
  * One cell: what is recorded for one requirement and one family or student. A signed form reads "Signed" even when it
  * was waived as well; otherwise a waiver comes before the request's own state. A form with no template (`ready`
  * false) that nothing has been made for yet is "Not ready yet", as parents read it: it can't be opened, let alone
- * signed. Anything a document has reached is said as it is.
+ * signed. Anything a document has reached is said as it is. A form signed in the portal (`here`) makes no document and
+ * keeps no note of being opened, so until someone signs it reads "Waiting for a guardian", never "Not opened yet".
  */
-export function cellState(o: { covered: boolean; waived: boolean; ready?: boolean; request: { state: SignatureRequestState; signers: readonly Pick<RequestSigner, "signedAt">[] } | null }): CellState {
+export function cellState(o: { covered: boolean; waived: boolean; ready?: boolean; here?: boolean; request: { state: SignatureRequestState; signers: readonly Pick<RequestSigner, "signedAt">[] } | null }): CellState {
   if (!o.covered) return "not_asked";
   const state = o.request?.state ?? "not_opened";
   if (state === "complete") return "signed";
@@ -56,7 +57,7 @@ export function cellState(o: { covered: boolean; waived: boolean; ready?: boolea
   if (state === "signed") return "sealing";
   if (state === "declined") return "declined";
   if (state === "waiting") return o.request!.signers.some((s) => s.signedAt !== null) ? "waiting_other" : "waiting";
-  return o.ready === false ? "not_ready" : "not_opened";
+  return o.ready === false ? "not_ready" : o.here ? "waiting" : "not_opened";
 }
 
 /* ---- Reminders ---- */
@@ -121,13 +122,17 @@ export function parseSchedule(raw: { before: readonly unknown[]; weeklyAfter: un
 
 /** Signed by everyone this long ago and still not sealed: staff may start it again. Documenso's own sweep stops after six hours. */
 export const UNSEALED_RESTART_MS = 6 * 60 * MINUTE;
-export type RestartReason = "declined" | "not_sealed" | "gone" | "lost_access";
+export type RestartReason = "declined" | "not_sealed" | "gone" | "lost_access" | "new_words";
 export const RESTART_REASONS: Record<RestartReason, string> = {
   declined: "A guardian declined it",
   not_sealed: "Everyone signed more than six hours ago and it still isn't sealed",
   gone: "Documenso no longer has the document",
   lost_access: "A guardian who must sign it has lost access",
+  new_words: "The form's words changed after a guardian signed",
 };
+/** The reasons that can hold for a form signed in the portal, and for one signed in Documenso. */
+export const RESTART_HERE: readonly RestartReason[] = ["new_words", "lost_access"];
+export const RESTART_DOCUMENSO: readonly RestartReason[] = ["declined", "not_sealed", "gone", "lost_access"];
 
 export type RestartPlan =
   | { ok: true; withdraw: "none" | "delete" | "cancel" }
@@ -138,11 +143,14 @@ export type RestartPlan =
  * nothing to start again. Otherwise its document is withdrawn as the verification says (deleted while nobody has
  * signed it, cancelled once someone has), and the request goes back to not opened. Each reason is allowed only in the
  * state it describes: "declined" for a declined form, "not_sealed" for one everyone signed more than six hours ago;
- * "gone" and "lost_access" for any form that is out and not finished.
+ * "gone" and "lost_access" for any form that is out and not finished. A form signed in the portal has no document:
+ * once a guardian has signed and another hasn't, it can start again, with nothing to withdraw.
  */
-export function restartPlan(row: { state: SignatureRequestState; envelopeId: string | null; allSignedAt: Date | null; signers: readonly Pick<RequestSigner, "signedAt">[] },
+export function restartPlan(row: { state: SignatureRequestState; signedIn?: SignedIn | null; envelopeId: string | null; allSignedAt: Date | null; signers: readonly Pick<RequestSigner, "signedAt">[] },
   reason: RestartReason, now: Date): RestartPlan {
-  if (row.state === "complete") return { ok: false, why: "This form is signed and sealed. A signed form is the club's record and is never started again." };
+  if (row.state === "complete") return { ok: false, why: `This form is ${row.signedIn === "portal" ? "signed" : "signed and sealed"}. A signed form is the club's record and is never started again.` };
+  if (row.signedIn === "portal") return RESTART_HERE.includes(reason) ? { ok: true, withdraw: "none" } : { ok: false, why: "That can't be the reason for a form signed in the portal. Choose another." };
+  if (reason === "new_words") return { ok: false, why: "That is only for a form signed in the portal. Choose another reason." };
   if (row.state === "not_opened" || row.envelopeId === null) return { ok: false, why: "Nothing has been made for this form yet, so there is nothing to start again." };
   if (reason === "declined" && row.state !== "declined") return { ok: false, why: "This form wasn't declined." };
   if (reason === "not_sealed" && (row.state !== "signed" || row.allSignedAt === null || now.getTime() - row.allSignedAt.getTime() <= UNSEALED_RESTART_MS)) {

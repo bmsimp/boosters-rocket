@@ -1960,7 +1960,8 @@ test("where a form's template is attached and changed, for the owner to look at"
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto(`/staff/seasons/${r.season_id}/requirements/${r.id}`);
-      await expect(page.getByText("Don't ask for allergies, medicines or other health details: signed forms are kept for good.")).toBeVisible();
+      // Said once to whoever reads it: each way of signing says it, and the way not chosen is hidden.
+      await expect(page.getByText("Don't ask for allergies, medicines or other health details: signed forms are kept for good.").filter({ visible: true })).toHaveCount(1);
       await settle(page);
       const name = r.title === "Medical release" ? "form-template-attach" : "form-template-change";
       await page.screenshot({ path: `test-results/screenshots/${name}-${scheme}-${width}.png`, fullPage: true });

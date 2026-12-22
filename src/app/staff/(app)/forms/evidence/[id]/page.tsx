@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { writeAudit } from "@/lib/audit/log";
 import { RECORD_KEY, loadEvidence } from "@/lib/signed-forms/evidence";
+import { readPortalRecord } from "@/lib/forms/portal-record";
 import { recordNameWords } from "@/lib/families/words";
+import { SignedFormBoxes } from "../../../../../components/signed-form";
 import { LocalTime } from "../../../../../components/local-time";
 import { DataTable } from "../../../../../components/data-table";
 import { Notice } from "../../../../../components/notice";
@@ -29,6 +31,7 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
   const e = view.evidence;
   await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "forms.evidence.read", permission: "Forms.Signature.Read",
     targetType: "signed_form_evidence", targetId: e.id, ip: ctx.ip, after: { requestId: e.requestId, familyId: e.familyId === null ? null : String(e.familyId), studentId: e.studentId === null ? null : String(e.studentId), earlierCompany: view.earlier } });
+  const kept = e.signedIn === "portal" ? await readPortalRecord(e.id) : null;
   const download = (key: string) => `/staff/forms/evidence/${e.id}/${key}`;
   return (
     <main className="wrap single">
@@ -50,7 +53,18 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
           ]} />
       </section>
 
-      <section className="box" aria-labelledby="signers-h">
+      {kept && (
+        <>
+          <SignedFormBoxes record={kept.record} />
+          <section className="box" aria-labelledby="code-h">
+            <h2 id="code-h">Record code</h2>
+            <p className="hash">{kept.sha256}</p>
+            <p className="help">Each guardian who signed is emailed this code. If the record is ever changed, its code no longer matches theirs.</p>
+          </section>
+        </>
+      )}
+
+      {!kept && <section className="box" aria-labelledby="signers-h">
         <h2 id="signers-h">Who signed</h2>
         <DataTable caption="Who signed, and when" captionHidden rows={e.signers.map((s, i) => ({ ...s, key: String(i) }))} rowKey={(s) => s.key} columns={[
           { key: "name", header: "Guardian", rowHeader: true, cell: (s) => s.name },
@@ -58,7 +72,7 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
           { key: "signed", header: "Signed", cell: (s) => (s.signedAt ? <LocalTime iso={s.signedAt} /> : "Not signed") },
         ]} />
         {e.completedAt && <p className="help">Sealed by Documenso <LocalTime iso={e.completedAt.toISOString()} />. Kept here <LocalTime iso={e.storedAt.toISOString()} />.</p>}
-      </section>
+      </section>}
 
       <section className="box" aria-labelledby="consents-h">
         <h2 id="consents-h">Consent to sign electronically</h2>
@@ -72,7 +86,7 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
         )}
       </section>
 
-      <section className="box" aria-labelledby="doc-h">
+      {!kept && <section className="box" aria-labelledby="doc-h">
         <h2 id="doc-h">The document in Documenso</h2>
         <dl className="details">
           <dt>Document</dt><dd className="hash">{e.envelopeId}</dd>
@@ -80,14 +94,14 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
           <dt>Template last changed</dt><dd>{e.templateUpdatedAt ? <LocalTime iso={e.templateUpdatedAt.toISOString()} /> : "Not recorded"}</dd>
           {e.originals.map((o, i) => <Fragment key={o.itemId}><dt>Original PDF{e.originals.length > 1 ? `, part ${i + 1}` : ""}</dt><dd className="hash">SHA-256 {o.sha256}</dd></Fragment>)}
         </dl>
-      </section>
+      </section>}
 
       <section className="box" aria-labelledby="copies-h">
         <h2 id="copies-h">Copies to guardians</h2>
         {view.copies.length === 0 ? <p>{e.copiesDoneAt ? "No copy was sent." : "Not sent yet."}</p> : (
           <DataTable caption="The copy each guardian who signed was sent" captionHidden rows={view.copies.map((c, i) => ({ ...c, key: String(i) }))} rowKey={(c) => c.key} columns={[
             { key: "who", header: "Guardian", rowHeader: true, cell: (c) => e.signers.find((s) => s.parentId === c.parentId)?.name ?? "A guardian" },
-            { key: "what", header: "Copy", cell: (c) => (c.outcome === "sent" ? (c.how === "attached" ? "Emailed, with the signed form attached" : "Emailed, with a link to download it")
+            { key: "what", header: "Copy", cell: (c) => (c.outcome === "sent" ? (c.how === "words" ? "Emailed, with the signed form in it" : c.how === "attached" ? "Emailed, with the signed form attached" : "Emailed, with a link to download it")
               : c.outcome === "failed" ? "Couldn't be emailed" : c.outcome === "skipped" ? "Not sent: their access was closed" : "Being sent") },
             { key: "at", header: "When", cell: (c) => (c.doneAt ? <LocalTime iso={c.doneAt.toISOString()} /> : "Not yet") },
           ]} />

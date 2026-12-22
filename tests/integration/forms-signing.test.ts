@@ -16,7 +16,7 @@ import { getFormsStatus } from "@/lib/forms/settings";
 import { hearWebhook } from "@/lib/forms/webhook";
 import { resetDb } from "../helpers/db";
 import { startDocumensoStub, type DocumensoStub, type StubEnvelope } from "../helpers/documenso-stub";
-import { connectForms, formSetting, groupOf, requestCustomers, requestNow, seedConsent, seedFormRequirement } from "../helpers/forms";
+import { connectForms, formSetting, groupOf, requestCustomers, requestNow, saveWords, seedConsent, seedFormRequirement } from "../helpers/forms";
 import { FAMILY_A, FAMILY_B, seedParentIn, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedSeason } from "../helpers/season";
 import { recordOfCustomer, subjectColumns, syncAppRecords } from "../helpers/app-records";
@@ -175,7 +175,7 @@ describe("signing a form", () => {
 
     // One signs: the form waits for the other guardian, and the one who signed gets no token any more.
     stub.sign(document.id, FAMILY_A.parent.email);
-    expect(await checkMyForm(ctx, id)).toEqual({ ok: true, message: "Waiting for the other guardian", state: "waiting" });
+    expect(await checkMyForm(ctx, id)).toEqual({ ok: true, message: "Waiting for another guardian", state: "waiting" });
     const after = await open(ctx, id);
     expect(after.step).toEqual({ kind: "waiting", signedByYou: true });
     expect(JSON.stringify(after)).not.toContain(tokenOf(FAMILY_A.parent.email));
@@ -229,6 +229,35 @@ describe("signing a form", () => {
     expect(mine.words).toBe("Signed, being finished");
     expect(stub.documentFor(id)!.id).toBe(second.id);
     expect(stub.documents()).toHaveLength(1);
+  });
+
+  it("moved to the portal by staff: a document nobody signed is withdrawn, one somebody signed is finished in Documenso", async () => {
+    const { ctx, requirementId } = await scene({ signers: "any", roles: 1 });
+    const [one, two] = [await requestIdFor(ctx, FAMILY_A.students[0]!.qboId), await requestIdFor(ctx, FAMILY_A.students[1]!.qboId)];
+    for (const id of [one, two]) tokenIn(await agreeAndOpen(ctx, id));
+    stub.sealing = "held";
+    stub.sign(stub.documentFor(two)!.id, FAMILY_A.parent.email);
+    await saveWords(requirementId, ["The words."]);
+    expect((await open(ctx, one)).step).toMatchObject({ kind: "read" });
+    expect(await requestNow(one)).toMatchObject({ state: "not_opened", signedIn: null, envelopeId: null });
+    expect(stub.documents()).toHaveLength(1);
+    expect((await open(ctx, two)).step).toEqual({ kind: "sealing" });
+    expect(await db.select().from(formWithdrawal)).toEqual([]);
+  });
+
+  it("moved to the portal while Documenso doesn't answer: it waits a day for it, then lets the family sign and leaves the document to the worker", async () => {
+    const { ctx, requirementId } = await scene({ signers: "any", roles: 1 });
+    const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
+    tokenIn(await agreeAndOpen(ctx, id));
+    const envelopeId = stub.documentFor(id)!.id;
+    await saveWords(requirementId, ["The words."]);
+    await connectForms({ origin: "http://127.0.0.1:9", token: "none" }); // nothing listens there
+    expect((await open(ctx, id)).step).toEqual({ kind: "unavailable" });
+    expect((await requestNow(id)).envelopeId).toBe(envelopeId);
+    await db.update(signatureRequest).set({ checkedAt: new Date(Date.now() - 25 * 60 * 60_000) }).where(eq(signatureRequest.id, id));
+    expect((await open(ctx, id)).step).toMatchObject({ kind: "read" });
+    expect(await db.select().from(formWithdrawal)).toMatchObject([{ envelopeId, anySigned: false }]);
+    expect((await audits("form.document.withdraw"))[0]!.after).toMatchObject({ later: true });
   });
 
   it("makes the document again when a name changed while nobody had signed, and leaves it alone once someone has", async () => {
@@ -307,7 +336,7 @@ describe("signing a form", () => {
 
     // Finished: opening it again asks Documenso nothing, and a later reading can't undo it.
     stub.calls.length = 0;
-    expect((await open(ctx, id)).step).toEqual({ kind: "complete" });
+    expect((await open(ctx, id)).step).toEqual({ kind: "complete", signedByYou: true });
     expect(await checkMyForm(ctx, id)).toEqual({ ok: true, message: "Signed", state: "complete" });
     expect(stub.calls).toEqual([]);
   });
@@ -559,7 +588,7 @@ describe("a form's document is never lost track of", () => {
     const document = stub.documentFor(id)!;
     stub.sign(document.id, FAMILY_A.parent.email);
     await db.update(signatureRequest).set({ state: "not_opened", envelopeId: null, envelopeStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
-    expect((await open(ctx, id)).step).toEqual({ kind: "complete" });
+    expect((await open(ctx, id)).step).toEqual({ kind: "complete", signedByYou: true });
     expect(await requestNow(id)).toMatchObject({ state: "complete", envelopeId: document.id, evidenceOwed: true });
     expect(stub.documents()).toHaveLength(1);
   });
@@ -574,9 +603,9 @@ describe("what each guardian reads", () => {
     const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
     tokenIn(await agreeAndOpen(ctx, id));
     stub.sign(stub.documentFor(id)!.id, FAMILY_A.parent.email);
-    expect(await checkMyForm(ctx, id)).toMatchObject({ message: "Waiting for the other guardian" });
+    expect(await checkMyForm(ctx, id)).toMatchObject({ message: "Waiting for another guardian" });
     const lineFor = async (who: ParentCtx) => (await groupOf((await loadMyForms(who, (await loadMyFamily(who))!))!.groups, FAMILY_A.students[0]!.qboId))!.forms[0]!.line;
-    expect((await lineFor(ctx)).words).toBe("Waiting for the other guardian");
+    expect((await lineFor(ctx)).words).toBe("Waiting for another guardian");
     expect((await lineFor(other)).words).toBe("Not signed yet");
     expect((await loadMySeason(other))!.steps[0]!.students[0]!.lines[0]!.words).toBe("Not signed yet");
     const theirs = await agreeAndOpen(other, id);
