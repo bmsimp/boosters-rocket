@@ -1,6 +1,6 @@
 # Uniforms and instruments lent to students — design
 
-**Status:** draft for the owner's review (2026-12-22). Nothing is built until he merges it. What he is asked is in
+**Status:** draft for the owner's review (2026-12-22). Nothing is built until he merges it. His answers are in
 section 11.
 **Mock:** `design/mocks/lent-items/index.html`, with the real words.
 **Issue:** [#337](https://github.com/bmsimp/boosters-rocket/issues/337). Research:
@@ -120,8 +120,20 @@ The words follow what the requirement asks for, so a student with a trombone isn
   line out.
 - **Past seasons** follow what is lent now, as they follow groups. The loans and the audit log are the record.
 
-**A back-by date with no such requirement sends no reminder.** It shows on Family and Calendar, and staff see what is
-late. One place sends reminders, so a family is never told twice (question 1).
+**A back-by date sends reminders of its own** (answer 1), with or without such a requirement: 14 and 3 days before, by
+email and push, for each piece still out. The email's line is "Marching jacket 114, for Maya: bring it back." These join
+the reminders for payments and checklist items, so a family is never told twice:
+
+- **One email for a family and a day.** Everything due that day goes in it, pieces and requirements together. The table
+  that stops a second send, `requirement_reminder`, already allows one for each guardian, family, date and kind.
+- **The same day as the return requirement:** the requirement speaks for the pieces it asks for, and they get no line of
+  their own. If it was waived for the student, those pieces are left out too.
+- **A different day:** each date has its reminders, and the later one names only what is still out.
+- A piece taken back or marked as lost before the send is left out. Nothing is sent once the date has passed.
+- They follow the switches the due-date reminders have (sign-ins and welcome emails on, mail working). A change to a
+  back-by date moves its reminders with it.
+- The "Something's due" email keeps its words. Settings, Emails says when it is sent, and that line gains the pieces:
+  "Before a payment, a checklist item or a lent piece is due."
 
 ## 5. A lost piece
 
@@ -199,8 +211,8 @@ page doesn't follow the bill afterward. The invoice, or the requirement, says wh
 | L1 | **The list**: the tables, the switch, the permissions, items and pieces | 80 pieces in one press; a number is never doubled |
 | L2 | **Hand out**, with undo and the swap; the family's staff page; the inactive warning | Two presses at once make one loan |
 | L3 | **Take back**, one, all of a student's, or many; dates; staff home's line | A piece taken back can be lent again at once |
-| L4 | **The parent's side**: Family and Calendar | Family A never sees B's piece |
-| L5 | **The return requirement**, with its reminders and copying a season | A student lent nothing is never reminded |
+| L4 | **The parent's side**: Family, Calendar, and the reminders before a back-by date | Family A never sees B's piece. One email for a family and a day |
+| L5 | **The return requirement**, with its reminders and copying a season | A student lent nothing is never reminded. The same day is never told twice |
 | L6 | **Lost**, found, and the way to a bill | Nothing is charged without a second press |
 
 Six slices, one more than #313 counted: taking back is a screen of its own. L1 comes first and L2 to L6 follow in order,
@@ -218,11 +230,9 @@ and 1440. An area document, `docs/agents/lent-items.md`, comes with L1.
 agreement checked before lending, scanning, printed labels, and a spreadsheet import. The last three wait until a club
 asks. None of this is in the launch set (#204).
 
-## 11. Questions for the owner
+## 11. The owner's answers (2026-12-22)
 
-1. **Reminders:** only from the season's return requirement, or for every back-by date too? Recommended: only the
-   requirement, so no family is told twice.
-2. **Handing out:** several items to one student at a time, or one item to a line of students? Recommended: several, so a
-   student leaves with the whole uniform.
-3. **Who it belongs to:** should an item say whether it is the club's or the school's? Recommended: yes, because parents
-   need to know who to bring it back to.
+1. **Reminders:** before every back-by date too, not only from the season's return requirement. The recommendation was
+   the requirement alone. Section 4 says how a family is still told once.
+2. **Handing out:** one student at a time, with the whole set in one press.
+3. **Who it belongs to:** yes, an item says the club or the school, and parents see which.
