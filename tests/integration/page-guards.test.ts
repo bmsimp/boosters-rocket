@@ -211,6 +211,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/pace", names: "all", why: "when a store plugin's catalog is read, for the worker and staff (section 9.8)" },
   { module: "@/lib/store/groups", names: "all", why: "Group as sizes and Ungroup: they change what every family can buy (the store spec, slice Q1)" },
   { module: "@/plugins/quickbooks/store/catalog", names: "all", why: "the read of the club's whole QuickBooks item list and its accounts, for the worker and staff (slice Q1)" },
+  { module: "@/plugins/quickbooks/store/close", names: "all", why: "staff cancel any family's store order that QuickBooks holds no invoice for (issue #188)" },
   { module: "@/plugins/quickbooks/store/item-create", names: "all", why: "Create an item in QuickBooks: a write to the books, through the queue (slice Q1)" },
   { module: "@/plugins/stripe/connection", names: "all", why: "the Stripe store's connection opens the club's sealed Stripe key and its webhook secret (the store spec's slice P2)" },
   { module: "@/plugins/stripe/stock", names: "all", why: "staff set the stock of the Stripe store's sizes" },

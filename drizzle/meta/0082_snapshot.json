@@ -1,5 +1,5 @@
 {
-  "id": "fcdd9f77-f331-4089-aa52-b949df89e901",
+  "id": "68c498d5-d279-40ab-9dc6-e98fea2627af",
   "prevId": "0828498f-6bdb-4b62-92e8-c1d788eacb39",
   "version": "7",
   "dialect": "postgresql",
@@ -6464,6 +6464,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "count_invoices_from": {
+          "name": "count_invoices_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "position": {
           "name": "position",
           "type": "integer",
@@ -6542,6 +6548,10 @@
         "requirement_owed_cents": {
           "name": "requirement_owed_cents",
           "value": "\"requirement\".\"owed_cents\" is null or (\"requirement\".\"kind\" = 'payment' and \"requirement\".\"owed_cents\" > 0)"
+        },
+        "requirement_count_invoices_from": {
+          "name": "requirement_count_invoices_from",
+          "value": "\"requirement\".\"count_invoices_from\" is null or \"requirement\".\"kind\" = 'payment'"
         }
       },
       "isRLSEnabled": false
@@ -11608,295 +11618,6 @@
         "volunteer_signup_filler_record": {
           "name": "volunteer_signup_filler_record",
           "value": "(\"volunteer_signup\".\"filler_kind\" = 'guardian' and \"volunteer_signup\".\"filler_parent_id\" is not null and \"volunteer_signup\".\"student_id\" is null) or (\"volunteer_signup\".\"filler_kind\" = 'student' and \"volunteer_signup\".\"student_id\" is not null and \"volunteer_signup\".\"filler_parent_id\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.volunteer_waitlist": {
-      "name": "volunteer_waitlist",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "shift_id": {
-          "name": "shift_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "asked_by": {
-          "name": "asked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "filler_kind": {
-          "name": "filler_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "filler_parent_id": {
-          "name": "filler_parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "filler_name": {
-          "name": "filler_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_why": {
-          "name": "ended_why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "signup_id": {
-          "name": "signup_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tell": {
-          "name": "tell",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tried_at": {
-          "name": "tried_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "volunteer_waitlist_shift_ix": {
-          "name": "volunteer_waitlist_shift_ix",
-          "columns": [
-            {
-              "expression": "shift_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_family_id_ix": {
-          "name": "volunteer_waitlist_family_id_ix",
-          "columns": [
-            {
-              "expression": "family_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_student_id_ix": {
-          "name": "volunteer_waitlist_student_id_ix",
-          "columns": [
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_tell_ix": {
-          "name": "volunteer_waitlist_tell_ix",
-          "columns": [
-            {
-              "expression": "tell",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "tell is not null and outcome is distinct from 'sent'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_guardian_uq": {
-          "name": "volunteer_waitlist_guardian_uq",
-          "columns": [
-            {
-              "expression": "shift_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "filler_parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "ended_at is null and filler_kind = 'guardian'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_student_id_uq": {
-          "name": "volunteer_waitlist_student_id_uq",
-          "columns": [
-            {
-              "expression": "shift_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "ended_at is null and filler_kind = 'student'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "volunteer_waitlist_shift_id_volunteer_shift_id_fk": {
-          "name": "volunteer_waitlist_shift_id_volunteer_shift_id_fk",
-          "tableFrom": "volunteer_waitlist",
-          "tableTo": "volunteer_shift",
-          "columnsFrom": [
-            "shift_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "volunteer_waitlist_family_id_family_id_fk": {
-          "name": "volunteer_waitlist_family_id_family_id_fk",
-          "tableFrom": "volunteer_waitlist",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "volunteer_waitlist_student_id_student_id_fk": {
-          "name": "volunteer_waitlist_student_id_student_id_fk",
-          "tableFrom": "volunteer_waitlist",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "volunteer_waitlist_signup_id_volunteer_signup_id_fk": {
-          "name": "volunteer_waitlist_signup_id_volunteer_signup_id_fk",
-          "tableFrom": "volunteer_waitlist",
-          "tableTo": "volunteer_signup",
-          "columnsFrom": [
-            "signup_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "volunteer_waitlist_filler_record": {
-          "name": "volunteer_waitlist_filler_record",
-          "value": "(\"volunteer_waitlist\".\"filler_kind\" = 'guardian' and \"volunteer_waitlist\".\"filler_parent_id\" is not null and \"volunteer_waitlist\".\"student_id\" is null) or (\"volunteer_waitlist\".\"filler_kind\" = 'student' and \"volunteer_waitlist\".\"student_id\" is not null and \"volunteer_waitlist\".\"filler_parent_id\" is null)"
-        },
-        "volunteer_waitlist_ended": {
-          "name": "volunteer_waitlist_ended",
-          "value": "(\"volunteer_waitlist\".\"ended_at\" is null) = (\"volunteer_waitlist\".\"ended_why\" is null)"
-        },
-        "volunteer_waitlist_given": {
-          "name": "volunteer_waitlist_given",
-          "value": "(\"volunteer_waitlist\".\"signup_id\" is not null) = (\"volunteer_waitlist\".\"ended_why\" is not distinct from 'given')"
         }
       },
       "isRLSEnabled": false
