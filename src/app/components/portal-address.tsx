@@ -10,7 +10,7 @@ export function PortalAddress() {
   const appUrl = originOf(env.APP_URL) ?? env.APP_URL;
   return (
     <>
-      <p>This portal&apos;s address is <code>{appUrl}</code>. It was set when the portal was installed. Sign-in, the links in emails and the installed app are all built on it. {ADDRESS_FOR_GOOD}</p>
+      <p>This portal&apos;s address is <code>{appUrl}</code>, and sign-in, the links in emails and the installed app are all built on it. {ADDRESS_FOR_GOOD}</p>
       <AddressCheck appUrl={appUrl} />
     </>
   );
