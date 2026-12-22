@@ -1,19 +1,20 @@
+import type { PluginLogo } from "@/plugins/types";
 import type { IntegrationRowKey } from "./statuses";
 
 /**
  * Each integration's mark, in a small tile before its name. The vendors' own marks are static files in
  * public/integrations/, as each vendor publishes them, drawn small and never recolored (brand/README.md names their
  * sources; they belong to their owners). Documenso's mark is one ink (`currentColor`, as Documenso draws it), so its
- * file is a mask filled with the page's ink, in light and dark alike. QuickBooks' ball keeps its green and white in both
+ * file is a mask filled with the page's ink, in light and dark alike. An accounting plugin brings its own mark (its
+ * manifest's `offer.logo`). QuickBooks' ball keeps its green and white in both
  * modes and is drawn at Intuit's smallest allowed size, 26px, with half its height clear on every side, so its tile
- * (`logo-qb`) is larger than the others. SMTP is no vendor: a plain envelope in the page's ink. Boosters Rocket
+ * (`logo-roomy`) is larger than the others. SMTP is no vendor: a plain envelope in the page's ink. Boosters Rocket
  * Connect has the kit's own mark (the owner's word of 2026-11-29): its light and dark files, both in the page, the
  * stylesheet showing one, at 32px, the smallest the full-trail mark is drawn, with half its disc's height clear on
  * every side (`logo-connect`). The name beside the tile says what it is, so the tile is hidden from a screen reader.
  */
-type Mark = { src: string; size?: number } | { text: string } | { mail: true } | { key: true } | { light: string; dark: string } | { ink: "documenso" };
+type Mark = { src: string; size?: undefined } | { text: string } | { mail: true } | { key: true } | { light: string; dark: string } | { ink: "documenso" };
 const MARKS: Record<IntegrationRowKey, Mark> = {
-  quickbooks: { src: "/integrations/quickbooks/qb-ball.svg", size: 26 },
   documenso: { ink: "documenso" },
   "mail-graph": { src: "/integrations/microsoft.svg" },
   "mail-smtp": { mail: true },
@@ -28,13 +29,13 @@ const MARKS: Record<IntegrationRowKey, Mark> = {
   connect: { light: "/integrations/boosters-rocket/mark-color.svg", dark: "/integrations/boosters-rocket/mark-color-dark-bg.svg" },
 };
 
-export function IntegrationLogo({ of, size = "row" }: { of: IntegrationRowKey; size?: "row" | "head" }) {
-  const m = MARKS[of];
+export function IntegrationLogo({ of, size = "row" }: { of: IntegrationRowKey | PluginLogo; size?: "row" | "head" }) {
+  const m: Mark | PluginLogo = typeof of === "string" ? MARKS[of] : of;
   // A small static SVG served as it is: next/image has nothing to optimize in it.
   // eslint-disable-next-line @next/next/no-img-element
   const img = "src" in m ? <img src={m.src} alt="" width={m.size ?? 20} height={m.size ?? 20} /> : null;
   return (
-    <span className={`logo-tile logo-${size}${of === "quickbooks" ? " logo-qb" : of === "connect" ? " logo-connect" : ""}`} aria-hidden="true">
+    <span className={`logo-tile logo-${size}${typeof of !== "string" && of.roomy ? " logo-roomy" : of === "connect" ? " logo-connect" : ""}`} aria-hidden="true">
       {img ??
         ("ink" in m ? <span className={`logo-ink logo-${m.ink}`} />
         : "text" in m ? <span className="logo-text" data-mark={m.text} />

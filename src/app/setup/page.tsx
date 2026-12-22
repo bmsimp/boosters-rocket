@@ -6,7 +6,7 @@ import { providerSummaries, pendingOnlySummaries, type ProviderKey, type Provide
 import { UnlockForm } from "./unlock-form";
 import { mailSummary, mailWorking } from "@/lib/mail/settings";
 import { StaffStep, MailStep, AdminStep, ClubStep, BooksStep } from "./steps";
-import { booksShown, booksStepOwed, setupAsksForBooks, BOOKS_FIRST_URL } from "@/lib/setup/books";
+import { booksOffered, booksShown, booksStepOwed, setupAsksForBooks, BOOKS_FIRST_URL } from "@/lib/setup/books";
 import { paymentsByHand } from "@/lib/settings/payments";
 import { PortalAddress } from "../components/portal-address";
 import { clubStepOwed, setupAsksForClub, CLUB_FIRST_URL } from "@/lib/setup/club-step";
@@ -66,7 +66,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       {step === "club" && <ClubStep initial={await clubValues()} timeZones={timeZoneChoices((await getClubSettings()).timeZone)} saved={!(await clubStepOwed())} error={one("error")} />}
       {step === "staff" && <StaffStep n={n("staff")} appUrl={appUrl} byKey={byKey} error={one("error")} />}
       {step === "mail" && <MailStep n={n("mail")} summary={await mailSummary()} error={one("error")} next={withBooks ? "books" : "admin"} />}
-      {step === "books" && <BooksStep n={n("books")} books={await booksShown()} byHand={await paymentsByHand()} error={one("error")} />}
+      {step === "books" && <BooksStep n={n("books")} offered={booksOffered()} books={await booksShown()} byHand={await paymentsByHand()} error={one("error")} />}
       {step === "admin" && <AdminStep n={n("admin")} adminEmail={state.adminEmail} adminName={state.adminName} byKey={byKey} error={one("error")}
         signinFailed={one("signin") === "failed"} back={withBooks ? "books" : "mail"} />}
       <AddressBox />

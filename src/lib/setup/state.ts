@@ -14,8 +14,8 @@ export const SETUP_STEPS = ["club", "staff", "mail", "books", "admin"] as const;
 export const MAIL_FIRST_URL = "/setup?step=mail&error=mail_first";
 export type SetupStep = (typeof SETUP_STEPS)[number];
 export const isSetupStep = (s: unknown): s is SetupStep => (SETUP_STEPS as readonly unknown[]).includes(s);
-/** The answer to "Your books": QuickBooks Online, or no accounting system (src/lib/setup/books.ts). */
-export type SetupBooks = "quickbooks" | "none";
+/** The answer to "Your books": an accounting plugin's key ("quickbooks"), or "none", no accounting system (src/lib/setup/books.ts). */
+export type SetupBooks = string;
 /**
  * `adminName` is the first Admin's name, asked with their email, so their staff record never carries the email as its
  * name. `books`, the answer to "Your books" (null until it is given).
@@ -34,7 +34,7 @@ export async function getSetupState(tx?: Tx): Promise<SetupState> {
   // moves on from the club step by itself where it isn't asked (an existing installation).
   return {
     ...merged, adminName: typeof merged.adminName === "string" ? merged.adminName : null, step: isSetupStep(merged.step) ? merged.step : "club",
-    books: merged.books === "quickbooks" || merged.books === "none" ? merged.books : null,
+    books: typeof merged.books === "string" && /^[a-z0-9-]{1,64}$/.test(merged.books) ? merged.books : null,
   };
 }
 

@@ -9,14 +9,14 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { family, parent } from "@/lib/db/schema";
+import { family, parent, setting } from "@/lib/db/schema";
 import type { ParentCtx } from "@/lib/guards";
 import type { AppStudentId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { recordNameWords } from "@/lib/families/words";
 import type { ContactValues } from "./contact-fields";
 import { fieldSignsIn } from "./email-field";
-import { accountingOn, recordLinks } from "@/plugins";
+import { familiesByHand, linksInUse, recordLinks } from "@/plugins";
 import type { MembershipShape } from "@/plugins/types";
 
 /**
@@ -60,6 +60,24 @@ export function whoseDetails(shape: MembershipShape | null): "person" | "family"
   return shape !== null && (shape.kind === "flat" || shape.parentTypeId === null) ? "family" : "person";
 }
 
+/**
+ * Whose contact details they were when the club last turned an accounting system on (src/lib/settings/turn-on.ts):
+ * "family" or "person". Read only while the books in use keep no links, so have no shape to say it.
+ */
+export const DETAILS_WHOSE_KEY = "contacts.whose";
+
+/**
+ * Whose contact details a parent sees and changes now: by the shape of the books whose links the records are read
+ * through (whoseDetails()), and with books that keep none, as it was when they were turned on, so a club that changes
+ * its accounting system keeps the phones and addresses it had. The person's when neither says.
+ */
+export async function whoseDetailsNow(tx?: Tx): Promise<"person" | "family"> {
+  const books = await linksInUse(tx);
+  if (books) return whoseDetails(await books.shape(tx));
+  const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, DETAILS_WHOSE_KEY));
+  return row?.value === "family" ? "family" : "person";
+}
+
 /** The contact details the portal holds for a person or a family, as its columns hold them. */
 type DetailColumns = {
   phone: string | null; addressLine1: string | null; addressLine2: string | null; addressCity: string | null;
@@ -76,15 +94,14 @@ const valuesOf = (r: DetailColumns): ContactValues => ({
 });
 
 /**
- * The contact details a parent sees and changes, from the portal's own records alone: whose they are (whoseDetails()),
+ * The contact details a parent sees and changes, from the portal's own records alone: whose they are (`whose`, whoseDetailsNow()),
  * the person's name and sign-in address, the values, and the version they were read at (`contact_version`). The
  * person's are read by ctx.parentId, the family's by ctx.familyId, each only while the family's record is active (null otherwise).
  * Nothing of the roster cache or QuickBooks is read. With `tx`, read inside that transaction (the save).
  */
 export type MyDetails = { whose: "person" | "family"; name: string; email: string; values: ContactValues; version: number };
-export async function readMyDetails(ctx: ParentCtx, shape: MembershipShape | null, tx?: Tx): Promise<MyDetails | null> {
+export async function readMyDetails(ctx: ParentCtx, whose: "person" | "family", tx?: Tx): Promise<MyDetails | null> {
   const q = tx ?? db;
-  const whose = whoseDetails(shape);
   // The family's record is read either way: nothing is shown or changed from a session whose family isn't active.
   const [[person], [theFamily]] = await Promise.all([
     q.select({ name: parent.name, ...DETAIL_COLUMNS(parent) }).from(parent).where(eq(parent.id, ctx.parentId)),
@@ -96,11 +113,11 @@ export async function readMyDetails(ctx: ParentCtx, shape: MembershipShape | nul
 }
 
 /**
- * Whether a family with no active student is told so. Yes with no accounting plugin on, whatever shape an earlier one
- * left stored, and with books that name a student type. No while the books that are on name none, or have no shape yet.
+ * Whether a family with no active student is told so. Yes while families are kept by hand (familiesByHand()), whatever
+ * shape earlier books left stored, and with books that name a student type. No while the books that are on name none, or have no shape yet.
  */
 async function booksKeepStudents(shape: MembershipShape | null): Promise<boolean> {
-  return (await accountingOn()) === null || (shape?.kind === "layered" && shape.studentTypeId !== null);
+  return (await familiesByHand()) || (shape?.kind === "layered" && shape.studentTypeId !== null);
 }
 
 /**
@@ -114,11 +131,11 @@ async function booksKeepStudents(shape: MembershipShape | null): Promise<boolean
  * cache nor QuickBooks decides what a parent sees here or may edit.
  */
 export async function loadMyFamily(ctx: ParentCtx): Promise<MyFamily | null> {
-  const [records, shape] = await Promise.all([sessionFamily(ctx.familyId), recordLinks().shape()]);
+  const [records, shape, whose] = await Promise.all([sessionFamily(ctx.familyId), recordLinks().shape(), whoseDetailsNow()]);
   if (records === null) return null;
   const students = records.students.length > 0 || (await booksKeepStudents(shape)) ? records.students.map((s) => ({ id: s.id, name: s.name })) : null;
-  const details = await readMyDetails(ctx, shape);
-  const edits = whoseDetails(shape) === "family" ? "family" : "own";
+  const details = await readMyDetails(ctx, whose);
+  const edits = whose === "family" ? "family" : "own";
   const me: MyDetailsShown = { name: details?.name ?? ctx.name, email: ctx.email, phone: details?.values.phone || null, edits };
   return { name: recordNameWords(records.name, "family"), students, me };
 }

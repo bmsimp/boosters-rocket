@@ -14,7 +14,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { importGuardian, type ImportGuardianResult, type Waits } from "@/lib/parents/guardians";
 import { hasRowThatCounts, studentsRuleApplies } from "@/lib/parents/sessions";
 import { getParentSettings } from "@/lib/parents/settings";
-import { accountingOn } from "@/plugins";
+import { familiesByHand } from "@/plugins";
 import { addImportedFamily, BY_HAND_COPY, type ByHandOp } from "./by-hand";
 import type { AppFamilyId } from "./ids";
 import { GROUP_MAX, readFamiliesFile, type FileFamily, type RowProblem } from "./import-file";
@@ -161,7 +161,7 @@ const sealHolds = (want: string, got: string) => { const w = Buffer.from(want), 
  * already has, with their ids: never the file, nor its name.
  */
 export async function checkImport(bytes: Uint8Array, o: ByHandOp): Promise<{ ok: true; review: Review } | { ok: false; errors: string[] }> {
-  if (await accountingOn()) return { ok: false, errors: [BY_HAND_COPY.booksOn] };
+  if (!(await familiesByHand())) return { ok: false, errors: [BY_HAND_COPY.booksOn] };
   const r = await workOut(bytes, await madeBy(null));
   if (!r.ok) return { ok: false, errors: [r.error] };
   const { review, knownIds, key } = r.worked;
@@ -188,7 +188,7 @@ export type GroupAnswer = { added: Added; notAdded: NotAdded[] } & ({ ok: true; 
 export async function saveImportGroup(bytes: Uint8Array, ask: { pressId: string; seal: string; ids: readonly string[] }, o: ByHandOp, w: Waits = {}): Promise<GroupAnswer> {
   const added: Added = { families: 0, students: 0, guardians: 0 }, notAdded: NotAdded[] = [];
   const stop = (error: string): GroupAnswer => ({ ok: false, errors: [error], added, notAdded });
-  if (await accountingOn()) return stop(BY_HAND_COPY.booksOn);
+  if (!(await familiesByHand())) return stop(BY_HAND_COPY.booksOn);
   const made = await madeBy(ask.pressId);
   const r = await workOut(bytes, made);
   if (!r.ok || !sealHolds(sealOf(o.actor.id, ask.pressId, r.worked.key), ask.seal)) return stop(IMPORT_COPY.changed);

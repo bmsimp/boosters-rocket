@@ -15,7 +15,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { isCovered, type SubjectId, type SubjectsAsked } from "@/lib/seasons/progress";
 import { loadFacts, toRequirement } from "@/lib/seasons/recorded";
 import { loadCovers } from "@/lib/seasons/season-rows";
-import { lockRosterAs, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { lockRosterAs, rosterMovedWords } from "@/lib/seasons/roster-lock";
 import { loadSeasonFamilies, seasonFamilyAt, type SeasonFamily } from "@/lib/seasons/subjects";
 import { getClubSettings } from "@/lib/settings/club";
 import { newCheckInCode } from "./check-in";
@@ -69,7 +69,7 @@ const creditFacts = (c: typeof volunteerCredit.$inferSelect) => ({ kind: c.kind,
 export async function addMissedCheckIn(signupId: string, rosterTag: string, o: VolunteerOp, now: Date = new Date()): Promise<Done> {
   const zone = (await getClubSettings()).timeZone;
   return db.transaction(async (tx) => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const [s] = await tx.select().from(volunteerSignup).where(and(eq(volunteerSignup.id, signupId), isNull(volunteerSignup.cancelledAt))).for("update");
     if (!s) return refuse(GONE);
     const [{ shift, event }] = await tx.select({ shift: volunteerShift, event: volunteerEvent }).from(volunteerShift).innerJoin(volunteerEvent, eq(volunteerEvent.id, volunteerShift.eventId))
@@ -95,7 +95,7 @@ export async function removeCredit(creditId: string, reason: string, rosterTag: 
   if (!why) return refuse("Say why it's being removed. Only staff see the reason.");
   if (why.length > REASON_MAX) return refuse(`The reason is too long (${REASON_MAX} characters at most).`);
   return db.transaction(async (tx) => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const [c] = await tx.select().from(volunteerCredit).where(eq(volunteerCredit.id, creditId)).for("update");
     if (!c || c.removedAt) return refuse(GONE);
     const now = new Date();
@@ -125,7 +125,7 @@ export async function addOutsideCredit(input: OutsideInput, rosterTag: string, o
   if (!note) return refuse("Add a note saying what was done. Only staff see it.");
   if (note.length > NOTE_MAX) return refuse(`The note is too long (${NOTE_MAX} characters at most).`);
   return db.transaction(async (tx) => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const families = await loadSeasonFamilies();
     const family = families.find((f) => String(f.id) === input.familyId);
     if (!family) return refuse("That family isn't on the roster now. Reload the page.");

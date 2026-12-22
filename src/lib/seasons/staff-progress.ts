@@ -18,7 +18,7 @@ import { clubToday } from "@/lib/settings/club";
 import { paymentTracking, type PaymentTracking } from "@/lib/settings/payments";
 import { MAX_PAID_CENTS, PAID_NOTE_MAX } from "./by-hand";
 import { coveredBy, loadSeasonFamilies, seasonFamilyAt, type SeasonFamily, type SeasonSubject } from "./subjects";
-import { currentRosterTag, lockRosterAs, ROSTER_MOVED } from "./roster-lock";
+import { currentRosterTag, lockRosterAs, rosterMovedWords } from "./roster-lock";
 
 type Done<T = object> = ({ ok: true } & T) | Refused;
 const refuse = (...errors: string[]): Refused => ({ ok: false, errors });
@@ -211,7 +211,7 @@ export async function setTicks(requirementId: string, rosterTag: string, subject
   const ids = [...new Set(subjectIds)];
   if (ids.length === 0 || ids.length > BULK_MAX) return refuse("There is nobody to change.");
   return db.transaction(async (tx) => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const t = await target(requirementId, tx);
     if (!t) return refuse(GONE);
     if (!KIND_RULES[t.setup.requirement.kind]?.ticked) return refuse("This kind of requirement isn't ticked off by hand.");
@@ -254,7 +254,7 @@ export async function waiveRequirement(requirementId: string, rosterTag: string,
   if (!reason) return refuse("Say why, in a few words. The reason is kept in the audit log.");
   if (reason.length > REASON_MAX) return refuse(`The reason is too long (${REASON_MAX} characters at most).`);
   return db.transaction(async (tx) => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const t = await target(requirementId, tx);
     if (!t) return refuse(GONE);
     const subject = coveredBy(t.setup.requirement, t.families).find((s) => String(s.id) === subjectId);
@@ -275,7 +275,7 @@ export async function waiveRequirement(requirementId: string, rosterTag: string,
 /** Takes a waiver away, whoever it is for, by the app's own id. With none recorded, nothing changes and nothing is recorded. */
 export async function removeWaiver(requirementId: string, rosterTag: string, subjectId: string, o: SeasonOp): Promise<Done<{ changed: boolean }>> {
   return db.transaction(async (tx) => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const t = await target(requirementId, tx);
     if (!t) return refuse(GONE);
     const subject = coveredBy(t.setup.requirement, t.families).find((s) => String(s.id) === subjectId);
@@ -319,7 +319,7 @@ export async function markPaid(requirementId: string, rosterTag: string, subject
   const checked = await checkMark(input);
   if (!checked.ok) return checked;
   return db.transaction(async (tx) => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const t = await target(requirementId, tx);
     if (!t) return refuse(GONE);
     if (t.setup.requirement.kind !== "payment") return refuse("Only a payment is marked paid.");
@@ -348,7 +348,7 @@ export async function markPaid(requirementId: string, rosterTag: string, subject
  */
 export async function unmarkPaid(requirementId: string, rosterTag: string, subjectId: string, o: SeasonOp): Promise<Done<{ changed: boolean }>> {
   return db.transaction(async (tx) => {
-    if (!(await lockRosterAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const t = await target(requirementId, tx);
     if (!t) return refuse(GONE);
     if (t.setup.requirement.kind !== "payment") return refuse("Only a payment is marked paid.");

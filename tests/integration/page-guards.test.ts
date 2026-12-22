@@ -82,6 +82,13 @@ const PLUGIN_PAGES = new Map(INSTALLED.flatMap((p) => p.pages.filter((g) => g.do
   return [file, { key: p.key, permission: g.permission }] as const;
 })));
 
+/**
+ * The pages accounting plugins share (the Xero spec, section 5), by address: thin, drawn by a slot of the plugin that is
+ * on, so guarded by requireBooksPage() with the address and the permission every manifest that names it gives.
+ */
+const BOOKS_PAGES = ["/staff/balances", "/staff/links", "/staff/money"];
+const booksPageOf = (file: string) => BOOKS_PAGES.find((p) => file === `${STAFF_PAGES}${p.slice("/staff/".length)}/page.tsx`);
+
 /** The arguments of a guard's call written out as strings, or null for one the scan can't read. */
 const literals = (argument: string): string[] | null => {
   const parts = argument.split(",").map((a) => a.trim()).filter((a) => a !== "");
@@ -91,16 +98,17 @@ const literals = (argument: string): string[] | null => {
 
 /** A plugin's page: requirePluginPage(key, permission) itself, with the manifest's key and permission written out. */
 function pluginPageProblem(file: string, source: string, plugin: { key: string; permission: string | null }): string | null {
-  const want = [plugin.key, ...(plugin.permission === null ? [] : [plugin.permission])];
+  const shared = booksPageOf(file), guard = shared ? "requireBooksPage" : "requirePluginPage";
+  const want = [shared ?? plugin.key, ...(plugin.permission === null ? [] : [plugin.permission])];
   const written = want.map((w) => `"${w}"`).join(", ");
-  const call = /\brequirePluginPage\(\s*([^)]*?)\s*\)/.exec(pageBody(source));
-  if (!importsFromGuards(source, "requirePluginPage") || !call) {
-    return `${file}: a page the ${plugin.key} plugin brings must call requirePluginPage(${written}) itself, so it answers Not found while the plugin is off. `
-      + `Add \`import { requirePluginPage } from "@/lib/guards";\` and make \`const ctx = await requirePluginPage(${written});\` the first line of the page's default export.`;
+  const call = new RegExp(`\\b${guard}\\(\\s*([^)]*?)\\s*\\)`).exec(pageBody(source));
+  if (!importsFromGuards(source, guard) || !call) {
+    return `${file}: a page the ${plugin.key} plugin brings must call ${guard}(${written}) itself, so it answers Not found while the plugin is off. `
+      + `Add \`import { ${guard} } from "@/lib/guards";\` and make \`const ctx = await ${guard}(${written});\` the first line of the page's default export.`;
   }
   const args = literals(call[1]!);
   if (!args || args.join("\u0000") !== want.join("\u0000")) {
-    return `${file}: requirePluginPage(${call[1]}) must be given the plugin's key and the permission its manifest names for this page, written out: requirePluginPage(${written}).`;
+    return `${file}: ${guard}(${call[1]}) must be given ${shared ? "the page's own address" : "the plugin's key"} and the permission its manifest names for this page, written out: ${guard}(${written}).`;
   }
   return null;
 }
@@ -112,8 +120,8 @@ function pluginPageProblem(file: string, source: string, plugin: { key: string; 
 function staffPageProblem(file: string, source = read(file)): string | null {
   const plugin = PLUGIN_PAGES.get(file);
   if (plugin) return pluginPageProblem(file, source, plugin);
-  if (/\brequirePluginPage\(/.test(pageBody(source))) {
-    return `${file}: requirePluginPage() guards a plugin's own pages, the ones its manifest names (src/plugins/<key>/plugin.ts). Add this page to the manifest's \`pages\`, or guard it with requireStaffPage(...).`;
+  if (/\brequire(?:Plugin|Books)Page\(/.test(pageBody(source))) {
+    return `${file}: requirePluginPage() and requireBooksPage() guard a plugin's own pages, the ones its manifest names (src/plugins/<key>/plugin.ts). Add this page to the manifest's \`pages\`, or guard it with requireStaffPage(...).`;
   }
   const call = /\brequireStaffPage\(\s*([^)]*?)\s*\)/.exec(pageBody(source));
   if (!importsFromGuards(source, "requireStaffPage") || !call) {
@@ -280,6 +288,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/links/import-writes", names: "all", why: "the reviewed import's press makes families of any customers and gives their addresses a family's sign-in, reading every customer of the roster cache, every family's guardians and the persons who hold the proposed addresses (stage 4's slice M6)" },
   { module: "@/plugins/quickbooks/links/import-guardian", names: "all", why: "the import's link of any guardian row to any Parent customer, reading every link of the company and the queue (slice P7 moved it out of src/lib/parents/guardians.ts)" },
   { module: "@/plugins/quickbooks/families/families-page", names: "all", why: "the Families list with QuickBooks loads every family and every customer of the roster cache" },
+  { module: "@/plugins/quickbooks/families/balances-page", names: "all", why: "the Balances page with QuickBooks: every family's money (issue #355 moved it from its route)" },
+  { module: "@/plugins/quickbooks/links/links-page", names: "all", why: "the Accounting links page with QuickBooks: every family beside every customer of the roster cache (issue #355)" },
   { module: "@/plugins/quickbooks/families/family-page", names: "all", why: "a family's page with QuickBooks loads the roster cache and lists every active family to move a student to" },
   { module: "@/plugins", names: ["recordSends"], why: "the books' side of a saved guardian: any family's standings and kept details, and the sends for any guardian row (slice P7)" },
   { module: "@/plugins/quickbooks/links/ended-links", names: "all", why: "the links an unlink ended whose customer is still in the books: it reads any family's, student's and guardian row's history and the roster cache (stage 4's slice M3b2)" },
@@ -394,18 +404,27 @@ describe("every page guards itself", () => {
   });
 
   it("accepts a plugin's page guarded as its manifest says, and catches one guarded any other way", () => {
-    const BALANCES = "src/app/staff/(app)/balances/page.tsx", MONEY = "src/app/staff/(app)/money/page.tsx";
-    const PLUGIN_IMPORT = `import { requirePluginPage } from "@/lib/guards";\n`;
-    expect(staffPageProblem(BALANCES, `${PLUGIN_IMPORT}export default async function P() { const ctx = await requirePluginPage("quickbooks", "Finance.Balance.Read"); return null; }`)).toBeNull();
-    expect(staffPageProblem(MONEY, `${PLUGIN_IMPORT}export default async function P() { const ctx = await requirePluginPage('quickbooks'); return null; }`)).toBeNull();
+    const CHECK = "src/app/staff/(app)/reconciliation/page.tsx";
+    const PLUGIN_IMPORT = `import { requirePluginPage } from "@/lib/guards";\n`, BOOKS_IMPORT = `import { requireBooksPage } from "@/lib/guards";\n`;
+    expect(staffPageProblem(CHECK, `${PLUGIN_IMPORT}export default async function P() { const ctx = await requirePluginPage("quickbooks", "Roster.Read"); return null; }`)).toBeNull();
     // The core's guard alone, though the permission is right: the page would be there while the plugin is off.
-    expect(staffPageProblem(BALANCES, `${STAFF_IMPORT}export default async function P() { const ctx = await requireStaffPage("Finance.Balance.Read"); return null; }`))
-      .toContain(`must call requirePluginPage("quickbooks", "Finance.Balance.Read") itself`);
-    for (const call of [`requirePluginPage("quickbooks")`, `requirePluginPage("quickbooks", "Roster.Read")`, `requirePluginPage("other", "Finance.Balance.Read")`, `requirePluginPage(KEY, "Finance.Balance.Read")`]) {
-      expect(staffPageProblem(BALANCES, `${PLUGIN_IMPORT}export default async function P() { await ${call}; return null; }`), call).toContain("must be given the plugin's key and the permission its manifest names");
+    expect(staffPageProblem(CHECK, `${STAFF_IMPORT}export default async function P() { const ctx = await requireStaffPage("Roster.Read"); return null; }`))
+      .toContain(`must call requirePluginPage("quickbooks", "Roster.Read") itself`);
+    for (const call of [`requirePluginPage("quickbooks")`, `requirePluginPage("quickbooks", "Finance.Balance.Read")`, `requirePluginPage("other", "Roster.Read")`, `requirePluginPage(KEY, "Roster.Read")`]) {
+      expect(staffPageProblem(CHECK, `${PLUGIN_IMPORT}export default async function P() { await ${call}; return null; }`), call).toContain("must be given the plugin's key and the permission its manifest names");
+    }
+    // A page accounting plugins share is guarded by its own address: another page's, another permission or one plugin's guard is caught.
+    const BALANCES = "src/app/staff/(app)/balances/page.tsx", MONEY = "src/app/staff/(app)/money/page.tsx";
+    expect(staffPageProblem(BALANCES, `${BOOKS_IMPORT}export default async function P() { const ctx = await requireBooksPage("/staff/balances", "Finance.Balance.Read"); return null; }`)).toBeNull();
+    expect(staffPageProblem(MONEY, `${BOOKS_IMPORT}export default async function P() { const ctx = await requireBooksPage('/staff/money'); return null; }`)).toBeNull();
+    expect(staffPageProblem(BALANCES, `${PLUGIN_IMPORT}export default async function P() { await requirePluginPage("quickbooks", "Finance.Balance.Read"); return null; }`)).toContain(`must call requireBooksPage("/staff/balances", "Finance.Balance.Read") itself`);
+    expect(staffPageProblem(BALANCES, `${STAFF_IMPORT}export default async function P() { await requireStaffPage("Finance.Balance.Read"); return null; }`)).toContain("must call requireBooksPage(");
+    for (const call of [`requireBooksPage("/staff/balances")`, `requireBooksPage("/staff/balances", "Roster.Read")`, `requireBooksPage("/staff/links", "Finance.Balance.Read")`]) {
+      expect(staffPageProblem(BALANCES, `${BOOKS_IMPORT}export default async function P() { await ${call}; return null; }`), call).toContain("must be given the page's own address and the permission its manifest names");
     }
     // A page of the core can't borrow a plugin's guard.
-    expect(staffPageProblem(NEW_STAFF, `${PLUGIN_IMPORT}export default async function P() { await requirePluginPage("quickbooks", "Roster.Read"); return null; }`)).toContain("guards a plugin's own pages");
+    expect(staffPageProblem(NEW_STAFF, `${PLUGIN_IMPORT}export default async function P() { await requirePluginPage("quickbooks", "Roster.Read"); return null; }`)).toContain("guard a plugin's own pages");
+    expect(staffPageProblem(NEW_STAFF, `${BOOKS_IMPORT}export default async function P() { await requireBooksPage("/staff/new", "Roster.Read"); return null; }`)).toContain("guard a plugin's own pages");
   });
 
   it("has no page outside the two guarded trees that isn't listed here with how it is protected", () => {
@@ -538,6 +557,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/messages/parent.ts",
   // The queueing of a parent's change of their details, in the save's transaction, to be sent on by the worker (stage 3's slice 11b).
   "src/plugins/quickbooks/parent/contact-queue.ts",
+  // The Payments page with QuickBooks (the slot parent.payments, issue #355), for the session's family alone.
+  "src/plugins/quickbooks/parent/payments-page.tsx",
   // The save's event for a person's or a family's details (records.events, slice P6), whose handler is that queueing.
   "src/lib/families/events.ts",
   "src/lib/parents/contact-fields.ts",

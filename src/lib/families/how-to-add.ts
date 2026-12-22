@@ -4,7 +4,7 @@ import { addFamilyByHand, addStudentByHand } from "./by-hand";
 
 /**
  * How a new family or student is made (the slot `families.howToAdd`, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md,
- * section 3): the accounting plugin's way while one is on, its books first as today; otherwise the core's own, saved
+ * section 3): the accounting plugin's way while one that has a way is on, its books first; otherwise the core's own, saved
  * at once by hand with nothing sent (src/lib/families/by-hand.ts).
  */
 export const BY_HAND: Slots["families.howToAdd"] = {

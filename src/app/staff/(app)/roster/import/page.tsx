@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireStaffAlso, requireStaffPage } from "@/lib/guards";
-import { accountingOn } from "@/plugins";
+import { familiesByHand } from "@/plugins";
 import { ImportFamilies } from "./import-families";
 import { checkFileAction, saveFamiliesAction } from "./actions";
 
@@ -15,6 +15,6 @@ export const dynamic = "force-dynamic";
 export default async function ImportFamiliesPage() {
   const ctx = await requireStaffPage("Roster.Family.ReadWrite");
   await requireStaffAlso(ctx, "Roster.Read");
-  if (await accountingOn()) notFound();
+  if (!(await familiesByHand())) notFound();
   return <ImportFamilies check={checkFileAction} save={saveFamiliesAction} />;
 }

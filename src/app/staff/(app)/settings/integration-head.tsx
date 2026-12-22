@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { LinkButton, Notice, PageHeader, StatusDot } from "@/app/components/ui";
 import type { HealthLine } from "@/lib/health/report";
+import type { PluginLogo } from "@/plugins/types";
 import { IntegrationLogo } from "./integration-logo";
 import type { IntegrationRowKey, Status } from "./statuses";
 
@@ -10,7 +11,7 @@ import type { IntegrationRowKey, Status } from "./statuses";
  * Integrations rows draw it (StatusDot), so each state has one mark. A page for more than one vendor (Staff sign-in:
  * Microsoft and Google) has no mark: each card names its own. The page below doesn't say the status again.
  */
-export function IntegrationHead({ of, title, lede, status }: { of?: IntegrationRowKey; title: string; lede: ReactNode; status: Status }) {
+export function IntegrationHead({ of, title, lede, status }: { of?: IntegrationRowKey | PluginLogo; title: string; lede: ReactNode; status: Status }) {
   return (
     <PageHeader back={{ href: "/staff/settings/integrations", label: "Integrations" }} className="integration-head"
       title={of ? <><IntegrationLogo of={of} size="head" />{title}</> : title} lede={lede}

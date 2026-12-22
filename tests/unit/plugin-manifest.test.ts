@@ -12,7 +12,8 @@ import { ADMIN_ONLY, isPermission } from "@/lib/permissions/registry";
 import { PERMISSION_AREAS, PERMISSION_WORDS } from "@/lib/permissions/words";
 import { SETTINGS_ITEMS } from "@/app/staff/(app)/settings/sections";
 import { INSTALLED } from "@/plugins";
-import { ACCOUNTING_ABILITIES } from "@/plugins/types";
+import { ACCOUNTING_ABILITIES, type Plugin } from "@/plugins/types";
+import type { Permission } from "@/lib/permissions/registry";
 
 // Every installed plugin's manifest against what exists (docs/superpowers/specs/2026-11-28-accounting-plugin-design.md,
 // section 8): its permissions have words and an area, its actions have words, its pages and jobs exist, and every table
@@ -52,6 +53,9 @@ function filesIn(dir: string): string[] {
   return out;
 }
 
+/** The pages accounting plugins share, each drawn by a slot of the one that is on (issue #355): guarded by address, not by one plugin's key. */
+const BOOKS_PAGES = ["/staff/balances", "/staff/links", "/staff/money"];
+
 /** The route folder under src/app for an address: "/staff/links" is src/app/staff/(app)/links, "/payments" src/app/(parent)/payments. */
 function pageFile(p: string): string | null {
   const roots = p.startsWith("/staff/") ? ["src/app/staff/(app)", "src/app/staff"] : ["src/app/(parent)", "src/app"];
@@ -87,7 +91,10 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
       const source = readFileSync(path.join(ROOT, pageFile(p.path)!), "utf8");
       // A staff page's guard is requirePluginPage() with the plugin's key and the permission the manifest names (slice P3):
       // Not found while the plugin is off. tests/integration/page-guards.test.ts reads the call itself.
-      if (p.door === "staff") expect(source, p.path).toContain(p.permission === null ? `requirePluginPage("${plugin.key}")` : `requirePluginPage("${plugin.key}", "${p.permission}")`);
+      if (p.door === "staff" && BOOKS_PAGES.includes(p.path)) {
+        expect(plugin.kind, p.path).toBe("accounting");
+        expect(source, p.path).toContain(p.permission === null ? `requireBooksPage("${p.path}")` : `requireBooksPage("${p.path}", "${p.permission}")`);
+      } else if (p.door === "staff") expect(source, p.path).toContain(p.permission === null ? `requirePluginPage("${plugin.key}")` : `requirePluginPage("${plugin.key}", "${p.permission}")`);
     }
   });
 
@@ -120,16 +127,40 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
     expect(plugin.nouns?.books).toBeTruthy();
     for (const a of plugin.abilities ?? []) expect(ACCOUNTING_ABILITIES).toContain(a);
   });
+
+  it("is offered in setup and on Integrations with its own words and a mark the portal serves, when it keeps the books", () => {
+    if (plugin.kind !== "accounting") { expect(plugin.offer).toBeUndefined(); return; }
+    const o = plugin.offer!;
+    for (const words of [o.setupHint, o.turnOnHint, o.does]) expect(words).toBeTruthy();
+    expect(existsSync(path.join(ROOT, "public", o.logo.src)), o.logo.src).toBe(true);
+    for (const href of [o.href, o.connectHref]) expect(plugin.pages.some((p) => p.path === href && p.door === "staff"), href).toBe(true);
+  });
+
+  it("fills the slot of each shared page it names", () => {
+    if (plugin.kind !== "accounting") return;
+    const slots = { "/staff/balances": "staff.balances", "/staff/links": "staff.links", "/payments": "parent.payments" } as const;
+    for (const [page, slot] of Object.entries(slots)) expect(Boolean(plugin.slots[slot as keyof typeof plugin.slots]), page).toBe(plugin.pages.some((p) => p.path === page));
+  });
 });
 
 describe("permissions", () => {
   // A plugin's own permission is left off the roles checklist while it is off (permissionsHiddenWhileOff()): so one
-  // plugin alone brings it, and no other names it as a core permission it uses.
-  it("brought of a plugin's own are named by that plugin alone", () => {
-    const named = new Map<string, string[]>();
-    for (const p of INSTALLED) for (const x of p.permissions) named.set(x.name, [...(named.get(x.name) ?? []), `${p.key}${x.own ? " (own)" : ""}`]);
-    const shared = [...named].filter(([, by]) => by.length > 1 && by.some((b) => b.endsWith("(own)"))).map(([n, by]) => `${n}: ${by.join(", ")}`);
-    expect(shared).toEqual([]);
+  // plugin alone brings it, and no other names it as a core permission it uses. Accounting plugins alone share two, for
+  // the pages they share (issue #355): one of them is on at a time, and each brings them as its own.
+  const SHARED_BY_ACCOUNTING = ["Finance.Balance.Read", "Accounting.Link.ReadWrite"];
+  const sharedWrongly = (plugins: readonly Pick<Plugin, "key" | "kind" | "permissions">[]) => {
+    const named = new Map<string, { key: string; kind: string; own: boolean }[]>();
+    for (const p of plugins) for (const x of p.permissions) named.set(x.name, [...(named.get(x.name) ?? []), { key: p.key, kind: p.kind, own: x.own }]);
+    return [...named].filter(([n, by]) => by.length > 1 && by.some((b) => b.own)
+      && !(SHARED_BY_ACCOUNTING.includes(n) && by.every((b) => b.own && b.kind === "accounting"))).map(([n, by]) => `${n}: ${by.map((b) => b.key).join(", ")}`);
+  };
+  it("brought of a plugin's own are named by that plugin alone, but the two accounting plugins share", () => {
+    expect(sharedWrongly(INSTALLED)).toEqual([]);
+    const named = (key: string, kind: Plugin["kind"], name: Permission, own = true) => ({ key, kind, permissions: [{ name, adminOnly: false, own }] });
+    expect(sharedWrongly([...INSTALLED, named("other", "accounting", "Finance.Balance.Read"), named("other", "accounting", "Accounting.Link.ReadWrite")])).toEqual([]);
+    expect(sharedWrongly([...INSTALLED, named("shop", "store", "Finance.Balance.Read")])).toEqual(["Finance.Balance.Read: quickbooks, shop"]);
+    expect(sharedWrongly([...INSTALLED, named("other", "accounting", "Finance.Balance.Read", false)])).toEqual(["Finance.Balance.Read: quickbooks, other"]);
+    expect(sharedWrongly([...INSTALLED, named("other", "accounting", "Settings.QuickBooks.ReadWrite")])).toEqual(["Settings.QuickBooks.ReadWrite: quickbooks, other"]);
   });
 });
 
