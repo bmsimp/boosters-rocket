@@ -603,6 +603,45 @@ test("payments by hand, for the owner to look at", async ({ page, context }, inf
   }
 });
 
+/** A payment's page with the day its invoices count from (issue #283): a day saved, and none. The seed is left as it was found. */
+test("a payment's Count invoices from, for the owner to look at", async ({ page }, info) => {
+  const [fee] = await sql`SELECT r.id, r.count_invoices_from, s.season_id FROM requirement r JOIN season_step s ON s.id = r.step_id WHERE r.title = 'Band fee'`;
+  const [source] = await sql`SELECT realm_id FROM family_money LIMIT 1`;
+  const feeId = fee!.id as string;
+  await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, realm_id) VALUES ('4101', 'Band fee', 'Service', true, 15000, ${source!.realm_id as string})`;
+  try {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/staff/seasons/${fee!.season_id as string}/requirements/${feeId}`);
+      const box = page.getByRole("region", { name: "Paid by" });
+      await box.getByLabel("Count invoices from").fill("2027-05-01");
+      await box.getByRole("button", { name: "Save product and date" }).click();
+      await expect(box.getByText("Saved.")).toBeVisible();
+      await expect(box.getByText(/^Met for a family .* dated .* or later, are all paid\./)).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`payment-count-from-${scheme}`, info.project.name));
+    }
+    // A day only partly typed is refused beside its field, and nothing is saved.
+    await page.getByLabel("Count invoices from").focus();
+    await page.keyboard.press("Backspace");
+    await page.getByRole("button", { name: "Save product and date" }).click();
+    await expect(page.getByText("Enter the whole date, or clear it.")).toBeVisible();
+    await expect(page.getByText("Saved.")).toHaveCount(0); // the last save's answer doesn't stand beside it
+    await settle(page);
+    await page.screenshot(shot("payment-count-from-part", info.project.name));
+    const [kept] = await sql`SELECT count_invoices_from::text AS day FROM requirement WHERE id = ${feeId}`;
+    expect(kept!.day).toBe("2027-05-01");
+    await sql`UPDATE requirement SET count_invoices_from = NULL WHERE id = ${feeId}`;
+    await page.reload();
+    await expect(page.getByLabel("Count invoices from")).toHaveValue("");
+    await settle(page);
+    await page.screenshot(shot("payment-count-from-none", info.project.name));
+  } finally {
+    await sql`UPDATE requirement SET count_invoices_from = ${fee!.count_invoices_from as string | null} WHERE id = ${feeId}`;
+    await sql`DELETE FROM qbo_item WHERE qbo_id = '4101'`;
+  }
+});
+
 test("Settings › Emails and one email open, for the owner to look at", async ({ page }, info) => {
   await page.goto("/staff/settings/emails");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Emails");

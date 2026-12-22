@@ -1,7 +1,8 @@
 /**
  * How a payment requirement is met (v1 spec §10.2), as pure functions: it names a QuickBooks product or service, and
  * is met for a family or a student when invoices carrying that item exist for them and none of those has an open
- * balance. Which invoices are "theirs" is decided before this: for a per-student requirement the invoices raised on
+ * balance. With a day to count from (`requirement.count_invoices_from`), an invoice dated before it doesn't count, so
+ * last season's invoices for the same product say nothing of this one's. Which invoices are "theirs" is decided before this: for a per-student requirement the invoices raised on
  * that student's own customer, for a per-family one those raised on any of the family's customers
  * (./payment-standings.ts). Nothing here reads the database or the clock.
  */
@@ -15,21 +16,28 @@ export const PAID: Standing = { met: true, words: "Paid" };
 export { NO_INVOICE_YET };
 
 /**
+ * The invoices that count toward a payment met by `itemQboId`: those carrying it, and with `countFrom` (YYYY-MM-DD)
+ * only those dated that day or later. An invoice with no date counts: nothing says it is an old one.
+ */
+export const countingInvoices = (itemQboId: string, countFrom: string | null, invoices: readonly StoredInvoice[]): StoredInvoice[] =>
+  invoices.filter((i) => i.itemQboIds?.includes(itemQboId) && (countFrom === null || i.date === null || i.date >= countFrom));
+
+/**
  * How a payment requirement for `itemQboId` stands, given the invoices that are this family's or this student's.
  * `invoices` is undefined when nothing can be said for them (no figures that may be shown): that, no item chosen yet,
- * and no invoice carrying the item all read "No invoice yet". An invoice paid by a credit has no balance left, and is
+ * and no invoice that counts (countingInvoices()) all read "No invoice yet". An invoice paid by a credit has no balance left, and is
  * paid. A credit the family holds that hasn't been applied pays nothing: the invoice is still open in QuickBooks.
  * With `amount` false the words leave out how much is left to pay.
  */
-export function paymentStanding(itemQboId: string | null, invoices: readonly StoredInvoice[] | undefined, o: { amount: boolean } = { amount: true }): Standing {
+export function paymentStanding(itemQboId: string | null, invoices: readonly StoredInvoice[] | undefined, { amount = true, countFrom = null }: { amount?: boolean; countFrom?: string | null } = {}): Standing {
   if (itemQboId === null || invoices === undefined) return NO_INVOICE_YET;
-  const carrying = invoices.filter((i) => i.itemQboIds?.includes(itemQboId));
+  const carrying = countingInvoices(itemQboId, countFrom, invoices);
   if (carrying.length === 0) return NO_INVOICE_YET;
   const open = carrying.filter((i) => i.balanceCents > 0);
   if (open.length === 0) return PAID;
   const currencies = new Set(open.map((i) => i.currency));
   // Invoices in two currencies have no one amount to say; and the amount is said only to whoever may read it, from figures that are current.
-  if (currencies.size > 1 || !o.amount) return { met: false, words: "Not paid yet" };
+  if (currencies.size > 1 || !amount) return { met: false, words: "Not paid yet" };
   return { met: false, words: `Not paid yet (${formatMoney(open.reduce((sum, i) => sum + i.balanceCents, 0), open[0]!.currency)} left to pay)` };
 }
 
