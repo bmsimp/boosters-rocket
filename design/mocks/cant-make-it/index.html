@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- A static mock for can't make it, and who came (docs/superpowers/specs/2026-12-22-cant-make-it-design.md), with the real words. It draws
+     with the portal's own stylesheet, src/app/booster.css, and the default club color. The club and every name are made
+     up. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Can't make it, and who came mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: captions and device frames. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl);
+    overflow: hidden; background: var(--ground); position: relative; }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-phone .tabs { position: static; }
+  .mock-phone .top-nav { display: none; }
+  .mock-desk { max-width: 1440px; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-l); overflow: hidden; background: var(--ground); }
+  .mock-desk .tabs { display: none; }
+  .mock-desk .top-nav { display: flex; }
+  .mock-sheet { max-width: 480px; margin: var(--s4) auto 0; }
+  .mock-head-row { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; margin-top: var(--s3); }
+  .mock-lib { font: var(--label-m); color: var(--on-surface-variant); margin-top: var(--s2); }
+</style>
+</head>
+<body>
+
+<!-- Screen 1 -->
+<p class="mock-caption"><b>Screen 1. Parent: an event that asks,</b> on a phone. Most families do nothing here.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">JC</span></div></header><main class="wrap single"><p class="link-line"><a class="page-back" href="#">Back to Calendar</a></p><div class="page-head"><div><h1 class="page-title">Rehearsal</h1><p class="lede">Practice</p></div></div><section class="box" aria-labelledby="i27" style="margin-top: var(--s4)"><h2 id="i27">When and where</h2><dl class="details"><dt>When</dt><dd>Tuesday, January 12, 6:00 pm to 8:00 pm</dd><dt>Where</dt><dd>Band room</dd><dt>For</dt><dd>Everyone</dd></dl></section><section class="box" aria-labelledby="i28" style="margin-top: var(--s4)"><h2 id="i28">Who can't make it</h2><p>Press a button and we'll email Dana Lee.</p><ul class="list" aria-label="Your students"><li class="list-row"><div class="list-main"><span class="list-title">Maya</span><span class="list-meta">Expected</span></div><div class="list-trail"><button class="btn btn-tonal btn-sm" type="button">Maya can't make it</button></div></li><li class="list-row"><div class="list-main"><span class="list-title">Leo</span><span class="list-meta">Expected</span></div><div class="list-trail"><button class="btn btn-tonal btn-sm" type="button">Leo can't make it</button></div></li></ul></section></main></div>
+
+<!-- Screen 2 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. Parent: after the press.</b> One press undoes it, until the event starts.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">JC</span></div></header><main class="wrap single"><p class="link-line"><a class="page-back" href="#">Back to Calendar</a></p><div class="page-head"><div><h1 class="page-title">Rehearsal</h1><p class="lede">Practice</p></div></div><section class="box" aria-labelledby="i29" style="margin-top: var(--s4)"><h2 id="i29">When and where</h2><dl class="details"><dt>When</dt><dd>Tuesday, January 12, 6:00 pm to 8:00 pm</dd><dt>Where</dt><dd>Band room</dd><dt>For</dt><dd>Everyone</dd></dl></section><section class="box" aria-labelledby="i30" style="margin-top: var(--s4)"><h2 id="i30">Who can't make it</h2><p>Press a button and we'll email Dana Lee.</p><ul class="list" aria-label="Your students"><li class="list-row has-sub"><span class="status-lead tone-done" aria-hidden="true"><svg class="status-icon tone-done" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M5 8.2l2 2 4-4.2" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg></span><div class="list-main"><span class="list-title">Maya</span><span class="list-meta">The club knows Maya can't make it. We're emailing Dana Lee.</span></div><div class="list-detail"><button class="btn btn-outlined btn-sm" type="button">Maya can make it after all</button></div></li><li class="list-row"><div class="list-main"><span class="list-title">Leo</span><span class="list-meta">Expected</span></div><div class="list-trail"><button class="btn btn-tonal btn-sm" type="button">Leo can't make it</button></div></li></ul></section></main></div>
+
+<!-- Screen 3 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Parent: the day has moved.</b> What was said no longer counts, so the page asks again. The guardian who said it is emailed too.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">JC</span></div></header><main class="wrap single"><p class="link-line"><a class="page-back" href="#">Back to Calendar</a></p><div class="page-head"><div><h1 class="page-title">Rehearsal</h1><p class="lede">Practice</p></div></div><section class="box" aria-labelledby="i31" style="margin-top: var(--s4)"><h2 id="i31">When and where</h2><dl class="details"><dt>When</dt><dd>Thursday, January 14, 6:00 pm to 8:00 pm</dd><dt>Where</dt><dd>Band room</dd><dt>For</dt><dd>Everyone</dd></dl></section><section class="box" aria-labelledby="i32" style="margin-top: var(--s4)"><h2 id="i32">Who can't make it</h2><p>Press a button and we'll email Dana Lee.</p><ul class="list" aria-label="Your students"><li class="list-row has-sub"><div class="list-main"><span class="list-title">Maya</span><span class="list-meta">Expected. The day changed. If Maya can't make the new one, please tell us again.</span></div><div class="list-detail"><button class="btn btn-tonal btn-sm" type="button">Maya can't make it</button></div></li></ul></section></main></div>
+
+<!-- Screen 4 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Staff: the event form,</b> the new part, at the end of Add an event and Change this event.</p>
+<div class="mock-sheet"><div class="box sheet-drawer" role="dialog" aria-labelledby="i35"><div class="sheet-head"><h2 id="i35">Change this event</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div><div class="sheet-body"><form class="stack"><div class="checks"><label for="i33"><input type="checkbox" id="i33" checked>Ask families to say if a student can't make it</label></div><div class="field"><label class="field-label" for="i34">Email this person each time (optional)</label><select id="i34"><option>No one</option><option selected>Dana Lee</option><option>Sam Ortiz</option></select></div></form></div><div class="sheet-foot"><button class="btn" type="button">Save this event</button></div></div></div>
+
+<!-- Screen 5 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Staff: moving the day</b> says what it clears before it is saved.</p>
+<div class="mock-sheet"><div class="box" role="dialog" aria-labelledby="i36"><div class="sheet-head"><h2 id="i36">Move Rehearsal to Thursday, January 14?</h2></div><div class="sheet-body"><p>Moving the day clears what 2 families told you, and we'll email them to ask again.</p></div><div class="sheet-foot"><button class="btn btn-text" type="button">Keep the old day</button><button class="btn" type="button">Move this event</button></div></div></div>
+
+<!-- Screen 6 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. Staff: the event.</b> Who is out, and the way to Mark who came once it has started.</p>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single"><p class="link-line"><a class="page-back" href="#">Back to Calendar</a></p><div class="page-head"><div><h1 class="page-title">Rehearsal</h1><p class="lede">Practice</p></div><div class="page-actions"><button class="btn btn-lg" type="button">Mark who came</button></div></div><section class="box" aria-labelledby="i37" style="margin-top: var(--s4)"><h2 id="i37">The event</h2><dl class="details"><dt>When</dt><dd>Tuesday, January 12, 6:00 pm to 8:00 pm</dd><dt>Where</dt><dd>Band room</dd><dt>For</dt><dd>Everyone</dd></dl></section><section class="box" aria-labelledby="i38" style="margin-top: var(--s4)"><h2 id="i38">Can't make it</h2><p>2 of 38 can't make it.</p><table class="table"><caption class="visually-hidden">Students who can't make it</caption><thead><tr><th scope="col">Student</th><th scope="col">Family</th><th scope="col">Said</th></tr></thead><tbody><tr><th scope="row">Alex Rivera</th><td><span class="t-label" aria-hidden="true">Family</span><span class="t-value">Rivera</span></td><td><span class="t-label" aria-hidden="true">Said</span><span class="t-value">Jan 11, 9:12 pm</span></td></tr><tr><th scope="row">Maya Chen</th><td><span class="t-label" aria-hidden="true">Family</span><span class="t-value">Chen</span></td><td><span class="t-label" aria-hidden="true">Said</span><span class="t-value">Jan 12, 7:40 am</span></td></tr></tbody></table></section></main></div>
+
+<!-- Screen 7 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 7. Staff: Mark who came,</b> on a phone. Everyone starts ticked but those who said they can't make it.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single"><p class="link-line"><a class="page-back" href="#">Back to the event</a></p><div class="page-head"><div><h1 class="page-title">Mark who came</h1><p class="lede">Rehearsal, January 12. This is the club's own list, not the school's attendance.</p></div></div><form><section class="box" aria-labelledby="i44" style="margin-top: var(--s4)"><h2 id="i44">Students</h2><fieldset class="checks"><legend>Tick who is here</legend><label for="i39"><input type="checkbox" id="i39">Alex Rivera (said they can't make it)</label><label for="i40"><input type="checkbox" id="i40" checked>Leo Chen</label><label for="i41"><input type="checkbox" id="i41">Maya Chen (said they can't make it)</label><label for="i42"><input type="checkbox" id="i42" checked>Noah Patel</label><label for="i43"><input type="checkbox" id="i43" checked>Olivia Brooks</label></fieldset></section></form></main><div style="position: sticky; bottom: 0; padding: var(--s3) var(--s4); background: var(--card); border-top: 1px solid var(--outline-variant)"><button class="btn btn-lg" type="button">Save who came</button></div></div>
+
+</body>
+</html>
