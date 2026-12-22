@@ -43,7 +43,7 @@ export default async function FormsSettingsPage() {
       )}
 
       <Card title="Configure" titleId="forms-change-h">
-        <p>{summary.origin === null ? "Not connected yet, so parents read that forms aren't ready. Configure how the portal reaches Documenso."
+        <p>{summary.origin === null ? "Not connected. Families can sign forms in the portal without it. Configure how the portal reaches Documenso if a form needs its own PDF."
           : row.status.tone === "done" ? "Connected and working. Configure to change the address or the API token, check the connection again, or make a new webhook secret."
           : !summary.tokenReadable ? "The API token can't be read. Configure to enter it again."
           : failing ? "The last call to Documenso failed. Configure to check the connection again."

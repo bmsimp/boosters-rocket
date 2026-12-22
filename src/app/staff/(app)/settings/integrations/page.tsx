@@ -19,7 +19,7 @@ const KINDS: { item: IntegrationKey; id: string; title: string; lede: string; ru
   // In words that fit any accounting system (the spec's decision 3; mock, screen 2a): the row under it names the one on.
   { item: "quickbooks", id: "accounting", title: "Accounting", lede: "Where the club's books are. The portal reads each family's invoices from them and sends only the changes staff ask for.",
     rule: "One accounting system is on at a time, with one company in it." },
-  { item: "forms", id: "forms", title: "Forms and signing", lede: "Where parents sign the club's forms, inside the portal.", rule: "The club's own Documenso, at the address you give." },
+  { item: "forms", id: "forms", title: "Forms and signing", lede: "Families can sign forms in the portal with nothing to set up. Connect Documenso if a form needs its own PDF.", rule: "The club's own Documenso, at the address you give." },
   { item: "mail", id: "mail", title: "Outgoing mail", lede: "How sign-in codes, password links, welcome emails and reminders reach parents.", rule: "One way of sending is used at a time." },
   { item: "sign-in", id: "staff-sign-in", title: "Staff sign-in", lede: "How board members and directors sign in. Parents sign in with the portal's own passwords and codes, under Parent sign-ins.",
     rule: "Staff can sign in with any that are on." },
