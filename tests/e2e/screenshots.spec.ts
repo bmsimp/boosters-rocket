@@ -835,6 +835,81 @@ test("the calendar, for the owner to look at", async ({ page, context }, info) =
   await page.screenshot(shot("calendar-parent-cancelled", info.project.name));
 });
 
+// Issue #344, a student can't make it: the parent's event page before a press, once said with a reason, after the day moved
+// (light and dark) and with who came; the reason Drawer; the staff event page with who is out, the event form's new part, the
+// question before a day moves, Mark who came, the staff home's line and the two emails, at each project's width. Its own event,
+// made and taken away here; the day is never moved.
+test("a student can't make it, and who came, for the owner to look at", async ({ page, context }, info) => {
+  const title = `Winter concert rehearsal (${info.project.name})`;
+  const [made] = await sql<{ id: string; staff: string }[]>`INSERT INTO club_event (series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, place, audience, asks_absence, absence_told_to, created_by)
+    SELECT gen_random_uuid(), ${title}, 'practice', current_date + 5, current_date + 5, false, '18:00', '20:00', 'Band room', 'everyone', true, created_by, created_by FROM club_event WHERE id = ${E2E_CALENDAR.game} RETURNING id, created_by AS staff`;
+  const id = made!.id;
+  const slid = (d: ReturnType<typeof page.getByRole>) => d.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const inBothSchemes = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+  const kid = (name: string) => sql`(SELECT id FROM student WHERE name = ${name} LIMIT 1)`;
+  try {
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/calendar/${id}`);
+    await expect(page.getByRole("button", { name: "Xochitl Quetzalcoatl can't make it" })).toBeVisible();
+    await inBothSchemes("absence-parent-expected");
+    await sql`INSERT INTO event_absence (event_id, student_id, said_by, reason) VALUES (${id}, ${kid("Xochitl Quetzalcoatl")}, (SELECT id FROM parent WHERE email = 'zelda@example.com'), 'Away that week'),
+      (${id}, ${kid("Wolfgang Secondborn")}, (SELECT id FROM parent WHERE email = 'zelda@example.com'), null)`;
+    await page.goto(`/calendar/${id}`);
+    await inBothSchemes("absence-parent-out");
+    await page.goto(`/calendar/${id}?reason=${(await sql<{ id: string }[]>`SELECT id FROM student WHERE name = 'Xochitl Quetzalcoatl'`)[0]!.id}`);
+    await slid(page.getByRole("dialog"));
+    await page.screenshot({ path: `test-results/screenshots/absence-parent-reason-${info.project.name}.png` });
+    await context.addCookies([staffSessionCookie()]);
+    await page.goto(`/staff/calendar/${id}`);
+    await inBothSchemes("absence-staff-event");
+    await page.goto(`/staff/calendar/${id}?edit=${id}`);
+    const change = page.getByRole("dialog", { name: "Change this event" });
+    await slid(change);
+    await change.getByLabel("Email this person each time (optional)").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/screenshots/absence-staff-form-${info.project.name}.png` });
+    await change.getByLabel("Day", { exact: true }).fill(new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10));
+    await change.getByRole("button", { name: "Save the event" }).click();
+    const move = page.getByRole("dialog", { name: /^Move Winter concert rehearsal/ });
+    await expect(move).toBeVisible();
+    await slid(move);
+    await page.screenshot({ path: `test-results/screenshots/absence-staff-move-${info.project.name}.png` });
+    await sql`UPDATE event_absence SET day_moved_at = now(), reason = null WHERE event_id = ${id}`;
+    await page.goto(`/calendar/${id}`);
+    await page.screenshot(shot("absence-parent-moved", info.project.name));
+    await sql`UPDATE event_absence SET day_moved_at = null WHERE event_id = ${id}`;
+    await sql`UPDATE club_event SET starts_on = current_date, ends_on = current_date, starts_at = '00:00', ends_at = '23:59' WHERE id = ${id}`;
+    await page.goto(`/staff/calendar/${id}/who-came`);
+    await expect(page.getByRole("button", { name: "Save who came" })).toBeVisible();
+    await inBothSchemes("absence-who-came");
+    await page.goto(`/staff/calendar/${id}`);
+    await page.screenshot(shot("absence-staff-event-on-now", info.project.name));
+    await page.goto("/staff");
+    await page.getByRole("link", { name: new RegExp(`${title.replace(/[()]/g, "\\$&")} today`) }).scrollIntoViewIfNeeded();
+    await settle(page);
+    await page.screenshot({ ...shot("absence-staff-home", info.project.name), fullPage: false });
+    await page.goto(`/calendar/${E2E_CALENDAR.rehearsal}`);
+    await expect(page.getByRole("main")).toContainText("was marked as not there");
+    await inBothSchemes("absence-parent-who-came");
+    for (const key of ["absence_notice", "absence_day_moved"]) {
+      await page.goto(`/staff/settings/emails/${key}`);
+      await expect(page.locator(".rte .rte-fixed").first()).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`email-${key.replace(/_/g, "-")}`, info.project.name));
+    }
+  } finally {
+    await sql`DELETE FROM absence_mail WHERE event_id = ${id}`;
+    await sql`DELETE FROM event_absence WHERE event_id = ${id}`;
+    await sql`DELETE FROM club_event WHERE id = ${id}`;
+  }
+});
+
 // The calendar's slice C6: the parent's Agenda with QuickBooks' due date of the family's own invoice QZ-1041 (seeded due
 // in 8 days, scripts/seed-e2e.ts), in words only, by its title and number, at each project's width, scrolled to it.
 test("the Agenda with an invoice's due date, for the owner to look at", async ({ page, context }, info) => {
