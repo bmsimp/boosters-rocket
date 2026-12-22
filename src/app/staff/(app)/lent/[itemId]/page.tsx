@@ -64,7 +64,7 @@ export default async function LentItemPage({ params, searchParams }: { params: P
         {!mayChange && <Notice tone="info" live="none">Only staff who may keep the lent items can change them.</Notice>}
         <Card title="Pieces" titleId="pieces-h">
           {pieces.length > 0 && <ShowChoice here={here} show={show} />}
-          {shown.length === 0 ? <EmptyState title={pieces.length === 0 ? SHOW.all.none : SHOW[show].none} /> : (
+          {shown.length === 0 ? <EmptyState title={pieces.length > 0 ? SHOW[show].none : item.active ? SHOW.all.none : "No pieces."} /> : (
             <DataTable caption={`${item.name}, by number`} captionHidden rows={shown} rowKey={(p) => p.id} columns={[
               { key: "number", header: "Number", rowHeader: true, sorted: "ascending", cell: (p) => <Link href={`/staff/lent/pieces/${p.id}`}>{p.number}</Link> },
               ...(shown.some((p) => p.size !== null) ? [{ key: "size", header: "Size", cell: (p: PieceRow) => p.size }] : []),
