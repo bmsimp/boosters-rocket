@@ -838,6 +838,12 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    **Pass:** each appears once in QuickBooks' own list, with the price, income account and tax choice you gave. The check
    in part 2 doesn't try this request, so this is the first time QuickBooks sees it. **If not:** note QuickBooks' words
    on Store items, and don't press again until you have looked for the item in QuickBooks.
+   Then press **Change in QuickBooks** on one of them, change its price alone, and **Save to QuickBooks**.
+   **Pass:** QuickBooks shows the new price, with the item's name, description, income account and sales tax as they
+   were, and Store items shows it too. Open the Drawer again, change the price in QuickBooks, then save another in the
+   Drawer: it says someone changed the item there, and QuickBooks keeps its own. Give one the other's name: it says the
+   name is taken. Empty its description: QuickBooks' is empty too. **If not:** note the words shown, and look at the item
+   in QuickBooks and at Reconciliation.
 9. **Order both and pay.** Show both. As a guardian of a family linked to a customer, buy one of each and press **Pay** …
    **online**; then receive the payment in full on that invoice in QuickBooks.
    **Pass:** one invoice is on that family's customer, with a line for each and tax on the taxable one alone (if the
