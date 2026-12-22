@@ -76,11 +76,13 @@ export async function sendCertificateMail(now: Date = new Date()): Promise<{ sen
   if (!reminderDay((await getClubSettings()).timeZone, now) || !(await mailWorking())) return none;
   const words = { day: expiryDay(active.notAfter), dayShort: expiryDayShort(active.notAfter),
     mailStops: (await getStoredMailConfig())?.method === "graph", link: `${env.APP_URL.replace(/\/+$/, "")}/staff/settings/sign-in` };
+  // Read before any claim: a read that throws after one would lose that Admin's email.
+  const [admins, brand] = await Promise.all([activeAdmins(), currentBrand()]);
   let sent = 0, failed = 0;
-  for (const a of await activeAdmins()) {
+  for (const a of admins) {
     const key = `${days}:${a.id}`;
     if (!(await claim(active.id, key, now))) continue;
-    const out = await sendMail(certificateExpiringMessage(await currentBrand(), a.email, words), { purpose: "certificate_expiring", actor: ACTOR });
+    const out = await sendMail(certificateExpiringMessage(brand, a.email, words), { purpose: "certificate_expiring", actor: ACTOR });
     await settle(active.id, key, now, out.ok);
     if (out.ok) sent++; else failed++;
   }

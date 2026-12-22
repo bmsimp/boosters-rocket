@@ -1700,6 +1700,11 @@ test("the Microsoft certificate expiring, on Health, the staff home and in the e
   const box = createSecretBox({ current: process.env.SETTINGS_ENCRYPTION_KEY! });
   const g = await generateCertificate("e2e staff"), id = crypto.randomUUID(), key = box.seal(g.privateKeyPem, `certificate:${id}`);
   const line = page.locator('li[data-health="staff_signin"]');
+  const clear = async () => {
+    await sql`DELETE FROM auth_provider WHERE key = 'staff-microsoft'`;
+    await sql`DELETE FROM provider_certificate WHERE provider_key = 'staff-microsoft'`;
+  };
+  await clear();
   try {
     await sql`INSERT INTO auth_provider (key, config) VALUES ('staff-microsoft', ${sql.json({ tenantId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", clientId: "0f8fad5b-d9cb-469f-a165-70867728950e" })})`;
     await sql`INSERT INTO provider_certificate (id, provider_key, status, certificate_pem, thumbprint_s256, thumbprint_sha1, not_after, private_key_ciphertext, private_key_key_id, activated_at)
@@ -1726,8 +1731,7 @@ test("the Microsoft certificate expiring, on Health, the staff home and in the e
       await page.screenshot(shot(`staff-home-certificate-${scheme}`, info.project.name));
     }
   } finally {
-    await sql`DELETE FROM auth_provider WHERE key = 'staff-microsoft'`;
-    await sql`DELETE FROM provider_certificate WHERE id = ${id}`;
+    await clear();
     if (mail) await sql`UPDATE setting SET value = ${sql.json(mail.value)} WHERE key = 'mail'`;
     else await sql`DELETE FROM setting WHERE key = 'mail'`;
   }

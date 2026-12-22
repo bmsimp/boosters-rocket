@@ -134,11 +134,18 @@ describe("the emails to Admins", () => {
   it("wait for 9:00 on the club's clock and for working mail, and send nothing about a certificate that can't be read", async () => {
     await seedStaff({ email: "ada@club.org", admin: true });
     await microsoft();
-    expect((await sendCertificateMail(before(10))).sent).toBe(0);
+    const none = { sent: 0, failed: 0 };
+    expect(await sendCertificateMail(before(10))).toEqual(none);
+    // Saved but never tested.
     await seedWorkingMail();
-    expect((await sendCertificateMail(before(10, -NOON + 8 * 3_600_000))).sent).toBe(0);
+    await db.delete(setting).where(eq(setting.key, "mail.status"));
+    expect(await sendCertificateMail(before(10))).toEqual(none);
+    await db.delete(setting);
+    await seedWorkingMail();
+    expect(await sendCertificateMail(before(10, -NOON + 8 * 3_600_000))).toEqual(none);
     await db.update(providerCertificate).set({ privateKeyKeyId: "deadbeef" });
-    expect((await sendCertificateMail(before(10))).sent).toBe(0);
+    expect(await sendCertificateMail(before(10))).toEqual(none);
+    expect(mail.outbox).toEqual([]);
   });
 
   it("try a failed one again a day later, and no one else's", async () => {
