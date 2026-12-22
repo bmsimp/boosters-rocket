@@ -576,7 +576,9 @@ The proof-of-concept host has no Documenso. Forms need a full installation from 
 10. **The lawyer's look.** Have the club's lawyer read the consent text parents agree to before signing
     (`src/lib/forms/consent.ts`, version 2026-11-16; a form's page shows it above **I agree to sign
     electronically**), and one sealed PDF with its certificate page and the audit log (a staff member downloads them
-    from Signed forms, the form's evidence page).
+    from Signed forms, the form's evidence page). For a form signed in the portal, which needs no Documenso, also have
+    them read a sample record: sign a practice form as a parent, then show the lawyer the form's evidence page, its
+    **Signing record (JSON)** and the emailed copy.
     **Pass:** the lawyer is content, in writing. **If not:** what they want changed in the words is a change to the
     portal for whoever maintains it (a new consent version).
 11. **Sign a form on each phone:** the iPhone in Safari, the iPhone's installed app, Android in Chrome. Open a form,

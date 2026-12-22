@@ -14,7 +14,8 @@ and 13), as stage 4 builds it (since its slice M1); and, for signing in, the sam
 the "Sign-in" entry of section 9, open questions 20 to 36, Appendix A under "Signing in" and Appendix C under "Signing
 in", as the sign-in release built them; and, for how the portal connects to QuickBooks,
 `docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md` (rows 8.1.5 to 8.1.9, 14.7 and 14.9); and,
-for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30).
+for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and, for forms signed in the portal,
+`docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10).
 
 One row per requirement. **Built** means code and a test that would fail without it. **Partly built** means code with
 no test, or a test that covers only part. **Missing** means no code. **Changed** and **Dropped** mean a later spec or the
@@ -42,7 +43,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store: its move into QuickBooks | 5 | 0 | 0 | 0 | 0 |
-| **All** | **239** | **6** | **0** | **19** | **4** |
+| Signing in the portal | 10 | 0 | 0 | 0 | 0 |
+| **All** | **249** | **6** | **0** | **19** | **4** |
 
 Nothing the v1 spec asks for is missing outright, nor any row of a later spec. The four owner checks of signing in are
 settled only on real devices, on a real host or by the owner's merge. The partly built rows, and what each lacks, are listed at the foot
@@ -161,7 +163,7 @@ For a linked family, making someone inactive (and a parent's changes) go to Quic
 
 | # | Spec says | Override | State | Proof |
 |---|---|---|---|---|
-| 9.1.1 | A form is a requirement in a season step, pointing at a Documenso template staff make in Documenso | | Built | `src/lib/forms/attach.ts`; `tests/integration/forms-staff.test.ts` "reads the template, checks it, and keeps its id and last-changed time" |
+| 9.1.1 | A form is a requirement in a season step, pointing at a Documenso template staff make in Documenso | Signing spec, section 2: or its words are written in the portal and signed there (rows F.1 to F.10) | Built | `src/lib/forms/attach.ts`; `tests/integration/forms-staff.test.ts` "reads the template, checks it, and keeps its id and last-changed time" |
 | 9.1.2 | Prefilled text fields for student and guardian names, one or two signer roles | Verification §5.1 and §1a: fields found by label, and every prefilled field must be read-only, checked when attached and at each open | Built | `tests/unit/forms-template.test.ts`; `forms-staff.test.ts` "refuses, in plain words, a template the portal can't safely fill"; `forms-signing.test.ts` "does not make a document from a template whose name fields are no longer read-only" |
 | 9.1.3 | Who must sign: any one guardian, or every guardian | Verification §5.2: "any one" is made for the guardian who opens it, and remade for the other while unsigned; "every" is at most the template's two roles | Built | `forms-signing.test.ts` "any one guardian: when the other guardian opens it while nobody has signed, it is withdrawn and made again for them", "makes one document for every guardian in one call" |
 | 9.1.4 | Staff sign in to Documenso with the club's Entra tenant | Verification §4.f, §5.14: generic OIDC in Documenso, set up by its runbook; the portal plays no part | Changed | `docs/runbooks/documenso.md`; owner check with a real tenant |
@@ -452,6 +454,24 @@ the store spec has no rows here yet. Tests are in `tests/`, named by file.
 | S.3 | Which items move, are hidden or are listed (9.5), but for one whose product can't be sold (9.7) | Built | `store-books-move.test.ts` "keeps each tied item's row, orders…", "gives a product two items share…", "keeps an item whose product is…" |
 | S.4 | Staff confirm just what they were shown: any change since, and nothing moves (9.7) | Built | `movePlan()`, `items/move/page.tsx`, `items/move/move-confirm.tsx`; `tests/e2e/store-move.spec.ts`, `tests/e2e/store-move-tick.spec.ts`, `tests/integration/store-move-route.test.ts`; `store-books-move.test.ts` "shows staff just what the move would do…", "moves nothing when … after they were shown it" |
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
+
+## Signing in the portal
+
+`docs/superpowers/specs/2026-12-21-signing-design.md`, slices 1 to 4 (issue #304). Slices 5 to 10, signing services as
+plugins and DocuSeal, aren't built and have no rows yet. Tests are in `tests/`, named by file.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| F.1 | A form's words are written by staff, checked, and kept as numbered versions that never change (sections 2 and 4) | Built | `src/lib/forms/words.ts`, `words-check.ts`; `forms-portal.test.ts` "saves the words as version 1, then a new version only when they change", "refuses words with nothing in them" |
+| F.2 | A season copied from the last takes the newest words (section 2) | Built | `copyWords()`; `forms-portal.test.ts` "carries the newest words into a season copied from this one" |
+| F.3 | A guardian agrees, reads the words, types their name and signs, with no service; the typed name and the name on file are both kept (section 2, answer 4) | Built | `src/lib/forms/sign-here.ts`; `forms-portal.test.ts` "shows the consent, then the words and the name, then the thanks"; `tests/e2e/portal-forms.spec.ts` |
+| F.4 | Words changed while a guardian read them: nothing is signed, and they are asked to read again (section 2) | Built | `forms-portal.test.ts` "asks the guardian to read again when the words changed while they read" |
+| F.5 | Every guardian: all sign the same version; two at once are taken in turn (section 2) | Built | `forms-portal.test.ts` "asks every guardian where staff chose so", "takes two guardians signing at once in turn" |
+| F.6 | A guardian who leaves or a student who moves starts an unfinished form again; its signatures are kept, ended (section 2) | Built | `signer-gone.ts`, `moved.ts`; `forms-portal.test.ts` "starts the form again when one still to sign is blocked", "leaves a complete form as it is when its signer is removed" |
+| F.7 | The record is stored in the last signature's transaction, with its SHA-256 (section 3) | Built | `src/lib/forms/portal-record.ts`; `forms-portal.test.ts` "keeps the signature and its record together", "keeps one record" |
+| F.8 | Each guardian who signed is emailed the words, who signed and the record's code; a page to open and print (section 3, answer 2) | Built | `copies.ts`, `src/app/(parent)/forms/[id]/record/page.tsx`; `forms-portal.test.ts` "goes once to each guardian who signed"; `parent-isolation.test.ts` |
+| F.9 | Staff see the evidence, remind and start again with no service, and Health says nothing is wrong (sections 1 and 3) | Built | `forms-portal.test.ts` "shows the evidence with the words", "reminds with no Documenso", "starts a waiting form again for changed words, and never a signed one" |
+| F.10 | Another family's form is refused, whatever is sent (section 7) | Built | `forms-portal.test.ts` "refuses family A every form of family B" |
 
 ## What is partly built or missing, and what it would take
 
