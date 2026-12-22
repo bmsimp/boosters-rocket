@@ -8,12 +8,11 @@ import { db } from "@/lib/db/client";
 import { guardian, parent, family } from "@/lib/db/schema";
 import { csvLine } from "@/lib/audit/csv";
 import { groupStudents } from "@/lib/groups/groups";
-import { whoseDetails } from "@/lib/parents/my-family";
+import { whoseDetailsNow } from "@/lib/parents/my-family";
 import { can, type Effective } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { loadRequirementProgress, type ProgressRow } from "@/lib/seasons/staff-progress";
 import { loadSeasonFamilies } from "@/lib/seasons/subjects";
-import { recordLinks } from "@/plugins";
 import type { AppFamilyId } from "./ids";
 
 /** What the reader may be given beyond the names: guardians with their emails (Roster.Read), and phones too (Parents.ReadWrite as well). */
@@ -49,7 +48,7 @@ async function guardiansOf(ids: AppFamilyId[]): Promise<Map<string, Guardian[]>>
   return out;
 }
 
-/** The phone each of these family records holds, for a club whose details are the family's (whoseDetails()). */
+/** The phone each of these family records holds, for a club whose details are the family's (whoseDetailsNow()). */
 async function familyPhones(ids: AppFamilyId[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   return new Map((await db.select({ id: family.id, phone: family.phone }).from(family).where(inArray(family.id, ids))).map((f) => [String(f.id), f.phone ?? ""]));
@@ -63,7 +62,7 @@ async function familyPhones(ids: AppFamilyId[]): Promise<Map<string, string>> {
 async function withGuardians(headers: string[], rows: Row[], may: ListReader): Promise<DownloadList> {
   if (!may.guardians) return { header: csvLine(headers), lines: rows.map((r) => csvLine(r.cells)) };
   const ids = [...new Set(rows.flatMap((r) => (r.familyId === null ? [] : [r.familyId])))];
-  const whose = may.phones ? whoseDetails(await recordLinks().shape()) : null;
+  const whose = may.phones ? await whoseDetailsNow() : null;
   const [guardians, phones] = await Promise.all([guardiansOf(ids), whose === "family" ? familyPhones(ids) : null]);
   const most = Math.max(1, ...[...guardians.values()].map((g) => g.length));
   const each = Array.from({ length: most }, (_, i) => i);
