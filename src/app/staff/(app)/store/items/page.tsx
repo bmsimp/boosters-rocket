@@ -1,10 +1,9 @@
 import { requireStaffPage } from "@/lib/guards";
-import { can } from "@/lib/permissions/effective";
 import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
-import { booksCatalog, possessive, storeWhere } from "@/lib/store/where";
+import { possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
-import { booksToMoveInto, movePlan, moveState } from "@/lib/store/books-move";
+import { booksToMoveInto, movePlan } from "@/lib/store/books-move";
 import { paceState } from "@/lib/store/pace";
 import { failedWords, notMovedWords } from "./move-words";
 import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, type EditItem, type ProductField } from "@/lib/store/catalog";
@@ -58,8 +57,6 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const notMoved = into ? notMovedWords(into.nouns?.books ?? into.name, canRead, plan, true) : null;
   const intoPace = into && canRead ? await paceState(into) : null;
   const wouldHide = new Set(plan && !plan.blocked ? plan.rows.filter((r) => r.shown && r.outcome !== "moves").map((r) => r.id) : []);
-  // One its move isn't offered for, as someone chose since (Store settings, or QuickBooks turned on): staff read why.
-  const left = w.kind === "portal" && !into ? await leftInPortal() : null;
   const price = (i: StaffItem) => (i.low === i.high ? formatMoney(i.low) : `${formatMoney(i.low)} to ${formatMoney(i.high)}`);
   const categoriesOf = (i: StaffItem) => [...new Set(factIds(i).flatMap((id) => facts.get(id)?.category ?? []))];
   // Each size of a group is taxed by its own item: one word only when they all agree.
@@ -132,12 +129,6 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       {into && intoPace?.failed && (
         <Notice tone="warning" live="none" title={`The last read of ${into.nouns?.books ?? into.name} didn't work`} titleId="read-failed-h">
           {failedWords(intoPace.why, into.nouns?.books ?? into.name)}{plan && " What would move may be out of date."}
-        </Notice>
-      )}
-      {left && (
-        <Notice tone="info" live="none" title={`This store's items can't be moved to ${left.books}`} titleId="stays-h">
-          {left.why === "books_turned_on" ? `${left.books} was turned on, or back on, after this store was set up.` : "This store was chosen in Store settings."} An Admin can choose {left.books} in Store settings, but these items won&apos;t move with it.
-          {can(ctx.effective, "Settings.Store.ReadWrite") && <div className="box-foot"><LinkButton variant="tonal" href="/staff/settings/store">Open Store settings</LinkButton></div>}
         </Notice>
       )}
       {noProduct > 0 && products && (
@@ -214,12 +205,6 @@ function productStart(p: ProductField | null, itemId: string | null): ProductSta
   const choices = p.choices.map((c) => ({ value: c.value, label: c.label }));
   if (own && !choices.some((c) => c.value === own.value)) choices.unshift({ value: own.value, label: `${own.label} (no longer active)` });
   return { label: p.label, hint: p.hint, choices, value: own?.value ?? null };
-}
-
-/** The books the portal's store could have been moved into, and why that isn't offered (one chosen again after it moved among them); null when that isn't so. */
-async function leftInPortal(): Promise<{ books: string; why: "chosen" | "books_turned_on" } | null> {
-  const books = await booksCatalog(), move = await moveState();
-  return books?.slots["store.catalog"]?.portalLinks && (move?.state === "left" || move?.state === "moved") ? { books: books.nouns?.books ?? books.name, why: move.state === "left" ? move.why : "chosen" } : null;
 }
 
 /** Add an item, the page's main press with the portal's own store: its Drawer holds the item's form, empty. */

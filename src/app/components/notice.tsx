@@ -69,11 +69,13 @@ export function Notice({ tone, title, titleId, level = 2, live, className, child
  * QuickBooks, or the portal can't tell yet, is information; `attention`, refused, held back or given up meanwhile,
  * needs attention); an answer with none is done, as every other page's is.
  */
-export function ActionOutcome({ state, ref }: { state: { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] } | null;
+export function ActionOutcome({ state, ref, className }: { state: { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] } | null;
   /** Given, the answer takes the focus where the caller puts it there (a form drawn again after its answer: Notice's `ref`). */
-  ref?: Ref<HTMLDivElement> }) {
+  ref?: Ref<HTMLDivElement>;
+  /** `place-kept` hides an old answer while the next press runs, and keeps its place so nothing moves. */
+  className?: string }) {
   if (!state) return null;
-  const focus = ref ? { ref, tabIndex: -1 } : {};
+  const focus = { className, ...(ref ? { ref, tabIndex: -1 } : {}) };
   if (state.ok) return <Notice tone={state.status === "attention" ? "warning" : state.status === "waiting" ? "info" : "done"} {...focus}>{state.message}</Notice>;
   return (
     <Notice tone="problem" {...focus}>
