@@ -11,7 +11,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db/client";
 import {
-  accountingLink, accountingLinkEnded, auditLog, buyout, family, familyMoney, formReminderClaim, formReminderRound, formWithdrawal, guardian, jobRun, parent, parentAuthAccount,
+  accountingLink, accountingLinkEnded, auditLog, buyout, family, familyMoney, formReminderClaim, formReminderRound, formSignature, formVersion, formWithdrawal, guardian, jobRun, parent, parentAuthAccount,
   parentAuthSession, parentAuthUser, parentDevice, parentEmailChange, parentSigninToken, qboCheckRecord, qboCheckRun, qboConnection, qboCustomer, qboCustomerType, qboItem, requirement,
   requirementCover, requirementProgress, requirementReminder, season, seasonStep, setting, signatureConsent, signatureRequest, signedFormCopy, signedFormEvidence, signedFormFile,
   signinCode, student, volunteerCredit, volunteerEvent, volunteerReminder, volunteerShift, volunteerShiftRequirement, volunteerSignup, writeQueue,
@@ -57,7 +57,7 @@ const KEPT = {
   parent, parentAuthUser, parentAuthAccount, parentAuthSession, parentDevice, signinCode, parentSigninToken, parentEmailChange, guardian, student,
   season, seasonStep, requirementCover, requirementProgress, requirementReminder,
   volunteerEvent, volunteerShift, volunteerShiftRequirement, volunteerSignup, volunteerCredit, volunteerReminder,
-  signatureRequest, signatureConsent, formReminderClaim, formReminderRound, formWithdrawal, signedFormEvidence, signedFormFile, signedFormCopy,
+  signatureRequest, signatureConsent, formVersion, formSignature, formReminderClaim, formReminderRound, formWithdrawal, signedFormEvidence, signedFormFile, signedFormCopy,
   qboConnection, qboCheckRun,
 } as const;
 const keptRows = async () => Object.fromEntries(await Promise.all(Object.entries(KEPT).map(async ([name, t]) => [name, await rowsOf(t)] as const)));
@@ -112,7 +112,7 @@ describe("connecting a different company, by open question 16", () => {
     };
     // Something of each is there: both families' sessions, email changes, evidence, money, links, a buy-out of each (A's invoiced, B's paid).
     for (const name of ["parentAuthSession", "parentEmailChange", "parentDevice", "signinCode", "parentSigninToken", "requirementProgress", "requirementCover", "requirementReminder",
-      "volunteerSignup", "volunteerCredit", "volunteerReminder", "signatureRequest", "signatureConsent", "formReminderClaim", "formReminderRound", "signedFormEvidence", "signedFormFile"] as const) {
+      "volunteerSignup", "volunteerCredit", "volunteerReminder", "signatureRequest", "signatureConsent", "formVersion", "formSignature", "formReminderClaim", "formReminderRound", "signedFormEvidence", "signedFormFile"] as const) {
       expect(kept[name]!.length, name).toBeGreaterThan(0);
     }
     expect(before.buyouts.map((x) => [String(x.familyId), x.state]).sort()).toEqual([[String(famA), "invoiced"], [String(famB), "paid"]].sort());
@@ -281,9 +281,11 @@ describe("switching companies keeps the seasons', volunteering's and forms' reco
     families: await db.select().from(family).orderBy(asc(family.id)),
     students: await db.select().from(student).orderBy(asc(student.id)),
     links: await db.select().from(accountingLink).orderBy(asc(accountingLink.id)),
-    // Forms (stage 2): every request, consent, reminder claim and round, and every piece of kept evidence with its files and copies.
+    // Forms (stage 2): every request, consent, version of a form's words, signature in the portal, reminder claim and round, and every piece of kept evidence with its files and copies.
     requests: await db.select().from(signatureRequest).orderBy(asc(signatureRequest.id)),
     consents: await db.select().from(signatureConsent).orderBy(asc(signatureConsent.id)),
+    versions: await db.select().from(formVersion).orderBy(asc(formVersion.id)),
+    signatures: await db.select().from(formSignature).orderBy(asc(formSignature.id)),
     formClaims: await db.select().from(formReminderClaim).orderBy(asc(formReminderClaim.id)),
     formRounds: await db.select().from(formReminderRound).orderBy(asc(formReminderRound.id)),
     evidence: await db.select().from(signedFormEvidence).orderBy(asc(signedFormEvidence.id)),
@@ -324,12 +326,14 @@ describe("switching companies keeps the seasons', volunteering's and forms' reco
     await db.insert(formReminderRound).values({ requirementId: req!.requirementId, onDate: "2026-11-16" });
     await seedConnected(stub, { realmId: "1111" });
     const before = await seasonRecords();
-    // Both families' requests in every state, a consent, the kept evidence of each with its four files, the claim and round.
+    // Both families' requests in every state, the claim and round; A's consent above and each family's to the form it
+    // signed in the portal, that form's words and signatures; and each family's evidence, Documenso's with its four files and the portal's one.
     expect(new Set(before.requests.map((r) => r.state))).toEqual(new Set(["not_opened", "waiting", "signed", "complete", "declined"]));
     expect(before.requests.length).toBeGreaterThanOrEqual(12);
-    expect(before.consents).toHaveLength(1);
-    expect(before.evidence).toHaveLength(2);
-    expect(before.files).toHaveLength(8);
+    expect(before.consents).toHaveLength(3);
+    expect([before.versions.length, before.signatures.length]).toEqual([1, 2]);
+    expect(before.evidence.map((e) => e.signedIn).sort()).toEqual(["documenso", "documenso", "portal", "portal"]);
+    expect(before.files).toHaveLength(10);
     expect([before.formClaims.length, before.formRounds.length]).toEqual([1, 1]);
     // Something of each is there to keep: both families' ticks and waivers, their chosen lists, the claim.
     expect(before.progress.filter((p) => p.metAt !== null).length).toBeGreaterThanOrEqual(4);
@@ -366,9 +370,10 @@ describe("switching companies keeps the seasons', volunteering's and forms' reco
     expect(await refreshRoster(worker)).toMatchObject({ ok: true });
     expect(keptOf(await seasonRecords())).toEqual(keptOf(before));
     for (const e of before.evidence) {
-      const sealed = before.files.find((x) => x.evidenceId === e.id && x.kind === "sealed_pdf" && x.position === 1)!;
-      const got = await evidenceDownload(e.id, "sealed-pdf-1");
-      expect(got && Buffer.from(got.bytes).equals(Buffer.from(sealed.bytes))).toBe(true);
+      const [kind, name] = e.signedIn === "portal" ? ["portal_record", "signing-record-json"] : ["sealed_pdf", "sealed-pdf-1"];
+      const kept = before.files.find((x) => x.evidenceId === e.id && x.kind === kind && x.position === 1)!;
+      const got = await evidenceDownload(e.id, name!);
+      expect(got && Buffer.from(got.bytes).equals(Buffer.from(kept.bytes))).toBe(true);
     }
     expect(await audits("roster.cleared")).toHaveLength(1);
   });
