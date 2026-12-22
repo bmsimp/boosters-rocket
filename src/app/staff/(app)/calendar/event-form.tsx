@@ -23,8 +23,8 @@ export type EventFields = {
 };
 /** A group the form offers: its name, its count of active students, and the families it reaches, as numbers. */
 export type GroupOffer = { id: string; name: string; students: number; reaches: number[] };
-/** `families`: a new day would clear what this many families said, so it isn't saved until the person agrees. */
-type Done = { ok: true; message: string; eventId?: string } | { ok: false; errors: string[]; families?: number };
+/** `families` and `marks`: a new day would clear what this many families said and who staff marked, so it isn't saved until the person agrees. */
+type Done = { ok: true; message: string; eventId?: string } | { ok: false; errors: string[]; families?: number; marks?: number };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 
 const KINDS = [["practice", "Practice"], ["game", "Game"], ["concert", "Concert"], ["meeting", "Meeting"], ["other", "Other"]] as const;
@@ -59,11 +59,11 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
   const sent = (): EventFields => ({ ...f, repeatsUntil: weekly ? f.repeatsUntil : "", ...(f.allDay ? { startsAt: "", endsAt: "" } : {}), groupIds: forGroups ? f.groupIds : [] });
   const tick = (groupId: string, on: boolean) => setF((old) => ({ ...old, groupIds: on ? [...old.groupIds, groupId] : old.groupIds.filter((g) => g !== groupId) }));
   const reaches = forGroups ? new Set(groups.filter((g) => f.groupIds.includes(g.id)).flatMap((g) => g.reaches)).size : reach;
-  const [asking, setAsking] = useState<number | null>(null);
+  const [asking, setAsking] = useState<{ families: number; marks: number } | null>(null);
   const [state, run, pending] = useActionState(async (_was: Done | null, clearing: number | undefined) => {
     const r = await safely(() => (clearing !== undefined ? save(sent(), offersEmail && email, clearing) : offersEmail ? save(sent(), email) : save(sent())), failed);
     // A new day that clears what families said is asked about first, in the dialog, and never shown as a refusal.
-    setAsking(!r.ok && r.families !== undefined ? r.families : null);
+    setAsking(!r.ok && r.families !== undefined ? { families: r.families, marks: r.marks ?? 0 } : null);
     if (!r.ok && r.families !== undefined) return null;
     if (r.ok && r.eventId && !initial) router.push(`/staff/calendar/${r.eventId}`);
     return r;
@@ -128,10 +128,11 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
     <Sheet open={asking !== null} busy={pending} kind="confirm" title={`Move ${f.title.trim()} to ${/^\d{4}-\d{2}-\d{2}$/.test(f.startsOn) ? dayWords(f.startsOn) : "the new day"}?`} onClose={keep} footer={
       <>
         <Button variant="text" data-autofocus onClick={keep}>Keep the old day</Button>
-        <Button busy={pending} onClick={() => { if (!pending && asking !== null) startTransition(() => run(asking)); }}>{pending ? "Moving…" : "Move this event"}</Button>
+        <Button busy={pending} onClick={() => { if (!pending && asking !== null) startTransition(() => run(asking.families)); }}>{pending ? "Moving…" : "Move this event"}</Button>
       </>
     }>
-      <p>Moving the day clears what {asking === 1 ? "1 family" : `${asking} families`} told you, and we&apos;ll email them to ask again.</p>
+      {asking !== null && asking.families > 0 && <p>Moving the day clears what {asking.families === 1 ? "1 family" : `${asking.families} families`} told you, and we&apos;ll email them to ask again.</p>}
+      {asking !== null && asking.marks > 0 && <p>It clears who came, which staff have already marked.</p>}
     </Sheet>
     </>
   );

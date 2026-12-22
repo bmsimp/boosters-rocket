@@ -94,8 +94,10 @@ export async function saveAttendance(id: string, marks: readonly Mark[], o: Atte
     const sent = new Map(marks.map((m) => [m.id, m]));
     const write = before.flatMap((s) => {
       const m = sent.get(s.id);
-      if (!m || (m.came === m.was && s.came !== null) || m.came === s.came) return [];
-      return [{ s, came: m.came }];
+      if (!m) return [];
+      // A row nobody touched or marked is saved as it starts now, not as it was drawn: the family may have said it since.
+      const came = m.came !== m.was ? m.came : s.came ?? !s.out;
+      return came === s.came ? [] : [{ s, came }];
     });
     for (let i = 0; i < write.length; i += 500) {
       await tx.insert(eventAttendance).values(write.slice(i, i + 500).map(({ s, came }) => ({ eventId: e.id, studentId: asAppStudentId(s.id), came, markedBy: o.actor.id! })))

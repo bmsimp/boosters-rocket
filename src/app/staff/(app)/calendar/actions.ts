@@ -48,7 +48,7 @@ export const createClubEventAction = staffAction(WRITE, async (ctx, fields: unkn
  * families to be emailed about a new day, time or place; the write reads the club's switch again. `clearing` is how many
  * families' answers the dialog said a new day clears: the write refuses, with the count, until it is the count now.
  */
-export const updateClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, seen: unknown, fields: unknown, email?: unknown, clearing?: unknown): Promise<Done | { ok: false; errors: string[]; families: number }> => {
+export const updateClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, seen: unknown, fields: unknown, email?: unknown, clearing?: unknown): Promise<Done | { ok: false; errors: string[]; families: number; marks: number }> => {
   const input = eventOf(fields);
   if (!isUuid(eventId) || !str(seen, 40) || !input || (email !== undefined && typeof email !== "boolean") || (clearing !== undefined && !Number.isSafeInteger(clearing))) return NOT_FROM_PAGE;
   const r = await updateClubEvent(eventId, seen, input, { ...op(ctx), email: email === true, clearing: clearing as number | undefined });

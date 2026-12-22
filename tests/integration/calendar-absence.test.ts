@@ -16,7 +16,7 @@ vi.mock("@/lib/mail/senders", async () => {
 import { and, asc, eq } from "drizzle-orm";
 import { asParent, asStaff, pageOutcome, renderPage, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { absenceMail, auditLog, clubEvent, eventAbsence, eventAttendance, role, roleAssignment, roleRule, staffUser, student } from "@/lib/db/schema";
+import { absenceMail, auditLog, clubEvent, eventAbsence, eventAttendance, parent, role, roleAssignment, roleRule, setting, staffUser, student } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { dayWords } from "@/lib/calendar/absence-rules";
@@ -197,7 +197,29 @@ describe("the person who is told", () => {
     expect(await staffPage(id, admin)).toContain("No one is being emailed. Choose someone.");
   });
 
-  it("is named by no page while mail doesn't work, or once their email couldn't be sent, which staff see", async () => {
+  it("is named by no page while the portal's mail doesn't work, and staff are told so", async () => {
+    await db.delete(setting).where(eq(setting.key, "mail.status"));
+    const id = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, asks: dana.id });
+    expect(await parentPage(id)).toContain("Press a button and staff will see it on the event.");
+    await say(id);
+    expect(await parentPage(id)).not.toContain("Dana Director");
+    expect(await staffPage(id)).toContain("No one is being emailed, because the portal&#x27;s email isn&#x27;t working.");
+  });
+
+  it("reads the newest news last: an email put off holds back the later one about the same student", async () => {
+    const id = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, asks: dana.id });
+    await say(id);
+    mail.refuse.add(dana.email);
+    expect(await sendAbsenceMail()).toMatchObject({ retrying: 1 });
+    await db.update(absenceMail).set({ nextTryAt: new Date(Date.now() + 60_000) });
+    mail.refuse.clear();
+    asParent(a.identity); await undoAbsenceAction(id, aurelio);
+    expect(await sendAbsenceMail()).toEqual({ sent: 0, failed: 0, retrying: 0 });
+    expect(await sendAbsenceMail(new Date(Date.now() + 120_000))).toMatchObject({ sent: 2 });
+    expect(mail.outbox.map((m) => m.text.includes("after all"))).toEqual([false, true]);
+  });
+
+  it("isn't named once their email couldn't be sent, which staff see", async () => {
     const id = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, asks: dana.id });
     await say(id);
     mail.refuse.add(dana.email);
@@ -247,6 +269,29 @@ describe("a moved day", () => {
     expect(mail.outbox[0]!.to).toBe(FAMILY_A.parent.email);
     expect(mail.outbox[0]!.text).toContain(`Rehearsal moved to ${dayWords(daysAfter(today, 5))}. You told us ${AURELIO} can't make the old day. If ${AURELIO} can't make the new one, please tell us again.`);
     expect(JSON.stringify(mail.outbox)).not.toContain(REASON);
+  });
+
+  it("says so when nobody who told the club can be emailed any more", async () => {
+    asStaff(dana);
+    const id = ((await createClubEventAction(form())) as { eventId: string }).eventId;
+    await say(id); await say(id, barnaby, b);
+    await db.update(parent).set({ blocked: true }).where(eq(parent.id, a.identity.parentId));
+    asStaff(dana);
+    const r = await updateClubEventAction(id, await seenOf(id), form({ startsOn: daysAfter(today, 5) }), false, 2);
+    expect(r).toMatchObject({ ok: true, message: expect.stringContaining("We're emailing the family who told you, to ask again. We can't email 1 family who told you, so please ask them another way.") });
+    expect(await sendAbsenceMail()).toMatchObject({ sent: 1 });
+    expect(mail.outbox.map((m) => m.to)).toEqual([FAMILY_B.parent.email]);
+  });
+
+  it("asks before it clears who came", async () => {
+    const camp = await seedClubEvent({ title: "Band camp", createdBy: dana.id, on: today, endsOn: daysAfter(today, 2), allDay: true, asks: true });
+    asStaff(dana);
+    await saveAttendanceAction(camp, [{ id: aurelio, came: true, was: true }]);
+    const moved = form({ title: "Band camp", allDay: true, startsAt: "", endsAt: "", startsOn: daysAfter(today, 1), endsOn: daysAfter(today, 3) });
+    expect(await updateClubEventAction(camp, await seenOf(camp), moved)).toMatchObject({ ok: false, families: 0, marks: 1 });
+    expect(await marks(camp)).toEqual({ [aurelio]: true });
+    expect(await updateClubEventAction(camp, await seenOf(camp), moved, false, 0)).toMatchObject({ ok: true });
+    expect(await marks(camp)).toEqual({});
   });
 
   it("a new time or place keeps what was said and emails nobody", async () => {
@@ -315,6 +360,14 @@ describe("who came", () => {
     expect(await saveAttendanceAction(id, all.map((s) => row(s, s !== aurelio, s !== aurelio)))).toEqual({ ok: true, message: "Saved. 3 of 4 came." });
     expect((await marks(id))[aurelio]).toBe(false);
     expect((await audits("calendar.attendance.save"))[0]!.after).toMatchObject({ came: 3, of: 4 });
+  });
+
+  it("saves a row nobody touched as the family has it now, not as it was drawn", async () => {
+    const camp = await seedClubEvent({ title: "Band camp", createdBy: dana.id, on: today, endsOn: daysAfter(today, 1), allDay: true, asks: true });
+    await say(camp); // after the page was drawn with everyone ticked
+    asStaff(dana);
+    await saveAttendanceAction(camp, [row(aurelio, true, true), row(azalea, true, true)]);
+    expect(await marks(camp)).toEqual({ [aurelio]: false, [azalea]: true });
   });
 
   it("two staff saving at once each keep their own changes", async () => {

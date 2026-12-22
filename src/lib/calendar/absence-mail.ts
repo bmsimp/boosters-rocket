@@ -6,7 +6,7 @@
 // before each send who may still be told and what the event is now. It answers what a family told the club, so neither
 // "Email the families" nor the club's message email holds it. No row and no email ever holds a reason.
 import "server-only";
-import { and, asc, eq, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { absenceMail, clubEvent, eventAbsence, eventAttendance, family, guardian, parent, staffUser, student } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -29,12 +29,18 @@ const REASON_MAX = 200;
 const SEND_LOCK = 7461059;
 const ACTOR: Actor = { door: "system", id: null, label: "club calendar mail" };
 
-/** How many families said, for the day the event is on now, that a student it is for can't make it: whom a new day asks again. */
-export async function familiesToAsk(tx: Tx, eventId: string): Promise<number> {
-  const [r] = await tx.select({ n: sql<number>`count(distinct ${student.familyId})::int` }).from(eventAbsence)
+/**
+ * What a new day clears: how many families said, for the day the event is on now, that a student it is for can't make it;
+ * how many of those an email reaches (whoever said it isn't blocked and still counts as a guardian of the family); and how
+ * many students staff have marked.
+ */
+export async function clearedByNewDay(tx: Tx, eventId: string): Promise<{ families: number; reached: number; marks: number }> {
+  const [r] = await tx.select({ families: sql<number>`count(distinct ${student.familyId})::int`, reached: sql<number>`count(distinct ${guardian.familyId}) filter (where not ${parent.blocked})::int` }).from(eventAbsence)
     .innerJoin(clubEvent, eq(clubEvent.id, eventAbsence.eventId)).innerJoin(student, eq(student.id, eventAbsence.studentId)).innerJoin(family, eq(family.id, student.familyId))
+    .innerJoin(parent, eq(parent.id, eventAbsence.saidBy))
+    .leftJoin(guardian, and(eq(guardian.parentId, eventAbsence.saidBy), eq(guardian.familyId, student.familyId), guardianRowCounts(await studentsRuleInForce())))
     .where(and(eq(eventAbsence.eventId, eventId), isNull(eventAbsence.dayMovedAt), isForStudent()));
-  return r!.n;
+  return { ...r!, marks: await tx.$count(eventAttendance, eq(eventAttendance.eventId, eventId)) };
 }
 
 /**
@@ -44,6 +50,8 @@ export async function familiesToAsk(tx: Tx, eventId: string): Promise<number> {
  * answer is for the change's audit row, in counts.
  */
 export async function clearForNewDay(tx: Tx, eventId: string, ask: boolean): Promise<{ absencesCleared: number; askedAgain: number; marksCleared: number }> {
+  // The students first, as a move of family holds its student before it takes the reasons away: never one of each.
+  await tx.select({ id: student.id }).from(student).where(inArray(student.id, tx.select({ id: eventAbsence.studentId }).from(eventAbsence).where(eq(eventAbsence.eventId, eventId)))).orderBy(asc(student.id)).for("key share");
   await tx.delete(absenceMail).where(and(eq(absenceMail.eventId, eventId), eq(absenceMail.status, "queued"), ne(absenceMail.kind, "moved")));
   const marks = await tx.delete(eventAttendance).where(eq(eventAttendance.eventId, eventId)).returning({ id: eventAttendance.id });
   const cleared = await tx.update(eventAbsence).set({ dayMovedAt: sql`now()`, reason: null })
@@ -87,6 +95,13 @@ async function mailFor(row: Row, c: Ctx) {
     build: (a: string) => absenceNoticeMail(c.brand, a, { student: name, out: row.kind === "said", event: e.title, when: startWords(e), link: `${c.appUrl}/staff/calendar/${e.id}` }) };
 }
 
+/** Whether an older email to the same person about the same student and event is still queued, put off or being tried again. */
+async function olderWaits(row: Row): Promise<boolean> {
+  const n = await db.$count(absenceMail, and(eq(absenceMail.eventId, row.eventId), eq(absenceMail.studentId, row.studentId), eq(absenceMail.toStaffId, row.toStaffId!), eq(absenceMail.status, "queued"),
+    ne(absenceMail.id, row.id), sql`${absenceMail.createdAt} < (select me.created_at from absence_mail me where me.id = ${row.id})`));
+  return n > 0;
+}
+
 /**
  * One wake's share of this mail, while outgoing mail works: at most MESSAGE_MAIL_BATCH emails that are due, oldest first,
  * so a press and its taking back arrive in order. Tries, waits and failures are the calendar mail's (./mail.ts,
@@ -109,6 +124,8 @@ export async function sendAbsenceMail(now: Date = new Date()): Promise<{ sent: n
     for (const { id } of due) {
       const [row] = await db.select().from(absenceMail).where(and(eq(absenceMail.id, id), eq(absenceMail.status, "queued")));
       if (!row) continue;
+      // One about the same student still waiting its turn goes first, or the last email staff read would be the older news.
+      if (row.toStaffId !== null && (await olderWaits(row))) continue;
       const m = await mailFor(row, c);
       if (!m) { await db.delete(absenceMail).where(and(eq(absenceMail.id, id), eq(absenceMail.status, "queued"))); continue; }
       const out = await sendMail(m.build(m.to), { purpose: m.purpose, actor: ACTOR });

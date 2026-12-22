@@ -10,14 +10,15 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, accountingLinkEnded, auditLog, family, guardian, parent, qboConnection, setting, student } from "@/lib/db/schema";
+import { accountingLink, accountingLinkEnded, auditLog, eventAbsence, family, guardian, parent, qboConnection, setting, student } from "@/lib/db/schema";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { askRosterWrite, deactivateLinked, moveStudent, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
 import { saveShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { importRecordsFromRoster } from "@/plugins/quickbooks/links/roster-import";
 import { customerOfFamily, customerOfStudent, familyLinkedTo, studentLinkedTo } from "@/plugins/quickbooks/links/links";
-import { resetDb, seedGuardian, seedParent } from "../helpers/db";
+import { resetDb, seedGuardian, seedParent, seedStaff } from "../helpers/db";
+import { seedClubEvent } from "../helpers/calendar";
 import { FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";
 import { asOp, connectRoster, REALM, seedAnaRivera, staffWith, WORKER } from "../helpers/roster-writes";
@@ -169,6 +170,14 @@ describe("the records stand alone: what QuickBooks holds changes none of them (s
     expect((await audits("roster.refresh")).at(-1)!.after).not.toHaveProperty("appRecords");
     // An import would take each of those in: the records differ from QuickBooks now, for stage 4 to show.
     expect(await whatAFreshRunWouldChange()).not.toEqual(NO_CHANGES);
+    // Leo's family said why he can't make an event: an import that moves him leaves that he can't, never the reason (issue #344).
+    const leo = (await recordIds())["student:12"]!, [by] = await db.select().from(parent).limit(1);
+    const staff = await seedStaff({ email: "band@club.org" });
+    const event = await seedClubEvent({ title: "Rehearsal", createdBy: staff.id, asks: true });
+    await db.insert(eventAbsence).values({ eventId: event, studentId: leo as never, saidBy: by!.id, reason: "Away" });
+    await syncAppRecords();
+    expect((await appRecordsByCustomer()).students.find((r) => r.customer === "12")).toMatchObject({ family: "20" });
+    expect(await db.select().from(eventAbsence)).toMatchObject([{ studentId: leo, reason: null }]);
   });
 
   it("a staff write changes its own record as the import would: a new student, a rename, a move and making a student inactive", async () => {
