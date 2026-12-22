@@ -228,7 +228,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/catalog", names: "all", why: "the portal's own store's item form: photos still held by a staff member's form, and the items every family can buy (the store spec, slice C2)" },
   { module: "@/lib/store/table", names: "all", why: "orders paid at the booster table: every family's orders, their staff notes and the orders' CSV (the store spec, slice C2)" },
   { module: "@/lib/calendar/staff", names: "all", why: "the club's events with their notes for staff, and how many families each reaches, counted across every family" },
-  { module: "@/lib/calendar/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
+  { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
+  { module: "@/lib/groups/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
   { module: "@/lib/calendar/mail", names: "all", why: "the mail about a cancelled or changed club event reads the sign-in address of every guardian in the families it is for" },
   { module: "@/lib/signed-forms/matrix", names: "all", why: "the matrix lists every family's forms and who has signed them" },
   { module: "@/lib/signed-forms/evidence", names: "all", why: "it opens any family's signed form, its evidence and the earlier company's archive" },
@@ -654,6 +655,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/store/states.ts",
   "src/lib/store/apply.ts",
   "src/lib/calendar/audience.ts",
+  // Who a requirement asked of groups asks: loadCovers() passes the session's family and students, and only their own places come back.
+  "src/lib/groups/rule.ts",
   "src/lib/calendar/rules.ts",
   "src/lib/calendar/kinds.ts",
   // A family's private calendar link (slice C3): its tokens, its answer and its file, for the one family and guardian

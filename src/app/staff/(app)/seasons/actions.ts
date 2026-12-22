@@ -50,7 +50,7 @@ export const createSeasonAction = staffAction(SETUP, async (ctx, name: string, s
   if (!r.ok) return r;
   refresh();
   // The form goes on to the new season's own page, where its steps are set up.
-  return { ok: true, seasonId: r.seasonId, message: start === "last" ? "Copied. Dates were left out, and chosen lists were copied as they were: check both before parents see it."
+  return { ok: true, seasonId: r.seasonId, message: start === "last" ? "Copied, without dates or inactive groups. Check the dates and who each requirement is asked of before parents see it."
     : "Started. Parents don't see it until you make it the current season." };
 });
 
@@ -141,12 +141,12 @@ export const moveRequirementAction = staffAction(SETUP, async (ctx, requirementI
   return { ok: true, message: "Moved." };
 });
 
-export const setCoverageAction = staffAction(SETUP, async (ctx, requirementId: string, rosterTag: string, covers: "everyone" | "chosen", chosen: string[]): Promise<Done> => {
-  if (!uuid(requirementId) || !tag(rosterTag) || (covers !== "everyone" && covers !== "chosen") || !subjectIds(chosen)) return NOT_FROM_PAGE;
-  const r = await setCoverage(requirementId, rosterTag, covers, covers === "chosen" ? [...chosen] : [], op(ctx, SETUP));
+export const setCoverageAction = staffAction(SETUP, async (ctx, requirementId: string, rosterTag: string, covers: "everyone" | "groups" | "chosen", ids: string[]): Promise<Done> => {
+  if (!uuid(requirementId) || !tag(rosterTag) || (covers !== "everyone" && covers !== "groups" && covers !== "chosen") || !subjectIds(ids)) return NOT_FROM_PAGE;
+  const r = await setCoverage(requirementId, rosterTag, covers, covers === "everyone" ? [] : [...ids], op(ctx, SETUP));
   if (!r.ok) return r;
   refresh();
-  return { ok: true, message: covers === "everyone" ? "Saved. It is asked of everyone." : "Saved. It is asked only of those you chose." };
+  return { ok: true, message: covers === "everyone" ? "Saved. It is asked of everyone." : covers === "groups" ? "Saved. It is asked of the groups you ticked." : "Saved. It is asked only of those you chose." };
 });
 
 export const removeRequirementAction = staffAction(SETUP, async (ctx, requirementId: string): Promise<Done> => {

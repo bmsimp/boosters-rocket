@@ -64,7 +64,8 @@ export default async function PayInsteadPage({ params }: { params: Promise<{ req
           {v.may === "switch_back" && (
             <>
               <h3>Changed your mind?</h3>
-              <p>Until the invoice is paid, you can switch back to volunteering, and the invoice is cancelled.</p>
+              <p>{v.asked ? "Until the invoice is paid, you can switch back to volunteering, and the invoice is cancelled."
+                : "The club isn't asking you for this now. Until the invoice is paid, you can switch back, and the invoice is cancelled."}</p>
               <SwitchBack act={switchBackAction.bind(null, v.requirementId, v.key, v.subjectStamp)} />
             </>
           )}
@@ -84,7 +85,7 @@ export default async function PayInsteadPage({ params }: { params: Promise<{ req
         </Card>
       ) : (
         <Card title="Nothing to pay" titleId="cost-h">
-          <p>{v.quote.ok || v.quote.why === "met" ? "This is done already, so there's nothing to pay. Thank you!" : "Paying instead isn't offered for this right now. If you'd like to, please ask the club."}</p>
+          <p>{!v.asked ? "The club isn't asking you for this now, so there's nothing to pay." : v.quote.ok || v.quote.why === "met" ? "This is done already, so there's nothing to pay. Thank you!" : "Paying instead isn't offered for this right now. If you'd like to, please ask the club."}</p>
         </Card>
       )}
       </Announcer>

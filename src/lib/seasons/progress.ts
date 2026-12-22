@@ -36,13 +36,13 @@ export type RequirementFields = {
   amountUnit: AmountUnit | null;
   /** A calendar date (YYYY-MM-DD) in the club's time zone. */
   dueOn: string | null;
-  covers: "everyone" | "chosen";
+  covers: "everyone" | "chosen" | "groups";
   /** Payment only, tracked by hand: what each family or student owes, in cents; null (or left out) for no amount. */
   owedCents?: number | null;
 };
 
 export type Requirement = RequirementFields & {
-  /** With `covers: "chosen"`: the families (per family) or students (per student) it is asked of, by the app's own id. */
+  /** With `covers: "chosen"` or `"groups"`: the families (per family) or students (per student) it is asked of, by the app's own id. */
   coveredIds: readonly SubjectId[];
 };
 

@@ -13,7 +13,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { clubToday } from "@/lib/settings/club";
 import { clockOf } from "@/lib/volunteer/clock";
 import { forWords, groupCounts } from "./audience";
-import { groupsOf, groupsStand } from "./groups";
+import { groupsOf, groupsStand } from "@/lib/groups/groups";
 import { dropChangeMail, queueCancelMail, queueChangeMail } from "./mail";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { CANCEL_WORDS_MAX, KIND_WORDS, checkEvent, daysBetween, isPast, movedBy, shownChanged, whenOrWhereChanged, type Audience, type ClubEventKind, type EventFacts, type EventInput } from "./rules";
