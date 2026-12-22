@@ -239,16 +239,16 @@ describe("what parents see", () => {
     asParent(a.identity);
     expect(await renderPage(ClubFilesPage)).toContain("The club hasn&#x27;t added any files yet.");
     expect(await renderPage(ParentHome)).not.toContain("Club files");
-    const old = await seedClubFile({ name: "Handbook", addedBy: keeper.id, position: 1, addedAt: new Date("2027-06-02T12:00:00Z"), replacedAt: new Date("2027-07-20T12:00:00Z") });
-    const map = await seedClubFile({ name: "Stadium map", addedBy: keeper.id, position: 2, type: "jpeg", bytes: JPEG, addedAt: new Date("2027-06-03T12:00:00Z") });
+    const old = await seedClubFile({ name: "Handbook", addedBy: keeper.id, position: 2, addedAt: new Date("2027-06-02T12:00:00Z"), replacedAt: new Date("2027-07-20T12:00:00Z") });
+    const map = await seedClubFile({ name: "Stadium map", addedBy: keeper.id, position: 1, type: "jpeg", bytes: JPEG, addedAt: new Date("2027-06-03T12:00:00Z") });
     const html = await renderPage(ClubFilesPage);
-    expect(html.indexOf("Handbook")).toBeLessThan(html.indexOf("Stadium map"));
+    expect(html.indexOf("Stadium map")).toBeLessThan(html.indexOf("Handbook"));
     expect(html).toMatch(new RegExp(`href="/files/${old}"[^>]*>Download<span class="visually-hidden"> Handbook`));
     expect(html).toMatch(new RegExp(`href="/files/${map}"[^>]*>Open<span class="visually-hidden"> Stadium map`));
     expect(html).toContain("Updated ");
     expect(html).toContain("Added ");
     expect(html).not.toContain(keeper.name);
-    // Home names the one added or updated last, not the first in the list's order alone.
+    // Home names the one added or updated last, not the first in the list.
     const home = await renderPage(ParentHome);
     expect(home).toContain("See club files");
     expect(home).toContain("Handbook");

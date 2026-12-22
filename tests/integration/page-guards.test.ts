@@ -532,11 +532,11 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/push/offer.ts",
   "src/lib/parents/my-family.ts",
   "src/lib/parents/contact-edits.ts",
-  // A club message's body, checked and drawn: the staff form and pages and the parent pages (club messages, slice 3) read it.
   // Club files (issue #342): the session family's read of them, a file's answer, and the pure rules both doors share.
   "src/lib/files/club-parent.ts",
   "src/lib/files/answer.ts",
   "src/lib/files/types.ts",
+  // A club message's body, checked and drawn: the staff form and pages and the parent pages (club messages, slice 3) read it.
   "src/lib/messages/body.ts",
   // The club's messages for a parent, each read for the session's own parent: the list, one message, a profile, a file.
   "src/lib/messages/parent.ts",
