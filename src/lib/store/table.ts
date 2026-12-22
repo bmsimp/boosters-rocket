@@ -1,7 +1,7 @@
 // Staff only: orders paid at the booster table (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3,
 // slice C2), the portal's own store's way to pay while no accounting system takes payment: Mark paid (the amount
-// received, the club's date and a note for staff, as payments by hand are) and Cancel this order, which gives its stock
-// back; one family's orders for its staff page; and every order as CSV lines for the pickup table. It reads every
+// received, the club's date and a note for staff, as payments by hand are), Undo this payment, and Cancel this order,
+// which gives its stock back; one family's orders for its staff page; and every order as CSV lines for the pickup table. It reads every
 // family's orders and their staff notes, so no parent code may import it (STAFF_ONLY_IMPORTS in
 // tests/integration/page-guards.test.ts). Every write is one transaction with its audit row.
 import "server-only";
@@ -16,9 +16,10 @@ import { formatMoney } from "@/lib/cents";
 import { isCalendarDate } from "@/lib/seasons/progress";
 import { typedCents } from "@/lib/seasons/setup";
 import { clubToday } from "@/lib/settings/club";
-import { moveStock } from "./apply";
+import { holdAgain, moveStock } from "./apply";
 import { orderWords, sourceText, STORE_NOTE_MAX, taxOf, type OrderState } from "./rules";
 import { ORDERS_SHOWN_MAX, ordersWhere, type Done, type OrdersShown, type StaffOp } from "./staff";
+import { holdStoreWhere, sourceOf, storeWhere } from "./where";
 
 /** Mark paid's three fields, as the Drawer sends them (the same as payments by hand: src/app/staff/(app)/seasons/paid-forms.tsx). */
 export type PaidInput = { amount: string; paidOn: string; note: string };
@@ -57,6 +58,31 @@ export async function markPaidAtTable(orderId: string, input: PaidInput, staffUs
     await writeAudit({ actor: op.actor, action: "store.order.paid_by_hand", permission: op.permission, targetType: "store_order", targetId: o.id,
       before: { state: o.state }, after: { state: "paid", family: String(o.familyId), amountCents: checked.cents, paidOn: checked.paidOn, ...(checked.note ? { note: checked.note } : {}) }, ip: op.ip }, tx);
     return { ok: true as const, message: "Marked paid. The family sees it as ready to pick up." };
+  });
+}
+
+const NOT_BY_HAND = "Only an order marked paid by hand can be undone here. Reload the page.";
+
+/**
+ * Undoes Mark paid (issue #339): only an order marked paid by hand and not picked up, of the store the club has now. It
+ * goes back to `table`, its pieces to stock and its hold (holdAgain()), with the mark and its note taken off the order;
+ * `store.order.unmarked_paid` keeps them in its `before`. Where the store is, is held as checkout holds it, and before
+ * the order, so no order opens again while the store moves.
+ */
+export async function undoPaidAtTable(orderId: string, op: StaffOp): Promise<Done> {
+  return db.transaction(async (tx) => {
+    await holdStoreWhere(tx);
+    const source = sourceOf(await storeWhere(tx));
+    const [o] = await tx.select().from(storeOrder).where(eq(storeOrder.id, orderId)).for("update");
+    if (!o || o.state !== "paid" || o.paidBy === null || o.payPlugin !== null) return { ok: false as const, errors: [NOT_BY_HAND] };
+    if (o.pickedUpAt !== null) return { ok: false as const, errors: ["That order is picked up. Undo picked up first, then undo the payment."] };
+    if (o.source !== source) return { ok: false as const, errors: ["The club's store has moved since this order was placed, so its payment can't be undone."] };
+    await holdAgain(tx, o.id);
+    await tx.update(storeOrder).set({ state: "table", paidAt: null, paidBy: null, paidCents: null, paidOn: null, staffNote: null, updatedAt: new Date() }).where(eq(storeOrder.id, o.id));
+    await writeAudit({ actor: op.actor, action: "store.order.unmarked_paid", permission: op.permission, targetType: "store_order", targetId: o.id,
+      before: { state: o.state, amountCents: o.paidCents, paidOn: o.paidOn, markedAt: o.paidAt?.toISOString(), markedBy: o.paidBy, ...(o.staffNote ? { note: o.staffNote } : {}) },
+      after: { state: "table", family: String(o.familyId) }, ip: op.ip }, tx);
+    return { ok: true as const, message: "Payment undone. The order is waiting to be paid at the booster table again." };
   });
 }
 

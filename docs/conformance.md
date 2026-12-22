@@ -43,10 +43,10 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 49 | 3 | 2 | 3 | 3 |
+| The club store | 50 | 2 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **295** | **8** | **2** | **22** | **8** |
+| **All** | **296** | **7** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -493,10 +493,10 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.13 | A provider's photos, copied and served by the portal (4, 5) | Missing | Square's photo address is read (`src/plugins/square/catalog.ts`) and nothing copies it; Stripe's isn't read. Their items show the store's mark |
 | S.14 | Reached from Home's Store card and a desktop top link, never a phone tab (answer 3) | Built | `tests/unit/parent-nav.test.ts` "adds the store's link before Family…"; `tests/e2e/screenshots.spec.ts` "the store, for the owner to look at" finds the card on Home |
 | S.15 | Store items: show and hide many at once, move up and down (3) | Partly built | `store.test.ts` "show items and mark orders picked up…". Move up and Move down (`moveItem()`) have no test |
-| S.16 | Store orders by state; mark many picked up, and undo one (3) | Partly built | `store.test.ts` "show items and mark orders picked up…", "refuse a staff member without the permission". Undo picked up (`undoPickedUp()`) has no test |
+| S.16 | Store orders by state; mark many picked up, and undo one (3) | Built | `store.test.ts` "show items and mark orders picked up…", "refuse a staff member without the permission"; `store-portal.test.ts` "refuses an order picked up, until that is undone" |
 | S.17 | Download orders, and a family's orders on its staff page (3) | Built | `store-portal.test.ts` "Download orders: the permission first…", "a family's page shows its own orders with the staff note…" |
 | S.18 | The staff home says how many orders are still to hand out (3) | Partly built | `src/app/staff/(app)/store-home.ts`; no test |
-| S.19 | Pay at the booster table: Mark paid (amount, date, a note for staff) and Cancel this order, which returns its stock (3) | Built | `src/lib/store/table.ts`; `store-portal.test.ts` "staff add it with a photo, show it; a family orders it…", "refuses an amount under the total…", "marks only an order waiting at the table…", "cancels one, giving its stock back…" |
+| S.19 | Pay at the booster table: Mark paid (amount, date, a note for staff), its undo (the owner's decision of 2026-12-22, issue #339) and Cancel this order, which returns its stock (3) | Built | `src/lib/store/table.ts`; `store-portal.test.ts` "staff add it with a photo, show it; a family orders it…", "refuses an amount under the total…", "marks only an order waiting at the table…", "undoes a mark…", "cancels one, giving its stock back…" |
 | S.20 | The portal's own items: name, description, photo, sizes, price and stock (3) | Built | `src/lib/store/catalog.ts`, `photos.ts`; `store-portal.test.ts` "renames, reprices, adds a size…", "never undoes a sale…", "keeps a JPEG without its EXIF…", "the parent's: a session first…" |
 | S.21 | A provider's items are copied into the core's tables as text, new ones hidden, gone ones kept for their orders (3, 4, 5) | Built | `syncCatalog()` (`src/lib/store/sync.ts`); `store.test.ts` "keeps a plugin's items as text…", "leaves an item it couldn't read this time as it was…" |
 | S.22 | One webhook route: the signature first, then each order read back at the source (4, 5) | Built | `src/app/api/store/webhook/[key]/route.ts`; `store.test.ts` "a forged notice changes nothing…", "a signed notice only names orders…", "refuses a notice bigger than it reads…" |
@@ -601,7 +601,7 @@ Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
 | 14.6 | Both databases of a full installation restored once (one backup has been restored into a scratch database) | An hour of the owner's | The owner's runbook, part 4 item 18, and its Results table |
 | I.11 | A warning from setup (or a test that holds the runbook's) that a change of `APP_URL` stops every passkey | An hour for a test of the runbook's sentence; more for a warning in setup | `tests/unit/runbooks.test.ts`, or `src/app/setup/` |
 | S.13 | A photo from Square or Stripe, copied into the portal | A day: Square's address is read already; Stripe's isn't. The copy goes through `checkPhoto()` | `src/lib/store/sync.ts`, `photos.ts`, `src/plugins/stripe/catalog.ts` |
-| S.15, S.16, S.18 | A test for Move up and Move down, for Undo picked up, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
+| S.15, S.18 | A test for Move up and Move down, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
 | S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day: the owner decided on Stripe Tax (2026-12-22), the sales tax spec's slice T2 | `src/plugins/stripe/checkout.ts` |
 
 ## Fixed in this step

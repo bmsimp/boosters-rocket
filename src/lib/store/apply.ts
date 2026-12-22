@@ -31,6 +31,20 @@ export async function moveStock(tx: Tx, orderId: string, paid: boolean): Promise
 }
 
 /**
+ * The other way, for a payment marked by hand that staff undo (undoPaidAtTable(), src/lib/store/table.ts): the pieces go
+ * back to stock, where it is counted, and are held for the order again. In the sizes' id order, as moveStock().
+ */
+export async function holdAgain(tx: Tx, orderId: string): Promise<void> {
+  const lines = await tx.select({ optionId: storeOrderLine.optionId, quantity: storeOrderLine.quantity }).from(storeOrderLine)
+    .where(eq(storeOrderLine.orderId, orderId)).orderBy(asc(storeOrderLine.optionId));
+  for (const l of lines) {
+    // A size with no count has a null stock, and null plus the pieces stays null.
+    await tx.update(storeOption).set({ held: sql`${storeOption.held} + ${l.quantity}`, stock: sql`${storeOption.stock} + ${l.quantity}`, updatedAt: new Date() })
+      .where(eq(storeOption.id, l.optionId));
+  }
+}
+
+/**
  * What the plugin took and the sales tax in it, as the order keeps them: each only as a whole number of cents that can
  * be so (the tax never more than what was taken, nor known without it), else null, not known. Never worked out.
  */

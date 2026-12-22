@@ -12,8 +12,8 @@ import { clubToday } from "@/lib/settings/club";
 import { BulkResults, BulkSelect, Card, ConfirmDialog, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, type Tone } from "@/app/components/ui";
 import { MarkPaidForm } from "../../seasons/paid-forms";
 import { OrderTotal } from "../order-total";
-import { PickedUpBulk } from "../store-presses";
-import { cancelOrderAction, markPaidAction, markPickedUpAction, undoPickedUpAction } from "../actions";
+import { PickedUpBulk, UndoPaid } from "../store-presses";
+import { cancelOrderAction, markPaidAction, markPickedUpAction, undoPaidAction, undoPickedUpAction } from "../actions";
 
 export const metadata = { title: "Store orders" };
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ function ShowChoice({ show }: { show: OrdersShown }) {
 /**
  * Store orders (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): every family's orders, by what
  * is shown (?show=), each with the family, for whom, the items and the total. Paid ones are marked picked up many at
- * once with the table's selection (Store.Orders.ReadWrite); Undo picked up is on the row, behind a confirm. An order to
+ * once with the table's selection (Store.Orders.ReadWrite); Undo picked up is on the row, behind a confirm, and so is Undo this payment on an order marked paid by hand and not picked up. An order to
  * pay at the booster table has Mark paid (a Drawer: the amount, the date and a note for staff, as payments by hand are)
  * and Cancel this order (behind a confirm: its stock goes back) on its row (slice C2). Download orders gives the view
  * as a CSV for the pickup table. Someone who may only see orders gets the table without its presses and the line that
@@ -71,9 +71,10 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
         { key: "total", header: "Total", numeric: true, cell: (o) => <OrderTotal totalCents={o.totalCents} tax={o.tax} /> },
         { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
         ...(atTable || stuck.size ? [{ key: "pay", header: "Actions", quiet: true, cell: (o: (typeof orders)[number]) => (o.state === "table" ? <TablePresses order={o} today={today} /> : stuck.get(o.id) ?? null) }] : []),
-        ...(mayChange && (show.key === "picked" || show.key === "all") ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
+        ...(mayChange && (show.key === "picked" || show.key === "all" || orders.some((o) => o.canUndoPayment)) ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
           ? <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
               consequence="The family sees the order as ready to pick up again." act={undoPickedUpAction.bind(null, o.id)} />
+          : o.canUndoPayment ? <UndoPaid familyName={o.familyName} what={`${o.items}, ${formatMoney(o.totalCents)}.`} act={undoPaidAction.bind(null, o.id)} />
           : null }] : []),
       ]} />
   );
