@@ -178,9 +178,9 @@ function RecordChanges({ who, c, rename, deactivate, warning, edit, extra, follo
         : <NameForm field="New name" label="Rename" pendingLabel="Renaming in QuickBooks…" initial={c.displayName} act={renameParentAction.bind(null, edit.rosterTag, c.qboId, version)} />)}
       {extra}
       {deactivate && record?.kind === "student" && edit.keptMoves?.has(c.qboId) ? <Notice tone="info" live="none">A move of {c.displayName} that QuickBooks didn&apos;t take is kept on the Reconciliation page, so they can&apos;t be made inactive until it is sent or given up there.</Notice>
-        : deactivate && c.active && <DeactivateForm label={`Make ${c.displayName} inactive`} warning={warning} note={record?.kind === "student" && <HealthNote />}
+        : deactivate && c.active && <DeactivateForm label={`Make ${c.displayName} inactive`} warning={warning} note={record && <HealthNote of={record.kind === "student" ? "this student" : "its students"} />}
         act={record ? deactivateLinkedAction.bind(null, edit.rosterTag, record.kind, record.id) : deactivateAction.bind(null, edit.rosterTag, c.qboId, version)} />}
-      {deactivate && !c.active && follow && record && !(record.kind === "student" && edit.keptMoves?.has(c.qboId)) && <DeactivateForm label={`Make ${c.displayName} inactive in the portal`} note={record.kind === "student" && <HealthNote />}
+      {deactivate && !c.active && follow && record && !(record.kind === "student" && edit.keptMoves?.has(c.qboId)) && <DeactivateForm label={`Make ${c.displayName} inactive in the portal`} note={<HealthNote of={record.kind === "student" ? "this student" : "its students"} />}
         warning={`QuickBooks already has ${c.displayName} inactive. This makes the portal's record match, and sends nothing.`}
         act={deactivateLinkedAction.bind(null, edit.rosterTag, record.kind, record.id)} />}
     </Drawer>

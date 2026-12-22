@@ -31,7 +31,7 @@ export function PortalChanges({ familyId, name, noun, unlinked, addStudents, stu
       {unlinked && (
         <Drawer param="change-here" label={byHand ? `Rename or make ${name} inactive` : `Change the ${noun} ${name}`} description={only}>
           <NameForm field="New name" label="Rename" pendingLabel="Renaming…" initial={name} act={renameHereAction.bind(null, rosterTag, "family", familyId)} />
-          <DeactivateForm answerOnPage label={`Make ${name} inactive`} note={noun === "family" && <HealthNote of="its students" />}
+          <DeactivateForm answerOnPage label={`Make ${name} inactive`} note={<HealthNote of="its students" />}
             warning={byHand ? `Its students go inactive too, and its guardians can no longer sign in. Its season, forms and volunteering are kept.`
               : `This makes ${name} inactive${noun === "family" ? ", with its students" : ""}, and its guardians can no longer sign in. Its season, forms and volunteering are kept. Nothing is sent to QuickBooks.`}
             act={deactivateHereAction.bind(null, rosterTag, "family", familyId)} />
