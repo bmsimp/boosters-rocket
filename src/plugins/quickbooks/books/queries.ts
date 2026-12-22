@@ -148,8 +148,10 @@ const byName = (a: { id: unknown; name: string; customer: Cust | null }, b: { id
 /**
  * The families the Families pages list, from the app's own records (stage 3 of the app-owned families spec): every
  * active family record, and an inactive one where the roster lists its customer as a family (a member, in flat
- * books), as the pages have always shown a family QuickBooks has made inactive; each with its student records, the
- * active ones and an inactive one where the roster lists its customer under the family's. What only QuickBooks holds
+ * books), as the pages have always shown a family QuickBooks has made inactive, or that has no link, which staff make
+ * active again on its page (issue #254); each with its student records, the active ones, an inactive one where the
+ * roster lists its customer under the family's, and an inactive one with no link (every one, under an
+ * inactive family with no link). What only QuickBooks holds
  * (each customer's id, version, type, active flag, email and phone, and the Parent sub-customers) is joined from the
  * page's roster, read once with the page: three queries in all, whatever the number of families. Null when the page
  * has no roster to show (no shape, a broken one, or another company's cache), as the pages show nothing then.
@@ -180,12 +182,13 @@ export async function rosterFamilies(page: RosterPage, only?: AppFamilyId): Prom
   for (const f of families) {
     const customerId = links.customerOfFamily.get(f.id);
     const there = customerId === undefined ? undefined : listed.get(customerId);
-    if (!f.active && !there) continue;
+    if (!f.active && !there && customerId !== undefined) continue;
     const mine = (under.get(String(f.id)) ?? []).flatMap((s): RecordStudent[] => {
       const studentCustomer = links.customerOfStudent.get(s.id);
       const customer = studentCustomer === undefined ? undefined : there?.students.find((c) => c.qboId === studentCustomer);
       const away = customer || studentCustomer === undefined ? undefined : listedUnder.get(studentCustomer);
-      return !s.active && !customer ? [] : [{ id: s.id, name: recordNameWords(s.name, "student"), active: s.active, customer: customer ?? null,
+      // Under an inactive family with no link every student is listed: its page says which of them are linked, and so don't come back with it.
+      return !s.active && !customer && studentCustomer !== undefined && (f.active || customerId !== undefined) ? [] : [{ id: s.id, name: recordNameWords(s.name, "student"), active: s.active, customer: customer ?? null,
         linked: studentCustomer !== undefined, elsewhere: away && away.familyQboId !== customerId ? away : null,
         place: studentCustomer === undefined || placeOf === null ? null : placeOf(studentCustomer, customerId ?? null) }];
     });
@@ -201,7 +204,7 @@ export type RosterEntry = { kind: "family" | "member"; family: RecordFamily; sig
 /**
  * The roster entry a staff page's address names, by the app's own family id (stage 3 of the app-owned families spec;
  * checked by familyRecordAt() first), from a page already loaded: the family as the roster list shows it. Null when
- * the list doesn't show it: an inactive record whose customer the roster doesn't list as a family (a member, in flat
+ * the list doesn't show it: an inactive linked record whose customer the roster doesn't list as a family (a member, in flat
  * books), or a page with no roster.
  */
 export async function familyEntry(page: RosterPage, familyId: AppFamilyId): Promise<RosterEntry | null> {
