@@ -239,6 +239,12 @@ describe("the whole upgrade from the release at 0022, in one run of the migrator
       expect(carried!.after).toMatchObject({ sessionsCarried: 2, sessionsCleared: 0, emailChangesCarried: 1, emailChangesDeleted: 0, realmId: REALM });
     });
 
+    it("says each form request with a document is signed in Documenso (0083)", async () => {
+      const rows = await q((pg) => pg`SELECT signed_in, envelope_id IS NOT NULL AS has FROM signature_request`);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const r of rows) expect(r.signed_in).toBe(r.has ? "documenso" : null);
+    });
+
     it("drops the retired reviews' tables and the request's record column, counting what went (0046)", async () => {
       const [tables] = await q((pg) => pg`SELECT to_regclass('public.held_address')::text AS held, to_regclass('public.family_match')::text AS matched`);
       expect(tables).toEqual({ held: null, matched: null });
