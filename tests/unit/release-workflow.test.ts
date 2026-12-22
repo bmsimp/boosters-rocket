@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { compareVersions, parseVersion, stableMoves } from "../../scripts/stable-release.mjs";
 
@@ -41,6 +41,44 @@ describe("a release publishes only a commit CI has passed on", () => {
     for (const doc of [".github/workflows/release.yml", "docs/runbooks/before-the-first-family.md", "ci/runner/README.md"]) {
       expect(read(doc), doc).toContain("gh workflow run ci.yml --ref main");
     }
+  });
+});
+
+describe("the install documents name the image the workflow publishes", () => {
+  /** The repository's name on GitHub, which the workflow gives the image. The Docker names and paths here stay booster-rocket. */
+  const NAME = "boosters-rocket";
+  const under = (dir: string) => readdirSync(path.resolve(__dirname, "../..", dir), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => path.relative(path.resolve(__dirname, "../.."), path.join(f.parentPath, f.name)).replaceAll("\\", "/"));
+  /** Everything a club installs from; docs/superpowers keeps the specs and plans as they were written. A club's own deploy/.env isn't ours to read. */
+  const files = ["README.md", ...under("deploy"), ...under("docs")].filter((f) => !f.startsWith("docs/superpowers/") && f !== "deploy/.env");
+  /** The name in each image address of the registry: ghcr.io/<owner>/NAME. */
+  const imagesIn = (text: string) => [...text.matchAll(/ghcr\.io\/[^/\s]+\/([\w.-]+)/g)].map((m) => m[1]);
+
+  it("takes the image's name from the repository's", () => {
+    expect(release).toContain('image="${REGISTRY}/${GITHUB_REPOSITORY,,}"');
+  });
+
+  it("gives every image address that name", () => {
+    const named = files.flatMap((file) => imagesIn(read(file)).map((name) => ({ file, name })));
+    expect(named.filter((n) => n.name !== NAME)).toEqual([]);
+    expect(new Set(named.map((n) => n.file))).toEqual(new Set(["deploy/.env.example", "deploy/compose.yml", "docs/runbooks/first-install.md"]));
+  });
+
+  it("looks for the package under that name after the first release", () => {
+    expect(read("docs/runbooks/before-the-first-family.md")).toContain(`**Packages** shows \`${NAME}\``);
+  });
+
+  it("says which servers the published image runs on, and that an ARM one builds its own", () => {
+    // The workflow builds on one x86-64 runner and names no other platform.
+    expect(release).not.toMatch(/--platform|buildx/);
+    const install = read("docs/runbooks/first-install.md").replace(/\s+/g, " ");
+    expect(install).toContain("The published image is for x86-64 servers only");
+    expect(install).toContain("an ARM server (it prints `aarch64`) builds its own");
+  });
+
+  it("quotes the words an unnamed image stops with", () => {
+    for (const file of ["deploy/compose.yml", "docs/runbooks/first-install.md"]) expect(read(file), file).toContain("SET-BOOSTER_ROCKET_IMAGE-IN-ENV");
   });
 });
 

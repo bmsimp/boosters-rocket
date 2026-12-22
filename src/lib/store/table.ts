@@ -6,7 +6,7 @@
 // tests/integration/page-guards.test.ts). Every write is one transaction with its audit row.
 import "server-only";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
 import { family, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { csvLine } from "@/lib/audit/csv";
@@ -65,13 +65,22 @@ export async function cancelAtTable(orderId: string, staffUserId: string, op: St
   return db.transaction(async (tx) => {
     const [o] = await tx.select().from(storeOrder).where(and(eq(storeOrder.id, orderId), eq(storeOrder.state, "table"))).for("update");
     if (!o) return { ok: false as const, errors: [NOT_AT_TABLE] };
-    const now = new Date();
-    await moveStock(tx, o.id, false);
-    await tx.update(storeOrder).set({ state: "cancelled", closedAt: now, cancelledBy: staffUserId, updatedAt: now }).where(eq(storeOrder.id, o.id));
-    await writeAudit({ actor: op.actor, action: "store.order.cancelled", permission: op.permission, targetType: "store_order", targetId: o.id,
-      before: { state: o.state }, after: { state: "cancelled", why: "by_staff", family: String(o.familyId) }, ip: op.ip }, tx);
-    return { ok: true as const, message: "Cancelled. Its items are back in the store." };
+    return cancelIn(tx, o, staffUserId, op);
   });
+}
+
+/**
+ * The cancelling itself, in the caller's transaction, of an order it has locked FOR UPDATE and checked may be cancelled:
+ * cancelAtTable() above, and staff's close of an order whose books hold no invoice for it (the slot `store.stuckOrders`,
+ * src/plugins/quickbooks/store/close.ts, whose `extra` says why in the audit row).
+ */
+export async function cancelIn(tx: Tx, o: Pick<typeof storeOrder.$inferSelect, "id" | "state" | "familyId">, staffUserId: string, op: StaffOp, extra: Record<string, unknown> = {}): Promise<Done> {
+  const now = new Date();
+  await moveStock(tx, o.id, false);
+  await tx.update(storeOrder).set({ state: "cancelled", closedAt: now, cancelledBy: staffUserId, updatedAt: now }).where(eq(storeOrder.id, o.id));
+  await writeAudit({ actor: op.actor, action: "store.order.cancelled", permission: op.permission, targetType: "store_order", targetId: o.id,
+    before: { state: o.state }, after: { state: "cancelled", why: "by_staff", family: String(o.familyId), ...extra }, ip: op.ip }, tx);
+  return { ok: true, message: "Cancelled. Its items are back in the store." };
 }
 
 /** One order on a family's staff page: what, for whom, where it stands, and how it was paid at the table. */

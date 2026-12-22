@@ -393,7 +393,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "quickbooks.store_invoice.missing": "A store order's invoice no longer found on its customer in QuickBooks",
   "quickbooks.store_invoice.part_paid": "A store order's invoice read as part paid in QuickBooks",
   "quickbooks.store_invoice.link": "A store order's invoice's Pay online link read from QuickBooks",
-  "quickbooks.store_invoice.found_after_ending": "A store order's invoice made in QuickBooks after a change of company ended it",
+  "quickbooks.store_invoice.found_after_ending": "A store order's invoice made in QuickBooks after the order was closed, or a change of company ended it",
   "quickbooks.store_invoices.ended": "Store order invoices of the earlier QuickBooks company ended, at a change of company",
   "volunteer.buyout.invoice_found_after_ending": "An invoice QuickBooks made for a buy-out a company change had ended, recorded on it: it is in the earlier company's books",
   "volunteer.buyout.refused": "QuickBooks refused a buy-out's invoice: nothing was billed",

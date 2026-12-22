@@ -87,7 +87,7 @@ describe("the tripwire itself", () => {
     expect(problemsIn("SETTINGS_ENCRYPTION_KEY=Y2ktZmFrZS1rZXktY2ktZmFrZS1rZXktY2ktZmFrZSE=")).toHaveLength(1);
     expect(problemsIn("token api_abcdefghijklmnop")).toHaveLength(1);
     expect(problemsIn([
-      "https://portal.example.org and forms@example.org, https://sign.example.com, https://github.com/x, ghcr.io/<owner>/booster-rocket",
+      "https://portal.example.org and forms@example.org, https://sign.example.com, https://github.com/x, ghcr.io/<owner>/boosters-rocket",
       "image: postgres:16.16@sha256:dd2bf3ce2dc83a81674cf7f217fcfd8a5009a4b325dda5b843bfee82a06cff6f",
       "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
       "http://127.0.0.1:3000, 203.0.113.7, deploy/compose.yml, scripts/backup.sh, cert.p12, cf-connecting-ip, x-forwarded-for, the Amazonian",
