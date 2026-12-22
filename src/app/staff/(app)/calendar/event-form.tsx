@@ -124,7 +124,7 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
         <Button busy={pending} onClick={() => { if (!pending && asking !== null) startTransition(() => run(asking.families)); }}>{pending ? "Moving…" : "Move this event"}</Button>
       </>
     }>
-      {asking !== null && asking.families > 0 && <p>Moving the day clears what {asking.families === 1 ? "1 family" : `${asking.families} families`} told you{asking.cantEmail < asking.families && ", and we'll email them to ask again"}.</p>}
+      {asking !== null && asking.families > 0 && <p>Moving the day clears what {asking.families === 1 ? "1 family" : `${asking.families} families`} told you{asking.cantEmail < asking.families && `, and we'll email ${asking.cantEmail > 0 ? "those we can" : "them"} to ask again`}.</p>}
       {asking !== null && asking.cantEmail > 0 && <p>We can&apos;t email {asking.names.length > 0 ? listWords(asking.names) : asking.cantEmail === 1 ? "1 family" : `${asking.cantEmail} families`}, so please ask them yourself.</p>}
       {asking !== null && asking.marks > 0 && <p>Moving the day {asking.families > 0 && "also "}clears who came, which staff have already marked.</p>}
     </Sheet>
