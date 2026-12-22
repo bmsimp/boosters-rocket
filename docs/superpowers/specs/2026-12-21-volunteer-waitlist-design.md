@@ -1,6 +1,6 @@
 # A waitlist for a full volunteer shift — design
 
-**Status:** draft, for the owner's review. Nothing is built. The mock is `design/mocks/waitlist/index.html` (open it
+**Status:** approved by the owner on 2026-12-21, with his answers in section 11. Nothing is built. The mock is `design/mocks/waitlist/index.html` (open it
 from a checkout).
 **Asked for by:** the owner, 2026-12-21: include it now, spec first (issue #258; the research is #256).
 **Overrides:** the v1 spec, section 11.2, "A full shift is full. There is no waitlist in v1."
@@ -90,8 +90,7 @@ up gets it."
 - "Waiting doesn't count toward what the club asks until you get a place."
 - The button: **Put me on the waitlist**, or **Put Maya on the waitlist**.
 - Then: "You're on the waitlist, 3rd in line. You don't have a place yet: we'll email you if you get one." After the
-  turnover it leaves out "3rd in line". Leaving: "You're off the
-  waitlist."
+  turnover it leaves out "3rd in line". Leaving: "You're off the waitlist."
 
 **Staff, an event's page.** "5 of 5 places filled · 2 waiting · 3 hours", and under the sign-ups a table, "Waiting for
 a place, first in line first": Who, Family, Joined. Nothing to press. Two sentences change:
@@ -188,6 +187,7 @@ The slice that ships it changes `docs/agents/volunteering.md`, `docs/agents/push
 2. **A family that pays instead of volunteering stays in line.** A shift may count toward something else, and they can
    leave with one press. The pay-instead page, the accounting plugin's, says "You're still on the waitlist for Fall
    Festival." with **Leave the waitlist**.
+3. **The words in section 6 are approved.**
 
-Still to answer: whether the words in section 6 are right. Open elsewhere: the starting cut-off of 48 hours (#184),
+Open elsewhere: the starting cut-off of 48 hours (#184),
 which the turnover follows whatever it is.
