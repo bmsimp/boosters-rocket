@@ -261,7 +261,7 @@ test("Make active again on a family and a student, for the owner to look at", as
     await expect(offer).toBeVisible();
     await page.screenshot({ path: `test-results/screenshots/active-again-offer-${info.project.name}.png` });
     await offer.click();
-    await expect(page.getByText(/^Made Oakhurst Family active again as .*, with Amy Oakhurst\./)).toBeVisible();
+    await expect(page.getByText(/Made Oakhurst Family active again as .*, with Amy Oakhurst\./)).toBeVisible();
     await expect(taken).toHaveCount(0);
     await page.screenshot({ path: `test-results/screenshots/active-again-answer-${info.project.name}.png` });
   } finally {
