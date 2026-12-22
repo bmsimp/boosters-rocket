@@ -47,7 +47,7 @@ separate the columns. An Excel workbook is refused in words that say how to save
 
 1. **Rows to fix.** Each names its row number, the family and what is wrong. A family with any row to fix is left out
    whole, so no family is half added. The rest can still be saved.
-2. **Look at these first.** A family with a guardian whose address someone in the portal already holds, shown with
+2. **Look at these first** ("Look at this one first" for one). A family with a guardian whose address someone in the portal already holds, shown with
    that person's name and families. These start **unticked**: saving one gives that person this family too.
 3. **Ready to add.** Each family with its students and its guardians' names and addresses. These start ticked.
 4. **Already in the portal.** Families whose name an active family has. They are left as they are, and each links to
@@ -61,7 +61,11 @@ become one family. Its words say to give each family its own name, or list the s
 The same student twice in one family is added once, and the review says so. One address in two families of the file is
 one person in both, shown as such.
 
-One sentence above the button says who will be emailed: "Welcome emails are on: 74 people will get a link to set up
+The ticks and the button are the portal's own selection (`BulkSelect`): its bar stays in view with the count and **Add 38
+families**, so nobody scrolls past every family to press it. `BulkSelect` starts with nothing ticked today; it learns to
+start with some. **Choose another file** is a button beside the rows to fix.
+
+One sentence above the button says who will be emailed: "Welcome emails are on: 70 people will get a link to set up
 their sign-in." or "Welcome emails are off, so nobody is emailed."
 
 ## 5. Saving
@@ -71,7 +75,8 @@ their sign-in." or "Welcome emails are off, so nobody is emailed."
 - **The file stays in the browser.** The save sends it again with the review's seal. The server works the review out
   afresh and refuses if it no longer matches ("The portal changed since you checked the file. Nothing more was added.
   Check the file again."). Nothing from the file rests in the portal unsaved, so there is no table and no clean-up.
-- **In groups of 25 families,** after one press, with a line that counts them. A closed page or a lost connection
+- **In groups of 25 families,** after one press, with a notice that counts them: "Adding 25 of 38 families. Keep this page open
+  until it's done." A closed page or a lost connection
   stops after the family being saved.
 - **Each family** is one transaction under the records lock (`lockByHand()`): the family, its students and their audit
   rows. Its guardians follow, each in a transaction of its own, through `importGuardian()` (`src/lib/parents/guardians.ts`)

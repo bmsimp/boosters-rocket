@@ -33,7 +33,9 @@ Their own requests are listed on the card:
   doesn't show today.
 - An answered request stays on the card for 30 days.
 - The answer to a send is the same whoever the address belongs to: "Sent. The club will look at it."
-- Two refusals only, and neither tells them anything new: their own address, and an address they already have waiting.
+- Four refusals, and none tells them anything they didn't know, since each counts only what this parent did:
+  "That's your own email. Use theirs."; "You've already asked for this person."; "You have two requests waiting. Take one
+  back, or wait for the club to answer."; and "You've asked five times today. Try again tomorrow."
 
 **The email back.** One new email, "Your request was answered", with the same words as the card and a link to Family.
 The person added gets the welcome every new guardian gets, while welcome emails are on.
@@ -54,8 +56,8 @@ waiting" with **Open Requests**. Staff get no email.
 Two presses:
 - **Add Sam Rivera** goes through `addGuardian()` unchanged: its checks, its audit rows, and what it sends to
   QuickBooks today. When the address belongs to someone, the button names that person and says they get this family
-  too, so nobody is joined unseen. A refusal is shown in that function's own words, and the request stays waiting.
-- **Decline this request**, a `ConfirmDialog` with an optional note: "Only staff see this note."
+  too ("Add Samuel Rivera to this family too"), so nobody is joined unseen. The page says the person will be emailed. A refusal is shown in that function's own words, and the request stays waiting.
+- **Decline this request**, a `ConfirmDialog` that says who is emailed, with an optional note: "Only staff see this note."
 
 The registrations of new families use this same page (`2026-12-21-family-registration-design.md`).
 
@@ -64,7 +66,8 @@ The registrations of new families use this same page (`2026-12-21-family-registr
 A core table, `guardian_request`: the family and the person who asked (each `restrict`), the name and email typed, the
 state (`waiting`, `added`, `declined`, `taken_back`), the staff note, who answered and when.
 
-- At most two waiting per family, and five requests a day per person (a new rate limit).
+- At most two waiting per person in a family, and five requests a day per person (a new rate limit). Never counted for
+  the family as a whole: that would tell one guardian that another had asked.
 - The clean-up deletes an answered request after 90 days; the audit log keeps what happened. A waiting one stays until
   someone answers.
 - `addGuardian()` commits on its own, before the request is marked added. If the portal stops in between, the next

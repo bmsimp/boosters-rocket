@@ -25,7 +25,8 @@ A Settings item, **New families**, in People and access (`/staff/settings/new-fa
 - It can't be turned on until parent sign-ins and welcome emails are on and outgoing mail works. The page names what
   is missing. Without those, an approved family couldn't get in.
 - While on: **Copy the link**, **Print a QR code** (with `qrcode`, already installed), **Make a new link** and
-  **Turn off registration**. The last two confirm first.
+  **Turn off registration**. The last two confirm first: "The old link and any printed QR codes stop working." and "The
+  link stops working. Families who already registered stay in Requests."
 - The link holds 32 random bytes. The portal keeps its keyed hash and a sealed copy to show again, as a calendar link
   does (`src/lib/calendar/feed.ts`).
 - With QuickBooks on, registration is offered only where the books have families (a layered shape). In flat books a
@@ -36,19 +37,20 @@ Staff with `Roster.Family.ReadWrite` can copy the link from the Requests page wh
 ## 3. What the family does
 
 1. **Opens the link** (`/sign-in/register/[token]`): the club's name, "New to Northside Boosters? Start with your
-   email.", and **Email me a link**.
-2. **Reads one answer,** whatever the address: "Check your email. If it can be used here, a link is
-   on its way. It works for 24 hours."
+   email. The club checks each family before it's added.", and **Email me a link**.
+2. **Reads one answer,** whatever the address: "Check your email. If your address can be used here, a link
+   is on its way. It works for 24 hours." **Use a different email** goes back, for a mistyped one.
 3. **Opens the emailed link** (`/sign-in/register/continue/[token]`), good for 24 hours and for one registration.
 4. **Fills in one page:** their own name, the family's name, up to eight students, and another guardian's name and
-   email if they like. The address they confirmed is shown and can't be changed. **Send to the club.**
+   email if they like ("If the club adds your family, they'll get their own sign-in and see everything you see."). The address they confirmed is shown and can't be changed. **Send to the club.**
 5. **Reads:** "Sent. The club will look at it and email you."
 
 Someone who already has a sign-in gets a different email, "You already have a sign-in", with the way to sign in. The
 screen never says so.
 
 A club link that is off, past its day, replaced or never existed gives one page: "This link isn't working now. Ask the
-club for a new one." An emailed link that is used, too old or unknown gives one of its own.
+club for a new one." An emailed link that is used, too old or unknown gives one of its own: "This link can't
+be used. It was used already or is too old. Start again with the link the club gave you."
 
 **After the club answers:** an added family gets the welcome every new guardian gets. A declined one gets "About your
 registration": "The club didn't add your family to the portal. Questions? Write to the club."
@@ -65,12 +67,16 @@ line. A registration's page is audited before it is shown. It has:
 
 **Add this family** makes the family, then its students, then its guardians, by the ways staff use today
 (`families.howToAdd` and `addGuardian()`). An address that belongs to someone is shown with their name and families,
-and needs a tick before they are joined. **Decline this request** has an optional note only staff see. For a family already here,
-staff decline and add what is missing on its own page.
+and needs a tick before they are joined. **Decline this request** is a `ConfirmDialog` that says who is
+emailed, with an optional note only staff see.
+
+**For a family already here,** staff add what is missing on that family's page, then press **Close this request**. It
+emails nobody, so the family isn't told it was turned away, and a stranger who guessed a name learns nothing.
 
 **With QuickBooks on** an add can't be one transaction: the family's customer may have to be made first, and that can
-wait. So the registration remembers each record it has made, and **Carry on adding** makes only what is missing. The
-page says what is done and what waits. For this, `families.howToAdd`'s answers must give the new record's id, which
+wait. So the registration remembers each record it has made, and **Add the students and guardians** makes only what
+is missing. Pressed too soon, it says the same as before and makes nothing twice. The page says what is done and what
+waits, taking the plugin's `name` and `nouns`, not "QuickBooks". For this, `families.howToAdd`'s answers must give the new record's id, which
 they don't today.
 
 ## 5. The records
@@ -95,10 +101,10 @@ The link itself is one setting, `registration.link`. A waiting registration stay
   the portal has.
 - The second guardian's address isn't confirmed. The staff page says so, and nothing is sent to it before the add.
 - **Limits:** three emails per address and 60 per IP address in 15 minutes, as for a sign-in code; 300 emails a day
-  for the club's link; and 300 registrations waiting at once. At either of the last two the page says the club can't
-  take more now, which is the same for everyone, and the staff home says registration is full.
+  for the club's link; and 300 registrations waiting at once. At either of the last two the page says "Registration is
+  full for now. The club has to answer the families already waiting. Try again in a few days.", the same for everyone, and the staff home says registration is full.
 - Audited: `registration.link.on`, `.replaced`, `.off`; `registration.asked` (with no address), `registration.sent`,
-  `registration.read`, `registration.added`, `registration.declined`.
+  `registration.read`, `registration.added`, `registration.declined`, `registration.closed`.
 - The page says why it asks: "Only the club's staff see this. They use it to set up your family."
 
 ## 7. The emails
@@ -111,7 +117,7 @@ have a sign-in, About your registration, and the welcome that exists. The first 
 1. **The link.** The setting, the Settings page and the QR code.
 2. **The family's side.** Both pages, the emails and the limits.
 3. **The staff side.** Registrations on Requests, their page, Decline, and Add with no books.
-4. **Add with QuickBooks on,** with Carry on adding.
+4. **Add with QuickBooks on,** with finishing one that stopped part way.
 
 Slices 1 to 3 go in one release. Until slice 4 ships, registration can't be turned on while books are on.
 
