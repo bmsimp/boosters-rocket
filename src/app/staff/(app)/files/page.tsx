@@ -34,8 +34,8 @@ export default async function FilesPage() {
                 <div className="row-actions">
                   <ReplaceFile file={{ id: f.id, name: f.name, revision: f.revision }} />
                   <RenameFile file={{ id: f.id, name: f.name, revision: f.revision }} act={renameFileAction.bind(null, f.id)} />
-                  {f.at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={f.name} act={moveFileAction.bind(null, f.id, "up")} />}
-                  {f.at < last && <RowPress label="Move down" busyLabel="Moving…" who={f.name} act={moveFileAction.bind(null, f.id, "down")} />}
+                  {f.at > 0 && <RowPress label="Move up" busyLabel="Moving…" onPage who={f.name} act={moveFileAction.bind(null, f.id, "up")} />}
+                  {f.at < last && <RowPress label="Move down" busyLabel="Moving…" onPage who={f.name} act={moveFileAction.bind(null, f.id, "down")} />}
                   <RemoveFile name={f.name} act={removeFileAction.bind(null, f.id)} />
                 </div>
               ) },

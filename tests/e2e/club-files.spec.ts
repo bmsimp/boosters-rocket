@@ -54,12 +54,24 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
     await again.getByRole("link", { name: "Close" }).click();
     expect(await (await forParent.request.get(address)).body()).toEqual(pdf("second"));
 
+    // Someone else changes the name, and this page reads it again after a move: the form starts from the new name.
+    await sql`UPDATE club_file SET name = ${`${name} B`}, revision = revision + 1 WHERE name = ${name}`;
+    await staff.getByRole("button", { name: `Move down: ${name}` }).click();
+    await expect(staff.locator(":focus")).toContainText("Moved down.");
+    await staff.getByRole("link", { name: `Change the name: ${name} B` }).click();
+    const rename = staff.getByRole("dialog", { name: `Change the name of ${name} B` });
+    await expect(rename.getByLabel("Name families will see")).toHaveValue(`${name} B`);
+    await rename.getByLabel("Name families will see").fill(name);
+    await rename.getByRole("button", { name: "Save the name" }).click();
+    await expect(staff.getByText(`Saved. Families see it as ${name}.`)).toBeVisible();
+    await staff.getByRole("dialog", { name: `Change the name of ${name}` }).getByRole("link", { name: "Close" }).click();
+
     await staff.getByRole("button", { name: `Remove this file: ${name}` }).click();
     await staff.getByRole("dialog", { name: `Remove ${name}?` }).getByRole("button", { name: "Remove this file" }).click();
     await expect(staff.getByText(`Removed ${name}.`)).toBeVisible();
     expect((await forParent.request.get(address)).status()).toBe(404);
   } finally {
-    await sql`DELETE FROM club_file WHERE name = ${name}`;
+    await sql`DELETE FROM club_file WHERE name IN (${name}, ${`${name} B`})`;
     await forStaff.close(); await forParent.close();
   }
 });

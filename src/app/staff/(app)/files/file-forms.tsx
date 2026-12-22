@@ -55,7 +55,7 @@ export function AddFile() {
   const [name, setName] = useState("");
   const [started, setStarted] = useState(""); // the name the last file chosen gave, kept up with until someone types their own
   const choose = (f: File | null) => {
-    setFile(f);
+    setFile(f); say(null);
     if (!f || (name !== "" && name !== started)) return;
     setName(startingName(f.name)); setStarted(startingName(f.name));
   };
@@ -69,9 +69,9 @@ export function AddFile() {
       footer={<Button type="submit" form={`${id}-form`} size="lg" busy={pending}>{pending ? "Adding…" : "Add this file"}</Button>}>
       <form id={`${id}-form`} className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <Field id={`${id}-file`} label="File" hint={FILE_HINT}>
-          {(aria) => <input ref={input} type="file" accept={FILE_ACCEPT} className="file-input" {...aria} onChange={(e) => choose(e.currentTarget.files?.[0] ?? null)} />}
+          {(aria) => <input ref={input} type="file" accept={FILE_ACCEPT} className="file-input" disabled={pending} {...aria} onChange={(e) => choose(e.currentTarget.files?.[0] ?? null)} />}
         </Field>
-        <TextInput id={`${id}-name`} label="Name families will see" maxLength={CLUB_FILE_NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+        <TextInput id={`${id}-name`} label="Name families will see" maxLength={CLUB_FILE_NAME_MAX} readOnly={pending} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
         <p>Every family can open this. Don&apos;t add a file with one family&apos;s or student&apos;s details.</p>
         {outcome}
       </form>
@@ -97,7 +97,7 @@ export function ReplaceFile({ file: row }: { file: Row }) {
       footer={<Button type="submit" form={`${id}-form`} size="lg" busy={pending}>{pending ? "Replacing…" : "Replace this file"}</Button>}>
       <form id={`${id}-form`} className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <Field id={`${id}-file`} label="New copy" hint={FILE_HINT}>
-          {(aria) => <input ref={input} type="file" accept={FILE_ACCEPT} className="file-input" {...aria} onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)} />}
+          {(aria) => <input ref={input} type="file" accept={FILE_ACCEPT} className="file-input" disabled={pending} {...aria} onChange={(e) => { setFile(e.currentTarget.files?.[0] ?? null); say(null); }} />}
         </Field>
         <p>Families get the new copy from now on. The old one is deleted.</p>
         {outcome}
@@ -111,6 +111,10 @@ export function RenameFile({ file: row, act }: { file: Row; act: (revision: numb
   const id = useId();
   const { pending, say, run, outcome } = usePress();
   const [name, setName] = useState(row.name);
+  // The field follows the file: once the page has read a newer revision, it starts from that name again, so a name typed
+  // over an older one is never sent as if it were typed over this one.
+  const [from, setFrom] = useState(row.revision);
+  if (from !== row.revision) { setFrom(row.revision); setName(row.name); }
   const submit = () => {
     if (!tidyName(name)) { say({ ok: false, errors: [NAME_IT] }); return; }
     run(() => act(row.revision, name));
@@ -119,7 +123,7 @@ export function RenameFile({ file: row, act }: { file: Row; act: (revision: numb
     <Drawer param="rename" value={row.id} label={<>Change the name<span className="visually-hidden">: {row.name}</span></>} title={`Change the name of ${row.name}`} variant="text" size="sm"
       footer={<Button type="submit" form={`${id}-form`} size="lg" busy={pending}>{pending ? "Saving…" : "Save the name"}</Button>}>
       <form id={`${id}-form`} className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <TextInput id={`${id}-name`} label="Name families will see" maxLength={CLUB_FILE_NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+        <TextInput id={`${id}-name`} label="Name families will see" maxLength={CLUB_FILE_NAME_MAX} readOnly={pending} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
         {outcome}
       </form>
     </Drawer>
