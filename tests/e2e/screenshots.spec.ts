@@ -2,6 +2,7 @@ import { test, expect, type Locator } from "@playwright/test";
 import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { createSecretBox } from "../../src/lib/crypto/secret-box";
 import { staffSessionCookie } from "./staff-session";
 import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
@@ -199,6 +200,84 @@ test("the Families pages with no books, for the owner to look at", async ({ page
     await page.screenshot({ path: `test-results/screenshots/no-books-add-student-${info.project.name}.png` });
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+  }
+});
+
+/**
+ * Make active again (issue #254), with no books and with QuickBooks on: an inactive family's page and its Drawer with a
+ * student ticked, and an active family with an inactive student's row and the dialog that says who can sign in again
+ * (the students rule in force); then the list, the Drawer when its name is taken, with a free one offered, and the
+ * answer under the page's head. The families are put in for the pictures and taken away after.
+ */
+test("Make active again on a family and a student, for the owner to look at", async ({ page }, info) => {
+  const [gone] = await sql`INSERT INTO family (name, active) VALUES ('Oakhurst Family', false) RETURNING id`;
+  const [here] = await sql`INSERT INTO family (name, active) VALUES ('Elmwood Family', true) RETURNING id`;
+  const [ana] = await sql`INSERT INTO parent (name, email) VALUES ('Ana Oakhurst', 'ana.oakhurst@example.com') RETURNING id`;
+  await sql`INSERT INTO student (name, active, family_id) VALUES ('Amy Oakhurst', false, ${gone!.id}), ('Bo Oakhurst', false, ${gone!.id}), ('Eve Elmwood', false, ${here!.id})`;
+  await sql`INSERT INTO guardian (parent_id, family_id, status) VALUES (${ana!.id}, ${gone!.id}, 'active'), (${ana!.id}, ${here!.id}, 'active')`;
+  const [settings] = await sql`SELECT value FROM setting WHERE key = 'parents.settings'`;
+  try {
+    for (const books of ["no-books", "quickbooks"] as const) {
+      await sql`UPDATE setting SET value = ${sql.json(books === "no-books" ? [] : ["quickbooks"])} WHERE key = 'plugins.on'`;
+      await page.goto(`/staff/roster/${gone!.id as string}`);
+      await expect(page.getByRole("heading", { name: "This family is inactive" })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`active-again-family-${books}`, info.project.name));
+      await page.goto(`/staff/roster/${gone!.id as string}?make-active=1`);
+      const drawer = page.getByRole("dialog", { name: "Make Oakhurst Family active again" });
+      await expect(drawer).toBeVisible();
+      await drawer.getByLabel("Amy Oakhurst").check();
+      await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await page.screenshot({ path: `test-results/screenshots/active-again-drawer-${books}-${info.project.name}.png` });
+      await page.goto(`/staff/roster/${here!.id as string}`);
+      const row = page.getByRole("button", { name: /^Make active again\s*: Eve Elmwood$/ });
+      await expect(row).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`active-again-student-${books}`, info.project.name));
+    }
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/staff/roster/${gone!.id as string}?make-active=1`);
+      const drawer = page.getByRole("dialog", { name: "Make Oakhurst Family active again" });
+      await expect(drawer).toBeVisible();
+      await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await page.screenshot({ path: `test-results/screenshots/active-again-drawer-${scheme}-${info.project.name}.png` });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await sql`UPDATE setting SET value = ${sql.json({ ...(settings!.value as Record<string, unknown>), requireActiveStudents: true } as never)} WHERE key = 'parents.settings'`;
+    await page.goto(`/staff/roster/${here!.id as string}`);
+    await page.getByRole("button", { name: /^Make active again\s*: Eve Elmwood$/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Make Eve Elmwood active again?" });
+    await expect(dialog).toContainText("Ana Oakhurst will be able to sign in to it, while parent sign-ins are on.");
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/active-again-dialog-${info.project.name}.png` });
+    // With the students rule in force and nobody ticked, then its name taken by an active family, then the answer.
+    await sql`UPDATE family SET name = 'Oakhurst Family' WHERE id = ${here!.id}`;
+    await page.goto("/staff/roster?q=Oakhurst");
+    await expect(page.getByText("Not linked: inactive in the portal")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("active-again-list", info.project.name));
+    await page.goto(`/staff/roster/${gone!.id as string}?make-active=1`);
+    const taken = page.getByRole("dialog", { name: "Make Oakhurst Family active again" });
+    await expect(taken).toContainText("Nobody can sign in to it until it has an active student.");
+    await taken.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/active-again-drawer-rule-${info.project.name}.png` });
+    await taken.getByLabel("Amy Oakhurst").check();
+    await taken.getByRole("button", { name: "Make Oakhurst Family active again" }).click();
+    const offer = taken.getByRole("button", { name: /^Make active as “/ });
+    await expect(offer).toBeVisible();
+    await page.screenshot({ path: `test-results/screenshots/active-again-offer-${info.project.name}.png` });
+    await offer.click();
+    await expect(page.getByText(/Made Oakhurst Family active again as .*, with Amy Oakhurst\./)).toBeVisible();
+    await expect(taken).toHaveCount(0);
+    await page.screenshot({ path: `test-results/screenshots/active-again-answer-${info.project.name}.png` });
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    if (settings) await sql`UPDATE setting SET value = ${sql.json(settings.value as never)} WHERE key = 'parents.settings'`;
+    await sql`DELETE FROM guardian WHERE parent_id = ${ana!.id}`;
+    await sql`DELETE FROM parent WHERE id = ${ana!.id}`;
+    await sql`DELETE FROM student WHERE family_id IN (${gone!.id}, ${here!.id})`;
+    await sql`DELETE FROM family WHERE id IN (${gone!.id}, ${here!.id})`;
   }
 });
 
@@ -1717,6 +1796,33 @@ test("a season's requirements, the signed forms matrix and a shift's page, for t
   await expect(page).not.toHaveTitle(/^Sign up for a shift/);
   await settle(page);
   await page.screenshot(shot("shift-page", p));
+});
+
+/**
+ * The form part of a requirement's page (issue #273), with no template attached and with one, for someone who may change
+ * it: the line about health details by the button. At 390, 1440 and 2560, light and dark. The seed has no Documenso, so
+ * one that answers nothing is stored for the pictures and taken away after. Nothing is pressed.
+ */
+test("where a form's template is attached and changed, for the owner to look at", async ({ page }, info) => {
+  const token = createSecretBox({ current: process.env.SETTINGS_ENCRYPTION_KEY! }).seal("e2e-token", "forms:api-token");
+  const rows = await sql`SELECT r.id, r.title, s.season_id FROM requirement r JOIN season_step s ON s.id = r.step_id
+                         WHERE r.kind = 'form' AND r.title IN ('Medical release', 'Travel consent')`;
+  expect(rows).toHaveLength(2);
+  const widths = info.project.name === "phone" ? [390] : [1440, 2560];
+  await sql`INSERT INTO setting (key, value) VALUES ('forms', ${sql.json({ origin: "http://127.0.0.1:9", tokenCiphertext: token.ciphertext, tokenKeyId: token.keyId })})`;
+  try {
+    for (const r of rows) for (const scheme of SCHEMES) for (const width of widths) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/staff/seasons/${r.season_id}/requirements/${r.id}`);
+      await expect(page.getByText("Don't ask for allergies, medicines or other health details: signed forms are kept for good.")).toBeVisible();
+      await settle(page);
+      const name = r.title === "Medical release" ? "form-template-attach" : "form-template-change";
+      await page.screenshot({ path: `test-results/screenshots/${name}-${scheme}-${width}.png`, fullPage: true });
+    }
+  } finally {
+    await sql`DELETE FROM setting WHERE key IN ('forms', 'forms.status')`;
+  }
 });
 
 /**

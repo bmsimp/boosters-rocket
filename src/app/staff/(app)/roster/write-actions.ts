@@ -6,10 +6,11 @@ import type { AddResult as WriteResult, PortalChange } from "@/plugins/types";
 import { NAME_MAX } from "@/lib/families/names";
 import { accountingOn } from "@/plugins";
 import { howToAdd } from "@/lib/families/how-to-add";
-import { changeByHand, moveByHand, type ByHandChange } from "@/lib/families/by-hand";
+import { changeByHand, makeActiveByHand, moveByHand, type ActiveAgainAsk, type ByHandChange } from "@/lib/families/by-hand";
+import { RETURNING_MAX } from "@/lib/families/active-again";
 
-// Staff changes to the portal's own families from the Families pages: an add, a rename or a make-inactive of a record
-// with no link, and a move, each the books' way while an accounting plugin is on (its `families.howToAdd` and
+// Staff changes to the portal's own families from the Families pages: an add, a rename, a make-inactive or a make-active
+// of a record with no link, and a move, each the books' way while an accounting plugin is on (its `families.howToAdd` and
 // `families.howToChange`) and the core's by hand otherwise. The changes in QuickBooks are its plugin's
 // (src/plugins/quickbooks/families/write-actions.ts).
 // Each action needs Roster.Family.ReadWrite, and also Roster.Read, the pages' own permission: the forms show only to
@@ -99,6 +100,27 @@ export const deactivateHereAction = staffAction(P, async (ctx, rosterTag: string
   const here = await byHand(ctx, kind === "family" ? { op: "deactivate_family", familyId: recordId } : { op: "deactivate_student", studentId: recordId });
   if (here) return here;
   return inPortal(ctx, kind === "family" ? { op: "deactivate_family", familyId: recordId } : { op: "deactivate_student", studentId: recordId }, rosterTag);
+});
+
+/** A record made active again, by hand with no books, and otherwise the books' way for one with no link. */
+async function makeActive(ctx: StaffCtx, rosterTag: string, ask: ActiveAgainAsk, inBooks: PortalChange): Promise<WriteResult> {
+  if (await accountingOn()) return inPortal(ctx, inBooks, rosterTag);
+  const r = await makeActiveByHand(ask, { actor: op(ctx).actor, ip: ctx.ip, permission: P });
+  if (r.ok) revalidatePath("/", "layout");
+  return r;
+}
+
+/** An inactive family made active again with the students ticked (issue #254); `newName`, the free name offered when another active family has its own. */
+export const activateFamilyAction = staffAction(P, async (ctx, rosterTag: string, familyId: string, studentIds: string[], newName: string | null): Promise<WriteResult> => {
+  if (!canRead(ctx) || !tag(rosterTag) || !uuid(familyId) || !Array.isArray(studentIds) || studentIds.length > RETURNING_MAX || !studentIds.every(uuid)
+    || (newName !== null && !name(newName))) return NOT_FROM_PAGE;
+  return makeActive(ctx, rosterTag, { familyId, studentIds, name: newName }, { op: "activate_family", familyId, studentIds, name: newName });
+});
+
+/** An inactive student of an active family made active again, alone (issue #254). */
+export const activateStudentAction = staffAction(P, async (ctx, rosterTag: string, studentId: string): Promise<WriteResult> => {
+  if (!canRead(ctx) || !tag(rosterTag) || !uuid(studentId)) return NOT_FROM_PAGE;
+  return makeActive(ctx, rosterTag, { studentId }, { op: "activate_student", studentId });
 });
 
 /**
