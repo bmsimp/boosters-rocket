@@ -24,7 +24,7 @@ import {
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { seedSeason } from "../helpers/season";
-import { dayFromNow, seedEvent } from "../helpers/volunteer";
+import { TWO_FAMILY_WAIT_EVENT, dayFromNow, seedEvent } from "../helpers/volunteer";
 import { recordOfCustomer } from "../helpers/app-records";
 
 /**
@@ -193,7 +193,7 @@ describe("events", () => {
     expect(mailTo(a)[0]!.text).toContain(`The club has cancelled Marching band car wash, so ${FAMILY_A.students[0]!.name} doesn't need to come.`);
     expect(mailTo(b)[0]!.text).toContain("so you don't need to come.");
     expect(leaked(JSON.stringify(mailTo(a)), b.markers)).toEqual([]);
-    expect((await loadMyVolunteering({ ...a.identity })).events).toEqual([]);
+    expect((await loadMyVolunteering({ ...a.identity })).events.map((e) => e.name)).toEqual([TWO_FAMILY_WAIT_EVENT]);
     expect((await loadMyVolunteering({ ...a.identity })).signups.map((s) => s.cancel)).toEqual(["cancelled"]);
     expect(await cancelEventAction(eventId)).toEqual({ ok: false, errors: ["This event is cancelled already."] });
     expect(await addShiftAction(eventId, SHIFT)).toEqual({ ok: false, errors: ["This event is cancelled, so it can't be changed."] });
@@ -271,7 +271,7 @@ describe("shifts", () => {
     expect(file!.content).toContain(`UID:volunteer-signup-${a.volunteer!.markers[0]}@booster-rocket`);
     expect(file!.content).toContain(`SEQUENCE:${shift.revision + 1}`);
     expect(mailTo(b)).toHaveLength(1);
-    expect((await loadMyVolunteering({ ...a.identity })).events.flatMap((e) => e.shifts.map((s) => s.id))).toEqual([other[0]!.id]);
+    expect((await loadMyVolunteering({ ...a.identity })).events.filter((e) => e.name !== TWO_FAMILY_WAIT_EVENT).flatMap((e) => e.shifts.map((s) => s.id))).toEqual([other[0]!.id]);
     expect(await cancelShiftAction(shift.id)).toEqual({ ok: false, errors: ["This shift is cancelled already."] });
     expect(await updateShiftAction(shift.id, SHIFT)).toEqual({ ok: false, errors: ["This shift is cancelled, so it can't be changed."] });
   });

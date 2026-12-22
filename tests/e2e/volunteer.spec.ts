@@ -84,7 +84,7 @@ test("staff see the shift's sign-ups by name", async ({ context, page }) => {
   const cancelEvent = page.getByRole("button", { name: "Cancel this event" });
   await cancelEvent.click();
   const ask = page.getByRole("dialog", { name: "Cancel this event?" });
-  await expect(ask.getByText("Everyone signed up for any of its shifts is emailed. This can't be undone.")).toBeVisible();
+  await expect(ask.getByText("Everyone signed up for any of its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. This can't be undone.")).toBeVisible();
   await ask.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(ask).toBeHidden();
   await expect(cancelEvent).toBeFocused();

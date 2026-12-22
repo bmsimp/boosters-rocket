@@ -1,7 +1,7 @@
 // Web Push's queue and its sending (docs/agents/push.md). Staff and worker only (STAFF_ONLY_IMPORTS in
 // tests/integration/page-guards.test.ts): it reads every device's subscription. The paths that already send the mail
 // queue a push beside it: a club message's post (and an emailed edit), in the post's own transaction; a due-date
-// reminder and a shift's day-before reminder, once their email has gone to that guardian. A push is about one person's
+// reminder, a shift's day-before reminder and the waitlist's news of a place, once their email has gone to that guardian. A push is about one person's
 // own reminder or a message every family reads, so the queue only ever names the subscriptions of the parent the email
 // went to, or of every parent a message's email would reach.
 import "server-only";
@@ -60,7 +60,7 @@ export async function queueMessagePush(tx: Tx, messageId: string, update: boolea
  * Called by a reminder's sender only, never with an id from a browser. It never throws: a push must never stop the
  * reminder emails, so a failure here queues nothing and is told only by the count.
  */
-export async function queueParentPush(parentId: string, kind: "due" | "shift", path: string, now: Date = new Date()): Promise<number> {
+export async function queueParentPush(parentId: string, kind: "due" | "shift" | "waitlist_place" | "waitlist_opened", path: string, now: Date = new Date()): Promise<number> {
   if (!PUSH_PATH.test(path)) return 0;
   try {
     return await db.transaction(async (tx) => {
