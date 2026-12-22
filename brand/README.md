@@ -78,7 +78,7 @@ except `public/integrations/boosters-rocket/`, which holds the product's own mar
 
 **QuickBooks' sizes.** Intuit publishes two rules, and the portal meets the stricter of each: design.intuit.com says
 the symbol is never drawn under 16px; the partner guidelines PDF says never under 26px, with clear space of half the
-symbol's height on every side. So the ball is drawn at 26px with 13px clear inside its tile's border (`.logo-qb` in
+symbol's height on every side. So the ball is drawn at 26px with 13px clear inside its tile's border (`.logo-roomy` in
 `src/app/booster.css`, a 64 x 54 tile on a row and 54 x 54 on the page head, larger than the others), and the full
 logo, when it is drawn, at least 2rem tall with clear space of half its ball's height. Neither is recolored, cropped,
 outlined or put on a tile of color: the ball keeps its green and white in light and dark, and the full logo changes

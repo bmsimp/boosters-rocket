@@ -6,10 +6,14 @@ import { sql } from "drizzle-orm";
 import { type Tx } from "@/lib/db/client";
 import { env } from "@/env";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
-import { recordLinks } from "@/plugins";
+import { booksNouns, recordLinks } from "@/plugins";
 
-/** What staff are told when the roster was read from another QuickBooks company after their page was opened. */
-export const ROSTER_MOVED = "The roster has been read from another QuickBooks company since this page was opened, so nothing was changed. Reload the page.";
+/** What staff are told when the roster was read from another company of the books after their page was opened. */
+export const rosterMoved = (books: string) => `The roster has been read from another ${books} company since this page was opened, so nothing was changed. Reload the page.`;
+/** The same in the name of the club's own books. */
+export const rosterMovedWords = async (tx?: Tx): Promise<string> => rosterMoved((await booksNouns(tx)).books);
+/** The same from QuickBooks' own writes. */
+export const ROSTER_MOVED = rosterMoved("QuickBooks");
 
 /**
  * A tag for the QuickBooks company the roster cache was read from, to carry in a page that offers a tick, a waiver or a

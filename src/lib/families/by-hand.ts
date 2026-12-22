@@ -4,7 +4,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { family, student } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { studentsRuleInForce } from "@/lib/parents/sessions";
-import { accountingOn } from "@/plugins";
+import { familiesByHand } from "@/plugins";
 import type { AddFamilyAsk, AddResult } from "@/plugins/types";
 import { ACTIVE_AGAIN_COPY, makeFamilyActive, makeStudentActive, RETURNING_MAX } from "./active-again";
 import { asAppFamilyId, asAppStudentId, type AppFamilyId } from "./ids";
@@ -13,10 +13,10 @@ import { followMovedStudent } from "./moved";
 import { RECORDS_LOCK } from "./records-lock";
 import { recordNameWords } from "./words";
 
-// The club's families and students kept by hand, with no books (docs/superpowers/specs/2026-11-28-accounting-plugin-design.md,
+// The club's families and students kept by hand, with no books, or with books that are only read (familiesByHand(); docs/superpowers/specs/2026-11-28-accounting-plugin-design.md,
 // section 2, "With no accounting at all"): staff add a family and a student, rename them, move a student, make
 // either inactive and make either active again. Each saves at once, under the records lock, with its audit row in the same transaction, and sends
-// nothing: no accounting plugin is on. Each checks that again under the lock, so a page drawn before the books were
+// nothing: no accounting plugin that takes them is on. Each checks that again under the lock, so a page drawn before the books were
 // turned on changes nothing. The actions take only the app's ids, each looked up again here. Staff-only: a write by any
 // family's or student's id (tests/integration/page-guards.test.ts, STAFF_ONLY_IMPORTS).
 
@@ -37,10 +37,10 @@ export const BY_HAND_COPY = {
 const refuse = (error: string): ByHandResult => ({ ok: false, errors: [error] });
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
-/** The records lock, exclusive, then whether the club still keeps no books: the first thing every change here does. */
+/** The records lock, exclusive, then whether families are still kept by hand: the first thing every change here does. */
 async function lockByHand(tx: Tx): Promise<boolean> {
   await tx.execute(sql`select pg_advisory_xact_lock(${RECORDS_LOCK})`);
-  return (await accountingOn(tx)) === null;
+  return familiesByHand(tx);
 }
 
 /** A refusal for a name another active family has (compared as nameKey() does), with the first free one offered. */

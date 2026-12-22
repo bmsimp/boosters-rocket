@@ -5,7 +5,8 @@ import { listRoles, listStaff } from "@/lib/staff/roles";
 import { readStoredSettings } from "@/lib/parents/settings";
 import { parentProviderSummaries, providerSummaries, type ParentProviderKey, type ProviderSummary } from "@/lib/auth/providers";
 import { mailAttention, mailSummary } from "@/lib/mail/settings";
-import { installedPlugin } from "@/plugins";
+import { accountingPlugins, installedPlugin } from "@/plugins";
+import type { PluginLogo } from "@/plugins/types";
 import { apiFailing, formsSummary } from "@/lib/forms/settings";
 import { healthReport } from "@/lib/health/report";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
@@ -19,7 +20,7 @@ import { lastBackup } from "@/lib/health/backup";
 import { BACKUP_OLD_MS } from "@/lib/health/report";
 import { portalSigninOn } from "@/lib/staff/signin/state";
 import { credentialStanding } from "@/lib/auth/secret-expiry";
-import type { IntegrationKey, PageKey, SettingsItem } from "./sections";
+import type { PageKey, SettingsItem } from "./sections";
 import { registrationView } from "@/lib/connect/registration";
 
 /**
@@ -46,9 +47,9 @@ export function ago(at: Date, now = new Date()): string {
 }
 
 /** The rows of the Integrations page, by the systems they are for. */
-export type IntegrationRowKey = "quickbooks" | "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "staff-portal" | "parent-google" | "parent-microsoft" | "square" | "connect";
-export type IntegrationRow = {
-  key: IntegrationRowKey; item: IntegrationKey; name: string; does: string; status: Status;
+export type IntegrationRowKey = "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "staff-portal" | "parent-google" | "parent-microsoft" | "square" | "connect";
+type RowOf<K> = K & {
+  item: string; name: string; does: string; status: Status;
   /** A second label beside the name ("Sandbox"), or null. */
   badge: string | null;
   /** Where the row leads: its page, and for staff sign-in the provider's card on it. */
@@ -56,21 +57,22 @@ export type IntegrationRow = {
   /** For a credential with a date ("Certificate expires"), the date itself, which the page draws as a CalendarDate. */
   expires: { what: string; iso: string } | null;
 };
+/** A row, by the system it is for: the core's own mark by its key, or an accounting plugin's, which brings its mark. */
+export type IntegrationRow = RowOf<{ key: IntegrationRowKey; logo?: undefined }> | RowOf<{ key: string; logo: PluginLogo }>;
 
 /** The Health page's lines, read once a request: the rail counts them, and the Health and integration pages show them. */
 export const healthLines = cache(() => healthReport());
 
-const QB_DOES = "Reads families, students and invoices; sends the names and changes staff make on the roster.";
-
 /**
- * QuickBooks' status is its plugin's (slot `settings.status`, slice P7). It takes in its Health line too (a change stuck
+ * An accounting system's row, in its plugin's own words and mark (`offer`). Its status is its plugin's (slot `settings.status`, slice P7). It takes in its Health line too (a change stuck
  * on its way there, a check that failed), so the row, the page's badge, the rail and the Overview never say "Connected"
  * while the page itself says it needs attention.
  */
-export const quickbooksRow = cache(async (): Promise<IntegrationRow> => {
-  const status = installedPlugin("quickbooks")?.slots["settings.status"];
+export const accountingRow = cache(async (key: string): Promise<IntegrationRow> => {
+  const p = accountingPlugins().find((x) => x.key === key)!;
+  const status = p.slots["settings.status"];
   const { status: s, badge } = status ? await status(await healthLines()) : { status: { tone: "neutral" as const, words: "Not set up" }, badge: null };
-  return { key: "quickbooks", item: "quickbooks", name: "QuickBooks Online", does: QB_DOES, status: s, href: "/staff/settings/quickbooks", expires: null, badge };
+  return { key: p.key, logo: p.offer.logo, item: p.settings ?? p.key, name: p.name, does: p.offer.does, status: s, href: p.offer.href, expires: null, badge };
 });
 
 export const documensoRow = cache(async (): Promise<IntegrationRow> => {
@@ -179,13 +181,14 @@ export const connectRow = cache(async (): Promise<IntegrationRow> => {
 /** The rows of the integrations a person may see, in the page's order. */
 export async function integrationRows(items: readonly SettingsItem[]): Promise<IntegrationRow[]> {
   const keys = new Set(items.map((i) => i.key));
-  const [qb, doc, mail, signin, pg, pm, sq, brc] = await Promise.all([
-    keys.has("quickbooks") ? quickbooksRow() : null, keys.has("forms") ? documensoRow() : null,
+  const books = accountingPlugins().filter((p) => p.settings !== null && keys.has(p.settings as SettingsItem["key"]));
+  const [accounting, doc, mail, signin, pg, pm, sq, brc] = await Promise.all([
+    Promise.all(books.map((p) => accountingRow(p.key))), keys.has("forms") ? documensoRow() : null,
     keys.has("mail") ? mailRows() : [], keys.has("sign-in") ? signInRows() : [],
     keys.has("parent-google") ? parentProviderRow("parent-google") : null, keys.has("parent-microsoft") ? parentProviderRow("parent-microsoft") : null, keys.has("square") ? storeRow("square") : null,
     keys.has("connect") ? connectRow() : null,
   ]);
-  return [...(qb ? [qb] : []), ...(doc ? [doc] : []), ...mail, ...signin, ...(pg ? [pg] : []), ...(pm ? [pm] : []), ...(sq ? [sq] : []), ...(brc ? [brc] : [])];
+  return [...accounting, ...(doc ? [doc] : []), ...mail, ...signin, ...(pg ? [pg] : []), ...(pm ? [pm] : []), ...(sq ? [sq] : []), ...(brc ? [brc] : [])];
 }
 
 /**
@@ -200,11 +203,11 @@ export function systemStatus(rows: IntegrationRow[]): Status {
 }
 
 /** The systems a person may see, each with its status, for the rail's Integrations line and the Overview. */
-export async function systemStatuses(items: readonly SettingsItem[]): Promise<{ item: IntegrationKey; status: Status }[]> {
+export async function systemStatuses(items: readonly SettingsItem[]): Promise<{ item: string; status: Status }[]> {
   // Boosters Rocket Connect not registered isn't something left to set up: a club on its own apps never needs it, so it
   // counts only once it is (or waits for its id), and its row on Integrations says the rest. The same for the parents'
   // Google and Microsoft: a club may want neither.
-  const optional: readonly IntegrationKey[] = ["connect", "parent-google", "parent-microsoft"];
+  const optional: readonly string[] = ["connect", "parent-google", "parent-microsoft"];
   const rows = (await integrationRows(items)).filter((r) => !(optional.includes(r.item) && r.status.tone === "neutral"));
   const items4 = [...new Set(rows.map((r) => r.item))];
   return items4.map((item) => ({ item, status: systemStatus(rows.filter((r) => r.item === item)) }));

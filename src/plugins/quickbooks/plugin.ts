@@ -25,6 +25,15 @@ export const quickbooks = {
   // inactive after the balance read, the phone and address update, the email field update, and the buy-out invoice's
   // create and void.
   abilities: ACCOUNTING_ABILITIES,
+  offer: {
+    // Drawn at Intuit's smallest allowed size, 26px, with half its height clear on every side (brand/README.md).
+    logo: { src: "/integrations/quickbooks/qb-ball.svg", size: 26, roomy: true },
+    setupHint: "Families see what they owe and pay online. The first Admin connects it after setup.",
+    turnOnHint: "Shows each family its invoices with a Pay button. You connect it next.",
+    does: "Reads families, students and invoices; sends the names and changes staff make on the roster.",
+    href: "/staff/settings/quickbooks",
+    connectHref: "/staff/settings/quickbooks/setup",
+  },
   permissions: [
     { name: "Settings.QuickBooks.ReadWrite", adminOnly: true, own: true },
     { name: "Finance.Balance.Read", adminOnly: false, own: true },
@@ -139,6 +148,10 @@ export const quickbooks = {
       list: async (o) => (await import("@/plugins/quickbooks/families/families-page")).quickbooksFamiliesPage(o),
       family: async (o) => (await import("@/plugins/quickbooks/families/family-page")).quickbooksFamilyPage(o),
     },
+    // The three pages accounting plugins share (the Xero spec, section 5), each guarded by the core's thin page: today's.
+    "staff.balances": async (o) => (await import("@/plugins/quickbooks/families/balances-page")).quickbooksBalancesPage(o),
+    "staff.links": async (o) => (await import("@/plugins/quickbooks/links/links-page")).quickbooksLinksPage(o),
+    "parent.payments": async (ctx) => (await import("@/plugins/quickbooks/parent/payments-page")).quickbooksPaymentsPage(ctx),
     // The Families pages' own changes (slice P7): a record with no link changed in the portal only under the roster's
     // lock (changeInPortal()), and a student moved, sent to QuickBooks for a linked one (moveStudent()).
     "families.howToChange": {
