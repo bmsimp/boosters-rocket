@@ -1294,13 +1294,21 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       await expect(page.getByRole("link", { name: "Review moving this store" })).toHaveAttribute("href", "/staff/store/items/move"); // its own page: store-move.spec.ts
     }
     await page.setViewportSize(size);
-    // QuickBooks turned off and on again since: the move isn't offered, and staff read why.
-    await sql`INSERT INTO setting (key, value) VALUES ('store.books_move', ${sql.json({ state: "left", why: "books_turned_on", at: new Date().toISOString() })})`;
+    // One of them tied to a product already in the store from QuickBooks: nothing can move, and Store settings sends no one back here.
+    await sql`UPDATE qbo_store_item SET item_qbo_id = '9201' WHERE item_id = ${E2E_STORE.hoodie}`;
     await page.goto("/staff/store/items");
-    await expect(page.getByText("This store's items can't be moved to QuickBooks")).toBeVisible();
+    await expect(page.getByText("A product chosen here is already in the store from QuickBooks, so these items can't move, but an Admin can choose QuickBooks in Store settings instead.")).toBeVisible();
     await settle(page);
-    await page.screenshot(shot("store-q1-stays", info.project.name));
-    await sql`DELETE FROM setting WHERE key = 'store.books_move'`;
+    await page.screenshot(shot("store-q1-already-there", info.project.name));
+    await page.goto("/staff/settings/store");
+    for (const [place, words] of [["QuickBooks Online", "Your current items leave the store, and none of them moves with it."], ["Square", "Your items won't move with the store,"]] as const) {
+      await page.getByRole("radio", { name: new RegExp(`^${place}`) }).check();
+      await expect(page.getByText(words)).toBeVisible();
+      await expect(page.locator("main").getByRole("link", { name: "Open Store items" })).toHaveCount(0);
+      await settle(page);
+      await page.screenshot(shot(`store-q1-settings-already-there-${place === "Square" ? "other" : "books"}`, info.project.name));
+    }
+    await sql`UPDATE qbo_store_item SET item_qbo_id = '9206' WHERE item_id = ${E2E_STORE.hoodie}`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "quickbooks" })} WHERE key = 'store.where'`;
 
     await page.goto("/staff/settings/store");
@@ -1313,8 +1321,8 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await expect(page.getByText("To bring items along, use Store items instead.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-move", info.project.name));
-    await page.getByRole("radio", { name: /^Square/ }).check(); // any other choice gives the move up too
-    await expect(page.getByText("Your items can't move to QuickBooks after this")).toBeVisible();
+    await page.getByRole("radio", { name: /^Square/ }).check(); // any other choice leaves the items too
+    await expect(page.getByText("Your items won't move with the store, and you can't choose the portal's store again while QuickBooks Online is on.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-other", info.project.name));
   } finally {
@@ -1322,7 +1330,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;
     await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205', '9206') AND realm_id = ${REALM}`;
     await sql`DELETE FROM qbo_store_item WHERE item_id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie})`;
-    await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks', 'quickbooks.items.read', 'store.books_move')`;
+    await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks', 'quickbooks.items.read')`;
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }
