@@ -6,9 +6,10 @@ import { howYouSignIn } from "@/lib/parents/signin-settings-copy";
 import { getParentSettings } from "@/lib/parents/settings";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { myFamilyNames } from "@/lib/parents/my-family-names";
+import { myHealthRows } from "@/lib/student-health/my-health";
 import { getClubSettings } from "@/lib/settings/club";
 import { Card, KeyValue, LinkButton, PageHeader } from "../../components/ui";
-import { DetailsBox, NotSetUpBox, StudentsBox } from "../family-boxes";
+import { DetailsBox, NotSetUpBox, StudentHealthBoxes, StudentsBox } from "../family-boxes";
 
 export const metadata = { title: "Family" };
 
@@ -24,15 +25,15 @@ export default async function FamilyPage() {
   const many = ctx.families.length > 1;
   // The person's own families come from the session (their open guardian rows), never from the page, and each is named
   // from the app's own record through the person's own row (myFamilyNames()), the way the chooser names them.
-  const [family, club, ownEmail, app, passkey, settings, names] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
-    hasPasskey(ctx.parentId), getParentSettings(), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null]);
+  const [family, club, ownEmail, app, passkey, settings, names, health] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
+    hasPasskey(ctx.parentId), getParentSettings(), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null, myHealthRows(ctx.familyId)]);
   const others = names ? ctx.families.filter((f) => f.guardianId !== ctx.guardianId).map((f) => names.get(f.guardianId)).filter((n): n is string => !!n) : [];
   return (
     <main className="wrap single family-page">
       <PageHeader title={family ? family.name : "Your family"} />
       {family ? (
         <>
-          {family.students && <StudentsBox students={family.students} />}
+          {health?.length ? <StudentHealthBoxes rows={health} /> : family.students && <StudentsBox students={family.students} />}
           <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} ownEmail={ownEmail && "below"} showEmail={false} />
         </>
       ) : <NotSetUpBox treasurerEmail={club.treasurerEmail} />}

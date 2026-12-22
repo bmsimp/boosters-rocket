@@ -19,6 +19,7 @@ import { myCalendar } from "@/lib/calendar/my-calendar";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { clockIn, comingUp } from "./calendar/items";
 import { HomeComingUp } from "./calendar/coming-up";
+import { myHealthRows } from "@/lib/student-health/my-health";
 import { storeWhere } from "@/lib/store/where";
 import { HomeStoreCard } from "./store/home-card";
 
@@ -57,6 +58,8 @@ export default async function ParentHome() {
   const today = await clubToday();
   // The club store's card, while the club has a store (the store spec, the owner's answer 3).
   const storeOpen = family ? (await storeWhere()).kind !== "none" : false;
+  // Which students still have no health details, while the club keeps them: never what any hold.
+  const health = family ? ((await myHealthRows(ctx.familyId)) ?? []).filter((r) => r.checkedOn === null) : [];
   const coming = family ? comingUp(await myCalendar({ familyId: ctx.familyId, parentId: ctx.parentId }, today, daysAfter(today, 7 * 8 - 1)), today, clockIn(club.timeZone)) : [];
   if (!family) {
     const first = firstName(ctx.name);
@@ -82,7 +85,7 @@ export default async function ParentHome() {
         {offer.offered && <PasskeyOffer portalOrigin={offer.portalOrigin} />}
         {messages && <HomeMessages summary={messages} />}
         <div className="home-lists">
-          <HomeToDo money={money} season={season} students={family.students} paymentsByHand={(await paymentTracking()).kind === "byHand"} />
+          <HomeToDo money={money} season={season} students={family.students} health={health} paymentsByHand={(await paymentTracking()).kind === "byHand"} />
           {storeOpen && <HomeStoreCard familyId={ctx.familyId} />}
           <HomeComingUp items={coming} today={today} />
           <HomeStudents students={family.students} season={season} />

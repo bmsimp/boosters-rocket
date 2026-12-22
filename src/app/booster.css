@@ -1025,6 +1025,14 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
   .bar, .checkin-tools { display: none; }
   .checkin-sheet .box { border: 0; box-shadow: none; }
 }
+/* Students' health details: as typed, and a trip sheet that prints black on white, whatever the theme, a student never split. */
+.health-facts dd { white-space: pre-line; overflow-wrap: anywhere; }
+.health-presses { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s4); }
+@media print {
+  .staff-frame:has(.health-sheet) :is(.staff-rail, .compact-rail, .hub-back, .page-back, .page-actions, footer), body:has(.health-sheet) :is(.bar, .staff-tabs) { display: none; }
+  .health-sheet, .health-sheet * { color: black; background: none; }
+  .health-sheet .box { border: 0; box-shadow: none; padding-inline: 0; break-inside: avoid; }
+}
 /* Paying instead of volunteering: the amount said once, large, then what happens when the guardian confirms. */
 .buyout-amount { font-size: var(--text-2xl); font-weight: 600; letter-spacing: -0.025em; margin-top: var(--s2); }
 .buyout-points { margin: var(--s2) 0 0 var(--s4); }

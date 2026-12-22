@@ -1,4 +1,6 @@
 import type { MyContact, MyStudent } from "@/lib/parents/my-family";
+import type { MyHealthRow } from "@/lib/student-health/my-health";
+import { CalendarDate } from "../components/calendar-date";
 import { Card } from "../components/ui/card";
 import { KeyValue } from "../components/ui/key-value";
 import { LinkButton } from "../components/ui/button";
@@ -20,6 +22,17 @@ export function StudentsBox({ students }: { students: MyStudent[] }) {
       </List>
     </Card>
   );
+}
+
+/** Each student with the way to their health details (src/lib/student-health): in place of StudentsBox while the club keeps them. */
+export function StudentHealthBoxes({ rows }: { rows: MyHealthRow[] }) {
+  return rows.map((s) => (
+    <Card key={s.studentId} title={s.name} titleId={`stu-${s.studentId}`}>
+      <List>
+        <ListRow href={`/family/health/${s.studentId}`} title="Health details" meta={s.checkedOn ? <span>Checked <CalendarDate iso={s.checkedOn} /></span> : "Not added yet"} />
+      </List>
+    </Card>
+  ));
 }
 
 /** Who to ask about a change, mid-sentence: the treasurer at their address when the club has set one, otherwise the club. */
