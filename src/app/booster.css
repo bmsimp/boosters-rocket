@@ -1672,9 +1672,10 @@ body { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
 /* A page with no tab bar (staff, sign-in) keeps no room for one at any width. */
 body:not(:has(> nav.tabs)) { padding-bottom: env(safe-area-inset-bottom); }
 
-/* Install hint (src/app/components/pwa/install-hint.tsx) */
-.install-hint .install-first { margin-top: var(--s3); }
-.install-hint .steps-list { margin-top: var(--s3); }
+/* Install hint (src/app/components/pwa/install-hint.tsx), and the same steps in Home's notifications offer
+   (src/app/(parent)/notification-offer.tsx) */
+:is(.install-hint, .notification-offer) .install-first { margin-top: var(--s3); }
+:is(.install-hint, .notification-offer) .steps-list { margin-top: var(--s3); }
 .install-hint .install-actions { margin-top: var(--s4); }
 .install-icon { width: 20px; height: 20px; vertical-align: -4px; }
 /* Under the sign-in form: set apart from it, and its buttons in a row, not the form's full-width ones. */

@@ -150,7 +150,8 @@ describe("provider certificates", () => {
   it("maps file names both ways and refuses anything else", () => {
     expect(certificateFileName("staff-microsoft")).toBe("booster-rocket-staff.cer");
     expect(certificateKeyForFile("booster-rocket-staff.cer")).toBe("staff-microsoft");
-    expect(certificateKeyForFile("booster-rocket-parents.cer")).toBeNull();
+    expect(certificateFileName("parent-microsoft")).toBe("booster-rocket-parents.cer");
+    expect(certificateKeyForFile("booster-rocket-parents.cer")).toBe("parent-microsoft");
     expect(certificateKeyForFile("../x.cer")).toBeNull();
   });
 });

@@ -57,3 +57,16 @@ describe("parseProviderForm", () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe("parseProviderForm, the parents' apps", () => {
+  it("reads the same values under the parents' own keys", () => {
+    expect(parseProviderForm("parent-microsoft", { tenantId: T.toUpperCase(), clientId: C })).toEqual({ ok: true, draft: { key: "parent-microsoft", config: { tenantId: T, clientId: C } } });
+    expect(parseProviderForm("parent-google", { clientId: G, secret: " s ", secretExpiresAt: "2028-11-08" }))
+      .toEqual({ ok: true, draft: { key: "parent-google", config: { clientId: G }, secret: "s", secretExpiresAt: new Date("2028-11-08T00:00:00Z") } });
+  });
+
+  it("asks for the directory's own ID, without the staff app's warning about any account", () => {
+    const r = parseProviderForm("parent-microsoft", { tenantId: "common", clientId: C });
+    expect(r).toEqual({ ok: false, errors: ["Directory (tenant) ID must be a value like 0f8fad5b-d9cb-469f-a165-70867728950e. Copy it from the app's Overview page."] });
+  });
+});
