@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll } from "vitest";
-import { checkMicrosoft, checkFor } from "@/lib/auth/provider-checks";
+import { checkMicrosoft, checkParentGoogle, checkFor } from "@/lib/auth/provider-checks";
+import { parentReturnAddress } from "@/lib/auth/parent-provider-address";
 import { generateCertificate } from "@/lib/auth/certificate-crypto";
 
 const T = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -90,5 +91,60 @@ describe("redirects never carry the assertion", () => {
     const r = await checkMicrosoft({ tenantId: T, clientId: C }, key, f);
     expect((f.mock.calls[0] as unknown as [string, RequestInit])[1].redirect).toBe("error");
     expect(!r.ok && r.message).toMatch(/Couldn't reach Microsoft/);
+  });
+});
+
+describe("checkParentGoogle", () => {
+  const G = { clientId: "x.apps.googleusercontent.com" };
+  const google = (status: number, error: string, error_description = "") => vi.fn(async () => json(status, { error, error_description }));
+
+  it("offers Google a made-up code with the app's values and this portal's redirect URI, and takes 'bad code' as a yes", async () => {
+    const f = google(400, "invalid_grant", "Malformed auth code.");
+    expect(await checkParentGoogle(G, "the-secret", f)).toEqual({ ok: true });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://oauth2.googleapis.com/token");
+    expect(init.redirect).toBe("error");
+    expect(Object.fromEntries(new URLSearchParams(String(init.body)))).toEqual({ grant_type: "authorization_code", code: "portal-check", client_id: G.clientId,
+      client_secret: "the-secret", redirect_uri: parentReturnAddress("parent-google") });
+  });
+
+  it.each([
+    [401, "invalid_client", "The OAuth client was not found.", /doesn't know that client ID/],
+    [401, "invalid_client", "Unauthorized", /refused the client secret/],
+    [400, "redirect_uri_mismatch", "Bad Request", /doesn't have this portal's redirect URI/],
+    [400, "unauthorized_client", "Unauthorized", /refused these values \(unauthorized_client\)/],
+    [503, "backend_error", "", /Couldn't reach Google/],
+  ])("explains %s %s (%s)", async (status, error, description, words) => {
+    const r = await checkParentGoogle(G, "the-secret", google(status, error, description));
+    expect(!r.ok && r.message).toMatch(words);
+    expect(!r.ok && r.message).toContain("Nothing was saved.");
+    expect(JSON.stringify(r)).not.toContain("the-secret");
+  });
+
+  it("never takes an answer it doesn't know as a yes, nor repeats what isn't Google's own error code", async () => {
+    expect(await checkParentGoogle(G, "s", vi.fn(async () => json(200, {})))).toMatchObject({ ok: false });
+    expect(await checkParentGoogle(G, "s", vi.fn(async () => new Response("<html>", { status: 200 })))).toMatchObject({ ok: false });
+    const r = await checkParentGoogle(G, "s", google(400, "<b>odd</b>"));
+    expect(!r.ok && r.message).toContain("(HTTP 400)");
+  });
+
+  it("says so when Google can't be reached", async () => {
+    const r = await checkParentGoogle(G, "s", async () => { throw new TypeError("fetch failed"); });
+    expect(!r.ok && r.message).toMatch(/Couldn't reach Google/);
+  });
+});
+
+describe("checkFor, the parents' apps", () => {
+  it("asks Google for the parents' app, though the staff one is never asked about", async () => {
+    const f = vi.fn(async () => json(400, { error: "invalid_grant" }));
+    expect(await checkFor({ key: "parent-google", config: { clientId: "x.apps.googleusercontent.com" }, secret: "s" }, f)).toEqual({ ok: true });
+    expect(f).toHaveBeenCalledOnce();
+  });
+
+  it("asks Microsoft in the directory the app is registered in, and names no script when the certificate isn't there", async () => {
+    const f = vi.fn(async () => aad(700027));
+    const r = await checkFor({ key: "parent-microsoft", config: { tenantId: T, clientId: C }, assertion: key }, f);
+    expect((f.mock.calls[0] as unknown as [string])[0]).toBe(`https://login.microsoftonline.com/${T}/oauth2/v2.0/token`);
+    expect(r).toEqual({ ok: false, message: "Microsoft doesn't have this certificate on the app yet. Upload it, wait a minute, and try again." });
   });
 });

@@ -15,17 +15,19 @@ export const metadata = { title: "Integrations" };
 export const dynamic = "force-dynamic";
 
 /** The kinds of system, in the page's order, each with what it is for and its one rule. */
-const KINDS: { item: IntegrationKey; id: string; title: string; lede: string; rule: string }[] = [
+const KINDS: { items: readonly IntegrationKey[]; id: string; title: string; lede: string; rule: string }[] = [
   // In words that fit any accounting system (the spec's decision 3; mock, screen 2a): the row under it names the one on.
-  { item: "quickbooks", id: "accounting", title: "Accounting", lede: "Where the club's books are. The portal reads each family's invoices from them and sends only the changes staff ask for.",
+  { items: ["quickbooks"], id: "accounting", title: "Accounting", lede: "Where the club's books are. The portal reads each family's invoices from them and sends only the changes staff ask for.",
     rule: "One accounting system is on at a time, with one company in it." },
-  { item: "forms", id: "forms", title: "Forms and signing", lede: "Families can sign forms in the portal with nothing to set up. Connect Documenso if a form needs its own PDF.", rule: "The club's own Documenso, at the address you give." },
-  { item: "mail", id: "mail", title: "Outgoing mail", lede: "How sign-in codes, password links, welcome emails and reminders reach parents.", rule: "One way of sending is used at a time." },
-  { item: "sign-in", id: "staff-sign-in", title: "Staff sign-in", lede: "How board members and directors sign in. Parents sign in with the portal's own passwords and codes, under Parent sign-ins.",
+  { items: ["forms"], id: "forms", title: "Forms and signing", lede: "Families can sign forms in the portal with nothing to set up. Connect Documenso if a form needs its own PDF.", rule: "The club's own Documenso, at the address you give." },
+  { items: ["mail"], id: "mail", title: "Outgoing mail", lede: "How sign-in codes, password links, welcome emails and reminders reach parents.", rule: "One way of sending is used at a time." },
+  { items: ["sign-in"], id: "staff-sign-in", title: "Staff sign-in", lede: "How board members and directors sign in. Parents sign in with the portal's own passwords and codes, under Parent sign-ins.",
     rule: "Staff can sign in with any that are on." },
-  { item: "square", id: "store", title: "Store", lede: "Where the club's store is: its items, sizes and stock, and the page families pay on.",
+  { items: ["parent-google", "parent-microsoft"], id: "parent-sign-in", title: "Parent sign-in", lede: "Other ways parents can sign in, beside the portal's own passwords and passkeys.",
+    rule: "Use either, both or neither. Each needs an app of its own, not the staff one." },
+  { items: ["square"], id: "store", title: "Store", lede: "Where the club's store is: its items, sizes and stock, and the page families pay on.",
     rule: "One store is used at a time, chosen on Store settings." },
-  { item: "connect", id: "connect", title: "Boosters Rocket Connect", lede: "Lets QuickBooks and Square connect through Boosters Rocket's shared apps, so the club needs no app of its own.",
+  { items: ["connect"], id: "connect", title: "Boosters Rocket Connect", lede: "Lets QuickBooks and Square connect through Boosters Rocket's shared apps, so the club needs no app of its own.",
     rule: "One registration for this portal, whatever it connects." },
 ];
 
@@ -67,7 +69,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
   const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
   return (
     <main className="wrap single integrations-page">
-      <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it." />
+      <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and sign-in providers the portal works with. Open one to set it up, change it or check it." />
       {payments && turnedOff && <Notice tone="done">{turnedOff}</Notice>}
       {payments && (
         // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
@@ -86,7 +88,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
         </section>
       )}
       {KINDS.map((k) => {
-        const mine = rows.filter((r) => r.item === k.item);
+        const mine = rows.filter((r) => k.items.includes(r.item));
         if (mine.length === 0) return null;
         return (
           <section key={k.id} className="integration-kind" aria-labelledby={`kind-${k.id}-h`} data-kind={k.id}>
