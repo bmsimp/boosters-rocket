@@ -4,7 +4,8 @@ import { parentAction, type ParentCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { addToBag, checkoutBag, setBagQuantity, type Shopper } from "@/lib/store/bag";
 import { checkMyOrder } from "@/lib/store/states";
-import { MAX_QUANTITY } from "@/lib/store/rules";
+import { MAX_QUANTITY, sourceText } from "@/lib/store/rules";
+import { ADDRESS_FIELDS, checkAddress, type ShipAddress } from "@/lib/store/shipping-rules";
 
 // The club store's presses for the signed-in parent (docs/superpowers/specs/2026-11-29-store-plugin-design.md,
 // section 2). Whose bag and whose orders is decided from the session alone (ctx.familyId): no argument names a family.
@@ -39,10 +40,30 @@ export const setBagQuantityAction = parentAction(async (ctx, lineId: unknown, q:
   return r;
 });
 
-/** Checks out the family's whole bag. `seenStamp`: the bag's stamp as the Bag page drew it. Answers where to go next. */
-export const checkoutAction = parentAction(async (ctx, seenStamp: unknown): Promise<{ ok: true; go: string } | { ok: false; errors: string[] }> => {
+/** The address typed on the Bag page, its parts as one line of plain text each; null for anything the page doesn't send. */
+function typedAddress(v: unknown): ShipAddress | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v) || Object.keys(v).length !== ADDRESS_FIELDS.length) return null;
+  const given = v as Record<string, unknown>;
+  if (!ADDRESS_FIELDS.every((f) => typeof given[f] === "string" && (given[f] as string).length <= 400)) return null;
+  return Object.fromEntries(ADDRESS_FIELDS.map((f) => [f, sourceText(given[f], 400, { oneLine: true })])) as ShipAddress;
+}
+
+/**
+ * Checks out the family's whole bag. `seenStamp`: the bag's stamp as the Bag page drew it, for the choice made there.
+ * `shipTo`: the address to ship it to, or null to pick it up; it names no one's record, and is kept with this order
+ * alone. Answers where to go next.
+ */
+export const checkoutAction = parentAction(async (ctx, seenStamp: unknown, shipTo: unknown = null): Promise<{ ok: true; go: string } | { ok: false; errors: string[] }> => {
   if (typeof seenStamp !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(seenStamp)) return NOT_FROM_PAGE as { ok: false; errors: string[] };
-  const r = await checkoutBag(shopper(ctx), seenStamp);
+  let to: ShipAddress | null = null;
+  if (shipTo !== null) {
+    const typed = typedAddress(shipTo);
+    if (!typed) return NOT_FROM_PAGE as { ok: false; errors: string[] };
+    const checked = checkAddress(typed);
+    if (!checked.ok) return { ok: false, errors: Object.values(checked.errors) };
+    to = checked.address;
+  }
+  const r = await checkoutBag(shopper(ctx), seenStamp, to);
   refresh();
   return r.ok ? { ok: true, go: r.go } : r;
 });

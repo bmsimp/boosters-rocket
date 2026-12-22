@@ -1,9 +1,10 @@
 import { and, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { backupRequest, calendarMail, familyMoney, formReminderClaim, formReminderRound, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
+import { backupRequest, calendarMail, familyMoney, formReminderClaim, formReminderRound, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storeOrder, storeOrderAddress, storePhoto, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { RATE_LIMITS, type RateLimitKind } from "@/lib/parents/rate-limit";
 import { CODE_TTL_MS, RESEND_AFTER_MS } from "@/lib/parents/signin-codes";
+import { removeAddresses } from "@/lib/store/shipping";
 import { cleanUpSecondSteps, secondStepPeopleToClean } from "@/lib/parents/authenticator";
 
 export const CLEANUP_JOB = "cleanup.daily";
@@ -19,6 +20,8 @@ export const FINISHED_WRITES_DAYS = 30;
 export const HELD_MESSAGE_FILE_HOURS = 24;
 /** A photo uploaded for a store item's form and never saved with an item (still held by its uploader) is kept this long. */
 export const HELD_STORE_PHOTO_HOURS = 24;
+/** A shipped store order's address is kept this long after the order was sent, or refunded. */
+export const SHIP_ADDRESS_DAYS = 90;
 /** The mail rows of a message's version (who it was emailed to, and what failed) are kept this long after the version was saved. */
 export const MESSAGE_MAIL_DAYS = 90;
 /** The mail rows of a cancelled or changed club event (who it was emailed to, and what failed) are kept this long after they were queued. */
@@ -40,7 +43,7 @@ export const RETIRED_SETTINGS: readonly string[] = [];
 export type CleanupCounts = {
   staffSessions: number; parentSessions: number; signinCodes: number; signinLinks: number; staffLinks: number; unfinishedAuthenticators: number; spentBackupCodes: number; rememberedDevices: number; rateLimitEvents: number;
   emailChanges: number; familyMoney: number; jobRuns: number; reminderClaims: number; writeQueue: number; verifications: number; retiredSettings: number;
-  heldMessageFiles: number; messageMail: number; calendarMail: number; backupRequests: number; heldStorePhotos: number; callCounts: number;
+  heldMessageFiles: number; messageMail: number; calendarMail: number; backupRequests: number; heldStorePhotos: number; shipAddresses: number; callCounts: number;
 };
 const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   staffSessions: ["expired staff session", "expired staff sessions"], parentSessions: ["expired parent session", "expired parent sessions"],
@@ -62,6 +65,7 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   calendarMail: ["record of a club event emailed over 90 days ago", "records of club events emailed over 90 days ago"],
   backupRequests: ["request to the backup service finished over 90 days ago", "requests to the backup service finished over 90 days ago"],
   heldStorePhotos: ["photo uploaded for a store item and never saved", "photos uploaded for store items and never saved"],
+  shipAddresses: ["shipped store order's address, sent or refunded over 90 days ago", "shipped store orders' addresses, sent or refunded over 90 days ago"],
   callCounts: ["count of calls to QuickBooks older than 90 days", "counts of calls to QuickBooks older than 90 days"],
 };
 
@@ -72,7 +76,7 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
  */
 export const CLEANED_TABLES = ["staff_auth_session", "parent_auth_session", "signin_code", "parent_signin_token", "staff_signin_token", "parent_authenticator", "parent_backup_code", "parent_device", "rate_limit_event", "parent_email_change", "family_money", "job_run",
   "form_reminder_claim", "form_reminder_round", "requirement_reminder", "write_queue", "staff_auth_verification", "parent_auth_verification",
-  "message_file", "message_mail", "calendar_mail", "backup_request", "store_photo", "qbo_call_count"] as const;
+  "message_file", "message_mail", "calendar_mail", "backup_request", "store_photo", "store_order_address", "qbo_call_count"] as const;
 export const KEPT_TABLES: Record<string, string> = {
   staff_auth_user: "Better Auth's staff accounts", staff_auth_account: "Better Auth's staff accounts",
   staff_auth_passkey: "a staff member's passkeys, gone with their sign-in account when portal sign-in is turned off; the passkey library's challenges live in staff_auth_verification, deleted when expired",
@@ -175,6 +179,8 @@ export function describeCleanup(c: CleanupCounts): string {
  *   HELD_MESSAGE_FILE_HOURS: a post or an edit takes up only the files its form holds now. A posted file stays.
  * - A photo uploaded for a store item's form and never saved with an item, still held by whoever uploaded it, older than
  *   HELD_STORE_PHOTO_HOURS. A photo an item shows stays.
+ * - A shipped store order's address SHIP_ADDRESS_DAYS after the order was sent, or refunded: whichever came first. Each
+ *   leaves its own audit row, without the address. One not sent yet stays; one that closed unpaid went with the closing.
  * - A staff set-up link STAFF_LINK_DAYS past its expiry.
  * - The mail rows of a message's version saved more than MESSAGE_MAIL_DAYS ago: staff read who a version was emailed
  *   to, and what failed, while it is news. The message and its versions stay.
@@ -271,6 +277,9 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
   const heldStorePhotos = n(await tx.delete(storePhoto).where(and(isNotNull(storePhoto.heldBy),
     lt(storePhoto.uploadedAt, new Date(now.getTime() - HELD_STORE_PHOTO_HOURS * 3_600_000)),
     notExists(tx.select({ one: sql`1` }).from(storeItem).where(eq(storeItem.photoId, storePhoto.id))))).returning({ id: storePhoto.id }));
+  const addressGone = new Date(now.getTime() - SHIP_ADDRESS_DAYS * 86_400_000);
+  const shipAddresses = await removeAddresses(tx, inArray(storeOrderAddress.orderId, tx.select({ id: storeOrder.id }).from(storeOrder)
+    .where(or(lt(storeOrder.sentAt, addressGone), and(eq(storeOrder.state, "refunded"), lt(storeOrder.closedAt, addressGone))))), "past_its_time", CLEANUP_ACTOR);
   const mailGone = n(await tx.delete(messageMail).where(inArray(messageMail.versionId,
     tx.select({ id: messageVersion.id }).from(messageVersion).where(lt(messageVersion.savedAt, new Date(now.getTime() - MESSAGE_MAIL_DAYS * 86_400_000)))))
     .returning({ id: messageMail.id }));
@@ -280,7 +289,7 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
     .returning({ id: backupRequest.id }));
 
   const callCounts = n(await tx.delete(qboCallCount).where(lt(qboCallCount.day, new Date(now.getTime() - CALL_COUNT_DAYS * 86_400_000).toISOString().slice(0, 10))).returning({ day: qboCallCount.day }));
-  return { staffSessions, parentSessions, signinCodes, signinLinks, staffLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, backupRequests, heldStorePhotos, callCounts };
+  return { staffSessions, parentSessions, signinCodes, signinLinks, staffLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, backupRequests, heldStorePhotos, shipAddresses, callCounts };
 }
 
 /**

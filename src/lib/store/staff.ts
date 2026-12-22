@@ -10,7 +10,8 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
-import { leftOf, STORE_WHERE_KEY, type OrderState } from "./rules";
+import { leftOf, shipOf, STORE_WHERE_KEY, type OrderShip, type OrderState } from "./rules";
+import type { ItemShips } from "./shipping-rules";
 import { booksCatalog, holdStoreWhere, sourceOf, storedWhere, storeWhere } from "./where";
 import { GROUP_PREFIX } from "./sync";
 
@@ -71,7 +72,7 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
  */
 export type StaffItem = {
   id: string; name: string; photoId: string | null; shown: boolean; sizes: number; low: number; high: number; left: number | null;
-  sourceId: string | null; sizesAre: "source" | "here" | "group"; sizeSourceIds: string[]; countedAtSource: "all" | "some" | "none";
+  sourceId: string | null; sizesAre: "source" | "here" | "group"; sizeSourceIds: string[]; countedAtSource: "all" | "some" | "none"; ships: ItemShips;
 };
 
 /** Every item of the club's store that its source still sells, shown ones first in their order, then the hidden by name. */
@@ -90,7 +91,7 @@ export async function storeItemsForStaff(): Promise<{ source: string | null; ite
       return { id: i.id, name: i.name, photoId: i.photoId, shown: i.shown, sizes: mine.length, low: prices.length ? Math.min(...prices) : 0, high: prices.length ? Math.max(...prices) : 0,
         left: lefts.some((l) => l === null) ? null : lefts.reduce<number>((n, l) => n + (l ?? 0), 0),
         sourceId: i.sourceId, sizesAre: i.sourceId?.startsWith(GROUP_PREFIX) ? "group" as const : i.ownSizes ? "here" as const : "source" as const,
-        sizeSourceIds: mine.flatMap((o) => (o.sourceId ? [o.sourceId] : [])), countedAtSource: !mine.some((o) => o.stockAtSource) ? "none" as const : mine.every((o) => o.stockAtSource) ? "all" as const : "some" as const };
+        sizeSourceIds: mine.flatMap((o) => (o.sourceId ? [o.sourceId] : [])), countedAtSource: !mine.some((o) => o.stockAtSource) ? "none" as const : mine.every((o) => o.stockAtSource) ? "all" as const : "some" as const, ships: i.ships };
     }),
   };
 }
@@ -163,15 +164,15 @@ export type OrdersShown = "waiting" | "ready" | "picked" | "all";
 
 /** An order as Store orders lists it: the family by its record's name, for whom, the items in words, and where it stands. */
 export type StaffOrder = {
-  id: string; familyId: AppFamilyId; familyName: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; paidAt: Date | null;
+  id: string; familyId: AppFamilyId; familyName: string; state: OrderState; pickedUp: boolean; ship: OrderShip; totalCents: number; placedAt: Date; paidAt: Date | null;
   forNames: string; items: string;
   /** Marked paid by hand, not picked up, and of the store the club has now: what undoPaidAtTable() (./table.ts) takes. */
   canUndoPayment: boolean;
 };
 
-/** Which orders each view of Store orders holds (its download the same). */
+/** Which orders each view of Store orders holds (its download the same). An order to ship is never ready to pick up. */
 export const ordersWhere = (show: OrdersShown) => (show === "waiting" ? inArray(storeOrder.state, ["waiting", "table"])
-  : show === "ready" ? and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt))
+  : show === "ready" ? and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt), isNull(storeOrder.shipCents))
     : show === "picked" ? isNotNull(storeOrder.pickedUpAt) : undefined);
 
 /** The orders of every family, by what is shown: oldest first while there is something to do, newest first for All and Picked up. */
@@ -185,7 +186,7 @@ export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder
   return orders.map(({ o, familyName }) => {
     const mine = lines.filter((l) => l.orderId === o.id);
     return {
-      id: o.id, familyId: o.familyId, familyName: recordNameWords(familyName, "family"), state: o.state, pickedUp: o.pickedUpAt !== null,
+      id: o.id, familyId: o.familyId, familyName: recordNameWords(familyName, "family"), state: o.state, pickedUp: o.pickedUpAt !== null, ship: shipOf(o),
       totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt,
       forNames: [...new Set(mine.map((l) => l.forName))].join(", "),
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "),
@@ -194,12 +195,12 @@ export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder
   });
 }
 
-/** Marks one paid order picked up, checked again as paid and not yet picked up: one row of Store orders' bulk press. */
+/** Marks one paid order picked up, checked again as paid, not to ship and not yet picked up: one row of Store orders' bulk press. */
 export async function markPickedUp(id: string, staffUserId: string, op: StaffOp): Promise<Done> {
   return db.transaction(async (tx) => {
     const now = new Date();
     const rows = await tx.update(storeOrder).set({ pickedUpAt: now, pickedUpBy: staffUserId, updatedAt: now })
-      .where(and(eq(storeOrder.id, id), eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt))).returning({ id: storeOrder.id });
+      .where(and(eq(storeOrder.id, id), eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt), isNull(storeOrder.shipCents))).returning({ id: storeOrder.id });
     if (!rows.length) return { ok: false as const, errors: ["It isn't waiting to be picked up any more."] };
     await writeAudit({ actor: op.actor, action: "store.order.picked_up", permission: op.permission, targetType: "store_order", targetId: id, ip: op.ip }, tx);
     return { ok: true as const, message: "Marked picked up." };
@@ -225,8 +226,8 @@ export async function shownItemCount(): Promise<number> {
   return r?.n ?? 0;
 }
 
-/** How many paid orders wait to be handed out, for the staff home. */
+/** How many paid orders wait to be handed out, for the staff home. One to ship isn't handed out. */
 export async function ordersToHandOut(): Promise<number> {
-  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt)));
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt), isNull(storeOrder.shipCents)));
   return r?.n ?? 0;
 }

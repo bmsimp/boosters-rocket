@@ -17,7 +17,8 @@ import { isCalendarDate } from "@/lib/seasons/progress";
 import { typedCents } from "@/lib/seasons/setup";
 import { clubToday } from "@/lib/settings/club";
 import { holdAgain, moveStock } from "./apply";
-import { orderWords, sourceText, STORE_NOTE_MAX, type OrderState } from "./rules";
+import { orderWords, shipOf, sourceText, STORE_NOTE_MAX, type OrderShip, type OrderState } from "./rules";
+import { removeAddressOf } from "./shipping";
 import { ORDERS_SHOWN_MAX, ordersWhere, type Done, type OrdersShown, type StaffOp } from "./staff";
 import { holdStoreWhere, sourceOf, storeWhere } from "./where";
 
@@ -106,11 +107,12 @@ export async function cancelIn(tx: Tx, o: Pick<typeof storeOrder.$inferSelect, "
   await tx.update(storeOrder).set({ state: "cancelled", closedAt: now, cancelledBy: staffUserId, updatedAt: now }).where(eq(storeOrder.id, o.id));
   await writeAudit({ actor: op.actor, action: "store.order.cancelled", permission: op.permission, targetType: "store_order", targetId: o.id,
     before: { state: o.state }, after: { state: "cancelled", why: "by_staff", family: String(o.familyId), ...extra }, ip: op.ip }, tx);
+  await removeAddressOf(tx, o.id, op.actor);
   return { ok: true, message: "Cancelled. Its items are back in the store." };
 }
 
 /** One order on a family's staff page: what, for whom, where it stands, and how it was paid at the table. */
-export type FamilyOrder = { id: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; items: string; forNames: string; paidOn: string | null; staffNote: string | null };
+export type FamilyOrder = { id: string; state: OrderState; pickedUp: boolean; ship: OrderShip; totalCents: number; placedAt: Date; items: string; forNames: string; paidOn: string | null; staffNote: string | null };
 
 /** One family's orders, newest first, for its staff page (the store spec, section 3). The caller audits the read. */
 export async function familyOrdersForStaff(familyId: AppFamilyId): Promise<FamilyOrder[]> {
@@ -119,7 +121,7 @@ export async function familyOrdersForStaff(familyId: AppFamilyId): Promise<Famil
   const lines = await db.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((o) => o.id))).orderBy(asc(storeOrderLine.id));
   return orders.map((o) => {
     const mine = lines.filter((l) => l.orderId === o.id);
-    return { id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, totalCents: o.totalCents, placedAt: o.createdAt, paidOn: o.paidOn, staffNote: o.staffNote,
+    return { id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, ship: shipOf(o), totalCents: o.totalCents, placedAt: o.createdAt, paidOn: o.paidOn, staffNote: o.staffNote,
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "), forNames: [...new Set(mine.map((l) => l.forName))].join(", ") };
   });
 }
@@ -139,7 +141,7 @@ export async function ordersCsv(show: OrdersShown): Promise<{ lines: string[]; o
   const out: string[] = [];
   for (const { o, familyName } of orders) {
     const name = recordNameWords(familyName, "family");
-    const state = orderWords(o.state, o.pickedUpAt !== null).words;
+    const state = orderWords(o.state, o.pickedUpAt !== null, shipOf(o)).words;
     const placed = await clubToday(o.createdAt);
     for (const l of lines.filter((x) => x.orderId === o.id)) {
       out.push(csvLine([o.id.slice(0, 8), placed, name, l.forName, l.itemName, l.optionName, l.quantity, formatMoney(l.priceCents), formatMoney(o.totalCents), state, o.paidOn ?? "", o.staffNote ?? ""]));

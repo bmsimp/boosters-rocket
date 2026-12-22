@@ -15,7 +15,8 @@ the "Sign-in" entry of section 9, open questions 20 to 36, Appendix A under "Sig
 in", as the sign-in release built them; and, for how the portal connects to QuickBooks,
 `docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md` (rows 8.1.5 to 8.1.9, 14.7 and 14.9); and,
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
-for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows).
+for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md`, with its shipping,
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, slice H1 (the S rows).
 
 One row per requirement. **Built** means code and a test that would fail without it. **Partly built** means code with
 no test, or a test that covers only part. **Missing** means no code. **Changed** and **Dropped** mean a later spec or the
@@ -42,10 +43,10 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 49 | 2 | 2 | 3 | 3 |
+| The club store | 55 | 2 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **296** | **6** | **2** | **22** | **8** |
+| **All** | **302** | **6** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -563,6 +564,21 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
 | S.58 | Offered to every club on the portal's store with QuickBooks on, whatever it chose or turned on before, a store that moved once and went back too; never with QuickBooks off (9.7) | Built | `booksToMoveInto()`; `store-books-move.test.ts` "the move is offered whatever the club did before", "with QuickBooks off the move isn't offered…", "Store settings, for the portal's store with QuickBooks on" |
 | S.59 | The move's page says when a confirmed press may be running, hides an old answer when a new press starts, and keeps the answer of a move that worked (9.7) | Built | `pressUnderWay()`, `items/move/move-confirm.tsx`; `tests/e2e/store-move-answers.spec.ts`; `store-books-move.test.ts` "says the store may be moving…", "goes by the claim alone…" |
+
+### Shipping
+
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slice H1 (issue #354). No installed store can charge for
+shipping yet, so a test plugin pays. The staff's sending (H2), Stripe and Square (H3) and QuickBooks (H4) have no rows yet.
+The rows start at S.70, clear of those other open branches add.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.70 | The club turns shipping on and sets its two amounts, an Admin alone, $0.00 to $100.00 each, and only where the store can charge for it (3, 6) | Built | `saveShipping()` (`src/lib/store/shipping-staff.ts`); `store-shipping.test.ts` "an Admin alone sets the amounts…", "can't turn it on, nor see its settings, with any store the portal has today" |
+| S.71 | Staff say which items can ship and which are heavy, many at once; pickup only to start (3) | Built | `setItemShips()`; `store-shipping.test.ts` "change which items can ship, many at once…" |
+| S.72 | The family chooses pickup or shipping, offered only when the whole bag can go, and gives a US address that starts as their own (2, 7) | Built | `bagShipping()` (`src/lib/store/shipping.ts`), `checkAddress()`; `store-shipping.test.ts` "offer the choice…", "refuses to ship an item that can only be picked up…", "checks the address again on the server…", "never ships an order paid at the booster table"; `tests/unit/store-shipping-rules.test.ts` |
+| S.73 | A flat amount an order and the extra for each heavy piece, the server's own; a change since the bag was drawn refuses with the new total (4, 8) | Built | `shipCents()`, `bagStamp()`; `store-shipping.test.ts` "charges the right amount for a %s bag…", "refuses an amount or a choice the family wasn't shown…" |
+| S.74 | The address is kept with the order alone, seen by its own family alone, and gone when the order closes unpaid or 90 days after it was sent or refunded (5, 7) | Built | `store_order_address`, `removeAddressOf()`, `cleanUp()`; `store-shipping.test.ts` "keeps the address with the order alone…", "the family that placed the order, never another…", "at once when the order closes unpaid…", "90 days after the order was sent or refunded…"; `parent-isolation.test.ts` |
+| S.75 | An order to ship is never one to pick up (5) | Built | `shipOf()`, `orderWords()`, the check `store_order_ship`; `store-shipping.test.ts` "an order to ship is never one to pick up" |
 
 ## Outside calendars
 

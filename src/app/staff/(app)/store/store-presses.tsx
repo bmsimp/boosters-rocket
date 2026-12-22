@@ -7,6 +7,7 @@ import { ActionOutcome, Button, ConfirmDialog, Sheet, TextInput, useBulkSelectio
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { PRESS_MAX } from "@/lib/bulk";
 import { MAX_SIZES } from "@/lib/store/limits";
+import { SHIPS_WORDS, type ItemShips } from "@/lib/store/shipping-rules";
 import { sizeNamesOf } from "@/lib/store/size-names";
 
 type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
@@ -23,6 +24,17 @@ export function ShowHideBulk({ rows, show, hide }: { rows: Row[]; show: (ids: st
       <BulkAction rows={names("families no longer see it")} variant="outlined" cap={PRESS_MAX} label={(k) => `Hide ${n(k)}`} confirmLabel={(k) => `Hide ${n(k)} from families`}
         busyLabel="Hiding…" done="Hidden" description="Families stop seeing them in the store. What's already in a bag can't be checked out." act={hide} />
     </>
+  );
+}
+
+/** Change shipping, a Store items bulk press while the club ships orders: one of the three, for every item ticked. */
+export function ShippingBulk({ rows, act }: { rows: (Row & { ships: ItemShips })[]; act: (ids: string[], values: Record<string, string>) => Promise<BulkAnswer> }) {
+  return (
+    <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}: ${SHIPS_WORDS[r.ships]} now` }]))} cap={PRESS_MAX}
+      label={() => "Change shipping"} confirmLabel={(k) => `Change ${k} ${k === 1 ? "item" : "items"}`} busyLabel="Changing…" done="Changed"
+      description="Families can have an order shipped when everything in it can ship."
+      fields={[{ name: "ships", label: "Shipping", kind: "choice", initial: "yes", maxLength: 5, options: [
+        { value: "no", label: SHIPS_WORDS.no }, { value: "yes", label: SHIPS_WORDS.yes }, { value: "heavy", label: SHIPS_WORDS.heavy, hint: "Pays the heavy extra for each piece" }] }]} act={act} />
   );
 }
 

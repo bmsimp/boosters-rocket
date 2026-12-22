@@ -7,6 +7,7 @@ import { CLUB_EVENT_KINDS } from "../calendar/kinds";
 import { PICTURE_TYPES } from "../pictures/picture";
 import { LOGO_BEHIND } from "../pictures/club-logo-rules";
 import { STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
+import { CARRIERS, ITEM_SHIPS } from "../store/shipping-rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -2182,7 +2183,9 @@ export const storePhoto = pgTable("store_photo", {
  * a store plugin's key, whose catalog the core copies here (`source_id` its own id, null for the portal's), so every
  * parent page reads this table and asks the source nothing. Its words are the source's, stored and drawn as text only.
  * Families see it only while `shown`, in `place` order, and only while its source is the store the club chose. An item
- * the source no longer sells is kept, `gone_at` set, so orders still name it; it is never shown again.
+ * the source no longer sells is kept, `gone_at` set, so orders still name it; it is never shown again. `ships` is
+ * staff's: pickup only (`no`, how every item starts), can ship (`yes`), or `heavy`, which pays the extra for each piece
+ * (docs/superpowers/specs/2026-12-22-store-shipping-design.md).
  */
 export const storeItem = pgTable("store_item", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2198,6 +2201,7 @@ export const storeItem = pgTable("store_item", {
   ownSizes: boolean("own_sizes").notNull().default(false),
   // The store's own description of an item whose words are its source's (section 9.3): blank shows the source's.
   ownDescription: text("own_description").notNull().default(""),
+  ships: text("ships", { enum: ITEM_SHIPS }).notNull().default("no"),
   goneAt: timestamp("gone_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),
@@ -2209,6 +2213,7 @@ export const storeItem = pgTable("store_item", {
   check("store_item_source_id", sql`(${t.source} = 'portal') = (${t.sourceId} is null)`),
   check("store_item_name_length", sql`char_length(${t.name}) between 1 and 200`),
   check("store_item_description_length", sql`char_length(${t.description}) <= 4000`),
+  check("store_item_ships", sql`${t.ships} in ('no', 'yes', 'heavy')`),
 ]);
 
 /**
@@ -2266,7 +2271,9 @@ export const storeBagLine = pgTable("store_bag_line", {
  * paid on (the store plugin, or the books for the portal's store; null at the booster table), `provider_ref` that
  * plugin's own id for it once the page is made, and `pay_url` the page (a waiting order's way back to it). Its state moves only forward:
  * waiting or table, then paid, or closed unpaid (expired, cancelled); a paid one may become refunded. Picking up is
- * marked by staff beside it.
+ * marked by staff beside it. `ship_cents` is what shipping cost, in `total_cents` with the lines, on an order to ship;
+ * null is an order to pick up. One to ship is never paid at the booster table nor picked up: staff mark it sent
+ * (`sent_at`, `sent_by`, with the carrier and tracking number when there are any). Its address is store_order_address.
  */
 export const storeOrder = pgTable("store_order", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2289,6 +2296,11 @@ export const storeOrder = pgTable("store_order", {
   // Cancelled by staff at the booster table (slice C2): who.
   cancelledBy: uuid("cancelled_by").references(() => staffUser.id, { onDelete: "restrict" }),
   staffNote: text("staff_note"),                       // staff only: never on a parent's page (src/lib/store/my-store.ts)
+  shipCents: integer("ship_cents"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  sentBy: uuid("sent_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  carrier: text("carrier", { enum: CARRIERS }),
+  tracking: text("tracking"),
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
@@ -2303,6 +2315,32 @@ export const storeOrder = pgTable("store_order", {
   check("store_order_cancelled_by", sql`${t.cancelledBy} is null or ${t.state} = 'cancelled'`),
   check("store_order_staff_note", sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 500`),
   check("store_order_picked_up_together", sql`(${t.pickedUpAt} is null) = (${t.pickedUpBy} is null) and (${t.pickedUpAt} is null or ${t.state} in ('paid', 'refunded'))`),
+  check("store_order_ship", sql`${t.shipCents} is null or (${t.shipCents} between 0 and ${t.totalCents} and ${t.state} <> 'table' and ${t.pickedUpAt} is null)`),
+  check("store_order_sent", sql`(${t.sentAt} is null) = (${t.sentBy} is null) and (${t.sentAt} is null or (${t.shipCents} is not null and ${t.state} in ('paid', 'refunded')))`),
+  check("store_order_carrier", sql`${t.carrier} is null or (${t.sentAt} is not null and ${t.carrier} in ('usps', 'ups', 'fedex', 'another'))`),
+  check("store_order_tracking", sql`${t.tracking} is null or (${t.sentAt} is not null and ${t.tracking} ~ '^[A-Za-z0-9 ]{8,40}$')`),
+]);
+
+/**
+ * Where one shipped order goes (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 5): the name and US
+ * address the family typed at checkout, for that order alone, and nothing else. Read by the family that placed it and by
+ * staff who send it. Deleted when the order closes unpaid, and by the daily clean-up 90 days after it was sent or
+ * refunded (CLEANED_TABLES). Never in the audit log.
+ */
+export const storeOrderAddress = pgTable("store_order_address", {
+  orderId: uuid("order_id").primaryKey().references(() => storeOrder.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  line1: text("line1").notNull(),
+  line2: text("line2"),
+  city: text("city").notNull(),
+  state: text("state").notNull(),
+  zip: text("zip").notNull(),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  check("store_order_address_lengths", sql`char_length(${t.name}) between 1 and 100 and char_length(${t.line1}) between 1 and 100 and (${t.line2} is null or char_length(${t.line2}) between 1 and 100) and char_length(${t.city}) between 1 and 100`),
+  check("store_order_address_state", sql`${t.state} ~ '^[A-Z]{2}$'`),
+  check("store_order_address_zip", sql`${t.zip} ~ '^[0-9]{5}(-[0-9]{4})?$'`),
 ]);
 
 /** A line of an order: the size, for whom and the price, with the item's and size's words as they were when it was placed. */

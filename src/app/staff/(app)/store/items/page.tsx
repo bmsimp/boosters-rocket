@@ -1,5 +1,7 @@
 import { requireStaffPage } from "@/lib/guards";
 import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
+import { clubShips } from "@/lib/store/shipping";
+import { SHIPS_WORDS } from "@/lib/store/shipping-rules";
 import { possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
@@ -10,8 +12,8 @@ import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, 
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
 import type { StoreItemFacts } from "@/plugins/types";
-import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
-import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
+import { GroupBulk, RowPress, ShippingBulk, ShowHideBulk, Ungroup } from "../store-presses";
+import { changeShippingAction, groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow, type ProductStart } from "./rows";
 import { BagIcon } from "@/app/(parent)/store/store-parts";
@@ -30,13 +32,14 @@ export const dynamic = "force-dynamic";
  * `portalAdditions`): Items from QuickBooks, each with its category and sales tax (`store.itemFacts`); Create an item
  * in QuickBooks, the page's main press (`store.createItem`); Read items from QuickBooks; each row's Change store details
  * (photo, sizes and stock); Group as sizes in bulk, and Ungroup on a group's row; and the items from before the store
- * moved into the books, each with Create it in QuickBooks. It shows no family's data.
+ * moved into the books, each with Create it in QuickBooks. While the club ships orders, each item's Shipping and its bulk press. It shows no family's data.
  */
 export default async function StoreItemsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireStaffPage("Store.Items.ReadWrite");
   const sp = await searchParams;
   const w = await storeWhere();
   const { items } = await storeItemsForStaff();
+  const ships = await clubShips(w);
   const catalog = w.kind === "provider" ? w.plugin.slots["store.catalog"] : undefined;
   const adds = catalog?.portalAdditions === true;
   const books = w.kind === "provider" ? (w.plugin.nouns?.books ?? w.plugin.name) : "";
@@ -86,6 +89,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.sizes === 0 ? "None" : i.countedAtSource === "none" ? i.left : <>{i.left}<span className="when">{i.countedAtSource === "all" ? "In" : "Some in"} {books}</span></>) },
     { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Can&apos;t be sold now</StatusBadge>
       : <><StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>{wouldHide.has(i.id) && <span className="when">Would be hidden by the move</span>}</>) },
+    ...(ships ? [{ key: "ships", header: "Shipping", cell: (i: StaffItem) => SHIPS_WORDS[i.ships] }] : []),
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
       return e ? <ChangeItem item={e} product={productStart(products, e.id)} /> : null;
@@ -165,6 +169,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
             <BulkSelect pageIds={listed.map((i) => i.id)} noun={{ one: "item", many: "items" }}
               actions={<>
                 <ShowHideBulk rows={listed.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />
+                {ships && <ShippingBulk rows={listed.map((i) => ({ id: i.id, name: i.name, ships: i.ships }))} act={changeShippingAction} />}
                 {adds && <GroupBulk rows={listed.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name, shown: i.shown, photo: i.photoId !== null }))} books={books} act={groupItemsAction} />}
               </>}>
               <DataTable caption="Store items, shown ones first in the order families see them" captionHidden className={adds ? "store-table" : undefined} rows={listed} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={columns} />

@@ -189,7 +189,7 @@ C1 then C2 in order; P1, P2 and P3 in three worktrees at once; Q1 after P3; D la
 
 ## 7. Not in this change
 
-Shipping (pickup only); tickets with scanning at the door;
+Shipping (pickup only; `2026-12-22-store-shipping-design.md` changes this, slice by slice); tickets with scanning at the door;
 discount codes beyond what a provider's checkout offers; selling to anyone not signed in; more than one store at once;
 the portal posting Square or Stripe sales to QuickBooks (Intuit's own apps do that).
 
