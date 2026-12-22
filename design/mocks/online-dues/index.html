@@ -1,0 +1,103 @@
+<!doctype html>
+<!-- A static mock for online dues payment without QuickBooks (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md), with the real words. It draws with the portal's own
+     stylesheet, src/app/booster.css, and the default club color. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Online dues mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame, and plain tables standing in for DataTable. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-total { display: flex; justify-content: space-between; font: var(--title-l); margin-top: var(--s4); font-variant-numeric: tabular-nums; }
+  .mock-table { overflow-x: auto; }
+  .mock-table table { width: 100%; border-collapse: collapse; font: var(--body-m); }
+  .mock-table th, .mock-table td { text-align: left; padding: var(--s3); border-bottom: 1px solid var(--outline-variant); vertical-align: top; }
+  .mock-table .num { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+
+<p class="mock-caption"><b>Screen 1. Season, a parent's phone.</b> One button for the family, under what it owes.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Fall 2027</h1>
+  <section class="box" aria-labelledby="s1"><h2 id="s1">Step 2: Band camp</h2>
+    <h3>Maya</h3><p>Band camp fee: <b>$150.00 owed</b>. Due August 1.</p>
+    <h3>Leo</h3><p>Band camp fee: <b>$150.00 owed</b>. Due August 1.</p>
+    <div class="stack"><a class="btn btn-lg" href="#pay">Pay your dues</a></div>
+  </section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="pay"><b>Screen 2. Pay your dues.</b> Everything owed is ticked. The button carries the total.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Pay your dues</h1>
+  <form class="box">
+    <fieldset class="checks"><legend>What would you like to pay?</legend>
+      <label class="check"><input type="checkbox" checked> <span>Band camp fee, for Maya, $150.00</span></label>
+      <label class="check"><input type="checkbox" checked> <span>Band camp fee, for Leo, $150.00</span></label>
+    </fieldset>
+    <p class="mock-total"><span>Total</span><span>$300.00</span></p>
+    <div class="stack"><button class="btn btn-lg" type="button">Pay $300.00 on Stripe</button></div>
+    <p class="hint">You'll pay on Stripe's secure page, then come back here.</p>
+  </form>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Coming back.</b> Paid, and still being checked.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Your payment</h1>
+  <div class="notice notice-done" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><div class="notice-body"><span class="notice-word">Paid</span> Thank you. Your payment of $300.00 is in.</div></div>
+  <section class="box" aria-labelledby="s3"><h2 id="s3">What it was for</h2><p>Band camp fee, for Maya: $150.00</p><p>Band camp fee, for Leo: $150.00</p></section>
+</main></div>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Your payment</h1>
+  <div class="notice notice-info" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div class="notice-body"><span class="notice-word">Checking</span> We're checking with Stripe.</div></div>
+  <div class="stack"><button class="btn btn-lg" type="button">Check again</button><a class="btn btn-outlined" href="#">Go back to Stripe</a><button class="btn btn-text" type="button">Cancel this payment</button></div>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Settings, Integrations, with no accounting system.</b> The second question shows only with Track payments by hand.</p>
+<main class="wrap single">
+  <form class="box">
+    <fieldset class="setting" style="--cols:1"><legend>Payments</legend><p class="hint">How the club keeps track of what families pay, without an accounting system.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="p" checked><span><b>Track payments by hand</b><small>Staff mark a family paid, with the amount and date. Parents see paid or owed.</small></span></label>
+        <label class="choice"><input type="radio" name="p"><span><b>Don't track payments</b><small>Payment requirements are hidden from parents and don't count toward a step.</small></span></label>
+      </div></fieldset>
+    <fieldset class="setting" style="--cols:1"><legend>Can families pay online?</legend><p class="hint">They pay by card on the service's own page. The club pays its fee.</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="o"><span><b>No</b><small>Families pay the club directly, and staff mark it.</small></span></label>
+        <label class="choice"><input type="radio" name="o" checked><span><b>Stripe</b><small>Connected for the club's store. Dues use the same account.</small></span></label>
+        <label class="choice"><input type="radio" name="o"><span><b>Square</b><small>Not connected. You connect it next.</small></span></label>
+      </div></fieldset>
+    <div class="box-foot"><button class="btn" type="button">Save how families pay</button></div>
+  </form>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Dues payments, for the treasurer.</b> What needs a person comes first, and only when there is any.</p>
+<main class="wrap single">
+  <h1 class="page-title">Dues payments</h1>
+  <p class="lede">What families paid online.</p>
+  <section class="box" aria-labelledby="s5"><h2 id="s5">Needs a look</h2>
+    <p><b>Rivera family, Band camp fee, $150.00.</b> Marked paid by hand on December 18, then paid on Stripe on December 20. Refund one on Stripe, or keep both.</p>
+    <div class="row-actions"><button class="btn btn-outlined" type="button">Keep both payments</button></div>
+  </section>
+  <section class="box" aria-labelledby="s5b"><h2 id="s5b">All payments</h2>
+    <div class="mock-table"><table><thead><tr><th>Date</th><th>Family</th><th>For</th><th>Amount</th><th>State</th></tr></thead><tbody>
+      <tr><td>December 21</td><td>Ortiz family</td><td>Band camp fee, Maya and Leo</td><td class="num">$300.00</td><td>Paid on Stripe</td></tr>
+      <tr><td>December 20</td><td>Rivera family</td><td>Band camp fee, Ana</td><td class="num">$150.00</td><td>Paid on Stripe</td></tr>
+      <tr><td>December 19</td><td>Chen family</td><td>Band camp fee, Sam</td><td class="num">$150.00</td><td>Bank payment on its way</td></tr>
+    </tbody></table></div>
+    <div class="box-foot"><button class="btn btn-outlined" type="button">Download payments</button></div>
+  </section>
+</main>
+</body>
+</html>
