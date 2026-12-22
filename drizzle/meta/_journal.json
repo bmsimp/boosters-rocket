@@ -589,6 +589,13 @@
       "when": 1797955692542,
       "tag": "0083_outside_calendars",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1797964551103,
+      "tag": "0084_store_price_follows",
+      "breakpoints": true
     }
   ]
 }

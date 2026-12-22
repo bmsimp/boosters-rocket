@@ -15,7 +15,7 @@ import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, qboConnection, qboItem, qboStoreInvoice, setting, storeBagLine, storeItem, storeOption, storeOrder, storePhoto, writeQueue } from "@/lib/db/schema";
 import { syncCatalog } from "@/lib/store/sync";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
-import { saveDetails } from "@/lib/store/catalog";
+import { saveDetails, saveItem } from "@/lib/store/catalog";
 import { storeWhere } from "@/lib/store/where";
 import { myBag, shownItems } from "@/lib/store/my-store";
 import { setStoreWhere } from "@/lib/store/staff";
@@ -242,6 +242,116 @@ describe("Group as sizes, and sizes kept here", () => {
   });
 });
 
+describe("a size kept here whose price is left blank", () => {
+  type Size = { id: string | null; name: string; price: string };
+  const save = (itemId: string, sizes: Size[]) => saveDetails(itemId, { description: "", photo: null, sizes: sizes.map((s) => ({ ...s, stock: "", stockWas: s.id === null ? null : "" })) }, keeper.id, op());
+  const pricesOf = async (itemId: string) => (await optionsOf(itemId)).filter((s) => !s.goneAt).map((s) => [s.name, s.priceCents, s.priceFollows]);
+  const priceThere = async (price: number | undefined) => { stub.items.find((i) => i.Id === "11")!.UnitPrice = price; expect((await syncCatalog(quickbooks)).ok).toBe(true); };
+  /** The shirt with two sizes kept here: Youth M's price blank, Adult L's typed. */
+  async function shirtWithSizes() {
+    await syncCatalog(quickbooks);
+    const shirt = (await storeRow("11"))!;
+    const [one] = await optionsOf(shirt.id);
+    expect((await save(shirt.id, [{ id: one!.id, name: "Youth M", price: "" }, { id: null, name: "Adult L", price: "20" }])).ok).toBe(true);
+    const [youth, adult] = await optionsOf(shirt.id);
+    return { id: shirt.id, youth: youth!, adult: adult! };
+  }
+
+  it("costs QuickBooks' price at once and its new one after a read, while a typed size beside it doesn't change", async () => {
+    const shirt = await shirtWithSizes();
+    expect(await pricesOf(shirt.id)).toEqual([["Youth M", 1800, true], ["Adult L", 2000, false]]);
+    await priceThere(19.5);
+    expect(await pricesOf(shirt.id)).toEqual([["Youth M", 1950, true], ["Adult L", 2000, false]]);
+    expect((await storeRow("11"))!.sourcePriceCents).toBe(1950);
+    const [row] = await audits("store.item.saved");
+    expect(row!.before).toMatchObject({ sizes: [{ name: "One size", priceCents: 1800, priceFollows: false }] });
+    expect(row!.after).toMatchObject({ sizes: [{ name: "Youth M", priceCents: 1800, priceFollows: true }, { name: "Adult L", priceCents: 2000, priceFollows: false }] });
+  });
+
+  it("stops following once a price is typed, and starts again once it is cleared", async () => {
+    const shirt = await shirtWithSizes();
+    const both = (youth: string) => save(shirt.id, [{ id: shirt.youth.id, name: "Youth M", price: youth }, { id: shirt.adult.id, name: "Adult L", price: "20" }]);
+    expect((await both("18.00")).ok).toBe(true); // the same price, typed
+    await priceThere(22);
+    expect((await pricesOf(shirt.id))[0]).toEqual(["Youth M", 1800, false]);
+    expect((await both(" ")).ok).toBe(true);
+    expect((await pricesOf(shirt.id))[0]).toEqual(["Youth M", 2200, true]);
+    await priceThere(23);
+    expect(await pricesOf(shirt.id)).toEqual([["Youth M", 2300, true], ["Adult L", 2000, false]]);
+  });
+
+  it.each([[0], [undefined]])("changes no price for a QuickBooks price of %s, still saves, and refuses only a size with no price to keep", async (none) => {
+    const shirt = await shirtWithSizes();
+    await priceThere(none);
+    expect(await pricesOf(shirt.id)).toEqual([["Youth M", 1800, true], ["Adult L", 2000, false]]);
+    expect((await storeRow("11"))!.sourcePriceCents).toBeNull();
+    expect((await save(shirt.id, [{ id: shirt.youth.id, name: "Youth M", price: "" }, { id: shirt.adult.id, name: "Adult L", price: "20" }])).ok).toBe(true);
+    expect((await pricesOf(shirt.id))[0]).toEqual(["Youth M", 1800, true]);
+    const refused = await save(shirt.id, [{ id: shirt.youth.id, name: "Youth M", price: "" }, { id: shirt.adult.id, name: "Adult L", price: "" }, { id: null, name: "Adult XL", price: "" }]);
+    expect(refused).toEqual({ ok: false, errors: ["Adult L", "Adult XL"].map((n) => `QuickBooks has no price for this item, so ${n}'s can't be left blank. Enter one, such as 18 or 18.00.`) });
+    expect(await pricesOf(shirt.id)).toEqual([["Youth M", 1800, true], ["Adult L", 2000, false]]);
+    await priceThere(21);
+    expect((await pricesOf(shirt.id))[0]).toEqual(["Youth M", 2100, true]);
+  });
+
+  it("leaves an item from before the upgrade as it was until staff clear a price, once a read has one", async () => {
+    // As 0084 leaves an item with its sizes kept here: no source's price, and no size that follows.
+    const tee = await seedStoreItem({ name: "Band T-shirt", source: "quickbooks", sourceId: "11", ownSizes: true, options: [{ name: "Youth M", priceCents: 1500, sourceId: null }] });
+    const clear = () => save(tee.itemId, [{ id: tee.optionIds[0]!, name: "Youth M", price: "" }]);
+    expect((await clear()).ok).toBe(false);
+    await syncCatalog(quickbooks);
+    expect(await pricesOf(tee.itemId)).toEqual([["Youth M", 1500, false]]);
+    expect((await clear()).ok).toBe(true);
+    expect(await pricesOf(tee.itemId)).toEqual([["Youth M", 1800, true]]);
+  });
+
+  it("takes the price an ungrouped item has now, not one from before it was grouped", async () => {
+    const shirt = await shirtWithSizes();
+    expect(shirt.youth.priceFollows).toBe(true);
+    const ids = await Promise.all(["12", "13"].map(async (q) => (await storeRow(q))!.id));
+    const g = await groupItems(ids, "Both", ["Ticket", "Pants"], op());
+    stub.items.find((i) => i.Id === "12")!.UnitPrice = 9;
+    await syncCatalog(quickbooks);
+    expect((await ungroupItem(g.itemId!, op())).ok).toBe(true);
+    const [seat] = await optionsOf(ids[0]!);
+    expect((await save(ids[0]!, [{ id: seat!.id, name: "Adult", price: "" }, { id: null, name: "Child", price: "5" }])).ok).toBe(true);
+    expect(await pricesOf(ids[0]!)).toEqual([["Adult", 900, true], ["Child", 500, false]]);
+  });
+
+  it("refuses a bag drawn at the old price with the new total, and invoices the price the family then confirmed", async () => {
+    const shirt = await shirtWithSizes();
+    await db.update(storeItem).set({ shown: true }).where(eq(storeItem.id, shirt.id));
+    const a = await seedSignedInParent(RIVERA);
+    asParent(a.identity);
+    expect((await addToBagAction(shirt.id, [{ optionId: shirt.youth.id, quantity: 2 }], "family")).ok).toBe(true);
+    const stamp = async () => (await myBag(a.identity.familyId, await storeWhere())).stamp;
+    const old = await stamp();
+    await priceThere(19.5);
+    expect(await checkoutAction(old)).toEqual({ ok: false, errors: ["Your bag changed since you opened it. The total is now $39.00. Check it, then check out again."] });
+    expect(await db.select().from(storeOrder)).toEqual([]);
+    expect((await checkoutAction(await stamp())).ok).toBe(true);
+    const body = JSON.parse(stub.apiCalls().find((c) => c.method === "POST" && c.path.endsWith("/invoice"))!.body) as { Line: { SalesItemLineDetail: { ItemRef: { value: string }; UnitPrice: number } }[] };
+    expect(body.Line.map((l) => [l.SalesItemLineDetail.ItemRef.value, l.SalesItemLineDetail.UnitPrice])).toEqual([["11", 19.5]]);
+  });
+
+  it("draws a following size's field blank, with what it costs now and QuickBooks' price to follow", async () => {
+    const shirt = await shirtWithSizes();
+    asStaff(keeper);
+    const html = await renderPage(StoreItemsPage, { searchParams: { details: shirt.id } });
+    expect(html).toContain("Leave a price blank to use QuickBooks&#x27; price ($18.00).");
+    expect(html).toContain("Now $18.00");
+    expect(html).toContain('value="20.00"');
+    expect(html).not.toContain('value="18.00"');
+  });
+
+  it("is still refused in the portal's own store, which has no price to follow", async () => {
+    await accountingOff();
+    await seedStoreWhere("portal");
+    const r = await saveItem(null, { name: "Cap", description: "", photo: null, sizes: [{ id: null, name: "One size", price: "", stock: "", stockWas: null }] }, keeper.id, op());
+    expect(r).toEqual({ ok: false, errors: ["Enter One size's price in dollars and cents, such as 18 or 18.00, up to $10,000."] });
+  });
+});
+
 describe("Create an item in QuickBooks", () => {
   beforeEach(async () => { await syncCatalog(quickbooks); });
 
@@ -357,7 +467,13 @@ describe("Create an item in QuickBooks", () => {
     expect(itemPosts()).toHaveLength(1);
     const made = stub.items.find((i) => i.Name === "Car magnet")!;
     expect((await db.select().from(storeItem).where(eq(storeItem.id, lone.itemId)))[0]).toMatchObject({ ownDescription: "Gray, logo on the back.", source: "quickbooks", sourceId: String(made.Id), ownSizes: true, shown: false });
-    expect((await optionsOf(lone.itemId)).map((o) => o.name)).toEqual(["Small", "Large"]);
+    // At the prices they had, whatever QuickBooks' is, then and after a read.
+    const prices = async () => (await optionsOf(lone.itemId)).map((o) => [o.name, o.priceCents, o.priceFollows]);
+    expect(await prices()).toEqual([["Small", 500, false], ["Large", 700, false]]);
+    expect((await storeRow(String(made.Id)))!.sourcePriceCents).toBe(3200);
+    made.UnitPrice = 40;
+    await syncCatalog(quickbooks);
+    expect(await prices()).toEqual([["Small", 500, false], ["Large", 700, false]]);
     const live = await db.select().from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.name, "Car magnet"), sql`${storeItem.goneAt} is null`));
     expect(live.map((i) => i.id)).toEqual([lone.itemId]);
   });

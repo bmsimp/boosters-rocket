@@ -345,10 +345,14 @@ He then approved section 9 and its mock screens (2026-11-29).
 
 ### 9.7 As built in slice Q1
 
-Where the build is simpler than 9.3 and 9.4 said: a size kept here has a price of its own, starting at QuickBooks' price, rather than following it; Create an
+Where the build is simpler than 9.3 and 9.4 said: Create an
 item in QuickBooks holds only QuickBooks' fields, and the photo and sizes are added with Change store details once it is
 made; turning QuickBooks off leaves no store (the store reads as none), rather than moving the setting; and the check
 of the portal's requests doesn't make an item yet.
+
+Built after Q1 (issue #340, the owner's decision of 2026-12-22): a size kept here whose price is left blank follows
+QuickBooks', as 9.3 says. Families see a new price after the next read; a QuickBooks price of 0 or none changes nothing.
+A typed price stays as typed, and every size there was before the upgrade counts as typed.
 
 The move of 9.5 is built as the owner changed it on 2026-11-30: the upgrade (`0076_store_qbo_native`, columns only)
 leaves every item as it is, no background read and no press of **Read items from QuickBooks** moves anything, and only

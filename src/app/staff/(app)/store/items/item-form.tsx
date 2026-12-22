@@ -14,7 +14,8 @@ import { sizeRow, type ItemStart, type ProductStart, type Saved, type SizeRow } 
 //
 // Change store details (the store spec, section 9.3) is the same form for an item from the club's books (`details`):
 // no name (it is the books'), the store's own description, the photo, and the sizes: the books' one size, sizes kept here, or a
-// group's sizes, whose prices are the books' and whose list changes only by grouping again. A size the books count
+// group's sizes, whose prices are the books' and whose list changes only by grouping again. A size kept here with its
+// price left blank follows the books' price: its field is blank, with what it costs now above it. A size the books count
 // shows its count, which can't be typed here.
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -35,7 +36,7 @@ function Fixed({ label, value, hint }: { label: string; value: string; hint?: st
 
 /** `fresh`: Add an item, whose fields empty once it is added, ready for the next. */
 export function ItemForm({ start, details, product, label, busyLabel, fresh = false, save }: {
-  start: ItemStart; details?: { sizesAre: "source" | "here" | "group"; booksName: string; booksOf: string }; product?: ProductStart; label: string; busyLabel: string; fresh?: boolean; save: Save;
+  start: ItemStart; details?: { sizesAre: "source" | "here" | "group"; booksName: string; booksOf: string; /** The books' price a blank one follows, as text; null when they have none. */ booksPrice: string | null }; product?: ProductStart; label: string; busyLabel: string; fresh?: boolean; save: Save;
 }) {
   const id = useId();
   const router = useRouter();
@@ -51,6 +52,7 @@ export function ItemForm({ start, details, product, label, busyLabel, fresh = fa
   // The books' one size, as it is: its name and price are the books'. A second size keeps them all here from the save on.
   const booksOne = details?.sizesAre === "source" && sizes.length === 1 && sizes[0]!.id !== null;
   const startsHere = details?.sizesAre === "source" && !booksOne;
+  const canFollow = details !== undefined && details.booksPrice !== null && (details.sizesAre === "here" || startsHere);
   const canCount = sizes.some((s) => !s.atSource || startsHere);
   // Back to the books' one size: it is as the books have it again, whatever was typed meanwhile.
   const removeSize = (key: string) => setSizes((all) => {
@@ -111,13 +113,14 @@ export function ItemForm({ start, details, product, label, busyLabel, fresh = fa
       <fieldset className="store-edit-sizes">
         <legend>Sizes</legend>
         <p className="hint">{details?.sizesAre === "group" ? `Each size is its own item in ${details.booksName}, with its price there.`
-          : details?.sizesAre === "source" ? "Add sizes to sell it in more than one size." : ""}{canCount && `${details && details.sizesAre !== "here" ? " " : ""}Leave stock blank to not count it.`}</p>
+          : details?.sizesAre === "source" ? "Add sizes to sell it in more than one size." : ""}{canFollow && `${startsHere ? " " : ""}Leave a price blank to use ${details.booksOf} price (${details.booksPrice}).`}{canCount && `${details && (details.sizesAre !== "here" || canFollow) ? " " : ""}Leave stock blank to not count it.`}</p>
         {sizes.map((s, i) => (
           <div key={s.key} className="store-edit-size">
             {booksOne ? <Fixed label={`Size ${i + 1}`} value={s.name} />
               : <TextInput id={`${id}-${s.key}-name`} label={`Size ${i + 1}`} maxLength={100} value={s.name} onChange={change(s.key, "name")} />}
             {details && (details.sizesAre === "group" || booksOne) ? <Fixed label={`${details.booksOf} price`} value={`$${s.price}`} />
-              : <TextInput id={`${id}-${s.key}-price`} label="Price" inputMode="decimal" maxLength={12} value={s.price} onChange={change(s.key, "price")} />}
+              : <TextInput id={`${id}-${s.key}-price`} label="Price" inputMode="decimal" maxLength={12} value={s.price} onChange={change(s.key, "price")}
+                hint={s.nowPrice === undefined ? undefined : `Now $${s.nowPrice}`} />}
             {s.atSource && !startsHere ? <Fixed label="Left to sell" value={String(Math.max(0, Number(s.stock) - s.held))} hint={`Counted in ${details?.booksName ?? "the books"}`} />
               : <TextInput id={`${id}-${s.key}-stock`} label="In stock" inputMode="numeric" maxLength={6} value={s.stock} onChange={change(s.key, "stock")}
               hint={s.held > 0 ? `${s.held} in orders not paid yet` : undefined} />}
@@ -136,7 +139,7 @@ export function ItemForm({ start, details, product, label, busyLabel, fresh = fa
           {product.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </Select>
       )}
-      {startsHere && <p className="hint">Once saved, prices and stock for these sizes are kept here and no longer follow {details!.booksName}.</p>}
+      {startsHere && <p className="hint">Once saved, stock and any price you type for these sizes are kept here and no longer follow {details!.booksName}.</p>}
       {outcome && <ActionOutcome state={outcome} ref={answer} />}
       <p><Button type="submit" size="lg" busy={pending || uploading}>{pending ? busyLabel : label}</Button></p>
     </form>

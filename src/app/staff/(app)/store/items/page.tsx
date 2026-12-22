@@ -245,11 +245,11 @@ function ChangeItem({ item, product }: { item: EditItem; product?: ProductStart 
 function ChangeDetails({ item, books }: { item: DetailItem; books: string }) {
   return (
     <Drawer param="details" value={item.id} label={<>Change store details<span className="visually-hidden">: {item.name}</span></>} title={item.name} variant="tonal" size="sm"
-      description={item.sizesAre === "here" ? `Its name and sales tax come from ${books}. Its description, sizes, prices and stock are kept here.`
+      description={item.sizesAre === "here" ? `Its name and sales tax come from ${books}. Its description, sizes, stock and any price you type are kept here.`
         : item.sizesAre === "group" ? `Each size's price and sales tax come from ${books}. Here you change the description, photo, size names and any stock kept here.`
         : item.sizes.some((s) => s.atSource) ? `Its name, price, sales tax and stock come from ${books}. Here you add a description, photo and sizes.`
         : `Its name, price and sales tax come from ${books}. Here you add a description, photo, sizes and stock.`}>
-      <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} details={{ sizesAre: item.sizesAre, booksName: books, booksOf: possessive(books) }}
+      <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} details={{ sizesAre: item.sizesAre, booksName: books, booksOf: possessive(books), booksPrice: item.sourcePriceCents === null ? null : formatMoney(item.sourcePriceCents) }}
         label="Save store details" busyLabel="Saving…" save={saveDetailsAction.bind(null, item.id)} />
     </Drawer>
   );

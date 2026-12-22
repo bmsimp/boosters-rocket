@@ -155,6 +155,9 @@ describe("the upgrade from main", () => {
       await migrate(drizzle(pg), { migrationsFolder: "drizzle" });
       expect(await all()).toBe(was);
       expect(await pg`SELECT own_sizes, own_description FROM store_item`).toEqual([{ own_sizes: false, own_description: "" }, { own_sizes: false, own_description: "" }]);
+      // Every size keeps its price (above) and follows none.
+      expect(await pg`SELECT price_follows FROM store_option`).toEqual([{ price_follows: false }, { price_follows: false }]);
+      expect(await pg`SELECT source_price_cents FROM store_item`).toEqual([{ source_price_cents: null }, { source_price_cents: null }]);
     } finally { await pg.end(); }
     const statements = readFileSync("drizzle/0076_store_qbo_native.sql", "utf8").split("--> statement-breakpoint").map((s) => s.trim());
     expect(statements.filter((s) => !/^ALTER TABLE "\w+" ADD COLUMN /.test(s))).toEqual([]);
