@@ -62,8 +62,8 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
 
     // Someone else changes the name, and this page reads it again after a move: the form starts from the new name.
     await sql`UPDATE club_file SET name = ${`${name} B`}, revision = revision + 1 WHERE name = ${name}`;
-    await staff.getByRole("button", { name: `Move up : ${name}` }).click();
-    await expect(staff.locator(":focus")).toContainText("Moved up.");
+    await staff.getByRole("button", { name: `Move down : ${name}` }).click();
+    await expect(staff.locator(":focus")).toContainText("Moved down.");
     await staff.getByRole("link", { name: `Change the name : ${name} B` }).click();
     const rename = staff.getByRole("dialog", { name: `Change the name of ${name} B` });
     await expect(rename.getByLabel("Name families will see")).toHaveValue(`${name} B`);
