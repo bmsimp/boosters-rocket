@@ -104,7 +104,9 @@ own. Follow
 
 ## 4. Choose how to get the portal's image
 
-There are two ways. Both run the same portal.
+There are two ways. Both run the same portal. First type `uname -m` on the machine. If it prints `x86_64`, either way
+works. The published image is for x86-64 servers only, so an ARM server (it prints `aarch64`) builds its own: use the
+second way.
 
 - **The published image.** Releases are published to the GitHub Container Registry. Use it once a release exists: it
   is built and checked by the project, and an update is a pull. In `.env`, set
@@ -112,9 +114,8 @@ There are two ways. Both run the same portal.
   repository's address, in lower case. (`stable` follows each new release; put a version such as `1.0.0` instead to
   stay on one until you change it.) Left empty, a start without `compose.build.yml` stops with "invalid reference
   format" and the words `SET-BOOSTER_ROCKET_IMAGE-IN-ENV`: the image hasn't been named.
-  The published image is for x86-64 servers (`uname -m` prints `x86_64`). An ARM server builds its own, the second way.
 - **A build from this checkout.** Use it until a release has been published, to run a change that hasn't been
-  released yet, or on an ARM server (`uname -m` prints `aarch64`). Leave `BOOSTER_ROCKET_IMAGE` empty. Every command
+  released yet, or on an ARM server. Leave `BOOSTER_ROCKET_IMAGE` empty. Every command
   below then names two files, `-f compose.yml -f compose.build.yml`, and the first start builds the image here (ten
   minutes or more).
 

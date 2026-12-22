@@ -71,8 +71,8 @@ describe("the install documents name the image the workflow publishes", () => {
     // The workflow builds on one x86-64 runner and names no other platform.
     expect(release).not.toMatch(/--platform|buildx/);
     const install = read("docs/runbooks/first-install.md").replace(/\s+/g, " ");
-    expect(install).toContain("The published image is for x86-64 servers");
-    expect(install).toContain("An ARM server builds its own");
+    expect(install).toContain("The published image is for x86-64 servers only");
+    expect(install).toContain("an ARM server (it prints `aarch64`) builds its own");
   });
 
   it("quotes the words an unnamed image stops with", () => {
