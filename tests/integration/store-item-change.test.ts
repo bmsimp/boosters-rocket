@@ -16,7 +16,7 @@ import { auditLog, qboConnection, qboItem, requirement, season, seasonStep, stor
 import { groupItems } from "@/lib/store/groups";
 import { syncCatalog } from "@/lib/store/sync";
 import { quickbooks } from "@/plugins/quickbooks/plugin";
-import { askItemChange, type ItemForm } from "@/plugins/quickbooks/store/item-change";
+import { askItemChange, sendItemChange, type ItemForm } from "@/plugins/quickbooks/store/item-change";
 import { changeStoreItemAction } from "@/plugins/quickbooks/store/item-actions";
 import { giveUp, loadOpenWrites, runWriteQueue, tryAgainNow } from "@/plugins/quickbooks/writes/queue";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
@@ -319,10 +319,12 @@ describe("Change in QuickBooks", () => {
   it("an open change ends unsent at a change of company", async () => {
     stub.failNext = 1;
     await change({ price: "20" });
+    const before = await queued();
     await clearRosterOfOtherCompany("9130000000000099", { actor: op().actor, ip: null });
     expect(await queued()).toMatchObject({ state: "given_up" });
-    await worker();
+    await sendItemChange(before, new Date(), { mayWait: true }); // a try that had already taken it up sends nothing either
     expect(posts()).toEqual([]);
+    expect(await queued()).toMatchObject({ state: "given_up", sent: false });
   });
 
   it("is refused to staff without the permission, while QuickBooks is off, and for anything the page wouldn't send", async () => {

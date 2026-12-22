@@ -145,8 +145,8 @@ function checkChange(typed: ItemForm, was: ItemForm): { ok: true; was: StoreItem
 }
 
 /**
- * Change in QuickBooks: checks what was typed against what the Drawer showed (`was`, which QuickBooks is asked about
- * before anything is sent), queues the change with its audit row, and tries it once at once. Only for an item the store
+ * Change in QuickBooks: checks what was typed against what the Drawer showed (`was`, which the portal's list must still
+ * agree with; the list's own row is what QuickBooks is asked about before anything is sent), queues the change with its audit row, and tries it once at once. Only for an item the store
  * sells now, while the store is in QuickBooks and a write can go to the roster's company; one open change for each item.
  */
 export async function askItemChange(itemQboId: string, typed: ItemForm, was: ItemForm, o: ItemOp): Promise<ChangeDone> {
