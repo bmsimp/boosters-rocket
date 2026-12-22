@@ -32,7 +32,7 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And the Families pages with no books (stage 5's slice P2), and the staff menu and Integrations with no books (slice
  * P3), at both widths.
  *
- * And the parent's Home with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
+ * And the parent's Home and Family with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
  *
  * And email templates (docs/superpowers/specs/2026-11-28-email-templates-design.md): Settings › Emails, one email open
  * (Please sign) with its editor, preview and fields, its Insert field menu open, and a sign-in email (Reset your
@@ -202,16 +202,23 @@ test("the Families pages with no books, for the owner to look at", async ({ page
   }
 });
 
-/** The parent's Home with no books (stage 5's slice P4): QuickBooks turned off for the picture, and on again after. */
-test("the parent's Home and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
+/**
+ * The parent's Home and Family with no books (stage 5's slice P4, and issue 248): QuickBooks turned off and the stored
+ * membership shape taken away for the pictures, as in a club that never had books, and both put back after.
+ */
+test("the parent's Home, Family and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
   await context.addCookies([parentSessionCookie()]);
   await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  const [shape] = await sql`DELETE FROM setting WHERE key = 'membership.shape' RETURNING value`;
   try {
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
-    await settle(page);
-    await page.screenshot(shot("no-books-parent-home", info.project.name));
+    for (const [path, name] of [["/", "no-books-parent-home"], ["/family", "no-books-parent-family"]] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
+      await settle(page);
+      await page.screenshot(shot(name, info.project.name));
+    }
   } finally {
+    await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape!.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
   }
 });
