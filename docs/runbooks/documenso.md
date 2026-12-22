@@ -112,7 +112,8 @@ to an account by its email address, so only use a directory where nobody can cho
 ## 4. The first form
 
 1. In Documenso, make the form as a template, with one signer role per guardian and read-only text fields labelled
-   "Student name" (or "Family name"), "Guardian 1 name" and "Guardian 2 name".
+   "Student name" (or "Family name"), "Guardian 1 name" and "Guardian 2 name". Don't ask for allergies, medicines or
+   other health details: signed forms are kept for good.
 2. In the portal, under **Season**, **Seasons**, add a requirement of the kind **Form** and attach the template on its
    page. The portal checks the template and says what to change if it can't be used.
 3. Sign it once yourself as a test parent, and open the signed PDF.

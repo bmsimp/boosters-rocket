@@ -32,6 +32,8 @@ export async function FormTemplateBox({ requirementId, appliesTo, canChange }: {
       ) : <p>No template is attached yet, so parents read that this form isn&apos;t ready.</p>}
       <p className="hint">Have the club&apos;s lawyer read the form&apos;s words before families sign it. The portal checks the template&apos;s fields, not what it says, and gives no legal advice.</p>
       {!ready && <Notice tone="info">Forms aren&apos;t set up yet. An Admin connects the club&apos;s Documenso under <a href="/staff/settings/forms">Forms settings</a>; then a template can be attached.</Notice>}
+      {/* The owner's exact words (issue #273), beside the button and not in its Drawer, so they are read before it opens. */}
+      {canChange && ready && <p className="hint">Don&apos;t ask for allergies, medicines or other health details: signed forms are kept for good.</p>}
       {canChange && ready && (
         // In a Drawer: drawn again after a template is attached, it stays open, with what the action said on the screen.
         <Drawer param="template" label={setting ? "Change the template or signers" : "Attach a template"}

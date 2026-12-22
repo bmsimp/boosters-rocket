@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { createSecretBox } from "../../src/lib/crypto/secret-box";
 import { staffSessionCookie } from "./staff-session";
 import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
@@ -1534,6 +1535,33 @@ test("a season's requirements, the signed forms matrix and a shift's page, for t
   await expect(page).not.toHaveTitle(/^Sign up for a shift/);
   await settle(page);
   await page.screenshot(shot("shift-page", p));
+});
+
+/**
+ * The form part of a requirement's page (issue #273), with no template attached and with one, for someone who may change
+ * it: the line about health details by the button. At 390, 1440 and 2560, light and dark. The seed has no Documenso, so
+ * one that answers nothing is stored for the pictures and taken away after. Nothing is pressed.
+ */
+test("where a form's template is attached and changed, for the owner to look at", async ({ page }, info) => {
+  const token = createSecretBox({ current: process.env.SETTINGS_ENCRYPTION_KEY! }).seal("e2e-token", "forms:api-token");
+  const rows = await sql`SELECT r.id, r.title, s.season_id FROM requirement r JOIN season_step s ON s.id = r.step_id
+                         WHERE r.kind = 'form' AND r.title IN ('Medical release', 'Travel consent')`;
+  expect(rows).toHaveLength(2);
+  const widths = info.project.name === "phone" ? [390] : [1440, 2560];
+  await sql`INSERT INTO setting (key, value) VALUES ('forms', ${sql.json({ origin: "http://127.0.0.1:9", tokenCiphertext: token.ciphertext, tokenKeyId: token.keyId })})`;
+  try {
+    for (const r of rows) for (const scheme of SCHEMES) for (const width of widths) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/staff/seasons/${r.season_id}/requirements/${r.id}`);
+      await expect(page.getByText("Don't ask for allergies, medicines or other health details: signed forms are kept for good.")).toBeVisible();
+      await settle(page);
+      const name = r.title === "Medical release" ? "form-template-attach" : "form-template-change";
+      await page.screenshot({ path: `test-results/screenshots/${name}-${scheme}-${width}.png`, fullPage: true });
+    }
+  } finally {
+    await sql`DELETE FROM setting WHERE key IN ('forms', 'forms.status')`;
+  }
 });
 
 /**
