@@ -10,6 +10,7 @@ import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_STORE } from "./store-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
+import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { NO_SUCH_LINK } from "./signin-links";
 import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin } from "./staff-signin-seed";
@@ -54,6 +55,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And staff portal sign-in (issue #312): the sign-in page, the set-up link's page, Settings, Staff and Staff sign-in.
  *
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
+ *
+ * And questions for families (issue #333): Home's To do, the Questions page open, saved, and closed, staff writing and
+ * changing a question, the answers and the Drawer that answers for a family, at both widths, light and dark.
  *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  */
@@ -1860,5 +1864,53 @@ test("a staff change of a sign-in email, for the owner to look at", async ({ pag
   } finally {
     await visitor.close();
     await removeMover(sql);
+  }
+});
+
+test("questions for families, for the owner to look at", async ({ page, context }, info) => {
+  const p = info.project.name;
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, p));
+    }
+  };
+  const q = await seedQuestions(sql);
+  try {
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: new RegExp(`^Answer: ${QUESTIONS.size}`) }).first()).toBeVisible();
+    await both("questions-home");
+    await page.goto("/season/questions");
+    const card = page.getByRole("region", { name: /^Yaretzi/ });
+    await card.getByLabel(QUESTIONS.size).selectOption({ label: "Adult M" });
+    await card.getByLabel("Veggie wrap").check();
+    await both("questions-open");
+    await page.getByRole("button", { name: "Save answers" }).click();
+    await expect(page.locator("form.questions > .notice")).toContainText("Saved.");
+    await both("questions-saved");
+    // Every due date gone by: what was answered, and what wasn't.
+    await sql`UPDATE requirement SET due_on = '2026-08-06' WHERE id IN ${sql([q.size.id, q.lunch.id, q.ride.id])}`;
+    await page.reload();
+    await expect(page.locator("main")).toContainText("Ask the club if this needs to change.");
+    await both("questions-closed");
+    await page.goto("/season");
+    await both("questions-season");
+
+    await page.goto(`/staff/seasons/progress/${q.size.id}`);
+    await expect(page.getByRole("region", { name: "Answers", exact: true })).toBeVisible();
+    await both("questions-answers");
+    await page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi" }).getByRole("link", { name: /^Change this answer/ }).click();
+    await expect(page.getByRole("dialog").getByLabel("Answer")).toBeVisible();
+    await both("questions-answer-drawer");
+    await page.goto(`/staff/seasons/${q.seasonId}/requirements/${q.size.id}`);
+    await both("questions-change");
+    await page.goto(`/staff/seasons/${q.seasonId}`);
+    await page.getByRole("region", { name: "4. Wrap-up" }).getByRole("link", { name: "Add a requirement to Wrap-up" }).click();
+    await page.getByRole("dialog").getByLabel("Kind").selectOption("question");
+    await both("questions-add");
+  } finally {
+    await removeQuestions(sql, q);
   }
 });

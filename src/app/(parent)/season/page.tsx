@@ -36,6 +36,8 @@ export default async function SeasonPage() {
         : (
           <>
             <p className="lede">Every step of the season for {family.name}, and what&apos;s done so far. <Link href="/">Back to Home</Link></p>
+            {season.steps.some((step) => [step.family, ...step.students.map((s) => s.lines)].flat().some((line) => line.kind === "question"))
+              && <p><Link className="link-line" href="/season/questions">See your answers to the club&apos;s questions</Link></p>}
             {season.steps.length === 0 && <p className="lede">The club hasn&apos;t added any steps yet.</p>}
             {season.steps.map((step, i) => {
               const students = step.students.filter((s) => s.lines.length > 0);

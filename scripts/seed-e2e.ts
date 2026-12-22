@@ -211,7 +211,7 @@ async function main() {
     const [step] = await sql`INSERT INTO season_step (season_id, name, position) VALUES (${fall!.id}, ${name}, ${position}) RETURNING id`;
     stepIds[name] = step!.id as string;
   }
-  type SeedRequirement = { step: string; title: string; appliesTo: "family" | "student"; required?: boolean; due?: number; chosen?: string[]; ticked?: string[]; waived?: Record<string, string>; item?: string };
+  type SeedRequirement = { step: string; title: string; appliesTo: "family" | "student"; required?: boolean; due?: number; chosen?: string[]; ticked?: string[]; waived?: Record<string, string>; item?: string; choices?: string[] };
   // The chosen lists, ticks and waivers name the app's own families and students (stage 2 of the app-owned families
   // spec), which the fill at the end makes: they are kept here, by QuickBooks id, and stored once the fill has run.
   type SeasonRow = { table: "cover" | "progress"; requirementId: string; kind: "family" | "student"; customer: string; ticked?: boolean; reason?: string };
@@ -225,10 +225,13 @@ async function main() {
     { step: "Wrap-up", title: "Banquet RSVP", appliesTo: "family", due: 30 },
     // A payment, met by the band fee on the Quetzalcoatl family's paid invoice: it reads "Paid" (tests/e2e/balances.spec.ts).
     { step: "Wrap-up", title: "Band fee", appliesTo: "family", required: false, item: BAND_FEE_ITEM },
+    // A question with set choices, optional so it holds no step open: what the Questions page shows (issue #333).
+    { step: "Wrap-up", title: "Banquet T-shirt size", appliesTo: "student", required: false, choices: ["Youth M", "Youth L", "Adult S", "Adult M", "Adult L", "Adult XL", "Adult 2XL"] },
   ];
   for (const [position, r] of requirements.entries()) {
-    const [row] = await sql`INSERT INTO requirement (step_id, kind, item_qbo_id, title, required, applies_to, due_on, covers, position)
-            VALUES (${stepIds[r.step]!}, ${r.item ? "payment" : "checklist"}, ${r.item ?? null}, ${r.title}, ${r.required ?? true}, ${r.appliesTo}, ${r.due === undefined ? null : day(r.due)}, ${r.chosen ? "chosen" : "everyone"}, ${position}) RETURNING id`;
+    const [row] = await sql`INSERT INTO requirement (step_id, kind, item_qbo_id, title, required, applies_to, due_on, covers, question, position)
+            VALUES (${stepIds[r.step]!}, ${r.item ? "payment" : r.choices ? "question" : "checklist"}, ${r.item ?? null}, ${r.title}, ${r.required ?? true}, ${r.appliesTo}, ${r.due === undefined ? null : day(r.due)}, ${r.chosen ? "chosen" : "everyone"},
+              ${r.choices ? sql.json({ help: null, choices: r.choices.map((label) => ({ id: crypto.randomUUID(), label })) }) : null}, ${position}) RETURNING id`;
     for (const customer of r.chosen ?? []) seasonRows.push({ table: "cover", requirementId: row!.id as string, kind: r.appliesTo, customer });
     for (const customer of r.ticked ?? []) seasonRows.push({ table: "progress", requirementId: row!.id as string, kind: r.appliesTo, customer, ticked: true });
     for (const [customer, reason] of Object.entries(r.waived ?? {})) seasonRows.push({ table: "progress", requirementId: row!.id as string, kind: r.appliesTo, customer, reason });

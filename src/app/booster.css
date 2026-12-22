@@ -995,6 +995,8 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .lines.progress-rows li { grid-template-columns: minmax(0, 1fr); align-items: start; }
 .progress-rows .state { margin-top: 2px; }
 .progress-rows .when a { display: inline-block; padding: var(--s2) 0; color: var(--primary); } /* room to tap the way to a family's page, above the row's buttons */
+.questions { display: grid; gap: var(--s4); margin-top: var(--s4); }
+.questions .setting { margin-top: 0; }
 .everyone-shown { margin-top: var(--s3); } /* stands clear of the search above it */
 /* ---- End of Season ---- */
 

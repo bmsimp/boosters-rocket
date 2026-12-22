@@ -24,15 +24,16 @@ type Asked = Line & { subjectId: SubjectId };
  * each requirement with its state in words. The title leads to the requirement's own progress page, where it is ticked
  * off or waived. Names, titles and reasons are text only.
  */
-function StepTable({ stepName, groups, waivers }: { stepName: string; groups: { key: string; who: string; lines: Asked[] }[]; waivers: FamilyProgress["waivers"] }) {
+function StepTable({ stepName, groups, waivers, answers }: { stepName: string; groups: { key: string; who: string; lines: Asked[] }[]; waivers: FamilyProgress["waivers"]; answers: FamilyProgress["answers"] }) {
   const columns: Column<Asked>[] = [
     { key: "title", header: "Requirement", rowHeader: true, cell: (line) => <Link href={`/staff/seasons/progress/${line.requirementId}`}>{line.title}</Link> },
     { key: "required", header: "Required", cell: (line) => (line.required ? "Required" : "Optional") },
     { key: "state", header: "Where it stands", cell: (line) => {
-      const waiver = waivers.get(pairKey(line.requirementId, line.subjectId));
+      const waiver = waivers.get(pairKey(line.requirementId, line.subjectId)), answer = answers.get(pairKey(line.requirementId, line.subjectId));
       return (
         <>
           <StateWords state={line.state} words={line.words} />
+          {answer !== undefined && <span className="t-line">Answer: {answer}</span>}
           {waiver && <span className="t-line">Waived <LocalTime iso={waiver.at} />{waiver.by ? ` by ${waiver.by}` : ""}: {waiver.reason}</span>}
         </>
       );
@@ -64,11 +65,11 @@ export default async function FamilyProgressPage({ params, searchParams }: {
   // A staff read of one family's data (spec §5): recorded before anything is shown, naming the app's own family.
   await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "season.progress.family.read", permission: "Season.Progress.Read",
     targetType: "family", targetId: String(progress.family.id), ip: ctx.ip, after: { season: progress.season.name } });
-  const { family, season, steps, currentIndex, waivers } = progress;
+  const { family, season, steps, currentIndex, waivers, answers } = progress;
   return (
     <main className="wrap single season-page">
       <h1 className="page-title">{family.name}</h1>
-      <p className="lede">Where this family stands in {season.name}{season.isCurrent ? ", the current season" : ", which parents don't see"}. Open a requirement to tick it off or waive it.{" "}
+      <p className="lede">Where this family stands in {season.name}{season.isCurrent ? ", the current season" : ", which parents don't see"}. Open a requirement to tick it off, answer it or waive it.{" "}
         <Link href={`/staff/seasons/progress?season=${season.id}`}>Back to {season.name}</Link></p>
 
       {steps.length === 0 && <Notice tone="info" live="none">This season has no steps yet.</Notice>}
@@ -87,7 +88,7 @@ export default async function FamilyProgressPage({ params, searchParams }: {
             {groups.length === 0 ? <Notice tone="info" live="none">Nothing is asked of this family in this step.</Notice> : (
               <>
                 <StateWords state={left === 0 ? "done" : "todo"} words={left === 0 ? "Done" : `${left} ${left === 1 ? "thing" : "things"} left to do`} />
-                <StepTable stepName={step.name} groups={groups} waivers={waivers} />
+                <StepTable stepName={step.name} groups={groups} waivers={waivers} answers={answers} />
               </>
             )}
           </section>
