@@ -32,8 +32,7 @@ export type FamilySignin = { guardianId: string; parentId: string; name: string;
  * (`guardian.family_id`), which the family's page is addressed by; null for a previous company's link, which has none.
  * `familyQboId`: the customer the family record's own link names (stage 3's slice 12b1), null for a family with no link
  * and for a previous company's row; the family is named from its record. `pageStands`: the family's staff page stands
- * for it (an active record, or one with a link), so it may be linked to; an inactive family with no link (made inactive
- * in the portal) has no page.
+ * for it (any family record, active or not: an inactive one is made active again there), so it may be linked to.
  */
 export type PersonFamily = { guardianId: string; familyQboId: string | null; familyId: AppFamilyId | null; familyName: string; previousCompany: boolean; pageStands: boolean;
   kind: AccessKind; words: string; open: boolean; reinstatable: boolean };
@@ -152,9 +151,9 @@ async function people(where?: ReturnType<typeof eq>): Promise<PersonDetail[]> {
   const [records, standing, linked] = await Promise.all([
     recordIds.length ? db.select({ id: family.id, name: family.name }).from(family).where(inArray(family.id, recordIds)) : Promise.resolve([]),
     familyStandings(links.map((l) => l.familyId)), recordLinks().linksOf({ families: recordIds, students: [] })]);
-  // The family's page stands for an active record, linked or not, and for an inactive one through its link (as the
-  // queue's links to it are offered, loadOpenWrites()): an inactive family with no link has none to open.
-  const pageStands = (id: AppFamilyId | null) => id !== null && (!["inactive", "no_record"].includes(standing(id)) || linked.customerOfFamily.has(id));
+  // The family's page stands for every family record, linked or not, active or not: an inactive one with no link is
+  // made active again on it (issue #254).
+  const pageStands = (id: AppFamilyId | null) => id !== null && standing(id) !== "no_record";
   const recordName = new Map(records.map((r) => [String(r.id), recordNameWords(r.name, "family")]));
   const nameOf = (l: (typeof links)[number]) => (oldCompany(l) ? PREVIOUS_COMPANY_FAMILY
     : (l.familyId !== null ? recordName.get(String(l.familyId)) : undefined) ?? recordNameWords(null, "family"));
