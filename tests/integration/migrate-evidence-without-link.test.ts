@@ -92,7 +92,7 @@ describe("migration 0036: signed-form evidence keeps no QuickBooks copy for a re
   it("changes no row, and then both copies take null, with or without a company; the app-records check still holds", async () => {
     await migrateWith(path.resolve("drizzle"));
     const after = await q((pg) => pg`SELECT * FROM signed_form_evidence ORDER BY envelope_id COLLATE "C"`);
-    expect([...after]).toEqual(before);
+    expect([...after]).toEqual(before.map((e) => ({ ...e, signed_in: "documenso" }))); // with where each was signed (0083)
 
     const columns = await q((pg) => pg`SELECT column_name, is_nullable FROM information_schema.columns
       WHERE table_name = 'signed_form_evidence' AND column_name IN ('family_qbo_id', 'subject_qbo_id', 'subject_kind', 'realm_id') ORDER BY column_name COLLATE "C"`);

@@ -8,7 +8,7 @@ import { asParent, asStaff, pageOutcome, renderPage, revalidatedPaths, signedOut
 import { createHash } from "node:crypto";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, formSignature, formVersion, guardian, requirement, signatureRequest, signedFormCopy, signedFormEvidence, signedFormFile } from "@/lib/db/schema";
+import { auditLog, formSignature, formVersion, guardian, requirement, signatureRequest, signedFormCopy, signedFormEvidence, signedFormFile, student } from "@/lib/db/schema";
 import type { ParentCtx } from "@/lib/guards";
 import FormPage from "@/app/(parent)/forms/[id]/page";
 import FormsPage from "@/app/(parent)/forms/page";
@@ -82,10 +82,16 @@ async function twoFamilies() { return { a: await seedSignedInParent(FAMILY_A), b
 async function movable(a: SeededParent, o: { signers?: "any" | "every" } = {}) {
   const season = await seedSeason({ name: "Fall", steps: [{ name: "Forms" }] });
   const requirementId = await seedPortalForm({ stepId: season.stepIds.Forms!, title: "Travel consent", appliesTo: "student", signers: o.signers, required: true, words: ["My student may travel with the band."] });
-  const student = FAMILY_A.students[0]!.qboId;
-  return { requirementId, id: await requestIdFor(ctxOf(a.identity), student),
-    move: { studentId: await studentRecord(student), fromFamilyId: await familyRecord(FAMILY_A.family.qboId), toFamilyId: await familyRecord(FAMILY_B.family.qboId) } };
+  const customer = FAMILY_A.students[0]!.qboId;
+  return { requirementId, id: await requestIdFor(ctxOf(a.identity), customer),
+    move: { studentId: await studentRecord(customer), fromFamilyId: await familyRecord(FAMILY_A.family.qboId), toFamilyId: await familyRecord(FAMILY_B.family.qboId) } };
 }
+
+/** The move itself, as the portal saves it: the student's family, and their forms in the same transaction. */
+const moveStudent = (move: Awaited<ReturnType<typeof movable>>["move"]) => db.transaction(async (tx) => {
+  await tx.update(student).set({ familyId: move.toFamilyId }).where(eq(student.id, move.studentId));
+  await formsForMovedStudent(tx, move);
+});
 
 beforeEach(async () => { await resetDb(); mail.outbox.length = 0; });
 
@@ -331,7 +337,7 @@ describe("a guardian who leaves", () => {
     await seedParentIn({ familyQboId: FAMILY_A.family.qboId, name: "Astrid Alderquist", email: "astrid.alderquist@family-a.example" });
     await sign(ctxOf(a.identity), id, (await newest(requirementId)).id);
     await saveWords(requirementId, ["New words."]);
-    await db.transaction((tx) => formsForMovedStudent(tx, move));
+    await moveStudent(move);
     expect(await requestNow(id)).toMatchObject({ state: "not_opened", signedIn: null, familyId: move.toFamilyId, signers: [] });
     expect((await signatures(id)).map((s) => s.endedAt !== null)).toEqual([true]);
     expect((await sign(ctxOf(b.identity), id, (await newest(requirementId)).id, "Benedikt")).ok).toBe(true);
@@ -344,7 +350,7 @@ describe("a guardian who leaves", () => {
     const { id, requirementId, move } = await movable(a);
     await seedWorkingMail();
     await sign(ctxOf(a.identity), id, (await newest(requirementId)).id);
-    await db.transaction((tx) => formsForMovedStudent(tx, move));
+    await moveStudent(move);
     await runEvidenceJob();
     expect(mail.outbox.map((m) => m.to)).toEqual([FAMILY_A.parent.email]);
     expect(mail.outbox[0]!.text).toContain("My student may travel with the band.");
