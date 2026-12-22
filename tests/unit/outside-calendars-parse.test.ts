@@ -6,7 +6,7 @@ vi.mock("node:worker_threads", async (original) => {
   const real = await original<typeof import("node:worker_threads")>();
   return { ...real, Worker: class extends real.Worker {
     constructor(from: string | URL, o: import("node:worker_threads").WorkerOptions) {
-      memory.given.push(o.resourceLimits);
+      memory.given.push({ env: o.env, limits: o.resourceLimits });
       super(from, memory.small ? { ...o, resourceLimits: { maxOldGenerationSizeMb: 6, maxYoungGenerationSizeMb: 1 } } : o);
     }
   } };
@@ -107,8 +107,71 @@ describe("repeats", () => {
   });
 });
 
+describe("files that say things oddly", () => {
+  const weekly = ["UID:s", "SUMMARY:Practice", "DTSTART;TZID=America/Chicago:20270104T180000", "DTEND;TZID=America/Chicago:20270104T190000", "RRULE:FREQ=WEEKLY;COUNT=3"];
+  const days = ["UID:s", "SUMMARY:Spirit day", "DTSTART;VALUE=DATE:20270104", "RRULE:FREQ=WEEKLY;COUNT=3"];
+  const whens = async (...events: string[]) => (await rowsOf(cal(...events))).map(when);
+
+  it("read a moved date by its own kind: a timed one made all-day, and a whole day given a time", async () => {
+    expect(await whens(event(...weekly), event("UID:s", "RECURRENCE-ID;TZID=America/Chicago:20270111T180000", "DTSTART;VALUE=DATE:20270111")))
+      .toEqual(["2027-01-04 18:00 to 2027-01-04 19:00", "2027-01-11 all day to 2027-01-11 -", "2027-01-18 18:00 to 2027-01-18 19:00"]);
+    expect(await whens(event(...days), event("UID:s", "RECURRENCE-ID;VALUE=DATE:20270111", "DTSTART;TZID=America/Chicago:20270111T180000", "DTEND;TZID=America/Chicago:20270111T190000")))
+      .toEqual(["2027-01-04 all day to 2027-01-04 -", "2027-01-11 18:00 to 2027-01-11 19:00", "2027-01-18 all day to 2027-01-18 -"]);
+  });
+
+  it.each([["Central", "-0600", "-0500", "America/Chicago"], ["Pacific", "-0800", "-0700", "America/Los_Angeles"], ["Eastern", "-0500", "-0400", "America/New_York"], ["India", "+0530", null, "Asia/Kolkata"]] as const)(
+    "hold a %s zone of the file's own at its clock time all year, for an event begun years ago", async (_name, standard, daylight, zone) => {
+      const part = (kind: string, to: string, from: string) => [`BEGIN:${kind}`, "DTSTART:16010101T020000", `TZOFFSETFROM:${from}`, `TZOFFSETTO:${to}`, `END:${kind}`];
+      const rules = ["BEGIN:VTIMEZONE", "TZID:Our Time", ...part("STANDARD", standard, daylight ?? standard), ...(daylight ? part("DAYLIGHT", daylight, standard) : []), "END:VTIMEZONE"];
+      const rows = await rowsOf(cal(...rules, event("DTSTART;TZID=Our Time:20150706T180000", "RRULE:FREQ=MONTHLY")), { zone });
+      expect(rows).toHaveLength(14);
+      expect(new Set(rows.map((r) => r.startsAt))).toEqual(new Set(["18:00"]));
+    });
+
+  it("keep events that share an id apart, by keys that stay whatever their order, and take the last version of one", async () => {
+    const concert = event("UID:x", "SUMMARY:Concert", "DTSTART:20270104T180000"), game = event("UID:x", "SUMMARY:Game", "DTSTART:20270210T180000");
+    const keys = async (...e: string[]) => Object.fromEntries((await rowsOf(cal(...e))).map((r) => [r.title, r.key]));
+    const both = await keys(concert, game);
+    expect(Object.keys(both)).toEqual(["Concert", "Game"]);
+    expect(await keys(game, concert)).toEqual(both);
+    expect(await parse(cal(concert, event("UID:x", "SUMMARY:Often", "DTSTART:20270104T180000", "RRULE:FREQ=HOURLY")))).toMatchObject({ ok: true, leftOff: 1, rows: [{ title: "Concert" }] });
+    expect(await parse(cal(event("UID:x", "SEQUENCE:2", "SUMMARY:New", "DTSTART:20270105T180000"), event("UID:x", "SEQUENCE:1", "SUMMARY:Old", "DTSTART:20270104T180000")))).toMatchObject({ ok: true, leftOff: 1, rows: [{ title: "New" }] });
+    const noId = (place: string) => ["BEGIN:VEVENT", "SUMMARY:Game", `LOCATION:${place}`, "DTSTART:20270104T180000", "END:VEVENT"].join("\r\n");
+    expect((await rowsOf(cal(noId("Gym A"), noId("Gym B")))).map((r) => r.place).sort()).toEqual(["Gym A", "Gym B"]);
+  });
+
+  it("lose one event for a date that can't be read, never the calendar, and take a bad end as none", async () => {
+    const good = event("UID:good", "SUMMARY:Good", "DTSTART:20270104T180000");
+    for (const bad of ["20270104T18", "20271304T180000", "20270230", "soon", ""]) expect(await parse(cal(good, event("UID:b", `DTSTART:${bad}`, "RRULE:FREQ=DAILY"))), bad).toMatchObject({ ok: true, leftOff: 1, rows: [{ title: "Good" }] });
+    expect(await whens(event("DTSTART:20270104T1800", "DTEND:20270104T1900"))).toEqual(["2027-01-04 18:00 to 2027-01-04 19:00"]);
+    for (const end of ["DTEND:later", "DTEND;VALUE=DATE:20270105", "DTEND:20270104T170000", "DURATION:P", "DURATION:long"]) expect(await whens(event("DTSTART:20270104T180000", end)), end).toEqual(["2027-01-04 18:00 to 2027-01-04 -"]);
+  });
+
+  it("add the dates named one by one, with their length", async () => {
+    expect(await whens(event("DTSTART:20270104T180000", "DTEND:20270104T190000", "RDATE:20270106T180000,20270320T180000", "RDATE;VALUE=PERIOD:20270108T200000/PT5H")))
+      .toEqual(["2027-01-04 18:00 to 2027-01-04 19:00", "2027-01-06 18:00 to 2027-01-06 19:00", "2027-01-08 20:00 to 2027-01-08 21:00", "2027-03-20 18:00 to 2027-03-20 19:00"]);
+    expect(await whens(event("DTSTART;VALUE=DATE:20270104", "DTEND;VALUE=DATE:20270106", "RDATE;VALUE=DATE:20270313"))).toEqual(["2027-01-04 all day to 2027-01-05 -", "2027-03-13 all day to 2027-03-14 -"]);
+  });
+
+  it.each(["RRULE:FREQ=FORTNIGHTLY", "RRULE:FREQ=WEEKLY;BYDAY=XX", "RRULE:FREQ=DAILY;INTERVAL=0", "RRULE:INTERVAL=2", "RDATE:whenever"])("keep the first date of an event told to repeat by %s, and count the rest as left off", async (line) => {
+    expect(await parse(cal(event("DTSTART:20270104T180000", line)))).toMatchObject({ ok: true, leftOff: 1, rows: [{ startsOn: "2027-01-04" }] });
+  });
+
+  it("count a second rule, and a change to every later date, as left off", async () => {
+    expect(await parse(cal(event(...weekly, "RRULE:FREQ=MONTHLY")))).toMatchObject({ ok: true, leftOff: 1, rows: [{}, {}, {}] });
+    expect(await parse(cal(event(...weekly), event("UID:s", "RECURRENCE-ID;RANGE=THISANDFUTURE;TZID=America/Chicago:20270111T180000", "DTSTART:20270111T200000")))).toMatchObject({ ok: true, leftOff: 1, rows: [{}, { startsAt: "20:00" }, {}] });
+  });
+
+  it("read a day alone, in a timed series, as the series' date of that day", async () => {
+    const daily = ["UID:s", "DTSTART;TZID=America/Chicago:20270104T180000", "RRULE:FREQ=DAILY;COUNT=4"];
+    expect((await rowsOf(cal(event(...daily, "EXDATE;VALUE=DATE:20270106")))).map((r) => r.startsOn)).toEqual(["2027-01-04", "2027-01-05", "2027-01-07"]);
+    expect((await rowsOf(cal(event(...daily), event("UID:s", "RECURRENCE-ID;VALUE=DATE:20270106", "DTSTART:20270120T180000")))).map((r) => r.startsOn)).toEqual(["2027-01-04", "2027-01-05", "2027-01-07", "2027-01-20"]);
+    expect((await rowsOf(cal(event(...days, "EXDATE:20270111T000000Z")))).map((r) => r.startsOn)).toEqual(["2027-01-04", "2027-01-18"]);
+  });
+});
+
 describe("a file built to do harm", () => {
-  it.each(["FREQ=SECONDLY", "FREQ=MINUTELY;INTERVAL=5", "freq=hourly", "INTERVAL=2;FREQ=HOURLY", "FREQ=DAILY;BYHOUR=1,2,3", "FREQ=DAILY;BYSECOND=0,1", "FREQ=YEARLY;BYMINUTE=0,30"])("leaves off an event that repeats by %s, and its moved dates, and counts it", async (rule) => {
+  it.each(["FREQ=SECONDLY", "FREQ=MINUTELY;INTERVAL=5", "freq=hourly", "FREQ= SECONDLY", 'FREQ="SECONDLY"', "FREQ=SECONDLY,", "INTERVAL=2;FREQ=HOURLY", "FREQ=DAILY;BYHOUR=1,2,3", "FREQ=DAILY;BYSECOND=0,1", "FREQ=YEARLY;BYMINUTE=0,30"])("leaves off an event that repeats by %s, and its moved dates, and counts it", async (rule) => {
     const a = await parse(cal(event("UID:bad", "DTSTART:20270104T180000", `RRULE:${rule}`), event("UID:bad", "RECURRENCE-ID:20270104T180000", "DTSTART:20270104T190000"), event("UID:good", "DTSTART:20270104T180000")));
     expect(a).toMatchObject({ ok: true, leftOff: 1, rows: [{ startsAt: "18:00" }] });
   });
@@ -129,6 +192,12 @@ describe("a file built to do harm", () => {
     if (a.ok) expect([a.rows.length, a.rows[0]!.startsOn]).toEqual([400, "2026-11-01"]);
   });
 
+  it("refuses more than 20,000 dates named one by one", async () => {
+    const named = (n: number) => cal(event("DTSTART:20270104T180000", `EXDATE:${Array.from({ length: n }, () => "20270105T180000").join(",")}`));
+    expect(await parse(named(20_001))).toEqual({ ok: false, code: "too_many_events" });
+    expect(await parse(named(20_000))).toMatchObject({ ok: true, rows: [{}] });
+  });
+
   it("refuses a web page, nothing at all, and a file cut short", async () => {
     for (const text of ["<!doctype html><html><body>BEGIN:VCALENDAR</body></html>", "", "hello"]) expect(await parse(text), text).toEqual({ ok: false, code: "not_calendar" });
     const whole = cal(event("DTSTART:20270115T190000", "SUMMARY:Concert"));
@@ -136,12 +205,12 @@ describe("a file built to do harm", () => {
   });
 
   it("ends a thread that takes too long, with this one still answering", async () => {
-    // Many times the 10 seconds' work, with the limit itself shortened from outside. The real one is timed in the built
+    // Minutes of work, with the limit itself shortened from outside. The real one is timed in the built
     // image (scripts/smoke-image.sh).
     expect(PARSE_MS).toBe(10_000);
     const real = globalThis.setTimeout;
     vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number) => real(f, ms === PARSE_MS ? 1500 : ms)) as typeof setTimeout);
-    const never = Array.from({ length: 5000 }, (_, i) => event(`UID:${i}`, "DTSTART;TZID=America/Chicago:20200101T180000", "RRULE:FREQ=DAILY"));
+    const never = Array.from({ length: 5000 }, (_, i) => event(`UID:${i}`, "DTSTART;TZID=America/Chicago:19300101T180000", "RRULE:FREQ=DAILY;BYSETPOS=1;BYDAY=SU,MO,TU,WE,TH,FR,SA;COUNT=39000"));
     let ticks = 0, longest = 0, last = performance.now();
     const beat = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; ticks += 1; }, 20);
     const began = performance.now();
@@ -153,11 +222,11 @@ describe("a file built to do harm", () => {
     expect(longest).toBeLessThan(1000);
   });
 
-  it("gives the thread a memory of its own, and ends one that fills it", async () => {
+  it("gives the thread a memory of its own and none of the app's environment, and ends one that fills it", async () => {
     memory.given = [];
     memory.small = true;
     expect(await parse(cal(event("DTSTART:20270115T190000")))).toEqual({ ok: false, code: "parse_too_big" });
-    expect(memory.given).toEqual([{ maxOldGenerationSizeMb: 192, maxYoungGenerationSizeMb: 32, stackSizeMb: 4 }]);
+    expect(memory.given).toEqual([{ env: {}, limits: { maxOldGenerationSizeMb: 192, maxYoungGenerationSizeMb: 32, stackSizeMb: 4 } }]);
   });
 });
 
@@ -169,6 +238,14 @@ describe("words", () => {
       "DESCRIPTION:<p>Doors at 6 &amp\\; music at 7.</p><script>alert(\"x\")</script><br>Bring a <a href=\"https://x.example\">friend</a>\\n\\n\\n\\n&lt\\;3 &#8238\\;&#x41\\;");
     expect(r).toMatchObject({ title: "Winter concert", place: "Gym, Hall B" });
     expect(r.details).toBe("Doors at 6 & music at 7.\n\nBring a friend\n\n<3 A");
+  });
+
+  it("make no tag by losing one, and hold no invisible mark that tells two alike apart", async () => {
+    const r = await words("SUMMARY:<scr<b></b>ipt>alert(1)</scr<b></b>ipt> Bo\u00adard\u180e meet\u{e0041}ing", "LOCATION:<<b>img src=x onerror=alert(1)>", `DESCRIPTION:${"<".repeat(30)}b${">".repeat(30)} \u{1f469}\u200d\u{1f52c}`);
+    expect(r.title).toBe("alert(1) Board meeting");
+    expect(r.place).toBe("");
+    expect(r.details).not.toMatch(/<[a-z!/]/i);
+    expect(r.details).toContain("\u{1f469}\u200d\u{1f52c}");
   });
 
   it("are cut to their length, never through a character", async () => {

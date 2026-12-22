@@ -11,6 +11,9 @@ import type { OutsideRow, ParseAsk, ParseAnswer, ParseFailure } from "./parse";
 
 /** The limits of section 6. */
 const MAX_EVENTS = 5_000, MAX_DATES_OF_ONE = 400, MAX_DATES = 2_000;
+/** The dates a file may name one by one, over all its events: exceptions, extra dates and the dates moved ones stood on. */
+const MAX_EXTRA_DATES = 20_000;
+const DAY_MS = 86_400_000;
 const TITLE_MAX = 200, PLACE_MAX = 200, DETAILS_MAX = 2_000;
 /** A repeat's periods walked before node-ical gives up: enough for a daily one begun a century ago. */
 const MAX_PERIODS = 40_000;
@@ -85,14 +88,35 @@ const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex
 type Ical = typeof import("node-ical");
 const zoneExists = (zone: string) => { try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); return true; } catch { return false; } };
 
-/** Reads zone names as node-ical can: a known zone, Windows' names mapped, or the file's own rules; anything else is the club's. */
-function zoneReader(ical: Ical, clubZone: string, defined: Part[]) {
-  const known = new Map<string, string>(), rules: string[] = [];
+/** How far a zone is from UTC at an instant, in minutes. */
+function offsetOf(zone: string, at: number): number {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(at).map((x) => [x.type, Number(x.value)]));
+  return Math.round((Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!) - at) / 60_000);
+}
+
+/** The zones tried first for a file's own rules, after the club's: places share an offset that change their clocks on other days. */
+const LIKELY = ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Phoenix", "America/Anchorage", "Pacific/Honolulu", "America/Halifax", "America/Puerto_Rico", "Europe/London", "Europe/Berlin", "Europe/Athens", "Australia/Sydney"];
+
+/** Reads a zone's name as a zone this server knows: its own name, Windows' names mapped, or the file's rules for it; anything else is the club's. */
+function zoneReader(ical: Ical, clubZone: string, defined: Part[], year: number) {
+  const known = new Map<string, string>();
   const own = new Map(defined.flatMap((z) => { const id = first(z, "TZID")?.value.trim().replaceAll('"', ""); return id ? [[id, z] as const] : []; }));
+  /**
+   * The zone with the offsets the file's newest rules give, in the year the copy begins: never in an event's first year,
+   * when a zone that has since stopped changing its clocks may have matched.
+   */
+  const byRules = (z: Part): string => {
+    const newest = (kind: string) => z.parts.filter((p) => p.name === kind).map((p) => ({ since: first(p, "DTSTART")?.value.trim() ?? "", to: /^([+-])(\d\d)(\d\d)/.exec(first(p, "TZOFFSETTO")?.value.trim() ?? "") }))
+      .filter((p) => p.to).sort((a, b) => a.since.localeCompare(b.since)).map((p) => (p.to![1] === "-" ? -1 : 1) * (Number(p.to![2]) * 60 + Number(p.to![3]))).at(-1);
+    const standard = newest("STANDARD");
+    if (standard === undefined) return clubZone;
+    const daylight = newest("DAYLIGHT") ?? standard;
+    const fits = (zone: string) => { const at = [0, 6].map((m) => offsetOf(zone, Date.UTC(year, m, 15))); return Math.min(...at) === Math.min(standard, daylight) && Math.max(...at) === Math.max(standard, daylight); };
+    return [clubZone, ...LIKELY].find(fits) ?? Intl.supportedValuesOf("timeZone").find(fits) ?? clubZone;
+  };
   const read = (id: string): string => {
     if (/^tzone:\/\/Microsoft\/Utc$/i.test(id)) return "Etc/UTC";
-    const microsofts = /^(customized time zone|tzone:\/\/microsoft\/|\(no tz description\))/i.test(id);
-    if (!microsofts) {
+    if (!/^(customized time zone|tzone:\/\/microsoft\/|\(no tz description\))/i.test(id)) {
       if (zoneExists(id)) return id;
       // "/mozilla.org/20050126_1/America/New_York": a known zone at the end of a longer name.
       const tail = /([A-Za-z_]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?)$/.exec(id)?.[1];
@@ -104,22 +128,14 @@ function zoneReader(ical: Ical, clubZone: string, defined: Part[]) {
         if (zone && zone !== id && zoneExists(zone)) return zone;
       }
     }
-    const from = own.get(id);
-    if (!from || !from.parts.some((p) => p.name === "STANDARD" && /^[+-]\d{4}/.test(first(p, "TZOFFSETTO")?.value ?? ""))) return clubZone;
-    // The file's own rules, under the one kind of name node-ical looks rules up for.
-    const alias = `Customized Time Zone ${rules.length + 1}`;
-    rules.push(["BEGIN:VTIMEZONE", `TZID:${alias}`, ...from.parts.filter((p) => p.name === "STANDARD" || p.name === "DAYLIGHT").flatMap((p) => [
-      `BEGIN:${p.name}`, ...["DTSTART", "TZOFFSETFROM", "TZOFFSETTO"].flatMap((n) => { const v = first(p, n)?.value.trim(); return v && /^[\dTZ+-]+$/.test(v) ? [`${n}:${v}`] : []; }), `END:${p.name}`,
-    ]), "END:VTIMEZONE"].join("\r\n"));
-    return alias;
+    const rules = own.get(id);
+    return rules ? byRules(rules) : clubZone;
   };
-  return {
-    rules,
-    zone(id: string): string {
-      let z = known.get(id);
-      if (z === undefined) { z = read(id); known.set(id, z); }
-      return z;
-    },
+  return (id: string): string => {
+    if (id.length > 255) return clubZone;
+    let z = known.get(id);
+    if (z === undefined) { z = read(id); known.set(id, z); }
+    return z;
   };
 }
 
@@ -127,58 +143,149 @@ function zoneReader(ical: Ical, clubZone: string, defined: Part[]) {
 
 /** Whether a rule repeats within a day: by the hour, minute or second, or at several of them. Such an event is left off. */
 function repeatsWithinADay(rule: string): boolean {
-  const parts = rule.toUpperCase().split(";").map((p) => p.trim());
-  return parts.some((p) => /(^|:)FREQ=(SECONDLY|MINUTELY|HOURLY)$/.test(p) || /^BY(HOUR|MINUTE|SECOND)=.*,/.test(p));
+  const parts = rule.toUpperCase().replace(/[\s"]/g, "").split(";");
+  return parts.some((p) => /(^|:)FREQ=(SECONDLY|MINUTELY|HOURLY)/.test(p) || /^BY(HOUR|MINUTE|SECOND)=.*,/.test(p));
 }
 
-/** A date property written again with nothing but its kind and its zone; a time with no zone is given the club's. */
-function dateLine(l: Line, zones: ReturnType<typeof zoneReader>, clubZone: string): string {
-  const value = l.value.trim();
-  if (l.params.get("VALUE")?.toUpperCase() === "DATE" || /^\d{8}(,\d{8})*$/.test(value)) return `${l.name};VALUE=DATE:${value}`;
-  const id = l.params.get("TZID");
+const DAY = "(?:SU|MO|TU|WE|TH|FR|SA)", NUMBERS = "[+-]?\\d{1,3}(?:,[+-]?\\d{1,3})*";
+const RULE_PART = new RegExp(`^(?:FREQ=(?:DAILY|WEEKLY|MONTHLY|YEARLY)|INTERVAL=[1-9]\\d{0,3}|COUNT=[1-9]\\d{0,5}|UNTIL=\\d{8}(?:T\\d{6}Z?)?|WKST=${DAY}|BYDAY=(?:[+-]?\\d{1,2})?${DAY}(?:,(?:[+-]?\\d{1,2})?${DAY})*|BY(?:MONTHDAY|YEARDAY|WEEKNO|MONTH|SETPOS|HOUR|MINUTE|SECOND)=${NUMBERS})$`);
+/** A rule the parser is sure to understand, or null. */
+function cleanRule(rule: string): string | null {
+  const parts = rule.toUpperCase().replace(/[\s"]/g, "").split(";").filter(Boolean);
+  return parts.length > 0 && parts.every((p) => RULE_PART.test(p)) && parts.filter((p) => p.startsWith("FREQ=")).length === 1 ? parts.join(";") : null;
+}
+
+/** A date or a time as the file gives it, checked: its digits, whether it is a day alone, and its zone (null for UTC). */
+type When = { value: string; day: boolean; zone: string | null };
+
+/** The dates of a property, the ones that can't be read left out (`bad` counts them). */
+function whensOf(l: Line, zoneOf: (id: string) => string, clubZone: string): { whens: When[]; bad: number } {
+  let id = l.params.get("TZID"), text = l.value.trim();
   // A zone named "tzone://…" with no quotes is cut at its own colon: the rest of the name leads the value.
-  const split = id?.toLowerCase() === "tzone" ? /^(\/\/[^:]*):(.*)$/.exec(value) : null;
-  if (split) return `${l.name};TZID=${zones.zone(`${id}:${split[1]}`)}:${split[2]}`;
-  return `${l.name};TZID=${id ? zones.zone(id) : clubZone}:${value}`;
+  const split = id?.toLowerCase() === "tzone" ? /^(\/\/[^:]*):(.*)$/.exec(text) : null;
+  if (split) { id = `${id}:${split[1]}`; text = split[2]!; }
+  const zone = id ? zoneOf(id) : clubZone, all = text.split(",");
+  const whens = all.flatMap((v): When[] => {
+    // A period ("start/end", in an RDATE) is its start; a time with no seconds is on the minute.
+    const m = /^(\d{4})(\d\d)(\d\d)(?:T([01]\d|2[0-3])([0-5]\d)([0-5]\d|60)?(Z)?)?$/.exec(v.trim().toUpperCase().split("/")[0]!);
+    if (!m) return [];
+    const [, y, mo, d, h, mi, sec, utc] = m, real = new Date(Date.UTC(2000, Number(mo) - 1, Number(d)));
+    real.setUTCFullYear(Number(y), Number(mo) - 1, Number(d));
+    if (real.getUTCMonth() !== Number(mo) - 1 || real.getUTCDate() !== Number(d)) return [];
+    if (h === undefined || l.params.get("VALUE")?.toUpperCase() === "DATE") return [{ value: `${y}${mo}${d}`, day: true, zone: null }];
+    return [{ value: `${y}${mo}${d}T${h}${mi}${sec === undefined || sec === "60" ? "00" : sec}`, day: false, zone: utc ? null : zone }];
+  });
+  return { whens, bad: all.length - whens.length };
 }
 
-/** The file written again with only the properties the portal keeps, and how many events were left off for how they repeat. */
-function trimmed(ical: Ical, parts: Part[], clubZone: string): { text: string; leftOff: number } {
-  const zones = zoneReader(ical, clubZone, parts.filter((p) => p.name === "VTIMEZONE"));
-  const events = parts.filter((p) => p.name === "VEVENT").map((e) => {
-    const uid = first(e, "UID")?.value.trim() || `none ${first(e, "DTSTART")?.value ?? ""} ${first(e, "SUMMARY")?.value ?? ""}`;
-    return { e, id: sha256(uid) };
-  });
-  const skipped = new Set(events.filter(({ e }) => e.lines.some((l) => l.name === "RRULE" && repeatsWithinADay(l.value))).map((x) => x.id));
-  const out: string[] = [];
-  for (const { e, id } of events) {
-    if (skipped.has(id)) continue;
-    out.push("BEGIN:VEVENT", `UID:${id}`);
-    for (const n of ["DTSTART", "DTEND", "RECURRENCE-ID"]) { const l = first(e, n); if (l) out.push(dateLine(l, zones, clubZone)); }
-    for (const l of e.lines) if (l.name === "EXDATE") out.push(dateLine(l, zones, clubZone));
+const dateLine = (name: string, w: When) => (w.day ? `${name};VALUE=DATE:${w.value}` : w.zone === null ? `${name}:${w.value}Z` : `${name};TZID=${w.zone}:${w.value}`);
+/** A date of a series said another way than its first is said: a day alone takes the series' own time, and a time its day. */
+const asSaid = (w: When, start: When): When => (w.day === start.day ? w : start.day ? { value: w.value.slice(0, 8), day: true, zone: null } : { value: w.value + start.value.slice(8), day: false, zone: start.zone });
+
+const LENGTH = /^\+?P(?:\d{1,4}W|(?=[\dT])(?:\d{1,4}D)?(?:T(?=\d)(?:\d{1,5}H)?(?:\d{1,6}M)?(?:\d{1,7}S)?)?)$/;
+
+/**
+ * One event as the thread will read it: under its own name in the file handed over, so node-ical never joins two.
+ * `moved`: the date of its series it takes the place of. `left`: the series' dates that aren't, or are said elsewhere.
+ */
+type Plan = { name: string; id: string; repeats: boolean; moved: string | null; left: string[]; extra: string[] };
+
+/**
+ * The file written again with only the properties the portal keeps, each checked, and how many events or instructions were
+ * left off. Series, their moved dates and their exceptions are joined here and not by node-ical, which reads a moved date
+ * by its series' kind and keeps one event of several that share an id.
+ */
+function trimmed(ical: Ical, parts: Part[], clubZone: string, year: number): { text: string; plans: Plan[]; leftOff: number } {
+  const zoneOf = zoneReader(ical, clubZone, parts.filter((p) => p.name === "VTIMEZONE"), year);
+  const out: string[] = [], plans: Plan[] = [];
+  let leftOff = 0, dates = 0;
+  const value = (e: Part, name: string) => first(e, name)?.value.trim() ?? "";
+  /** A date alone, handed over as an event of its own so that node-ical reads it as it reads every other. */
+  const dateAlone = (w: When) => {
+    if ((dates += 1) > MAX_EXTRA_DATES) throw new Unread("too_many_events");
+    out.push("BEGIN:VEVENT", `UID:d${dates}`, dateLine("DTSTART", w), "END:VEVENT");
+    return `d${dates}`;
+  };
+  const one = (l: Line | undefined) => (l ? whensOf(l, zoneOf, clubZone).whens[0] : undefined);
+  const write = (e: Part, start: When, id: string, o: { rule: string | null; moved: string | null; left: string[]; extra: string[] }) => {
+    const name = `e${plans.length + 1}`, end = one(first(e, "DTEND"));
+    out.push("BEGIN:VEVENT", `UID:${name}`, dateLine("DTSTART", start));
+    // An end of another kind than the start, or one that can't be read, is no end.
+    if (end && end.day === start.day) out.push(dateLine("DTEND", end));
+    else if (!first(e, "DTEND") && LENGTH.test(value(e, "DURATION"))) out.push(`DURATION:${value(e, "DURATION")}`);
+    if (o.rule) out.push(`RRULE:${o.rule}`);
     // Cut long before they are cleaned: the most any of them could need, with every character escaped or marked up.
     for (const [n, max] of [["SUMMARY", TITLE_MAX], ["LOCATION", PLACE_MAX], ["DESCRIPTION", DETAILS_MAX]] as const) { const l = first(e, n); if (l) out.push(`${n}:${l.value.slice(0, max * 10)}`); }
-    for (const n of ["DURATION", "RRULE", "STATUS", "SEQUENCE"]) { const l = first(e, n); if (l) out.push(`${n}:${l.value.trim()}`); }
+    if (/^cancelled$/i.test(value(e, "STATUS"))) out.push("STATUS:CANCELLED");
     out.push("END:VEVENT");
+    plans.push({ name, id, repeats: o.rule !== null || o.extra.length > 0, moved: o.moved, left: o.left, extra: o.extra });
+  };
+
+  // An event with no id is known by what it says.
+  const said = (e: Part) => `${value(e, "DTSTART")}\n${value(e, "SUMMARY")}\n${value(e, "LOCATION")}`;
+  const groups = Map.groupBy(parts.filter((p) => p.name === "VEVENT"), (e) => value(e, "UID") || `none\n${said(e)}`);
+  const version = (e: Part) => Number(/^\d{1,9}$/.exec(value(e, "SEQUENCE"))?.[0] ?? 0);
+  for (const [uid, events] of groups) {
+    const all = events.filter((e) => !first(e, "RECURRENCE-ID")), newest = Math.max(...all.map(version));
+    // A later version of an event takes the earlier one's place. Several of one version are events that share an id by
+    // mistake: each is kept, known by what it says too.
+    const current = all.filter((e) => version(e) === newest);
+    leftOff += all.length - current.length;
+    const whole = current.filter((e) => !e.lines.some((l) => l.name === "RRULE" && repeatsWithinADay(l.value)));
+    leftOff += current.length - whole.length;
+    const series = whole.find((e) => first(e, "RRULE") || first(e, "RDATE")) ?? whole[0], start = one(series && first(series, "DTSTART"));
+    // The moved dates of a series that repeats within the day go with it.
+    const moved = new Map<string, { e: Part; of: When }>();
+    if (whole.length > 0 || current.length === 0) {
+      for (const e of events) {
+        const l = first(e, "RECURRENCE-ID"), found = one(l);
+        if (!l) continue;
+        if (!found) { leftOff += 1; continue; }
+        // "This and every one after": only this one is moved, so the rest are counted as not read.
+        if (/^THISANDFUTURE$/i.test(l.params.get("RANGE") ?? "")) leftOff += 1;
+        const of = start ? asSaid(found, start) : found, key = `${of.value} ${of.zone}`, was = moved.get(key);
+        if (!was || version(e) >= version(was.e)) moved.set(key, { e, of });
+      }
+    }
+    const taken = new Map([...moved].map(([key, m]) => [key, dateAlone(m.of)]));
+    for (const e of whole) {
+      const at = one(first(e, "DTSTART"));
+      if (!at) { leftOff += 1; continue; }
+      const rules = e.lines.filter((l) => l.name === "RRULE"), rule = rules[0] ? cleanRule(rules[0].value) : null;
+      leftOff += rules.length - (rule ? 1 : 0);
+      const datesOf = (name: string) => e.lines.filter((l) => l.name === name).flatMap((l) => { const r = whensOf(l, zoneOf, clubZone); leftOff += r.bad; return r.whens.map((w) => dateAlone(asSaid(w, at))); });
+      const left = datesOf("EXDATE"), extra = datesOf("RDATE");
+      write(e, at, whole.length > 1 ? sha256(`${uid}\n${said(e)}`) : sha256(uid), { rule, moved: null, left: e === series ? [...left, ...taken.values()] : left, extra });
+    }
+    for (const [key, m] of moved) {
+      const at = one(first(m.e, "DTSTART"));
+      if (!at) { leftOff += 1; continue; }
+      write(m.e, at, whole.length > 1 ? sha256(`${uid}\n${said(series!)}`) : sha256(uid), { rule: null, moved: taken.get(key)!, left: [], extra: [] });
+    }
   }
-  return { text: ["BEGIN:VCALENDAR", ...zones.rules, ...out, "END:VCALENDAR"].join("\r\n"), leftOff: skipped.size };
+  return { text: ["BEGIN:VCALENDAR", ...out, "END:VCALENDAR"].join("\r\n"), plans, leftOff };
 }
 
 // ---- Words ----
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
+const TAG = /<\/?[a-z!][^<>]*>/i, TAGS = /<\/?[a-z!][^<>]*>/gi;
+
 /** A stranger's words as plain text: tags taken out, entities read once, control characters and direction marks removed. */
 function plain(value: unknown, max: number, lines: boolean): string {
   let s = typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : "";
-  s = s.replace(/<(script|style)\b[^<]*(?:<(?!\/\1)[^<]*)*<\/\1[^<>]*>/gi, " ").replace(/<(?:br|\/p|\/div|\/li)\b[^<>]*>/gi, "\n").replace(/<\/?[a-z!][^<>]*>/gi, "")
+  s = s.replace(/<(script|style)\b[^<]*(?:<(?!\/\1)[^<]*)*<\/\1[^<>]*>/gi, " ").replace(/<(?:br|\/p|\/div|\/li)\b[^<>]*>/gi, "\n");
+  // Again while taking one out makes another ("<scr<b>ipt>"); one still at it after ten goes loses its brackets.
+  for (let i = 0; TAG.test(s); i += 1) s = i < 10 ? s.replace(TAGS, "") : s.replace(/</g, "");
+  s = s
     .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,4}));/gi, (all, dec?: string, hex?: string, name?: string) => {
       if (name) return ENTITIES[name.toLowerCase()] ?? all;
       const n = dec ? Number(dec) : parseInt(hex!, 16);
       return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "";
     })
     .toWellFormed().replace(/\r\n?/g, "\n")
-    .replace(/[\u061c\u200b\u200e\u200f\u202a-\u202e\u2028\u2029\u2060-\u206f\ufeff\ufff9-\ufffb]/g, "").replace(/[^\P{Cc}\n\t]/gu, "").replace(/\t/g, " ");
+    .replace(/[^\P{Cf}\u200c\u200d]|[\u2028\u2029]/gu, "").replace(/[^\P{Cc}\n\t]/gu, "").replace(/\t/g, " ");
   s = lines ? s.replace(/ +/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim() : s.replace(/\s+/g, " ").trim();
   const letters = [...s];
   return letters.length <= max ? s : letters.slice(0, max).join("").trimEnd();
@@ -191,36 +298,42 @@ const isTime = (d: unknown): d is Date => d instanceof Date && !Number.isNaN(d.g
 /** An all-day date's own day: node-ical keeps it as this process's midnight, whatever zone that is. */
 const ownDay = (d: Date, back = 0) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - back, 12); return `${String(x.getFullYear()).padStart(4, "0")}-${two(x.getMonth() + 1)}-${two(x.getDate())}`; };
 
-type Found = { at: number; id: string; repeat: string; start: Date; end: Date; allDay: boolean; event: VEvent; title: unknown };
+type Found = { at: number; id: string; repeat: string; start: Date; end: Date; allDay: boolean; event: VEvent };
 
 function read(ical: Ical, ask: ParseAsk): { rows: OutsideRow[]; leftOff: number } {
-  const { text, leftOff: skipped } = trimmed(ical, componentsOf(ask.text), ask.zone);
+  const { text, plans, leftOff: skipped } = trimmed(ical, componentsOf(ask.text), ask.zone, Number(ask.from.slice(0, 4)));
   let leftOff = skipped, found: Found[] = [];
   const soonest = () => { found.sort((a, b) => a.at - b.at); leftOff += Math.max(0, found.length - MAX_DATES); found = found.slice(0, MAX_DATES); };
   const from = new Date(ask.fromAt), to = new Date(ask.toAt);
   const day = (d: string) => { const [y, m, n] = d.split("-").map(Number) as [number, number, number]; return new Date(y, m - 1, n); };
-  const events = Object.values(ical.sync.parseICS(text) as Record<string, CalendarComponent | undefined>).filter((c): c is VEvent => c?.type === "VEVENT");
-  for (const e of events) {
-    // An event whose start can't be read is nowhere on a calendar.
-    if (!isTime(e.start)) { leftOff += 1; continue; }
-    const allDay = e.datetype === "date" || (e.start as { dateOnly?: boolean }).dateOnly === true;
-    const range = { from: allDay ? day(ask.from) : from, to: allDay ? day(ask.to) : to, expandOngoing: true, maxIterations: MAX_PERIODS };
-    const idOf = (d: Date | undefined) => (!isTime(d) ? "" : (d as { dateOnly?: boolean }).dateOnly ? ownDay(d) : d.toISOString());
-    let dates = ical.expandRecurringEvent(e, range).map((i) => ({ i, repeat: e.rrule || e.recurrenceid ? idOf(i.isOverride || !e.rrule ? (i.event.recurrenceid as Date | undefined) : allDay ? Object.assign(new Date(i.start), { dateOnly: true }) : i.start) : "" }));
-    if (!e.rrule && e.recurrences) {
-      // Moved dates whose series isn't in the file: node-ical keeps the first as the event, and the others beside it.
-      const seen = new Set(dates.map((d) => d.repeat));
-      for (const other of new Set(Object.values(e.recurrences) as VEvent[])) {
-        const repeat = idOf(other.recurrenceid as Date | undefined);
-        if (!repeat || seen.has(repeat) || !isTime(other.start)) continue;
-        seen.add(repeat);
-        dates.push(...ical.expandRecurringEvent({ ...other, type: "VEVENT", rrule: undefined, recurrences: undefined } as VEvent, range).map((i) => ({ i, repeat })));
-      }
+  const events = ical.sync.parseICS(text) as Record<string, CalendarComponent | undefined>;
+  const eventOf = (name: string) => { const c = events[name]; return c?.type === "VEVENT" && isTime(c.start) ? c : null; };
+  const isDay = (e: VEvent) => e.datetype === "date" || (e.start as { dateOnly?: boolean }).dateOnly === true;
+  /** A date of a series, by when it was first to be: its day, or its instant. */
+  const nameOf = (d: Date, allDay: boolean) => (allDay ? ownDay(d) : d.toISOString());
+  for (const plan of plans) {
+    const e = eventOf(plan.name);
+    if (!e) { leftOff += 1; continue; }
+    const allDay = isDay(e), range = { from: allDay ? day(ask.from) : from, to: allDay ? day(ask.to) : to };
+    const datesOf = (names: string[]) => names.flatMap((n) => eventOf(n) ?? []);
+    const left = new Set(datesOf(plan.left).map((d) => nameOf(d.start, isDay(d)))), moved = plan.moved ? datesOf([plan.moved])[0] : undefined;
+    const dates = new Map<string, { start: Date; end: Date }>();
+    const add = (start: Date, end: Date) => {
+      if (!isTime(start) || !isTime(end)) { leftOff += 1; return; }
+      const repeat = moved ? nameOf(moved.start, isDay(moved)) : plan.repeats ? nameOf(start, allDay) : "";
+      // node-ical counts a whole day that ended as the first day kept began as still under way: it takes no place here.
+      if (!left.has(repeat || nameOf(start, allDay)) && !(allDay && start < range.from && end <= range.from)) dates.set(repeat, { start, end });
+    };
+    for (const i of ical.expandRecurringEvent(e, { ...range, expandOngoing: true, maxIterations: MAX_PERIODS })) add(i.start, i.end);
+    const length = isTime(e.end) ? Math.max(0, e.end.getTime() - e.start.getTime()) : allDay ? DAY_MS : 0;
+    for (const { start } of datesOf(plan.extra)) {
+      // Whole days are counted as days, so a change of the clocks among them loses none.
+      const end = allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + Math.round(length / DAY_MS)) : new Date(start.getTime() + length);
+      if (start <= range.to && end >= range.from) add(start, end);
     }
-    // node-ical counts a whole day that ended as the first day kept began as still under way: it takes no place here.
-    dates = dates.filter(({ i }) => isTime(i.start) && isTime(i.end) && !(allDay && i.start < range.from && i.end <= range.from));
-    if (dates.length > MAX_DATES_OF_ONE) { leftOff += dates.length - MAX_DATES_OF_ONE; dates = dates.slice(0, MAX_DATES_OF_ONE); }
-    for (const { i, repeat } of dates) found.push({ at: i.start.getTime(), id: String(e.uid), repeat, start: i.start, end: i.end, allDay: i.isFullDay, event: i.event as VEvent, title: i.summary });
+    const kept = [...dates].sort(([, a], [, b]) => a.start.getTime() - b.start.getTime());
+    leftOff += Math.max(0, kept.length - MAX_DATES_OF_ONE);
+    for (const [repeat, { start, end }] of kept.slice(0, MAX_DATES_OF_ONE)) found.push({ at: start.getTime(), id: plan.id, repeat, start, end, allDay, event: e });
     if (found.length > MAX_DATES * 10) soonest();
   }
   soonest();
@@ -241,7 +354,7 @@ function read(ical: Ical, ask: ParseAsk): { rows: OutsideRow[]; leftOff: number 
     if (when.endsOn < ask.from || when.startsOn > ask.to) continue;
     if (!/^\d{4}-\d\d-\d\d$/.test(when.startsOn) || !/^\d{4}-\d\d-\d\d$/.test(when.endsOn) || when.startsOn < "0001" || when.endsOn < when.startsOn) { leftOff += 1; continue; }
     const key = sha256(`${ask.calendarId}\n${f.id}\n${f.repeat}`).slice(0, 40);
-    rows.set(key, { key, title: plain(f.title, TITLE_MAX, false), place: plain(f.event.location, PLACE_MAX, false), details: plain(f.event.description, DETAILS_MAX, true),
+    rows.set(key, { key, title: plain(f.event.summary, TITLE_MAX, false), place: plain(f.event.location, PLACE_MAX, false), details: plain(f.event.description, DETAILS_MAX, true),
       ...when, cancelled: String(f.event.status ?? "").trim().toUpperCase() === "CANCELLED" });
   }
   return { rows: [...rows.values()], leftOff };
