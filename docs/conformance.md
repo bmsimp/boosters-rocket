@@ -43,11 +43,12 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store | 46 | 3 | 2 | 3 | 3 |
-| **All** | **280** | **9** | **2** | **22** | **7** |
+| Notifications on Home | 1 | 0 | 0 | 0 | 1 |
+| **All** | **281** | **9** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
-Stripe and Intuit. The partly built rows, and what each lacks, are listed at the foot
+Stripe and Intuit; the one of notifications, only on real phones. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
 are checked one by one after that.
 
@@ -404,6 +405,20 @@ how each rule is built is `docs/agents/sign-in.md`. The pages are `/sign-in`, `/
 | I.43 | Appendix A's tripwire: the reset permission has words, and is Admin-only | Built | `src/lib/permissions/registry.ts`, `words.ts`; `tests/unit/permission-words.test.ts` "puts every permission a role may hold in exactly one area, and no Admin-only one in any" |
 | I.44 | Appendix A's tripwire: `parent-a11y.spec.ts` names the sign-in steps and checks every parent page, sign-in settings included; keyboard journeys walk them | Built | `tests/e2e/parent-a11y.spec.ts` "every page under src/app/sign-in is opened here", "every parent page is checked"; `tests/e2e/keyboard-journeys.spec.ts` "Family to Sign-in settings, the password, the emailed code" |
 
+## Parents sign in with Google or Microsoft
+
+`docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md`, by its slices (section 7). Slice 1 is
+built; what it doesn't name isn't.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| G.1 | Two integrations, Google and Microsoft for parents, apart from staff sign-in, for an Admin only (section 4) | Built | `src/app/staff/(app)/settings/parent-provider.tsx`; `parent-provider-settings.test.ts` "refuses everyone but an Admin, however wide their role", "never counts one as a way for staff to sign in" |
+| G.2 | Apps of their own, never the staff ones (section 4) | Built | Saving a parents' app refuses the staff app's client ID; a staff save isn't held to it. `saveProvider()` (`src/lib/auth/providers.ts`); `parent-provider-settings.test.ts` "refuses the staff sign-in app, before asking Google", "refuses the staff sign-in app, before the check and if it is saved during one" |
+| G.3 | Each has its steps, its values and a check; a secret is sealed, and never reaches a page or an audit row (section 4) | Built | `checkParentGoogle()` (`src/lib/auth/provider-checks.ts`); `parent-provider-settings.test.ts` "checks, seals and saves, audited in words that hold no secret", "saves nothing Google refuses" |
+| G.4 | Google's page says a home page and a privacy policy are needed, and that the club gives its own (section 4) | Built | `parent-provider-settings.test.ts` "say what the club needs first" |
+| G.5 | An on and off switch for each (section 4) | Missing | It comes with the parents' buttons, slice 3 (the owner's answer of 2026-12-22); `parent-provider-settings.test.ts` "say Off once an app is saved, with no button that turns it on" |
+| G.6 | Connecting an account, signing in with it and the set-up page's buttons (sections 2, 3, 5 and 6) | Missing | Slices 2 to 4 |
+
 ## Accounting as a plugin
 
 `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (stage 5), with the owner's answers in its section 10.
@@ -545,6 +560,15 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.3 | Which items move, are hidden or are listed (9.5), but for one whose product can't be sold (9.7) | Built | `store-books-move.test.ts` "keeps each tied item's row, orders…", "gives a product two items share…", "keeps an item whose product is…" |
 | S.4 | Staff confirm just what they were shown: any change since, and nothing moves (9.7) | Built | `movePlan()`, `items/move/page.tsx`, `items/move/move-confirm.tsx`; `tests/e2e/store-move.spec.ts`, `tests/e2e/store-move-tick.spec.ts`, `tests/integration/store-move-route.test.ts`; `store-books-move.test.ts` "shows staff just what the move would do…", "moves nothing when … after they were shown it" |
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
+
+## Notifications on Home
+
+Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
+`docs/superpowers/specs/2026-11-29-native-apps-design.md`. The rest of that spec has no rows here yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| N.1 | Home offers notifications right below To do on a device that doesn't have them on: one press that turns every kind on, or the Home Screen steps on an iPhone or iPad that needs them first; nothing where they are on, blocked or not possible, after "Not now" on that device, beside the passkey offer, or for a family the portal may not show | Built. Owner check 47: real phones | `src/lib/push/offer.ts`, `src/app/(parent)/notification-offer.tsx`; `notification-offer.test.ts`, `push-rules.test.ts` "Home offers the button where one press can turn them on…", `tests/e2e/notification-offer.spec.ts` |
 
 ## What is partly built or missing, and what it would take
 
