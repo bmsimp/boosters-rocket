@@ -43,8 +43,9 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store | 48 | 3 | 2 | 3 | 3 |
+| Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **283** | **9** | **2** | **22** | **8** |
+| **All** | **293** | **9** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -549,6 +550,24 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
 | S.58 | Offered to every club on the portal's store with QuickBooks on, whatever it chose or turned on before, a store that moved once and went back too; never with QuickBooks off (9.7) | Built | `booksToMoveInto()`; `store-books-move.test.ts` "the move is offered whatever the club did before", "with QuickBooks off the move isn't offered…", "Store settings, for the portal's store with QuickBooks on" |
 | S.59 | The move's page says when a confirmed press may be running, hides an old answer when a new press starts, and keeps the answer of a move that worked (9.7) | Built | `pressUnderWay()`, `items/move/move-confirm.tsx`; `tests/e2e/store-move-answers.spec.ts`; `store-books-move.test.ts` "says the store may be moving…", "goes by the claim alone…" |
+
+## Outside calendars
+
+`docs/superpowers/specs/2026-12-21-outside-calendars-design.md`, its slice 1, the reading (issue #310). The staff screens
+(slice 2) and the parents' (slice 3) have no rows here yet. Tests are in `tests/`, named by file.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| O.1 | The plugin of kind `integration`, off unless turned on; off, no job and no request (2) | Built | `src/plugins/outside-calendars/plugin.ts`; `plugin-off.test.ts` "runs no job, asks nothing outside the portal…"; `plugin-manifest.test.ts` |
+| O.2 | What the server may reach: `https` on 443, public addresses only, the address checked the one connected to, at most 3 redirects each checked again (5) | Built | `address.ts`, `fetch.ts`; `outside-calendars-fetch.test.ts` "what it may reach" and "redirects", each refusal with no connection made |
+| O.3 | 2 MB and 15 seconds in all (5) | Built | `outside-calendars-fetch.test.ts` "how much, how long" |
+| O.4 | What goes out names no club, portal or family (5) | Built | `outside-calendars-fetch.test.ts` "is a plain GET that names nobody, byte for byte…" |
+| O.5 | One module makes every request, and node-ical fetches nothing (5, 6) | Built | `outside-calendars-only-fetch.test.ts` |
+| O.6 | The file is read in a separate thread, with a memory limit and a 10 second end, in the built image too (6) | Built | `parse.ts`; `outside-calendars-parse.test.ts` "ends a thread that takes too long…" and "gives the thread a memory of its own…"; `scripts/smoke-image.sh` |
+| O.7 | The limits on events and dates, the fields kept, text only, the club's clock (6) | Built | `parse-thread.ts`; `outside-calendars-parse.test.ts` |
+| O.8 | A copy is replaced whole, only by a file read to its end (6, 7) | Built | `job.ts`; `outside-calendars.test.ts` "leaves the last good copy at…" |
+| O.9 | Read every 6 hours; after a failure in 1 hour, then 6, then once a day (5) | Built | `job.ts`; `outside-calendars.test.ts` "how often" |
+| O.10 | The Health line, needing attention at 48 hours for a calendar families see (9) | Built | `health.ts`; `outside-calendars.test.ts` "the Health line" |
 
 ## Notifications on Home
 
