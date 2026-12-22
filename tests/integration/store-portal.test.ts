@@ -290,7 +290,9 @@ describe("paying at the booster table", () => {
       const before = { order: await orderOf(table), stocks: await stocks() };
       expect(await undoPaidAction(table)).toEqual({ ok: false, errors: ["That order is picked up. Undo picked up first, then undo the payment."] });
       expect({ order: await orderOf(table), stocks: await stocks() }).toEqual(before);
-      await undoPickedUpAction(table);
+      expect(await undoPickedUpAction(table)).toEqual({ ok: true, message: "No longer marked picked up." });
+      expect(await orderOf(table)).toMatchObject({ state: "paid", pickedUpAt: null, pickedUpBy: null });
+      expect((await audits("store.order.pickup_undone")).map((r) => r.targetId)).toEqual([table]);
       expect((await undoPaidAction(table)).ok).toBe(true);
     });
 
