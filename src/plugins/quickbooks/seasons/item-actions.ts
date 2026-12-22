@@ -22,11 +22,11 @@ export const readItemsAction = pluginAction("quickbooks", SETUP, async (ctx): Pr
   return { ok: true, message: r.count === 1 ? "Read 1 product or service." : `Read ${r.count ?? 0} products and services.` };
 });
 
-/** Chooses (or, with null, clears) what a payment requirement is met by. The id is checked against the stored list there. */
-export const chooseItemAction = pluginAction("quickbooks", SETUP, async (ctx, requirementId: string, rosterTag: string, itemQboId: string | null): Promise<Done> => {
-  if (!isUuid(requirementId) || !short(rosterTag, 64) || (itemQboId !== null && (!short(itemQboId, 32) || !/^\d+$/.test(itemQboId)))) return NOT_FROM_PAGE;
+/** Chooses (or, with null, clears) what a payment requirement is met by, and the day its invoices count from (null: all of them). The id is checked against the stored list there. */
+export const chooseItemAction = pluginAction("quickbooks", SETUP, async (ctx, requirementId: string, rosterTag: string, itemQboId: string | null, countFrom: string | null): Promise<Done> => {
+  if (!isUuid(requirementId) || !short(rosterTag, 64) || (countFrom !== null && !short(countFrom, 10)) || (itemQboId !== null && (!short(itemQboId, 32) || !/^\d+$/.test(itemQboId)))) return NOT_FROM_PAGE;
   if (!(await accountingOn())) return NOT_FROM_PAGE;
-  const r = await chooseItem(requirementId, rosterTag, itemQboId, op(ctx));
+  const r = await chooseItem(requirementId, rosterTag, itemQboId, countFrom, op(ctx));
   if (!r.ok) return r;
   // Parents see whether it is paid on Home and on the Season page.
   revalidatePath("/", "layout");

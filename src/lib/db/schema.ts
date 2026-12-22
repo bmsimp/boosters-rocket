@@ -1004,6 +1004,7 @@ export const requirement = pgTable("requirement", {
   itemQboId: text("item_qbo_id"),                      // payment: the QuickBooks product or service it is met by (src/plugins/quickbooks/money/payment-rule.ts); volunteer: what a buy-out is billed with
   buyoutUnitCents: integer("buyout_unit_cents"),       // volunteer only: a buy-out's price per shift or hour still owed, in cents; null when no buy-out is offered (src/plugins/quickbooks/buyouts/)
   owedCents: integer("owed_cents"),                    // payment only, tracked by hand: what each family or student owes, in cents ("$150 owed"); null for no amount (src/lib/seasons/by-hand.ts)
+  countInvoicesFrom: date("count_invoices_from", { mode: "string" }), // payment only, met by the books: an invoice dated before this day doesn't count toward it; null counts every invoice (src/plugins/quickbooks/money/payment-rule.ts)
   position: integer("position").notNull(),
   form: jsonb("form").$type<FormSetting>(),              // the form kind only: the Documenso template and who must sign; null until staff attach one
   formReminders: jsonb("form_reminders").$type<FormReminders>(), // the form kind only: when reminders go (staff Forms page); null for none
@@ -1012,6 +1013,7 @@ export const requirement = pgTable("requirement", {
 }, (t) => [
   index("requirement_step_ix").on(t.stepId, t.position),
   check("requirement_owed_cents", sql`${t.owedCents} is null or (${t.kind} = 'payment' and ${t.owedCents} > 0)`),
+  check("requirement_count_invoices_from", sql`${t.countInvoicesFrom} is null or ${t.kind} = 'payment'`),
 ]);
 
 /**
