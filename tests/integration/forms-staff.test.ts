@@ -16,6 +16,7 @@ import { attachFormTemplateAction } from "@/app/staff/(app)/seasons/form-actions
 import { addRequirementAction, removeRequirementAction, removeStepAction } from "@/app/staff/(app)/seasons/actions";
 import { FORMS_KEY, getFormsConfig, getFormsStatus, isWebhookSecret, noteApiFailure, noteApiOk, parseOrigin } from "@/lib/forms/settings";
 import { SEALING_LATE_MS } from "@/lib/forms/job";
+import { templateOf } from "@/lib/forms/how";
 import { healthReport } from "@/lib/health/report";
 import { resetDb, seedStaff } from "../helpers/db";
 import { startDocumensoStub, type DocumensoStub } from "../helpers/documenso-stub";
@@ -69,7 +70,7 @@ describe("forms settings", () => {
   it("says forms aren't set up, gives the webhook address, and tells an Admin what to do in Documenso", async () => {
     asStaff(admin);
     // The head says "Not set up"; the page says it once more only where it says what that means for parents.
-    expect(textOf(await renderPage(FormsSettingsPage))).toContain("Not connected yet, so parents read that forms aren't ready. Configure how the portal reaches Documenso.");
+    expect(textOf(await renderPage(FormsSettingsPage))).toContain("Not connected. Families can sign forms in the portal without it. Configure how the portal reaches Documenso if a form needs its own PDF.");
     // The steps are on their own page (the pattern the QuickBooks page set).
     const text = textOf(await renderPage(FormsSetupPage));
     expect(text).toContain("Open the team's settings, then API Tokens . Create a token that doesn't expire");
@@ -200,15 +201,15 @@ describe("attaching a template to a form requirement", () => {
     asStaff(reader);
     stub.calls.length = 0;
     const read = await page();
-    expect(textOf(read)).toContain("The form to sign No template is attached yet, so parents read that this form isn't ready.");
+    expect(textOf(read)).toContain("The form to sign This form isn't written yet, so families can't sign it. Someone who can change seasons can change this form.");
     expect(read).not.toContain("Attach a template");
-    // v1 spec 9.4: clubs should have a lawyer review their form text, and the portal says so where a form is set up.
-    expect(textOf(read)).toContain("Have the club's lawyer read the form's words before families sign it. The portal checks the template's fields, not what it says, and gives no legal advice.");
     expect(stub.calls).toEqual([]);
     expect(await page(fall.requirementIds["Uniform fitting attended"]!)).not.toContain("The form to sign");
 
     asStaff(setter);
     const change = await page();
+    // v1 spec 9.4: clubs should have a lawyer review their form text, and the portal says so where a form is set up.
+    expect(textOf(change)).toContain("Have the club's lawyer read the form's words before families sign it. The portal checks the template's fields, not what it says, and gives no legal advice.");
     expect(change).toMatch(/<option value="envelope_[a-f0-9]+"[^>]*>Medical release 2027<\/option>/);
     expect(textOf(change)).toContain("Give the first signer read-only text fields labelled Student name and Guardian 1 name , and a second signer one labelled Guardian 2 name");
     expect(change).toContain(">Attach a template</a>"); // the Drawer's button; its form is drawn inside the dialog
@@ -218,9 +219,11 @@ describe("attaching a template to a form requirement", () => {
     expect(textOf(await page())).toContain("Documenso's templates couldn't be listed just now. Paste the address of the template's page instead.");
   });
 
-  it("says forms must be set up first while they aren't", async () => {
+  it("offers only signing in the portal while Documenso isn't connected, and refuses a template", async () => {
     asStaff(setter);
-    expect(textOf(await page())).toContain("Forms aren't set up yet. An Admin connects the club's Documenso under Forms settings");
+    const text = textOf(await page());
+    expect(text).toContain("Save the form");
+    expect(text).not.toContain("Signed in Documenso");
     expect(await attachFormTemplateAction(formId, "envelope_abcdef123456", "any")).toEqual({ ok: false, errors: [expect.stringContaining("Forms aren't set up yet")] });
   });
 
@@ -233,12 +236,12 @@ describe("attaching a template to a form requirement", () => {
     expect(revalidatedPaths()).toContain("/");
     const saved = (await settingNow())!;
     expect(saved).toMatchObject({ templateId: template.id, templateTitle: "Medical release 2027", templateUpdatedAt: template.updatedAt, signerRoles: 2, signers: "every" });
-    expect(Date.parse(saved.attachedAt)).toBeGreaterThan(Date.now() - 60_000);
+    expect(Date.parse(templateOf(saved)!.attachedAt)).toBeGreaterThan(Date.now() - 60_000);
     const [audit] = await audits("season.requirement.form.attach");
     expect(audit).toMatchObject({ door: "staff", actorId: setter.id, permission: "Season.Steps.ReadWrite", targetType: "requirement", targetId: formId,
       before: { title: "Medical release", form: null }, after: { title: "Medical release", form: { templateId: template.id, templateUpdatedAt: template.updatedAt, signerRoles: 2, signers: "every" } } });
     const text = textOf(await page());
-    expect(text).toContain("Template Medical release 2027 Who signs Every guardian who has a sign-in, up to two");
+    expect(text).toContain("How it's signed In Documenso Template Medical release 2027 Who must sign Every guardian who has a sign-in, up to two");
     expect(text).toContain("Change the template or signers");
     expect(text).toContain("Signed forms stay as they are; unsigned ones use the new template next time a guardian opens them.");
 
@@ -352,7 +355,7 @@ describe("the Health page's line for forms", () => {
     expect(line.notes).toEqual(expect.arrayContaining([
       "2 forms are out for signing and not finished. The worker asks Documenso about each every few minutes.",
       expect.stringContaining("1 form was signed by everyone more than an hour ago and Documenso still hasn't finished the signed copy."),
-      "1 form requirement of the current season has no template attached, so parents read that it isn't ready.",
+      "1 form requirement of the current season isn't written yet, so parents read that it isn't ready.",
     ]));
     await db.delete(signatureRequest).where(eq(signatureRequest.id, late));
     expect((await formsLine()).state).toBe("ok");

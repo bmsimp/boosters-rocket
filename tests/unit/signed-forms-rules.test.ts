@@ -35,7 +35,7 @@ describe("a cell of the staff matrix", () => {
     expect(cellState({ covered: true, waived: false, request: req("signed", ["x"]) })).toBe("sealing");
     expect(cellState({ covered: true, waived: false, request: req("complete", ["x"]) })).toBe("signed");
     expect(cellState({ covered: true, waived: false, request: req("declined") })).toBe("declined");
-    expect(Object.values(CELL_WORDS)).toEqual(["", "Not ready yet", "Not opened yet", "Waiting for a guardian", "Waiting for the other guardian", "Signed, being sealed", "Signed", "Declined", "Waived"]);
+    expect(Object.values(CELL_WORDS)).toEqual(["", "Not ready yet", "Not opened yet", "Waiting for a guardian", "Waiting for another guardian", "Signed, being sealed", "Signed", "Declined", "Waived"]);
   });
   it("reads Not ready yet for a form with no template that nothing has been made for, as parents read it", () => {
     expect(cellState({ covered: true, waived: false, ready: false, request: null })).toBe("not_ready");

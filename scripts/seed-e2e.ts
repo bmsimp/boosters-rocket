@@ -7,6 +7,7 @@ import { assertE2eDatabase, e2eMailPort } from "../tests/e2e/run-config";
 import { E2E_VOLUNTEER } from "../tests/e2e/volunteer-seed";
 import { E2E_BUYOUT } from "../tests/e2e/buyout-seed";
 import { E2E_SIGNED_PDF } from "../tests/e2e/signed-forms-seed";
+import { E2E_PORTAL_FORM, storePortalSigned, storeWords, wordsJson } from "../tests/e2e/portal-form-seed";
 import { E2E_EMAIL, emailTokenHash } from "../tests/e2e/email-seed";
 import { E2E_SIGNIN, deviceTokenHash } from "../tests/e2e/signin-seed";
 import { hashPassword } from "better-auth/crypto";
@@ -302,6 +303,8 @@ async function main() {
     { title: "Travel consent", appliesTo: "family", form: template, chosen: null },
     { title: "Medical release", appliesTo: "student", form: null, chosen: null },
     { title: "Trailer towing agreement", appliesTo: "family", form: template, chosen: ["E2E-FAMILY-2"] },
+    // Signed in the portal itself, by both of Zelda's families (tests/e2e/portal-form-seed.ts).
+    { title: E2E_PORTAL_FORM.title, appliesTo: "family", form: { signedIn: "portal", signers: "any" }, chosen: ["E2E-FAMILY", "E2E-FAMILY-2"] },
   ];
   const formIds: Record<string, string> = {};
   for (const [at, f] of forms.entries()) {
@@ -344,6 +347,12 @@ async function main() {
                 document_created_at, checked_at)
               VALUES ('e2e00000-0000-4000-8000-000000000002', ${formIds["Travel consent"]!}, ${second}, 'waiting', 'envelope_e2esecondfamily', 'PENDING', ${template.templateId}, ${template.templateUpdatedAt},
                 'any', 'Second Family', ${tx.json(secondWaiting)}, now(), now())`;
+    const portal = { requirementId: formIds[E2E_PORTAL_FORM.title]!, title: E2E_PORTAL_FORM.title, body: wordsJson(E2E_PORTAL_FORM.words) };
+    const versionId = await storeWords(tx, portal.requirementId, portal.body);
+    await storePortalSigned(tx, { ...portal, versionId, id: E2E_PORTAL_FORM.own, familyId: quetzalcoatl, familyName: "Quetzalcoatl Family", typedName: "Zelda Quetzalcoatl",
+      guardian: { parentId: p!.id as string, name: "Zelda Quetzalcoatl", email: "zelda@example.com" } });
+    await storePortalSigned(tx, { ...portal, versionId, id: E2E_PORTAL_FORM.other, familyId: second, familyName: "Second Family", typedName: E2E_PORTAL_FORM.otherTyped,
+      guardian: { parentId: secondWaiting[0]!.parentId, name: "Wilhelmina Secondborn", email: "wilhelmina@second.example" } });
   };
   await sql`DELETE FROM write_queue`;
   await sql`DELETE FROM job_run`;

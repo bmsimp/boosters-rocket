@@ -65,9 +65,9 @@ describe("email templates' defaults", () => {
     expect(call(now)).toEqual(call(before));
   });
 
-  it("are twenty-five emails, each with a unique key, and every default passes its own check", () => {
-    expect(EMAILS).toHaveLength(25);
-    expect(new Set(EMAILS.map((e) => e.key)).size).toBe(25);
+  it("are twenty-six emails, each with a unique key, and every default passes its own check", () => {
+    expect(EMAILS).toHaveLength(26);
+    expect(new Set(EMAILS.map((e) => e.key)).size).toBe(26);
     for (const e of EMAILS) {
       const d = defaultTemplate(emailByKey(e.key)!);
       expect(checkTemplate(rulesOf(e), d), e.key).toEqual({ ok: true, subject: d.subject, body: d.body });
@@ -190,19 +190,39 @@ describe("checkTemplate()", () => {
   });
 });
 
+describe("the copy of a form signed in the portal", () => {
+  const o = { formTitle: "Travel consent", forName: "Maya Ortiz", words: { text: "I agree to it.", html: "<p>I agree to it.</p>" }, code: "3f9a".repeat(16), link: "https://p/forms/1/record",
+    signers: [{ name: "Jordan Ortiz", when: "January 14, 2027 at 7:42 PM", typed: null }, { name: "Sam Ortiz", when: "January 15, 2027 at 8:00 AM", typed: "Sammy <Ortiz>" }] };
+  it("says what was signed, who signed it, where to open it and the record's code, in full", () => {
+    const m = now.signedFormWordsMessage(B, "a@x.org", o);
+    expect(m.subject).toBe("Signed: Travel consent");
+    expect(m.attachments).toBeUndefined();
+    expect(m.text.split("\n\n").slice(0, 12)).toEqual([
+      "Thank you for signing Travel consent for Maya Ortiz. Everyone who needed to sign it has, and here is your copy.",
+      "What was signed", "I agree to it.", "Who signed", "Jordan Ortiz, on January 14, 2027 at 7:42 PM", "Sam Ortiz, on January 15, 2027 at 8:00 AM. Name typed: Sammy <Ortiz>",
+      "You can open and print the signed form here, after signing in:", "https://p/forms/1/record", "There's nothing more you need to do.",
+      `Record code: ${o.code}`, "Keep this email. This code can show whether the club's record was changed later.", "-- \nPowered by Boosters Rocket\n"]);
+    expect(m.html).toContain("Sammy &lt;Ortiz&gt;");
+  });
+  it("leaves the link out for a guardian whose student's form moved to another family", () => {
+    expect(now.signedFormWordsMessage(B, "a@x.org", { ...o, link: null }).text).not.toContain("open and print");
+  });
+});
+
 describe("the Family name field", () => {
-  const FAMILY_EMAILS = ["form_copy", "form_reminder", "volunteer_due", "requirement_due"];
+  const FAMILY_EMAILS = ["form_copy", "form_copy_words", "form_reminder", "volunteer_due", "requirement_due"];
   const familyLine = (key: string) => {
     const e = emailByKey(key)!;
     const d = defaultTemplate(e);
     return { subject: d.subject, body: { ...d.body, content: [{ type: "paragraph", content: [{ type: "text", text: "For the " }, { type: "field", attrs: { id: "familyName" } }, { type: "text", text: "." }] }, ...d.body.content] } };
   };
   const copy = { formTitle: "Release", forName: "Maya", pdf: null, link: "https://p/f" };
+  const wordsCopy = { formTitle: "Release", forName: "Maya", words: { text: "I agree.", html: "<p>I agree.</p>" }, signers: [{ name: "Jo", when: "May 1, 2027 at 9:00 AM", typed: null }], code: "ab".repeat(32), link: null };
   const reminder = { formTitle: "Release", forNames: ["Maya"], due: "Sep 4", link: "https://p/forms" };
   const volunteer = { dueWords: "Friday", daysLeft: 7, items: [{ title: "Hours", whoMust: "Anyone", standing: "2 of 6" }], link: "https://p/v" };
   const requirement = { dueWords: "Friday", daysLeft: 3, items: [{ title: "Fee", forName: "Maya", standing: "Not paid yet" }], season: "https://p/season", payments: null };
 
-  it("is offered, labelled Family name with the sample Ortiz family, by the four emails about one family and no other", () => {
+  it("is offered, labelled Family name with the sample Ortiz family, by the five emails about one family and no other", () => {
     for (const e of EMAILS) {
       const f = (e.fields as { id: string; label: string; sample: string }[]).find((x) => x.id === "familyName");
       if (FAMILY_EMAILS.includes(e.key)) expect(f, e.key).toEqual({ id: "familyName", label: "Family name", sample: "Ortiz family" });
@@ -223,6 +243,7 @@ describe("the Family name field", () => {
     const b = (key: string) => ({ ...B, templates: { [key]: familyLine(key) } });
     const sends = (name: string | null | undefined) => [
       now.signedFormCopyMessage(b("form_copy"), "a@x.org", { ...copy, familyName: name }),
+      now.signedFormWordsMessage(b("form_copy_words"), "a@x.org", { ...wordsCopy, familyName: name }),
       now.formReminderMessage(b("form_reminder"), "a@x.org", { ...reminder, familyName: name }),
       now.volunteerDueMessage(b("volunteer_due"), "a@x.org", { ...volunteer, familyName: name }),
       now.requirementDueMessage(b("requirement_due"), "a@x.org", { ...requirement, familyName: name }),

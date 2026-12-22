@@ -175,7 +175,7 @@ describe("signing a form", () => {
 
     // One signs: the form waits for the other guardian, and the one who signed gets no token any more.
     stub.sign(document.id, FAMILY_A.parent.email);
-    expect(await checkMyForm(ctx, id)).toEqual({ ok: true, message: "Waiting for the other guardian", state: "waiting" });
+    expect(await checkMyForm(ctx, id)).toEqual({ ok: true, message: "Waiting for another guardian", state: "waiting" });
     const after = await open(ctx, id);
     expect(after.step).toEqual({ kind: "waiting", signedByYou: true });
     expect(JSON.stringify(after)).not.toContain(tokenOf(FAMILY_A.parent.email));
@@ -307,7 +307,7 @@ describe("signing a form", () => {
 
     // Finished: opening it again asks Documenso nothing, and a later reading can't undo it.
     stub.calls.length = 0;
-    expect((await open(ctx, id)).step).toEqual({ kind: "complete" });
+    expect((await open(ctx, id)).step).toEqual({ kind: "complete", signedByYou: true });
     expect(await checkMyForm(ctx, id)).toEqual({ ok: true, message: "Signed", state: "complete" });
     expect(stub.calls).toEqual([]);
   });
@@ -559,7 +559,7 @@ describe("a form's document is never lost track of", () => {
     const document = stub.documentFor(id)!;
     stub.sign(document.id, FAMILY_A.parent.email);
     await db.update(signatureRequest).set({ state: "not_opened", envelopeId: null, envelopeStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
-    expect((await open(ctx, id)).step).toEqual({ kind: "complete" });
+    expect((await open(ctx, id)).step).toEqual({ kind: "complete", signedByYou: true });
     expect(await requestNow(id)).toMatchObject({ state: "complete", envelopeId: document.id, evidenceOwed: true });
     expect(stub.documents()).toHaveLength(1);
   });
@@ -574,9 +574,9 @@ describe("what each guardian reads", () => {
     const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
     tokenIn(await agreeAndOpen(ctx, id));
     stub.sign(stub.documentFor(id)!.id, FAMILY_A.parent.email);
-    expect(await checkMyForm(ctx, id)).toMatchObject({ message: "Waiting for the other guardian" });
+    expect(await checkMyForm(ctx, id)).toMatchObject({ message: "Waiting for another guardian" });
     const lineFor = async (who: ParentCtx) => (await groupOf((await loadMyForms(who, (await loadMyFamily(who))!))!.groups, FAMILY_A.students[0]!.qboId))!.forms[0]!.line;
-    expect((await lineFor(ctx)).words).toBe("Waiting for the other guardian");
+    expect((await lineFor(ctx)).words).toBe("Waiting for another guardian");
     expect((await lineFor(other)).words).toBe("Not signed yet");
     expect((await loadMySeason(other))!.steps[0]!.students[0]!.lines[0]!.words).toBe("Not signed yet");
     const theirs = await agreeAndOpen(other, id);
