@@ -44,11 +44,12 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store | 46 | 3 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
-| **All** | **290** | **9** | **2** | **22** | **7** |
+| Notifications on Home | 1 | 0 | 0 | 0 | 1 |
+| **All** | **291** | **9** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
-Stripe and Intuit. The partly built rows, and what each lacks, are listed at the foot
+Stripe and Intuit; the one of notifications, only on real phones. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
 are checked one by one after that.
 
@@ -298,9 +299,9 @@ Each was read; the four marked "mutated" were also broken on purpose in this ste
 | 14.1 | One image per release with a `stable` tag on GitHub Container Registry | Also the version and the commit's first 12 characters. `stable` is the highest full release's: a lower version leaves it, and a pre-release moves it once changed to a full release | Partly built | `.github/workflows/release.yml`, `scripts/stable-release.mjs`; `tests/unit/release-workflow.test.ts`. No image published yet: owner check |
 | 14.2 | Migrations on start-up after a pre-migration backup check | The `migrate` service runs before the app. Before it changes a database that already holds data (migrations applied, more to apply), it refuses unless the last good backup (`backup.last_success`, recorded by `scripts/backup.sh`) is less than 26 hours old, and says what to do: `docker compose run --rm backup --now`, then start again. A first installation (an empty database) and a start with nothing to apply are never stopped; `MIGRATE_WITHOUT_RECENT_BACKUP=yes` lets one start through for a volunteer with a backup of their own. `scripts/poc/deploy.sh` backs up first itself and stops if that fails | Built | `scripts/backup-check.mjs`, run by `scripts/migrate.mjs --backup-check` in `deploy/compose.yml`; `docs/runbooks/updates.md` "When the start stops for a backup", `first-install.md`; `tests/integration/migrate-script.test.ts` "scripts/migrate.mjs --backup-check" (empty, nothing to apply, none, old, the override, fresh), `tests/unit/deploy-migrate.test.ts`, `tests/unit/deploy-script.test.ts` |
 | 14.3 | A club's host pulls `stable`; FZN by App Service continuous deployment | Owner decision 6: nothing depends on one provider; `deploy/compose.yml` pulls the pinned image | Changed | `docs/runbooks/updates.md`; `tests/unit/deploy-names-no-host.test.ts` |
-| 14.4 | Dependency updates automated; every release passes CI before `stable` moves | Security updates also need Dependabot's settings switched on in the repository (the owner's runbook, part 1 item 11) | Partly built | `.github/dependabot.yml`; `release.yml` builds and publishes only after its first job finds CI's green run on the release's commit (`tests/unit/release-workflow.test.ts`). Never run: owner check |
+| 14.4 | Dependency updates automated; every release passes CI before `stable` moves | Security updates also need Dependabot's settings switched on in the repository (the owner's runbook, part 1 item 11) | Partly built | `.github/dependabot.yml`; `release.yml` builds and publishes only after its first job finds CI's green run on the release's commit (`tests/unit/release-workflow.test.ts`). The first dependency updates have come (the owner's runbook, part 1 item 12); no release has published an image yet: owner check (item 10) |
 | 14.5 | Backups of both databases with point-in-time restore | `scripts/backup.sh` nightly, run by the backup service's agent (`scripts/backup-agent.sh`) at the time saved on Settings, Backups (`BACKUP_AT` until one is), both databases or neither, the newest kept (14 by default, 1 to 60); Back up now, a download and optional off-site copies to S3-compatible storage on that page (no point-in-time restore on a plain host) | Changed | `backup-restore.test.ts` "backs up both databases into the folder in one run", "a backup that fails keeps nothing"; `backup-schedule.test.ts`; `backup-agent.test.ts`; `backups-staff.test.ts` |
-| 14.6 | Restore is a launch requirement, with a runbook carried out at least once | Also from the portal: Restore this backup on Settings, Backups (Admin only, after a fresh backup, audited in the restored database), for a backup of the running version | Partly built | `scripts/restore.sh`, `docs/runbooks/restore.md`; `backup-restore.test.ts` "restores Documenso's backup, and everything in it is the same", "restores into a database that doesn't exist yet"; `backup-agent.test.ts` "makes a backup of how things are now first, puts both databases back, and audits it in the restored one". Nobody has followed the runbook yet: owner check (the owner's runbook, part 1 item 7) |
+| 14.6 | Restore is a launch requirement, with a runbook carried out at least once | Also from the portal: Restore this backup on Settings, Backups (Admin only, after a fresh backup, audited in the restored database), for a backup of the running version | Partly built | `scripts/restore.sh`, `docs/runbooks/restore.md`; `backup-restore.test.ts` "restores Documenso's backup, and everything in it is the same", "restores into a database that doesn't exist yet"; `backup-agent.test.ts` "makes a backup of how things are now first, puts both databases back, and audits it in the restored one". A backup has been restored into a scratch database on the proof-of-concept host (the owner's runbook, part 1 item 7); nobody has restored both databases of a full installation yet: owner check (part 4 item 18) |
 | 14.7 | The health page checks QuickBooks, Graph (now mail), Documenso API and webhook, and email | Email-code spec §6: mail sending instead of Graph; plus the worker, backups, money run, clean-up, sign-in addresses, and the password breach check, from what each ask marked; and, by the Connect through Boosters Rocket spec §6, how QuickBooks connects and, in relay mode, a line for Boosters Rocket Connect from the mark its calls leave, never calling it; and, since 2026-11-29, an estimate of the calls to QuickBooks that Intuit meters, never a warning; and, since issue #194, a line for the club's email words set aside after an update, only while some are | Built | `src/lib/health/report.ts`; `tests/integration/quickbooks-call-counts.test.ts`; `tests/integration/health-page.test.ts` (with "says how the password breach check stands", "has a Boosters Rocket line only in relay mode" and "is there only while some email's saved words are set aside"); `forms-staff.test.ts` "the Health page's line for forms"; `tests/e2e/ops.spec.ts` |
 | 14.8 | Runbook: first deployment | | Built | `docs/runbooks/first-install.md`; `tests/unit/runbooks.test.ts`, `deploy-names-no-host.test.ts` |
 | 14.9 | Runbook: Intuit app registration and assessment | Connect through Boosters Rocket spec §6: the runbook starts with registering the portal with Boosters Rocket; the club's own app and its assessment follow, as the fallback | Built | `docs/runbooks/intuit.md`; same tests. Written without Intuit's screens (owner check) |
@@ -552,13 +553,22 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | O.9 | Read every 6 hours; after a failure in 1 hour, then 6, then once a day (5) | Built | `job.ts`; `outside-calendars.test.ts` "how often" |
 | O.10 | The Health line, needing attention at 48 hours for a calendar families see (9) | Built | `health.ts`; `outside-calendars.test.ts` "the Health line" |
 
+## Notifications on Home
+
+Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
+`docs/superpowers/specs/2026-11-29-native-apps-design.md`. The rest of that spec has no rows here yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| N.1 | Home offers notifications right below To do on a device that doesn't have them on: one press that turns every kind on, or the Home Screen steps on an iPhone or iPad that needs them first; nothing where they are on, blocked or not possible, after "Not now" on that device, beside the passkey offer, or for a family the portal may not show | Built. Owner check 47: real phones | `src/lib/push/offer.ts`, `src/app/(parent)/notification-offer.tsx`; `notification-offer.test.ts`, `push-rules.test.ts` "Home offers the button where one press can turn them on…", `tests/e2e/notification-offer.spec.ts` |
+
 ## What is partly built or missing, and what it would take
 
 | Row | What is missing | Rough size | It would touch |
 |---|---|---|---|
 | 10.1.10 | Coverage by grade or section | Days, and an owner decision first: QuickBooks holds no grade | A data source for grade, `requirement_cover`, the coverage rules and pages |
-| 14.1, 14.4 | A release and the dependency updates actually run | Owner check once pushing is allowed | GitHub |
-| 14.6 | The restore runbook carried out once on real data | An hour of the owner's | The owner's runbook, part 1 item 7, and its Results table |
+| 14.1, 14.4 | A release that publishes its image, and Dependabot's security updates switched on | Owner check | GitHub (the owner's runbook, part 1 items 10 and 11) |
+| 14.6 | Both databases of a full installation restored once (one backup has been restored into a scratch database) | An hour of the owner's | The owner's runbook, part 4 item 18, and its Results table |
 | I.11 | A warning from setup (or a test that holds the runbook's) that a change of `APP_URL` stops every passkey | An hour for a test of the runbook's sentence; more for a warning in setup | `tests/unit/runbooks.test.ts`, or `src/app/setup/` |
 | S.13 | A photo from Square or Stripe, copied into the portal | A day: Square's address is read already; Stripe's isn't. The copy goes through `checkPhoto()` | `src/lib/store/sync.ts`, `photos.ts`, `src/plugins/stripe/catalog.ts` |
 | S.15, S.16, S.18 | A test for Move up and Move down, for Undo picked up, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |

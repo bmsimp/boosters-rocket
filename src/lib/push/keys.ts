@@ -61,6 +61,21 @@ export async function pushPublicKey(): Promise<string> {
   return s.publicKey;
 }
 
+/**
+ * The public half as it is kept, or null when none is made yet or its private half no longer opens. It makes nothing and
+ * writes nothing: for Home's offer, since a parent's look at Home records nothing (src/lib/push/offer.ts).
+ */
+export async function keptPushPublicKey(): Promise<string | null> {
+  const s = await stored();
+  if (!s) return null;
+  try {
+    secretBox().open({ ciphertext: s.privateCiphertext, keyId: s.privateKeyId }, AAD);
+    return s.publicKey;
+  } catch {
+    return null;
+  }
+}
+
 /** Both halves, for signing a push. Made first if there is none. */
 export async function pushKeys(): Promise<{ publicKey: string; privateKey: string }> {
   const s = await ensureKeys();

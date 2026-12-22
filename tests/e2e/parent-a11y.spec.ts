@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
+import { IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
 import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { addressOf, isDynamic, parentRoutes } from "./parent-routes";
 import { PARAMS } from "./parent-params";
@@ -67,7 +68,7 @@ const summary = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").
  * the end of `address`; the links are removed as each page is closed (and after the run), so the seed is as it was.
  */
 type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email"; app?: AppState;
-  offer?: true; enrol?: EnrolState };
+  offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps" };
 /**
  * A state of the "Authenticator app" box of /family/sign-in that only presses reach (the sign-in release, slice SI-6b):
  * the set-up shown (the QR code, the key and its copy press, the code field), the backup codes shown once, the box with
@@ -141,6 +142,11 @@ const APP_TARGETS: Target[] = [
  * are the ones checked; a phone's are the owner's to see (docs/runbooks/before-the-first-family.md).
  */
 const OFFER_TARGETS: Target[] = [{ label: "/ (the passkey offer)", address: "/", signedIn: false, offer: true }];
+/** Home with its offer of notifications (issue #244), in both forms: the button, and an iPhone's Home Screen steps. Nothing is pressed. */
+const NOTIFY_TARGETS: Target[] = [
+  { label: "/ (the notifications offer)", address: "/", signedIn: true, notify: "turn-on" },
+  { label: "/ (the notifications offer, an iPhone's steps)", address: "/", signedIn: true, notify: "steps" },
+];
 const OFFER_SESSION_TOKEN = "e2e-a11y-offer-session-token";
 async function offerSession(): Promise<() => Promise<void>> {
   await resetPasskeyOffer(sql);
@@ -174,7 +180,7 @@ const ENROL_TARGETS: Target[] = [
 ];
 const ENROL_SESSION_TOKEN = "e2e-a11y-enrolling-session-token";
 
-const TARGETS = [...parentTargets(), ...APP_TARGETS, ...OFFER_TARGETS, ...ENROL_TARGETS, ...BEFORE_SIGN_IN];
+const TARGETS = [...parentTargets(), ...APP_TARGETS, ...OFFER_TARGETS, ...NOTIFY_TARGETS, ...ENROL_TARGETS, ...BEFORE_SIGN_IN];
 
 /** The pages under src/app/sign-in, from disk: "set-up/[token]/page.tsx" is "/sign-in/set-up/[token]". */
 const signInRoutes = () => parentRoutes("src/app/sign-in").map((route) => (route === "/" ? "/sign-in" : `/sign-in${route}`));
@@ -251,7 +257,8 @@ async function prepareEnrolment(page: Page, state: EnrolState) {
 
 /** Opens a target in a context of its own, as the seeded parent or nobody, and waits for its fonts. */
 async function open(browser: Browser, target: Target, width: number): Promise<{ page: Page; close: () => Promise<void> }> {
-  const context = await browser.newContext({ viewport: { width, height: HEIGHT } });
+  const context = await browser.newContext({ viewport: { width, height: HEIGHT }, ...(target.notify === "steps" ? { userAgent: IPHONE_SAFARI } : {}) });
+  if (target.notify) await (target.notify === "steps" ? cantNotify(context) : canNotify(context));
   if (target.signedIn) await context.addCookies([parentSessionCookie()]);
   // A session left by an opening cut off midway goes first; then one made and proved just now.
   if (target.offer) await sql`DELETE FROM parent_auth_session WHERE token = ${OFFER_SESSION_TOKEN}`;
@@ -285,6 +292,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
   if (target.app) await prepareApp(page, target.app);
   // The box is drawn once the page has read the browser (WebAuthn, the address, a phone or a computer).
   if (target.offer) await expect(page.locator('[data-passkey-offer="shown"]')).toBeVisible();
+  if (target.notify) await expect(page.getByRole("region", { name: "Want notifications on this device?" })).toBeVisible();
   if (target.enrol) await prepareEnrolment(page, target.enrol);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const close = async () => {
