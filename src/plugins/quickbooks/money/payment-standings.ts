@@ -82,18 +82,19 @@ export async function paymentStandings(requirements: readonly RequirementFields[
   Promise<{ requirementId: string; subjectId: SubjectId; standing: Standing }[]> {
   if (requirements.length === 0) return [];
   const [items, subjects, { freshSeconds }] = await Promise.all([
-    db.select({ id: requirement.id, itemQboId: requirement.itemQboId }).from(requirement).where(inArray(requirement.id, requirements.map((r) => r.id))),
+    db.select({ id: requirement.id, itemQboId: requirement.itemQboId, countFrom: requirement.countInvoicesFrom }).from(requirement).where(inArray(requirement.id, requirements.map((r) => r.id))),
     figuresBySubject(asked),
     getMoneySettings(),
   ]);
   const now = Date.now();
   const sayAmount = (readAt: Date) => amounts === "all" || (amounts === "fresh" && now - readAt.getTime() < freshSeconds * 1000);
-  const itemOf = new Map(items.map((r) => [r.id, r.itemQboId]));
+  const paidBy = new Map(items.map((r) => [r.id, r]));
   const out: { requirementId: string; subjectId: SubjectId; standing: Standing }[] = [];
   for (const r of requirements) {
+    const by = paidBy.get(r.id);
     for (const s of subjects) {
       if (s.whose.appliesTo !== r.appliesTo) continue;
-      out.push({ requirementId: r.id, subjectId: s.subjectId, standing: paymentStanding(itemOf.get(r.id) ?? null, invoicesFor(s.whose, s.invoices), { amount: sayAmount(s.readAt) }) });
+      out.push({ requirementId: r.id, subjectId: s.subjectId, standing: paymentStanding(by?.itemQboId ?? null, invoicesFor(s.whose, s.invoices), { amount: sayAmount(s.readAt), countFrom: by?.countFrom ?? null }) });
     }
   }
   return out;
