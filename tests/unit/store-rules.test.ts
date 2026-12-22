@@ -57,7 +57,7 @@ describe("a discount code's arithmetic (the discount codes spec, section 4)", ()
   it("doesn't work with none of its items there, nor on an empty bag, nor when it rounds to nothing", () => {
     expect(discountOf(amount(500, ["scarf"]), lines)).toBe(0);
     expect(discountOf(percent(50), [])).toBe(0);
-    expect(discountOf(percent(1), [{ itemId: "a", cents: 49 }, { itemId: "b", cents: 0 }].slice(1))).toBe(0);
+    expect(discountOf(percent(1), [{ itemId: "a", cents: 49 }])).toBe(0);
   });
   it("makes an order left with under 50 cents free, and one left with 50 cents not", () => {
     expect(discountOf(amount(951), [{ itemId: "a", cents: 1000 }])).toBe(1000);

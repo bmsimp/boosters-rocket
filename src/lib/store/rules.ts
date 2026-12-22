@@ -46,6 +46,7 @@ export function discountOf(code: { kind: StoreCodeKind; amountCents: number | nu
   const on = code.itemIds === null ? all : sum(lines.filter((l) => code.itemIds!.includes(l.itemId)));
   if (on <= 0) return 0;
   const off = code.kind === "amount" ? Math.min(code.amountCents ?? 0, on) : Math.floor((on * (code.percent ?? 0) + 50) / 100);
+  if (off === 0) return 0;
   return all - off < LEAST_PAID_CENTS ? all : off;
 }
 
