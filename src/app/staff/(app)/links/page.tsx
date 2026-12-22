@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HealthNote } from "../roster/health-note";
 import type { ReactNode } from "react";
 import { requirePluginPage, requireStaffAlso } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
@@ -175,6 +176,7 @@ function DifferenceLine({ d, take, note, send, sendNote, kept, tag }: { d: Diffe
       {note !== undefined && <> {note}</>}
       {sendNote !== undefined && <> {sendNote}</>}
       {take !== undefined && <p>{take.words.join(" ")}</p>}
+      {take !== undefined && (take.field === "inactive" || take.field === "place") && <HealthNote of={take.kind === "family" ? "its students" : "this student"} />}
       {send !== undefined && <p>{send.words.join(" ")}</p>}
       {(take !== undefined || send !== undefined || kept?.giveUp === true) && <div className="row-actions">
         {take !== undefined && <TakePress take={take} tag={tag} />}

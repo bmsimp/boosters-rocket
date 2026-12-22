@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import type { Effective } from "@/lib/permissions/effective";
+import type { StaffCtx } from "@/lib/guards";
 import { List, ListRow, PageHeader } from "@/app/components/ui";
 import { staffEntries } from "./staff-entries";
 import { groupLinks, pluginAbout } from "./staff-menu";
@@ -23,9 +23,9 @@ const ABOUT: Record<string, string> = {
  * shows nothing they couldn't reach from the menu; someone with no page in the group is refused, as the menu would not
  * offer it. A plugin's pages are on it only while the plugin is on.
  */
-export async function HubPage({ effective, label, lede }: { effective: Effective; label: string; lede: string }) {
-  const plugin = await staffEntries();
-  const links = groupLinks(effective, label, plugin);
+export async function HubPage({ ctx, label, lede }: { ctx: StaffCtx; label: string; lede: string }) {
+  const plugin = await staffEntries(ctx.staffUserId);
+  const links = groupLinks(ctx.effective, label, plugin);
   if (links.length === 0) redirect("/refused");
   const about = { ...ABOUT, ...pluginAbout(plugin) };
   return (
