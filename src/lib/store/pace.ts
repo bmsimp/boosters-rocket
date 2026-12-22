@@ -32,8 +32,11 @@ const kept = z.object({
   /** Why the last try that ended didn't work (SyncResult's `why`), for staff. */
   why: z.string().max(40).nullable().default(null).catch(null),
   okAt: z.string().nullable(),
-  /** The read under way, whoever's, until it ends or `until` (READ_MAX_MS and a little more), by the database's clock. */
-  reading: z.object({ id: z.string(), until: time }).nullable().default(null).catch(null),
+  /**
+   * The read under way, whoever's, until it ends or `until` (READ_MAX_MS and a little more), by the database's clock.
+   * `press`: it is staff's confirmed press, which may move the store; one with no such mark is no press.
+   */
+  reading: z.object({ id: z.string(), until: time, press: z.literal(true).optional().catch(undefined) }).nullable().default(null).catch(null),
   /** When staff's last read began, by the database's clock. */
   staffAt: time.nullable().default(null).catch(null),
 });
@@ -65,7 +68,7 @@ function limitsNow(had: PaceState | null, clock: Date): { state: PaceState | nul
   if (!had) return { state: null, reading: 0, soon: 0, fixed: false };
   const state = { ...had };
   const aheadReading = until(had.reading?.until, clock) > LEASE_MS, aheadStaff = until(had.staffAt, clock) > 0;
-  if (aheadReading) state.reading = { id: had.reading!.id, until: new Date(clock.getTime() + LEASE_MS).toISOString() };
+  if (aheadReading) state.reading = { ...had.reading!, until: new Date(clock.getTime() + LEASE_MS).toISOString() };
   if (aheadStaff) state.staffAt = clock.toISOString();
   return { state, reading: until(state.reading?.until, clock), fixed: aheadReading || aheadStaff,
     soon: state.staffAt ? Math.max(0, Date.parse(state.staffAt) + STAFF_EVERY_MS - clock.getTime()) : 0 };
@@ -87,6 +90,18 @@ export async function paceState(plugin: Plugin, tx?: Tx): Promise<PaceState | nu
   const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, keyOf(plugin)));
   const v = kept.safeParse(row?.value);
   return v.success ? v.data : null;
+}
+
+/**
+ * Whether staff's confirmed press is under way: its claim is kept and not past its end, by the database's clock. Never
+ * the worker's read or Read items. For a page to say; the press's own limits and checks don't ask it. One the server
+ * hasn't received yet can't be known.
+ */
+export async function pressUnderWay(plugin: Plugin): Promise<boolean> {
+  const reading = (await paceState(plugin))?.reading;
+  if (!reading?.press) return false;
+  const [now] = await db.execute<{ running: boolean }>(sql`select ${reading.until}::timestamptz > clock_timestamp() as running`);
+  return now?.running === true;
 }
 
 async function change(plugin: Plugin, next: (had: PaceState | null, tx: Tx, clock: Date) => Promise<PaceState | null>): Promise<boolean> {
@@ -144,7 +159,7 @@ export type ReadRefused = { ok: false; why: "reading" } | { ok: false; why: "too
  * last one ended. It counts as the last try, and one that works ends any wait after failures.
  */
 export function readCatalogNow(plugin: Plugin, actor: Actor, o: { review?: boolean } = {}): Promise<SyncResult | ReadRefused> {
-  return staffRead(plugin, o.review, (now, signal) => syncCatalog(plugin, actor, { asked: true, now, signal, review: o.review }));
+  return staffRead(plugin, { review: o.review }, (now, signal) => syncCatalog(plugin, actor, { asked: true, now, signal, review: o.review }));
 }
 
 /**
@@ -152,13 +167,13 @@ export function readCatalogNow(plugin: Plugin, actor: Actor, o: { review?: boole
  * the same limits, whose save alone may move it. Only the press's route calls it (tests/unit/store-move-press.test.ts).
  */
 export function moveStoreNow(plugin: Plugin, actor: Actor, press: MovePress): Promise<SyncResult | ReadRefused> {
-  return staffRead(plugin, true, (now, signal) => syncCatalog(plugin, actor, { asked: true, now, signal, press }));
+  return staffRead(plugin, { review: true, press: true }, (now, signal) => syncCatalog(plugin, actor, { asked: true, now, signal, press }));
 }
 
-async function staffRead(plugin: Plugin, review: boolean | undefined, read: (now: Date, signal: AbortSignal) => Promise<SyncResult>): Promise<SyncResult | ReadRefused> {
+async function staffRead(plugin: Plugin, o: { review?: boolean; press?: true }, read: (now: Date, signal: AbortSignal) => Promise<SyncResult>): Promise<SyncResult | ReadRefused> {
   const pace = plugin.slots["store.catalog"]?.pace;
   if (!pace) return { ok: false, why: "no_catalog" };
-  const scope = scopeOf(await pace.scope(), review), now = new Date(), id = randomUUID();
+  const scope = scopeOf(await pace.scope(), o.review), now = new Date(), id = randomUUID();
   const refused: { by: ReadRefused | null } = { by: null };
   await change(plugin, async (kept, _tx, clock) => {
     const { state: had, reading, soon, fixed } = limitsNow(kept, clock);
@@ -166,15 +181,15 @@ async function staffRead(plugin: Plugin, review: boolean | undefined, read: (now
     else if (soon > 0) refused.by = { ok: false, why: "too_soon", seconds: Math.ceil(soon / 1000) };
     if (refused.by) return fixed ? had : null;
     const same = had !== null && had.scope === scope;
-    return { ...begun(had, same, scope, clock, id), triedAt: same ? later(had.triedAt, now) : now.toISOString(), failures: Math.max(1, same ? had.failures : 0), staffAt: clock.toISOString() };
+    return { ...begun(had, same, scope, clock, id, o.press), triedAt: same ? later(had.triedAt, now) : now.toISOString(), failures: Math.max(1, same ? had.failures : 0), staffAt: clock.toISOString() };
   });
   return refused.by ?? claimed(plugin, scope, id, now, (signal) => read(now, signal));
 }
 
 /** What a read that is beginning keeps: that it is under way, and what is known of this scope's reads. */
-const begun = (had: PaceState | null, same: boolean, scope: string | null, clock: Date, id: string) => ({
+const begun = (had: PaceState | null, same: boolean, scope: string | null, clock: Date, id: string, press?: true) => ({
   scope, failed: same ? had!.failed : false, why: same ? had!.why : null, okAt: same ? had!.okAt : null, staffAt: had?.staffAt ?? null,
-  reading: { id, until: new Date(clock.getTime() + LEASE_MS).toISOString() },
+  reading: { id, until: new Date(clock.getTime() + LEASE_MS).toISOString(), ...(press ? { press } : {}) },
 });
 
 /** Makes a claimed read, cut off in time, and keeps how it went and that it ended: never how for a company connected since, nor over another read's claim. */

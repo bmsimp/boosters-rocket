@@ -46,6 +46,16 @@ export const limited = (why: "too_soon" | "reading") => sql`INSERT INTO setting 
   FROM (SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS t) AS now
   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
 
+/** A read of QuickBooks under way that ends in `minutes`, by the database's clock: a confirmed press's, or any other's. */
+export const underWay = (whose: "press" | "read", minutes = 4) => sql`INSERT INTO setting (key, value) SELECT ${PACE}, jsonb_build_object('scope', ${`${REALM} move`}::text, 'triedAt', t, 'failures', 1, 'failed', false, 'okAt', NULL, 'staffAt', t,
+    'reading', jsonb_build_object('id', 'e2e', 'until', to_char((clock_timestamp() + make_interval(mins => ${minutes})) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) || ${whose === "press" ? sql.json({ press: true }) : sql.json({})}::jsonb)
+  FROM (SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS t) AS now
+  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+/** That read has ended. */
+export const ended = () => sql`DELETE FROM setting WHERE key = ${PACE}`;
+/** A move that worked takes no click for a second, so a double click opens nothing: past that, a press is one of its own. */
+export const aSecondLater = (page: Page) => page.evaluate(() => new Promise<void>((r) => { setTimeout(r, 1000); }));
+
 /** The shirt tied to a priced product and a whole list read, so there is a move to confirm: one item moves and two are hidden. */
 export async function movable(work: () => Promise<void>, o: { triesReads?: boolean } = {}) {
   const [hoodie] = await sql`SELECT name FROM store_item WHERE id = ${E2E_STORE.hoodie}`;
@@ -68,6 +78,8 @@ export const on = (page: Page) => ({
   go: page.getByRole("button", { name: "Move this store and hide 2 items" }),
   moving: page.getByRole("button", { name: "Moving…" }),
   changed: page.getByText("This list has changed"),
+  /** Said of a press that runs, to anyone but the one waiting for its answer. Not `exact`: a notice's text starts with its own word, "Note". */
+  mayBeMoving: page.getByText("This store may be moving right now. Reload the page in a minute to check, though it can take a few minutes."),
   box: page.getByRole("checkbox", { name: "I've checked everything this move will change" }),
   words: page.locator("label", { hasText: "I've checked everything this move will change" }),
   back: page.getByRole("link", { name: "Back to Store items" }),
