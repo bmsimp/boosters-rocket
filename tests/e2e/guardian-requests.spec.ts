@@ -12,7 +12,13 @@ import { staffSessionCookie } from "./staff-session";
  * is declined here, never added, so the seed's guardians stay as they are.
  */
 const sql = postgres(process.env.DATABASE_URL!);
-test.afterEach(async () => { await clearRequests(sql); });
+// No mail sink listens here, so the answer's email fails and the portal notes it: the seed's mail status is put back.
+let mailStatus: postgres.JSONValue;
+test.beforeAll(async () => { mailStatus = (await sql`SELECT value FROM setting WHERE key = 'mail.status'`)[0]!.value; });
+test.afterEach(async () => {
+  await clearRequests(sql);
+  await sql`UPDATE setting SET value = ${sql.json(mailStatus)} WHERE key = 'mail.status'`;
+});
 test.afterAll(async () => { await sql.end(); });
 
 test("a parent asks, takes it back, asks again, and sees the answer staff gave", async ({ page, context }) => {
@@ -66,7 +72,7 @@ test("a parent asks, takes it back, asks again, and sees the answer staff gave",
   const confirm = page.getByRole("dialog", { name: "Decline this request" });
   await confirm.getByLabel("Note (optional)").fill("Zanzibar court order");
   await confirm.getByRole("button", { name: "Decline this request" }).click();
-  const said = page.getByText(/^Declined\. /);
+  const said = page.getByText(/Declined\. .+email/);
   await expect(said).toBeVisible();
   await expect(page.getByRole("heading", { name: "Answered" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Decline this request" })).toHaveCount(0);
