@@ -16,10 +16,14 @@ export function pictureTypeOf(b: Uint8Array): PictureType | null {
   return null;
 }
 
-/** The picture to keep, with its camera data taken out: null unless it is a JPEG or a PNG by its bytes that reads through to its end. */
-export function strippedPicture(bytes: Uint8Array): { type: PictureType; bytes: Uint8Array } | null {
+/**
+ * The picture to keep, with its camera data taken out: null unless it is a JPEG or a PNG by its bytes that reads through
+ * to its end. `turn`: a JPEG keeps which way up it is, for a picture nothing has redrawn upright first: phones store a
+ * tall photo lying on its side and say so in its EXIF. That one number, 2 to 8, is written anew; nothing else of the EXIF is kept.
+ */
+export function strippedPicture(bytes: Uint8Array, o: { turn?: boolean } = {}): { type: PictureType; bytes: Uint8Array } | null {
   const type = pictureTypeOf(bytes);
-  const kept = type === "jpeg" ? strippedJpeg(bytes) : type === "png" ? strippedPng(bytes) : null;
+  const kept = type === "jpeg" ? strippedJpeg(bytes, o.turn === true) : type === "png" ? strippedPng(bytes) : null;
   return type && kept ? { type, bytes: kept } : null;
 }
 
@@ -52,9 +56,9 @@ const sized = (width: number, height: number) => (width > 0 && height > 0 ? { wi
  * (the depth maps, gain maps and videos phones append, each with a camera record of its own). Null when the markers
  * can't be read or the picture never ends.
  */
-function strippedJpeg(b: Uint8Array): Uint8Array | null {
+function strippedJpeg(b: Uint8Array, keepTurn: boolean): Uint8Array | null {
   const out: Uint8Array[] = [b.subarray(0, 2)];
-  let at = 2, scanned = false;
+  let at = 2, scanned = false, turned = false;
   while (at + 2 <= b.length) {
     if (b[at] !== 0xff) {
       if (!scanned) return null;
@@ -76,11 +80,38 @@ function strippedJpeg(b: Uint8Array): Uint8Array | null {
     if (len < 2 || at + 2 + len > b.length) return null;
     const segment = b.subarray(at, at + 2 + len);
     if (keptSegment(marker, segment)) out.push(segment);
+    else if (keepTurn && !turned && !scanned && marker === 0xe1) {
+      const turn = turnOf(segment);
+      if (turn !== null) { out.push(turnSegment(turn)); turned = true; }
+    }
     if (marker === 0xda) scanned = true;
     at += 2 + len;
   }
   return null;
 }
+
+const EXIF = [0x45, 0x78, 0x69, 0x66, 0, 0] as const; // "Exif", then two zeros
+/** Which way up an EXIF segment says the picture is, 2 to 8 (its first directory's Orientation tag, 0x0112); null when it says upright, or nothing that can be read. */
+function turnOf(segment: Uint8Array): number | null {
+  if (!EXIF.every((x, i) => segment[4 + i] === x)) return null;
+  const tiff = segment.subarray(10);
+  if (tiff.length < 14) return null;
+  const little = tiff[0] === 0x49 && tiff[1] === 0x49;
+  if (!little && !(tiff[0] === 0x4d && tiff[1] === 0x4d)) return null;
+  const v = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
+  const dir = v.getUint32(4, little);
+  if (v.getUint16(2, little) !== 42 || dir + 2 > tiff.length) return null;
+  const entries = v.getUint16(dir, little);
+  for (let i = 0, at = dir + 2; i < entries && at + 12 <= tiff.length; i++, at += 12) {
+    if (v.getUint16(at, little) !== 0x0112) continue;
+    const turn = v.getUint16(at + 8, little);
+    return v.getUint16(at + 2, little) === 3 && turn >= 2 && turn <= 8 ? turn : null;
+  }
+  return null;
+}
+/** An EXIF segment that says which way up the picture is, and nothing else. */
+const turnSegment = (turn: number): Uint8Array =>
+  new Uint8Array([0xff, 0xe1, 0, 34, ...EXIF, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, turn, 0, 0, 0, 0, 0, 0]);
 
 const ICC = "ICC_PROFILE\u0000";
 /** Whether a JPEG segment is kept: everything that draws the picture, and of the application segments only APP0, an ICC profile and APP14. */

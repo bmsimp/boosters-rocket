@@ -262,7 +262,8 @@ export type StoreCatalogItem = {
    * The item's photo at the source: an https address on the source's own hosts (`ownsPhotoHost`), or null when the item
    * has none, which takes the portal's copy away. Left out, the plugin says nothing of its photo (it gives none, or one it
    * can't hand on), and nothing changes. No page links to it: the store job copies it into the portal, which serves its
-   * copy as it serves the portal store's own photos (src/lib/store/photo-copy.ts).
+   * copy as it serves the portal store's own photos (src/lib/store/photo-copy.ts). Not for a plugin with
+   * `portalAdditions`, where staff set the photo: the two would replace each other's.
    */
   photoUrl?: string | null;
 };

@@ -43,12 +43,11 @@ export function squarePhotoUrl(url: unknown): string | null {
 }
 
 /**
- * Every page of the catalog's items and images: each image's address, null when it isn't one the portal copies. `whole`
- * false when MAX_PAGES cut the read, so an image not among them may still be there. Throws when a page can't be read, so
- * a half read is never kept.
+ * Every page of the catalog's items and images: the address of each image the portal can copy. Throws when a page can't
+ * be read, so a half read is never kept.
  */
-async function catalogObjects(s: Session): Promise<{ items: unknown[]; images: Map<string, string | null>; whole: boolean }> {
-  const items: unknown[] = [], images = new Map<string, string | null>();
+async function catalogObjects(s: Session): Promise<{ items: unknown[]; images: Map<string, string> }> {
+  const items: unknown[] = [], images = new Map<string, string>();
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
     const q = new URLSearchParams({ types: "ITEM,IMAGE" });
@@ -58,16 +57,16 @@ async function catalogObjects(s: Session): Promise<{ items: unknown[]; images: M
       if (field(o, "is_deleted") === true) continue;
       if (field(o, "type") === "ITEM") items.push(o);
       else if (field(o, "type") === "IMAGE") {
-        const id = squareId(field(o, "id"));
-        if (id) images.set(id, squarePhotoUrl(field(field(o, "image_data"), "url")));
+        const id = squareId(field(o, "id")), url = squarePhotoUrl(field(field(o, "image_data"), "url"));
+        if (id && url) images.set(id, url);
       }
     }
     const next = field(body, "cursor");
-    if (typeof next !== "string" || next === "" || next.length > 2000) return { items, images, whole: true };
+    if (typeof next !== "string" || next === "" || next.length > 2000) return { items, images };
     cursor = next;
   }
   // More than MAX_PAGES: what was read is handed on, and the core keeps every item it doesn't see (sync.ts).
-  return { items, images, whole: false };
+  return { items, images };
 }
 
 /** How many of each tracked variation are in stock at the location, by its id. A tracked one with no count has none. */
@@ -95,9 +94,10 @@ async function stockOf(s: Session, ids: readonly string[]): Promise<Map<string, 
  * Square's items as the core takes them. An item counts when it is sold at the connected location and not archived; a
  * variation when it has a fixed price in US dollars there (a variable price is set at the register, so it can't be sold
  * online). Its stock: what Inventory says, for a variation Square tracks there; none counted otherwise; nothing left when
- * it is marked sold out there. Its photo: null when it has none, and left out when it has one the portal can't copy.
+ * it is marked sold out there. Its photo: null when it names none, and
+ * left out when it names one this read gave no address for that the portal can copy.
  */
-export function itemsFrom(items: readonly unknown[], images: ReadonlyMap<string, string | null>, stock: ReadonlyMap<string, number>, locationId: string, whole = true): StoreCatalogItem[] {
+export function itemsFrom(items: readonly unknown[], images: ReadonlyMap<string, string>, stock: ReadonlyMap<string, number>, locationId: string): StoreCatalogItem[] {
   const out: StoreCatalogItem[] = [];
   for (const o of items) {
     const id = squareId(field(o, "id")), data = field(o, "item_data");
@@ -119,7 +119,7 @@ export function itemsFrom(items: readonly unknown[], images: ReadonlyMap<string,
     const description = field(data, "description_plaintext") ?? field(data, "description");
     const imageId = list(field(data, "image_ids")).map(squareId).find((x): x is string => x !== null);
     out.push({ sourceId: id, name: typeof field(data, "name") === "string" ? (field(data, "name") as string) : "", description: typeof description === "string" ? description : "",
-      options, photoUrl: !imageId || (whole && !images.has(imageId)) ? null : images.get(imageId) ?? undefined });
+      options, photoUrl: imageId ? images.get(imageId) : null });
   }
   return out;
 }
@@ -128,12 +128,12 @@ export function itemsFrom(items: readonly unknown[], images: ReadonlyMap<string,
 export async function readSquareCatalog(): Promise<StoreCatalogItem[]> {
   try {
     const s = await squareSession();
-    const { items, images, whole } = await catalogObjects(s);
+    const { items, images } = await catalogObjects(s);
     const tracked = items.flatMap((o) => list(field(field(o, "item_data"), "variations"))
       .filter((v) => { const d = field(v, "item_variation_data"), here = overrideAt(d, s.locationId); return (field(here, "track_inventory") ?? field(d, "track_inventory")) === true; })
       .map((v) => squareId(field(v, "id"))).filter((x): x is string => x !== null));
     const stock = tracked.length ? await stockOf(s, tracked) : new Map<string, number>();
-    return itemsFrom(items, images, stock, s.locationId, whole);
+    return itemsFrom(items, images, stock, s.locationId);
   } catch (e) {
     if (e instanceof SquareError && e.code !== "not_connected") await markSquareFailure(`catalog_${e.code}`);
     throw e;

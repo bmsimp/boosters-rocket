@@ -16,7 +16,9 @@ import { auditLog, setting, storeItem, storePhoto } from "@/lib/db/schema";
 import { cleanUp } from "@/lib/jobs/cleanup";
 import { checkPhoto } from "@/lib/store/photos";
 import { runStoreJob } from "@/lib/store/job";
+import { copyPhotos } from "@/lib/store/photo-copy";
 import { syncCatalog } from "@/lib/store/sync";
+import type { Plugin } from "@/plugins/types";
 import { GET as parentPhotoRoute } from "@/app/(parent)/store/photos/[id]/route";
 import { GET as staffPhotoRoute } from "@/app/staff/(app)/store/photos/[id]/route";
 import StorePage from "@/app/(parent)/store/page";
@@ -138,8 +140,6 @@ describe("a Square item's photo", () => {
 
   const bad: [string, (res: ServerResponse) => void][] = [
     ["a redirect", (res) => { res.writeHead(302, { location: "/files/red.png" }); res.end(); }],
-    ["a file over 5 MB that says so", (res) => { res.writeHead(200, { "content-length": String(6 * 1024 * 1024) }); res.end(Buffer.alloc(6 * 1024 * 1024)); }],
-    ["a file over 5 MB that doesn't say so", (res) => { res.writeHead(200); res.write(Buffer.alloc(3 * 1024 * 1024)); res.end(Buffer.alloc(3 * 1024 * 1024)); }],
     ["a file that isn't JPEG or PNG", (res) => { res.writeHead(200, { "content-type": "image/png" }); res.end("<svg xmlns='http://www.w3.org/2000/svg'/>"); }],
     ["an error", (res) => { res.writeHead(500); res.end(RED); }],
   ];
@@ -153,6 +153,42 @@ describe("a Square item's photo", () => {
     expect(asked).toEqual([at("red.png"), at("next.png")]);
     expect((await shirt()).photoId).toBe(before);
     expect(await kept()).toHaveLength(1);
+  });
+
+  it("a file that says it is over 5 MB is given up before its bytes, and one that doesn't as soon as they pass it", async () => {
+    const hungUp: number[] = [];
+    let sent = 0;
+    shirtPhoto(at("says.png"));
+    answers.set("/files/says.png", (res) => { res.writeHead(200, { "content-length": String(6 * 1024 * 1024) }); res.write(RED); const t = Date.now(); res.on("close", () => hungUp.push(Date.now() - t)); }); // the rest never comes
+    expect(await run(0)).toEqual({ ok: true });
+    await vi.waitFor(() => expect(hungUp).toHaveLength(1));
+    expect(hungUp[0]).toBeLessThan(5_000); // not the 10 seconds a photo may take
+    shirtPhoto(at("endless.png"));
+    answers.set("/files/endless.png", (res) => {
+      res.writeHead(200); res.write(RED);
+      const more = Buffer.alloc(256 * 1024);
+      const go = () => { while (!res.destroyed) { sent += more.length; if (!res.write(more)) { res.once("drain", go); return; } } };
+      go();
+    });
+    expect(await run(15 * MIN)).toEqual({ ok: true });
+    expect(sent).toBeGreaterThan(5 * 1024 * 1024);
+    expect(sent).toBeLessThan(30 * 1024 * 1024); // what the sockets hold past the limit, never ten seconds of it
+    expect(asked).toEqual([at("says.png"), at("endless.png")]);
+    expect(await kept()).toEqual([]);
+  });
+
+  it("keeps which way up a phone's photo is, and nothing else of its EXIF", async () => {
+    // Orientation 6 (turned a quarter), after a tag naming the camera, little-endian as many phones write it.
+    const tiff = Buffer.from("49492a0008000000" + "0200" + "0f0102000400000041434d45" + "120103000100000006000000" + "00000000", "hex");
+    const exif = Buffer.concat([Buffer.from("Exif\0\0", "latin1"), tiff, Buffer.from("GPS 40.7128 N", "latin1")]);
+    const plain = Buffer.from(jpegWithExif("x"));
+    const len = Buffer.alloc(2); len.writeUInt16BE(exif.length + 2);
+    shirtPhoto(at("tall.jpeg")); gives("tall.jpeg", Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1]), len, exif, plain.subarray(2)]));
+    await run(0);
+    const bytes = (await kept())[0]!.bytes;
+    expect(bytes.toString("hex")).toContain("ffe10022" + "457869660000" + "4d4d002a00000008" + "0001" + "011200030000000100060000" + "00000000");
+    expect(bytes.toString("latin1").match(/Exif/g)).toHaveLength(1);
+    expect(bytes.toString("latin1")).not.toMatch(/ACME|GPS/);
   });
 
   it("one that takes too long is given up, and the read succeeds", async () => {
@@ -172,6 +208,9 @@ describe("a Square item's photo", () => {
       shirtPhoto(url);
       expect(await run((i + 1) * 15 * MIN)).toEqual({ ok: true });
     }
+    // An image Square's answer names and doesn't give is not "no photo" either.
+    stub.objects = stub.objects.filter((o) => o.id !== "IMGSHIRT");
+    await run(6 * 15 * MIN);
     expect(asked).toEqual([at("red.png")]);
     expect((await shirt()).photoId).toBe(before);
   });
@@ -212,6 +251,19 @@ describe("a Square item's photo", () => {
     await db.transaction((tx) => cleanUp(tx, new Date(START)));
     expect((await kept()).map((p) => p.id)).toEqual([(await shirt()).photoId]);
   });
+});
+
+it("the core fetches only from hosts the plugin says are its own, and none for a plugin that names none", async () => {
+  const t = makeTestStore();
+  t.catalog = ["mine", "other"].map((n) => ({ sourceId: n, name: n, description: "", options: [{ sourceId: `${n}-1`, name: "One size", priceCents: 900 }], photoUrl: `https://${n}.example/files/red.png` }));
+  gives("red.png", RED);
+  await syncCatalog(t.plugin);
+  expect(await copyPhotos(t.plugin, new Date(START))).toEqual({ copied: 0, failed: 0 });
+  expect(asked).toEqual([]);
+  const owning: Plugin = { ...t.plugin, slots: { ...t.plugin.slots, "store.catalog": { ...t.plugin.slots["store.catalog"]!, ownsPhotoHost: async (host) => host === "mine.example" } } };
+  expect(await copyPhotos(owning, new Date(START))).toEqual({ copied: 1, failed: 1 });
+  expect(asked).toEqual(["https://mine.example/files/red.png"]);
+  expect((await db.select().from(storeItem).where(eq(storeItem.sourceId, "other")))[0]!.photoId).toBeNull();
 });
 
 it("a source that gives no photo address, as QuickBooks, leaves its items' photos as staff set them", async () => {

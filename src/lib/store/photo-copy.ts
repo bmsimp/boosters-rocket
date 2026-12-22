@@ -18,8 +18,8 @@ import { STORE_PHOTO_MAX_BYTES } from "./rules";
 
 /** At most this many photos are fetched in one run of the job. */
 export const PHOTOS_A_RUN = 40;
-/** No further photo is begun once a run has spent this long on them. */
-const RUN_MAX_MS = 60_000;
+/** No further photo is begun once a run has spent this long on them: the jobs after the store's wait for it. */
+const RUN_MAX_MS = 30_000;
 /** How long one photo may take, its bytes included. */
 export const PHOTO_TIMEOUT_MS = 10_000;
 /** An address that failed is tried again after an hour, each wait twice the last, up to a day. */
@@ -112,7 +112,7 @@ async function fetchPhoto(url: string): Promise<Uint8Array | null> {
 
 /**
  * One run's copies of the photos waiting, those never tried first: each fetched only from a host the plugin says is its
- * own, checked and stripped of its camera data as an upload is (checkPhoto()), and saved with the item in one transaction
+ * own, checked and stripped of its camera data as an upload is but for which way up it is (checkPhoto()), and saved with the item in one transaction
  * with its audit row, the photo it replaces deleted.
  */
 export async function copyPhotos(plugin: Plugin, now: Date): Promise<{ copied: number; failed: number }> {
@@ -125,7 +125,7 @@ export async function copyPhotos(plugin: Plugin, now: Date): Promise<{ copied: n
   for (const [itemId, { url }] of list) {
     if (Date.now() - began > RUN_MAX_MS) break;
     const bytes = photoAddress(url) === url && (await owns(new URL(url).hostname)) ? await fetchPhoto(url) : null;
-    const photo = bytes ? checkPhoto(bytes) : null;
+    const photo = bytes ? checkPhoto(bytes, { turn: true }) : null;
     const saved = await savePhoto(plugin.key, itemId, url, photo?.ok ? photo : null, now);
     if (saved) done[photo?.ok ? "copied" : "failed"] += 1;
   }
