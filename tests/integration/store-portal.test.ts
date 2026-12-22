@@ -4,14 +4,15 @@ import { asParent, asStaff, pageOutcome, renderPage, signedOut } from "../helper
 import { db } from "@/lib/db/client";
 import { env } from "@/env";
 import { AccessDenied } from "@/lib/guards";
-import { auditLog, role, roleAssignment, roleRule, storeItem, storeOption, storeOrder, storePhoto } from "@/lib/db/schema";
+import { auditLog, role, roleAssignment, roleRule, setting, storeItem, storeOption, storeOrder, storePhoto } from "@/lib/db/schema";
 import { checkPhoto } from "@/lib/store/photos";
 import { saveItem, type ItemInput } from "@/lib/store/catalog";
-import { cancelAtTable, markPaidAtTable } from "@/lib/store/table";
+import { cancelAtTable, markPaidAtTable, undoPaidAtTable } from "@/lib/store/table";
 import { myBag, myOrder } from "@/lib/store/my-store";
+import { setStoreWhere } from "@/lib/store/staff";
 import { storeWhere } from "@/lib/store/where";
 import { clubToday } from "@/lib/settings/club";
-import { cancelOrderAction, markPaidAction, saveItemAction, showItemsAction } from "@/app/staff/(app)/store/actions";
+import { cancelOrderAction, markPaidAction, markPickedUpAction, saveItemAction, showItemsAction, undoPaidAction, undoPickedUpAction } from "@/app/staff/(app)/store/actions";
 import { addToBagAction, checkoutAction } from "@/app/(parent)/store/actions";
 import { POST as uploadRoute } from "@/app/staff/(app)/store/photos/route";
 import { GET as staffPhotoRoute } from "@/app/staff/(app)/store/photos/[id]/route";
@@ -22,7 +23,7 @@ import StoreItemPage from "@/app/(parent)/store/[itemId]/page";
 import StoreItemsPage from "@/app/staff/(app)/store/items/page";
 import StoreOrdersPage from "@/app/staff/(app)/store/orders/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
-import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { accountingOff, resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedStoreItem, seedStoreOrder, seedStoreWhere } from "../helpers/store";
 import { jpegWithExif, shirtPng } from "../e2e/store-photo";
@@ -219,6 +220,141 @@ describe("paying at the booster table", () => {
     expect(await markPaidAtTable(table, { amount: "36", paidOn: today, note: "" }, keeper.id, op(keeper, "Store.Orders.ReadWrite"))).toEqual(refused);
     expect(await cancelAtTable(table, keeper.id, op(keeper, "Store.Orders.ReadWrite"))).toEqual(refused);
     expect((await audits("store.order.paid_by_hand")).length).toBe(1);
+  });
+
+  describe("undoing a mark", () => {
+    const ORDERS = "Store.Orders.ReadWrite";
+    const NOT_BY_HAND = { ok: false, errors: ["Only an order marked paid by hand can be undone here. Reload the page."] };
+    const line = (n: number, quantity: number) => ({ optionId: shirt.optionIds[n]!, itemName: "Band T-shirt", optionName: ["Youth M", "Adult L"][n]!, quantity, priceCents: 1800, forName: "The family" });
+    const stocks = async () => (await optionsOf(shirt.itemId)).map((o) => ({ stock: o.stock, held: o.held }));
+    const mark = async (id = table, amount = "90") => markPaidAtTable(id, { amount, paidOn: await clubToday(), note: "Paid by grandparent" }, keeper.id, op(keeper, ORDERS));
+    /** The order without the time of its last change, which every write moves. */
+    const asKept = async (id: string) => { return { ...(await orderOf(id)), updatedAt: null }; };
+
+    beforeEach(async () => {
+      // A counted size on two lines, and one whose stock isn't counted.
+      shirt = await seedStoreItem({ name: "Band T-shirt", options: [{ name: "Youth M", priceCents: 1800, stock: 5, held: 3 }, { name: "Adult L", priceCents: 1800, stock: null, held: 2 }] });
+      table = await seedStoreOrder({ familyId: a.identity.familyId, placedBy: a.identity.parentId, state: "table", lines: [line(0, 2), line(1, 2), line(0, 1)] });
+    });
+
+    it("undoes a mark: the order, its stock and its hold are as before it, audited with the mark; the family reads it to pay, with no note", async () => {
+      const before = { order: await asKept(table), stocks: await stocks() };
+      expect((await mark()).ok).toBe(true);
+      expect(await stocks()).toEqual([{ stock: 2, held: 0 }, { stock: null, held: 0 }]);
+      const marked = await orderOf(table);
+      asStaff(keeper);
+      expect(await undoPaidAction(table)).toEqual({ ok: true, message: "Payment undone. The order is waiting to be paid at the booster table again." });
+      expect({ order: await asKept(table), stocks: await stocks() }).toEqual(before);
+      const [row] = await audits("store.order.unmarked_paid");
+      expect(row).toMatchObject({ targetType: "store_order", targetId: table, actorId: keeper.id, permission: ORDERS });
+      expect(row!.before).toEqual({ state: "paid", amountCents: 9000, paidOn: marked.paidOn, markedAt: marked.paidAt!.toISOString(), markedBy: keeper.id, note: "Paid by grandparent" });
+      expect(row!.after).toEqual({ state: "table", family: String(a.identity.familyId) });
+      asParent(a.identity);
+      const html = await renderPage(StoreOrderPage, { params: { orderId: table } });
+      expect(html).toContain("Pay at the booster table");
+      expect(html).not.toContain("Ready to pick up");
+      expect(html).not.toContain("Paid by grandparent");
+    });
+
+    it("lets the order be marked paid again, or cancelled, after", async () => {
+      await mark();
+      expect((await undoPaidAtTable(table, op(keeper, ORDERS))).ok).toBe(true);
+      expect((await mark(table, "95")).ok).toBe(true);
+      expect(await orderOf(table)).toMatchObject({ state: "paid", paidCents: 9500 });
+      expect(await stocks()).toEqual([{ stock: 2, held: 0 }, { stock: null, held: 0 }]);
+      expect((await undoPaidAtTable(table, op(keeper, ORDERS))).ok).toBe(true);
+      expect((await cancelAtTable(table, keeper.id, op(keeper, ORDERS))).ok).toBe(true);
+      expect(await stocks()).toEqual([{ stock: 5, held: 0 }, { stock: null, held: 0 }]);
+    });
+
+    it("changes the order and its stock once for two presses at once", async () => {
+      await mark();
+      let presses!: Promise<Awaited<ReturnType<typeof undoPaidAtTable>>[]>;
+      await db.transaction(async (tx) => {
+        // Both are made to wait on the order, so they truly meet.
+        await tx.select().from(storeOrder).where(eq(storeOrder.id, table)).for("update");
+        presses = Promise.all([undoPaidAtTable(table, op(keeper, ORDERS)), undoPaidAtTable(table, op(keeper, ORDERS))]);
+        await untilALockIsAwaited(15_000, 2);
+      });
+      const answers = await presses;
+      expect(answers.filter((r) => r.ok).length).toBe(1);
+      expect(answers.find((r) => !r.ok)).toEqual(NOT_BY_HAND);
+      expect(await stocks()).toEqual([{ stock: 5, held: 3 }, { stock: null, held: 2 }]);
+      expect((await audits("store.order.unmarked_paid")).length).toBe(1);
+    });
+
+    it("refuses an order picked up, until that is undone", async () => {
+      await mark();
+      asStaff(keeper);
+      await markPickedUpAction([table]);
+      const before = { order: await orderOf(table), stocks: await stocks() };
+      expect(await undoPaidAction(table)).toEqual({ ok: false, errors: ["That order is picked up. Undo picked up first, then undo the payment."] });
+      expect({ order: await orderOf(table), stocks: await stocks() }).toEqual(before);
+      await undoPickedUpAction(table);
+      expect((await undoPaidAction(table)).ok).toBe(true);
+    });
+
+    it("refuses an order paid through a store service or the books, a refunded one, one still to pay, and one that isn't there", async () => {
+      const ids = [table, crypto.randomUUID()];
+      for (const payPlugin of ["square", "stripe", "quickbooks"]) {
+        ids.push(await seedStoreOrder({ familyId: b.identity.familyId, placedBy: b.identity.parentId, payPlugin, providerRef: `ref-${payPlugin}`, lines: [line(0, 1)] }));
+      }
+      const refunded = await seedStoreOrder({ familyId: b.identity.familyId, placedBy: b.identity.parentId, state: "table", lines: [line(1, 1)] });
+      await mark(refunded, "18");
+      await db.update(storeOrder).set({ state: "refunded", closedAt: new Date() }).where(eq(storeOrder.id, refunded));
+      ids.push(refunded);
+      const all = () => db.select().from(storeOrder).orderBy(asc(storeOrder.id));
+      const before = { orders: await all(), stocks: await stocks() };
+      for (const id of ids) expect(await undoPaidAtTable(id, op(keeper, ORDERS))).toEqual(NOT_BY_HAND);
+      expect({ orders: await all(), stocks: await stocks() }).toEqual(before);
+      expect(await audits("store.order.unmarked_paid")).toEqual([]);
+    });
+
+    it("refuses one whose store has moved, and draws no button for it; a store that moves as it is pressed moves first", async () => {
+      await mark();
+      const before = { order: await orderOf(table), stocks: await stocks() };
+      const moved = { ok: false, errors: ["The club's store has moved since this order was placed, so its payment can't be undone."] };
+      let press!: ReturnType<typeof undoPaidAtTable>;
+      await db.transaction(async (tx) => {
+        await tx.update(setting).set({ value: { where: "none" } }).where(eq(setting.key, "store.where"));
+        press = undoPaidAtTable(table, op(keeper, ORDERS));
+        await untilALockIsAwaited();
+      });
+      expect(await press).toEqual(moved);
+      expect(await undoPaidAtTable(table, op(keeper, ORDERS))).toEqual(moved);
+      expect({ order: await orderOf(table), stocks: await stocks() }).toEqual(before);
+      asStaff(keeper);
+      expect(await renderPage(StoreOrdersPage, { searchParams: {} })).not.toContain("Undo this payment");
+    });
+
+    it("keeps the store where it is once the order is open again", async () => {
+      await mark();
+      await undoPaidAtTable(table, op(keeper, ORDERS));
+      expect(await setStoreWhere("none", op(keeper, "Settings.Store.ReadWrite"))).toMatchObject({ ok: false });
+      expect((await storeWhere()).kind).toBe("portal");
+    });
+
+    it("refuses staff who may only see orders, and what no page sends", async () => {
+      await mark();
+      asStaff(await staffWith("reader@club.example", "Store.Orders.Read", "Store.Items.ReadWrite"));
+      await expect(undoPaidAction(table)).rejects.toBeInstanceOf(AccessDenied);
+      expect(await renderPage(StoreOrdersPage, { searchParams: {} })).not.toContain("Undo this payment");
+      asStaff(keeper);
+      expect(await undoPaidAction(42)).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
+      expect((await orderOf(table)).state).toBe("paid");
+    });
+
+    it("Store orders draws it on an order marked by hand, not on one picked up or paid another way", async () => {
+      await seedStoreOrder({ familyId: b.identity.familyId, placedBy: b.identity.parentId, payPlugin: "square", providerRef: "r2", lines: [line(0, 1)] });
+      asStaff(keeper);
+      const drawn = async (show?: string) => (await renderPage(StoreOrdersPage, { searchParams: show ? { show } : {} })).split("Undo this payment<span").length - 1;
+      expect(await drawn()).toBe(0);
+      await mark();
+      expect(await drawn()).toBe(1);
+      expect(await drawn("all")).toBe(1);
+      await markPickedUpAction([table]);
+      expect(await drawn("picked")).toBe(0);
+    });
   });
 
   it("cancels one, giving its stock back, audited; the family reads it cancelled", async () => {

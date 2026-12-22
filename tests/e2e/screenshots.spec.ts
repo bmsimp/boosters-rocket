@@ -1299,6 +1299,53 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
   }
 });
 
+// Undo this payment on an order marked paid by hand (issue #339): Store orders with its button and its confirm open, light
+// and dark, at each project's width; then its press, the answer under the page's head, and the parent's order to pay
+// again. The order is stored here and taken away after, and its size put back as it was.
+test("undoing an order's payment by hand, for the owner to look at", async ({ page, context }, info) => {
+  const byHand = "57a0e000-0000-4000-8000-0000000000e4";
+  const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const [staff] = await sql<{ id: string }[]>`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const [size] = await sql<{ stock: number; held: number }[]>`SELECT stock, held FROM store_option WHERE id = ${E2E_STORE.shirtYouthM}`;
+  try {
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, paid_at, paid_by, paid_cents, paid_on, staff_note, created_at)
+      VALUES (${byHand}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'paid', 3600, now(), ${staff!.id}, 3600, current_date, 'Paid by check', now() - interval '9 days')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${byHand}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 2, 1800)`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/store/orders");
+      const undo = page.getByRole("button", { name: /^Undo this payment/ });
+      await expect(undo).toHaveCount(1);
+      await settle(page);
+      await page.screenshot(shot(`store-undo-paid-${scheme}`, info.project.name));
+      await undo.click();
+      const confirm = page.getByRole("dialog", { name: "Undo this payment?" });
+      await expect(confirm).toContainText("The family sees the order as not paid yet.");
+      await settle(page);
+      await page.screenshot({ path: `test-results/screenshots/store-undo-paid-confirm-${scheme}-${info.project.name}.png` });
+      await confirm.getByRole("button", { name: "Keep it paid" }).click();
+      await expect(confirm).toHaveCount(0);
+    }
+    await page.getByRole("button", { name: /^Undo this payment/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Undo this payment" }).click();
+    await expect(page.getByText("Payment undone. The order is waiting to be paid at the booster table again.")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("store-undo-paid-done", info.project.name));
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/store/orders/${byHand}`);
+    await expect(page.getByText("Pay at the booster table", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Paid by check")).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("store-undo-paid-parent", info.project.name));
+  } finally {
+    await sql`DELETE FROM store_order_line WHERE order_id = ${byHand}`;
+    await sql`DELETE FROM store_order WHERE id = ${byHand}`;
+    await sql`UPDATE store_option SET stock = ${size!.stock}, held = ${size!.held} WHERE id = ${E2E_STORE.shirtYouthM}`;
+  }
+});
+
 // Cancel this order for an order QuickBooks holds no invoice for (issue #188): Store orders with such an order, and its
 // confirm open, at each project's width; then its press refused, the answer under the page's head. The order and its
 // invoice's row are stored here and taken away after; the press is made with no QuickBooks token held, so nothing is
