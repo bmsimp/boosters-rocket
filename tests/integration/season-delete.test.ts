@@ -127,9 +127,9 @@ describe("Delete this season", () => {
     }],
     ["a volunteer place", "volunteer places", (s) => place(s)],
     ["a check-in", "volunteer credit", async (s) => seedCheckIn({ signupId: (await place(s, { cancelled: true })).id, familyQboId: "10", by: PERSON })],
-    ["a removed check-in", "volunteer credit staff removed", async (s) => removeCredit((await seedCheckIn({ signupId: (await place(s, { cancelled: true })).id, familyQboId: "10", by: PERSON })).id)],
+    ["a removed check-in", "removed volunteer credit", async (s) => removeCredit((await seedCheckIn({ signupId: (await place(s, { cancelled: true })).id, familyQboId: "10", by: PERSON })).id)],
     ["outside credit", "volunteer credit", (s) => seedOutsideCredit({ familyQboId: "10", requirementId: s.hours, shifts: 1 })],
-    ["removed outside credit", "volunteer credit staff removed", async (s) => removeCredit((await seedOutsideCredit({ familyQboId: "10", requirementId: s.hours, shifts: 1 })).id)],
+    ["removed outside credit", "removed volunteer credit", async (s) => removeCredit((await seedOutsideCredit({ familyQboId: "10", requirementId: s.hours, shifts: 1 })).id)],
     ["a buy-out", "buy-outs", (s) => seedBuyout({ requirementId: s.hours, familyQboId: "10", chosenBy: PERSON })],
     ["a voided buy-out", "buy-outs", (s) => seedBuyout({ requirementId: s.hours, familyQboId: "10", chosenBy: PERSON, state: "voided" })],
   ];
@@ -212,9 +212,9 @@ describe("removing a step or a requirement", () => {
   it("is refused for outside credit staff removed, whose record would go with it", async () => {
     const s = await seedSpring();
     await removeCredit((await seedOutsideCredit({ familyQboId: "10", requirementId: s.hours, shifts: 1 })).id);
-    const kept = "can't be removed: the record of volunteer credit staff removed is kept with it.";
+    const kept = "can't be removed: it holds the record of volunteer credit that staff took away.";
     expect(await removeRequirementAction(s.hours)).toEqual({ ok: false, errors: [`Concessions ${kept} Make it optional so it no longer holds the step open, or keep it.`] });
-    expect(await removeStepAction(s.stepIds.Help!)).toEqual({ ok: false, errors: [`Help ${kept} Rename the step and keep it.`] });
+    expect(await removeStepAction(s.stepIds.Help!)).toEqual({ ok: false, errors: [`Help ${kept} Keep the step; you can rename it.`] });
     expect(await db.select().from(volunteerCredit)).toHaveLength(1);
   });
 });

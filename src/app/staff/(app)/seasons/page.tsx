@@ -17,9 +17,9 @@ export default async function SeasonsPage({ searchParams }: { searchParams?: Pro
   return (
     <main className="wrap single">
       <h1 className="page-title">Seasons</h1>
-      {deleted && <SeasonDeleted />}
       <p className="lede">A season is a list of steps, each holding what the club asks of families or students. Parents see the current one on Home.</p>
       {can(ctx.effective, "Season.Progress.Read") && <p className="lede"><Link className="link-line" href="/staff/seasons/progress">See who has done what</Link></p>}
+      {deleted && <div className="stack"><SeasonDeleted /></div>}
 
       <section className="box" aria-labelledby="seasons-h"><h2 id="seasons-h">Seasons</h2>
         {seasons.length === 0 ? <p>There are no seasons yet.</p> : (

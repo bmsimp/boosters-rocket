@@ -43,7 +43,7 @@ export async function placesRefusal(what: "step" | "requirement", name: string, 
   const r = await volunteerRecords(requirementIds, tx);
   const held = r.places + r.credits + r.buyouts;
   if (held > 0) return placesHoldingWords(name, held);
-  return r.removedOutside > 0 ? `${name} can't be removed: the record of volunteer credit staff removed is kept with it. ${what === "step" ? "Rename the step and keep it." : "Make it optional so it no longer holds the step open, or keep it."}` : null;
+  return r.removedOutside > 0 ? `${name} can't be removed: it holds the record of volunteer credit that staff took away. ${what === "step" ? "Keep the step; you can rename it." : "Make it optional so it no longer holds the step open, or keep it."}` : null;
 }
 
 /** The shifts linked to these requirements, by requirement id: kept in the removal's audit row, so the links can be made again. */

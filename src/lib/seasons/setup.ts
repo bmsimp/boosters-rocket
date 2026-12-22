@@ -227,7 +227,7 @@ async function recordedInSeason(requirementIds: string[], tx: Tx): Promise<strin
   const forms = await seasonFormsHeld(requirementIds, tx), v = await volunteerRecords(requirementIds, tx);
   return [
     ...(p?.ticks ? ["ticks"] : []), ...(p?.waivers ? ["waivers"] : []), ...(p?.marks ? ["payments marked paid"] : []), ...(forms ? ["forms made for families to sign"] : []),
-    ...(v.places > 0 ? ["volunteer places"] : []), ...(v.credits > 0 ? ["volunteer credit"] : v.removedOutside + v.removedCheckIns > 0 ? ["volunteer credit staff removed"] : []),
+    ...(v.places > 0 ? ["volunteer places"] : []), ...(v.credits > 0 ? ["volunteer credit"] : v.removedOutside + v.removedCheckIns > 0 ? ["removed volunteer credit"] : []),
     ...(v.buyouts > 0 ? ["buy-outs"] : []),
   ];
 }
