@@ -99,6 +99,7 @@ describe("the health page", () => {
     expect(html).toContain(`Running ${BUILD_VERSION}.`);
     // The address the portal believes it has, as text. The browser adds whether it was reached there (tests/e2e/health.spec.ts).
     expect(html).toContain("This portal&#x27;s address is <code>http://localhost:3000</code>");
+    expect(html).toContain("Choose it for good: passkeys work only at this address, so changing it stops every one already made.");
     for (const secret of [process.env.BETTER_AUTH_SECRET!, process.env.SETTINGS_ENCRYPTION_KEY!, "postgres://"]) expect(html).not.toContain(secret);
   });
 

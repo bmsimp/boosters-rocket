@@ -1,6 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
-import { originOf, sameAddress } from "@/lib/health/address";
+import { ADDRESS_CHANGE_PASSKEYS, originOf, sameAddress } from "@/lib/health/address";
 
 const noSubscribe = () => () => {};
 
@@ -17,7 +17,7 @@ export function AddressCheck({ appUrl }: { appUrl: string }) {
     <p role="alert" className="inline-alert">
       <b>These don&apos;t match.</b> Your browser reached the portal at <code>{reached}</code>, but the portal believes its address is <code>{originOf(appUrl) ?? appUrl}</code>.
       {" "}Sign-in, the links in emails and the installed app all use the address the portal believes, so they would send people to the wrong place.
-      {" "}Whoever installed the portal sets its address (<code>APP_URL</code> in the server&apos;s env file). Set it to the address people really use, then restart the portal.
+      {" "}Whoever installed the portal sets its address (<code>APP_URL</code> in the server&apos;s env file). Set it to the address people really use, then restart the portal. {ADDRESS_CHANGE_PASSKEYS}
     </p>
   );
 }

@@ -1,5 +1,5 @@
 import { env } from "@/env";
-import { originOf } from "@/lib/health/address";
+import { ADDRESS_FOR_GOOD, originOf } from "@/lib/health/address";
 import { AddressCheck } from "./address-check";
 
 /**
@@ -10,7 +10,7 @@ export function PortalAddress() {
   const appUrl = originOf(env.APP_URL) ?? env.APP_URL;
   return (
     <>
-      <p>This portal&apos;s address is <code>{appUrl}</code>. It was set when the portal was installed. Sign-in, the links in emails and the installed app are all built on it.</p>
+      <p>This portal&apos;s address is <code>{appUrl}</code>. It was set when the portal was installed. Sign-in, the links in emails and the installed app are all built on it. {ADDRESS_FOR_GOOD}</p>
       <AddressCheck appUrl={appUrl} />
     </>
   );

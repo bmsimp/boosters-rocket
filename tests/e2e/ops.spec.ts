@@ -39,6 +39,7 @@ test("the Health page tells an Admin what is working, in words, and that the add
   // The version was fixed into the build: the package version, with the commit when the build knew it.
   await expect(line("version")).toContainText(/Running \d+\.\d+\.\d+( \([0-9a-f]{7,12}\))?\./);
   await expect(page.getByText(`This portal's address is ${baseURL}.`)).toBeVisible();
+  await expect(page.getByText("Choose it for good: passkeys work only at this address, so changing it stops every one already made.")).toBeVisible();
   await expect(page.getByText("Your browser reached it at this same address.")).toBeVisible();
   await expect(page.getByText("These don't match.")).toHaveCount(0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
@@ -140,5 +141,6 @@ test("the setup page shows the portal's address, and warns when the browser reac
   await expect(warning).toBeVisible();
   await expect(warning).toContainText(`Your browser reached the portal at ${other}, but the portal believes its address is ${baseURL}.`);
   await expect(warning).toContainText("APP_URL");
+  await expect(warning).toContainText("then restart the portal. Any passkeys already made stop working when you do.");
   await sql`UPDATE setting SET value = ${sql.json(finishedState)} WHERE key = 'setup.state'`;
 });
