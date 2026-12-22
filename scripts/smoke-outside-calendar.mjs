@@ -17,8 +17,8 @@ const file = (...events) => ["BEGIN:VCALENDAR", "VERSION:2.0", ...events, "END:V
 function textOf(name) {
   const day = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10).replaceAll("-", "");
   const weekly = event("a", "SUMMARY:Winter concert", `DTSTART;TZID=Eastern Standard Time:${day}T190000`, "RRULE:FREQ=WEEKLY;COUNT=3");
-  // 5,000 events every day for years: each is within the limits, and all of them take far longer than 10 seconds.
-  return name === "slow" ? file(...Array.from({ length: 5000 }, (_, i) => event(i, "DTSTART;TZID=America/Chicago:20200101T180000", "RRULE:FREQ=DAILY"))) : file(weekly);
+  // 5,000 events, each with a repeat that has to be counted out from 1930: minutes of work, on any machine.
+  return name === "slow" ? file(...Array.from({ length: 5000 }, (_, i) => event(i, "DTSTART;TZID=America/Chicago:19300101T180000", "RRULE:FREQ=DAILY;BYSETPOS=1;BYDAY=SU,MO,TU,WE,TH,FR,SA;COUNT=39000"))) : file(weekly);
 }
 
 function stubTheInternet() {

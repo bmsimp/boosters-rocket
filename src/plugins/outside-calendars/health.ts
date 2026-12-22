@@ -12,6 +12,8 @@ const HOUR = 3_600_000;
 export const COPY_OLD_MS = 48 * HOUR;
 /** A calendar waits for its turn, one at each wake, so its read is a few minutes past the 6 hours. */
 const TURN_MS = 15 * 60_000;
+/** A read is marked as unfinished until it ends, well within this: until then there is nothing to say of it. */
+const UNDER_WAY_MS = 5 * 60_000;
 
 /** Why the last read failed, in words an Admin can act on. The code follows them, for the runbook. */
 const WORDS: Record<ReadFailure, string> = {
@@ -25,20 +27,24 @@ const WORDS: Record<ReadFailure, string> = {
 const wordsOf = (code: string) => `${WORDS[code as ReadFailure] ?? "it couldn't be read"} (${code})`;
 
 export async function outsideCalendarsHealthLines(now: Date): Promise<HealthLine[]> {
-  const all = await db.select({ name: outsideCalendar.name, host: outsideCalendar.host, shownAt: outsideCalendar.shownAt, readAt: outsideCalendar.readAt, lastCode: outsideCalendar.lastCode })
+  const all = await db.select({ name: outsideCalendar.name, host: outsideCalendar.host, shownAt: outsideCalendar.shownAt, triedAt: outsideCalendar.triedAt, readAt: outsideCalendar.readAt, createdAt: outsideCalendar.createdAt, lastCode: outsideCalendar.lastCode })
     .from(outsideCalendar).orderBy(asc(outsideCalendar.createdAt), asc(outsideCalendar.id));
   const base = { key: "outside_calendars" as const, title: "Outside calendars", fix: null };
   if (all.length === 0) return [{ ...base, state: "off", word: "None yet", says: "On, with no calendar added yet.", times: [], notes: [] }];
-  const age = (c: (typeof all)[number]) => (c.readAt ? now.getTime() - c.readAt.getTime() : Infinity);
-  const recent = all.filter((c) => age(c) <= READ_EVERY_MS + TURN_MS).length;
-  const old = all.filter((c) => c.shownAt && age(c) > COPY_OLD_MS).length;
+  type Row = (typeof all)[number];
+  const since = (at: Date | null) => (at ? now.getTime() - at.getTime() : Infinity);
+  const recent = all.filter((c) => Math.abs(since(c.readAt)) <= READ_EVERY_MS + TURN_MS).length;
+  // One never read has waited since it was added. A read dated ahead by a clock since put right is as old as it gets.
+  const late = all.filter((c) => { const age = since(c.readAt ?? c.createdAt); return c.shownAt && (age > COPY_OLD_MS || age < -HOUR); });
+  const old = late.length;
+  const underWay = (c: Row) => c.lastCode === "interrupted" && since(c.triedAt) < UNDER_WAY_MS;
   const last = all.reduce<Date | null>((at, c) => (c.readAt && (!at || c.readAt > at) ? c.readAt : at), null);
   const count = `${recent === 0 ? "None" : recent} read in the last 6 hours.`;
   return [{
     ...base, times: [{ label: "Last read", at: last?.toISOString() ?? null }],
-    notes: all.filter((c) => c.lastCode).map((c) => `${c.name} (${c.host}): ${wordsOf(c.lastCode!)}.`),
+    notes: all.filter((c) => c.lastCode && !underWay(c)).map((c) => `${c.name} (${c.host}): ${wordsOf(c.lastCode!)}.`),
     ...(old > 0
-      ? { state: "attention", word: "Needs attention", says: `${count} ${old === 1 ? "A calendar families see hasn't" : `${old} calendars families see haven't`} been read for two days. Families still see the last copy, and the portal keeps trying.` }
+      ? { state: "attention", word: "Needs attention", says: `${count} ${old === 1 ? "A calendar families see hasn't" : `${old} calendars families see haven't`} been read for two days. ${late.some((c) => c.readAt) ? "Families still see the last copy, and the portal" : "The portal"} keeps trying.` }
       : { state: "ok", word: "Working", says: count }),
   }];
 }

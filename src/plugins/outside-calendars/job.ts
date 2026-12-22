@@ -40,7 +40,8 @@ function isDue(c: Row, now: Date): boolean {
  */
 async function begin(c: Row, now: Date): Promise<Row | null> {
   const [claimed] = await db.update(outsideCalendar).set({ triedAt: now, failures: c.failures + 1, lastCode: "interrupted" satisfies ReadFailure, updatedAt: new Date() })
-    .where(and(eq(outsideCalendar.id, c.id), sql`${outsideCalendar.triedAt} is not distinct from ${c.triedAt?.toISOString() ?? null}::timestamptz`, eq(outsideCalendar.failures, c.failures)))
+    .where(and(eq(outsideCalendar.id, c.id), // By the millisecond, as this process holds a time: a finer one, set by the database itself, would never match.
+      sql`date_trunc('milliseconds', ${outsideCalendar.triedAt}) is not distinct from ${c.triedAt?.toISOString() ?? null}::timestamptz`, eq(outsideCalendar.failures, c.failures)))
     .returning();
   return claimed ?? null;
 }

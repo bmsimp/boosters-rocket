@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { FetchAnswer } from "@/plugins/outside-calendars/fetch";
 
 const outside = vi.hoisted(() => ({ asked: [] as string[], answer: (async () => ({ ok: false, code: "unreachable" })) as (address: string) => Promise<unknown> }));
@@ -135,6 +135,12 @@ describe("how often", () => {
     expect(await rowOf(c.id)).toMatchObject({ failures: 0, readAt: NOW });
   });
 
+  it("isn't held up by a try dated finer than this process holds a time", async () => {
+    const c = await calendar();
+    await db.update(outsideCalendar).set({ triedAt: sql`'2026-12-20T10:00:00.123456Z'::timestamptz` }).where(eq(outsideCalendar.id, c.id));
+    expect(await runOutsideCalendarsJob(NOW)).toHaveLength(1);
+  });
+
   it("isn't held up by a try dated by a clock since put right", async () => {
     await calendar({ triedAt: after(400 * 24 * HOUR), readAt: after(400 * 24 * HOUR) });
     expect(await runOutsideCalendarsJob(NOW)).toHaveLength(1);
@@ -163,6 +169,19 @@ describe("the Health line", () => {
     expect(JSON.stringify(late)).not.toMatch(/hidden-token|school\.ics/);
     await db.update(outsideCalendar).set({ shownAt: null }).where(eq(outsideCalendar.id, c.id));
     expect((await line(after(MINUTE))).state).toBe("ok");
+  });
+
+  it("says nothing of a read under way, and doesn't speak of a copy there never was", async () => {
+    await calendar({ ...old(1), triedAt: NOW, failures: 1, lastCode: "interrupted" });
+    expect((await line(after(MINUTE))).notes).toEqual([]);
+    expect((await line(after(10 * MINUTE))).notes).toHaveLength(1);
+    await calendar({ shownAt: NOW, createdAt: after(-49 * HOUR) });
+    expect((await line()).says).toBe("1 read in the last 6 hours. A calendar families see hasn't been read for two days. The portal keeps trying.");
+  });
+
+  it("takes a read dated ahead by a clock since put right as old, not new", async () => {
+    await calendar({ ...old(-400), shownAt: NOW });
+    expect(await line()).toMatchObject({ state: "attention", says: expect.stringMatching(/^None read/) });
   });
 
   it("is on the Health page while the plugin is on, and not while it is off", async () => {
