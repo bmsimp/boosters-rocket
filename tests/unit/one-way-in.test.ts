@@ -22,7 +22,9 @@ const SETS_A_COOKIE = new Set(["setSignedCookie(", "setCookie("]);
 const COPY = "src/lib/auth/parent-link-signin.ts";
 /** The copy's pure part, which reads each cookie of a `Set-Cookie` header (tested on its own: session-cookie-copy.test.ts). */
 const COPY_RULE = "src/lib/auth/session-cookie-copy.ts";
-/** The one other file that sets a cookie through Next's cookies(): first-run setup's own session, before any parent exists. */
+/** "Not now" on Home's notifications offer (issue #244): a cookie of the device that names nobody. */
+const OFFER_COOKIE = "src/lib/push/offer.ts";
+/** The other file that sets a cookie through Next's cookies(): first-run setup's own session, before any parent exists. */
 const SETUP_COOKIE = "src/lib/setup/session.ts";
 /** Where the parent Better Auth instance is built: its plugins are the only library code that can make a session. */
 const PARENT_AUTH = "src/lib/auth/parent-auth.ts";
@@ -114,10 +116,11 @@ describe("one way in", () => {
   it("the Set-Cookie of a sign-in is copied onto a server action's answer in one place only", () => {
     const copiers = files.filter((f) => /\bgetSetCookie\s*\(|\bparseSetCookieHeader\s*\(/.test(code(read(f))));
     expect(copiers).toEqual([COPY, COPY_RULE].sort());
-    // Next's cookies() is set only there and by first-run setup's own cookie, which no parent ever holds.
+    // Next's cookies() is set only there, by first-run setup's own cookie, which no parent ever holds, and by the
+    // notifications offer's "Not now". Neither of those two names the parent session's cookie.
     const setters = files.filter((f) => { const s = code(read(f)); return /\bcookies\s*\(\s*\)/.test(s) && /\.set\s*\(/.test(s); });
-    expect(setters).toEqual([COPY, SETUP_COOKIE].sort());
-    expect(code(read(SETUP_COOKIE))).not.toMatch(/br_parent/);
+    expect(setters).toEqual([COPY, SETUP_COOKIE, OFFER_COOKIE].sort());
+    for (const f of [SETUP_COOKIE, OFFER_COOKIE]) expect(code(read(f)), f).not.toMatch(/br_parent|session_token/);
   });
 
   it("the parent Better Auth instance has the parent code plugin and the passkey library's, and no other", () => {

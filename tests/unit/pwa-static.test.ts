@@ -180,6 +180,12 @@ describe("where the installed-app pieces are mounted", () => {
     expect(code(read("src/app/sign-in/page.tsx")).match(/<InstallHint\b[^>]*>/g)).toEqual(["<InstallHint />"]);
     expect(code(read("src/app/(parent)/display/page.tsx")).match(/<InstallHint\b[^>]*>/g)).toEqual(["<InstallHint permanent />"]);
   });
+  it("the iPhone steps have one copy, which the hint and Home's notifications offer both draw", () => {
+    for (const f of ["src/app/components/pwa/install-hint.tsx", "src/app/(parent)/notification-offer.tsx"]) {
+      expect(code(read(f)), f).toMatch(/<IosInstallSteps\b/);
+      expect(code(read(f)), f).not.toContain("Tap Share");
+    }
+  });
   it("the hint is given nothing but that: no club or family data is passed to it", () => {
     expect(code(read("src/app/components/pwa/install-hint.tsx"))).toContain("export function InstallHint({ permanent = false }: { permanent?: boolean })");
   });

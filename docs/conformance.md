@@ -42,10 +42,11 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store: its move into QuickBooks | 5 | 0 | 0 | 0 | 0 |
-| **All** | **239** | **6** | **0** | **19** | **4** |
+| Notifications on Home | 1 | 0 | 0 | 0 | 1 |
+| **All** | **240** | **6** | **0** | **19** | **5** |
 
-Nothing the v1 spec asks for is missing outright, nor any row of a later spec. The four owner checks of signing in are
-settled only on real devices, on a real host or by the owner's merge. The partly built rows, and what each lacks, are listed at the foot
+Nothing the v1 spec asks for is missing outright, nor any row of a later spec. The four owner checks of signing in
+and the one of notifications are settled only on real devices, on a real host or by the owner's merge. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
 are checked one by one after that.
 
@@ -452,6 +453,15 @@ the store spec has no rows here yet. Tests are in `tests/`, named by file.
 | S.3 | Which items move, are hidden or are listed (9.5), but for one whose product can't be sold (9.7) | Built | `store-books-move.test.ts` "keeps each tied item's row, orders…", "gives a product two items share…", "keeps an item whose product is…" |
 | S.4 | Staff confirm just what they were shown: any change since, and nothing moves (9.7) | Built | `movePlan()`, `items/move/page.tsx`, `items/move/move-confirm.tsx`; `tests/e2e/store-move.spec.ts`, `tests/e2e/store-move-tick.spec.ts`, `tests/integration/store-move-route.test.ts`; `store-books-move.test.ts` "shows staff just what the move would do…", "moves nothing when … after they were shown it" |
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
+
+## Notifications on Home
+
+Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
+`docs/superpowers/specs/2026-11-29-native-apps-design.md`. The rest of that spec has no rows here yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| N.1 | Home offers notifications right below To do on a device that doesn't have them on: one press that turns every kind on, or the Home Screen steps on an iPhone or iPad that needs them first; nothing where they are on, blocked or not possible, after "Not now" on that device, beside the passkey offer, or for a family the portal may not show | Built. Owner check 47: real phones | `src/lib/push/offer.ts`, `src/app/(parent)/notification-offer.tsx`; `notification-offer.test.ts`, `push-rules.test.ts` "Home offers the button where one press can turn them on…", `tests/e2e/notification-offer.spec.ts` |
 
 ## What is partly built or missing, and what it would take
 

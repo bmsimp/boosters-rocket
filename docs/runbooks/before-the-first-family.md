@@ -515,6 +515,16 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     sign in as staff from a Chrome tab (`/staff/sign-in`).
     **Pass:** the staff home opens, in Chrome or in the app, and opening `/staff` in the other one is signed in too.
     **If not:** note the time, the page it ended on, and whether the audit log has a sign-in at that time.
+47. **The offer of notifications on Home,** on a real iPhone and a real Android phone, as a test parent with
+    notifications off. If Home offers a passkey, answer that first and open Home again. On the iPhone, in Safari, Home
+    asks "Want notifications on this device?" right below To do: follow its steps, open the portal from the Home Screen,
+    sign in there, open Home and press **Turn on notifications**, then **Allow**. Post a club message as staff. On
+    Android, in Chrome, do the same from the press on (no steps). Then, on each phone as a second test parent (sign out
+    first, and on the iPhone use Safari), press **Not now**, reload, and sign out and in again.
+    **Pass:** the steps match what the iPhone shows; nothing asks for permission before the press; Home then says
+    "Notifications are on for this device." and the message's notice arrives; after **Not now** the offer stays away on
+    that phone's browser (the iPhone's Home Screen app keeps its own answer, so it may still offer there).
+    **If not:** note the phone, its version, the browser or the app, and a screenshot.
 
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
 `tests/e2e/passkeys.spec.ts` and `tests/e2e/strict-enrolment.spec.ts` say so in their heads): a real authenticator, a
