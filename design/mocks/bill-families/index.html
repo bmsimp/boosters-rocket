@@ -1,0 +1,103 @@
+<!doctype html>
+<!-- A static mock for staff billing families in QuickBooks (docs/superpowers/specs/2026-12-21-bill-families-design.md), with the real words. It draws with the portal's own
+     stylesheet, src/app/booster.css, and the default club color. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Billing mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame, and plain tables standing in for DataTable. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-total { display: flex; justify-content: space-between; font: var(--title-l); margin-top: var(--s4); font-variant-numeric: tabular-nums; }
+  .mock-table { overflow-x: auto; }
+  .mock-table table { width: 100%; border-collapse: collapse; font: var(--body-m); }
+  .mock-table th, .mock-table td { text-align: left; padding: var(--s3); border-bottom: 1px solid var(--outline-variant); vertical-align: top; }
+  .mock-table .num { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+
+<p class="mock-caption"><b>Screen 1. A payment's page.</b> The Paid by box gains one button.</p>
+<main class="wrap single">
+  <h1 class="page-title">Band camp fee</h1>
+  <section class="box" aria-labelledby="b1"><h2 id="b1">Paid by</h2>
+    <p>The QuickBooks product <b>Band camp</b>.</p>
+    <div class="box-foot"><a class="btn" href="#bill">Bill families</a></div>
+  </section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="bill"><b>Screen 2. Step 1, the bill.</b></p>
+<main class="wrap single">
+  <h1 class="page-title">Bill families for Band camp fee</h1>
+  <form class="box">
+    <label class="field"><span>Amount for each student</span><input type="text" inputmode="decimal" value="$150.00"></label>
+    <label class="field"><span>Due date</span><input type="date" value="2027-08-01"></label>
+    <label class="field"><span>Count invoices from</span><input type="date" value="2027-05-01"><small class="field-hint">Older invoices for Band camp are left out, so last year's don't count as paid.</small></label>
+    <div class="box-foot"><button class="btn" type="button">Check who to bill</button></div>
+  </form>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Step 2, who to bill.</b> Checked with QuickBooks a moment ago. Only students not billed can be ticked.</p>
+<main class="wrap single">
+  <h1 class="page-title">Who to bill</h1>
+  <p class="lede">Band camp fee, $150.00 each, due August 1.</p>
+  <section class="box" aria-label="Who to bill">
+    <div class="mock-table checks"><table><thead><tr><th>Bill</th><th>Student</th><th>Family</th><th>Now</th></tr></thead><tbody>
+      <tr><td><input type="checkbox" checked aria-label="Bill Maya Ortiz"></td><td>Maya</td><td>Ortiz family</td><td>Not billed</td></tr>
+      <tr><td><input type="checkbox" checked aria-label="Bill Leo Ortiz"></td><td>Leo</td><td>Ortiz family</td><td>Not billed</td></tr>
+      <tr><td></td><td>Ana</td><td>Rivera family</td><td>Invoice 1042, $150.00 to pay</td></tr>
+      <tr><td></td><td>Sam</td><td>Chen family</td><td>Paid</td></tr>
+      <tr><td></td><td>Theo</td><td>Novak family</td><td>Waived</td></tr>
+      <tr><td></td><td>Iris</td><td>Haddad family</td><td>Not linked to QuickBooks. <a href="#">Haddad family's link</a></td></tr>
+    </tbody></table></div>
+    <div class="box-foot"><button class="btn" type="button">Bill 42 students</button></div>
+  </section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. The dialog, on a phone.</b> It says the whole amount before anything is made.</p>
+<div class="mock-phone"><main class="wrap single">
+  <section class="box" aria-labelledby="b4"><h2 id="b4">Bill 42 students?</h2>
+    <p>42 invoices of $150.00 will be added to QuickBooks, <b>$6,300.00</b> in all. QuickBooks won't email them.</p>
+    <div class="stack"><button class="btn btn-lg" type="button">Make 42 invoices</button><button class="btn btn-text" type="button">Go back</button></div>
+  </section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Afterward.</b> The page can be left. A row that couldn't be made says why.</p>
+<main class="wrap single">
+  <h1 class="page-title">Bill families for Band camp fee</h1>
+  <div class="notice notice-info" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div class="notice-body"><span class="notice-word">On their way</span> 12 of 42 made. The rest follow in the next few minutes.</div></div>
+  <section class="box" aria-label="Billed">
+    <div class="mock-table"><table><thead><tr><th>Student</th><th>Family</th><th>Now</th><th></th></tr></thead><tbody>
+      <tr><td>Maya</td><td>Ortiz family</td><td>Invoice 1057, $150.00 to pay</td><td><button class="btn btn-outlined" type="button">Void this bill</button></td></tr>
+      <tr><td>Leo</td><td>Ortiz family</td><td>Being made</td><td></td></tr>
+      <tr><td>Ben</td><td>Park family</td><td>Couldn't be made: the customer is inactive in QuickBooks</td><td><button class="btn btn-outlined" type="button">Try again</button></td></tr>
+    </tbody></table></div>
+  </section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. Bill one family.</b> Reached from the family's page.</p>
+<main class="wrap single">
+  <h1 class="page-title">Bill the Ortiz family</h1>
+  <form class="box">
+    <label class="field"><span>Who is it for?</span><select><option>The family</option><option>Maya</option><option>Leo</option></select></label>
+    <label class="field"><span>Product</span><select><option>Uniform replacement</option></select></label>
+    <label class="field"><span>Amount</span><input type="text" inputmode="decimal" value="$40.00"></label>
+    <label class="field"><span>Due date</span><input type="date" value="2027-09-15"></label>
+    <label class="field"><span>What it's for</span><input type="text" value="Replacement gloves and hat"><small class="field-hint">The family reads this on the invoice.</small></label>
+    <div class="box-foot"><button class="btn" type="button">Bill this family $40.00</button></div>
+  </form>
+</main>
+</body>
+</html>
