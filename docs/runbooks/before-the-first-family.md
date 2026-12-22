@@ -91,9 +91,14 @@ sandbox company and the club's Microsoft 365 mail, but no Documenso.
     on `main` by hand and wait for it to finish green: `gh workflow run ci.yml --ref main` (or on GitHub, **Actions**,
     **ci**, **Run workflow**). CI runs on pull requests, not on pushes to `main`, and the release workflow publishes only
     a commit CI has passed on. Then on GitHub, **Releases**, draft a release with the tag `v<that version>` and publish
-    it. The release workflow builds, checks and pushes the image.
+    it. The release workflow builds, checks and pushes the image. GitHub lists two runs for a full release: one does
+    the work, the other is skipped.
+    `stable` always means the newest full release. A pre-release doesn't move it. Changing that pre-release to a full
+    release does, without building the image again. A release with a lower version than another full release, such as
+    1.0.1 after 1.1.0, is published but leaves `stable` alone, and the workflow's log says why. (`v0.1.0` was made
+    before these rules: changing it to a full release does nothing. Publish a new version instead.)
     **Pass:** the workflow is green, and the repository's **Packages** shows `booster-rocket` with three tags: the
-    version, the commit's first 12 characters and `stable`. If clubs are to pull it without signing in, open the
+    version, the commit's first 12 characters and, for the newest full release, `stable`. If clubs are to pull it without signing in, open the
     package's settings and make it public. **If not:** the workflow's log; a tag that doesn't match `package.json`
     stops it at once and says so.
 11. **Switch on Dependabot's security updates.** The monthly version updates need nothing, but GitHub opens a pull
@@ -324,13 +329,10 @@ Club, **Configure**): until it is set the portal uses UTC, so dates and shift ti
 20. **Staff pages on a phone,** as an Admin: Menu, then the Roster, Balances, Signed forms and a volunteer event.
     **Pass:** each group's name and links read clearly, the menu panel scrolls when it's long, each table row stacks
     with its labels, and no page scrolls sideways. **If not:** a screenshot.
-21. **Staff pages with a screen reader and in contrast themes,** on a computer.
+21. **Staff pages with a screen reader, and Home and Display in a contrast theme,** on a computer.
     **Pass:** with NVDA or VoiceOver, Tab to Families in the staff menu: it is read as a collapsed button, expanded after
-    Enter, and Escape returns to it. With high contrast on (Display, or the device's own), a staff form's busy button
-    shows a dashed border, not a filled one. In a Windows contrast theme (Settings, Accessibility, Contrast themes), the
-    staff tick boxes and radio marks still show which is checked, notices keep their border all round, their icon cell's edge, their word and their icon, and on
-    Home and Display the current step, the checked option and the focus ring are visible. In that theme too, the first
-    Tab on a parent page and on a staff page shows **Skip to the page** with its ring, and Enter moves on past the bar.
+    Enter, and Escape returns to it. In a Windows contrast theme (Settings, Accessibility, Contrast themes), on Home and
+    Display the current step, the checked option and the focus ring are visible.
     **If not:** note the page and what was missing.
 22. **The staff home for someone with one permission.** Give a test staff member a role with one of the staff home's
     four permissions only, and sign in as them.

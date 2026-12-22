@@ -22,7 +22,7 @@ const KINDS: { item: IntegrationKey; id: string; title: string; lede: string; ru
   { item: "forms", id: "forms", title: "Forms and signing", lede: "Where parents sign the club's forms, inside the portal.", rule: "The club's own Documenso, at the address you give." },
   { item: "mail", id: "mail", title: "Outgoing mail", lede: "How sign-in codes, password links, welcome emails and reminders reach parents.", rule: "One way of sending is used at a time." },
   { item: "sign-in", id: "staff-sign-in", title: "Staff sign-in", lede: "How board members and directors sign in. Parents sign in with the portal's own passwords and codes, under Parent sign-ins.",
-    rule: "Staff can sign in with either or both." },
+    rule: "Staff can sign in with any that are on." },
   { item: "square", id: "store", title: "Store", lede: "Where the club's store is: its items, sizes and stock, and the page families pay on.",
     rule: "One store is used at a time, chosen on Store settings." },
   { item: "connect", id: "connect", title: "Boosters Rocket Connect", lede: "Lets QuickBooks and Square connect through Boosters Rocket's shared apps, so the club needs no app of its own.",
