@@ -26,8 +26,8 @@ import FamilyPage from "@/app/(parent)/family/page";
 import { addRequestedGuardianAction, declineRequestAction } from "@/app/staff/(app)/roster/requests/actions";
 import RequestsPage from "@/app/staff/(app)/roster/requests/page";
 import RequestPage from "@/app/staff/(app)/roster/requests/[id]/page";
-import { ADD_REFUSED } from "@/app/staff/(app)/parents/guardian-words";
-import { resetDb, seedParent, seedStaff, seedWorkingMail } from "../helpers/db";
+import { addRefused, BLOCKED_WORDS, INACTIVE_WORDS } from "@/app/staff/(app)/parents/guardian-words";
+import { accountingOff, resetDb, seedParent, seedStaff, seedWorkingMail } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedParentIn, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { seedGuardianRequest } from "../helpers/guardian-requests";
 import { holdTheRosterLock } from "../helpers/reconcile";
@@ -260,20 +260,30 @@ describe("staff answer", () => {
     expect(mail.outbox.map((m) => [m.to, m.text.includes("The club added Betty."), m.text.includes(b.spec.parent.name)])).toEqual([[a.spec.parent.email, true, false]]);
   });
 
+  it("with no books on, a busy answer names none", async () => {
+    await accountingOff();
+    add.instead = async () => ({ ok: false, reason: "busy" });
+    try {
+      expect(await addRequestedGuardianAction(waiting(), null, false)).toEqual({ ok: false, errors: ["The families are being changed by someone else just now, so nothing was changed. Try again in a minute."] });
+    } finally { add.instead = null; }
+    expect((await addRefused()).being_changed).toBe("This guardian is being changed by someone else just now, so nothing was changed. Try again in a minute.");
+  });
+
   it("every refusal of addGuardian() leaves the ask waiting, says why and emails nobody", async () => {
-    for (const reason of Object.keys(ADD_REFUSED).filter((r) => r !== "already") as (keyof typeof ADD_REFUSED)[]) {
+    const refused = await addRefused();
+    for (const reason of Object.keys(refused).filter((r) => r !== "already") as (keyof typeof refused)[]) {
       add.instead = async () => ({ ok: false, reason });
-      expect(await addRequestedGuardianAction(waiting(), null, false), reason).toEqual({ ok: false, errors: [ADD_REFUSED[reason]] });
+      expect(await addRequestedGuardianAction(waiting(), null, false), reason).toEqual({ ok: false, errors: [refused[reason]] });
       expect(await row(waiting()), reason).toMatchObject({ state: "waiting", answeredBy: null, answeredAt: null });
     }
     add.instead = null;
     // And the real ones a request meets: a blocked holder, an inactive family, a roster read under way.
     const blocked = await seedParent({ name: "Blocked Person", email: EMAIL, blocked: true });
     expect(await requestPage(waiting())).not.toContain("Mark as added");
-    expect(await addRequestedGuardianAction(waiting(), blocked.id, false)).toEqual({ ok: false, errors: [ADD_REFUSED.blocked] });
+    expect(await addRequestedGuardianAction(waiting(), blocked.id, false)).toEqual({ ok: false, errors: [BLOCKED_WORDS] });
     await db.update(parent).set({ blocked: false }).where(eq(parent.id, blocked.id));
     await db.update(family).set({ active: false }).where(eq(family.id, a.identity.familyId));
-    expect(await addRequestedGuardianAction(waiting(), blocked.id, false)).toEqual({ ok: false, errors: [ADD_REFUSED.inactive] });
+    expect(await addRequestedGuardianAction(waiting(), blocked.id, false)).toEqual({ ok: false, errors: [INACTIVE_WORDS] });
     await db.update(family).set({ active: true }).where(eq(family.id, a.identity.familyId));
     const lock = await holdTheRosterLock();
     try { expect(await addFromRequest(waiting(), blocked.id, false, staff.id, op(), { rosterWaitMs: 50 })).toEqual({ ok: false, reason: "busy" }); } finally { await lock.release(); }
@@ -358,7 +368,7 @@ describe("staff answer", () => {
     expect(await requestPage(waiting())).not.toContain(EMAILED);
     await db.update(family).set({ active: false }).where(eq(family.id, a.identity.familyId));
     const page = await requestPage(waiting());
-    expect(page).toContain(ADD_REFUSED.inactive);
+    expect(page).toContain(INACTIVE_WORDS);
     expect(page).not.toContain("Add Known Person");
   });
 

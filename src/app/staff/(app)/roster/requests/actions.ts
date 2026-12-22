@@ -4,7 +4,7 @@ import { staffAction, type StaffCtx } from "@/lib/guards";
 import { addFromRequest, declineRequest, type Told } from "@/lib/parents/guardian-request-answers";
 import { signinHoldOf } from "@/lib/parents/guardians";
 import { isUuid } from "@/lib/seasons/ids";
-import { ADD_REFUSED, HELD_STILL_ON_FAMILY, listed, NOT_FROM_PAGE_WORDS, withQuickBooks } from "../../parents/guardian-words";
+import { addRefused, HELD_STILL_ON_FAMILY, listed, NOT_FROM_PAGE_WORDS, withBooks } from "../../parents/guardian-words";
 
 // The answer to a parent's request for another guardian: under the permission that gives an address a family's sign-in.
 const R = "Roster.Family.ReadWrite" as const;
@@ -39,10 +39,10 @@ export const addRequestedGuardianAction = staffAction(R, async (ctx, id: string,
       const where = r.person.families.length === 0 ? "who isn't a guardian of any family now" : `a guardian of ${listed(r.person.families)}`;
       return { ok: false, errors: [`This address now belongs to ${r.person.name}, ${where}. Nothing has been changed. Look at the request again before you add them.`] };
     }
-    return { ok: false, errors: [r.reason in NOT_ANSWERED ? NOT_ANSWERED[r.reason as keyof typeof NOT_ANSWERED] : ADD_REFUSED[r.reason as keyof typeof ADD_REFUSED]], ...(r.reason === "answered" ? { settled: true as const } : {}) };
+    return { ok: false, errors: [r.reason in NOT_ANSWERED ? NOT_ANSWERED[r.reason as keyof typeof NOT_ANSWERED] : (await addRefused())[r.reason as keyof Awaited<ReturnType<typeof addRefused>>]], ...(r.reason === "answered" ? { settled: true as const } : {}) };
   }
   const held = (await signinHoldOf(r.familyId)) !== null ? ` ${HELD_STILL_ON_FAMILY}` : "";
-  return { ok: true, message: withQuickBooks(`${r.how === "already" ? "Marked as added." : r.how === "back" ? `${r.name}'s sign-in for this family is back.` : `Added ${r.name}.`} ${told(r.told, r.askerName)}${held}`, r.quickbooks), ...(r.told === "failed" || held ? { status: "attention" as const } : {}) };
+  return { ok: true, message: withBooks(`${r.how === "already" ? "Marked as added." : r.how === "back" ? `${r.name}'s sign-in for this family is back.` : `Added ${r.name}.`} ${told(r.told, r.askerName)}${held}`, r.quickbooks), ...(r.told === "failed" || held ? { status: "attention" as const } : {}) };
 });
 
 export const declineRequestAction = staffAction(R, async (ctx, id: string, note: string): Promise<Done> => {

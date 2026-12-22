@@ -7,7 +7,7 @@ import { can } from "@/lib/permissions/effective";
 import { PageAnswer } from "@/app/components/page-answer";
 import { Card, EmptyState, KeyValue, List, ListRow, LocalTime, Notice, PageHeader } from "@/app/components/ui";
 import { familyPage } from "@/app/staff/(app)/family-pages";
-import { ADD_REFUSED, listed } from "@/app/staff/(app)/parents/guardian-words";
+import { BLOCKED_WORDS, INACTIVE_WORDS, listed } from "@/app/staff/(app)/parents/guardian-words";
 import { addRequestedGuardianAction, declineRequestAction } from "../actions";
 import { AnswerRequest } from "./answer";
 
@@ -27,8 +27,8 @@ function holderWords(h: Holder | null): string {
 function adding(r: RequestShown): { says: ReactNode; add: { label: string; samePerson: string | null; before: boolean } | null } {
   const h = r.holder;
   if (!r.asker.guardian) return { says: <Notice tone="warning" live="none">{r.asker.name} is blocked or no longer a guardian of this family, so this request can only be declined.</Notice>, add: null };
-  if (h?.blocked) return { says: <Notice tone="warning" live="none">{ADD_REFUSED.blocked}</Notice>, add: null };
-  if (!r.family.active && !h?.here) return { says: <Notice tone="warning" live="none">{ADD_REFUSED.inactive}</Notice>, add: null };
+  if (h?.blocked) return { says: <Notice tone="warning" live="none">{BLOCKED_WORDS}</Notice>, add: null };
+  if (!r.family.active && !h?.here) return { says: <Notice tone="warning" live="none">{INACTIVE_WORDS}</Notice>, add: null };
   if (h?.here) return { says: <p>{h.name} can see this family already. Marking the request as added changes nothing for them.</p>, add: { label: "Mark as added", samePerson: h.id, before: false } };
   const emailed = h?.welcomed ? "." : { now: ", and will get an email to set up their sign-in.", later: ". They'll get an email to set up their sign-in once parent sign-ins are on.",
     off: ". Welcome emails are off, so they won't get an email." }[r.welcomes];
