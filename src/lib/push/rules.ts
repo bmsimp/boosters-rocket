@@ -51,8 +51,8 @@ export function checkKinds(v: unknown): PushKinds | null {
 }
 
 /** A push's kind, as queued. A message's update is a message to the parent's choice. */
-export type PushKind = "message" | "message_update" | "due" | "shift";
-export const KIND_CHOICE: Record<PushKind, keyof PushKinds> = { message: "messages", message_update: "messages", due: "dueDates", shift: "shifts" };
+export type PushKind = "message" | "message_update" | "due" | "shift" | "waitlist_place" | "waitlist_opened";
+export const KIND_CHOICE: Record<PushKind, keyof PushKinds> = { message: "messages", message_update: "messages", due: "dueDates", shift: "shifts", waitlist_place: "shifts", waitlist_opened: "shifts" };
 
 /**
  * The words of a push, from its kind and the club's name alone: a lock screen is read by anyone, so never a student, an
@@ -65,6 +65,8 @@ export function pushWords(kind: PushKind, clubName: string): { title: string; bo
     case "message_update": return { title, body: "A club message was updated." };
     case "due": return { title, body: "Something is due soon. Open the portal to see what's left." };
     case "shift": return { title, body: "You're volunteering tomorrow. Open the portal for the details." };
+    case "waitlist_place": return { title, body: "You have a volunteer place. Open the portal for the details." };
+    case "waitlist_opened": return { title, body: "A volunteer place has opened. Open the portal to see it." };
   }
 }
 

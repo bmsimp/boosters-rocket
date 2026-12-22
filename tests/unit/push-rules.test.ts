@@ -31,7 +31,7 @@ describe("a browser's subscription", () => {
 
 describe("a push's words", () => {
   it("are the club's name and a fixed line for each kind, nothing else", () => {
-    for (const k of ["message", "message_update", "due", "shift"] as PushKind[]) {
+    for (const k of ["message", "message_update", "due", "shift", "waitlist_place", "waitlist_opened"] as PushKind[]) {
       const w = pushWords(k, "  FZN Band Boosters ");
       expect(w.title).toBe("FZN Band Boosters");
       expect(w.body).not.toMatch(/\$|\d/);

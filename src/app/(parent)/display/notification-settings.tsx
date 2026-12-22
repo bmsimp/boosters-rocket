@@ -106,7 +106,7 @@ export function NotificationSettings({ on, kinds: saved, publicKey, shifts: show
             <legend>Tell me about</legend>
             <Checkbox id="push-messages" label="Club messages" checked={kinds.messages} onChange={tick("messages")} />
             <Checkbox id="push-due" label="Due dates" hint={dueHint(forms, showShifts)} checked={kinds.dueDates} onChange={tick("dueDates")} />
-            {showShifts && <Checkbox id="push-shifts" label="Volunteer shifts" hint="The day before a shift you signed up for" checked={kinds.shifts} onChange={tick("shifts")} />}
+            {showShifts && <Checkbox id="push-shifts" label="Volunteer shifts" hint="The day before a shift you signed up for, and when a waitlist place opens" checked={kinds.shifts} onChange={tick("shifts")} />}
           </fieldset>
           {view === "off" && <p className="hint">Your email still gets everything. The notice never shows amounts or names.</p>}
           <div className="row-actions">

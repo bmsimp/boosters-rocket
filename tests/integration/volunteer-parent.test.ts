@@ -94,7 +94,7 @@ describe("invariant 7: each parent sees only a count and their own sign-up", () 
   it("counts every family's places, but lists the family's own sign-ups alone", async () => {
     const { a, b } = await seedTwoFamilies();
     const forA = await loadMyVolunteering(ctxOf(a.identity)), forB = await loadMyVolunteering(ctxOf(b.identity));
-    expect(forA.events.map((e) => e.shifts.map((s) => [s.filled, s.places]))).toEqual([[[2, 4]]]);
+    expect(forA.events.filter((e) => e.name === TWO_FAMILY_EVENT).map((e) => e.shifts.map((s) => [s.filled, s.places]))).toEqual([[[2, 4]]]);
     expect(forB.events).toEqual(forA.events);
     expect(forA.signups.map((s) => s.who)).toEqual([AURELIO!.name]);
     expect(forB.signups.map((s) => s.who)).toEqual(["You"]);

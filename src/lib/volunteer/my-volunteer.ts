@@ -9,7 +9,7 @@
 import "server-only";
 import { and, asc, count, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { requirement, season, seasonStep, volunteerEvent, volunteerShift, volunteerShiftRequirement, volunteerSignup } from "@/lib/db/schema";
+import { requirement, season, seasonStep, volunteerEvent, volunteerShift, volunteerShiftRequirement, volunteerSignup, volunteerWaitlist } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { ParentCtx } from "@/lib/guards";
 import { activeFamilyOf, sessionFamily, studentsStillIn, type SessionFamily } from "@/lib/families/session-family";
@@ -26,7 +26,9 @@ import { correctedSignups, creditedSignups } from "./credit";
 import { contactWords, signupConfirmation } from "./notices";
 import { amountWords, shiftCredit, whoMustWords } from "./rules";
 import { getVolunteerSettings } from "./settings";
+import { beforeTurnover, closeOpening, endWaitsDuring, heldBack, linesFor, lockPeople, turnoverAt, waitlistPaused } from "./waitlist-line";
 
+/** full: nobody new can sign up, because every place is filled or a free one is for the next person in line. */
 export type ShiftState = "open" | "full" | "started";
 export type MyShift = { id: string; timeWords: string; role: string | null; places: number; filled: number; state: ShiftState };
 export type MyEvent = { id: string; name: string; onDate: string; dateWords: string; location: string; description: string; contact: string; shifts: MyShift[] };
@@ -57,9 +59,9 @@ async function filledOn(shiftIds: string[], tx?: Tx): Promise<Map<string, number
 }
 
 const stateOf = (start: Date, places: number, filled: number, now: Date): ShiftState => (start.getTime() <= now.getTime() ? "started" : filled >= places ? "full" : "open");
-const myShift = (e: EventRow, s: ShiftRow, filled: number, zone: string, now: Date): MyShift => ({
+const myShift = (e: EventRow, s: ShiftRow, filled: number, held: number, zone: string, now: Date): MyShift => ({
   id: s.id, timeWords: shiftTimeWords(clockOf(s.startsAt), clockOf(s.endsAt)), role: s.role, places: s.places, filled,
-  state: stateOf(shiftInstants(e.onDate, s.startsAt, s.endsAt, zone).start, s.places, filled, now),
+  state: stateOf(shiftInstants(e.onDate, s.startsAt, s.endsAt, zone).start, s.places, filled + held, now),
 });
 const myEvent = (e: EventRow, shifts: MyShift[]): MyEvent => ({ id: e.id, name: e.name, onDate: e.onDate, dateWords: dateWords(e.onDate), location: e.location,
   description: e.description, contact: contactWords(e), shifts });
@@ -83,7 +85,8 @@ export async function loadMyVolunteering(ctx: Pick<ParentCtx, "familyId" | "pare
     .orderBy(asc(volunteerShift.startsAt), asc(volunteerShift.createdAt), asc(volunteerShift.id));
   const ongoing = shifts.filter((s) => shiftInstants(events.find((e) => e.id === s.eventId)!.onDate, s.startsAt, s.endsAt, zone).end.getTime() > now.getTime());
   const filled = await filledOn(ongoing.map((s) => s.id));
-  const listed = events.map((e) => myEvent(e, ongoing.filter((s) => s.eventId === e.id).map((s) => myShift(e, s, filled.get(s.id) ?? 0, zone, now)))).filter((e) => e.shifts.length > 0);
+  const heldOn = await heldBack(ongoing.map((s) => ({ id: s.id, ...shiftInstants(events.find((e) => e.id === s.eventId)!.onDate, s.startsAt, s.endsAt, zone), places: s.places, filled: filled.get(s.id) ?? 0 })), { zone, cutoffHours, now });
+  const listed = events.map((e) => myEvent(e, ongoing.filter((s) => s.eventId === e.id).map((s) => myShift(e, s, filled.get(s.id) ?? 0, heldOn.get(s.id) ?? 0, zone, now)))).filter((e) => e.shifts.length > 0);
 
   // The family's own sign-ups, and only those: the session's family, as its app record, is the only one asked about.
   const familyId = await activeFamilyOf(ctx.familyId);
@@ -116,8 +119,10 @@ export async function loadMyVolunteering(ctx: Pick<ParentCtx, "familyId" | "pare
 /** One requirement a place would count toward, as a guardian reads it before confirming. */
 export type CountsToward = { title: string; whoMust: string; counts: string; standing: string };
 /** Someone who could fill the place: "me" (the guardian looking) or one of the family's students, by the app's own id. */
-export type FillChoice = { value: string; label: string; taken: boolean; countsToward: CountsToward[] };
-export type ShiftForMe = { event: MyEvent; shift: MyShift; minutes: number; mine: { who: string; checkedIn: boolean }[]; choices: FillChoice[] };
+export type FillChoice = { value: string; label: string; taken: boolean; waiting: boolean; countsToward: CountsToward[] };
+export type ShiftForMe = { event: MyEvent; shift: MyShift; minutes: number; mine: { who: string; checkedIn: boolean }[]; choices: FillChoice[];
+  /** Until when a place that opens is given to the next in line, in words; null once it goes to the first to sign up. */
+  givenUntil: string | null };
 
 /**
  * One shift as the signed-in family sees it before signing up: the event, the places filled, who in the family is
@@ -133,11 +138,13 @@ export async function loadShiftForMe(ctx: Pick<ParentCtx, "familyId" | "parentId
   if (!row) return null;
   const mineFamily = await sessionFamily(ctx.familyId);
   if (!mineFamily) return null;
-  const zone = (await getClubSettings()).timeZone;
+  const [{ timeZone: zone }, { cutoffHours }] = await Promise.all([getClubSettings(), getVolunteerSettings()]);
   const { shift, event } = row;
   const filled = (await filledOn([shift.id])).get(shift.id) ?? 0;
-  const view = myShift(event, shift, filled, zone, now);
-  const minutes = shiftMinutes(shiftInstants(event.onDate, shift.startsAt, shift.endsAt, zone));
+  const when = shiftInstants(event.onDate, shift.startsAt, shift.endsAt, zone);
+  const held = (await heldBack([{ id: shift.id, ...when, places: shift.places, filled }], { zone, cutoffHours, now })).get(shift.id) ?? 0;
+  const view = myShift(event, shift, filled, held, zone, now);
+  const minutes = shiftMinutes(when);
 
   const { familyId, students } = mineFamily;
   const studentIds = students.map((s) => s.id);
@@ -149,14 +156,19 @@ export async function loadShiftForMe(ctx: Pick<ParentCtx, "familyId" | "parentId
     .orderBy(asc(volunteerSignup.createdAt));
   const ours = new Set(studentIds.map(String));
   const isOurs = (t: typeof volunteerSignup.$inferSelect) => String(t.familyId) === String(familyId) && (t.studentId === null || ours.has(String(t.studentId)));
+  // Only whether each of the people below waits for this shift: never how many others do.
+  const waits = await db.select({ parentId: volunteerWaitlist.fillerParentId, studentId: volunteerWaitlist.studentId }).from(volunteerWaitlist)
+    .where(and(eq(volunteerWaitlist.shiftId, shift.id), isNull(volunteerWaitlist.endedAt), or(eq(volunteerWaitlist.fillerParentId, ctx.parentId),
+      studentIds.length > 0 ? and(eq(volunteerWaitlist.familyId, familyId), inArray(volunteerWaitlist.studentId, studentIds)) : undefined)));
   const counted = await countsTowardFor(mineFamily, shift.id, minutes);
   const choices: FillChoice[] = [
-    { value: "me", label: `Me (${ctx.name})`, taken: onShift.some((t) => isOurs(t) && t.fillerKind === "guardian" && t.fillerParentId === ctx.parentId), countsToward: counted(null) },
-    ...students.map((s) => ({ value: String(s.id), label: s.name, taken: onShift.some((t) => t.fillerKind === "student" && String(t.studentId) === String(s.id)), countsToward: counted(s) })),
+    { value: "me", label: `Me (${ctx.name})`, taken: onShift.some((t) => isOurs(t) && t.fillerKind === "guardian" && t.fillerParentId === ctx.parentId), waiting: waits.some((w) => w.parentId === ctx.parentId), countsToward: counted(null) },
+    ...students.map((s) => ({ value: String(s.id), label: s.name, taken: onShift.some((t) => t.fillerKind === "student" && String(t.studentId) === String(s.id)), waiting: waits.some((w) => String(w.studentId) === String(s.id)), countsToward: counted(s) })),
   ];
   const mine = onShift.filter(isOurs);
   const credited = await creditedSignups(mine.map((t) => t.id));
-  return { event: myEvent(event, [view]), shift: view, minutes, mine: mine.map((t) => ({ who: whoWords(ctx, t), checkedIn: credited.has(t.id) })), choices };
+  return { event: myEvent(event, [view]), shift: view, minutes, mine: mine.map((t) => ({ who: whoWords(ctx, t), checkedIn: credited.has(t.id) })), choices,
+    givenUntil: beforeTurnover(when.start, cutoffHours, now) ? instantWords(turnoverAt(when.start, cutoffHours), zone) : null };
 }
 
 /**
@@ -188,26 +200,48 @@ async function countsTowardFor(family: SessionFamily, shiftId: string, minutes: 
 
 export type Result = { ok: true; message: string } | { ok: false; errors: string[] };
 const no = (...errors: string[]): Result => ({ ok: false, errors });
-const NOT_OFFERED = "That shift isn't open for sign-up any more. Reload the page to see what's open.";
-const NOT_FROM_PAGE = "That didn't go through. Reload the page and try again.";
-const RATE_LIMITED = "That's a lot of sign-ups in a few minutes. Please wait a little, then try again.";
-const NOT_SET_UP = "Your family isn't set up in the portal yet, so you can't sign up here. Please ask the club.";
+export const NOT_OFFERED = "That shift isn't open for sign-up any more. Reload the page to see what's open.";
+export const NOT_FROM_PAGE = "That didn't go through. Reload the page and try again.";
+export const RATE_LIMITED = "That's a lot of sign-ups in a few minutes. Please wait a little, then try again.";
+export const NOT_SET_UP = "Your family isn't set up in the portal yet, so you can't sign up here. Please ask the club.";
+
+/** Counts one press of sign up, or of join the waitlist, against the guardian's limit: each may end in an email. False once it is over. */
+export async function mayPressSignUp(ctx: Pick<ParentCtx, "parentId" | "email" | "ip">): Promise<boolean> {
+  const take = await takeRateLimit("volunteer_signup_parent", ctx.parentId);
+  if (take === "first_refusal") await writeAudit({ actor: { door: "parent", id: ctx.parentId, label: ctx.email }, action: "volunteer.signup.refused", targetType: "parent", targetId: ctx.parentId, after: { code: "rate_limited" }, ip: ctx.ip });
+  return take === "taken";
+}
+
+/**
+ * Whether someone new would find this shift full: every place is filled, or, before the turnover, each free one is for
+ * a person in line who could be given it. The caller holds the shift's row. `person`: someone already in line, who
+ * gives way only to those before them.
+ */
+export async function fullForNewcomers(tx: Tx, shift: Pick<ShiftRow, "id" | "places">, when: { start: Date; end: Date }, o: { zone: string; cutoffHours: number; now: Date },
+  person?: { familyId: string; fillerParentId: string | null; studentId: SubjectId | null }): Promise<boolean> {
+  const free = shift.places - ((await filledOn([shift.id], tx)).get(shift.id) ?? 0);
+  if (free <= 0) return true;
+  if (!beforeTurnover(when.start, o.cutoffHours, o.now)) return false;
+  const line = (await linesFor([{ id: shift.id, ...when }], o.zone, tx)).get(shift.id)!;
+  if (line.length === 0 || (await waitlistPaused())) return false;
+  const own = person ? line.findIndex(({ wait: w }) => String(w.familyId) === person.familyId && w.fillerParentId === person.fillerParentId && String(w.studentId) === String(person.studentId)) : -1;
+  return (own === -1 ? line : line.slice(0, own)).filter((w) => w.standing === "ok").length >= free;
+}
 
 /**
  * Takes one place on a shift for the signed-in guardian or one of the family's active students (`who`: "me", or the
  * student's app id as the page was given it, looked up among the family's own active students and checked again under
  * the lock: a student's id is the same in every family). The shift row is locked for the length of the transaction, so two people
  * taking the last place at the same moment are put one after the other: the first gets it, the second is told the
- * shift is full. The roster lock is held too, shared, so no staff roster write (which may change a student's record) or
+ * shift is full. A place that people in line for the shift are about to be given is full to someone new too
+ * (fullForNewcomers()); and whoever takes a place is off every waitlist for that time. The roster lock is held too, shared, so no staff roster write (which may change a student's record) or
  * change of QuickBooks company runs between the check that the family and the student are its own and the write.
  * After the write, the guardian gets a confirmation with a calendar file.
  */
 export async function signUpForShift(ctx: ParentCtx, shiftId: unknown, who: unknown, now: Date = new Date()): Promise<Result> {
   if (!isUuid(shiftId) || (who !== "me" && !isUuid(who))) return no(NOT_FROM_PAGE);
   // Each place taken emails the guardian: a page pressed again and again would fill their mailbox.
-  const take = await takeRateLimit("volunteer_signup_parent", ctx.parentId);
-  if (take === "first_refusal") await writeAudit({ actor: { door: "parent", id: ctx.parentId, label: ctx.email }, action: "volunteer.signup.refused", targetType: "parent", targetId: ctx.parentId, after: { code: "rate_limited" }, ip: ctx.ip });
-  if (take !== "taken") return no(RATE_LIMITED);
+  if (!(await mayPressSignUp(ctx))) return no(RATE_LIMITED);
   const mineFamily = await sessionFamily(ctx.familyId);
   if (!mineFamily) return no(NOT_SET_UP);
   const student = who === "me" ? null : mineFamily.students.find((s) => String(s.id) === who) ?? null;
@@ -224,21 +258,24 @@ export async function signUpForShift(ctx: ParentCtx, shiftId: unknown, who: unkn
     const [shift] = await tx.select().from(volunteerShift).where(eq(volunteerShift.id, shiftId)).for("update");
     const [event] = shift ? await tx.select().from(volunteerEvent).where(eq(volunteerEvent.id, shift.eventId)) : [];
     if (!shift || !event || shift.cancelledAt || event.cancelledAt) return { r: no(NOT_OFFERED) };
-    const { start } = shiftInstants(event.onDate, shift.startsAt, shift.endsAt, zone);
+    const when = shiftInstants(event.onDate, shift.startsAt, shift.endsAt, zone), { start, end } = when;
     if (start.getTime() <= now.getTime()) return { r: no("That shift has started, so it's too late to sign up for it.") };
+    const person = { fillerParentId: student ? null : ctx.parentId, studentId: student?.id ?? null };
+    // Nobody else, the worker included, gives this person a place on another shift while this one is decided.
+    await lockPeople(tx, [person]);
     const filled = (await filledOn([shift.id], tx)).get(shift.id) ?? 0;
     if (filled >= shift.places) return { r: no("Sorry, that shift is full now.") };
     const [already] = await tx.select({ id: volunteerSignup.id }).from(volunteerSignup).where(and(eq(volunteerSignup.shiftId, shift.id), isNull(volunteerSignup.cancelledAt),
       student ? eq(volunteerSignup.studentId, student.id) : and(eq(volunteerSignup.fillerKind, "guardian"), eq(volunteerSignup.fillerParentId, ctx.parentId))));
     if (already) return { r: no(student ? `${student.name} is signed up for this shift already.` : "You're signed up for this shift already.") };
     // One person can't be in two places at once: a place on another live shift whose time overlaps this one is refused.
-    const { end } = shiftInstants(event.onDate, shift.startsAt, shift.endsAt, zone);
     const holding = await tx.select({ onDate: volunteerEvent.onDate, startsAt: volunteerShift.startsAt, endsAt: volunteerShift.endsAt }).from(volunteerSignup)
       .innerJoin(volunteerShift, eq(volunteerShift.id, volunteerSignup.shiftId)).innerJoin(volunteerEvent, eq(volunteerEvent.id, volunteerShift.eventId))
       .where(and(isNull(volunteerSignup.cancelledAt), isNull(volunteerShift.cancelledAt), isNull(volunteerEvent.cancelledAt),
         student ? eq(volunteerSignup.studentId, student.id) : and(eq(volunteerSignup.fillerKind, "guardian"), eq(volunteerSignup.fillerParentId, ctx.parentId))));
     const overlaps = holding.some((h) => { const other = shiftInstants(h.onDate, h.startsAt, h.endsAt, zone); return other.start.getTime() < end.getTime() && start.getTime() < other.end.getTime(); });
     if (overlaps) return { r: no(student ? `${student.name} is signed up for another shift at that time.` : "You're signed up for another shift at that time.") };
+    if (await fullForNewcomers(tx, shift, when, { zone, cutoffHours, now }, { familyId: String(familyId), ...person })) return { r: no("Sorry, that shift is full now.") };
     const [made] = await tx.insert(volunteerSignup).values({
       shiftId: shift.id, familyId, signedUpBy: ctx.parentId, fillerKind: student ? "student" : "guardian",
       fillerParentId: student ? null : ctx.parentId, studentId: student?.id ?? null, fillerName: student?.name ?? ctx.name,
@@ -246,6 +283,8 @@ export async function signUpForShift(ctx: ParentCtx, shiftId: unknown, who: unkn
     await writeAudit({ actor: { door: "parent", id: ctx.parentId, label: ctx.email }, action: "volunteer.signup.create", targetType: "volunteer_signup", targetId: made!.id, ip: ctx.ip,
       after: { familyId: String(familyId), shiftId: shift.id, event: event.name, onDate: event.onDate, startsAt: clockOf(shift.startsAt),
         filler: student ? { studentId: String(student.id), name: student.name } : { parentId: ctx.parentId, name: ctx.name } } }, tx);
+    await endWaitsDuring(tx, person, when, zone, { actor: { door: "parent", id: ctx.parentId, label: ctx.email }, now, ip: ctx.ip });
+    if (filled + 1 >= shift.places) await closeOpening(tx, shift.id);
     return { r: { ok: true as const, message: "" }, signupId: made!.id, event, shift };
   });
   if (done === "busy") return no(ROSTER_BUSY);

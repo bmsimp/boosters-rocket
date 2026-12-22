@@ -60,7 +60,7 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
       {event.shifts.map((s) => (
         <section className="box" key={s.id} aria-labelledby={`shift-${s.id}`}>
           <h2 id={`shift-${s.id}`}>{shiftTimeWords(s.startsAt, s.endsAt)}{s.role ? `, ${s.role}` : ""}</h2>
-          <p>{s.cancelled ? "Cancelled. " : ""}{s.signups.length} of {s.places} {s.places === 1 ? "place" : "places"} filled · {hoursWords(s.minutes)} {s.minutes === 60 ? "hour" : "hours"}</p>
+          <p>{s.cancelled ? "Cancelled. " : ""}{s.signups.length} of {s.places} {s.places === 1 ? "place" : "places"} filled{s.waiting.length > 0 ? ` · ${s.waiting.length} waiting` : ""} · {hoursWords(s.minutes)} {s.minutes === 60 ? "hour" : "hours"}</p>
           <p className="hint">{s.requirementIds.length === 0 ? "Counts toward no requirement." : `Counts toward: ${s.requirementIds.map(labelOf).join("; ")}.`}</p>
           {canPrint && !s.cancelled && <p><LinkButton variant="tonal" size="sm" href={`/staff/volunteer/check-in/${s.id}`}>Check-in code to print</LinkButton></p>}
           {s.signups.length === 0 ? <p>Nobody has signed up yet.</p> : (
@@ -85,10 +85,17 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
                   )}
                   {canPrint && !x.checkIn && (
                     <ConfirmDialog label={`Take ${x.fillerName} off this shift`} size="sm" busyLabel="Removing…"
-                      consequence={`The place is freed${s.ended ? "" : ", and the guardian who signed up is emailed"}.`}
+                      consequence={`The place ${s.nextGets ? "goes to the next person waiting" : "is freed"}${s.ended ? "" : ", and the guardian who signed up is emailed"}.`}
                       act={removeSignupAction.bind(null, x.id)} />
                   )}
                 </>) }] : []),
+            ]} />
+          )}
+          {s.waiting.length > 0 && (
+            <DataTable caption="Waiting for a place, first in line first" rows={s.waiting} rowKey={(x) => x.id} columns={[
+              { key: "who", header: "Who", rowHeader: true, cell: (x) => x.fillerName },
+              { key: "family", header: "Family", cell: (x) => <>{x.familyName}{x.fillerKind === "student" ? `, asked for by ${x.askedByName}` : ""}</> },
+              { key: "when", header: "Joined", cell: (x) => <LocalTime iso={x.joinedAt} /> },
             ]} />
           )}
           {canChange && !s.cancelled && (

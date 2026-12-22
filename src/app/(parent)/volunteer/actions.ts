@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { parentAction } from "@/lib/guards";
 import { checkIn } from "@/lib/volunteer/check-in";
 import { cancelMySignup, signUpForShift } from "@/lib/volunteer/my-volunteer";
+import { joinWaitlist, leaveWaitlist } from "@/lib/volunteer/my-waitlist";
 
 /**
  * Signing up for a volunteer shift and cancelling a sign-up (v1 spec §11.2). Both arguments come from the browser,
@@ -18,6 +19,23 @@ export const signUpAction = parentAction(async (ctx, shiftId: unknown, who: unkn
 
 export const cancelSignupAction = parentAction(async (ctx, signupId: unknown) => {
   const r = await cancelMySignup(ctx, signupId);
+  if (r.ok) revalidatePath("/", "layout");
+  return r;
+});
+
+/**
+ * Joining a full shift's waitlist, and leaving it: the arguments come from the browser and are checked as sign-up's
+ * are, the wait being looked up among the session family's own. A shift that turns out to have a free place is refused,
+ * and the pages are drawn again so it offers Sign up.
+ */
+export const joinWaitlistAction = parentAction(async (ctx, shiftId: unknown, who: unknown) => {
+  const { open, ...r } = await joinWaitlist(ctx, shiftId, who);
+  if (r.ok || open) revalidatePath("/", "layout");
+  return r;
+});
+
+export const leaveWaitlistAction = parentAction(async (ctx, waitId: unknown) => {
+  const r = await leaveWaitlist(ctx, waitId);
   if (r.ok) revalidatePath("/", "layout");
   return r;
 });

@@ -2,7 +2,7 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { ACTION_FAILED, safely } from "../../components/action-error";
 import { useSay } from "../announce";
-import { ActionOutcome, Button, ChoiceGroup, Notice } from "../../components/ui";
+import { ActionOutcome, Button, Card, ChoiceGroup, Notice } from "../../components/ui";
 
 /**
  * The things a parent does on the Volunteer pages: sign someone up for a shift, cancel a sign-up, and check in. Each is given
@@ -26,33 +26,76 @@ function Done({ message }: { message: string }) {
 
 const COUNTS_NOTHING = "This shift doesn't count toward anything the club asks of your family this season.";
 
-export type Choice = { value: string; label: string; taken: boolean; countsToward: { title: string; whoMust: string; counts: string; standing: string }[] };
+export type Choice = { value: string; label: string; taken: boolean; waiting: boolean; countsToward: { title: string; whoMust: string; counts: string; standing: string }[] };
 
-/** Who will fill the place, each choice with what it would count toward, then the one button that signs them up. */
-export function SignUpForm({ choices, act }: { choices: Choice[]; act: (who: string) => Promise<Result> }) {
-  const open = choices.filter((c) => !c.taken);
-  const [who, setWho] = useState(open[0]?.value ?? "");
-  const [state, run, pending] = useActionState(async () => safely(() => act(who), failed), null);
-  if (state?.ok) return <Outcome state={state} />;
-  if (open.length === 0) return <p>Everyone in your family who could take a place here has one already.</p>;
-  const chosen = choices.find((c) => c.value === who);
+/** What differs between taking a free place and asking for one: the words, and who can't (`off` is said on their choice). */
+const MODES = {
+  signup: {
+    title: "Sign up", legend: "Who will do this shift?", under: null, off: (c: Choice) => (c.taken ? "signed up already" : null), busy: "Signing up…",
+    nobody: "Everyone in your family who could take a place here has one already.", button: (c?: Choice) => (c?.value === "me" ? "Sign me up" : `Sign up ${c?.label ?? ""}`),
+  },
+  wait: {
+    title: "Join the waitlist", legend: "Who is it for?", under: "Waiting doesn't count toward what the club asks until you get a place.",
+    off: (c: Choice) => (c.taken ? "signed up already" : c.waiting ? "on the waitlist already" : null), busy: "Joining…",
+    nobody: "Everyone in your family who could take a place here is signed up or on the waitlist already.", button: (c?: Choice) => (c?.value === "me" ? "Put me on the waitlist" : `Put ${c?.label ?? ""} on the waitlist`),
+  },
+} as const;
+
+/**
+ * A shift's card: who will fill the place, each choice with what it would count toward, then the one button that signs
+ * them up; or, on a full shift (`wait`, with `about` saying how a place that opens is given), that puts them on the
+ * waitlist. One component for both, because a press can turn one into the other (the last place taken, or a place that
+ * opened meanwhile): its answer stays, under the title it was pressed in.
+ */
+export function ShiftCard({ mode, about, choices, act }: { mode: keyof typeof MODES; about?: string; choices: Choice[]; act: (who: string) => Promise<Result> }) {
+  const [picked, setWho] = useState("");
+  const m = MODES[mode];
+  const chosen = choices.find((c) => c.value === picked && !m.off(c)) ?? choices.find((c) => !m.off(c)), who = chosen?.value ?? "";
+  const [state, run, pending] = useActionState(async () => ({ title: m.title, r: await safely(() => act(who), failed) }), null);
+  if (state?.r.ok) return <Card title={state.title} titleId="signup-h"><Outcome state={state.r} /></Card>;
   const countsNothing = choices.every((c) => c.countsToward.length === 0);
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
-      {/* When the shift counts toward nothing for anyone, that is said once, under the question, not on every tile. */}
-      <ChoiceGroup name="who" legend="Who will do this shift?" value={who} onChange={setWho} cols={1}
-        hint={countsNothing ? `Students don't sign in. You sign them up here. ${COUNTS_NOTHING}` : "Students don't sign in. You sign them up here."}
-        options={choices.map((c) => ({
-          value: c.value, label: `${c.label}${c.taken ? " (signed up already)" : ""}`, disabled: c.taken,
-          hint: countsNothing ? undefined : c.countsToward.length === 0 ? COUNTS_NOTHING
-            : c.countsToward.map((t) => `Counts as ${t.counts} toward ${t.title}. ${t.whoMust}. ${t.standing}.`).join(" "),
-        }))} />
-      <Outcome state={state} />
-      {/* Busy is aria-disabled, not disabled: a disabled button drops the focus, and the keyboard's place with it. */}
-      <Button type="submit" className="volunteer-confirm" disabled={!chosen || chosen.taken} busy={pending}>
-        {pending ? "Signing up…" : chosen?.value === "me" ? "Sign me up" : `Sign up ${chosen?.label ?? ""}`}
+    <Card title={m.title} titleId="signup-h">
+      {about && <p>{about}</p>}
+      {!chosen ? <><Outcome state={state?.r ?? null} /><p>{m.nobody}</p></> : (
+        <form onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
+          {/* When the shift counts toward nothing for anyone, that is said once, under the question, not on every tile. */}
+          <ChoiceGroup name="who" legend={m.legend} value={who} onChange={setWho} cols={1}
+            hint={[mode === "signup" ? "Students don't sign in. You sign them up here." : null, countsNothing ? COUNTS_NOTHING : null].filter(Boolean).join(" ") || undefined}
+            options={choices.map((c) => ({
+              value: c.value, label: `${c.label}${m.off(c) ? ` (${m.off(c)})` : ""}`, disabled: m.off(c) !== null,
+              hint: countsNothing ? undefined : c.countsToward.length === 0 ? COUNTS_NOTHING
+                : c.countsToward.map((t) => `Counts as ${t.counts} toward ${t.title}. ${t.whoMust}. ${t.standing}.`).join(" "),
+            }))} />
+          {m.under && <p className="hint">{m.under}</p>}
+          <Outcome state={state?.r ?? null} />
+          {/* Busy is aria-disabled, not disabled: a disabled button drops the focus, and the keyboard's place with it. */}
+          <Button type="submit" className="volunteer-confirm" busy={pending}>{pending ? m.busy : m.button(chosen)}</Button>
+        </form>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Takes one person off a waitlist, in one press with no question: it gives up no place, and joining again is easy. The
+ * row leaves the list, and this with it, so the words that say so go to the box's Announcer, which stays.
+ */
+export function LeaveWaitlist({ label, about, act }: { label: string; about: string; act: () => Promise<Result> }) {
+  const say = useSay();
+  const [state, run, pending] = useActionState(async () => {
+    const r = await safely(() => act(), failed);
+    if (r.ok) say?.(r.message);
+    return r;
+  }, null);
+  if (state?.ok) return say ? null : <Outcome state={state} />;
+  return (
+    <div className="row-actions">
+      <Button size="sm" variant="tonal" busy={pending} onClick={() => { if (!pending) startTransition(() => run()); }}>
+        {pending ? "Leaving…" : <>{label}<span className="visually-hidden">: {about}</span></>}
       </Button>
-    </form>
+      <Outcome state={state} />
+    </div>
   );
 }
 
