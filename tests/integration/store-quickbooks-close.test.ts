@@ -211,6 +211,11 @@ describe("an order whose invoice is gone from QuickBooks", () => {
     stub.invoices.push({ ...invoice, TotalAmt: "not an amount" });
     await expectKept(id, CLOSE_ORDER_COPY.unreadable);
     stub.invoices = [];
+    // The connection ended, found out by this very read, and known from then on.
+    await db.update(qboConnection).set({ accessExpiresAt: new Date(0) });
+    stub.failToken = "invalid_grant";
+    await expectKept(id, CLOSE_ORDER_COPY.unconnected);
+    stub.failToken = null;
     await db.update(qboConnection).set({ lastError: "The connection to QuickBooks needs an Admin (invalid_grant)" });
     await expectKept(id, CLOSE_ORDER_COPY.unconnected);
   });

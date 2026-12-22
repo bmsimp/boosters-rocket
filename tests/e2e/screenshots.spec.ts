@@ -1152,7 +1152,7 @@ test("an order QuickBooks has no invoice for, for the owner to look at", async (
     await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
       VALUES (${stuck}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 2, 1800)`;
     await sql`INSERT INTO qbo_store_invoice (order_id, family_id, customer_qbo_id, realm_id, state, invoice_qbo_id, invoice_sync_token, flag)
-      VALUES (${stuck}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'invoiced', '7703', '0', 'missing')`;
+      VALUES (${stuck}, ${own!.familyId}, '7700', ${REALM}, 'invoiced', '7703', '0', 'missing')`;
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/staff/store/orders?show=waiting");

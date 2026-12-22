@@ -603,7 +603,8 @@ export async function lookForStoreInvoice(orderId: string, actor: Actor): Promis
   try {
     raw = await qboInvoices([r.customerQboId], { reason: "store_orders", realmId: r.realmId, retry: true, failFast: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2) });
   } catch (e) {
-    if (e instanceof QboError) return answerFromQuickBooks(e.code) ? "unreadable" : "unconnected";
+    // A read's own token failures carry no NO_TOKEN mark: a connection that ended on this very read is an Admin's too.
+    if (e instanceof QboError) return answerFromQuickBooks(e.code) && !["invalid_grant", "unreadable"].includes(e.code) ? "unreadable" : "unconnected";
     throw e;
   }
   const ours = raw.filter((i) => known.has(String(i.Id)) || (typeof i.PrivateNote === "string" && i.PrivateNote.includes(`${INVOICE_WRITES.storeNotePrefix}${orderId}`))).map(invoiceOf);
