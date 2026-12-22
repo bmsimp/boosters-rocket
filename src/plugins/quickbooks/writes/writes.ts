@@ -4555,7 +4555,8 @@ async function offKept(tx: Tx, customer: string): Promise<boolean> {
 
 /**
  * A record made active again as the books have its customer (stage 4's slice M4b; open question 12: the only way a
- * record becomes active again), in one transaction under the roster lock with the page's tag, sending nothing. A
+ * linked record becomes active again; one with no link is changeInPortal()'s, issue #254), in one transaction under
+ * the roster lock with the page's tag, sending nothing. A
  * student: their record inactive, in a family record that is active (a student of an inactive family isn't taken: the
  * family comes first, and its own take leaves its students inactive); linked, the cache holding the customer active and
  * the roster listing it directly under the customer the family's own link names (differencesOf()'s condition for the
