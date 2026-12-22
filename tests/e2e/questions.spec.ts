@@ -19,7 +19,7 @@ test("a parent answers from Home, is told what is left, and changes an answer", 
   await context.addCookies([parentSessionCookie()]);
   await page.goto("/");
   const todo = page.getByRole("region", { name: "To do" });
-  await todo.getByRole("link", { name: new RegExp(`^Answer: ${QUESTIONS.size}, Yaretzi`) }).click();
+  await todo.getByRole("link", { name: new RegExp(`^Answer ?: ${QUESTIONS.size}, Yaretzi`) }).click();
   await expect(page).toHaveURL(/\/season\/questions$/);
   const card = page.getByRole("region", { name: /^Yaretzi/ });
   const save = page.getByRole("button", { name: "Save answers" });
@@ -42,7 +42,7 @@ test("a parent answers from Home, is told what is left, and changes an answer", 
   await page.reload();
   await expect(card.getByLabel(QUESTIONS.size)).toHaveValue(q.size.choice("Adult L"));
   await page.goto("/");
-  await expect(todo.getByRole("link", { name: new RegExp(`^Answer: ${QUESTIONS.size}, Yaretzi`) })).toHaveCount(0);
+  await expect(todo.getByRole("link", { name: new RegExp(`^Answer ?: ${QUESTIONS.size}, Yaretzi`) })).toHaveCount(0);
 });
 
 test("staff answer for a student after the due date, and the parent reads that the club did", async ({ page, context }) => {
@@ -50,7 +50,7 @@ test("staff answer for a student after the due date, and the parent reads that t
   await page.goto(`/staff/seasons/progress/${q.hat.id}`);
   const row = page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi" });
   await row.getByRole("link", { name: /^Answer for them/ }).click();
-  const drawer = page.getByRole("dialog", { name: /^Answer for Yaretzi/ });
+  const drawer = page.getByRole("dialog", { name: /^(Answer|Change the answer) for Yaretzi/ });
   await drawer.getByLabel("Answer").selectOption({ label: "Medium" });
   await drawer.getByRole("button", { name: "Save this answer" }).click();
   await expect(drawer).toContainText("Saved. The family sees that the club chose it.");

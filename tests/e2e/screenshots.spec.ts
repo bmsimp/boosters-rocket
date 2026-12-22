@@ -1916,7 +1916,7 @@ test("questions for families, for the owner to look at", async ({ page, context 
   try {
     await context.addCookies([parentSessionCookie()]);
     await page.goto("/");
-    await expect(page.getByRole("link", { name: new RegExp(`^Answer: ${QUESTIONS.size}`) }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: new RegExp(`^Answer ?: ${QUESTIONS.size}`) }).first()).toBeVisible();
     await both("questions-home");
     await page.goto("/season/questions");
     const card = page.getByRole("region", { name: /^Yaretzi/ });

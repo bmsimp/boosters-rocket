@@ -177,8 +177,8 @@ test("staff see the season's set-up: its steps, what each asks, and every kind o
   const listed = page.getByRole("region", { name: "Seasons", exact: true }).locator("tbody tr");
   await expect(listed).toHaveCount(1);
   await expect(listed.getByRole("rowheader")).toHaveText("Fall 2026");
-  // 10 requirements, and the three volunteer ones with a buy-out (tests/e2e/buyout-seed.ts).
-  await expect(listed.locator(".t-value")).toHaveText(["Yes, the current season", "4", "13"]);
+  // 11 requirements, and the three volunteer ones with a buy-out (tests/e2e/buyout-seed.ts).
+  await expect(listed.locator(".t-value")).toHaveText(["Yes, the current season", "4", "14"]);
   await page.getByRole("link", { name: "Fall 2026" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fall 2026");
   await expect(page.getByRole("heading", { level: 2, name: /^\d\. / })).toHaveText(["1. Join", "2. Uniforms", "3. Season", "4. Wrap-up"]);
@@ -190,8 +190,8 @@ test("staff see the season's set-up: its steps, what each asks, and every kind o
   // Only a kind that can be met today can be added (checklist items and forms); the others are listed and can't be picked.
   await uniforms.getByRole("link", { name: "Add a requirement to Uniforms" }).click();
   const kinds = page.getByRole("dialog", { name: "Add a requirement to Uniforms" }).getByLabel("Kind").locator("option");
-  await expect(kinds).toHaveText(["Checklist item", "Form", "Payment", "Volunteering"]);
-  expect(await kinds.evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).disabled))).toEqual([false, false, false, false]);
+  await expect(kinds).toHaveText(["Checklist item", "Form", "Payment", "Volunteering", "Question"]);
+  expect(await kinds.evaluateAll((all) => all.map((o) => (o as HTMLOptionElement).disabled))).toEqual([false, false, false, false, false]);
   await noSidewaysScroll(page);
 
   // The Club page's change form offers the time zone that decides which day it is for a step's dates.
