@@ -77,8 +77,8 @@ export async function seedTwoFamilyStore(a: { familyId: AppFamilyId; parentId: s
   const capLine = (n: number) => ({ optionId: cap.optionIds[0]!, itemName: "Club cap", optionName: "Adjustable", quantity: n, priceCents: 1207, forName: "The family" });
   const aNote = "Store note for staff: paid A in quarters";
   const bNote = "Store note for staff: paid B by grandparent";
-  const aTo: ShipAddress = { name: "Parcel for A", line1: "11 Alder Shipping Way", line2: "Unit A7", city: "Aldertown", state: "IL", zip: "62711" };
-  const bTo: ShipAddress = { name: "Parcel for B", line1: "22 Birch Shipping Way", line2: "Unit B8", city: "Birchville", state: "WI", zip: "53722" };
+  const aTo: ShipAddress = { name: "Parcel for A", line1: "11 Alder Shipping Way", line2: "Unit A7", city: "Aldertown", state: "IL", zip: "62711-0011" };
+  const bTo: ShipAddress = { name: "Parcel for B", line1: "22 Birch Shipping Way", line2: "Unit B8", city: "Birchville", state: "WI", zip: "53722-0022" };
   const aOrder = await seedStoreOrder({ familyId: a.familyId, placedBy: a.parentId, lines: [scarfLine(3)], staffNote: aNote, ship: { cents: 500, address: aTo } });
   const bOrder = await seedStoreOrder({ familyId: b.familyId, placedBy: b.parentId, lines: [capLine(4)], staffNote: bNote, ship: { cents: 500, address: bTo } });
   await seedBagLine({ familyId: a.familyId, optionId: cap.optionIds[0]!, quantity: 2, addedBy: a.parentId });

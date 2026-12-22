@@ -2315,7 +2315,7 @@ export const storeOrder = pgTable("store_order", {
   check("store_order_cancelled_by", sql`${t.cancelledBy} is null or ${t.state} = 'cancelled'`),
   check("store_order_staff_note", sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 500`),
   check("store_order_picked_up_together", sql`(${t.pickedUpAt} is null) = (${t.pickedUpBy} is null) and (${t.pickedUpAt} is null or ${t.state} in ('paid', 'refunded'))`),
-  check("store_order_ship", sql`${t.shipCents} is null or (${t.shipCents} between 0 and ${t.totalCents} and ${t.state} <> 'table' and ${t.pickedUpAt} is null)`),
+  check("store_order_ship", sql`${t.shipCents} is null or (${t.shipCents} >= 0 and ${t.shipCents} <= ${t.totalCents} and ${t.state} <> 'table' and ${t.pickedUpAt} is null)`),
   check("store_order_sent", sql`(${t.sentAt} is null) = (${t.sentBy} is null) and (${t.sentAt} is null or (${t.shipCents} is not null and ${t.state} in ('paid', 'refunded')))`),
   check("store_order_carrier", sql`${t.carrier} is null or (${t.sentAt} is not null and ${t.carrier} in ('usps', 'ups', 'fedex', 'another'))`),
   check("store_order_tracking", sql`${t.tracking} is null or (${t.sentAt} is not null and ${t.tracking} ~ '^[A-Za-z0-9 ]{8,40}$')`),
@@ -2338,7 +2338,7 @@ export const storeOrderAddress = pgTable("store_order_address", {
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
-  check("store_order_address_lengths", sql`char_length(${t.name}) between 1 and 100 and char_length(${t.line1}) between 1 and 100 and (${t.line2} is null or char_length(${t.line2}) between 1 and 100) and char_length(${t.city}) between 1 and 100`),
+  check("store_order_address_lengths", sql`char_length(${t.name}) >= 1 and char_length(${t.name}) <= 100 and char_length(${t.line1}) between 1 and 100 and (${t.line2} is null or char_length(${t.line2}) between 1 and 100) and char_length(${t.city}) between 1 and 100`),
   check("store_order_address_state", sql`${t.state} ~ '^[A-Z]{2}$'`),
   check("store_order_address_zip", sql`${t.zip} ~ '^[0-9]{5}(-[0-9]{4})?$'`),
 ]);

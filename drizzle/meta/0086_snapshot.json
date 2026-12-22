@@ -1,5 +1,5 @@
 {
-  "id": "8d1faf7d-53e5-4058-9aa3-c46bef985e64",
+  "id": "b7172fde-5c7b-4420-9648-facab1b4e09f",
   "prevId": "732a29ba-3bec-4c4d-8652-637d012b7f3a",
   "version": "7",
   "dialect": "postgresql",
@@ -10739,7 +10739,7 @@
         },
         "store_order_ship": {
           "name": "store_order_ship",
-          "value": "\"store_order\".\"ship_cents\" is null or (\"store_order\".\"ship_cents\" between 0 and \"store_order\".\"total_cents\" and \"store_order\".\"state\" <> 'table' and \"store_order\".\"picked_up_at\" is null)"
+          "value": "\"store_order\".\"ship_cents\" is null or (\"store_order\".\"ship_cents\" >= 0 and \"store_order\".\"ship_cents\" <= \"store_order\".\"total_cents\" and \"store_order\".\"state\" <> 'table' and \"store_order\".\"picked_up_at\" is null)"
         },
         "store_order_sent": {
           "name": "store_order_sent",
@@ -10839,7 +10839,7 @@
       "checkConstraints": {
         "store_order_address_lengths": {
           "name": "store_order_address_lengths",
-          "value": "char_length(\"store_order_address\".\"name\") between 1 and 100 and char_length(\"store_order_address\".\"line1\") between 1 and 100 and (\"store_order_address\".\"line2\" is null or char_length(\"store_order_address\".\"line2\") between 1 and 100) and char_length(\"store_order_address\".\"city\") between 1 and 100"
+          "value": "char_length(\"store_order_address\".\"name\") >= 1 and char_length(\"store_order_address\".\"name\") <= 100 and char_length(\"store_order_address\".\"line1\") between 1 and 100 and (\"store_order_address\".\"line2\" is null or char_length(\"store_order_address\".\"line2\") between 1 and 100) and char_length(\"store_order_address\".\"city\") between 1 and 100"
         },
         "store_order_address_state": {
           "name": "store_order_address_state",
