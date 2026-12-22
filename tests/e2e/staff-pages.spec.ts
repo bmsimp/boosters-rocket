@@ -4,6 +4,7 @@ import { staffSessionCookie } from "./staff-session";
 import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_REQUEST } from "./guardian-request-seed";
 import { parentRoutes } from "./parent-routes";
 import { familyPages } from "./family-records";
 
@@ -27,6 +28,7 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/roster/[id]": [{ family: familyPages.roster, customer: "E2E-10" }, { family: familyPages.roster, customer: "E2E-FAMILY" }],
   "/staff/parents/[id]": [{ from: "/staff/parents", links: ['main a[href^="/staff/parents/"]'] }],
   "/staff/roster/[id]/buyouts": [{ family: familyPages.buyouts, customer: "E2E-10" }],
+  "/staff/roster/requests/[id]": [{ path: `/staff/roster/requests/${E2E_REQUEST.id}` }],
   "/staff/balances/[familyId]": [{ family: familyPages.balance, customer: "E2E-FAMILY" }],
   "/staff/seasons/[id]": [{ from: "/staff/seasons", links: [SEASON] }],
   "/staff/seasons/[id]/requirements/[requirementId]": [{ from: "/staff/seasons", links: [SEASON, 'main a[href*="/requirements/"]'] }],

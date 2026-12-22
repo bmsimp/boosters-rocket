@@ -14,6 +14,7 @@ import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE } from "../tests/e2e/messages-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
 import { storeStore } from "../tests/e2e/store-seed";
+import { E2E_REQUEST } from "../tests/e2e/guardian-request-seed";
 import { appRecordsFillStatements } from "../tests/helpers/app-records-fill";
 
 /**
@@ -389,6 +390,9 @@ async function main() {
   // session made in the last 10 minutes, and the specs that stamp this one as proved just now open Home too.
   await sql`INSERT INTO parent_auth_session (id, token, user_id, family_id, device_id, expires_at, created_at)
           VALUES ('e2e-parent-session', 'e2e-parent-session-token', ${zelda!.id}, ${(await zeldaIn("E2E-FAMILY")).familyId}, ${zeldaDevice!.id}, now() + interval '7 days', now() - interval '1 day')`;
+  // A request for another guardian, waiting for staff (issue #275): Ana's, for the Rivera family.
+  await sql`INSERT INTO guardian_request (id, family_id, asked_by, name, email, created_at)
+          VALUES (${E2E_REQUEST.id}, ${await familyRecordOf("E2E-10")}, ${ana!.id}, ${E2E_REQUEST.name}, ${E2E_REQUEST.email}, now() - interval '1 day')`;
   // A change of sign-in address Zelda asked for and hasn't confirmed, under her link to the Quetzalcoatl family, and a
   // used one under her link to the second family (tests/e2e/email-seed.ts: fixed tokens, so the specs can open them).
   for (const [key, family, used] of [["own", "E2E-FAMILY", false], ["other", "E2E-FAMILY-2", true]] as const) {
