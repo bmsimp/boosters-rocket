@@ -1,8 +1,9 @@
 # Parents sign in with Google or Microsoft — design
 
-**Status:** approved by the owner on 2026-12-21, with the recommended answer to each question of section 11. Nothing here
-is built. The mock is
-`design/mocks/sign-in-options/index.html` (open it from a checkout), screens 1 to 4.
+**Status:** approved by the owner on 2026-12-21, with the recommended answer to each question of section 11. Slice 1
+is built (2026-12-22, issue #311); nothing on the parent side is. The mocks are
+`design/mocks/sign-in-options/index.html` (open it from a checkout), screens 1 to 4, and, for slice 1's settings pages,
+`design/mocks/parent-sign-in-settings/index.html`.
 **Asked for by:** the owner, 2026-12-21 (#263; the research is #260). Texted codes were left out the same day. Apple
 isn't possible: it asks a web service for an app in its App Store first.
 **Overrides, as each slice ships:** in `2026-11-18-app-owned-families-design.md`, section 6 ("Signing in") where it
@@ -76,8 +77,12 @@ do this, tell the club." It joins the Sign-in group of the email templates.
 
 - **Settings, Integrations:** two rows, Google for parents and Microsoft for parents, apart from staff sign-in. Each has
   the steps to register the app, its values, a check, and an on and off switch. `Settings.SignIn.ReadWrite`, Admin only.
+  The switch comes with slice 3, whose buttons it turns on (the owner's answer of 2026-12-22); until then a saved app
+  reads Off.
 - **They are apps of their own, never the staff ones.** The staff Microsoft app admits only the club's own directory,
   and a staff Google app may be limited to the club's own Workspace. Parents need apps that take anyone.
+  The portal proves itself to Google with the app's client secret, and to Microsoft with a certificate it makes itself,
+  as for staff (the owner's answer of 2026-12-22).
 - **What the club needs:** a free Google Cloud project, or a Microsoft directory to register the app in. Google asks a
   published app for a home page and a privacy policy address; the portal has no privacy page, so the club gives its own. A
   club with none leaves Google off (question 5).
@@ -132,9 +137,10 @@ let a connection skip a factor; or give the browser a token.
 
 ## 7. Slices
 
-1. **The club's settings.** The two providers' keys, their steps, the check and the switch. Nothing on the parent side.
+1. **The club's settings.** The two providers' keys, their steps and the check. Nothing on the parent side. Built.
 2. **Connect in Sign-in settings.** The round trip, the table, the email, disconnecting, and everything in section 5.
-3. **Sign in.** The buttons, the finish's new proof, the factor step, Strict.
+3. **Sign in.** The buttons, the club's switch for each provider with its audit rows, the finish's new proof, the factor
+   step, Strict.
 4. **First-time ways.** The set-up page's buttons and the Google match by address.
 
 Slice 1 brings a mock of the two settings pages before its code. Each slice lists its changed words, old and new. Each

@@ -15,17 +15,23 @@ import { clubToday } from "@/lib/settings/club";
 import { paymentTracking } from "@/lib/settings/payments";
 import { KIND_RULES, NO_RULE_YET, pairKey, trackedOnly, type Recorded, type Viewing } from "./kinds";
 import {
-  seasonStanding, subjectsOf, type Facts, type FamilyRoster, type Requirement, type SeasonStanding, type Standing, type Step, type SubjectId, type SubjectsAsked,
+  seasonStanding, subjectsOf, type Facts, type FamilyRoster, type Requirement, type SeasonStanding, type Standing, type Step, type SubjectsAsked,
 } from "./progress";
-import { asksNobody, loadCovers, loadRecorded } from "./season-rows";
+import { asksNobody, loadCovers, loadRecorded, type Covers } from "./season-rows";
 
-export { RECORDED_COLUMNS, coversFrom, loadCovers, loadRecorded, recordedFrom, subjectOf } from "./season-rows";
+export { RECORDED_COLUMNS, loadCovers, loadRecorded, recordedFrom, subjectOf } from "./season-rows";
 export type { SubjectsAsked } from "./progress";
 
 export type RequirementRow = typeof requirement.$inferSelect;
 
-/** A requirement as the rules read it. `coveredIds` is whatever part of its list the caller was allowed to load. */
-export function toRequirement(row: RequirementRow, coveredIds: readonly SubjectId[]): Requirement {
+/**
+ * A requirement as the rules read it. `covers` is what a loader (loadCovers(), or everyCover() for staff) gave for it:
+ * whatever part of who it is asked of the caller was allowed to load. One the loader wasn't given is a mistake in the
+ * code, and is refused rather than read as asked of nobody.
+ */
+export function toRequirement(row: RequirementRow, covers: Covers): Requirement {
+  const coveredIds = covers.get(row.id);
+  if (!coveredIds) throw new Error("toRequirement: who this requirement is asked of was never loaded");
   return { id: row.id, kind: row.kind, title: row.title, required: row.required, appliesTo: row.appliesTo, amount: row.amount, amountUnit: row.amountUnit,
     dueOn: row.dueOn, covers: row.covers, coveredIds, owedCents: row.owedCents };
 }
@@ -72,7 +78,7 @@ export async function loadFacts(requirements: readonly Requirement[], asked: Sub
 
 /**
  * One season as it stands for one family on the club's own day: the one reading both a parent's pages and a staff
- * page about one family are built from. Only that family's entries of each chosen list, and only what is recorded for
+ * page about one family are built from. Only that family's entries of each chosen list and its own students' groups, and only what is recorded for
  * the family and the students given, are read; a requirement asked of none of them is dropped here, title and all.
  * The caller answers for `family`: a parent's query builds it from the session, a staff one from the roster.
  * `recorded` holds the waiver reasons, which are for staff: a parent's query does not pass it on. While the club
@@ -88,10 +94,10 @@ export async function loadFamilyStanding(seasonId: string, family: FamilyRoster,
   ]);
   const rows = steps.length === 0 ? [] : await db.select().from(requirement).where(inArray(requirement.stepId, steps.map((s) => s.id)))
     .orderBy(asc(requirement.position), asc(requirement.createdAt));
-  // Only this family's own entries of each chosen list are read.
-  const covers = await loadCovers(rows.filter((r) => r.covers === "chosen").map((r) => r.id), asked);
+  // Only this family's own entries of each chosen list, and only its own students' groups, are read.
+  const covers = await loadCovers(rows, asked);
   // A requirement that is asked of nobody in this family goes no further than this line.
-  const tracked = await trackedOnly(rows.map((r) => toRequirement(r, covers.get(r.id) ?? [])));
+  const tracked = await trackedOnly(rows.map((r) => toRequirement(r, covers)));
   const hidden = o.untracked === "hide" && rows.some((r) => r.kind === "payment") && (await paymentTracking()).kind === "none";
   const asksThem = rows.map((r, i) => ({ stepId: r.stepId, requirement: tracked[i]! }))
     .filter((r) => subjectsOf(r.requirement, family).length > 0 && !(hidden && r.requirement.kind === "payment"));

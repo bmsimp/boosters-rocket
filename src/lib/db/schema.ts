@@ -35,7 +35,7 @@ export const setting = pgTable("setting", {
 
 /** Sign-in provider settings entered on the setup page. The secret is sealed (src/lib/crypto/secret-box.ts). */
 export const authProvider = pgTable("auth_provider", {
-  key: text("key", { enum: ["staff-microsoft", "staff-google"] }).primaryKey(),
+  key: text("key", { enum: ["staff-microsoft", "staff-google", "parent-google", "parent-microsoft"] }).primaryKey(),
   config: jsonb("config").notNull(),               // non-secret values only
   secretCiphertext: text("secret_ciphertext"),   // null for Microsoft providers, which use a certificate
   secretKeyId: text("secret_key_id"),   // null for Microsoft providers, which use a certificate
@@ -45,10 +45,10 @@ export const authProvider = pgTable("auth_provider", {
   updatedBy: uuid("updated_by"),                    // staff_user.id; null when saved from the setup page
 });
 
-/** App-generated certificates for Microsoft staff sign-in. The private key is sealed. */
+/** App-generated certificates for the club's Microsoft apps, staff's and parents'. The private key is sealed. */
 export const providerCertificate = pgTable("provider_certificate", {
   id: uuid("id").primaryKey().defaultRandom(),
-  providerKey: text("provider_key", { enum: ["staff-microsoft"] }).notNull(),
+  providerKey: text("provider_key", { enum: ["staff-microsoft", "parent-microsoft"] }).notNull(),
   status: text("status", { enum: ["pending", "active", "retired"] }).notNull(),
   certificatePem: text("certificate_pem").notNull(),
   thumbprintS256: text("thumbprint_s256").notNull(),
@@ -987,8 +987,9 @@ export const seasonStep = pgTable("season_step", {
 
 /**
  * Something a step asks of each family or each student (v1 spec §10.1). `kind` and `applies_to` are fixed once it is
- * made. `amount` and `amount_unit` are for the volunteer kind only. `covers` says whether it is asked of everyone or of
- * the families or students listed in `requirement_cover`.
+ * made. `amount` and `amount_unit` are for the volunteer kind only. `covers` says whether it is asked of everyone, of
+ * the families or students listed in `requirement_cover` (`chosen`), or of the students in the groups named in
+ * `requirement_cover_group` (`groups`: src/lib/groups/rule.ts).
  */
 export const requirement = pgTable("requirement", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -1000,7 +1001,7 @@ export const requirement = pgTable("requirement", {
   amount: integer("amount"),
   amountUnit: text("amount_unit", { enum: ["shifts", "hours"] }),
   dueOn: date("due_on", { mode: "string" }),
-  covers: text("covers", { enum: ["everyone", "chosen"] }).notNull().default("everyone"),
+  covers: text("covers", { enum: ["everyone", "chosen", "groups"] }).notNull().default("everyone"),
   itemQboId: text("item_qbo_id"),                      // payment: the QuickBooks product or service it is met by (src/plugins/quickbooks/money/payment-rule.ts); volunteer: what a buy-out is billed with
   buyoutUnitCents: integer("buyout_unit_cents"),       // volunteer only: a buy-out's price per shift or hour still owed, in cents; null when no buy-out is offered (src/plugins/quickbooks/buyouts/)
   owedCents: integer("owed_cents"),                    // payment only, tracked by hand: what each family or student owes, in cents ("$150 owed"); null for no amount (src/lib/seasons/by-hand.ts)
@@ -1034,6 +1035,16 @@ export const requirementCover = pgTable("requirement_cover", {
   index("requirement_cover_student_ix").on(t.studentId),
   check("requirement_cover_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
 ]);
+
+/**
+ * The groups a requirement with `covers = 'groups'` is asked of (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md).
+ * Who that is is never stored: it is read from the groups as they are now, by src/lib/groups/rule.ts.
+ */
+export const requirementCoverGroup = pgTable("requirement_cover_group", {
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("requirement_cover_group_uq").on(t.requirementId, t.groupId), index("requirement_cover_group_group_ix").on(t.groupId)]);
 
 /**
  * What is recorded for one family or one student against one requirement: that it is met, a waiver, or both. A row
@@ -1993,10 +2004,10 @@ export const clubEvent = pgTable("club_event", {
 
 /**
  * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event that is for some families
- * only (spec section 3). A parent sees a group's name on an event, never who else is in it. An inactive group is
- * offered for no new event and reaches nobody on an event still to come; an event whose last day was before
- * `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was. The pages that
- * keep groups are slice C4's.
+ * only and for a requirement asked of some students only. A parent sees a group's name on an event, never who else is
+ * in it. An inactive group is offered for nothing new and reaches nobody on an event still to come; an event whose last
+ * day was before `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was.
+ * A requirement it is already on still asks its students.
  */
 export const clubGroup = pgTable("club_group", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2457,3 +2468,61 @@ export const qboStoreInvoice = pgTable("qbo_store_invoice", {
   check("qbo_store_invoice_made", sql`${t.state} in ('being_invoiced', 'refused', 'stuck', 'ended', 'voided') or ${t.invoiceQboId} is not null`),
   check("qbo_store_invoice_pay_url", sql`${t.payUrl} is null or (${t.payUrl} like 'https://%' and char_length(${t.payUrl}) <= 2000)`),
 ]);
+
+/**
+ * A public calendar from outside the club, a school's or a district's (the outside calendars plugin's:
+ * docs/superpowers/specs/2026-12-21-outside-calendars-design.md, section 7). Its address is sealed, since a school's may
+ * carry a token; pages, Health and the audit log name its host alone. `shown_at` null: families see none of it.
+ * `failures` counts the reads failed in a row and `last_code` says why the last one did (src/plugins/outside-calendars/job.ts).
+ */
+export const outsideCalendar = pgTable("outside_calendar", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  addressCiphertext: text("address_ciphertext").notNull(),
+  addressKeyId: text("address_key_id").notNull(),
+  host: text("host").notNull(),
+  shownAt: timestamp("shown_at", { withTimezone: true }),
+  triedAt: timestamp("tried_at", { withTimezone: true }),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  failures: integer("failures").notNull().default(0),
+  lastCode: text("last_code"),
+  eventsFound: integer("events_found").notNull().default(0),
+  eventsLeftOff: integer("events_left_off").notNull().default(0),
+  addedBy: uuid("added_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  check("outside_calendar_name_length", sql`char_length(${t.name}) between 1 and 120`),
+  check("outside_calendar_counts", sql`${t.failures} >= 0 and ${t.eventsFound} >= 0 and ${t.eventsLeftOff} >= 0`),
+  check("outside_calendar_code_while_failing", sql`(${t.failures} = 0) = (${t.lastCode} is null)`),
+]);
+
+/**
+ * The portal's copy of an outside calendar's events, on the club's clock and in plain text: a cache, replaced whole at
+ * each read. `key` is a hash of the calendar, the event's id in the file and a repeat's original start, so an event
+ * keeps its page's address when it is renamed or moved. A timed event may have no end; a title may be empty.
+ */
+export const outsideCalendarEvent = pgTable("outside_calendar_event", {
+  key: text("key").primaryKey(),
+  calendarId: uuid("calendar_id").notNull().references(() => outsideCalendar.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  place: text("place").notNull(),
+  details: text("details").notNull(),
+  startsOn: date("starts_on", { mode: "string" }).notNull(),
+  endsOn: date("ends_on", { mode: "string" }).notNull(),
+  allDay: boolean("all_day").notNull(),
+  startsAt: time("starts_at"),
+  endsAt: time("ends_at"),
+  cancelled: boolean("cancelled").notNull(),
+}, (t) => [
+  index("outside_calendar_event_calendar_ix").on(t.calendarId, t.startsOn),
+  check("outside_calendar_event_days", sql`${t.endsOn} >= ${t.startsOn}`),
+  check("outside_calendar_event_times", sql`(${t.allDay} and ${t.startsAt} is null and ${t.endsAt} is null) or (not ${t.allDay} and ${t.startsAt} is not null and (${t.endsAt} is not null or ${t.endsOn} = ${t.startsOn}))`),
+]);
+
+/** A title staff leave out of an outside calendar: every event of that calendar with it is hidden from families (slice 2). */
+export const outsideCalendarLeftOut = pgTable("outside_calendar_left_out", {
+  calendarId: uuid("calendar_id").notNull().references(() => outsideCalendar.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  createdAt: created(),
+}, (t) => [primaryKey({ columns: [t.calendarId, t.title] })]);

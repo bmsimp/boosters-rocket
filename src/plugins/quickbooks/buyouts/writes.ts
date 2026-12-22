@@ -27,6 +27,9 @@ import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rule
 import { ROSTER_LOCK, shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { isUuid } from "@/lib/seasons/ids";
+import { isCovered } from "@/lib/seasons/progress";
+import { loadCovers, toRequirement } from "@/lib/seasons/recorded";
+import { holdGroupsOf } from "@/lib/groups/rule";
 import { ROSTER_BUSY, takePlace } from "@/lib/volunteer/my-volunteer";
 import { AFTER_ENDING } from "./closing";
 import { findMyBuyout, isChoiceKey } from "./my-buyouts";
@@ -546,6 +549,10 @@ export async function confirmMyBuyout(ctx: ParentCtx, requirementId: unknown, ke
     const ours = customer && (r.appliesTo === "family" ? customer.qboId === familyCustomer : customer.parentQboId === familyCustomer);
     if (!ours) return { r: no(BUYOUT_COPY.notFromPage) };
     if (t.studentId !== null && !(await studentsStillIn(t.familyId, [t.studentId], tx)).has(String(t.studentId))) return { r: no(BUYOUT_COPY.notFromPage) };
+    // Still asked of them, read again with its groups held: nobody is billed for what they stopped being asked for since the page was drawn.
+    await holdGroupsOf(tx, r.id);
+    const covers = await loadCovers([r], { families: [t.familyId], students: t.studentId === null ? [] : [t.studentId] }, tx);
+    if (!isCovered(toRequirement(r, covers), t.studentId ?? t.familyId)) return { r: no(BUYOUT_COPY.notOffered) };
     const [row] = await tx.insert(buyout).values({
       requirementId: r.id, familyId: t.familyId, studentId: t.studentId, customerQboId: t.customerQboId, itemQboId: r.itemQboId,
       unitCents: q.unitCents, units: q.units, amountCents: q.amountCents, state: "being_invoiced", realmId: t.realmId, chosenBy: ctx.parentId, chosenByLabel: ctx.email,

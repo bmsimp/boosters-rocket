@@ -57,8 +57,13 @@ function DownloadLink({ fileName }: { fileName: string }) {
  * Once one is in use and nothing waits to replace it, the panel says it is done, and Download and Replace are tucked
  * under Manage certificate: there is nothing left to do by hand. **Replace certificate** makes a new pending certificate
  * (the download then serves it); **Discard replacement** drops it.
+ *
+ * The parents' app's page says more itself: `runningOut` puts the date and Replace in the open once the one in use is
+ * near or past its end, and `plain` leaves out where the certificate is made.
  */
-export function CertificatePanel({ fileName, summary, actions }: { fileName: string; summary: SummaryView | null; actions?: CertificateActions }) {
+export function CertificatePanel({ fileName, summary, actions, runningOut = null, plain = false }: {
+  fileName: string; summary: SummaryView | null; actions?: CertificateActions; runningOut?: "expiring" | "expired" | null; plain?: boolean;
+}) {
   const active = summary?.certificate ?? null;
   const pending = summary?.pendingCertificate ?? null;
   const pendingReadable = Boolean(summary?.pendingReadable);
@@ -69,6 +74,14 @@ export function CertificatePanel({ fileName, summary, actions }: { fileName: str
   const canReplace = Boolean(actions && shown && !pendingReadable);
   const canDiscard = Boolean(actions && pending && active);
   const replace = canReplace && <ActionButton label="Replace certificate" busy="Making a new certificate…" action={actions!.replace} />;
+  if (active && activeReadable && !pending && runningOut) {
+    return (
+      <div className="stack cert-panel">
+        <Notice tone="warning" live="none">The certificate {runningOut === "expired" ? "expired" : "expires"} <CalendarDate iso={active.notAfter} />. Replace it here, then add the new one to the app.</Notice>
+        {replace}
+      </div>
+    );
+  }
   if (active && activeReadable && !pending) {
     return (
       <div className="stack cert-panel">
@@ -88,7 +101,7 @@ export function CertificatePanel({ fileName, summary, actions }: { fileName: str
       {pending && (pendingReadable
         ? <p className="hint">{active ? "Replacement" : "Certificate"} ready to add to the app: Thumbprint <code>{pending.thumbprintSha1}</code>, expires <CalendarDate iso={pending.notAfter} />. {active ? "The one in use keeps working until the new one checks out." : ""}</p>
         : <p className="hint">The {active ? "replacement " : ""}certificate waiting to be added (thumbprint <code>{pending.thumbprintSha1}</code>) can&apos;t be read with this server&apos;s encryption key. Replace it with a new one.</p>)}
-      {!shown && <p className="hint">Boosters Rocket makes the certificate when you download it. Only the public half leaves the server.</p>}
+      {!shown && !plain && <p className="hint">Boosters Rocket makes the certificate when you download it. Only the public half leaves the server.</p>}
       <DownloadLink fileName={fileName} />
       {replace}
       {canDiscard && <ActionButton label="Discard replacement" busy="Discarding…" action={actions!.discard}

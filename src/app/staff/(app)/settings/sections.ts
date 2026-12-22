@@ -26,7 +26,7 @@ type Item = {
 
 /**
  * Everything under Settings, in the rail's order: its pages, each with the permission that shows it (its page's guard)
- * and the one that changes it, and the four systems the portal talks to, each a row of the Integrations page with its
+ * and the one that changes it, and the systems the portal talks to, each a row of the Integrations page with its
  * own permission. An item is shown only to someone who holds its `see` permission; the Settings menu entry is shown to
  * anyone who has at least one. Pure, so the menu, the rail, the pages and the tests read the same list.
  *
@@ -53,7 +53,7 @@ export const SETTINGS_ITEMS = [
     see: "Settings.Parents.ReadWrite", change: "Settings.Parents.ReadWrite", href: "/staff/settings/parents", owns: ["/staff/settings/parents"] },
   { key: "integrations", kind: "page", group: "Connections", title: "Integrations", keywords: ["connections", "services", "accounting", "payments"],
     see: "Settings.Integrations.ReadWrite", change: "Settings.Integrations.ReadWrite", href: "/staff/settings/integrations",
-    owns: ["/staff/settings/integrations", "/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in", "/staff/settings/square", "/staff/settings/connect"] },
+    owns: ["/staff/settings/integrations", "/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in", "/staff/settings/parent-google", "/staff/settings/parent-microsoft", "/staff/settings/square", "/staff/settings/connect"] },
   { key: "store", kind: "page", group: "Connections", title: "Store", keywords: ["store", "shop", "spirit wear", "merchandise", "tickets", "Square", "Stripe", "sell"],
     see: "Settings.Store.ReadWrite", change: "Settings.Store.ReadWrite", href: "/staff/settings/store", owns: ["/staff/settings/store"] },
   { key: "quickbooks", kind: "integration", under: "integrations", group: "Connections", title: "QuickBooks Online", keywords: ["QuickBooks", "Intuit", "books", "accounting", "sandbox", "roster", "Boosters Rocket", "connect", "relay", "register"],
@@ -64,6 +64,11 @@ export const SETTINGS_ITEMS = [
     see: "Settings.Mail.ReadWrite", change: "Settings.Mail.ReadWrite", href: "/staff/settings/mail", owns: ["/staff/settings/mail"] },
   { key: "sign-in", kind: "integration", under: "integrations", group: "Connections", title: "Staff sign-in", keywords: ["Microsoft", "Google", "Entra", "certificate", "client secret"],
     see: "Settings.SignIn.ReadWrite", change: "Settings.SignIn.ReadWrite", href: "/staff/settings/sign-in", owns: ["/staff/settings/sign-in"] },
+  // The club's own apps for parents' Google and Microsoft accounts, never the staff ones (the design of 2026-12-21, section 4).
+  { key: "parent-google", kind: "integration", under: "integrations", group: "Connections", title: "Google for parents", keywords: ["Google", "Gmail", "parents", "parent sign-in", "client secret"],
+    see: "Settings.SignIn.ReadWrite", change: "Settings.SignIn.ReadWrite", href: "/staff/settings/parent-google", owns: ["/staff/settings/parent-google"] },
+  { key: "parent-microsoft", kind: "integration", under: "integrations", group: "Connections", title: "Microsoft for parents", keywords: ["Microsoft", "Outlook", "Hotmail", "Entra", "parents", "parent sign-in", "certificate"],
+    see: "Settings.SignIn.ReadWrite", change: "Settings.SignIn.ReadWrite", href: "/staff/settings/parent-microsoft", owns: ["/staff/settings/parent-microsoft"] },
   { key: "square", kind: "integration", under: "integrations", group: "Connections", title: "Square", keywords: ["Square", "store", "shop", "payment link", "checkout", "webhook", "Boosters Rocket", "connect"],
     see: "Settings.Store.ReadWrite", change: "Settings.Store.ReadWrite", href: "/staff/settings/square", owns: ["/staff/settings/square"] },
   // The portal's one registration with Boosters Rocket Connect, the relay, for whatever it connects through it: the core's,

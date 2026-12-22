@@ -1,5 +1,5 @@
 {
-  "id": "06f3f7ed-85c7-4192-a599-995edbee2feb",
+  "id": "c3d153a5-55f3-491e-999b-27f7a4c3991c",
   "prevId": "68c498d5-d279-40ab-9dc6-e98fea2627af",
   "version": "7",
   "dialect": "postgresql",
@@ -3600,6 +3600,320 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.outside_calendar": {
+      "name": "outside_calendar",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address_ciphertext": {
+          "name": "address_ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address_key_id": {
+          "name": "address_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "host": {
+          "name": "host",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shown_at": {
+          "name": "shown_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tried_at": {
+          "name": "tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failures": {
+          "name": "failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_code": {
+          "name": "last_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "events_found": {
+          "name": "events_found",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "events_left_off": {
+          "name": "events_left_off",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "outside_calendar_added_by_staff_user_id_fk": {
+          "name": "outside_calendar_added_by_staff_user_id_fk",
+          "tableFrom": "outside_calendar",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "outside_calendar_name_length": {
+          "name": "outside_calendar_name_length",
+          "value": "char_length(\"outside_calendar\".\"name\") between 1 and 120"
+        },
+        "outside_calendar_counts": {
+          "name": "outside_calendar_counts",
+          "value": "\"outside_calendar\".\"failures\" >= 0 and \"outside_calendar\".\"events_found\" >= 0 and \"outside_calendar\".\"events_left_off\" >= 0"
+        },
+        "outside_calendar_code_while_failing": {
+          "name": "outside_calendar_code_while_failing",
+          "value": "(\"outside_calendar\".\"failures\" = 0) = (\"outside_calendar\".\"last_code\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.outside_calendar_event": {
+      "name": "outside_calendar_event",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "place": {
+          "name": "place",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "details": {
+          "name": "details",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_on": {
+          "name": "starts_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_on": {
+          "name": "ends_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "all_day": {
+          "name": "all_day",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled": {
+          "name": "cancelled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "outside_calendar_event_calendar_ix": {
+          "name": "outside_calendar_event_calendar_ix",
+          "columns": [
+            {
+              "expression": "calendar_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "outside_calendar_event_calendar_id_outside_calendar_id_fk": {
+          "name": "outside_calendar_event_calendar_id_outside_calendar_id_fk",
+          "tableFrom": "outside_calendar_event",
+          "tableTo": "outside_calendar",
+          "columnsFrom": [
+            "calendar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "outside_calendar_event_days": {
+          "name": "outside_calendar_event_days",
+          "value": "\"outside_calendar_event\".\"ends_on\" >= \"outside_calendar_event\".\"starts_on\""
+        },
+        "outside_calendar_event_times": {
+          "name": "outside_calendar_event_times",
+          "value": "(\"outside_calendar_event\".\"all_day\" and \"outside_calendar_event\".\"starts_at\" is null and \"outside_calendar_event\".\"ends_at\" is null) or (not \"outside_calendar_event\".\"all_day\" and \"outside_calendar_event\".\"starts_at\" is not null and (\"outside_calendar_event\".\"ends_at\" is not null or \"outside_calendar_event\".\"ends_on\" = \"outside_calendar_event\".\"starts_on\"))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.outside_calendar_left_out": {
+      "name": "outside_calendar_left_out",
+      "schema": "",
+      "columns": {
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "outside_calendar_left_out_calendar_id_outside_calendar_id_fk": {
+          "name": "outside_calendar_left_out_calendar_id_outside_calendar_id_fk",
+          "tableFrom": "outside_calendar_left_out",
+          "tableTo": "outside_calendar",
+          "columnsFrom": [
+            "calendar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "outside_calendar_left_out_calendar_id_title_pk": {
+          "name": "outside_calendar_left_out_calendar_id_title_pk",
+          "columns": [
+            "calendar_id",
+            "title"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -11618,295 +11932,6 @@
         "volunteer_signup_filler_record": {
           "name": "volunteer_signup_filler_record",
           "value": "(\"volunteer_signup\".\"filler_kind\" = 'guardian' and \"volunteer_signup\".\"filler_parent_id\" is not null and \"volunteer_signup\".\"student_id\" is null) or (\"volunteer_signup\".\"filler_kind\" = 'student' and \"volunteer_signup\".\"student_id\" is not null and \"volunteer_signup\".\"filler_parent_id\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.volunteer_waitlist": {
-      "name": "volunteer_waitlist",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "shift_id": {
-          "name": "shift_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "asked_by": {
-          "name": "asked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "filler_kind": {
-          "name": "filler_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "filler_parent_id": {
-          "name": "filler_parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "filler_name": {
-          "name": "filler_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_why": {
-          "name": "ended_why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "signup_id": {
-          "name": "signup_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tell": {
-          "name": "tell",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tried_at": {
-          "name": "tried_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "volunteer_waitlist_shift_ix": {
-          "name": "volunteer_waitlist_shift_ix",
-          "columns": [
-            {
-              "expression": "shift_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_family_id_ix": {
-          "name": "volunteer_waitlist_family_id_ix",
-          "columns": [
-            {
-              "expression": "family_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_student_id_ix": {
-          "name": "volunteer_waitlist_student_id_ix",
-          "columns": [
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_tell_ix": {
-          "name": "volunteer_waitlist_tell_ix",
-          "columns": [
-            {
-              "expression": "tell",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "tell is not null and outcome is distinct from 'sent'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_guardian_uq": {
-          "name": "volunteer_waitlist_guardian_uq",
-          "columns": [
-            {
-              "expression": "shift_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "filler_parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "ended_at is null and filler_kind = 'guardian'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "volunteer_waitlist_student_id_uq": {
-          "name": "volunteer_waitlist_student_id_uq",
-          "columns": [
-            {
-              "expression": "shift_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "ended_at is null and filler_kind = 'student'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "volunteer_waitlist_shift_id_volunteer_shift_id_fk": {
-          "name": "volunteer_waitlist_shift_id_volunteer_shift_id_fk",
-          "tableFrom": "volunteer_waitlist",
-          "tableTo": "volunteer_shift",
-          "columnsFrom": [
-            "shift_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "volunteer_waitlist_family_id_family_id_fk": {
-          "name": "volunteer_waitlist_family_id_family_id_fk",
-          "tableFrom": "volunteer_waitlist",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "volunteer_waitlist_student_id_student_id_fk": {
-          "name": "volunteer_waitlist_student_id_student_id_fk",
-          "tableFrom": "volunteer_waitlist",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "volunteer_waitlist_signup_id_volunteer_signup_id_fk": {
-          "name": "volunteer_waitlist_signup_id_volunteer_signup_id_fk",
-          "tableFrom": "volunteer_waitlist",
-          "tableTo": "volunteer_signup",
-          "columnsFrom": [
-            "signup_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "volunteer_waitlist_filler_record": {
-          "name": "volunteer_waitlist_filler_record",
-          "value": "(\"volunteer_waitlist\".\"filler_kind\" = 'guardian' and \"volunteer_waitlist\".\"filler_parent_id\" is not null and \"volunteer_waitlist\".\"student_id\" is null) or (\"volunteer_waitlist\".\"filler_kind\" = 'student' and \"volunteer_waitlist\".\"student_id\" is not null and \"volunteer_waitlist\".\"filler_parent_id\" is null)"
-        },
-        "volunteer_waitlist_ended": {
-          "name": "volunteer_waitlist_ended",
-          "value": "(\"volunteer_waitlist\".\"ended_at\" is null) = (\"volunteer_waitlist\".\"ended_why\" is null)"
-        },
-        "volunteer_waitlist_given": {
-          "name": "volunteer_waitlist_given",
-          "value": "(\"volunteer_waitlist\".\"signup_id\" is not null) = (\"volunteer_waitlist\".\"ended_why\" is not distinct from 'given')"
         }
       },
       "isRLSEnabled": false

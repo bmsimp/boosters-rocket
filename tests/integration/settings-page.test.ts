@@ -12,6 +12,10 @@ import ClubSettingsPage from "@/app/staff/(app)/settings/club/page";
 import ClubEditPage from "@/app/staff/(app)/settings/club/edit/page";
 import SignInSettingsPage from "@/app/staff/(app)/settings/sign-in/page";
 import SignInSetupPage from "@/app/staff/(app)/settings/sign-in/setup/page";
+import ParentGooglePage from "@/app/staff/(app)/settings/parent-google/page";
+import ParentGoogleSetupPage from "@/app/staff/(app)/settings/parent-google/setup/page";
+import ParentMicrosoftPage from "@/app/staff/(app)/settings/parent-microsoft/page";
+import ParentMicrosoftSetupPage from "@/app/staff/(app)/settings/parent-microsoft/setup/page";
 import MailSettingsPage from "@/app/staff/(app)/settings/mail/page";
 import MailSetupPage from "@/app/staff/(app)/settings/mail/setup/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
@@ -138,7 +142,7 @@ describe("the settings pages", () => {
   it("refuses a parent session on every settings page", async () => {
     asParent((await seedSignedInParent()).identity);
     for (const page of [SettingsPage, IntegrationsPage, ClubSettingsPage, ClubEditPage, SignInSettingsPage, SignInSetupPage, MailSettingsPage, MailSetupPage,
-      QuickBooksSettingsPage, ParentSettingsPage, FormsSettingsPage, FormsSetupPage]) {
+      QuickBooksSettingsPage, ParentSettingsPage, FormsSettingsPage, FormsSetupPage, ParentGooglePage, ParentGoogleSetupPage, ParentMicrosoftPage, ParentMicrosoftSetupPage]) {
       expect(await pageOutcome(page)).toEqual({ redirect: "/staff/sign-in" });
     }
     await expect(saveClubAction({ name: "X", shortName: "X", color: "#000000", timeZone: "UTC" })).rejects.toBeInstanceOf(AccessDenied);
@@ -149,7 +153,7 @@ describe("the settings pages", () => {
     for (const page of [ClubSettingsPage, ParentSettingsPage, IntegrationsPage, StaffPage]) {
       expect(await renderPage(page)).toMatch(/<div class="page-head settings-head"><div><p class="page-back"><a href="\/staff\/settings">.*?Settings<\/a><\/p>/);
     }
-    for (const page of [SignInSettingsPage, MailSettingsPage, QuickBooksSettingsPage, FormsSettingsPage]) {
+    for (const page of [SignInSettingsPage, MailSettingsPage, QuickBooksSettingsPage, FormsSettingsPage, ParentGooglePage, ParentMicrosoftPage]) {
       expect(await renderPage(page)).toMatch(/<p class="page-back"><a href="\/staff\/settings\/integrations">.*?Integrations<\/a><\/p>/);
     }
   });
@@ -165,7 +169,8 @@ describe("the settings pages", () => {
   it("shows each part plainly, with no inputs, and its steps on their own page", async () => {
     await asAdmin();
     for (const [view, steps, href] of [[ClubSettingsPage, ClubEditPage, "/staff/settings/club/edit"], [SignInSettingsPage, SignInSetupPage, "/staff/settings/sign-in/setup"],
-      [MailSettingsPage, MailSetupPage, "/staff/settings/mail/setup"], [FormsSettingsPage, FormsSetupPage, "/staff/settings/forms/setup"]] as const) {
+      [MailSettingsPage, MailSetupPage, "/staff/settings/mail/setup"], [FormsSettingsPage, FormsSetupPage, "/staff/settings/forms/setup"],
+      [ParentGooglePage, ParentGoogleSetupPage, "/staff/settings/parent-google/setup"], [ParentMicrosoftPage, ParentMicrosoftSetupPage, "/staff/settings/parent-microsoft/setup"]] as const) {
       const html = await renderPage(view);
       expect(html, href).not.toMatch(/<input(?![^>]*type="hidden")|<select|<textarea/);
       expect(html, href).toContain(`href="${href}"`);
@@ -189,10 +194,10 @@ describe("the Integrations page", () => {
     await asAdmin();
     await seedWorkingMail({ method: "graph", mailbox: "webmaster@example.org" });
     const html = await renderPage(IntegrationsPage);
-    expect([...html.matchAll(/data-kind="([^"]+)"/g)].map((m) => m[1])).toEqual(["accounting", "forms", "mail", "staff-sign-in", "connect"]);
-    expect([...html.matchAll(/data-integration="([^"]+)"/g)].map((m) => m[1])).toEqual(["quickbooks", "documenso", "mail-graph", "mail-smtp", "staff-microsoft", "staff-google", "connect"]);
+    expect([...html.matchAll(/data-kind="([^"]+)"/g)].map((m) => m[1])).toEqual(["accounting", "forms", "mail", "staff-sign-in", "parent-sign-in", "connect"]);
+    expect([...html.matchAll(/data-integration="([^"]+)"/g)].map((m) => m[1])).toEqual(["quickbooks", "documenso", "mail-graph", "mail-smtp", "staff-microsoft", "staff-google", "parent-google", "parent-microsoft", "connect"]);
     for (const rule of ["One accounting system is on at a time, with one company in it.", "One way of sending is used at a time.", "Staff can sign in with any that are on."]) expect(textOf(html)).toContain(rule);
-    for (const href of ["/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in#staff-microsoft", "/staff/settings/sign-in#staff-google", "/staff/settings/connect"]) {
+    for (const href of ["/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in#staff-microsoft", "/staff/settings/sign-in#staff-google", "/staff/settings/parent-google", "/staff/settings/parent-microsoft", "/staff/settings/connect"]) {
       expect(html).toContain(`<a class="list-link" href="${href}">`);
     }
     const text = textOf(html);
