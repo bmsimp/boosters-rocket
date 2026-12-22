@@ -73,7 +73,7 @@ describe("the health page", () => {
   it("on a portal that was just installed, says in plain words what isn't set up yet", async () => {
     await admin();
     const lines = await healthReport(NOW);
-    expect(lines.map((l) => l.key)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check", "quickbooks_calls", "mail", "volunteer_reminders", "forms", "parents", "breach_check", "due_reminders", "push", "backup", "backup_agent", "version"]);
+    expect(lines.map((l) => l.key)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check", "quickbooks_calls", "mail", "volunteer_reminders", "volunteer_waitlist", "forms", "parents", "breach_check", "due_reminders", "push", "backup", "backup_agent", "version"]);
     expect(line(lines, "forms")).toMatchObject({ state: "off", word: "Not set up" });
     expect(line(lines, "database")).toMatchObject({ state: "ok", word: "Working" });
     expect(line(lines, "worker")).toMatchObject({ state: "attention", times: [{ label: "Last woke", at: null }] });
@@ -99,6 +99,7 @@ describe("the health page", () => {
     expect(html).toContain(`Running ${BUILD_VERSION}.`);
     // The address the portal believes it has, as text. The browser adds whether it was reached there (tests/e2e/health.spec.ts).
     expect(html).toContain("This portal&#x27;s address is <code>http://localhost:3000</code>");
+    expect(html).toContain("Choose it for good: passkeys work only at this address, so changing it stops every one already made.");
     for (const secret of [process.env.BETTER_AUTH_SECRET!, process.env.SETTINGS_ENCRYPTION_KEY!, "postgres://"]) expect(html).not.toContain(secret);
   });
 
