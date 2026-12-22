@@ -1,12 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ActionOutcome, Button, Card, Checkbox, Notice } from "@/app/components/ui";
-import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { installDevice } from "@/app/components/pwa/install-platform";
-import { notificationView, keyBytes, type NotificationFacts } from "./notification-view";
-import { saveNotificationKindsAction, turnOffNotificationsAction, turnOnNotificationsAction } from "./notification-actions";
-
-type Kinds = { messages: boolean; dueDates: boolean; shifts: boolean };
+import { safely } from "@/app/components/action-error";
+import { notificationView, type NotificationFacts } from "./notification-view";
+import { FAILED, readFacts, turnOnHere, worker, type Kinds, type Result } from "./notification-device";
+import { saveNotificationKindsAction, turnOffNotificationsAction } from "./notification-actions";
 
 /** What Due dates covers, leaving out a part the club has set to coming soon. */
 function dueHint(forms: boolean, volunteering: boolean): string {
@@ -15,25 +13,7 @@ function dueHint(forms: boolean, volunteering: boolean): string {
   if (volunteering) return "Payments and volunteer hours due soon";
   return "Payments due soon";
 }
-type Result = { ok: true; message: string } | { ok: false; errors: string[] };
-const FAILED: Result = { ok: false, errors: [ACTION_FAILED] };
 const NONE_TICKED: Result = { ok: false, errors: ["Tick at least one kind, or turn notifications off."] };
-const NOT_HERE: Result = { ok: false, errors: ["Notifications couldn't be turned on here. Try again, or check that notifications are allowed for this site."] };
-
-function readFacts(on: boolean): NotificationFacts {
-  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-  const device = installDevice({
-    userAgent: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints,
-    iosStandalone: (navigator as Navigator & { standalone?: boolean }).standalone,
-    displayStandalone: window.matchMedia("(display-mode: standalone)").matches,
-  });
-  return { supported, iosNotInstalled: device === "ios" || device === "ios-in-app", permission: supported ? Notification.permission : "default", on };
-}
-
-/** The service worker, if it is running within a few seconds (it isn't in development). */
-async function worker(): Promise<ServiceWorkerRegistration | null> {
-  return Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
-}
 
 /**
  * This device's notifications, on the Display page: one switch per kind and one button. It is given whether the
@@ -63,18 +43,10 @@ export function NotificationSettings({ on, kinds: saved, publicKey, shifts: show
     if (busy) return;
     if (none) return done(NONE_TICKED);
     setBusy(true);
-    try {
-      if ((await Notification.requestPermission()) !== "granted") {
-        // Refused: the blocked notice says what to do, with no second message.
-        setFacts(readFacts(on)); setBusy(false); return;
-      }
-      const reg = await worker();
-      if (!reg) return done(NOT_HERE);
-      const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
-      done(await safely(() => turnOnNotificationsAction(sub.toJSON(), kinds), FAILED));
-    } catch {
-      done(NOT_HERE);
-    }
+    const r = await turnOnHere(publicKey, kinds);
+    if (r !== "not-allowed") return done(r);
+    // Refused: the blocked notice says what to do, with no second message.
+    setFacts(readFacts(on)); setBusy(false);
   };
   const save = async () => {
     if (busy) return;
