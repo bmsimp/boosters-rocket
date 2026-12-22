@@ -35,13 +35,18 @@ describe("expiryWords", () => {
     expect(said(item({ pendingCertificate: true }), false))
       .toBe("the certificate expires <date>, and a replacement certificate is ready: add it to the app registration, then select Check and switch under Sign-in.");
   });
-  it("says the portal's email stops with it, only when mail goes by that certificate and it hasn't expired", () => {
+  it("says the portal's email stops with it, only when mail goes by that certificate", () => {
     expect(said(item(), true)).toBe("the certificate expires <date>, and the portal's email stops with it. Use Replace certificate under Sign-in.");
     expect(said(item({ pendingCertificate: true }), true))
       .toBe("the certificate expires <date>, and the portal's email stops with it. A replacement certificate is ready: add it to the app registration, then select Check and switch under Sign-in.");
-    expect(said(item(), true, new Date("2026-11-21T00:00:00Z"))).toBe("the certificate expires <date>. Use Replace certificate under Sign-in.");
     expect(said(item({ key: "parent-microsoft" }), true)).toBe("the certificate expires <date>.");
     expect(said(item({ key: "staff-google" }), true)).toBe("the client secret expires <date>. Create a new one and save it.");
+  });
+  it("says once it has expired that staff can't sign in with it, and that email has stopped", () => {
+    expect(said(item(), false, expiresAt)).toBe("the certificate expired <date>, so staff can't sign in with it. Use Replace certificate under Sign-in.");
+    expect(said(item(), true, expiresAt)).toBe("the certificate expired <date>, so staff can't sign in with it, and the portal's email has stopped. Use Replace certificate under Sign-in.");
+    expect(said(item({ pendingCertificate: true }), true, expiresAt)).toContain("the portal's email has stopped. A replacement certificate is ready:");
+    expect(said(item({ key: "parent-microsoft" }), true, expiresAt)).toBe("the certificate expires <date>.");
   });
   it("says a credential can't be read, with no date", () => {
     expect(said(item({ unreadable: true }), true)).toBe("the certificate's key can't be read with this server's encryption key. Use Replace certificate under Sign-in.");

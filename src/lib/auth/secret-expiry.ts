@@ -18,8 +18,8 @@ const REPLACEMENT_READY = "replacement certificate is ready: add it to the app r
 
 /**
  * What is wrong with one credential, in the words of the staff home and the Health page, around its date (null when
- * none is said). `mailStops`: the portal sends its email with the staff app's certificate (Microsoft 365), so before it
- * expires the words say the email stops with it. A parents' app has a button of its own on the staff home, which says
+ * none is said). `mailStops`: the portal sends its email with the staff app's certificate (Microsoft 365), so the
+ * words say the email stops with it, or has stopped. A parents' app has a button of its own on the staff home, which says
  * what to do: its words only say what is wrong.
  */
 export function expiryWords(i: ExpiringSecret, o: { mailStops: boolean; now?: Date }): { before: string; date: Date | null; after: string } {
@@ -30,9 +30,11 @@ export function expiryWords(i: ExpiringSecret, o: { mailStops: boolean; now?: Da
   const staff = i.key === "staff-microsoft";
   const next = !staff ? "." : i.pendingCertificate ? `, and a ${REPLACEMENT_READY}` : `. ${REPLACE}`;
   if (i.unreadable) return { before: `the certificate's key can't be read with this server's encryption key${next}`, date: null, after: "" };
-  const stops = staff && o.mailStops && i.expiresAt !== null && i.expiresAt.getTime() > (o.now ?? new Date()).getTime();
-  return { before: "the certificate expires ", date: i.expiresAt,
-    after: stops ? `, and the portal's email stops with it. ${i.pendingCertificate ? `A ${REPLACEMENT_READY}` : REPLACE}` : next };
+  const then = i.pendingCertificate ? `A ${REPLACEMENT_READY}` : REPLACE;
+  if (staff && i.expiresAt !== null && i.expiresAt.getTime() <= (o.now ?? new Date()).getTime()) {
+    return { before: "the certificate expired ", date: i.expiresAt, after: `, so staff can't sign in with it${o.mailStops ? ", and the portal's email has stopped" : ""}. ${then}` };
+  }
+  return { before: "the certificate expires ", date: i.expiresAt, after: staff && o.mailStops ? `, and the portal's email stops with it. ${then}` : next };
 }
 
 /** An expiry as a calendar date in words, the same day for everyone (its UTC date, as CalendarDate shows it): "November 9, 2028". */

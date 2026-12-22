@@ -315,7 +315,7 @@ and near the shift emails everyone waiting instead.
 
 Shown once Microsoft or Google is set up for staff. "Working" says when the Microsoft certificate expires.
 
-- **"Microsoft: the certificate expires ..."** It has 30 days or less left, or has expired. Once it expires, nobody can
+- **"Microsoft: the certificate expires ..."** or **"... expired ..."** It has 30 days or less left, or has expired. Once it expires, nobody can
   sign in with Microsoft, and if the portal sends email through Microsoft 365, its email stops too. **Open sign-in
   settings**, then **Replace certificate**: download the new one, add it to the app in Entra, and press **Check and
   switch**. If the line says a replacement is ready, start at the download. Every active Admin is also emailed 30 and 7

@@ -54,7 +54,8 @@ describe("Health's Staff sign-in line", () => {
     await seedWorkingMail();
     expect(await line(before(29))).toMatchObject({ state: "attention", word: "Needs attention", fix: FIX,
       says: "Microsoft: the certificate expires November 9, 2028, and the portal's email stops with it. Use Replace certificate under Sign-in." });
-    expect(await line(before(-1))).toMatchObject({ state: "attention", says: "Microsoft: the certificate expires November 9, 2028. Use Replace certificate under Sign-in." });
+    expect(await line(before(-1))).toMatchObject({ state: "attention", 
+      says: "Microsoft: the certificate expired November 9, 2028, so staff can't sign in with it, and the portal's email has stopped. Use Replace certificate under Sign-in." });
     await db.update(providerCertificate).set({ privateKeyKeyId: "deadbeef" });
     expect(await line(before(90))).toMatchObject({ state: "attention", fix: FIX,
       says: "Microsoft: the certificate's key can't be read with this server's encryption key. Use Replace certificate under Sign-in." });

@@ -108,6 +108,7 @@ the portal sends through Microsoft 365.
 | Where | Now | Then |
 | --- | --- | --- |
 | Staff home, before expiry | "Microsoft: the certificate expires <date>. Use Replace certificate under Sign-in." | "Microsoft: the certificate expires <date>, and the portal's email stops with it. Use Replace certificate under Sign-in." (only with Microsoft 365 mail; the words for a waiting replacement gain the same) |
+| Staff home and Health, once expired (the owner's words, 2026-12-22, #391) | "Microsoft: the certificate expires <date>. Use Replace certificate under Sign-in." | "Microsoft: the certificate expired <date>, so staff can't sign in with it, and the portal's email has stopped. Use Replace certificate under Sign-in." (the part about email only with Microsoft 365 mail) |
 | The card's status | "Working. Microsoft accepted the certificate." | "Working" |
 | Certificate, on the card | "Thumbprint …, expires <date>" | "Expires <date>"; the steps page keeps the thumbprint |
 | By-hand steps, step 5 | "On the app's Overview, copy the Application (client) ID and Directory (tenant) ID into the form below." | "On the app's Overview, copy the Application (client) ID, Object ID and Directory (tenant) ID into the form below." |
