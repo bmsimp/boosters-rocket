@@ -102,6 +102,8 @@ The runbooks, written for a club volunteer:
 - [When the Health page warns](docs/runbooks/health-warnings.md): one entry for each of its lines
 - [Resetting a parent's sign-in](docs/runbooks/resetting-a-parents-sign-in.md): the call back, the reset, and what
   the parent does next
+- [If students' health details leak](docs/runbooks/health-details-leak.md): for a club that keeps them,
+  which first asks its lawyer [these questions](docs/student-health-lawyer-questions.md)
 - [Before the first family](docs/runbooks/before-the-first-family.md): every check only a person can
   make (real phones, a real QuickBooks company, Documenso, Intuit's assessment), then a pilot with a
   few families and the welcome emails

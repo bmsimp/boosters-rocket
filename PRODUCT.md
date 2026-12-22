@@ -70,8 +70,10 @@ themselves.
   signature tracking, admin-configured season steps holding requirements (forms, payments,
   volunteering, checklist items), volunteer sign-up with shifts, self check-in and paid buy-outs,
   staff permissions, and an audit log.
-- Not v1: messaging, volunteer waitlists, inventory, medical forms,
-  student logins.
+- Not v1: messaging, volunteer waitlists, inventory, student logins.
+- Since v1: a few **health details** a guardian writes for trips, off until a lawyer has answered the
+  club's questions. A **reader** is someone an Admin named to see them; a **trip sheet** is the page a
+  chaperone carries. They are not a medical record, and nothing says "HIPAA".
 - Many clubs require volunteering per family or per student; requirements must be configurable,
   never hard-coded.
 - One family must never see another family's data; public pages show no family data at all.
