@@ -59,6 +59,8 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  *
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  *
+ * And Delete this season (issue #335): its button, its dialog, the words in its place, and Seasons after it.
+ *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  */
 const sql = postgres(process.env.DATABASE_URL!);
@@ -1787,6 +1789,41 @@ test("a season's requirements, the signed forms matrix and a shift's page, for t
   await expect(page).not.toHaveTitle(/^Sign up for a shift/);
   await settle(page);
   await page.screenshot(shot("shift-page", p));
+});
+
+/**
+ * Delete this season (issue #335): the button on a season with nothing recorded, its dialog, the words in its place on
+ * the current season, and Seasons after a delete. At 390, 1440 and 2560, light and dark. The delete is never pressed.
+ */
+test("Delete this season, for the owner to look at", async ({ page }, info) => {
+  const name = `Spring 2027 ${info.project.name}`;
+  const [made] = await sql`INSERT INTO season (name) VALUES (${name}) RETURNING id`;
+  try {
+    const [fall] = await sql`SELECT id FROM season WHERE name = 'Fall 2026'`;
+    const wide = info.project.name === "desktop";
+    for (const width of wide ? [1440, 2560] : [390]) {
+      await page.setViewportSize({ width, height: wide ? 900 : 844 });
+      const at = width === 2560 ? "-2560" : "";
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(`/staff/seasons/${made!.id as string}`);
+        await settle(page);
+        await page.screenshot(shot(`season-delete-${scheme}${at}`, info.project.name));
+        await page.getByRole("button", { name: "Delete this season" }).click();
+        await expect(page.getByRole("dialog", { name: `Delete ${name}?` })).toBeVisible();
+        await settle(page);
+        await page.screenshot({ ...shot(`season-delete-asking-${scheme}${at}`, info.project.name), fullPage: false });
+        await page.goto(`/staff/seasons/${fall!.id as string}`);
+        await settle(page);
+        await page.screenshot(shot(`season-delete-refused-${scheme}${at}`, info.project.name));
+        await page.goto("/staff/seasons?deleted=1");
+        await settle(page);
+        await page.screenshot(shot(`season-deleted-${scheme}${at}`, info.project.name));
+      }
+    }
+  } finally {
+    await sql`DELETE FROM season WHERE id = ${made!.id as string}`;
+  }
 });
 
 /**

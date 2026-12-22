@@ -4,7 +4,7 @@ import { staffAction, type StaffCtx } from "@/lib/guards";
 import type { Permission } from "@/lib/permissions/registry";
 import { isUuid } from "@/lib/seasons/ids";
 import {
-  addRequirement, addStep, createSeason, moveRequirement, moveStep, removeRequirement, removeStep, renameSeason, setCoverage, setCurrentSeason, updateRequirement, updateStep,
+  addRequirement, addStep, createSeason, deleteSeason, moveRequirement, moveStep, removeRequirement, removeStep, renameSeason, setCoverage, setCurrentSeason, updateRequirement, updateStep,
   type RequirementInput,
 } from "@/lib/seasons/setup";
 import { BULK_MAX, removeWaiver, setTicks, waiveRequirement } from "@/lib/seasons/staff-progress";
@@ -75,6 +75,16 @@ export const clearCurrentSeasonAction = staffAction(SETUP, async (ctx): Promise<
   if (!r.ok) return r;
   refresh();
   return { ok: true, message: "No season is current now. Parents see no season on Home." };
+});
+
+/**
+ * Deletes a season nothing is recorded in. It shows no page again: parents never saw it, and a revalidation would draw
+ * the page it was pressed on, now Not found, before the browser goes on to Seasons, which is read afresh.
+ */
+export const deleteSeasonAction = staffAction(SETUP, async (ctx, seasonId: string): Promise<Done> => {
+  if (!uuid(seasonId)) return NOT_FROM_PAGE;
+  const r = await deleteSeason(seasonId, op(ctx, SETUP));
+  return r.ok ? { ok: true, message: `${r.name} is deleted.` } : r;
 });
 
 /* ---- Steps ---- */

@@ -8,16 +8,16 @@ import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
 import { partsInUse } from "@/lib/settings/parts";
 import { formatMoney } from "@/lib/cents";
 import { stepsOutOfOrder } from "@/lib/seasons/progress";
-import { describeRequirementAlone, getSeasonSetup } from "@/lib/seasons/setup";
+import { describeRequirementAlone, getSeasonSetup, whySeasonIsKept } from "@/lib/seasons/setup";
 import { rosterListsNoStudents } from "@/lib/seasons/subjects";
 import { CalendarDate } from "@/app/components/calendar-date";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
-import { Drawer } from "@/app/components/ui";
+import { Card, Drawer } from "@/app/components/ui";
 import { StateWords } from "@/app/components/state-words";
-import { OneButton, RequirementForm, StepForm, TextAction, type KindChoice } from "../forms";
+import { DeleteSeason, OneButton, RequirementForm, StepForm, TextAction, type KindChoice } from "../forms";
 import {
-  addRequirementAction, addStepAction, clearCurrentSeasonAction, moveStepAction, removeStepAction, renameSeasonAction, setCurrentSeasonAction, updateStepAction,
+  addRequirementAction, addStepAction, clearCurrentSeasonAction, deleteSeasonAction, moveStepAction, removeStepAction, renameSeasonAction, setCurrentSeasonAction, updateStepAction,
 } from "../actions";
 
 export const metadata = { title: "Season" };
@@ -50,6 +50,8 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   const outOfOrder = stepsOutOfOrder(season.steps).map((i) => season.steps[i]!.name);
   // A club whose roster lists no students is offered only requirements for each family: one for each student would be asked of nobody.
   const perStudent = canChange ? !(await rosterListsNoStudents()) : true;
+  // Said in place of the button, so nobody confirms a delete that would be refused.
+  const kept = canChange ? await whySeasonIsKept(season) : null;
   return (
     <main className="wrap single">
       <h1 className="page-title">{season.name}</h1>
@@ -129,6 +131,15 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
         <section className="box" aria-labelledby="add-step-h"><h2 id="add-step-h">Add a step</h2>
           <TextAction field="Step name" label="Add step" pendingLabel="Adding…" maxLength={60} act={addStepAction.bind(null, season.id)} />
         </section>
+      )}
+
+      {canChange && (
+        <Card title="Delete" titleId="delete-h">
+          {kept !== null ? <p>{kept}</p> : (
+            <><p>Nothing is recorded in this season yet, so it can be deleted.</p>
+              <DeleteSeason name={season.name} act={deleteSeasonAction.bind(null, season.id)} /></>
+          )}
+        </Card>
       )}
     </main>
   );
