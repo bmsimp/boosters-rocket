@@ -1,6 +1,6 @@
 # Messages, what comes next — design
 
-**Status:** a draft for the owner's review. The features and the answers in section 13 are his, of 2026-12-21; details marked *(proposed)* are the drafter's, for him to change. Nothing here is built.
+**Status:** approved by the owner on 2026-12-21, with his answers in section 13. Details marked *(proposed)* were the drafter's and are approved with it. Nothing here is built yet.
 **Builds on:** `main` at `f5b0b655`: club messages (`2026-11-23-club-messages-design.md`), the calendar's groups (`2026-11-29-calendar-design.md`) and Web Push (`2026-11-29-native-apps-design.md`).
 **Changes:** the club messages spec's section 2, decision 1 (every family) and section 15 (not in scope). Its decision 2 stands: staff post, parents read, and there are no replies, comments or reactions in the portal.
 **Issues:** #252, with #277 to #282 under it. The research is #251.
@@ -118,7 +118,7 @@ A club message's email carries a reply-to address: the poster's contact email, o
 
 ## 10. The words
 
-New or changed, for the owner to approve.
+New or changed, approved with this spec.
 
 | Where | Words |
 | --- | --- |
