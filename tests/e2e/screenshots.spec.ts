@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { createSecretBox } from "../../src/lib/crypto/secret-box";
 import { staffSessionCookie } from "./staff-session";
+import { E2E_PUSH, IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
 import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
@@ -42,6 +43,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And Web Push's opt-in (docs/agents/push.md): the Display page's Notifications card, off and then on (the browser's
  * permission granted, and a subscription row put in for the seeded session and taken away after), at both widths,
  * light and dark. Nothing is pressed.
+ *
+ * And Home's offer of notifications (issue #244): the button, an iPhone's steps, and the three answers, at both widths,
+ * light and dark. What a press keeps is taken away after.
  *
  * And the check of the portal's requests with a repeated request ID's result (Intuit's requestid, 2026-12-02), at both
  * widths, on a run put in and taken away after.
@@ -1066,13 +1070,8 @@ test("the Display page's notifications card, off and on, for the owner to look a
 });
 
 test("an iPhone's Home Screen steps on the sign-in page and on Display, for the owner to look at", async ({ browser }, info) => {
-  const context = await browser.newContext({
-    viewport: info.project.use.viewport,
-    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
-  });
+  const context = await browser.newContext({ viewport: info.project.use.viewport!, userAgent: IPHONE_SAFARI });
   try {
-    // Safari has no PushManager until the portal is opened from the Home Screen.
-    await context.addInitScript(() => { delete (window as unknown as { PushManager?: unknown }).PushManager; });
     const page = await context.newPage();
     const picture = async (name: string, address: string) => {
       for (const scheme of SCHEMES) {
@@ -1084,10 +1083,42 @@ test("an iPhone's Home Screen steps on the sign-in page and on Display, for the 
       }
     };
     await picture("iphone-steps-sign-in", "/sign-in");
-    await context.addCookies([parentSessionCookie()]);
+    await cantNotify(context); // signs the parent in too, so the sign-in page comes first
     await picture("iphone-steps-display", "/display");
   } finally {
     await context.close();
+  }
+});
+
+test("Home's offer of notifications, both forms and its three answers, for the owner to look at", async ({ browser }, info) => {
+  const pictures = [
+    { name: "turn-on", press: null }, { name: "steps", press: null, iphone: true },
+    { name: "turned-on", press: "Turn on notifications", says: "Notifications are on for this device." },
+    { name: "put-away", press: "Not now", says: "No problem." },
+    { name: "blocked", press: "Turn on notifications", says: "Notifications are blocked", answer: "denied" as const },
+  ];
+  try {
+    for (const p of pictures) {
+      for (const scheme of SCHEMES) {
+        const context = await browser.newContext({ viewport: info.project.use.viewport!, colorScheme: scheme, ...(p.iphone ? { userAgent: IPHONE_SAFARI } : {}) });
+        await (p.iphone ? cantNotify(context) : canNotify(context, p.answer ?? "granted"));
+        await context.addCookies([parentSessionCookie()]);
+        const page = await context.newPage();
+        await page.goto("/");
+        const offer = page.getByRole("region", { name: "Want notifications on this device?" });
+        await expect(offer).toBeVisible();
+        if (p.press) {
+          await offer.getByRole("button", { name: p.press }).click();
+          await expect(page.locator(".home-lists .notice").filter({ hasText: p.says })).toBeFocused();
+        }
+        await settle(page);
+        await page.screenshot(shot(`home-notifications-${p.name}-${scheme}`, info.project.name));
+        await context.close();
+        await sql`DELETE FROM push_subscription WHERE endpoint = ${E2E_PUSH.endpoint}`;
+      }
+    }
+  } finally {
+    await sql`DELETE FROM push_subscription WHERE endpoint = ${E2E_PUSH.endpoint}`;
   }
 });
 

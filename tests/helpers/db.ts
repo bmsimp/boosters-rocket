@@ -4,7 +4,7 @@ import { role, staffUser, roleAssignment, family, guardian, parent, parentAuthUs
 import { generateCertificate } from "@/lib/auth/certificate-crypto";
 import { isCertificateProvider, type CertificateProviderKey } from "@/lib/auth/certificates";
 import { secretBox } from "@/lib/crypto/secret-box";
-import { invalidateProviders, type ProviderKey } from "@/lib/auth/providers";
+import { invalidateProviders, type AnyProviderKey } from "@/lib/auth/providers";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { mailConfigHash } from "@/lib/mail/config-hash";
 import type { StoredMailConfig } from "@/lib/mail/types";
@@ -318,7 +318,7 @@ export async function seedCertificate(key: CertificateProviderKey, status: "pend
   return row!;
 }
 
-export async function seedProvider(key: ProviderKey, config: Record<string, string>, secret = "seeded-secret", expiresAt: Date | null = null) {
+export async function seedProvider(key: AnyProviderKey, config: Record<string, string>, secret = "seeded-secret", expiresAt: Date | null = null) {
   if (isCertificateProvider(key)) {
     await db.insert(authProvider).values({ key, config, secretCiphertext: null, secretKeyId: null, secretExpiresAt: expiresAt });
     await seedCertificate(key, "active");
