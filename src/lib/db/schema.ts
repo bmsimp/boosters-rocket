@@ -6,7 +6,7 @@ import { FILE_TYPES } from "../files/types";
 import { CLUB_EVENT_KINDS } from "../calendar/kinds";
 import { PICTURE_TYPES } from "../pictures/picture";
 import { LOGO_BEHIND } from "../pictures/club-logo-rules";
-import { STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
+import { STORE_CODE_KINDS, STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -2352,11 +2352,67 @@ export const storeBagLine = pgTable("store_bag_line", {
 ]);
 
 /**
+ * A discount code of the club's own (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md): the word as staff
+ * typed it and in capitals, by which a family's typing is matched; an amount off an order or a percentage of it; from
+ * the whole bag or only from its chosen items (`chosen_items`, store_code_item); the last day it works, by the club's
+ * clock; how many orders may use it, and whether each family may once. Its uses are counted from the orders, never kept
+ * here. One that ended stays, for the orders that name it; two that haven't can't share a word. `in_public_shop` is for
+ * the shop with no sign-in (the spec's slice C4): nothing sets it yet.
+ */
+export const storeCode = pgTable("store_code", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  words: text("words").notNull(),
+  capitals: text("capitals").notNull(),
+  kind: text("kind", { enum: STORE_CODE_KINDS }).notNull(),
+  amountCents: integer("amount_cents"),
+  percent: integer("percent"),
+  chosenItems: boolean("chosen_items").notNull(),
+  endsOn: date("ends_on", { mode: "string" }),
+  usesMax: integer("uses_max"),
+  onceEach: boolean("once_each").notNull(),
+  inPublicShop: boolean("in_public_shop").notNull().default(false),
+  madeBy: uuid("made_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("store_code_running_uq").on(t.capitals).where(sql`ended_at is null`),
+  check("store_code_words", sql`${t.words} ~ '^[A-Za-z0-9-]{3,20}$'`),
+  check("store_code_capitals", sql`${t.capitals} = upper(${t.words})`),
+  check("store_code_one_kind", sql`num_nonnulls(${t.amountCents}, ${t.percent}) = 1`),
+  check("store_code_kind", sql`(${t.kind} = 'amount') = (${t.amountCents} is not null)`),
+  check("store_code_amount", sql`${t.amountCents} between 1 and 100000`),
+  check("store_code_percent", sql`${t.percent} between 1 and 100`),
+  check("store_code_uses_max", sql`${t.usesMax} between 1 and 100000`),
+  check("store_code_public_not_once", sql`not (${t.inPublicShop} and ${t.onceEach})`),
+]);
+
+/** An item a code for chosen items takes money off: the portal's own item, so every size of it counts. */
+export const storeCodeItem = pgTable("store_code_item", {
+  codeId: uuid("code_id").notNull().references(() => storeCode.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => storeItem.id, { onDelete: "restrict" }),
+}, (t) => [
+  primaryKey({ columns: [t.codeId, t.itemId] }),
+  index("store_code_item_item_ix").on(t.itemId),
+]);
+
+/** The code in a family's bag, one at most: for both guardians, worked out again at every read, and gone with the bag. */
+export const storeBagCode = pgTable("store_bag_code", {
+  familyId: uuid("family_id").primaryKey().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  codeId: uuid("code_id").notNull().references(() => storeCode.id, { onDelete: "restrict" }),
+  addedBy: uuid("added_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [index("store_bag_code_code_ix").on(t.codeId)]);
+
+/**
  * One checkout of a family's bag (spec section 2): every line it held, paid for once. `family_id` is the session's,
  * never a value from a page. `source` is the store it was placed with; `pay_plugin` the plugin whose payment page it is
  * paid on (the store plugin, or the books for the portal's store; null at the booster table), `provider_ref` that
  * plugin's own id for it once the page is made, and `pay_url` the page (a waiting order's way back to it). Its state moves only forward:
  * waiting or table, then paid, or closed unpaid (expired, cancelled); a paid one may become refunded. Picking up is
+ * marked by staff beside it. `total_cents` is what the family has to pay: its lines, which keep their full price, less
+ * the discount code's (`code_id`, its word as it was, and the cents it took off; all three or none). One a code left
+ * nothing to pay on is made paid, with no plugin and nobody's mark.
  * marked by staff beside it. `taken_cents` and `tax_cents` are what the plugin says it took and the sales tax in it, as
  * read back from it, never worked out here: null until then, when it didn't say, and for an order paid before they were kept.
  */
@@ -2383,6 +2439,9 @@ export const storeOrder = pgTable("store_order", {
   // Cancelled by staff at the booster table (slice C2): who.
   cancelledBy: uuid("cancelled_by").references(() => staffUser.id, { onDelete: "restrict" }),
   staffNote: text("staff_note"),                       // staff only: never on a parent's page (src/lib/store/my-store.ts)
+  codeId: uuid("code_id").references(() => storeCode.id, { onDelete: "restrict" }),
+  codeWords: text("code_words"),
+  discountCents: integer("discount_cents"),
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
@@ -2392,6 +2451,9 @@ export const storeOrder = pgTable("store_order", {
   index("store_order_family_ix").on(t.familyId, t.createdAt),
   index("store_order_state_ix").on(t.state, t.createdAt),
   check("store_order_total", sql`${t.totalCents} >= 0`),
+  index("store_order_code_ix").on(t.codeId).where(sql`code_id is not null`),
+  check("store_order_code_together", sql`num_nonnulls(${t.codeId}, ${t.codeWords}, ${t.discountCents}) in (0, 3)`),
+  check("store_order_discount", sql`${t.discountCents} > 0`),
   check("store_order_paid_at", sql`(${t.paidAt} is null) = (${t.state} in ('waiting', 'table', 'expired', 'cancelled'))`),
   check("store_order_paid_by_hand", sql`(${t.paidBy} is null) = (${t.paidCents} is null) and (${t.paidBy} is null) = (${t.paidOn} is null) and (${t.paidBy} is null or (${t.state} in ('paid', 'refunded') and ${t.payPlugin} is null and ${t.paidCents} >= 0))`),
   check("store_order_taken", sql`${t.takenCents} is null or (${t.state} in ('paid', 'refunded') and ${t.payPlugin} is not null and ${t.takenCents} >= 0)`),

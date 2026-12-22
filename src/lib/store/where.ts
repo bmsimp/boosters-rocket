@@ -85,8 +85,10 @@ export const mayAddTax = async (plugin: Plugin | null | undefined): Promise<bool
 /**
  * The checkout button's words, and the one line by it saying where the family will pay (the mock's table). `taxed`: the
  * store service's page may add sales tax (mayAddTax()), so the button names no amount the family may not end up paying.
+ * `free`: its code left nothing to pay, whatever else is so.
  */
-export function payWords(way: PayWay, totalCents: number, taxed = false): { button: string; line: string } {
+export function payWords(way: PayWay, totalCents: number, taxed = false, free = false): { button: string; line: string } {
+  if (free) return { button: "Place your order", line: "There's nothing to pay." };
   const amount = formatMoney(totalCents);
   if (way.kind === "provider" && taxed) return { button: `Pay on ${way.plugin.name}`, line: `You'll pay on ${way.plugin.name}'s secure page, which adds any sales tax before you pay. Then you'll come back here.` };
   if (way.kind === "provider") return { button: `Pay ${amount} on ${way.plugin.name}`, line: `You'll pay on ${way.plugin.name}'s secure page, then come back here.` };

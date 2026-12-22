@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { leftOf, offerUpTo, orderWords, priceFrom, sourceText, taxOf, MAX_QUANTITY } from "@/lib/store/rules";
+import { bagStamp, discountOf, leftOf, offerUpTo, orderWords, priceFrom, sourceText, taxOf, MAX_QUANTITY } from "@/lib/store/rules";
 import { payWords } from "@/lib/store/where";
 import type { Plugin } from "@/plugins/types";
+import { codeSentence, typedOff } from "@/lib/store/code-words";
 
 describe("the store's rules", () => {
   it("says what is left of a size, never below 0, and offers no more than that", () => {
@@ -33,6 +34,9 @@ describe("the store's rules", () => {
   it("reads an order's sales tax as added, included, none or not known", () => {
     expect(taxOf({ totalCents: 7600, takenCents: 8166, taxCents: 566 })).toEqual({ takenCents: 8166, taxCents: 566, added: true });
     expect(taxOf({ totalCents: 7600, takenCents: 7600, taxCents: 530 })).toEqual({ takenCents: 7600, taxCents: 530, added: false });
+    // With a discount: $76.00 of lines less $5.00 is the order's total, and the tax is added to that, or in it.
+    expect(taxOf({ totalCents: 7100, takenCents: 7668, taxCents: 568 })).toEqual({ takenCents: 7668, taxCents: 568, added: true });
+    expect(taxOf({ totalCents: 7100, takenCents: 7100, taxCents: 541 })).toEqual({ takenCents: 7100, taxCents: 541, added: false });
     expect(taxOf({ totalCents: 7600, takenCents: 7600, taxCents: 0 })).toEqual({ takenCents: 7600, taxCents: 0, added: false });
     expect(taxOf({ totalCents: 7600, takenCents: 7600, taxCents: null })).toBeNull();
     expect(taxOf({ totalCents: 7600, takenCents: null, taxCents: null })).toBeNull();
@@ -42,7 +46,65 @@ describe("the store's rules", () => {
     expect(payWords({ kind: "provider", plugin: square }, 5800)).toEqual({ button: "Pay $58.00 on Square", line: "You'll pay on Square's secure page, then come back here." });
     // The page may add sales tax: no amount the family may not end up paying.
     expect(payWords({ kind: "provider", plugin: square }, 5800, true)).toEqual({ button: "Pay on Square", line: "You'll pay on Square's secure page, which adds any sales tax before you pay. Then you'll come back here." });
+    // Two flags side by side: free alone, and free with taxed, both say there is nothing to pay.
+    const nothing = { button: "Place your order", line: "There's nothing to pay." };
+    expect(payWords({ kind: "provider", plugin: square }, 0, false, true)).toEqual(nothing);
+    expect(payWords({ kind: "provider", plugin: square }, 0, true, true)).toEqual(nothing);
     expect(payWords({ kind: "accounting", plugin: square }, 5800).button).toBe("Pay $58.00 online");
     expect(payWords({ kind: "table" }, 5800).button).toBe("Order now, pay at the booster table");
+  });
+});
+
+describe("a discount code's arithmetic (the discount codes spec, section 4)", () => {
+  const lines = [{ itemId: "hoodie", cents: 6400 }, { itemId: "ticket", cents: 1200 }];
+  const amount = (amountCents: number, itemIds: string[] | null = null) => ({ kind: "amount" as const, amountCents, percent: null, itemIds });
+  const percent = (n: number, itemIds: string[] | null = null) => ({ kind: "percent" as const, amountCents: null, percent: n, itemIds });
+  it("takes an amount off once an order, never more than what it applies to costs", () => {
+    expect(discountOf(amount(500), lines)).toBe(500);
+    expect(discountOf(amount(5000, ["ticket"]), lines)).toBe(1200);
+    expect(discountOf(amount(100000), lines)).toBe(7600);
+  });
+  it("takes a percentage of all it applies to together, rounded once to the nearest cent", () => {
+    // 10% of $0.35 three times is $0.105, 11 cents: rounding each line would make 12.
+    expect(discountOf(percent(10), [{ itemId: "a", cents: 35 }, { itemId: "b", cents: 35 }, { itemId: "c", cents: 35 }])).toBe(11);
+    expect(discountOf(percent(10, ["hoodie"]), lines)).toBe(640);
+    expect(discountOf(percent(100), lines)).toBe(7600);
+  });
+  it("doesn't work with none of its items there, nor on an empty bag, nor when it rounds to nothing", () => {
+    expect(discountOf(amount(500, ["scarf"]), lines)).toBe(0);
+    expect(discountOf(percent(50), [])).toBe(0);
+    expect(discountOf(percent(1), [{ itemId: "a", cents: 49 }])).toBe(0);
+  });
+  it("makes an order left with under 50 cents free, and one left with 50 cents not", () => {
+    expect(discountOf(amount(951), [{ itemId: "a", cents: 1000 }])).toBe(1000);
+    expect(discountOf(amount(950), [{ itemId: "a", cents: 1000 }])).toBe(950);
+  });
+  it("is in the bag's stamp, with its cents, and a bag with none keeps the stamp it had", () => {
+    const bag = [{ id: "1", optionId: "o", quantity: 1, forKey: "family", priceCents: 500 }];
+    const stamps = [bagStamp(bag), bagStamp(bag, { codeId: "c", cents: 100 }), bagStamp(bag, { codeId: "c", cents: 101 }), bagStamp(bag, { codeId: "d", cents: 100 })];
+    expect(new Set(stamps).size).toBe(4);
+    expect(bagStamp(bag, null)).toBe(stamps[0]);
+  });
+  it("says a free order has nothing to pay", () => {
+    expect(payWords({ kind: "table" }, 0, false, true)).toEqual({ button: "Place your order", line: "There's nothing to pay." });
+  });
+});
+
+describe("a discount code's words", () => {
+  it("reads the money off as staff type it, and nothing outside its bounds", () => {
+    for (const [raw, cents] of [["5", 500], ["$5.00", 500], [" 0.01 ", 1], ["1,000", 100000], ["1000.00", 100000]] as const) expect(typedOff("amount", raw), raw).toBe(cents);
+    for (const raw of ["", "0", "-5", "1000.01", "5.001", "five", "1e3", "10%"]) expect(typedOff("amount", raw), raw).toBeNull();
+    for (const [raw, n] of [["10", 10], ["100%", 100], ["1", 1]] as const) expect(typedOff("percent", raw), raw).toBe(n);
+    for (const raw of ["", "0", "101", "12.5", "-1", "$5"]) expect(typedOff("percent", raw), raw).toBeNull();
+  });
+  it("says what a code will do", () => {
+    const say = (kind: "amount" | "percent", off: string, items: string[] | null, onceEach = true) => codeSentence({ kind, off, items, onceEach });
+    expect(say("amount", "5", ["Band hoodie"])).toBe("Takes $5.00 off an order with a Band hoodie. Each family can use it once.");
+    expect(say("percent", "10", null, false)).toBe("Takes 10% off the whole bag. Each family can use it more than once.");
+    expect(say("percent", "10", ["Band hoodie", "Cap"])).toBe("Takes 10% off every Band hoodie and Cap in an order. Each family can use it once.");
+    expect(say("amount", "5", ["A", "B", "C", "D"])).toBe("Takes $5.00 off an order with any of the 4 items ticked. Each family can use it once.");
+    expect(say("percent", "10", ["A", "B", "C", "D"])).toBe("Takes 10% off the 4 items ticked. Each family can use it once.");
+    expect(say("amount", "", null)).toBeNull();
+    expect(say("amount", "5", [])).toBeNull();
   });
 });
