@@ -1065,7 +1065,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
   html:has(.record-page) :is(.tabs, .switch-family, footer, .no-print, .box-foot) { display: none; }
   .record-page .box { border: 0; box-shadow: none; background: none; padding-inline: 0; }
   /* Dark ink on paper, whatever the display mode. */
-  html:has(.record-page) { color-scheme: light; }
+  html:root:has(.record-page), html:root:has(.record-page) body { color-scheme: light; background: Canvas; }
   .record-page * { color: CanvasText; }
 }
 /* Staff signed forms: the matrix scrolls inside its box on a narrow screen, the names column staying put; hashes break anywhere. */

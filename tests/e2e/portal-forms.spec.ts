@@ -105,7 +105,12 @@ test("staff write a form, a parent signs it, and both can open what was signed",
   await expect(page.locator("nav.tabs")).toBeHidden();
   await expect(page.getByText("My family rides the bus both ways.")).toBeVisible();
   await page.screenshot({ path: `test-results/screenshots/portal-form-6-print-${p}.png`, fullPage: true });
-  await page.emulateMedia({ media: "screen" });
+  // From dark mode too: dark ink on white paper.
+  await page.emulateMedia({ media: "print", colorScheme: "dark" });
+  await page.screenshot({ path: `test-results/screenshots/portal-form-6-print-dark-${p}.png`, fullPage: true });
+  const ink = await page.getByText("My family rides the bus both ways.").evaluate((el) => getComputedStyle(el).color);
+  expect(ink).toBe("rgb(0, 0, 0)");
+  await page.emulateMedia({ media: "screen", colorScheme: "light" });
 
   // Staff open the same, with its record code.
   await context.clearCookies();
