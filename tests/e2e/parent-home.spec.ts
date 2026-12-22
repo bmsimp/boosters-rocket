@@ -95,7 +95,8 @@ test("Family shows the same students and details, the account, and the way to sw
   expect(res?.status()).toBe(200);
   await expect(page).toHaveTitle(/^Family · /);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
-  await expect(page.getByRole("region", { name: "Your students" }).getByRole("listitem")).toHaveText(STUDENTS);
+  // Health details are on in the seed (tests/e2e/health-seed.ts): each student is a card with the way to theirs.
+  for (const name of STUDENTS) await expect(page.getByRole("region", { name }).getByRole("link", { name: /^Health details/ })).toHaveAttribute("href", /^\/family\/health\//);
   await expect(page.getByRole("region", { name: "Your details" }).locator("dd")).toHaveText(["Zelda Quetzalcoatl", E2E_DETAILS.phone]);
   // The sign-in email is shown once, in Your account beside how it is used.
   await expect(page.getByRole("region", { name: "Your account" }).locator("dd")).toHaveText(["zelda@example.com"]);
