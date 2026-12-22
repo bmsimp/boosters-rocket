@@ -1,5 +1,5 @@
 {
-  "id": "9b202b11-0a8c-4047-8f2c-d2c0daec0546",
+  "id": "68c498d5-d279-40ab-9dc6-e98fea2627af",
   "prevId": "0828498f-6bdb-4b62-92e8-c1d788eacb39",
   "version": "7",
   "dialect": "postgresql",
@@ -3605,320 +3605,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.outside_calendar": {
-      "name": "outside_calendar",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "address_ciphertext": {
-          "name": "address_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "address_key_id": {
-          "name": "address_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "host": {
-          "name": "host",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shown_at": {
-          "name": "shown_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tried_at": {
-          "name": "tried_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failures": {
-          "name": "failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "last_code": {
-          "name": "last_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "events_found": {
-          "name": "events_found",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "events_left_off": {
-          "name": "events_left_off",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "added_by": {
-          "name": "added_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outside_calendar_added_by_staff_user_id_fk": {
-          "name": "outside_calendar_added_by_staff_user_id_fk",
-          "tableFrom": "outside_calendar",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "added_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "outside_calendar_name_length": {
-          "name": "outside_calendar_name_length",
-          "value": "char_length(\"outside_calendar\".\"name\") between 1 and 120"
-        },
-        "outside_calendar_counts": {
-          "name": "outside_calendar_counts",
-          "value": "\"outside_calendar\".\"failures\" >= 0 and \"outside_calendar\".\"events_found\" >= 0 and \"outside_calendar\".\"events_left_off\" >= 0"
-        },
-        "outside_calendar_code_while_failing": {
-          "name": "outside_calendar_code_while_failing",
-          "value": "(\"outside_calendar\".\"failures\" = 0) = (\"outside_calendar\".\"last_code\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outside_calendar_event": {
-      "name": "outside_calendar_event",
-      "schema": "",
-      "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "calendar_id": {
-          "name": "calendar_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "place": {
-          "name": "place",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "details": {
-          "name": "details",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "starts_on": {
-          "name": "starts_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_on": {
-          "name": "ends_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "all_day": {
-          "name": "all_day",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "time",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ends_at": {
-          "name": "ends_at",
-          "type": "time",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancelled": {
-          "name": "cancelled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "outside_calendar_event_calendar_ix": {
-          "name": "outside_calendar_event_calendar_ix",
-          "columns": [
-            {
-              "expression": "calendar_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "starts_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "outside_calendar_event_calendar_id_outside_calendar_id_fk": {
-          "name": "outside_calendar_event_calendar_id_outside_calendar_id_fk",
-          "tableFrom": "outside_calendar_event",
-          "tableTo": "outside_calendar",
-          "columnsFrom": [
-            "calendar_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "outside_calendar_event_days": {
-          "name": "outside_calendar_event_days",
-          "value": "\"outside_calendar_event\".\"ends_on\" >= \"outside_calendar_event\".\"starts_on\""
-        },
-        "outside_calendar_event_times": {
-          "name": "outside_calendar_event_times",
-          "value": "(\"outside_calendar_event\".\"all_day\" and \"outside_calendar_event\".\"starts_at\" is null and \"outside_calendar_event\".\"ends_at\" is null) or (not \"outside_calendar_event\".\"all_day\" and \"outside_calendar_event\".\"starts_at\" is not null and (\"outside_calendar_event\".\"ends_at\" is not null or \"outside_calendar_event\".\"ends_on\" = \"outside_calendar_event\".\"starts_on\"))"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outside_calendar_left_out": {
-      "name": "outside_calendar_left_out",
-      "schema": "",
-      "columns": {
-        "calendar_id": {
-          "name": "calendar_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outside_calendar_left_out_calendar_id_outside_calendar_id_fk": {
-          "name": "outside_calendar_left_out_calendar_id_outside_calendar_id_fk",
-          "tableFrom": "outside_calendar_left_out",
-          "tableTo": "outside_calendar",
-          "columnsFrom": [
-            "calendar_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "outside_calendar_left_out_calendar_id_title_pk": {
-          "name": "outside_calendar_left_out_calendar_id_title_pk",
-          "columns": [
-            "calendar_id",
-            "title"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.parent": {
       "name": "parent",
       "schema": "",
@@ -6778,6 +6464,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "count_invoices_from": {
+          "name": "count_invoices_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "position": {
           "name": "position",
           "type": "integer",
@@ -6856,6 +6548,10 @@
         "requirement_owed_cents": {
           "name": "requirement_owed_cents",
           "value": "\"requirement\".\"owed_cents\" is null or (\"requirement\".\"kind\" = 'payment' and \"requirement\".\"owed_cents\" > 0)"
+        },
+        "requirement_count_invoices_from": {
+          "name": "requirement_count_invoices_from",
+          "value": "\"requirement\".\"count_invoices_from\" is null or \"requirement\".\"kind\" = 'payment'"
         }
       },
       "isRLSEnabled": false

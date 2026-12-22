@@ -538,6 +538,12 @@ export type Slots = {
     waitingMs?: number;
   };
   /**
+   * Waiting orders that can never close by themselves, for Store orders (QuickBooks: nothing there is left to pay or
+   * void). Given the waiting orders on the page, it answers a press for each such order, by its id, drawn on its row for
+   * staff with Store.Orders.ReadWrite alone. The press is the plugin's own action, which checks everything again.
+   */
+  "store.stuckOrders": (orders: readonly { id: string; familyName: string }[]) => Promise<Map<string, ReactNode>>;
+  /**
    * The product of the books each item of the portal's own store sells to (slice P3: QuickBooks'), drawn as one more
    * field of Add an item and Change this item while the accounting plugin that fills it pays for the store. `save` runs
    * inside the item's save, in its transaction, and answers what changed for its audit row, or a refusal in words.

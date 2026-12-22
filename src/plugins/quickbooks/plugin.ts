@@ -224,6 +224,7 @@ export const quickbooks = {
       cancel: async (ref) => (await import("@/plugins/quickbooks/store/writes")).cancelStoreInvoice(ref),
       waitingMs: 7 * 86_400_000,
     },
+    "store.stuckOrders": async (orders) => (await import("@/plugins/quickbooks/store/close-press")).stuckOrderPresses(orders),
     // Until the portal's own store has moved into QuickBooks (section 9.5), each of its items sells to a product, as before.
     "store.itemProducts": {
       label: "QuickBooks product",

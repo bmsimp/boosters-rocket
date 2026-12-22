@@ -53,6 +53,8 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And staff portal sign-in (issue #312): the sign-in page, the set-up link's page, Settings, Staff and Staff sign-in.
  *
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
+ *
+ * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -601,6 +603,45 @@ test("payments by hand, for the owner to look at", async ({ page, context }, inf
   }
 });
 
+/** A payment's page with the day its invoices count from (issue #283): a day saved, and none. The seed is left as it was found. */
+test("a payment's Count invoices from, for the owner to look at", async ({ page }, info) => {
+  const [fee] = await sql`SELECT r.id, r.count_invoices_from, s.season_id FROM requirement r JOIN season_step s ON s.id = r.step_id WHERE r.title = 'Band fee'`;
+  const [source] = await sql`SELECT realm_id FROM family_money LIMIT 1`;
+  const feeId = fee!.id as string;
+  await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, realm_id) VALUES ('4101', 'Band fee', 'Service', true, 15000, ${source!.realm_id as string})`;
+  try {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/staff/seasons/${fee!.season_id as string}/requirements/${feeId}`);
+      const box = page.getByRole("region", { name: "Paid by" });
+      await box.getByLabel("Count invoices from").fill("2027-05-01");
+      await box.getByRole("button", { name: "Save product and date" }).click();
+      await expect(box.getByText("Saved.")).toBeVisible();
+      await expect(box.getByText(/^Met for a family .* dated .* or later, are all paid\./)).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`payment-count-from-${scheme}`, info.project.name));
+    }
+    // A day only partly typed is refused beside its field, and nothing is saved.
+    await page.getByLabel("Count invoices from").focus();
+    await page.keyboard.press("Backspace");
+    await page.getByRole("button", { name: "Save product and date" }).click();
+    await expect(page.getByText("Enter the whole date, or clear it.")).toBeVisible();
+    await expect(page.getByText("Saved.")).toHaveCount(0); // the last save's answer doesn't stand beside it
+    await settle(page);
+    await page.screenshot(shot("payment-count-from-part", info.project.name));
+    const [kept] = await sql`SELECT count_invoices_from::text AS day FROM requirement WHERE id = ${feeId}`;
+    expect(kept!.day).toBe("2027-05-01");
+    await sql`UPDATE requirement SET count_invoices_from = NULL WHERE id = ${feeId}`;
+    await page.reload();
+    await expect(page.getByLabel("Count invoices from")).toHaveValue("");
+    await settle(page);
+    await page.screenshot(shot("payment-count-from-none", info.project.name));
+  } finally {
+    await sql`UPDATE requirement SET count_invoices_from = ${fee!.count_invoices_from as string | null} WHERE id = ${feeId}`;
+    await sql`DELETE FROM qbo_item WHERE qbo_id = '4101'`;
+  }
+});
+
 test("Settings › Emails and one email open, for the owner to look at", async ({ page }, info) => {
   await page.goto("/staff/settings/emails");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Emails");
@@ -1143,6 +1184,53 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
   }
 });
 
+// Cancel this order for an order QuickBooks holds no invoice for (issue #188): Store orders with such an order, and its
+// confirm open, at each project's width; then its press refused, the answer under the page's head. The order and its
+// invoice's row are stored here and taken away after; the press is made with no QuickBooks token held, so nothing is
+// cancelled and nothing reaches Intuit.
+test("an order QuickBooks has no invoice for, for the owner to look at", async ({ page }, info) => {
+  const stuck = "57a0e000-0000-4000-8000-0000000000e3";
+  const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  try {
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, pay_plugin, provider_ref, created_at)
+      VALUES (${stuck}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'waiting', 3600, 'quickbooks', ${stuck}, now() - interval '9 days')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${stuck}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 2, 1800)`;
+    await sql`INSERT INTO qbo_store_invoice (order_id, family_id, customer_qbo_id, realm_id, state, invoice_qbo_id, invoice_sync_token, flag)
+      VALUES (${stuck}, ${own!.familyId}, '7700', ${REALM}, 'invoiced', '7703', '0', 'missing')`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/store/orders?show=waiting");
+      const row = page.getByRole("row").filter({ hasText: "$36.00" }).filter({ has: page.getByRole("button", { name: /^Cancel this order/ }) }).first();
+      await expect(row).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`store-no-invoice-${scheme}`, info.project.name));
+    }
+    const presses = page.getByRole("button", { name: /^Cancel this order/ });
+    const words = page.getByText("QuickBooks has no invoice for this order.");
+    for (let i = 0; i < await presses.count(); i++) {
+      await presses.nth(i).click();
+      if (await words.isVisible()) break;
+      await page.keyboard.press("Escape");
+    }
+    await expect(words).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/store-no-invoice-confirm-${info.project.name}.png` });
+    await withoutQuickBooksTokens(sql, async () => {
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel this order" }).click();
+      await expect(page.getByText("QuickBooks isn't connected, so this order's invoice couldn't be checked and nothing was cancelled.")).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await settle(page);
+      await page.screenshot(shot("store-no-invoice-refused", info.project.name));
+    });
+    expect((await sql`SELECT state FROM store_order WHERE id = ${stuck}`)[0]!.state).toBe("waiting");
+  } finally {
+    await sql`DELETE FROM qbo_store_invoice WHERE order_id = ${stuck}`;
+    await sql`DELETE FROM store_order_line WHERE order_id = ${stuck}`;
+    await sql`DELETE FROM store_order WHERE id = ${stuck}`;
+  }
+});
+
 // The QuickBooks-native store, slice Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9): Items
 // from QuickBooks with the seed's portal items listed as items from before, three sweatpants ticked (light, dark and at
 // 2560), Group as sizes open on them, Change store details, and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,
@@ -1584,6 +1672,45 @@ test("a season's requirements, the signed forms matrix and a shift's page, for t
   await expect(page).not.toHaveTitle(/^Sign up for a shift/);
   await settle(page);
   await page.screenshot(shot("shift-page", p));
+});
+
+/**
+ * Checking in with another guardian's place on the shift (issue #267): Zelda, a student and another guardian of the
+ * family, none checked in, on a shift of its own that is taken away after; then the shift's printed sheet. At both
+ * widths, light and dark. Nothing is pressed.
+ */
+test("checking in beside another guardian, and the check-in sheet, for the owner to look at", async ({ page, context }, info) => {
+  const { E2E_VOLUNTEER } = await import("./volunteer-seed");
+  const code = "e2eTwoGuardiansCheckInCode000000001";
+  const [shift] = await sql`INSERT INTO volunteer_shift (event_id, starts_at, ends_at, places, role, checkin_code)
+    SELECT event_id, starts_at, ends_at, 6, 'Popcorn', ${code} FROM volunteer_shift WHERE id = ${E2E_VOLUNTEER.openShift} RETURNING id`;
+  try {
+    const [zelda] = await sql`SELECT family_id, filler_parent_id AS id, filler_name AS name FROM volunteer_signup WHERE shift_id = ${E2E_VOLUNTEER.openShift} AND filler_kind = 'guardian' AND cancelled_at IS NULL`;
+    const [student] = await sql`SELECT id, name FROM student WHERE family_id = ${zelda!.family_id} AND active ORDER BY name LIMIT 1`;
+    await sql`INSERT INTO volunteer_signup (shift_id, family_id, signed_up_by, filler_kind, filler_parent_id, student_id, filler_name, created_at) VALUES
+      (${shift!.id}, ${zelda!.family_id}, ${zelda!.id}, 'guardian', ${zelda!.id}, NULL, ${zelda!.name}, now() - interval '3 minutes'),
+      (${shift!.id}, ${zelda!.family_id}, ${zelda!.id}, 'student', NULL, ${student!.id}, ${student!.name}, now() - interval '2 minutes'),
+      (${shift!.id}, ${zelda!.family_id}, gen_random_uuid(), 'guardian', gen_random_uuid(), NULL, 'Quincy Quetzalcoatl', now() - interval '1 minute')`;
+    const both = async (name: string) => {
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await settle(page);
+        await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+      }
+    };
+    await page.goto(`/staff/volunteer/check-in/${shift!.id}`);
+    await expect(page.getByText("Each guardian scans for themselves and for their students")).toBeVisible();
+    await both("check-in-sheet");
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/volunteer/check-in/${code}`);
+    await expect(page.getByText("Quincy Quetzalcoatl checks in from their own sign-in.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Check in me and my student", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Quincy/ })).toHaveCount(0);
+    await both("check-in-two-guardians");
+  } finally {
+    await sql`DELETE FROM volunteer_signup WHERE shift_id = ${shift!.id}`;
+    await sql`DELETE FROM volunteer_shift WHERE id = ${shift!.id}`;
+  }
 });
 
 /**
