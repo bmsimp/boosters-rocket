@@ -1,6 +1,6 @@
 # Add families from a spreadsheet — design
 
-**Status:** approved by the owner, 2026-12-22. Nothing is built.
+**Status:** approved by the owner, 2026-12-22, and built the same day (issue #259).
 **Issue:** #259. **Research:** #247.
 **Mock:** `design/mocks/getting-families-in/index.html`, screens 1 to 3, with the real words.
 **Changes:** section 10 of `2026-11-18-app-owned-families-design.md`, which left a spreadsheet import out of that change.

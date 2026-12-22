@@ -442,6 +442,19 @@ Built in slices P1 to P10, merged 2026-11-28 (PRs 118, 120 and 122 to 129). Test
 | A.29 | `tests/integration/plugin-migration.test.ts`: a database as today, migrated, then every page and job compared (section 6) | Changed | Not needed: the migration `0062_plugins_on` has run where it was needed, a new installation never runs it with data, and `plugins-on.test.ts` covers it |
 | A.30 | `tests/e2e/no-accounting.spec.ts`: setup with No accounting system, a family added by hand, a parent signing a form, at 390 and 1440 (section 8) | Built | `tests/e2e/no-accounting.spec.ts`, at 390 and 1440: setup chooses No accounting system, staff add a family, a student and a guardian by hand, the guardian signs in to a Home with no money, and Forms lists a form waiting. Browser runs never reach Documenso, so it ends at the form listed (issue 193); `setup-books.test.ts`, `families-no-books.test.ts` and `tests/e2e/parent-no-books.spec.ts` cover the parts in depth |
 
+## Add families from a spreadsheet
+
+`docs/superpowers/specs/2026-12-21-spreadsheet-import-design.md` (issue #259), for a club with no books.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| F.1 | On the Roster and at `/staff/roster/import` only while no books are on, for `Roster.Family.ReadWrite` (section 2) | Built | `src/app/staff/(app)/roster/import/`; `roster-import.test.ts` "while any books are on", "for staff who may not change families" |
+| F.2 | The template, and what is read: CSV, 1 MB, 500 rows, both encodings, three separators, headings by name (section 3) | Built | `src/lib/families/import-file.ts`; `tests/unit/import-file.test.ts` |
+| F.3 | The review's four parts; a family with a row to fix is left out whole, and two households with one name never merge (section 4) | Built | `import-file.test.ts` "for two households with one name"; `roster-import.test.ts` "saves nothing, and sorts families" |
+| F.4 | The save: sealed, in groups of 25, each family whole, each guardian not added named; the same file adds nobody twice (section 5) | Built, but a closed page stops after the group being saved, not the family | `src/lib/families/import-review.ts`; `roster-import.test.ts` "goes on group after group on one seal", "adds nobody twice from the same file", "once the portal has changed" |
+| F.5 | Staff-only modules, text only, audited with the press's id and never the file or its name (section 6) | Built | `page-guards.test.ts`; `roster-import.test.ts` "adds the ticked families whole, with their guardians and audit rows" |
+| F.6 | The whole walk in a browser at 390 and 1440 | Built | `tests/e2e/roster-import.spec.ts` |
+
 ## The club store
 
 `docs/superpowers/specs/2026-11-29-store-plugin-design.md`, as its section 9 and the owner's later decisions change it. Its
