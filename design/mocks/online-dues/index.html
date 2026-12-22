@@ -16,6 +16,7 @@
   .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
   .mock-phone main.wrap { padding-bottom: var(--s5); }
   .mock-total { display: flex; justify-content: space-between; font: var(--title-l); margin-top: var(--s4); font-variant-numeric: tabular-nums; }
+  .mock-line { display: flex; justify-content: space-between; margin-top: var(--s4); font-variant-numeric: tabular-nums; }
   .mock-table { overflow-x: auto; }
   .mock-table table { width: 100%; border-collapse: collapse; font: var(--body-m); }
   .mock-table th, .mock-table td { text-align: left; padding: var(--s3); border-bottom: 1px solid var(--outline-variant); vertical-align: top; }
@@ -29,23 +30,28 @@
   <h1 class="page-title">Fall 2027</h1>
   <section class="box" aria-labelledby="s1"><h2 id="s1">Step 2: Band camp</h2>
     <h3>Maya</h3><p>Band camp fee: <b>$150.00 owed</b>. Due August 1.</p>
-    <h3>Leo</h3><p>Band camp fee: <b>$150.00 owed</b>. Due August 1.</p>
+    <h3>Leo</h3><p>Band camp fee: <b>$90.00 left</b> of $150.00. Due August 1.</p>
     <div class="stack"><a class="btn btn-lg" href="#pay">Pay your dues</a></div>
   </section>
 </main></div>
 
 <hr class="mock-rule">
-<p class="mock-caption" id="pay"><b>Screen 2. Pay your dues.</b> Everything owed is ticked. The button carries the total.</p>
+<p class="mock-caption" id="pay"><b>Screen 2. Pay your dues.</b> Everything owed is ticked, and a parent can lower an amount. The button carries the total.</p>
 <div class="mock-phone"><main class="wrap single">
   <h1 class="page-title">Pay your dues</h1>
   <form class="box">
     <fieldset class="checks"><legend>What would you like to pay?</legend>
-      <label class="check"><input type="checkbox" checked> <span>Band camp fee, for Maya, $150.00</span></label>
-      <label class="check"><input type="checkbox" checked> <span>Band camp fee, for Leo, $150.00</span></label>
+      <label class="check"><input type="checkbox" checked> <span>Band camp fee, for Maya, $150.00 left</span></label>
     </fieldset>
-    <p class="mock-total"><span>Total</span><span>$300.00</span></p>
-    <div class="stack"><button class="btn btn-lg" type="button">Pay $300.00 on Stripe</button></div>
-    <p class="hint">You'll pay on Stripe's secure page, then come back here.</p>
+    <label class="field"><span>Pay now for Maya</span><input type="text" inputmode="decimal" value="$150.00"></label>
+    <fieldset class="checks" aria-label="Leo's dues">
+      <label class="check"><input type="checkbox" checked> <span>Band camp fee, for Leo, $90.00 left</span></label>
+    </fieldset>
+    <label class="field"><span>Pay now for Leo</span><input type="text" inputmode="decimal" value="$50.00"></label>
+    <p class="mock-line"><span>Online payment fee</span><span>$4.00</span></p>
+    <p class="mock-total"><span>Total</span><span>$204.00</span></p>
+    <div class="stack"><button class="btn btn-lg" type="button">Pay $204.00 on Stripe</button></div>
+    <p class="hint">You'll pay on Stripe's secure page, then come back here. The $4.00 fee is for paying online. Paying the club by check or cash has no fee.</p>
   </form>
 </main></div>
 
@@ -53,8 +59,8 @@
 <p class="mock-caption"><b>Screen 3. Coming back.</b> Paid, and still being checked.</p>
 <div class="mock-phone"><main class="wrap single">
   <h1 class="page-title">Your payment</h1>
-  <div class="notice notice-done" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><div class="notice-body"><span class="notice-word">Paid</span> Thank you. Your payment of $300.00 is in.</div></div>
-  <section class="box" aria-labelledby="s3"><h2 id="s3">What it was for</h2><p>Band camp fee, for Maya: $150.00</p><p>Band camp fee, for Leo: $150.00</p></section>
+  <div class="notice notice-done" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><div class="notice-body"><span class="notice-word">Paid</span> Thank you. Your payment of $204.00 is in.</div></div>
+  <section class="box" aria-labelledby="s3"><h2 id="s3">What it was for</h2><p>Band camp fee, for Maya: $150.00</p><p>Band camp fee, for Leo: $50.00. $40.00 is left.</p><p>Online payment fee: $4.00</p></section>
 </main></div>
 <div class="mock-phone"><main class="wrap single">
   <h1 class="page-title">Your payment</h1>
@@ -71,12 +77,14 @@
         <label class="choice"><input type="radio" name="p" checked><span><b>Track payments by hand</b><small>Staff mark a family paid, with the amount and date. Parents see paid or owed.</small></span></label>
         <label class="choice"><input type="radio" name="p"><span><b>Don't track payments</b><small>Payment requirements are hidden from parents and don't count toward a step.</small></span></label>
       </div></fieldset>
-    <fieldset class="setting" style="--cols:1"><legend>Can families pay online?</legend><p class="hint">They pay by card on the service's own page. The club pays its fee.</p>
+    <fieldset class="setting" style="--cols:1"><legend>Can families pay online?</legend><p class="hint">They pay by card on the service's own page.</p>
       <div class="choices">
         <label class="choice"><input type="radio" name="o"><span><b>No</b><small>Families pay the club directly, and staff mark it.</small></span></label>
         <label class="choice"><input type="radio" name="o" checked><span><b>Stripe</b><small>Connected for the club's store. Dues use the same account.</small></span></label>
         <label class="choice"><input type="radio" name="o"><span><b>Square</b><small>Not connected. You connect it next.</small></span></label>
       </div></fieldset>
+    <label class="field"><span>Online payment fee</span><input type="text" inputmode="decimal" value="$4.00"><small class="field-hint">Added to each online payment. Leave it empty for no fee.</small></label>
+    <fieldset class="checks"><legend>Before you charge a fee</legend><label><input type="checkbox" checked> <span>Families can also pay by check or cash, and we've checked our state allows this fee.</span></label></fieldset>
     <div class="box-foot"><button class="btn" type="button">Save how families pay</button></div>
   </form>
 </main>
@@ -87,14 +95,14 @@
   <h1 class="page-title">Dues payments</h1>
   <p class="lede">What families paid online.</p>
   <section class="box" aria-labelledby="s5"><h2 id="s5">Needs a look</h2>
-    <p><b>Rivera family, Band camp fee, $150.00.</b> Marked paid by hand on December 18, then paid on Stripe on December 20. Refund one on Stripe, or keep both.</p>
-    <div class="row-actions"><button class="btn btn-outlined" type="button">Keep both payments</button></div>
+    <p><b>Rivera family, Band camp fee, $150.00.</b> Marked paid by hand on December 18, then paid on Stripe on December 20. Refund the extra on Stripe, or keep it.</p>
+    <div class="row-actions"><button class="btn btn-outlined" type="button">Keep the extra</button></div>
   </section>
   <section class="box" aria-labelledby="s5b"><h2 id="s5b">All payments</h2>
-    <div class="mock-table"><table><thead><tr><th>Date</th><th>Family</th><th>For</th><th>Amount</th><th>State</th></tr></thead><tbody>
-      <tr><td>December 21</td><td>Ortiz family</td><td>Band camp fee, Maya and Leo</td><td class="num">$300.00</td><td>Paid on Stripe</td></tr>
-      <tr><td>December 20</td><td>Rivera family</td><td>Band camp fee, Ana</td><td class="num">$150.00</td><td>Paid on Stripe</td></tr>
-      <tr><td>December 19</td><td>Chen family</td><td>Band camp fee, Sam</td><td class="num">$150.00</td><td>Bank payment on its way</td></tr>
+    <div class="mock-table"><table><thead><tr><th>Date</th><th>Family</th><th>For</th><th>Dues</th><th>Fee</th><th>State</th></tr></thead><tbody>
+      <tr><td>December 21</td><td>Ortiz family</td><td>Band camp fee, Maya and Leo</td><td class="num">$200.00</td><td class="num">$4.00</td><td>Paid on Stripe</td></tr>
+      <tr><td>December 20</td><td>Rivera family</td><td>Band camp fee, Ana</td><td class="num">$150.00</td><td class="num">$4.00</td><td>Paid on Stripe</td></tr>
+      <tr><td>December 19</td><td>Chen family</td><td>Band camp fee, Sam</td><td class="num">$150.00</td><td class="num">$4.00</td><td>Bank payment on its way</td></tr>
     </tbody></table></div>
     <div class="box-foot"><button class="btn btn-outlined" type="button">Download payments</button></div>
   </section>
