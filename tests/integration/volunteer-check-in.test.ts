@@ -18,7 +18,7 @@ import VolunteerPage from "@/app/(parent)/volunteer/page";
 import SeasonPage from "@/app/(parent)/season/page";
 import { checkInAction } from "@/app/(parent)/volunteer/actions";
 import { resetDb } from "../helpers/db";
-import { FAMILY_A, FAMILY_B, seedSignedInParent, seedTwoFamilies } from "../helpers/parent";
+import { FAMILY_A, FAMILY_B, seedParentIn, seedSignedInParent, seedTwoFamilies } from "../helpers/parent";
 import { TWO_FAMILY_HOURS, seedEvent, seedSignup, shiftAround } from "../helpers/volunteer";
 import { recordOfCustomer } from "../helpers/app-records";
 
@@ -114,7 +114,7 @@ describe("invariant 8: a check-in code credits only the signed-in family's own s
     expect(await credits()).toEqual([]);
   });
 
-  it("checks in everyone of the family on the shift at once", async () => {
+  it("checks in the guardian and the family's students on the shift at once", async () => {
     const a = await seedSignedInParent(FAMILY_A);
     const shift = await openShift();
     await seedSignup({ shiftId: shift.id, familyQboId: FAMILY_A.family.qboId, signedUpBy: a.identity.parentId, guardianName: FAMILY_A.parent.name });
@@ -125,6 +125,110 @@ describe("invariant 8: a check-in code credits only the signed-in family's own s
     expect(await credits()).toHaveLength(2);
     expect(await checkInAction(shift.checkinCode, "all")).toEqual({ ok: true, message: "Everyone here is checked in already. Thank you for helping!" });
     expect(await credits()).toHaveLength(2);
+  });
+});
+
+/** One family with two guardians on a shift that is open now: Ansgar (signed in first), Sigrid, and any students asked for. */
+describe("a guardian checks in themselves and the family's students, never another guardian", () => {
+  const SIGRID = "Sigrid Secondguardian";
+  const THEIRS = `${SIGRID} checks in from their own sign-in.`;
+  const NOT_YOURS = { ok: false, errors: ["There's no one for you to check in here. Another guardian's place is theirs to check in, from their own sign-in."] };
+  async function twoGuardians() {
+    const a = await seedSignedInParent(FAMILY_A);
+    const second = await seedParentIn({ familyQboId: FAMILY_A.family.qboId, name: SIGRID, email: "sigrid.second@family-a.example" });
+    const shift = await openShift();
+    const place = (signedUpBy: string, who: { guardianName: string } | { student: { qboId: string; name: string } }) => seedSignup({ shiftId: shift.id, familyQboId: FAMILY_A.family.qboId, signedUpBy, ...who });
+    const page = async () => renderPage(CheckInPage, { params: { code: shift.checkinCode } });
+    return { a, second, shift, place, page };
+  }
+
+  it("refuses another guardian's place by its id, records nothing, and lets that guardian check it in", async () => {
+    const { a, second, shift, place, page } = await twoGuardians();
+    await place(a.identity.parentId, { guardianName: FAMILY_A.parent.name });
+    const hers = await place(second.identity.parentId, { guardianName: SIGRID });
+    asParent(a.identity);
+    // Listed with its status and whose it is to check in, and no button; the one press is the guardian's own.
+    const html = await page();
+    const text = textOf(html);
+    expect(text).toContain(`${SIGRID} Not checked in yet`);
+    expect(text).toContain(THEIRS);
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(text).toContain("Check me in");
+    expect(await checkInAction(shift.checkinCode, hers.id)).toEqual(NOT_FROM_PAGE);
+    expect(await credits()).toEqual([]);
+    expect(await audits("volunteer.checkin.create")).toEqual([]);
+
+    asParent(second.identity);
+    const own = textOf(await page());
+    expect(own).toContain("Check me in");
+    expect(own).toContain(`${FAMILY_A.parent.name} checks in from their own sign-in.`);
+    expect(await checkInAction(shift.checkinCode, hers.id)).toEqual({ ok: true, message: "Checked in: you. Thank you for helping!" });
+    expect(await credits()).toMatchObject([{ signupId: hers.id, createdBy: second.identity.parentId }]);
+  });
+
+  it("checks in a student whichever guardian signed them up", async () => {
+    const { a, second, shift, place, page } = await twoGuardians();
+    const student = await place(second.identity.parentId, { student: AZALEA! });
+    asParent(a.identity);
+    expect(textOf(await page())).toContain(`Check in ${AZALEA!.name}`);
+    expect(await checkInAction(shift.checkinCode, student.id)).toEqual({ ok: true, message: `Checked in: ${AZALEA!.name}. Thank you for helping!` });
+    expect(await credits()).toMatchObject([{ signupId: student.id, createdBy: a.identity.parentId }]);
+  });
+
+  it("checks in the guardian and the students at once, and leaves another guardian's place unchecked", async () => {
+    const { a, second, shift, place, page } = await twoGuardians();
+    const mine = await place(a.identity.parentId, { guardianName: FAMILY_A.parent.name });
+    const hers = await place(second.identity.parentId, { guardianName: SIGRID });
+    const student = await place(second.identity.parentId, { student: AZALEA! });
+    asParent(a.identity);
+    const before = textOf(await page());
+    expect(before).toContain("Check in me and my student");
+    expect(before).not.toContain("everyone");
+    expect(await checkInAction(shift.checkinCode, "all")).toEqual({ ok: true, message: `Checked in: you, ${AZALEA!.name}. Thank you for helping!` });
+    expect((await credits()).map((c) => c.signupId).sort()).toEqual([mine.id, student.id].sort());
+    expect(await audits("volunteer.checkin.create")).toHaveLength(2);
+    // Pressing again promises nothing about the place left out, and neither does the page.
+    expect(await checkInAction(shift.checkinCode, "all")).toEqual({ ok: true, message: "Everyone you can check in is checked in already. Thank you for helping!" });
+    const after = await page();
+    expect(after).not.toContain("<button");
+    expect(textOf(after)).toContain(THEIRS);
+    expect(textOf(after)).not.toContain("Everyone here is checked in");
+
+    asParent(second.identity);
+    expect(await checkInAction(shift.checkinCode, hers.id)).toMatchObject({ ok: true });
+    expect(textOf(await page())).toContain("Everyone here is checked in");
+  });
+
+  it("names only students in the press for all when the guardian has no place of their own", async () => {
+    const { a, second, place, page } = await twoGuardians();
+    await place(second.identity.parentId, { guardianName: SIGRID });
+    for (const student of [AURELIO!, AZALEA!]) await place(second.identity.parentId, { student });
+    asParent(a.identity);
+    expect(textOf(await page())).toContain("Check in my students");
+  });
+
+  it("offers no press for all when one place of theirs waits, and records nothing when only another guardian's is there", async () => {
+    const { a, second, shift, place, page } = await twoGuardians();
+    await place(second.identity.parentId, { guardianName: SIGRID });
+    asParent(a.identity);
+    const html = await page();
+    expect(html).not.toContain("<button");
+    expect(textOf(html)).toContain(THEIRS);
+    expect(await checkInAction(shift.checkinCode, "all")).toEqual(NOT_YOURS);
+    expect(await credits()).toEqual([]);
+    await place(a.identity.parentId, { student: AURELIO! });
+    expect((await page()).match(/<button/g)).toHaveLength(1);
+  });
+
+  it("says nothing of another guardian's own sign-in once check-in has closed", async () => {
+    const a = await seedSignedInParent(FAMILY_A);
+    const second = await seedParentIn({ familyQboId: FAMILY_A.family.qboId, name: SIGRID, email: "sigrid.second@family-a.example" });
+    const { shifts: [shift] } = await seedEvent({ inDays: -2, shifts: [{}] });
+    await seedSignup({ shiftId: shift!.id, familyQboId: FAMILY_A.family.qboId, signedUpBy: second.identity.parentId, guardianName: SIGRID });
+    asParent(a.identity);
+    const text = textOf(await renderPage(CheckInPage, { params: { code: shift!.checkinCode } }));
+    expect(text).toContain(`${SIGRID} Not checked in yet`);
+    expect(text).not.toContain("their own sign-in");
   });
 });
 

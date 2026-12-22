@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { getClubSettings } from "@/lib/settings/club";
-import { loadCheckInForMe, type CheckInView } from "@/lib/volunteer/check-in";
+import { loadCheckInForMe, type CheckInPerson, type CheckInView } from "@/lib/volunteer/check-in";
 import { NotSetUpBox } from "../../../family-boxes";
 import { checkInAction } from "../../actions";
 import { CheckInButton } from "../../volunteer-forms";
@@ -21,10 +21,21 @@ function closedWords(view: CheckInView): string | null {
 }
 
 /**
+ * The press for every place this guardian may check in. It says "everyone" only when that is so: with another
+ * guardian's place still waiting, it names the guardian and their students instead.
+ */
+function allLabel(waiting: CheckInPerson[], anotherWaits: boolean): string {
+  if (!anotherWaits) return "Check everyone in";
+  const students = waiting.filter((p) => p.who !== "You").length;
+  return students === waiting.length ? "Check in my students" : `Check in me and my student${students === 1 ? "" : "s"}`;
+}
+
+/**
  * The page a shift's check-in code opens (v1 spec §11.4). The code in the address is untrusted: one that opens no
  * shift answers 404. It shows the shift and the family's own people on it, and only inside the window (30 minutes
- * before the start until the end) offers a button for each; reading the page records nothing. Of anyone else on the
- * shift it shows nothing at all.
+ * before the start until the end) offers a button for the guardian's own place and each student's. Another guardian's
+ * place is listed with its status and no button: they check in from their own sign-in (issue #267). Reading the page
+ * records nothing. Of anyone else on the shift it shows nothing at all.
  */
 export default async function CheckInPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
@@ -36,7 +47,8 @@ export default async function CheckInPage({ params }: { params: Promise<{ code: 
   const view = await loadCheckInForMe(ctx, code);
   if (!view) notFound();
   const closed = closedWords(view);
-  const waiting = view.people.filter((p) => !p.checkedIn && !p.corrected);
+  const notIn = view.people.filter((p) => !p.checkedIn && !p.corrected);
+  const waiting = notIn.filter((p) => !p.anotherGuardian);
   return (
     <main className="wrap single volunteer-page">
       <PageHeader title="Check in" back={{ href: "/volunteer", label: "Back to Volunteer" }}
@@ -55,15 +67,17 @@ export default async function CheckInPage({ params }: { params: Promise<{ code: 
                   status={p.checkedIn ? { tone: "done", words: "Checked in" } : { tone: "neutral", words: p.corrected ? "Updated by the club" : "Not checked in yet" }}
                   detail={(p.corrected || (!p.checkedIn && view.state === "open")) && <>
                     {p.corrected && <p className="help">The club has updated this check-in. If something isn&apos;t right, please talk to {view.contact}.</p>}
-                    {!p.checkedIn && !p.corrected && view.state === "open" && (
+                    {!p.checkedIn && !p.corrected && view.state === "open" && (p.anotherGuardian ? (
+                      <p className="help">{p.who} checks in from their own sign-in.</p>
+                    ) : (
                       <CheckInButton label={p.who === "You" ? "Check me in" : `Check in ${p.who}`} act={checkInAction.bind(null, code, p.signupId)}
                         variant={waiting.length > 1 ? "tonal" : "filled"} />
-                    )}
+                    ))}
                   </>} />
               ))}
             </List>
             {view.state === "open" && waiting.length > 1 && (
-              <CheckInButton label="Check everyone in" act={checkInAction.bind(null, code, "all")} wide />
+              <CheckInButton label={allLabel(waiting, notIn.length > waiting.length)} act={checkInAction.bind(null, code, "all")} wide />
             )}
             {view.state === "open" && view.people.every((p) => p.checkedIn) && <Notice tone="done" live="none">Everyone here is checked in. Thank you for helping!</Notice>}
           </Announcer>
