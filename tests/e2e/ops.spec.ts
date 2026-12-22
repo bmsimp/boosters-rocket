@@ -38,7 +38,8 @@ test("the Health page tells an Admin what is working, in words, and that the add
   await expect(line("quickbooks")).toContainText("with the club's own Intuit app");
   // The version was fixed into the build: the package version, with the commit when the build knew it.
   await expect(line("version")).toContainText(/Running \d+\.\d+\.\d+( \([0-9a-f]{7,12}\))?\./);
-  await expect(page.getByText(`This portal's address is ${baseURL}.`)).toBeVisible();
+  await expect(page.getByText(`This portal's address is ${baseURL}, and sign-in, the links in emails and the installed app are all built on it.`)).toBeVisible();
+  await expect(page.getByText("Choose it for good: passkeys work only at this address, so changing it stops every one already made.")).toBeVisible();
   await expect(page.getByText("Your browser reached it at this same address.")).toBeVisible();
   await expect(page.getByText("These don't match.")).toHaveCount(0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
@@ -131,7 +132,7 @@ test("the audit log pages, filters by who and by day, and exports what was found
 test("the setup page shows the portal's address, and warns when the browser reached it under another one", async ({ page, baseURL }) => {
   execFileSync("node", ["scripts/setup-code.mjs", "--reopen"], { encoding: "utf8", env: process.env });
   await page.goto("/setup");
-  await expect(page.getByText(`This portal's address is ${baseURL}.`)).toBeVisible();
+  await expect(page.getByText(`This portal's address is ${baseURL}, and sign-in, the links in emails and the installed app are all built on it.`)).toBeVisible();
   await expect(page.getByText("Your browser reached it at this same address.")).toBeVisible();
   // The same server, reached by number instead of by name: a different address as far as sign-in and emailed links go.
   const other = `http://127.0.0.1:${e2ePort()}`;
@@ -139,6 +140,6 @@ test("the setup page shows the portal's address, and warns when the browser reac
   const warning = page.getByRole("alert").filter({ hasText: "These don't match." });
   await expect(warning).toBeVisible();
   await expect(warning).toContainText(`Your browser reached the portal at ${other}, but the portal believes its address is ${baseURL}.`);
-  await expect(warning).toContainText("APP_URL");
+  await expect(warning).toContainText("If people really use the first one, whoever installed the portal should set APP_URL to it in the server's env file and restart the portal. Any passkeys already made stop working when you do.");
   await sql`UPDATE setting SET value = ${sql.json(finishedState)} WHERE key = 'setup.state'`;
 });
