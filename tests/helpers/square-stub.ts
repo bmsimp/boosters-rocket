@@ -26,6 +26,8 @@ export type SquareStub = {
   links: Map<string, { id: string; orderId: string; key: string }>;
   /** Cents added to every price Square charges on a new payment link: a price changed at Square since the last read. */
   priceDrift: number;
+  /** The tax a club set on an item in Square, by variation: its percent, and whether it is already in the price. Applied only to an order that asks for it. */
+  taxes: Map<string, { percent: number; included?: boolean }>;
   /** A status every Square API request answers instead, once. */
   failNext: number | null;
   /** Run once before the seller is read back (/v2/merchants/me): something changing while a connect is under way. */
@@ -34,6 +36,8 @@ export type SquareStub = {
   /** Boosters Rocket Connect's side: the portal's registered key, the redemption codes it issued, and its forwarding key. */
   relay: { publicKey: string | null; issued: Map<string, { portalState: string; environment: string }>; started: { portal_state: string; environment: string }[] };
   pay(orderId: string, cents: number, status?: string): string;
+  /** What Square's page would charge for an order the portal made: its lines and any tax added. */
+  dueOn(orderId: string): number;
   refund(paymentId: string, cents: number): void;
   reset(): void;
   close(): Promise<void>;
@@ -70,10 +74,11 @@ export function stubCatalog(): Record<string, unknown>[] {
 export async function startSquareStub(): Promise<SquareStub> {
   let n = 0;
   const stub = {
-    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), priceDrift: 0, failNext: null, codes: new Set(),
+    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), priceDrift: 0, failNext: null, codes: new Set(),
     relay: { publicKey: null, issued: new Map(), started: [] },
   } as unknown as SquareStub;
   const fill = () => {
+    stub.taxes = new Map();
     stub.calls = [];
     stub.merchant = { id: STUB_MERCHANT, business_name: "FZN Band Boosters", country: "US", language_code: "en-US", currency: "USD", status: "ACTIVE", main_location_id: STUB_LOCATION };
     stub.locations = [
@@ -94,6 +99,7 @@ export async function startSquareStub(): Promise<SquareStub> {
     order.tenders = [...(order.tenders ?? []), { id: `T${n}`, payment_id: id, amount_money: { amount: cents, currency: "USD" } }];
     return id;
   };
+  stub.dueOn = (orderId) => (stub.orders.get(orderId)!.total_money as { amount: number }).amount;
   stub.refund = (paymentId, cents) => { stub.payments.get(paymentId)!.refunded_money = { amount: cents, currency: "USD" }; };
 
   const priceOf = (variationId: string): number | null => {
@@ -144,11 +150,19 @@ export async function startSquareStub(): Promise<SquareStub> {
       if (p === "/v2/online-checkout/payment-links" && req.method === "POST") {
         const key = String(b.idempotency_key);
         const again = [...stub.links.values()].find((l) => l.key === key);
-        const o = b.order as { location_id: string; reference_id: string; line_items: { catalog_object_id: string; quantity: string; note?: string }[] };
+        const o = b.order as { location_id: string; reference_id: string; line_items: { catalog_object_id: string; quantity: string; note?: string }[]; pricing_options?: { auto_apply_taxes?: boolean } };
         const orderId = again?.orderId ?? `SQORDER${++n}`;
         if (!again) {
           const lines = o.line_items.map((l, i) => ({ uid: `L${i}`, catalog_object_id: l.catalog_object_id, quantity: l.quantity, note: l.note, base_price_money: { amount: (priceOf(l.catalog_object_id) ?? 0) + stub.priceDrift, currency: "USD" } }));
-          stub.orders.set(orderId, { id: orderId, location_id: o.location_id, reference_id: o.reference_id, state: "OPEN", line_items: lines, source: { name: "Boosters Rocket" } });
+          // As Square's guide to orders says: the catalog's taxes are applied only when the order asks for them.
+          let sum = 0, added = 0, tax = 0;
+          for (const l of lines) {
+            const cost = l.base_price_money.amount * Number(l.quantity), t = o.pricing_options?.auto_apply_taxes === true ? stub.taxes.get(l.catalog_object_id) : undefined;
+            const part = !t ? 0 : t.included ? Math.round(cost - cost / (1 + t.percent / 100)) : Math.round((cost * t.percent) / 100);
+            sum += cost; tax += part; if (!t?.included) added += part;
+          }
+          stub.orders.set(orderId, { id: orderId, location_id: o.location_id, reference_id: o.reference_id, state: "OPEN", line_items: lines, source: { name: "Boosters Rocket" },
+            total_tax_money: { amount: tax, currency: "USD" }, total_money: { amount: sum + added, currency: "USD" } });
           stub.links.set(`LINK${n}`, { id: `LINK${n}`, orderId, key });
         }
         const link = [...stub.links.values()].find((l) => l.orderId === orderId)!;

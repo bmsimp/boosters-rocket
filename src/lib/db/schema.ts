@@ -2228,7 +2228,8 @@ export const storeBagLine = pgTable("store_bag_line", {
  * paid on (the store plugin, or the books for the portal's store; null at the booster table), `provider_ref` that
  * plugin's own id for it once the page is made, and `pay_url` the page (a waiting order's way back to it). Its state moves only forward:
  * waiting or table, then paid, or closed unpaid (expired, cancelled); a paid one may become refunded. Picking up is
- * marked by staff beside it.
+ * marked by staff beside it. `taken_cents` and `tax_cents` are what the plugin says it took and the sales tax in it, as
+ * read back from it, never worked out here: null until then, when it didn't say, and for an order paid before they were kept.
  */
 export const storeOrder = pgTable("store_order", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2240,6 +2241,8 @@ export const storeOrder = pgTable("store_order", {
   payPlugin: text("pay_plugin"),
   providerRef: text("provider_ref"),
   payUrl: text("pay_url"),
+  takenCents: integer("taken_cents"),
+  taxCents: integer("tax_cents"),
   paidAt: timestamp("paid_at", { withTimezone: true }),
   closedAt: timestamp("closed_at", { withTimezone: true }),
   pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
@@ -2262,6 +2265,8 @@ export const storeOrder = pgTable("store_order", {
   check("store_order_total", sql`${t.totalCents} >= 0`),
   check("store_order_paid_at", sql`(${t.paidAt} is null) = (${t.state} in ('waiting', 'table', 'expired', 'cancelled'))`),
   check("store_order_paid_by_hand", sql`(${t.paidBy} is null) = (${t.paidCents} is null) and (${t.paidBy} is null) = (${t.paidOn} is null) and (${t.paidBy} is null or (${t.state} in ('paid', 'refunded') and ${t.payPlugin} is null and ${t.paidCents} >= 0))`),
+  check("store_order_taken", sql`${t.takenCents} is null or (${t.state} in ('paid', 'refunded') and ${t.payPlugin} is not null and ${t.takenCents} >= 0)`),
+  check("store_order_tax", sql`${t.taxCents} is null or (${t.takenCents} is not null and ${t.taxCents} between 0 and ${t.takenCents})`),
   check("store_order_cancelled_by", sql`${t.cancelledBy} is null or ${t.state} = 'cancelled'`),
   check("store_order_staff_note", sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 500`),
   check("store_order_picked_up_together", sql`(${t.pickedUpAt} is null) = (${t.pickedUpBy} is null) and (${t.pickedUpAt} is null or ${t.state} in ('paid', 'refunded'))`),

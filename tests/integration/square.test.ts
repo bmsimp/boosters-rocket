@@ -24,6 +24,10 @@ import { beginSquareConnect, completeSquareConnect, squareSession, type SquareOp
 import { beginSquareConnectAction, disconnectSquareAction, saveSquareAppAction, saveSquareWayAction } from "@/plugins/square/actions";
 import { POST as webhook } from "@/app/api/store/webhook/[key]/route";
 import { GET as callback } from "@/app/api/square/callback/route";
+import BagPage from "@/app/(parent)/store/bag/page";
+import StoreOrderPage from "@/app/(parent)/store/orders/[orderId]/page";
+import StoreOrdersPage from "@/app/staff/(app)/store/orders/page";
+import { ordersCsv } from "@/lib/store/table";
 import SquareSettingsPage from "@/app/staff/(app)/settings/square/page";
 import StoreSettingsPage from "@/app/staff/(app)/settings/store/page";
 import { resetDb, seedStaff } from "../helpers/db";
@@ -224,7 +228,7 @@ describe("checkout", () => {
       order: { location_id: "LSTUBMAIN0001", reference_id: r.orderId, line_items: [
         { catalog_object_id: "VARYM", quantity: "2", note: `For ${(await firstStudent(a)).name!.split(" ")[0]}` },
         { catalog_object_id: "VARCAP", quantity: "1", note: "For the family" },
-      ] },
+      ], pricing_options: { auto_apply_taxes: true } },
       checkout_options: { redirect_url: `http://localhost:3000/store/orders/${r.orderId}`, ask_for_shipping_address: false, allow_tipping: false },
     });
     // No email, no family name, no last name.
@@ -285,7 +289,7 @@ describe("the webhook and the read-back", () => {
     expect((await post(body, { "x-square-hmacsha256-signature": signSquare(body) })).status).toBe(200);
     expect(await stateOf(o.mine)).toBe("waiting");
     const total = (await db.select().from(storeOrder).where(eq(storeOrder.id, o.mine)))[0]!.totalCents;
-    stub.pay(o.mineRef, total + 290); // with Square's sales tax
+    stub.pay(o.mineRef, total + 290); // more than the total, as with sales tax
     expect((await post(body, { "x-square-hmacsha256-signature": signSquare(body) })).status).toBe(200);
     expect(await stateOf(o.mine)).toBe("paid");
     expect(await stateOf(o.theirs)).toBe("waiting");
@@ -371,6 +375,103 @@ describe("the webhook and the read-back", () => {
   });
 });
 
+describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md, slice T1)", () => {
+  /** Family A's order for two shirts ($36.00) and a cap ($15.00), paid in full on Square's page and read back. */
+  async function paidWithTax(): Promise<{ id: string; ref: string; payment: string }> {
+    const o = await twoWaiting();
+    const payment = stub.pay(o.mineRef, stub.dueOn(o.mineRef));
+    await readBackOrders();
+    return { id: o.mine, ref: o.mineRef, payment };
+  }
+  const row = async (id: string) => (await db.select().from(storeOrder).where(eq(storeOrder.id, id)))[0]!;
+  const orderPage = (id: string) => renderPage(StoreOrderPage as Page, { params: { orderId: id } });
+
+  it("asks Square for each item's own tax, says so before paying, and shows what was added once paid, to that family alone", async () => {
+    stub.taxes.set("VARYM", { percent: 7.5 });
+    await bagged();
+    asParent(a.identity);
+    const bag = await renderPage(BagPage as Page);
+    expect(bag).toContain("Total before tax");
+    expect(bag).toContain(">Pay on Square<");
+    expect(bag).toContain("which adds any sales tax before you pay. Then you&#x27;ll come back here.");
+    const r = await checkoutBag(who(a), (await myBag(a.identity.familyId, await storeWhere())).stamp);
+    if (!r.ok) throw new Error("checkout failed");
+    const waiting = await orderPage(r.orderId);
+    expect(waiting).toContain("Total before tax");
+    expect(waiting).not.toContain("Any sales tax was added");
+    const ref = (await row(r.orderId)).providerRef!;
+    expect(stub.dueOn(ref)).toBe(5370);
+    stub.pay(ref, 5370);
+    await readBackOrders();
+    expect(await row(r.orderId)).toMatchObject({ state: "paid", totalCents: 5100, takenCents: 5370, taxCents: 270, paidCents: null });
+    expect((await audits("store.order.paid"))[0]!.after).toMatchObject({ paidCents: 5370, taxCents: 270 });
+    const paid = await orderPage(r.orderId);
+    expect(paid).toContain("Sales tax");
+    expect(paid).toContain("$2.70");
+    expect(paid).toContain("Total paid");
+    expect(paid).toContain("$53.70");
+    expect(paid).not.toContain("Any sales tax was added");
+    asParent(b.identity);
+    expect(await pageOutcome(StoreOrderPage as Page, { params: { orderId: r.orderId } })).toEqual({ notFound: true });
+  });
+
+  it("shows staff what Square took with the tax under it, and downloads both on the order's first line only", async () => {
+    stub.taxes.set("VARYM", { percent: 7.5 });
+    await paidWithTax();
+    asStaff(admin);
+    const html = await renderPage(StoreOrdersPage as Page);
+    expect(html).toContain("$53.70");
+    expect(html).toContain("$2.70 sales tax");
+    const { lines } = await ordersCsv("ready");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]!.trim()).toMatch(/\$2\.70"?,"?\$53\.70"?$/);
+    expect(lines[1]!.trim()).toMatch(/,(""|),(""|)$/);
+  });
+
+  it("says a tax already in the price is included, and nothing of tax when there was none", async () => {
+    stub.taxes.set("VARYM", { percent: 7.5, included: true });
+    const o = await paidWithTax();
+    expect(await row(o.id)).toMatchObject({ state: "paid", takenCents: 5100, taxCents: 251 });
+    asParent(a.identity);
+    let html = await orderPage(o.id);
+    expect(html).toContain("Includes $2.51 sales tax.");
+    expect(html).toContain("$51.00");
+    await db.update(storeOrder).set({ taxCents: 0 }).where(eq(storeOrder.id, o.id));
+    html = await orderPage(o.id);
+    expect(html).toContain("Total paid");
+    expect(html.toLowerCase()).not.toContain("sales tax");
+  });
+
+  it("keeps a tax Square doesn't give in US dollars as not known, never 0, and says so as before", async () => {
+    const o = await twoWaiting();
+    stub.orders.get(o.mineRef)!.total_tax_money = { amount: 270, currency: "CAD" };
+    stub.pay(o.mineRef, 5370);
+    await readBackOrders();
+    expect(await row(o.mine)).toMatchObject({ state: "paid", takenCents: 5370, taxCents: null });
+    asParent(a.identity);
+    const html = await orderPage(o.mine);
+    expect(html).toContain("Any sales tax was added on the payment page; your receipt has it.");
+    expect(html).toContain("$51.00");
+  });
+
+  it("still never marks paid an order paid below its total, whatever its tax", async () => {
+    stub.taxes.set("VARYM", { percent: 7.5 });
+    const o = await twoWaiting();
+    stub.pay(o.mineRef, 5099);
+    await readBackOrders();
+    expect(await row(o.mine)).toMatchObject({ state: "waiting", takenCents: null, taxCents: null });
+  });
+
+  it("keeps the tax as it was charged when the order is refunded", async () => {
+    stub.taxes.set("VARYM", { percent: 7.5 });
+    const o = await paidWithTax();
+    stub.refund(o.payment, 5370);
+    stub.orders.get(o.ref)!.total_tax_money = { amount: 0, currency: "USD" };
+    await readBackOrders();
+    expect(await row(o.id)).toMatchObject({ state: "refunded", takenCents: 5370, taxCents: 270 });
+  });
+});
+
 describe("disconnect", () => {
   it("is refused while an order waits on Square, then clears the tokens and revokes them", async () => {
     await twoWaiting();
@@ -397,6 +498,7 @@ describe("the screens, and Square off", () => {
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt; Boosters");
     expect(html).not.toContain("<script>alert(1)");
     expect(html).toContain("Booster table");
+    expect(html).toContain("Square adds the sales tax set on each item there.");
     expect(html).toContain("Disconnect Square");
     html = await renderPage(SquareSettingsPage as Page, { searchParams: { error: "currency" } });
     expect(html).toContain("doesn&#x27;t take US dollars");

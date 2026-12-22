@@ -79,9 +79,16 @@ export async function payWayOf(w: StoreWhere, tx?: Tx, forBag?: { familyId: AppF
 /** A name's possessive: "QuickBooks'", "Square's". */
 export const possessive = (name: string): string => (name.endsWith("s") ? `${name}'` : `${name}'s`);
 
-/** The checkout button's words, and the one line by it saying where the family will pay (the mock's table). */
-export function payWords(way: PayWay, totalCents: number): { button: string; line: string } {
+/** Whether the page a family pays on may add sales tax to the total, for the words of the bag and of a waiting order. */
+export const mayAddTax = async (plugin: Plugin | null | undefined): Promise<boolean> => (await plugin?.slots["store.checkout"]?.mayAddTax?.()) ?? false;
+
+/**
+ * The checkout button's words, and the one line by it saying where the family will pay (the mock's table). `taxed`: the
+ * store service's page may add sales tax (mayAddTax()), so the button names no amount the family may not end up paying.
+ */
+export function payWords(way: PayWay, totalCents: number, taxed = false): { button: string; line: string } {
   const amount = formatMoney(totalCents);
+  if (way.kind === "provider" && taxed) return { button: `Pay on ${way.plugin.name}`, line: `You'll pay on ${way.plugin.name}'s secure page, which adds any sales tax before you pay. Then you'll come back here.` };
   if (way.kind === "provider") return { button: `Pay ${amount} on ${way.plugin.name}`, line: `You'll pay on ${way.plugin.name}'s secure page, then come back here.` };
   if (way.kind === "accounting") return { button: `Pay ${amount} online`, line: `We'll make an invoice from the club. You'll pay it on ${possessive(way.plugin.nouns?.books ?? way.plugin.name)} secure page, then come back to your order.` };
   return { button: "Order now, pay at the booster table", line: "We'll save your order. Pay when you pick it up." };

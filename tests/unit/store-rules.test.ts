@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { leftOf, offerUpTo, orderWords, priceFrom, sourceText, MAX_QUANTITY } from "@/lib/store/rules";
+import { leftOf, offerUpTo, orderWords, priceFrom, sourceText, taxOf, MAX_QUANTITY } from "@/lib/store/rules";
 import { payWords } from "@/lib/store/where";
 import type { Plugin } from "@/plugins/types";
 
@@ -30,9 +30,18 @@ describe("the store's rules", () => {
     expect(sourceText("abcdef", 3)).toBe("abc");
     expect(sourceText(42, 10)).toBe("");
   });
+  it("reads an order's sales tax as added, included, none or not known", () => {
+    expect(taxOf({ totalCents: 7600, takenCents: 8166, taxCents: 566 })).toEqual({ takenCents: 8166, taxCents: 566, added: true });
+    expect(taxOf({ totalCents: 7600, takenCents: 7600, taxCents: 530 })).toEqual({ takenCents: 7600, taxCents: 530, added: false });
+    expect(taxOf({ totalCents: 7600, takenCents: 7600, taxCents: 0 })).toEqual({ takenCents: 7600, taxCents: 0, added: false });
+    expect(taxOf({ totalCents: 7600, takenCents: 7600, taxCents: null })).toBeNull();
+    expect(taxOf({ totalCents: 7600, takenCents: null, taxCents: null })).toBeNull();
+  });
   it("words the checkout by where the family pays", () => {
     const square = { name: "Square" } as Plugin;
     expect(payWords({ kind: "provider", plugin: square }, 5800)).toEqual({ button: "Pay $58.00 on Square", line: "You'll pay on Square's secure page, then come back here." });
+    // The page may add sales tax: no amount the family may not end up paying.
+    expect(payWords({ kind: "provider", plugin: square }, 5800, true)).toEqual({ button: "Pay on Square", line: "You'll pay on Square's secure page, which adds any sales tax before you pay. Then you'll come back here." });
     expect(payWords({ kind: "accounting", plugin: square }, 5800).button).toBe("Pay $58.00 online");
     expect(payWords({ kind: "table" }, 5800).button).toBe("Order now, pay at the booster table");
   });

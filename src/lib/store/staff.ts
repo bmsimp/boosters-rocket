@@ -10,7 +10,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
-import { leftOf, STORE_WHERE_KEY, type OrderState } from "./rules";
+import { leftOf, STORE_WHERE_KEY, taxOf, type OrderState } from "./rules";
 import { booksCatalog, holdStoreWhere, sourceOf, storedWhere, storeWhere } from "./where";
 import { GROUP_PREFIX } from "./sync";
 
@@ -164,6 +164,8 @@ export type OrdersShown = "waiting" | "ready" | "picked" | "all";
 /** An order as Store orders lists it: the family by its record's name, for whom, the items in words, and where it stands. */
 export type StaffOrder = {
   id: string; familyId: AppFamilyId; familyName: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; paidAt: Date | null;
+  /** What the store service took and the sales tax in it, as it said; null when it isn't known. */
+  tax: ReturnType<typeof taxOf>;
   forNames: string; items: string;
 };
 
@@ -183,7 +185,7 @@ export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder
     const mine = lines.filter((l) => l.orderId === o.id);
     return {
       id: o.id, familyId: o.familyId, familyName: recordNameWords(familyName, "family"), state: o.state, pickedUp: o.pickedUpAt !== null,
-      totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt,
+      totalCents: o.totalCents, tax: taxOf(o), placedAt: o.createdAt, paidAt: o.paidAt,
       forNames: [...new Set(mine.map((l) => l.forName))].join(", "),
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "),
     };

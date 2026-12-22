@@ -16,8 +16,8 @@ const failed = { ok: false as const, errors: [ACTION_FAILED] };
  * server says: the payment page (a full load, on the store's own site) or the order's own page. Every press is
  * aria-disabled while busy, never disabled.
  */
-export function BagLines({ lines, totalCents, stamp, ready, button, line, setQuantity, checkout }: {
-  lines: Line[]; totalCents: number; stamp: string; ready: boolean; button: string; line: string;
+export function BagLines({ lines, totalCents, stamp, ready, totalLabel, button, line, setQuantity, checkout }: {
+  lines: Line[]; totalCents: number; totalLabel: string; stamp: string; ready: boolean; button: string; line: string;
   setQuantity: (lineId: string, quantity: number) => Promise<Done>;
   checkout: (seenStamp: string) => Promise<{ ok: true; go: string } | { ok: false; errors: string[] }>;
 }) {
@@ -56,7 +56,7 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
             } />
         ))}
       </List>
-      <ListTotal label="Total" amount={formatMoney(totalCents)} />
+      <ListTotal label={totalLabel} amount={formatMoney(totalCents)} />
       {blocked.length > 0 && (
         <Notice tone="warning" live="none">
           {blocked.length === 1 ? "One line can't be checked out as it is." : `${blocked.length} lines can't be checked out as they are.`} Remove {blocked.length === 1 ? "it" : "them"}

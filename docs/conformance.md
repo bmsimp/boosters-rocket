@@ -15,7 +15,8 @@ the "Sign-in" entry of section 9, open questions 20 to 36, Appendix A under "Sig
 in", as the sign-in release built them; and, for how the portal connects to QuickBooks,
 `docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md` (rows 8.1.5 to 8.1.9, 14.7 and 14.9); and,
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
-for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows).
+for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows), with its sales tax as
+`docs/superpowers/specs/2026-12-22-store-sales-tax-design.md` has it.
 
 One row per requirement. **Built** means code and a test that would fail without it. **Partly built** means code with
 no test, or a test that covers only part. **Missing** means no code. **Changed** and **Dropped** mean a later spec or the
@@ -42,10 +43,10 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 48 | 3 | 2 | 3 | 3 |
+| The club store | 49 | 3 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **294** | **8** | **2** | **22** | **8** |
+| **All** | **295** | **8** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -517,6 +518,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.33 | Items, sizes, prices and stock from Square, at the location connected (1, 4) | Built | `square.test.ts` "copies the items sold at the location…", "keeps the items it has when Square can't be read" |
 | S.34 | One payment link for the whole bag, refused when Square would charge another price (4) | Built | `square.test.ts` "makes one payment link for the whole bag…", "refuses, closing the link and giving the bag back…" |
 | S.35 | Paid by Square's notice or the 15-minute read-back, for the right family only (1, 4, 5) | Built | `square.test.ts` "marks paid only the family whose order Square says is paid…", "answers 404 and changes nothing for a forged…", "never attaches an order the portal didn't make…", "takes a notice passed on by the relay only…", "never closes an old order that has a payment on it" |
+| S.60 | Square is asked for each item's own sales tax; what it took and the tax in it are read back, kept and shown to the family and staff, never worked out (the sales tax spec, T1) | Built | `src/plugins/square/checkout.ts`, `orders.ts`; `takenOf()` (`src/lib/store/apply.ts`); `square.test.ts` "sales tax…". A taxed sandbox payment is S.37's |
 | S.36 | Disconnect, refused while an order waits; nothing of Square's while the store is elsewhere (4) | Built | `square.test.ts` "is refused while an order waits on Square…", "while the store isn't in Square…" |
 | S.37 | Against Square's sandbox: an order paid there reads paid for the right family only (6, P1) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 1 to 3 |
 
@@ -529,7 +531,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.40 | Active Products and their Prices, a Price's nickname its size; the stock count is the portal's (1, 3, 4) | Built | `src/plugins/stripe/catalog.ts`, `stock.ts`; `store-stripe.test.ts` "keeps the stock staff set when products are read again…" |
 | S.41 | One Checkout Session for the whole order, closed when its subtotal isn't the order's (4) | Built | `store-stripe.test.ts` "makes one Session for the whole order…", "closes a Session whose subtotal isn't the order's at once…" |
 | S.42 | Paid, expired and refunded as Stripe says when asked again; Disconnect waits for open orders (4, 5) | Built | `store-stripe.test.ts` "marks an order paid only when Stripe, asked again…", "the worker reads a waiting order back…", "a bank debit still clearing stays waiting…", "never attaches a Session the portal didn't make…", "Disconnect waits for orders waiting on Stripe" |
-| S.43 | Stripe Tax, for a club that has turned it on (1) | Missing | `src/plugins/stripe/checkout.ts` never asks for it, so a Stripe order carries no sales tax |
+| S.43 | Stripe Tax, for a club that has turned it on (1) | Missing | `src/plugins/stripe/checkout.ts` never asks for it, so a Stripe order carries no sales tax. The sales tax spec's slice T2 |
 | S.44 | Against Stripe's test mode: the same as S.37 (6, P2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 4 to 6 |
 
 ### In QuickBooks
@@ -600,7 +602,7 @@ Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
 | I.11 | A warning from setup (or a test that holds the runbook's) that a change of `APP_URL` stops every passkey | An hour for a test of the runbook's sentence; more for a warning in setup | `tests/unit/runbooks.test.ts`, or `src/app/setup/` |
 | S.13 | A photo from Square or Stripe, copied into the portal | A day: Square's address is read already; Stripe's isn't. The copy goes through `checkPhoto()` | `src/lib/store/sync.ts`, `photos.ts`, `src/plugins/stripe/catalog.ts` |
 | S.15, S.16, S.18 | A test for Move up and Move down, for Undo picked up, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
-| S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day, and an owner decision first: the portal asks for the price alone | `src/plugins/stripe/checkout.ts` |
+| S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day: the owner decided on Stripe Tax (2026-12-22), the sales tax spec's slice T2 | `src/plugins/stripe/checkout.ts` |
 
 ## Fixed in this step
 
