@@ -610,6 +610,13 @@
       "when": 1797971810673,
       "tag": "0086_sign_in_the_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797973816408,
+      "tag": "0087_store_item_photo_url",
+      "breakpoints": true
     }
   ]
 }

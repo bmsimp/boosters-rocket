@@ -2232,7 +2232,8 @@ export const calendarMail = pgTable("calendar_mail", {
  * what a camera writes about where and when it was taken stripped before it is kept (src/lib/store/photos.ts). Held by
  * the staff member whose Add an item or Change this item form uploaded it (`held_by`) until the item is saved with it;
  * then `held_by` is null and an item names it. A held photo no item names is cleared by the daily clean-up after a day,
- * and a photo an item stops naming is deleted with the save. Served by the portal's own routes, never from elsewhere.
+ * and a photo an item stops naming is deleted with the save. A photo the portal copied from a store plugin's item
+ * (src/lib/store/photo-copy.ts) is saved with its item and never held. Served by the portal's own routes, never from elsewhere.
  */
 export const storePhoto = pgTable("store_photo", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2260,6 +2261,9 @@ export const storeItem = pgTable("store_item", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   photoId: uuid("photo_id").references(() => storePhoto.id, { onDelete: "restrict" }),
+  // Where the photo was copied from, when the portal copied it from the item's source (src/lib/store/photo-copy.ts): an
+  // unchanged address is never fetched again. Null for a photo staff added, and for none. Never sent to a page.
+  photoUrl: text("photo_url"),
   shown: boolean("shown").notNull().default(false),
   place: integer("place").notNull().default(0),
   // Sizes kept in the portal on one item of the source (the store spec's section 9.3, "Sizes here"): its sizes have no
@@ -2278,6 +2282,7 @@ export const storeItem = pgTable("store_item", {
   check("store_item_source_id", sql`(${t.source} = 'portal') = (${t.sourceId} is null)`),
   check("store_item_name_length", sql`char_length(${t.name}) between 1 and 200`),
   check("store_item_description_length", sql`char_length(${t.description}) <= 4000`),
+  check("store_item_photo_url_length", sql`char_length(${t.photoUrl}) <= 1000`),
 ]);
 
 /**

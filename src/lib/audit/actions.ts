@@ -359,6 +359,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "store.order.unmarked_paid": "A store order's payment by hand undone by staff, its pieces held for it again",
   "store.orders.downloaded": "Store orders downloaded as a CSV file by staff (counts only)",
   "store.orders.family.read": "One family's store orders read by staff on its page",
+  "store.photo.copied": "A store item's photo copied from the store service",
   "store.photo.upload": "A photo uploaded for a store item's form",
   "store.stock.set": "How many of each size of a store item the club has, set by staff",
   "store.where.changed": "Where the club's store is changed by an Admin",

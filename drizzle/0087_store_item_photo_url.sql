@@ -1,0 +1,2 @@
+ALTER TABLE "store_item" ADD COLUMN "photo_url" text;--> statement-breakpoint
+ALTER TABLE "store_item" ADD CONSTRAINT "store_item_photo_url_length" CHECK (char_length("store_item"."photo_url") <= 1000);

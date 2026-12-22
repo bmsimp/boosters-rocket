@@ -9,6 +9,7 @@ import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { shirtPng } from "./store-photo";
 import { E2E_STORE } from "./store-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
@@ -1208,6 +1209,22 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
   }
 
   await context.addCookies([parentSessionCookie()]);
+  // A photo taller than its tile, as one copied from Square may be (issue #334): its tile keeps its shape.
+  const tall = Buffer.from(shirtPng({ width: 360, height: 640 }));
+  const [photo] = await sql`INSERT INTO store_photo (type, size, bytes) VALUES ('png', ${tall.byteLength}, ${tall}) RETURNING id`;
+  try {
+    await sql`UPDATE store_item SET photo_id = ${photo!.id} WHERE id = ${E2E_STORE.hoodie}`;
+    for (const [address, picture] of [["/store", "list"], [`/store/${E2E_STORE.hoodie}`, "item"]] as const) {
+      await page.goto(address);
+      const tile = (await page.locator(".store-photo", { has: page.locator(`img[src$="${photo!.id}"]`) }).boundingBox())!;
+      expect(tile.width / tile.height).toBeCloseTo(4 / 3, 1);
+      await settle(page);
+      await page.screenshot(shot(`store-parent-tall-photo-${picture}`, info.project.name));
+    }
+  } finally {
+    await sql`UPDATE store_item SET photo_id = null WHERE id = ${E2E_STORE.hoodie}`;
+    await sql`DELETE FROM store_photo WHERE id = ${photo!.id}`;
+  }
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/store");
