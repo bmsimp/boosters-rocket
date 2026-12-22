@@ -34,7 +34,7 @@ export function StudentRow({ eventId, studentId, name, out, reason, emailing, da
   const problem = state && !state.ok ? <ActionOutcome state={state} /> : null;
   const say = open && !out ? <Button variant="tonal" size="sm" busy={pending} onClick={press}>{pending ? "Telling the club…" : `${name} can't make it`}</Button> : undefined;
   return (
-    <ListRow title={name} meta={<span ref={words} tabIndex={-1}>{meta}</span>} status={out ? { tone: "done" } : undefined}
+    <ListRow className="absence-row" title={name} meta={<span ref={words} tabIndex={-1}>{meta}</span>} status={out ? { tone: "done" } : undefined}
       action={dayMoved ? undefined : say}
       detail={open && (out || dayMoved || problem) ? <>
         {problem}
@@ -55,7 +55,7 @@ function ReasonDrawer({ eventId, studentId, name, reason }: { eventId: string; s
   const form = `reason-${studentId}`;
   return (
     <Drawer param="reason" value={studentId} variant="text" size="sm" title={`Why ${name} can't make it`}
-      label={<>{reason === null ? "Add a reason" : "Change the reason"}<span className="visually-hidden">: {name}</span></>}
+      label={<>{reason === null ? "Add a reason" : "Change the reason"}<span className="visually-hidden"> for {name}</span></>}
       footer={<Button type="submit" form={form} busy={pending}>{pending ? "Saving…" : "Save this reason"}</Button>}>
       <form id={form} className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
         <TextInput id={`${form}-words`} label="Reason (optional)" hint="Staff who see who's out can read it. Please leave out health details." maxLength={200} autoComplete="off"

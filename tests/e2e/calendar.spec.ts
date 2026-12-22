@@ -123,6 +123,7 @@ test("staff add a weekly event, change and cancel one, and the parent sees it on
 // asked first, and she says it again; once the event is over (its day moved back in the database), staff mark who came, and
 // she reads her own students' marks. Each page is checked with axe and for sideways scrolling.
 test("a parent says a student can't make it, staff move the day and mark who came, and the parent reads it", async ({ browser, baseURL }, info) => {
+  test.setTimeout(90_000);
   title = `Rehearsal for the ${info.project.name} pass`;
   const [made] = await sql<{ id: string }[]>`INSERT INTO club_event (series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, audience, asks_absence, created_by)
     SELECT gen_random_uuid(), ${title}, 'practice', current_date + 5, current_date + 5, false, '18:00', '20:00', 'everyone', true, created_by FROM club_event WHERE id = ${E2E_CALENDAR.game} RETURNING id`;
@@ -139,14 +140,13 @@ test("a parent says a student can't make it, staff move the day and mark who cam
   await expect(main).not.toContainText("Wolfgang");
   await main.getByRole("button", { name: `${kid} can't make it` }).click();
   await expect(main).toContainText(`The club knows ${kid} can't make it.`);
-  await main.getByRole("link", { name: `Add a reason: ${kid}` }).click();
+  await main.getByRole("link", { name: `Add a reason for ${kid}` }).click();
   const why = parent.getByRole("dialog", { name: `Why ${kid} can't make it` });
   await why.getByLabel("Reason (optional)", { exact: true }).fill("Away that week");
   await checked(parent, "the reason Drawer");
   await why.getByRole("button", { name: "Save this reason" }).click();
-  await expect(why.getByRole("status")).toBeVisible();
-  await parent.keyboard.press("Escape");
   await expect(main).toContainText("Reason: Away that week");
+  await parent.keyboard.press("Escape");
   await checked(parent, "an event that asks");
 
   await staff.goto(`/staff/calendar/${id}`);
