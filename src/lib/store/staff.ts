@@ -165,6 +165,8 @@ export type OrdersShown = "waiting" | "ready" | "picked" | "all";
 export type StaffOrder = {
   id: string; familyId: AppFamilyId; familyName: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; paidAt: Date | null;
   forNames: string; items: string;
+  /** Its discount code's word as it was, and what it took off. */
+  discount: { words: string; cents: number } | null;
   /** Marked paid by hand, not picked up, and of the store the club has now: what undoPaidAtTable() (./table.ts) takes. */
   canUndoPayment: boolean;
 };
@@ -186,7 +188,7 @@ export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder
     const mine = lines.filter((l) => l.orderId === o.id);
     return {
       id: o.id, familyId: o.familyId, familyName: recordNameWords(familyName, "family"), state: o.state, pickedUp: o.pickedUpAt !== null,
-      totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt,
+      totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt, discount: o.codeId === null ? null : { words: o.codeWords!, cents: o.discountCents! },
       forNames: [...new Set(mine.map((l) => l.forName))].join(", "),
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "),
       canUndoPayment: o.state === "paid" && o.paidBy !== null && o.payPlugin === null && o.pickedUpAt === null && o.source === source,

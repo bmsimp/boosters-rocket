@@ -1232,6 +1232,102 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
 });
 
 /**
+ * Discount codes (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md, slice C1), for the owner to look at:
+ * QuickBooks is off for the pictures, so the store is paid at the booster table and takes codes, and on again after. A
+ * parent types a code that doesn't work and one that does, and takes it out; the bag with a free order; an order with a
+ * code; staff's Discount codes, its Drawers and its confirm, and Store orders. The staff page is checked here for
+ * scrolling sideways, as it is Not found in the seed (OFF_IN_SEED, tests/e2e/staff-pages.spec.ts).
+ */
+test("discount codes, for the owner to look at", async ({ page, context }, info) => {
+  const [own] = await sql`SELECT family_id, placed_by FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const [staff] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const id = (n: number) => `57a0e000-0000-4000-8000-0000000000e${n}`;
+  const [shirt5, tenth, spring, free, old, order] = [1, 2, 3, 4, 5, 6].map(id) as [string, string, string, string, string, string];
+  const codes = [shirt5, tenth, spring, free, old];
+  const picture = async (name: string) => { await settle(page); await page.screenshot(shot(name, info.project.name)); };
+  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  try {
+    await sql`INSERT INTO store_code (id, words, capitals, kind, amount_cents, percent, chosen_items, ends_on, uses_max, once_each, made_by, ended_at, created_at) VALUES
+      (${shirt5}, 'SHIRT5', 'SHIRT5', 'amount', 500, null, true, null, 50, true, ${staff!.id}, null, now()),
+      (${tenth}, 'WELCOME-10', 'WELCOME-10', 'percent', null, 10, false, (now() + interval '30 days')::date, null, false, ${staff!.id}, null, now() - interval '1 hour'),
+      (${spring}, 'SCARF2', 'SCARF2', 'amount', 200, null, true, null, null, true, ${staff!.id}, null, now() - interval '2 hours'),
+      (${free}, 'VOLUNTEER', 'VOLUNTEER', 'percent', null, 100, false, null, 5, true, ${staff!.id}, null, now() - interval '3 hours'),
+      (${old}, 'FALL5', 'FALL5', 'amount', 500, null, false, null, null, true, ${staff!.id}, now() - interval '20 days', now() - interval '60 days')`;
+    await sql`INSERT INTO store_code_item (code_id, item_id) VALUES (${shirt5}, ${E2E_STORE.shirt}), (${spring}, ${E2E_STORE.hidden})`;
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, code_id, code_words, discount_cents, created_at)
+      VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, 'portal', 'table', 3100, ${shirt5}, 'SHIRT5', 500, now() - interval '1 hour')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${order}, ${E2E_STORE.shirtYouthL}, 'Marching band T-shirt', 'Youth L', 'The family', 2, 1800)`;
+
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/store/codes");
+      await expect(page.getByRole("heading", { level: 1, name: "Discount codes" })).toBeVisible();
+      await expect(page.getByText("None of its items are in the store")).toBeVisible();
+      await picture(`store-codes-staff-${scheme}`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/staff/store/codes?make=code");
+    const make = page.getByRole("dialog");
+    await make.getByLabel("Code", { exact: true }).fill("HOODIE5");
+    await make.getByLabel("Amount", { exact: true }).fill("5");
+    await make.getByText("Chosen items").click();
+    await make.getByLabel("Band hoodie").check();
+    await expect(make).toContainText("Takes $5.00 off an order with a Band hoodie. Each family can use it once.");
+    await picture("store-codes-make");
+    await make.getByRole("button", { name: "Make this code" }).scrollIntoViewIfNeeded();
+    await picture("store-codes-make-end");
+    await page.goto(`/staff/store/codes?change-code=${shirt5}`);
+    await expect(page.getByRole("dialog")).toContainText("only its end and its limit can change");
+    await picture("store-codes-change-used");
+    await page.goto("/staff/store/codes");
+    await page.getByRole("button", { name: /^End this code/ }).first().click();
+    await expect(page.getByRole("dialog")).toContainText("Orders already placed keep their discount.");
+    await picture("store-codes-end");
+    await page.goto("/staff/store/orders?show=all");
+    await expect(page.getByText("SHIRT5, −$5.00")).toBeVisible();
+    await picture("store-codes-staff-orders");
+
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/store/orders/${order}`);
+    await expect(page.getByText("−$5.00")).toBeVisible();
+    await picture("store-codes-parent-order");
+    await sql`UPDATE store_order SET state = 'expired', closed_at = now() WHERE id = ${order}`;
+    await page.goto("/store/bag");
+    const field = page.getByLabel("Discount code");
+    await expect(field).toBeVisible();
+    await picture("store-codes-bag-field");
+    await field.fill("SHIRT50");
+    await page.getByRole("button", { name: "Use this code" }).click();
+    await expect(page.getByText("That code doesn't work for what's in your bag. Check it, or ask the club.")).toBeVisible();
+    await picture("store-codes-bag-wrong");
+    await field.fill("shirt5");
+    await page.getByRole("button", { name: "Use this code" }).click();
+    await expect(page.getByText("SHIRT5, on Marching band T-shirt")).toBeVisible();
+    for (const scheme of SCHEMES) { await page.emulateMedia({ colorScheme: scheme }); await picture(`store-codes-bag-on-${scheme}`); }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.getByRole("button", { name: "Remove the code" }).click();
+    await expect(field).toBeVisible();
+    await sql`INSERT INTO store_bag_code (family_id, code_id, added_by) VALUES (${own!.family_id}, ${old}, ${own!.placed_by})`;
+    await page.goto("/store/bag");
+    await expect(field).toHaveValue("FALL5");
+    await picture("store-codes-bag-stopped");
+    await sql`UPDATE store_bag_code SET code_id = ${free} WHERE family_id = ${own!.family_id}`;
+    await page.goto("/store/bag");
+    await expect(page.getByRole("button", { name: "Place your order" })).toBeVisible();
+    await picture("store-codes-bag-free");
+  } finally {
+    await sql`DELETE FROM store_bag_code WHERE family_id = ${own!.family_id}`;
+    await sql`DELETE FROM store_order_line WHERE order_id = ${order}`;
+    await sql`DELETE FROM store_order WHERE id = ${order}`;
+    await sql`DELETE FROM store_code_item WHERE code_id IN ${sql(codes)}`;
+    await sql`DELETE FROM store_code WHERE id IN ${sql(codes)}`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+  }
+});
+
+/**
  * The Square store (the store spec's slice P1), for the owner to look at: Store settings' Connect Square step and Square
  * settings before connecting, Store settings once connected with Disconnect asking first, Store items as Square's item
  * picker, and the parent's hand-off: the bag's Pay on Square and an order waiting on Square. The seed's portal store is
