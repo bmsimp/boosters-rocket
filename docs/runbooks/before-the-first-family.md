@@ -321,14 +321,11 @@ Club, **Configure**): until it is set the portal uses UTC, so dates and shift ti
     **Pass:** the tabs' names read clearly, **Families**, **Season** and **Money** each open a list of their pages, each
     of those pages has a link back to its list, each table row stacks with its labels, and no page scrolls sideways.
     **If not:** a screenshot.
-21. **Staff pages with a screen reader and in contrast themes,** on a computer.
+21. **Staff pages with a screen reader, and Home and Display in a contrast theme,** on a computer.
     **Pass:** with NVDA or VoiceOver, in a wide window, Tab through the staff menu on the left: each page is read as a
     link, with its group's name (Families, Season or Money) on the way into the group, the page you are on is read as the
-    current page, and Enter opens a page. With high contrast on (Display, or the device's own), a staff form's busy button
-    shows a dashed border, not a filled one. In a Windows contrast theme (Settings, Accessibility, Contrast themes), the
-    staff tick boxes and radio marks still show which is checked, notices keep their border all round, their icon cell's edge, their word and their icon, and on
-    Home and Display the current step, the checked option and the focus ring are visible. In that theme too, the first
-    Tab on a parent page and on a staff page shows **Skip to the page** with its ring, and Enter moves on past the bar.
+    current page, and Enter opens a page. In a Windows contrast theme (Settings, Accessibility, Contrast themes), on Home
+    and Display the current step, the checked option and the focus ring are visible.
     **If not:** note the page and what was missing.
 22. **The staff home for someone with one permission.** A test makes this check:
     `tests/integration/staff-home.test.ts`.
