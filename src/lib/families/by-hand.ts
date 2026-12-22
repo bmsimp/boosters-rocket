@@ -96,6 +96,33 @@ export async function addFamilyByHand(ask: AddFamilyAsk, o: ByHandOp): Promise<B
   });
 }
 
+/** What became of a family of a spreadsheet: made, or refused (`books_on`; `taken`, an active family has its name by now). */
+export type ImportedFamily = { ok: true; familyId: AppFamilyId } | { ok: false; reason: "books_on" | "taken" };
+
+/**
+ * A family of the reviewed spreadsheet with its students (docs/superpowers/specs/2026-12-21-spreadsheet-import-design.md,
+ * section 5), all in one transaction, so none is ever half added: refused once books are on or an active family has
+ * the name, and audited as an add by hand is, each row with the press's id (`import`). The names were checked by
+ * checkRecordName() as the file was read.
+ */
+export async function addImportedFamily(ask: { name: string; students: readonly string[]; pressId: string }, o: ByHandOp): Promise<ImportedFamily> {
+  return db.transaction(async (tx): Promise<ImportedFamily> => {
+    if (!(await lockByHand(tx))) return { ok: false, reason: "books_on" };
+    if (await nameTaken(tx, ask.name, null)) return { ok: false, reason: "taken" };
+    const more = { books: "none", import: ask.pressId };
+    const [made] = await tx.insert(family).values({ name: ask.name, active: true }).returning({ id: family.id });
+    const familyId = made!.id;
+    await writeAudit({ actor: o.actor, action: "roster.family.added", permission: o.permission, ip: o.ip, targetType: "family", targetId: String(familyId),
+      after: { familyId: String(familyId), name: ask.name, role: "family", ...more } }, tx);
+    for (const name of ask.students) {
+      const [s] = await tx.insert(student).values({ familyId, name, active: true }).returning({ id: student.id });
+      await writeAudit({ actor: o.actor, action: "roster.student.added", permission: o.permission, ip: o.ip, targetType: "student", targetId: String(s!.id),
+        after: { studentId: String(s!.id), familyId: String(familyId), name, ...more } }, tx);
+    }
+    return { ok: true, familyId };
+  });
+}
+
 /** A new student in an active family, saved active, audited `roster.student.added` with nothing sent. */
 export async function addStudentByHand(familyId: unknown, rawName: unknown, o: ByHandOp): Promise<ByHandResult> {
   return db.transaction(async (tx): Promise<ByHandResult> => {

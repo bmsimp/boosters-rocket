@@ -225,7 +225,7 @@ footer a { color: var(--primary); }
 @media (min-width: 1200px) {
   .staff-pane .wrap { max-width: none; margin-inline: 0; padding-inline: var(--s6); }
   .staff-pane main.wrap { max-width: calc(1920px + 2 * var(--s6)); }
-  .staff-pane main.wrap.single > :is(.box, .notice):not(:has(.table)) { max-width: 1280px; }
+  .staff-pane main.wrap.single > :is(.box, .notice):not(:has(.table)), .staff-pane main.wrap.single > .bulk > :is(.box, .notice):not(:has(.table)) { max-width: 1280px; }
   .staff-frame:has(.list-pane) { grid-template-columns: 5.5rem minmax(0, 1fr); }
   .staff-frame:has(.list-pane) > .staff-rail { display: none; }
   .staff-frame:has(.list-pane) > .compact-rail { display: grid; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; }
@@ -512,6 +512,7 @@ dialog.sheet[open]:not(:modal) { position: static; display: block; width: auto; 
    the count, the actions and Clear, springing in. On a phone its actions are one "N selected · Actions" button. --- */
 .table .t-check { width: 56px; }
 .bulk-check label { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); margin: -12px 0 -12px -12px; }
+.bulk > :is(.box, .notice) { margin-top: var(--s4); } /* a page whose cards share one selection */
 .bulk-bar { position: sticky; bottom: var(--s4); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3);
   width: fit-content; max-width: 100%; min-height: 64px; margin: var(--s4) auto 0; padding: var(--s1) var(--s2) var(--s1) var(--s5); border-radius: var(--shape-xl);
   background: var(--primary-container); color: var(--on-primary-container); box-shadow: var(--shadow-3);
@@ -524,6 +525,13 @@ dialog.sheet[open]:not(:modal) { position: static; display: block; width: auto; 
 .bulk-bar .btn-text:not(dialog .btn) { --btn-fg: var(--on-primary-container); }
 .bulk-actions .btn:not(.btn-danger):not(dialog .btn) { --btn-bg: var(--primary); --btn-fg: var(--on-primary); } /* the toolbar's action is its filled button */
 .bulk-menu { display: none; }
+.bulk-note { font: var(--body-m); } /* what the press will do, in one sentence, given with the action: on the bar's first line, and in the phone's sheet */
+@media (min-width: 840px) {
+  .bulk-actions:has(> .bulk-note) { display: contents; }
+  .bulk-actions > .bulk-note { order: -1; flex-basis: 100%; padding-top: var(--s2); }
+}
+/* Under 1200px the staff's tab bar is fixed at the foot (80px): the toolbar floats above it, never behind it. */
+@media (max-width: 1199.98px) { html:has(nav.staff-tabs) .bulk-bar { bottom: calc(80px + var(--s4) + env(safe-area-inset-bottom)); } }
 @media (max-width: 839.98px) {
   .bulk-actions { display: none; }
   .bulk-menu { display: inline-flex; }
@@ -722,6 +730,7 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .notice .box-foot { margin-top: var(--s3); }
 .notice a:not(.btn) { color: inherit; font-weight: 600; }
 main.wrap.single > .notice { margin-top: var(--s5); }
+main.wrap.single > [data-step-focus] { display: grid; gap: var(--s3); margin-top: var(--s5); } /* a step's answer, one notice or two */
 /* A titled notice that is one line: its title, then its words beside it (a part with nothing in it, Accounting links). */
 .notice-inline .notice-body { max-width: none; }
 .notice-inline .notice-title { display: inline; margin-right: var(--s2); }
@@ -1588,7 +1597,12 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 /* On a phone the tab bar is fixed over the foot of the screen. A control the keyboard moves to is scrolled clear of
    it, never left under it (WCAG 2.4.11): the same room the body keeps below the page. */
 @media (max-width: 839.98px) { html:has(nav.tabs) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom)); } }
-@media (max-width: 1199.98px) { html:has(nav.staff-tabs) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom)); } }
+/* A selection's bar floats over the rows: a row reached by the keyboard stops above it. */
+html:has(.bulk-bar:not([hidden])) { scroll-padding-bottom: 120px; }
+@media (max-width: 1199.98px) {
+  html:has(nav.staff-tabs) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  html:has(nav.staff-tabs):has(.bulk-bar:not([hidden])) { scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
+}
 /* "Skip to the page" (src/app/components/club-bar.tsx), the club bar's first Tab stop, on the staff bar too: read out
    but not drawn until it has the focus, then a secondary button at the top of the bar, in the page's flow, so it covers
    nothing while it shows. */
