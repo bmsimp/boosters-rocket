@@ -254,8 +254,22 @@ describe("the pages", () => {
     expect(textOf(await renderPage(GooglePage))).toContain("The client secret expires");
     const warned = await renderPage(SecretExpiryWarning);
     expect(textOf(warned)).toContain("Google for parents: the client secret expires");
-    expect(warned).toContain('href="/staff/settings/parent-google"');
+    expect(warned).toMatch(/href="\/staff\/settings\/parent-google\/setup"[^>]*>Enter a new Google secret/);
     expect(warned).not.toContain('href="/staff/settings/sign-in"');
+    // A certificate near its end: its steps open on Replace, with no file to upload until a new one is made.
+    await seedProvider("parent-microsoft", { tenantId: T, clientId: C });
+    expect(textOf(await renderPage(MicrosoftSetupPage))).toContain("Done: Microsoft accepted this certificate");
+    for (const [left, says] of [[10, "The certificate expires"], [-1, "The certificate expired"]] as const) {
+      await db.update(providerCertificate).set({ notAfter: new Date(Date.now() + left * DAY) });
+      const steps = textOf(await renderPage(MicrosoftSetupPage));
+      expect(steps).toContain(says);
+      expect(steps).toContain("Replace certificate");
+      expect(steps).not.toMatch(/Done: Microsoft|choose this file|Manage the certificate/);
+    }
+    expect(await renderPage(SecretExpiryWarning)).toMatch(/href="\/staff\/settings\/parent-microsoft\/setup"[^>]*>Replace the Microsoft certificate/);
+    await startParentCertificateReplacementAction("parent-microsoft");
+    expect(textOf(await renderPage(MicrosoftSetupPage))).toContain("choose this file");
+    await removeParentProviderAction("parent-microsoft");
     await db.update(authProvider).set({ secretKeyId: "deadbeef", secretExpiresAt: null });
     expect(textOf(await renderPage(GooglePage))).toContain("This server can't read the saved secret any more.");
     await db.delete(authProvider);

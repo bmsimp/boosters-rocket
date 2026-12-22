@@ -30,7 +30,6 @@ describe("certificateNextStep", () => {
     expect(certificateNextStep({ pendingCertificate: true }))
       .toBe("a replacement certificate is ready: add it to the app registration, then select Check and switch under Sign-in.");
     expect(certificateNextStep({ pendingCertificate: false })).toBe("Use Replace certificate under Sign-in.");
-    expect(certificateNextStep({ pendingCertificate: false }, "Microsoft for parents")).toBe("Use Replace certificate under Microsoft for parents.");
   });
 });
 

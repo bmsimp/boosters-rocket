@@ -6,6 +6,7 @@ import { CopyField } from "@/app/components/sign-in-settings/copy-field";
 import { toSummaryView } from "@/app/components/sign-in-settings/labels";
 import { PageAnswer } from "@/app/components/page-answer";
 import { CalendarDate, Card, KeyValue, LinkButton, LocalTime, Notice, PageHeader, StateWords } from "@/app/components/ui";
+import { credentialStanding } from "../secret-expiry-rule";
 import { IntegrationHead } from "./integration-head";
 import { parentProviderRow } from "./statuses";
 import { ParentProviderForm, RemoveParentProvider } from "./parent-provider-form";
@@ -45,7 +46,7 @@ export async function ParentProviderView({ of }: { of: ParentProviderKey }) {
           <p className="settings-open"><LinkButton href={steps} variant="filled">Configure</LinkButton></p>
         </Card>
       ) : (
-        <>
+        <div className="settings-columns">
           <Card title={`Parents signing in with ${name}`} titleId="pp-switch-h">
             <StateWords state="waived" words="Off" />
             <p>Parents won&apos;t see a {name} button yet. It comes with a later portal update.</p>
@@ -62,7 +63,7 @@ export async function ParentProviderView({ of }: { of: ParentProviderKey }) {
             ]} />
             <p className="settings-open"><LinkButton href={steps} variant="outlined">Configure</LinkButton></p>
           </Card>
-        </>
+        </div>
       )}
     </main>
   );
@@ -97,6 +98,10 @@ export async function ParentProviderSetup({ of }: { of: ParentProviderKey }) {
   const s = [...saved, ...(await pendingOnlyParentSummaries(saved.map((x) => x.key)))].find((x) => x.key === of);
   const summary = s ? toSummaryView(s) : null;
   const cert = isCertificateProvider(of);
+  const standing = s ? credentialStanding(s) : null;
+  const runningOut = standing === "expiring" || standing === "expired" ? standing : null;
+  // One in use with nothing waiting has no file to upload: the panel says how it stands instead.
+  const toUpload = !s?.certificate || !s.readable || s.pendingCertificate !== null;
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader back={{ href: `/staff/settings/${of}`, label: `${name} for parents` }} title={`Set up ${name} for parents`}
@@ -104,8 +109,8 @@ export async function ParentProviderSetup({ of }: { of: ParentProviderKey }) {
         <Card title={`1. Make the app at ${name}`} titleId="pp-make-h">{cert ? <MicrosoftSteps /> : <GoogleSteps />}</Card>
         {cert && (
           <Card title="2. Add the portal's certificate" titleId="pp-cert-h">
-            <p>In the app, open <b>Certificates &amp; secrets</b>, <b>Certificates</b>, <b>Upload certificate</b>, and choose this file.</p>
-            <CertificatePanel fileName={certificateFileName(of)} summary={summary}
+            {toUpload && <p>In the app, open <b>Certificates &amp; secrets</b>, <b>Certificates</b>, <b>Upload certificate</b>, and choose this file.</p>}
+            <CertificatePanel fileName={certificateFileName(of)} summary={summary} runningOut={runningOut} plain
               actions={{ replace: startParentCertificateReplacementAction.bind(null, of), discard: discardParentCertificateReplacementAction.bind(null, of) }} />
           </Card>
         )}
@@ -115,7 +120,7 @@ export async function ParentProviderSetup({ of }: { of: ParentProviderKey }) {
         {saved.some((x) => x.key === of) && (
           <Card title={`Remove the ${name} app`} titleId="pp-remove-h">
             <p>This deletes the saved values.</p>
-            <RemoveParentProvider name={name} act={removeParentProviderAction.bind(null, of)} />
+            <div className="settings-open"><RemoveParentProvider name={name} act={removeParentProviderAction.bind(null, of)} /></div>
           </Card>
         )}
       </PageAnswer>

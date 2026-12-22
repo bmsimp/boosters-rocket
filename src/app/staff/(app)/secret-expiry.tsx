@@ -10,22 +10,23 @@ import { expiringSecrets, certificateNextStep } from "./secret-expiry-rule";
 export async function SecretExpiryWarning() {
   const items = expiringSecrets([...(await providerSummaries()), ...(await parentProviderSummaries())]);
   if (items.length === 0) return null;
-  const next = (i: (typeof items)[number]) => certificateNextStep(i, isParentProviderKey(i.key) ? PROVIDER_LABELS[i.key] : undefined);
   const parents = items.filter((i) => isParentProviderKey(i.key));
+  // A parents' app has a button of its own, which says what to do: its line only says what is wrong.
+  const next = (i: (typeof items)[number]) => (isParentProviderKey(i.key) ? "." : <>{i.pendingCertificate ? ", and " : ". "}{certificateNextStep(i)}</>);
   return (
     <Notice tone="warning" title="Sign-in needs attention" titleId="exp-h">
       <ul className="notice-list">{items.map((i) => (
         <li key={i.key}>{PROVIDER_LABELS[i.key]}: {usesCertificate(i.key)
           ? (i.unreadable
-            ? <>the certificate&apos;s key can&apos;t be read with this server&apos;s encryption key{i.pendingCertificate ? ", and " : ". "}{next(i)}</>
-            : <>the certificate expires <CalendarDate iso={i.expiresAt!.toISOString()} />{i.pendingCertificate ? ", and " : ". "}{next(i)}</>)
+            ? <>the certificate&apos;s key can&apos;t be read with this server&apos;s encryption key{next(i)}</>
+            : <>the certificate expires <CalendarDate iso={i.expiresAt!.toISOString()} />{next(i)}</>)
           : (i.unreadable
             ? "the saved secret can't be read with this server's encryption key. Enter it again."
             : <>the client secret expires <CalendarDate iso={i.expiresAt!.toISOString()} />. Create a new one and save it.</>)}</li>
       ))}</ul>
       <p className="box-foot">
         {parents.length < items.length && <LinkButton plain variant="outlined" href="/staff/settings/sign-in">Open sign-in settings</LinkButton>}
-        {parents.map((i) => <LinkButton key={i.key} plain variant="outlined" href={`/staff/settings/${i.key}`}>Open {PROVIDER_LABELS[i.key]}</LinkButton>)}
+        {parents.map((i) => <LinkButton key={i.key} plain variant="outlined" href={`/staff/settings/${i.key}/setup`}>{usesCertificate(i.key) ? "Replace the Microsoft certificate" : "Enter a new Google secret"}</LinkButton>)}
       </p>
     </Notice>
   );

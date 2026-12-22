@@ -118,7 +118,7 @@ describe("Settings", () => {
     expect(on).not.toContain("Track payments by hand");
     expect(off).toContain('data-kind="forms"');
     // The page's lede still names the accounting system: its kind is drawn, to turn one on (slice P8).
-    expect(off).toContain("The accounting system, forms service, mail service and staff sign-in providers");
+    expect(off).toContain("The accounting system, forms service, mail service and sign-in providers");
     // Find a setting is given the integrations the layout reads this way (the rail draws them only once something is typed).
     // Square's too: the club's store isn't in Square here (the store spec's slice P1).
     expect(await settingsOff()).toEqual(["quickbooks", "square"]);

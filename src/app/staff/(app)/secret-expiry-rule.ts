@@ -10,10 +10,9 @@ export function expiringSecrets(summaries: ProviderSummary<AnyProviderKey>[], no
     .map((s) => ({ key: s.key, expiresAt: s.expiresAt, unreadable: !s.readable, pendingCertificate: s.pendingCertificate !== null && s.pendingReadable }));
 }
 
-/** What to do about a Microsoft app's certificate, and where: Sign-in for staff's, or the parents' app by its name. */
-export const certificateNextStep = (i: Pick<ExpiringSecret, "pendingCertificate">, where = "Sign-in") => (i.pendingCertificate
-  ? `a replacement certificate is ready: add it to the app registration, then select Check and switch under ${where}.`
-  : `Use Replace certificate under ${where}.`);
+export const certificateNextStep = (i: Pick<ExpiringSecret, "pendingCertificate">) => (i.pendingCertificate
+  ? "a replacement certificate is ready: add it to the app registration, then select Check and switch under Sign-in."
+  : "Use Replace certificate under Sign-in.");
 
 /**
  * How one sign-in app's credential stands, for the Settings page: the same 30 days as the staff home's warning.

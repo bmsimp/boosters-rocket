@@ -74,14 +74,25 @@ test("saved: Off, with a certificate running out, and removed", async ({ page },
   await expect(page.getByText("It comes with a later portal update.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Turn on/ })).toHaveCount(0);
   await look(page, "google-saved", info.project.name);
+  if (info.project.name === "desktop") {
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await look(page, "google-saved-2560", info.project.name);
+    await page.setViewportSize(size);
+  }
   await page.goto("/staff/settings/parent-microsoft");
   await expect(page.getByText(/Configure to replace it/)).toBeVisible();
   await look(page, "microsoft-expiring", info.project.name);
   await page.goto("/staff");
-  await expect(page.getByRole("link", { name: "Open Microsoft for parents" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Replace the Microsoft certificate" })).toBeVisible();
   await look(page, "staff-home-warning", info.project.name);
-  await page.goto("/staff/settings/parent-microsoft/setup");
+  await page.getByRole("link", { name: "Replace the Microsoft certificate" }).click();
+  await expect(page.getByRole("button", { name: "Replace certificate" })).toBeVisible();
   await look(page, "microsoft-steps-saved", info.project.name);
+  await page.getByRole("button", { name: "Replace certificate" }).click();
+  await expect(page.getByText(/Replacement ready to add to the app/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check and switch" })).toBeVisible();
+  await look(page, "microsoft-replacing", info.project.name);
 
   const res = await page.goto("/staff/settings/parent-google/setup");
   expect(await res!.text()).not.toContain("e2e-secret-do-not-show");

@@ -69,7 +69,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
   const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
   return (
     <main className="wrap single integrations-page">
-      <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and staff sign-in providers the portal works with. Open one to set it up, change it or check it." />
+      <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and sign-in providers the portal works with. Open one to set it up, change it or check it." />
       {payments && turnedOff && <Notice tone="done">{turnedOff}</Notice>}
       {payments && (
         // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
