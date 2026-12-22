@@ -7,6 +7,7 @@ import { ActionOutcome, Button, ConfirmDialog, Drawer, Field, TextInput } from "
 import { keptName, tooBigWords } from "@/lib/files/check";
 import { CHOOSE_A_FILE, CLUB_FILE_MAX_BYTES, CLUB_FILE_NAME_MAX, NAME_IT, startingName, tidyName } from "@/lib/files/club-rules";
 import { FILE_ACCEPT } from "@/lib/files/types";
+import { readFilesAgainAction } from "./actions";
 
 // The Files page's Drawers and its Remove (docs/superpowers/specs/2026-12-22-club-files-design.md, section 3). Each is
 // given only what it shows, with the bound action that carries the file's id. A file's bytes go to ./upload/route.ts; the
@@ -21,6 +22,8 @@ async function send(file: File, query: Record<string, string>): Promise<Done> {
     { method: "POST", body: file, credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/octet-stream" } });
   const r: unknown = await res.json();
   if (typeof r !== "object" || r === null || !("ok" in r)) throw new Error("not an answer");
+  // The list is back before the answer is said, so closing the Drawer at once still shows it.
+  if (r.ok) await safely(() => readFilesAgainAction(), undefined);
   return r as Done;
 }
 
@@ -28,9 +31,8 @@ async function send(file: File, query: Record<string, string>): Promise<Done> {
 const wrongWith = (file: File | null): string | null =>
   (!file ? CHOOSE_A_FILE : file.size > CLUB_FILE_MAX_BYTES ? tooBigWords(keptName(file.name), CLUB_FILE_MAX_BYTES) : null);
 
-/** A Drawer's press: its answer drawn in the Drawer, taking the focus, and the page read again once it worked. */
+/** A Drawer's press: its answer drawn in the Drawer, taking the focus. Each action it runs brings the page's list back. */
 function usePress() {
-  const router = useRouter();
   const [pending, start] = useTransition();
   const [state, setState] = useState<Done | null>(null);
   const answer = useRef<HTMLDivElement>(null);
@@ -40,7 +42,7 @@ function usePress() {
     start(async () => {
       const r = await safely(act, failed);
       say(r);
-      if (r.ok) { worked?.(); router.refresh(); }
+      if (r.ok) worked?.();
     });
   };
   return { pending, say, run, outcome: state && <ActionOutcome state={state} ref={answer} /> };

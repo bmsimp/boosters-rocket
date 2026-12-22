@@ -27,3 +27,9 @@ export const removeFileAction = staffAction("Files.Club.ReadWrite", async (ctx, 
   if (!isUuid(id)) return NOT_FROM_PAGE;
   return saved(await removeClubFile({ ...by(ctx), id }));
 });
+
+/**
+ * Brings the list back after an upload, which is no action, so its answer can't carry the page. A refresh asked for by
+ * the browser is dropped when a Drawer closes (Next.js puts Back ahead of it); an action that revalidated is not.
+ */
+export const readFilesAgainAction = staffAction("Files.Club.ReadWrite", async (): Promise<void> => { revalidatePath("/staff/files"); });
