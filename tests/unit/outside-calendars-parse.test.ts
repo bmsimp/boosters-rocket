@@ -157,10 +157,25 @@ describe("files that say things oddly", () => {
     expect((await rowsOf(cal(event(...weekly), version(2, ":20270112T000000Z", "200000"), version(1, ";TZID=America/Chicago:20270111T180000", "170000")))).map((r) => r.startsAt)).toEqual(["18:00", "20:00", "18:00"]);
   });
 
-  it("keep the key of the one left when another with its id is past and gone", async () => {
-    const concert = event("UID:x", "SUMMARY:Concert", "DTSTART:20270104T180000"), game = event("UID:x", "SUMMARY:Game", "DTSTART:20270210T180000");
-    const both = await rowsOf(cal(concert, game));
-    expect((await rowsOf(cal(game)))[0]!.key).toBe(both.find((r) => r.title === "Game")!.key);
+  it("never give one event's key to another that shares its id", async () => {
+    const named = (title: string, day: string) => event("UID:x", `SUMMARY:${title}`, `DTSTART:${day}T180000`);
+    const concert = named("Concert", "20270104"), game = named("Game", "20270210"), banquet = named("Banquet", "20270501");
+    const keys = async (...e: string[]) => Object.fromEntries((await rowsOf(cal(...e))).map((r) => [r.title, r.key]));
+    const two = await keys(concert, game), three = await keys(concert, game, banquet), left = await keys(game, banquet);
+    expect(three).toMatchObject(two);
+    expect(three).toMatchObject(left);
+    expect(new Set(Object.values(three)).size).toBe(3);
+    // One alone goes by its id, so a rename keeps its key, and that key was never another's.
+    const alone = await keys(game);
+    expect(Object.values(three)).not.toContain(alone.Game);
+    expect((await keys(named("Big game", "20270210")))["Big game"]).toBe(alone.Game);
+  });
+
+  it("read thousands of events that share an id and a start in good time", async () => {
+    const began = performance.now();
+    const read = await parse(cal(...Array.from({ length: 5000 }, (_, i) => event("UID:x", `SUMMARY:Game ${i}`, "DTSTART:20270104T180000"))));
+    expect(read.ok).toBe(true);
+    expect(performance.now() - began).toBeLessThan(5000);
   });
 
   it("read EST by the summer rules the file gives it", async () => {

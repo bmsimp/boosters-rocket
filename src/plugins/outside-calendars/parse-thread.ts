@@ -284,18 +284,17 @@ function trimmed(ical: Ical, parts: Part[], clubZone: string, year: number): { t
     // One event given twice is one, and of two that differ the one changed later is it, where the file says which.
     const changed = (e: Part) => value(e, "LAST-MODIFIED") || value(e, "DTSTAMP");
     const single: Part[] = [];
-    for (const e of current) {
-      const at = single.findIndex((o) => value(o, "DTSTART") === value(e, "DTSTART") && (said(o) === said(e) || changed(o) !== changed(e)));
-      if (at < 0) { single.push(e); continue; }
-      if (said(single[at]!) !== said(e)) leftOff += 1;
-      if (changed(e) >= changed(single[at]!)) single[at] = e;
+    for (const same of Map.groupBy(current, (e) => value(e, "DTSTART")).values()) {
+      const latest = same.reduce((a, e) => (changed(e) > a ? changed(e) : a), "");
+      const kept = new Map(same.filter((e) => changed(e) === latest).map((e) => [said(e), e]));
+      leftOff += same.filter((e) => !kept.has(said(e))).length;
+      single.push(...kept.values());
     }
     const whole = single.filter((e) => !e.lines.some((l) => l.name === "RRULE" && repeatsWithinADay(l.value)));
     leftOff += single.length - whole.length;
     const series = whole.find((e) => first(e, "RRULE") || first(e, "RDATE")) ?? whole[0], start = one(series && first(series, "DTSTART"));
-    // The id alone names one event of several, the last to start: as a file drops what is past, the one left keeps its key.
-    const last = whole.reduce<Part | undefined>((a, e) => (a && value(a, "DTSTART") >= value(e, "DTSTART") ? a : e), undefined);
-    const idOf = (e: Part | undefined) => sha256(!e || e === last ? uid : `${uid}\n${said(e)}`);
+    // While events share an id, none is known by it alone: a link to one may stop working, but never opens another.
+    const idOf = (e: Part | undefined) => sha256(!e || whole.length < 2 ? uid : `${uid}\n${said(e)}`);
     // The moved dates of a series that repeats within the day go with it.
     const moved = new Map<string, { e: Part; of: When }>();
     if (whole.length > 0 || single.length === 0) {
