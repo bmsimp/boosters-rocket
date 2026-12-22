@@ -1,4 +1,5 @@
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { stayForPress } from "@/app/components/page-on-its-way";
 import { installDevice, type InstallDevice } from "@/app/components/pwa/install-platform";
 import { keyBytes, type NotificationFacts } from "./notification-view";
 import { turnOnNotificationsAction } from "./notification-actions";
@@ -37,15 +38,20 @@ export async function worker(): Promise<ServiceWorkerRegistration | null> {
 /**
  * Turns notifications on for this device with these kinds: the browser's permission, its subscription, and the save for
  * this session. Called only from a press, since it opens the browser's permission prompt. "not-allowed" when the
- * person said no or closed the prompt without choosing: `Notification.permission` then tells which.
+ * person said no or closed the prompt without choosing: `Notification.permission` then tells which. A browser may leave
+ * an ignored prompt unanswered for good; `allowed` is told once it is answered yes, and answers whether to go on
+ * ("dropped" when not: the person has pressed something else meanwhile). A link's page still loading is dropped at the
+ * press, never when the save goes later, which could take the person back from a link pressed since.
  */
-export async function turnOnHere(publicKey: string, kinds: Kinds): Promise<Result | "not-allowed"> {
+export async function turnOnHere(publicKey: string, kinds: Kinds, allowed: () => boolean = () => true): Promise<Result | "not-allowed" | "dropped"> {
   try {
+    stayForPress();
     if ((await Notification.requestPermission()) !== "granted") return "not-allowed";
+    if (!allowed()) return "dropped";
     const reg = await worker();
     if (!reg) return NOT_HERE;
     const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
-    return await safely(() => turnOnNotificationsAction(sub.toJSON(), kinds), FAILED);
+    return await safely(() => turnOnNotificationsAction(sub.toJSON(), kinds), FAILED, { press: false });
   } catch {
     return NOT_HERE;
   }

@@ -44,7 +44,7 @@ export function NotificationSettings({ on, kinds: saved, publicKey, shifts: show
     if (none) return done(NONE_TICKED);
     setBusy(true);
     const r = await turnOnHere(publicKey, kinds);
-    if (r !== "not-allowed") return done(r);
+    if (r !== "not-allowed" && r !== "dropped") return done(r);
     // Refused: the blocked notice says what to do, with no second message.
     setFacts(readFacts(on)); setBusy(false);
   };

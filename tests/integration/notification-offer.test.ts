@@ -19,6 +19,7 @@ import { createElement } from "react";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, parentAuthSession, parentAuthUser, pushSubscription, setting } from "@/lib/db/schema";
+import { env } from "@/env";
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { PUSH_KEYS_KEY, pushPublicKey } from "@/lib/push/keys";
@@ -133,9 +134,20 @@ describe("Not now", () => {
     // An argument sent along is taken by nothing.
     await (putNotificationOfferAwayAction as unknown as (x: unknown) => Promise<unknown>)(a.identity.parentId);
     expect([...cookiesSet()]).toEqual([[OFFER_COOKIE, { value: "not-now",
-      options: { httpOnly: true, secure: expect.any(Boolean), sameSite: "lax", path: "/", maxAge: 34_560_000 } }]]);
+      options: { httpOnly: true, secure: false, sameSite: "lax", path: "/", maxAge: 34_560_000 } }]]);
     expect((await db.select().from(auditLog)).length).toBe(audited);
     expect(await db.select().from(pushSubscription)).toEqual([]);
+  });
+
+  it("is sent over https alone where the portal is on https", async () => {
+    const { a } = await seedTwoFamilies();
+    asParent(a.identity);
+    const at = env.APP_URL;
+    try {
+      env.APP_URL = "https://portal.example.org";
+      await putNotificationOfferAwayAction();
+    } finally { env.APP_URL = at; }
+    expect(cookiesSet().get(OFFER_COOKIE)!.options).toMatchObject({ secure: true });
   });
 
   it("is refused for someone who isn't signed in", async () => {

@@ -33,6 +33,9 @@ export function NotificationOffer({ publicKey, volunteering }: NotificationOffer
   const [busy, setBusy] = useState<"on" | "not-now" | null>(null);
   const [failed, setFailed] = useState<{ round: number; result: Result } | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  // One press at a time is acted on. The permission prompt alone holds nothing: a browser may leave an ignored one
+  // unanswered, and "Not now" must still work.
+  const taken = useRef(false);
   const saidRef = useRef<HTMLDivElement>(null);
   const failedRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -58,21 +61,27 @@ export function NotificationOffer({ publicKey, volunteering }: NotificationOffer
 
   const fail = (result: Result) => setFailed((f) => ({ round: (f?.round ?? 0) + 1, result }));
   const turnOn = async () => {
-    if (busy || !publicKey) return;
-    setBusy("on"); setFailed(null);
-    const r = await turnOnHere(publicKey, { messages: true, dueDates: true, shifts: seen.shifts });
-    setBusy(null);
+    if (taken.current || !publicKey) return;
+    setFailed(null);
+    const r = await turnOnHere(publicKey, { messages: true, dueDates: true, shifts: seen.shifts }, () => {
+      if (taken.current) return false;
+      taken.current = true;
+      setBusy("on");
+      return true;
+    });
+    if (r === "dropped") return;
     // Closed without choosing: the offer stays and says nothing.
-    if (r === "not-allowed") { if (Notification.permission === "denied") setSaid("blocked"); }
-    else if (r.ok) setSaid("turnedOn");
-    else fail(r);
+    if (r === "not-allowed") { if (!taken.current && Notification.permission === "denied") { taken.current = true; setSaid("blocked"); } return; }
+    setBusy(null);
+    if (r.ok) setSaid("turnedOn"); else { taken.current = false; fail(r); }
   };
   const notNow = async () => {
-    if (busy) return;
+    if (taken.current) return;
+    taken.current = true;
     setBusy("not-now"); setFailed(null);
     const r = await safely<{ ok: true } | Extract<Result, { ok: false }>>(() => putNotificationOfferAwayAction(), FAILED);
     setBusy(null);
-    if (r.ok) setSaid("putAway"); else fail(r);
+    if (r.ok) setSaid("putAway"); else { taken.current = false; fail(r); }
   };
 
   const steps = seen.form === "steps";

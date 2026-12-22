@@ -2,6 +2,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from "@pla
 import postgres from "postgres";
 import { E2E_PUSH, IPHONE_IN_APP, IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
 import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
+import { resetPasskeyOffer } from "./signin-links";
 
 /**
  * Home's offer of notifications in the browser (issue #244; docs/agents/push.md): which form each device gets, that
@@ -32,12 +33,18 @@ async function browserRead(page: Page) {
   await expect(page.getByRole("heading", { name: "To do" })).toBeVisible();
   await expect(page.locator('[data-notification-offer="pending"]')).toHaveCount(0);
 }
+/** Presses a button of the offer whose action saves, and waits for the whole of its answer, the page drawn again included. */
+async function press(page: Page, name: string) {
+  const answer = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/");
+  await offer(page).getByRole("button", { name }).click();
+  await (await answer).finished();
+}
 async function answered(page: Page, words: string) {
   const said = page.locator(".home-lists .notice").filter({ hasText: words });
   await expect(said).toBeFocused();
   await expect(offer(page)).toHaveCount(0);
-  // Home is drawn again behind it (a cookie set, a path revalidated): the answer and its focus outlast that.
-  await page.waitForLoadState("networkidle");
+  // press() has waited for the action's whole answer, Home drawn again in it: two frames on, that is on screen too.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 250)))));
   await expect(said).toBeFocused();
   const display = page.locator(".home-lists").getByRole("link", { name: "Display", exact: true });
   await expect(display).toHaveAttribute("href", "/display");
@@ -56,7 +63,7 @@ test("one press turns every kind on, and nothing is asked before it", async ({ b
   expect(await opened()).toBe(0);
 
   const [last] = await sql<{ id: string }[]>`SELECT coalesce(max(id), 0) AS id FROM audit_log`;
-  await offer(page).getByRole("button", { name: "Turn on notifications" }).click();
+  await press(page, "Turn on notifications");
   await answered(page, "Notifications are on for this device. You can choose which ones on the Display page.");
   expect(await opened()).toBe(1);
   expect(await sql`SELECT p.messages, p.due_dates, p.shifts FROM push_subscription p JOIN parent_auth_session s ON s.id = p.session_id
@@ -74,7 +81,7 @@ test("while volunteering is coming soon its words and the shifts kind are left o
   try {
     const { context, page } = await openHome(browser, (c) => canNotify(c));
     await expect(offer(page)).toContainText("Get a notice when the club posts a message or something is due. Your email still gets everything.");
-    await offer(page).getByRole("button", { name: "Turn on notifications" }).click();
+    await press(page, "Turn on notifications");
     await answered(page, "Notifications are on for this device.");
     expect(await sql`SELECT messages, due_dates, shifts FROM push_subscription WHERE endpoint = ${E2E_PUSH.endpoint}`).toEqual([{ messages: true, due_dates: true, shifts: false }]);
     await context.close();
@@ -93,7 +100,7 @@ test("Not now stays away on reload and after signing out and in again there, and
     await context.addCookies([parentSessionCookie(OWN_TOKEN)]);
     await page.reload();
     await browserRead(page);
-    await offer(page).getByRole("button", { name: "Not now" }).click();
+    await press(page, "Not now");
     await answered(page, "No problem. You can turn them on any time on the Display page.");
     const kept = (await context.cookies()).find((c) => c.name === "br_notifications_offer")!;
     expect(kept).toMatchObject({ value: "not-now", httpOnly: true, sameSite: "Lax" });
@@ -140,6 +147,47 @@ test("a prompt closed without choosing leaves the offer as it was, saying nothin
   await context.close();
 });
 
+test("a prompt left unanswered holds nothing: Not now still works, and an answer after it changes nothing", async ({ browser }) => {
+  const { context, page } = await openHome(browser, async (c) => {
+    await canNotify(c);
+    await c.addInitScript(() => {
+      Object.defineProperty(Notification, "requestPermission", { configurable: true,
+        value: () => new Promise((yes) => { (window as unknown as { allow: () => void }).allow = () => yes("granted"); }) });
+    });
+  });
+  await offer(page).getByRole("button", { name: "Turn on notifications" }).click();
+  await page.waitForFunction(() => "allow" in window);
+  await press(page, "Not now");
+  await page.evaluate(() => (window as unknown as { allow: () => void }).allow());
+  await answered(page, "No problem. You can turn them on any time on the Display page.");
+  expect(await sql`SELECT id FROM push_subscription WHERE endpoint = ${E2E_PUSH.endpoint}`).toHaveLength(0);
+  await context.close();
+});
+
+test("beside the passkey offer Home makes no notifications offer", async ({ browser }) => {
+  await resetPasskeyOffer(sql);
+  await sql`DELETE FROM parent_auth_session WHERE token = ${OWN_TOKEN}`;
+  const [device] = await sql`INSERT INTO parent_device (parent_id, token_hash, expires_at)
+    SELECT id, ${`notification-offer-${Date.now()}`}, now() + interval '90 days' FROM parent WHERE email = 'zelda@example.com' RETURNING id`;
+  await sql`INSERT INTO parent_auth_session (id, token, user_id, family_id, device_id, expires_at, created_at, strong_at)
+    SELECT 'e2e-notification-offer', ${OWN_TOKEN}, user_id, family_id, ${device!.id as string}, now() + interval '1 day', now() - interval '5 seconds', now() - interval '5 seconds'
+    FROM parent_auth_session WHERE token = ${PARENT_SESSION_TOKEN}`;
+  try {
+    const { context, page } = await openHome(browser, (c) => canNotify(c));
+    await expect(offer(page)).toBeVisible(); // the seeded session, long signed in, gets this one
+    await context.addCookies([parentSessionCookie(OWN_TOKEN)]);
+    await page.reload();
+    await expect(page.locator('[data-passkey-offer="shown"]')).toBeVisible();
+    await browserRead(page);
+    await expect(offer(page)).toHaveCount(0);
+    await context.close();
+  } finally {
+    await sql`DELETE FROM parent_auth_session WHERE token = ${OWN_TOKEN}`;
+    await sql`DELETE FROM parent_device WHERE id = ${device!.id as string}`;
+    await resetPasskeyOffer(sql);
+  }
+});
+
 test("busy, its buttons are aria-disabled and keep the focus; a failure keeps the offer, in Display's words", async ({ browser }) => {
   const { context, page } = await openHome(browser, async (c) => {
     await canNotify(c);
@@ -169,7 +217,7 @@ test("an iPhone outside the Home Screen app gets the steps Display gives, and No
     else await expect(offer(page)).toContainText("No Add to Home Screen in the list?");
     const steps = await offer(page).locator("ol li").allTextContents();
     expect(steps).toHaveLength(3);
-    await offer(page).getByRole("button", { name: "Not now" }).click();
+    await press(page, "Not now");
     await answered(page, "No problem. You can turn them on any time on the Display page.");
     await page.goto("/display");
     await expect(page.locator(".install-hint ol li")).toHaveText(steps);
