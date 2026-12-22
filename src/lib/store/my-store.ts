@@ -21,8 +21,8 @@ import { sourceOf, type StoreWhere } from "./where";
  * `onlineOnly`: its source counts it (a QuickBooks Inventory item), so it is never sold at the booster table.
  */
 export type ShopOption = { id: string; name: string; priceCents: number; upTo: number; soldOut: boolean; onlineOnly: boolean };
-/** An item as a parent sees it: words as text, its sizes in their order, and whether every size is sold out. */
-export type ShopItem = { id: string; name: string; description: string; photoId: string | null; options: ShopOption[]; soldOut: boolean };
+/** An item as a parent sees it: words as text, its sizes in their order, whether it can ship, and whether every size is sold out. */
+export type ShopItem = { id: string; name: string; description: string; photoId: string | null; ships: ItemShips; options: ShopOption[]; soldOut: boolean };
 
 const shopOption = (o: { id: string; name: string; priceCents: number; stock: number | null; held: number; stockAtSource: boolean }): ShopOption => {
   const left = leftOf(o);
@@ -34,7 +34,7 @@ export async function shownItems(w: StoreWhere, tx?: Tx): Promise<ShopItem[]> {
   const source = sourceOf(w);
   if (!source) return [];
   const q = tx ?? db;
-  const items = await q.select({ id: storeItem.id, name: storeItem.name, description: sql<string>`coalesce(nullif(${storeItem.ownDescription}, ''), ${storeItem.description})`, photoId: storeItem.photoId }).from(storeItem)
+  const items = await q.select({ id: storeItem.id, name: storeItem.name, description: sql<string>`coalesce(nullif(${storeItem.ownDescription}, ''), ${storeItem.description})`, photoId: storeItem.photoId, ships: storeItem.ships }).from(storeItem)
     .where(and(eq(storeItem.source, source), eq(storeItem.shown, true), isNull(storeItem.goneAt))).orderBy(asc(storeItem.place), asc(storeItem.name), asc(storeItem.id));
   if (items.length === 0) return [];
   const options = await q.select({ id: storeOption.id, itemId: storeOption.itemId, name: storeOption.name, priceCents: storeOption.priceCents, stock: storeOption.stock, held: storeOption.held, stockAtSource: storeOption.stockAtSource })

@@ -27,16 +27,18 @@ function amount(raw: string): number | null {
 
 /** Shipping's fields as Store settings sends them. */
 export type ShippingInput = { on: boolean; flat: string; heavy: string };
+/** The answer, naming the amount that is wrong when one is. */
+export type ShippingDone = Done & { field?: "flat" | "heavy" };
 
 /**
  * Saves whether the club ships orders, the flat amount an order and the extra for each heavy piece. It can be turned on
  * only while families pay online through a plugin that can charge for shipping; it can always be turned off.
  * `store.shipping.changed`, with the amounts before and after.
  */
-export async function saveShipping(input: ShippingInput, op: StaffOp): Promise<Done> {
+export async function saveShipping(input: ShippingInput, op: StaffOp): Promise<ShippingDone> {
   const flatCents = amount(input.flat), heavyCents = amount(input.heavy);
-  if (flatCents === null) return { ok: false, errors: ["Enter the flat amount in dollars and cents, from 0.00 to 100.00."] };
-  if (heavyCents === null) return { ok: false, errors: ["Enter the heavy extra in dollars and cents, from 0.00 to 100.00."] };
+  if (flatCents === null) return { ok: false, field: "flat", errors: ["Enter the flat amount in dollars and cents, from 0.00 to 100.00."] };
+  if (heavyCents === null) return { ok: false, field: "heavy", errors: ["Enter the heavy extra in dollars and cents, from 0.00 to 100.00."] };
   return db.transaction(async (tx) => {
     await holdStoreWhere(tx);
     if (input.on && !(await storeCanShip(await storeWhere(tx), tx))) return { ok: false as const, errors: [CANT_SHIP] };
@@ -63,7 +65,7 @@ export async function setItemShips(id: string, ships: ItemShips, op: StaffOp): P
     const [row] = await tx.select({ ships: storeItem.ships }).from(storeItem)
       .where(and(eq(storeItem.id, id), eq(storeItem.source, source), isNull(storeItem.goneAt))).for("update");
     if (!row) return { ok: false as const, errors: ["It isn't in the store any more."] };
-    if (row.ships === ships) return { ok: false as const, errors: [`It is already ${SHIPS_WORDS[ships]}.`] };
+    if (row.ships === ships) return { ok: false as const, errors: [`Its shipping is already ${SHIPS_WORDS[ships]}.`] };
     await tx.update(storeItem).set({ ships, updatedAt: new Date() }).where(eq(storeItem.id, id));
     await writeAudit({ actor: op.actor, action: "store.item.shipping_changed", permission: op.permission, targetType: "store_item", targetId: id, before: { ships: row.ships }, after: { ships }, ip: op.ip }, tx);
     return { ok: true as const, message: `Changed to ${SHIPS_WORDS[ships]}.` };

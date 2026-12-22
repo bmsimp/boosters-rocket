@@ -241,7 +241,8 @@ export async function checkoutBag(who: Shopper, seenStamp: string, shipTo: ShipA
     await tx.insert(storeOrderLine).values(out.map((l) => ({
       orderId: order!.id, optionId: l.line.optionId, itemName: l.itemName, optionName: l.optionName, forStudentId: l.line.forStudentId, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents,
     })));
-    if (shipTo) await tx.insert(storeOrderAddress).values({ orderId: order!.id, ...shipTo, line2: shipTo.line2 || null });
+    // A failed query's error names its values, and an error reaches the server's log: an address never does.
+    if (shipTo) await tx.insert(storeOrderAddress).values({ orderId: order!.id, ...shipTo, line2: shipTo.line2 || null }).catch(() => { throw new Error("A store order's address could not be saved"); });
     for (const [optionId, wanted] of wantedOf) await tx.update(storeOption).set({ held: sql`${storeOption.held} + ${wanted}`, updatedAt: new Date() }).where(eq(storeOption.id, optionId));
     await tx.delete(storeBagLine).where(eq(storeBagLine.familyId, who.familyId));
     await writeAudit({ actor, action: "store.order.placed", targetType: "store_order", targetId: order!.id,

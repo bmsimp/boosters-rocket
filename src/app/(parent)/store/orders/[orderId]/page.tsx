@@ -27,7 +27,8 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
   const ctx = await requireParentPage(`/store/orders/${orderId}`);
   const order = (await activeFamilyOf(ctx.familyId)) ? await myOrder(ctx.familyId, orderId) : null;
   if (!order) notFound();
-  const address = order.ship ? await myOrderAddress(ctx.familyId, order.id) : null;
+  // An order refunded before it was sent goes nowhere.
+  const address = order.ship && (order.ship.sent || order.state !== "refunded") ? await myOrderAddress(ctx.familyId, order.id) : null;
   const way = await payWayOf(await storeWhere());
   const payPlugin = order.payPluginKey ? installedPlugin(order.payPluginKey) : null;
   const checker = payPlugin?.name ?? (way ? checkerName(way) : null) ?? "the club";
@@ -79,7 +80,7 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
         {order.payPluginKey && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
       </Card>
       {address && (
-        <Card title="Shipping to" titleId="ship-to-h">
+        <Card title={order.ship?.sent ? "Shipped to" : "Shipping to"} titleId="ship-to-h">
           <p>{addressLines(address).map((l, i) => <Fragment key={i}>{i > 0 && <br />}{l}</Fragment>)}</p>
         </Card>
       )}

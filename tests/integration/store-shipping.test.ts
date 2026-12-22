@@ -26,9 +26,10 @@ import { readBackOrders } from "@/lib/store/read-back";
 import { saveShipping } from "@/lib/store/shipping-staff";
 import { shippingSetting } from "@/lib/store/shipping";
 import type { ShipAddress } from "@/lib/store/shipping-rules";
-import { markPickedUp, ordersToHandOut, storeOrdersForStaff } from "@/lib/store/staff";
+import { markPickedUp, ordersToHandOut, setStoreWhere, storeOrdersForStaff } from "@/lib/store/staff";
+import { cancelIn } from "@/lib/store/table";
 import { storeWhere } from "@/lib/store/where";
-import { checkoutAction } from "@/app/(parent)/store/actions";
+import { checkoutAction, shipStartAction } from "@/app/(parent)/store/actions";
 import { changeShippingAction } from "@/app/staff/(app)/store/actions";
 import { saveShippingAction } from "@/app/staff/(app)/settings/store/actions";
 import BagPage from "@/app/(parent)/store/bag/page";
@@ -210,6 +211,16 @@ describe("when an address goes", () => {
     expect(rows[1]!.targetId).toBe(r.orderId);
   });
 
+  it("at once when staff cancel the order", async () => {
+    const staff = await seedStaff({ email: "table@club.org" });
+    const id = await seedStoreOrder({ familyId: a.identity.familyId, placedBy: a.identity.parentId, source: "teststore", payPlugin: "teststore", providerRef: "stuck", state: "waiting", ship: { cents: 800, address: TO },
+      lines: [{ optionId: sticker, itemName: "Window sticker", optionName: "One size", quantity: 1, priceCents: 400, forName: "The family" }] });
+    const [o] = await db.select().from(storeOrder).where(eq(storeOrder.id, id));
+    expect((await db.transaction((tx) => cancelIn(tx, o!, staff.id, op(staff.id)))).ok).toBe(true);
+    expect(await addresses()).toEqual([]);
+    expect((await audits("store.order.address_removed")).map((x) => [x.targetId, x.after])).toEqual([[id, { why: "closed_unpaid" }]]);
+  });
+
   it("stays when it is paid, short of its shipping or in full", async () => {
     await add(a, sticker, 1);
     const r = await checkoutBag(who(a), (await bagNow(a)).stampToShip(800), TO);
@@ -256,6 +267,12 @@ describe("the pages", () => {
     const offered = await pageOutcome(BagPage);
     if (!("html" in offered)) return expect.fail("the bag must render");
     for (const words of ["How do you want it?", "Pick it up", "Free, at the booster table", "Ship it", "$14.00", "Pay $76.00 on Test Store"]) expect(offered.html).toContain(words);
+    // The address isn't sent until Ship it is chosen, and then only the signed-in guardian's own.
+    expect(offered.html).not.toContain("5 Held Lane");
+    expect(await shipStartAction()).toMatchObject({ line1: "5 Held Lane", city: "Springfield", state: "IL", zip: "62701" });
+    asParent(b.identity);
+    expect(JSON.stringify(await shipStartAction())).not.toContain("5 Held Lane");
+    asParent(a.identity);
     await add(a, cushion, 1);
     const mixed = await pageOutcome(BagPage);
     if (!("html" in mixed)) return expect.fail("the bag must render");
@@ -281,6 +298,13 @@ describe("the pages", () => {
 });
 
 describe("staff", () => {
+  it("move the store, and shipping is off until it is turned on again there", async () => {
+    const admin = await seedStaff({ email: "admin@club.org", admin: true });
+    expect(await setStoreWhere("none", op(admin.id))).toEqual({ ok: true, message: "The store is off. Families don't see it. Shipping is off." });
+    expect(await shippingSetting()).toEqual({ on: false, flatCents: 800, heavyCents: 300 });
+    expect((await audits("store.shipping.changed")).map((x) => (x.after as { on: boolean }).on)).toEqual([false]);
+  });
+
   it("change which items can ship, many at once, with the items permission alone", async () => {
     const rows = await db.select().from(storeItem).orderBy(asc(storeItem.name));
     const ids = rows.map((r) => r.id);
@@ -288,6 +312,7 @@ describe("staff", () => {
     await expect(changeShippingAction(ids, { ships: "yes" })).rejects.toBeInstanceOf(AccessDenied);
     asStaff(await staffWith("items@club.org", "Store.Items.ReadWrite"));
     const refused = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
+    expect(await changeShippingAction(ids, { ships: "" })).toEqual({ ok: false, errors: ["Choose Pickup only, Can ship or Heavy."] });
     expect(await changeShippingAction(ids, { ships: "free" })).toEqual(refused);
     expect(await changeShippingAction(ids, { ships: "yes", more: 1 })).toEqual(refused);
     expect(await changeShippingAction(["x"], { ships: "yes" })).toEqual(refused);
@@ -309,6 +334,7 @@ describe("staff", () => {
     const admin = await seedStaff({ email: "admin@club.org", admin: true });
     asStaff(admin);
     for (const [flat, heavy] of [["", "3"], ["100.01", "3"], ["-1", "3"], ["8", "3.005"], ["8", "abc"]] as const) expect((await saveShippingAction(true, flat, heavy)).ok).toBe(false);
+    expect(await saveShippingAction(true, "8", "abc")).toMatchObject({ field: "heavy" });
     expect(await saveShippingAction("yes", "8", "3")).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
     expect(await shippingSetting()).toEqual({ on: false, flatCents: 0, heavyCents: 0 });
     expect(await saveShippingAction(true, "$8", "0.00")).toEqual({ ok: true, message: "Shipping is on. Next, choose which items can ship." });

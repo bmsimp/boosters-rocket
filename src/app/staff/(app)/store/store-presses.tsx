@@ -27,13 +27,13 @@ export function ShowHideBulk({ rows, show, hide }: { rows: Row[]; show: (ids: st
   );
 }
 
-/** Change shipping, a Store items bulk press while the club ships orders: one of the three, for every item ticked. */
+/** Change shipping, a Store items bulk press while the club ships orders: one of the three, for every item ticked. None is chosen to start, so no heavy item loses its extra unmeant. */
 export function ShippingBulk({ rows, act }: { rows: (Row & { ships: ItemShips })[]; act: (ids: string[], values: Record<string, string>) => Promise<BulkAnswer> }) {
   return (
-    <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}: ${SHIPS_WORDS[r.ships]} now` }]))} cap={PRESS_MAX}
-      label={() => "Change shipping"} confirmLabel={(k) => `Change ${k} ${k === 1 ? "item" : "items"}`} busyLabel="Changing…" done="Changed"
+    <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}, ${SHIPS_WORDS[r.ships]} today` }]))} cap={PRESS_MAX}
+      label={() => "Change shipping"} confirmLabel={(k) => `Change shipping for ${k} ${k === 1 ? "item" : "items"}`} busyLabel="Changing…" done="Changed"
       description="Families can have an order shipped when everything in it can ship."
-      fields={[{ name: "ships", label: "Shipping", kind: "choice", initial: "yes", maxLength: 5, options: [
+      fields={[{ name: "ships", label: "Shipping", kind: "choice", initial: "", maxLength: 5, options: [
         { value: "no", label: SHIPS_WORDS.no }, { value: "yes", label: SHIPS_WORDS.yes }, { value: "heavy", label: SHIPS_WORDS.heavy, hint: "Pays the heavy extra for each piece" }] }]} act={act} />
   );
 }

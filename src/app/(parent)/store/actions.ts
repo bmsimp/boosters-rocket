@@ -5,7 +5,9 @@ import { isUuid } from "@/lib/seasons/ids";
 import { addToBag, checkoutBag, setBagQuantity, type Shopper } from "@/lib/store/bag";
 import { checkMyOrder } from "@/lib/store/states";
 import { MAX_QUANTITY, sourceText } from "@/lib/store/rules";
-import { ADDRESS_FIELDS, checkAddress, type ShipAddress } from "@/lib/store/shipping-rules";
+import { ADDRESS_FIELDS, checkAddress, NO_ADDRESS, startAddress, type ShipAddress } from "@/lib/store/shipping-rules";
+import { readMyDetails } from "@/lib/parents/my-family";
+import { recordLinks } from "@/plugins/index";
 
 // The club store's presses for the signed-in parent (docs/superpowers/specs/2026-11-29-store-plugin-design.md,
 // section 2). Whose bag and whose orders is decided from the session alone (ctx.familyId): no argument names a family.
@@ -47,6 +49,12 @@ function typedAddress(v: unknown): ShipAddress | null {
   if (!ADDRESS_FIELDS.every((f) => typeof given[f] === "string" && (given[f] as string).length <= 400)) return null;
   return Object.fromEntries(ADDRESS_FIELDS.map((f) => [f, sourceText(given[f], 400, { oneLine: true })])) as ShipAddress;
 }
+
+/** The address Ship it starts from: the signed-in guardian's own, as the portal holds it. Asked for once Ship it is chosen, so the page never carries one it doesn't show. */
+export const shipStartAction = parentAction(async (ctx): Promise<ShipAddress> => {
+  const mine = await readMyDetails(ctx, await recordLinks().shape());
+  return mine ? startAddress(mine.name, mine.values) : NO_ADDRESS;
+});
 
 /**
  * Checks out the family's whole bag. `seenStamp`: the bag's stamp as the Bag page drew it, for the choice made there.

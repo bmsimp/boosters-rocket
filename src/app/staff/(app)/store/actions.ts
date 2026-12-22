@@ -49,6 +49,7 @@ export const hideItemsAction = showOrHide(false);
 /** Changes whether the items ticked can ship: pickup only, can ship, or heavy, the same for each. */
 export const changeShippingAction = staffAction(ITEMS, async (ctx, raw: unknown, values: unknown): Promise<BulkDone> => {
   const ids = idsFrom(raw, isUuid);
+  if (ids && only(values, ["ships"]) && values.ships === "") return { ok: false, errors: ["Choose Pickup only, Can ship or Heavy."] };
   if (!ids || !only(values, ["ships"]) || !ITEM_SHIPS.includes(values.ships as ItemShips)) return NOT_FROM_PAGE;
   const ships = values.ships as ItemShips, o = op(ctx, ITEMS);
   const r = await eachRow(ids, (id) => id, (id) => setItemShips(id, ships, o), { stop: (errors) => errors.includes(NO_STORE) || errors.includes(NOT_SHIPPING) });

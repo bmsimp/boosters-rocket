@@ -3,7 +3,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { formatMoney } from "@/lib/cents";
-import { checkAddress, type AddressErrors, type ShipAddress } from "@/lib/store/shipping-rules";
+import { checkAddress, NO_ADDRESS, type AddressErrors, type ShipAddress } from "@/lib/store/shipping-rules";
 import { ActionOutcome, Button, ChoiceGroup, List, ListRow, ListTotal, Notice, Select } from "../../../components/ui";
 
 import { ShipToFields } from "./ship-to-fields";
@@ -12,7 +12,7 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 type Problem = { kind: "unavailable" } | { kind: "online_only" } | { kind: "short"; left: number } | null;
 type Line = { id: string; itemName: string; optionName: string; forName: string; quantity: number; priceCents: number; upTo: number; problem: Problem };
 /** What the bag is offered: a choice to ship it, at a cost and with a stamp and button of its own, or why it can only be picked up. */
-type Shipping = { kind: "pickup_only"; words: string } | { kind: "offered"; cents: number; stamp: string; button: string; start: ShipAddress } | null;
+type Shipping = { kind: "pickup_only"; words: string } | { kind: "offered"; cents: number; stamp: string; button: string } | null;
 const failed = { ok: false as const, errors: [ACTION_FAILED] };
 
 /**
@@ -22,9 +22,10 @@ const failed = { ok: false as const, errors: [ACTION_FAILED] };
  * aria-disabled while busy, never disabled. With shipping offered, Pick it up or Ship it sits above the total; Ship it
  * opens the address, checked here by the rules the server checks it by again.
  */
-export function BagLines({ lines, totalCents, stamp, ready, button, line, shipping, setQuantity, checkout }: {
+export function BagLines({ lines, totalCents, stamp, ready, button, line, shipping, setQuantity, startShipTo, checkout }: {
   lines: Line[]; totalCents: number; stamp: string; ready: boolean; button: string; line: string; shipping: Shipping;
   setQuantity: (lineId: string, quantity: number) => Promise<Done>;
+  startShipTo: () => Promise<ShipAddress>;
   checkout: (seenStamp: string, shipTo: ShipAddress | null) => Promise<{ ok: true; go: string } | { ok: false; errors: string[] }>;
 }) {
   const router = useRouter();
@@ -34,12 +35,19 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, shippi
   const [typed, setTyped] = useState<ShipAddress | null>(null);
   const [wrong, setWrong] = useState<AddressErrors>({});
   const ship = shipping?.kind === "offered" && how === "ship" ? shipping : null;
-  const address = ship ? typed ?? ship.start : null;
+  const address = ship ? typed : null;
   const focus = useRef<HTMLDivElement>(null);
   const say = (r: Done) => { setAnswer(r); requestAnimationFrame(() => focus.current?.focus()); };
   const change = (id: string, q: number) => { if (!pending) start(async () => { const r = await safely(() => setQuantity(id, q), failed); if (!r.ok) say(r); else setAnswer(null); router.refresh(); }); };
-  const pay = () => {
+  const choose = (v: string) => {
     if (pending) return;
+    setHow(v);
+    setAnswer(null);
+    // The address isn't on the page until it is asked for; one that can't be read starts empty.
+    if (v === "ship" && !typed) start(async () => { const a = await safely(startShipTo, NO_ADDRESS); setTyped((t) => t ?? a); });
+  };
+  const pay = () => {
+    if (pending || (ship && !address)) return;
     const checked = address ? checkAddress(address) : null;
     if (checked && !checked.ok) {
       setAnswer(null);
@@ -79,7 +87,7 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, shippi
       {shipping?.kind === "pickup_only" && <div className="stack"><p>{shipping.words}</p></div>}
       {shipping?.kind === "offered" && (
         <div className="stack">
-          <ChoiceGroup name="how" legend="How do you want it?" value={how} onChange={(v) => { if (!pending) { setHow(v); setAnswer(null); } }} options={[
+          <ChoiceGroup name="how" legend="How do you want it?" value={how} onChange={choose} options={[
             { value: "pickup", label: "Pick it up", hint: "Free, at the booster table" }, { value: "ship", label: "Ship it", hint: formatMoney(shipping.cents) }]} />
           {address && <ShipToFields address={address} errors={wrong} onChange={(field, v) => { setTyped({ ...address, [field]: v }); setWrong((w) => ({ ...w, [field]: undefined })); }} />}
         </div>

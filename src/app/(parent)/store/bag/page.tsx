@@ -3,14 +3,12 @@ import { requireParentPage } from "@/lib/guards";
 import { bagAtTable, myBag } from "@/lib/store/my-store";
 import { piecesWords } from "@/lib/store/rules";
 import { bagShipping } from "@/lib/store/shipping";
-import { NO_ADDRESS, pickupOnlyWords, startAddress } from "@/lib/store/shipping-rules";
+import { pickupOnlyWords } from "@/lib/store/shipping-rules";
 import { payWayOf, payWords, storeWhere } from "@/lib/store/where";
-import { readMyDetails } from "@/lib/parents/my-family";
-import { recordLinks } from "@/plugins/index";
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { Card, EmptyState, LinkButton, PageHeader } from "../../../components/ui";
 import { BagLines } from "./bag-lines";
-import { checkoutAction, setBagQuantityAction } from "../actions";
+import { checkoutAction, setBagQuantityAction, shipStartAction } from "../actions";
 
 export const metadata = { title: "Your bag" };
 export const dynamic = "force-dynamic";
@@ -22,7 +20,7 @@ export const dynamic = "force-dynamic";
  * session's family alone; each line's form is given only what it shows and its own id.
  *
  * When the club ships and the whole bag can go, the family chooses to pick it up or have it shipped, and gives an
- * address, which starts as the mailing address the portal holds for the signed-in guardian
+ * address, which starts as the mailing address the portal holds for the signed-in guardian, read once Ship it is chosen
  * (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 2).
  */
 export default async function BagPage() {
@@ -38,10 +36,9 @@ export default async function BagPage() {
   const canGo = bag.lines.some((l) => l.problem?.kind !== "unavailable" && l.problem?.kind !== "online_only");
   const words = canGo ? payWords(way, bag.totalCents) : { button: "Check out", line: "" };
   const offer = bag.lines.length > 0 ? await bagShipping(bag.lines, way) : { kind: "none" as const };
-  const mine = offer.kind === "offered" && bag.ready ? await readMyDetails(ctx, await recordLinks().shape()) : null;
   const shipping = offer.kind === "pickup_only" ? { kind: "pickup_only" as const, words: pickupOnlyWords(offer.items, offer.more) }
     : offer.kind === "offered" && bag.ready ? { kind: "offered" as const, cents: offer.cents, stamp: bag.stampToShip(offer.cents),
-      button: payWords(way, bag.totalCents + offer.cents).button, start: mine ? startAddress(mine.name, mine.values) : NO_ADDRESS }
+      button: payWords(way, bag.totalCents + offer.cents).button }
     : null;
   return (
     <main className="wrap single">
@@ -53,7 +50,7 @@ export default async function BagPage() {
           <BagLines lines={bag.lines.map((l) => ({ id: l.id, itemName: l.itemName, optionName: l.optionName, forName: l.forName, quantity: l.quantity,
             priceCents: l.priceCents, upTo: l.upTo, problem: l.problem }))}
             totalCents={bag.totalCents} stamp={bag.stamp} ready={bag.ready} button={words.button} line={words.line} shipping={shipping}
-            setQuantity={setBagQuantityAction} checkout={checkoutAction} />
+            setQuantity={setBagQuantityAction} startShipTo={shipStartAction} checkout={checkoutAction} />
         </Card>
       )}
     </main>
