@@ -611,8 +611,8 @@ export type Plugin = {
   auditActions: Readonly<Record<string, string>>;
   /** The tables it owns. A core table never has a foreign key into one of them. */
   tables: readonly string[];
-  /** Its item in SETTINGS_ITEMS (src/app/staff/(app)/settings/sections.ts), by key: a row of the Integrations page. */
-  settings: string;
+  /** Its item in SETTINGS_ITEMS (src/app/staff/(app)/settings/sections.ts), by key: a row of the Integrations page. Null for a plugin that brings no page yet. */
+  settings: string | null;
   pages: readonly PluginPage[];
   jobs: readonly PluginJob[];
   /**

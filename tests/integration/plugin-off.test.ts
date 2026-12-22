@@ -7,16 +7,22 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
 
+/** Outside calendars' one way out of the portal (tests/unit/outside-calendars-only-fetch.test.ts holds that it is). */
+const outside = vi.hoisted(() => ({ asked: [] as string[] }));
+vi.mock("@/plugins/outside-calendars/fetch", () => ({ fetchCalendar: async (a: string) => { outside.asked.push(a); return { ok: false, code: "unreachable" }; } }));
+
 import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { eq } from "drizzle-orm";
-import { jobRun, qboConnection, setting } from "@/lib/db/schema";
+import { jobRun, outsideCalendar, qboConnection, setting } from "@/lib/db/schema";
 import { BUYOUT_CHECK_MARK } from "@/lib/jobs/marks";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { healthReport } from "@/lib/health/report";
 import { TOKEN_JOB } from "@/plugins/quickbooks/worker-jobs";
 import { ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
-import { INSTALLED, settingsOff } from "@/plugins";
+import { INSTALLED, PLUGINS_ON_KEY, settingsOff } from "@/plugins";
+import { secretBox } from "@/lib/crypto/secret-box";
+import { addressLabel, OUTSIDE_CALENDARS_JOB } from "@/plugins/outside-calendars/job";
 import StaffHome from "@/app/staff/(app)/page";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
 import { integrationItems } from "@/app/staff/(app)/settings/sections";
@@ -160,5 +166,22 @@ describe("the worker", () => {
     await seedConnected(stub);
     expect((await runDueJobs()).ran).toEqual([{ job: TOKEN_JOB, ok: true }, { job: ROSTER_JOB, ok: true }]);
     expect(stub.tokenCalls()).toHaveLength(1);
+  });
+});
+
+describe("outside calendars", () => {
+  it("runs no job, asks nothing outside the portal and has no Health line while it is off, though a calendar is due", async () => {
+    const id = "0b5e4d1c-0000-4000-8000-000000000001", { id: addedBy } = await seedStaff({ email: "second@club.org", admin: true });
+    const sealed = secretBox().seal("https://calendar.example.org/school.ics", addressLabel(id));
+    await db.insert(outsideCalendar).values({ id, name: "School", host: "calendar.example.org", addressCiphertext: sealed.ciphertext, addressKeyId: sealed.keyId, shownAt: new Date(), addedBy });
+    outside.asked = [];
+    expect((await runDueJobs()).ran.map((r) => r.job)).not.toContain(OUTSIDE_CALENDARS_JOB);
+    expect(outside.asked).toEqual([]);
+    expect((await db.select().from(outsideCalendar))[0]).toMatchObject({ triedAt: null, failures: 0 });
+    expect((await healthReport()).map((l) => l.key)).not.toContain("outside_calendars");
+    await db.update(setting).set({ value: ["outside-calendars"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    expect((await runDueJobs()).ran).toContainEqual({ job: OUTSIDE_CALENDARS_JOB, ok: false });
+    expect(outside.asked).toEqual(["https://calendar.example.org/school.ics"]);
+    expect((await healthReport()).map((l) => l.key)).toContain("outside_calendars");
   });
 });

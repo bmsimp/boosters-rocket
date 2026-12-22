@@ -108,6 +108,8 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
   });
 
   it("is an item of Settings: a row of the Integrations page, or for a store plugin, Store settings, where its Connect step is drawn", () => {
+    // None yet, for a plugin that brings no page at all (outside calendars, until its slice 2).
+    if (plugin.settings === null) { expect(plugin.pages).toEqual([]); return; }
     const item = SETTINGS_ITEMS.find((i) => i.key === plugin.settings);
     if (plugin.kind === "store" && item?.key === "store") return;
     expect(item?.kind).toBe("integration");
