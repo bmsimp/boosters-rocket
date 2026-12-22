@@ -19,7 +19,7 @@ import SeasonPage from "@/app/(parent)/season/page";
 import { checkInAction } from "@/app/(parent)/volunteer/actions";
 import { resetDb } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedParentIn, seedSignedInParent, seedTwoFamilies } from "../helpers/parent";
-import { TWO_FAMILY_HOURS, seedEvent, seedSignup, shiftAround } from "../helpers/volunteer";
+import { TWO_FAMILY_HOURS, seedCheckIn, seedEvent, seedSignup, shiftAround } from "../helpers/volunteer";
 import { recordOfCustomer } from "../helpers/app-records";
 
 /**
@@ -205,6 +205,22 @@ describe("a guardian checks in themselves and the family's students, never anoth
     for (const student of [AURELIO!, AZALEA!]) await place(second.identity.parentId, { student });
     asParent(a.identity);
     expect(textOf(await page())).toContain("Check in my students");
+  });
+
+  it("doesn't say everyone when the place left out is another guardian's that staff corrected, and does once it is checked in", async () => {
+    const { a, second, place, page } = await twoGuardians();
+    await place(a.identity.parentId, { guardianName: FAMILY_A.parent.name });
+    await place(a.identity.parentId, { student: AZALEA! });
+    const hers = await place(second.identity.parentId, { guardianName: SIGRID });
+    await seedCheckIn({ signupId: hers.id, familyQboId: FAMILY_A.family.qboId, by: second.identity.parentId, removed: { by: second.identity.parentId, reason: "Wasn't there" } });
+    asParent(a.identity);
+    const corrected = textOf(await page());
+    expect(corrected).toContain("Updated by the club");
+    expect(corrected).not.toContain(THEIRS);
+    expect(corrected).toContain("Check in me and my student");
+    expect(corrected).not.toContain("Check everyone in");
+    await seedCheckIn({ signupId: hers.id, familyQboId: FAMILY_A.family.qboId, by: second.identity.parentId, kind: "staff_checkin" });
+    expect(textOf(await page())).toContain("Check everyone in");
   });
 
   it("offers no press for all when one place of theirs waits, and records nothing when only another guardian's is there", async () => {

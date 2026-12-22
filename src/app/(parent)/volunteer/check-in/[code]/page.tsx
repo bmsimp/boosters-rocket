@@ -22,10 +22,10 @@ function closedWords(view: CheckInView): string | null {
 
 /**
  * The press for every place this guardian may check in. It says "everyone" only when that is so: with another
- * guardian's place still waiting, it names the guardian and their students instead.
+ * guardian's place not checked in (waiting, or updated by the club), it names the guardian and their students instead.
  */
-function allLabel(waiting: CheckInPerson[], anotherWaits: boolean): string {
-  if (!anotherWaits) return "Check everyone in";
+function allLabel(waiting: CheckInPerson[], anotherLeftOut: boolean): string {
+  if (!anotherLeftOut) return "Check everyone in";
   const students = waiting.filter((p) => p.who !== "You").length;
   return students === waiting.length ? "Check in my students" : `Check in me and my student${students === 1 ? "" : "s"}`;
 }
@@ -47,8 +47,7 @@ export default async function CheckInPage({ params }: { params: Promise<{ code: 
   const view = await loadCheckInForMe(ctx, code);
   if (!view) notFound();
   const closed = closedWords(view);
-  const notIn = view.people.filter((p) => !p.checkedIn && !p.corrected);
-  const waiting = notIn.filter((p) => !p.anotherGuardian);
+  const waiting = view.people.filter((p) => !p.checkedIn && !p.corrected && !p.anotherGuardian);
   return (
     <main className="wrap single volunteer-page">
       <PageHeader title="Check in" back={{ href: "/volunteer", label: "Back to Volunteer" }}
@@ -77,7 +76,7 @@ export default async function CheckInPage({ params }: { params: Promise<{ code: 
               ))}
             </List>
             {view.state === "open" && waiting.length > 1 && (
-              <CheckInButton label={allLabel(waiting, notIn.length > waiting.length)} act={checkInAction.bind(null, code, "all")} wide />
+              <CheckInButton label={allLabel(waiting, view.people.some((p) => p.anotherGuardian && !p.checkedIn))} act={checkInAction.bind(null, code, "all")} wide />
             )}
             {view.state === "open" && view.people.every((p) => p.checkedIn) && <Notice tone="done" live="none">Everyone here is checked in. Thank you for helping!</Notice>}
           </Announcer>
