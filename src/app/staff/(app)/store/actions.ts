@@ -11,12 +11,12 @@ import { readCatalogNow, readCatalogWhenDue } from "@/lib/store/pace";
 import { failedWords } from "./items/move-words";
 import { MAX_ITEMS } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
-import { cancelAtTable, markPaidAtTable, type PaidInput } from "@/lib/store/table";
+import { cancelAtTable, markPaidAtTable, undoPaidAtTable, type PaidInput } from "@/lib/store/table";
 import { MAX_SIZES } from "@/lib/store/rules";
 
 // The club store's staff presses (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): which items
 // families see and their order, and adding and changing the portal's own items (Store.Items.ReadWrite); picking orders
-// up, and marking orders paid at the booster table or cancelling them (Store.Orders.ReadWrite). Each argument
+// up, and marking orders paid at the booster table, undoing that, or cancelling them (Store.Orders.ReadWrite). Each argument
 // is checked here, whatever its type says; every id is checked again by the row's own library function, one row at a
 // time, each in its own transaction with its audit row (eachRow()).
 const ITEMS = "Store.Items.ReadWrite" as const;
@@ -153,6 +153,14 @@ const paid = (v: unknown): v is PaidInput => only(v, ["amount", "paidOn", "note"
 export const markPaidAction = staffAction(ORDERS, async (ctx, id: unknown, input: unknown): Promise<Done> => {
   if (!isUuid(id) || !paid(input)) return NOT_FROM_PAGE;
   const r = await markPaidAtTable(id, { amount: input.amount, paidOn: input.paidOn, note: input.note }, ctx.staffUserId, op(ctx, ORDERS));
+  if (r.ok) refreshOrders();
+  return r;
+});
+
+/** Undoes one order's mark of paid by hand: it is to be paid at the booster table again. */
+export const undoPaidAction = staffAction(ORDERS, async (ctx, id: unknown): Promise<Done> => {
+  if (!isUuid(id)) return NOT_FROM_PAGE;
+  const r = await undoPaidAtTable(id, op(ctx, ORDERS));
   if (r.ok) refreshOrders();
   return r;
 });

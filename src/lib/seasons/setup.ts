@@ -1,9 +1,9 @@
 // Staff only: how a club sets its seasons up (v1 spec §10.1). Every write is one transaction with its audit row.
 // Never imported by parent code (tests/integration/page-guards.test.ts): the chosen lists here name other families.
 import "server-only";
-import { asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { requirement, requirementCover, requirementProgress, season, seasonStep, type RequirementKind } from "@/lib/db/schema";
+import { clubGroup, requirement, requirementCover, requirementCoverGroup, requirementProgress, season, seasonStep, type RequirementKind } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { dropUnopenedForms, formsHolding, formsHoldingWords } from "@/lib/forms/removal";
@@ -17,6 +17,7 @@ import { MAX_OWED_CENTS } from "./by-hand";
 import { isCalendarDate, type AmountUnit, type AppliesTo, type Requirement } from "./progress";
 import { toRequirement, type RequirementRow } from "./recorded";
 import { everyCover } from "./everyone";
+import { groupsStand } from "@/lib/groups/groups";
 import { candidatesFor, loadSeasonFamilies, type SeasonSubject } from "./subjects";
 import { lockRosterAs, ROSTER_MOVED } from "./roster-lock";
 
@@ -98,10 +99,10 @@ export async function getSeasonSetup(seasonId: string, tx?: Tx): Promise<SeasonS
   if (!s) return null;
   const steps = await stepsOf(s.id, tx);
   const rows = await requirementsOf(steps.map((x) => x.id), tx);
-  const covers = await everyCover(rows.map((r) => r.id), tx);
+  const covers = await everyCover(rows, tx);
   return { id: s.id, name: s.name, isCurrent: s.isCurrent, steps: steps.map((x) => ({
     id: x.id, name: x.name, position: x.position, startsOn: x.startsOn, endsOn: x.endsOn,
-    requirements: rows.filter((r) => r.stepId === x.id).map((r) => ({ ...toRequirement(r, covers.get(r.id) ?? []), position: r.position, itemQboId: r.itemQboId })),
+    requirements: rows.filter((r) => r.stepId === x.id).map((r) => ({ ...toRequirement(r, covers), position: r.position, itemQboId: r.itemQboId })),
   })) };
 }
 
@@ -115,11 +116,11 @@ export async function getRequirementSetup(requirementId: string, tx?: Tx): Promi
     .from(requirement).innerJoin(seasonStep, eq(requirement.stepId, seasonStep.id)).innerJoin(season, eq(seasonStep.seasonId, season.id)).where(eq(requirement.id, requirementId));
   if (!row) return null;
   const [covers, [recorded], inStep] = await Promise.all([
-    everyCover([row.r.id], tx),
+    everyCover([row.r], tx),
     q.select({ n: count() }).from(requirementProgress).where(eq(requirementProgress.requirementId, row.r.id)),
     requirementsOf([row.step.id], tx),
   ]);
-  return { requirement: { ...toRequirement(row.r, covers.get(row.r.id) ?? []), position: row.r.position, itemQboId: row.r.itemQboId }, step: row.step, season: row.season, recorded: recorded?.n ?? 0,
+  return { requirement: { ...toRequirement(row.r, covers), position: row.r.position, itemQboId: row.r.itemQboId }, step: row.step, season: row.season, recorded: recorded?.n ?? 0,
     place: { index: inStep.findIndex((x) => x.id === row.r.id), of: inStep.length } };
 }
 
@@ -134,7 +135,7 @@ const cleanName = (raw: string, what: string, max: number): { ok: true; value: s
 
 /**
  * A new season: with no steps, with the template steps, or copied from the last season made. A copy takes the steps
- * and the requirements with their settings and chosen lists (a payment's product, a buy-out's price, a form's template
+ * and the requirements with their settings, chosen lists and active groups (a payment's product, a buy-out's price, a form's template
  * and reminder schedule among them), and leaves out every date, tick and waiver. A copied payment counts invoices from
  * the day the copy is made, so last season's invoices for the same product don't make it read "Paid". A new season
  * is never the current one: staff say when parents should see it.
@@ -172,6 +173,12 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
         // The chosen list goes as it is: the same app records, whoever is on the roster now.
         const chosen = r.covers === "chosen" ? await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id)) : [];
         if (chosen.length) await tx.insert(requirementCover).values(chosen.map((c) => ({ requirementId: row!.id, familyId: c.familyId, studentId: c.studentId })));
+        // Its groups go with it while they are active: an inactive one is on nothing new. One left with none asks nobody,
+        // and the season's page says so.
+        const groups = r.covers === "groups" ? await tx.select({ groupId: requirementCoverGroup.groupId }).from(requirementCoverGroup)
+          .innerJoin(clubGroup, and(eq(clubGroup.id, requirementCoverGroup.groupId), eq(clubGroup.active, true))).where(eq(requirementCoverGroup.requirementId, r.id))
+          .orderBy(asc(clubGroup.id)).for("share", { of: clubGroup }) : []; // held, so none is made inactive under the copy
+        if (groups.length) await tx.insert(requirementCoverGroup).values(groups.map((g) => ({ requirementId: row!.id, groupId: g.groupId })));
         copied++;
       }
     }
@@ -385,19 +392,27 @@ export async function updateRequirement(requirementId: string, input: Requiremen
   });
 }
 
+/** The ids of the groups a requirement is on, in one order. */
+const coverGroupsOf = async (requirementId: string, tx: Tx): Promise<string[]> =>
+  (await tx.select({ groupId: requirementCoverGroup.groupId }).from(requirementCoverGroup).where(eq(requirementCoverGroup.requirementId, requirementId))).map((g) => g.groupId).sort();
+
 /** A chosen list's entry as its row holds it: exactly one of the two (requirement_cover_one_subject). */
 type CoverRow = { familyId: AppFamilyId | null; studentId: AppStudentId | null };
 const coverText = (c: CoverRow) => String(c.familyId ?? c.studentId);
 const coverOf = (s: SeasonSubject): CoverRow => (s.kind === "family" ? { familyId: s.id, studentId: null } : { familyId: null, studentId: s.id });
 
 /**
- * Who a requirement is asked of: everyone, or a list picked from the roster (families for a per-family requirement,
- * students for a per-student one), by the app's own ids. Every id must be on the roster now. Someone already listed
- * who has since left the roster stays listed, so they are covered again if they come back.
+ * Who a requirement is asked of: everyone; the students in the groups named (`ids`), or their families; or a list picked
+ * from the roster (families for a per-family requirement, students for a per-student one), by the app's own ids. Every
+ * id on a list must be on the roster now. Someone already listed who has since left the roster stays listed, so they are
+ * covered again if they come back. Every group must be active, or one the requirement is on already: an inactive group
+ * keeps the requirements it has and is put on no other. Choosing one of the three clears what another kept, which the
+ * audit row holds; nothing recorded for anyone is touched.
  */
-export async function setCoverage(requirementId: string, rosterTag: string, covers: "everyone" | "chosen", subjectIds: readonly string[], o: SeasonOp): Promise<Done> {
-  const chosen = [...new Set(subjectIds)];
+export async function setCoverage(requirementId: string, rosterTag: string, covers: Requirement["covers"], ids: readonly string[], o: SeasonOp): Promise<Done> {
+  const chosen = [...new Set(ids.map((id) => id.toLowerCase()))];
   if (covers === "chosen" && chosen.length === 0) return refuse("Choose at least one, or ask it of everyone.");
+  if (covers === "groups" && chosen.length === 0) return refuse("Tick at least one group, or ask it of everyone.");
   if (chosen.length > COVER_MAX) return refuse("That list is too long.");
   return db.transaction(async (tx) => {
     // Under the roster lock, and against the company the page was shown: the list is checked against the roster it is kept with.
@@ -406,6 +421,9 @@ export async function setCoverage(requirementId: string, rosterTag: string, cove
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
     const before = await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id));
+    const groupsBefore = await coverGroupsOf(r.id, tx);
+    if (covers === "groups" && !(await groupsStand(tx, chosen, groupsBefore))) return refuse("One of the groups ticked isn't there any more. Reload the page and tick them again.");
+    const groupsAfter = covers === "groups" ? [...chosen].sort() : [];
     let after: CoverRow[] = [];
     if (covers === "chosen") {
       const onRoster = new Map(candidatesFor(r.appliesTo, families).map((s) => [String(s.id), s]));
@@ -414,9 +432,12 @@ export async function setCoverage(requirementId: string, rosterTag: string, cove
     }
     await tx.delete(requirementCover).where(eq(requirementCover.requirementId, r.id));
     if (after.length) await tx.insert(requirementCover).values(after.map((c) => ({ requirementId: r.id, familyId: c.familyId, studentId: c.studentId })));
+    await tx.delete(requirementCoverGroup).where(eq(requirementCoverGroup.requirementId, r.id));
+    if (groupsAfter.length) await tx.insert(requirementCoverGroup).values(groupsAfter.map((groupId) => ({ requirementId: r.id, groupId })));
     await tx.update(requirement).set({ covers, updatedAt: new Date() }).where(eq(requirement.id, r.id));
     await writeAudit({ actor: o.actor, action: "season.requirement.cover", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
-      before: { covers: r.covers, subjectIds: before.map(coverText).sort() }, after: { covers, subjectIds: after.map(coverText).sort() } }, tx);
+      before: { covers: r.covers, subjectIds: before.map(coverText).sort(), ...(groupsBefore.length ? { groupIds: groupsBefore } : {}) },
+      after: { covers, subjectIds: after.map(coverText).sort(), ...(groupsAfter.length ? { groupIds: groupsAfter } : {}) } }, tx);
     return { ok: true as const };
   });
 }
@@ -438,9 +459,10 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
     const shifts = (await linkedShifts([r.id], tx)).get(r.id);
     await dropUnopenedForms([r.id], tx);
     const covered = (await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id))).map(coverText).sort();
-    await tx.delete(requirement).where(eq(requirement.id, r.id)); // its chosen list goes with it
+    const groupIds = await coverGroupsOf(r.id, tx);
+    await tx.delete(requirement).where(eq(requirement.id, r.id)); // its chosen list and its groups' rows go with it
     await writeAudit({ actor: o.actor, action: "season.requirement.remove", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
-      before: { ...requirementFacts(r), subjectIds: covered, ...(shifts ? { shiftIds: shifts } : {}) } }, tx);
+      before: { ...requirementFacts(r), subjectIds: covered, ...(groupIds.length ? { groupIds } : {}), ...(shifts ? { shiftIds: shifts } : {}) } }, tx);
     return { ok: true as const };
   });
 }

@@ -299,7 +299,7 @@ describe("a size kept here whose price is left blank", () => {
   });
 
   it("leaves an item from before the upgrade as it was until staff clear a price, once a read has one", async () => {
-    // As 0084 leaves an item with its sizes kept here: no source's price, and no size that follows.
+    // As the upgrade leaves an item with its sizes kept here: no source's price, and no size that follows.
     const tee = await seedStoreItem({ name: "Band T-shirt", source: "quickbooks", sourceId: "11", ownSizes: true, options: [{ name: "Youth M", priceCents: 1500, sourceId: null }] });
     const clear = () => save(tee.itemId, [{ id: tee.optionIds[0]!, name: "Youth M", price: "" }]);
     expect((await clear()).ok).toBe(false);

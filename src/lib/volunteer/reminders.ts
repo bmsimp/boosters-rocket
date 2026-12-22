@@ -114,8 +114,8 @@ async function nudges(today: string, now: Date): Promise<{ sent: number; failed:
   if (rows.length === 0) return { sent: 0, failed: 0 };
   const families = await loadSeasonFamilies();
   if (families.length === 0) return { sent: 0, failed: 0 };
-  const covers = await everyCover(rows.filter((x) => x.r.covers === "chosen").map((x) => x.r.id));
-  const requirements = rows.map((x) => toRequirement(x.r, covers.get(x.r.id) ?? []));
+  const covers = await everyCover(rows.map((x) => x.r));
+  const requirements = rows.map((x) => toRequirement(x.r, covers));
   const { facts } = await everyonesFacts(requirements, { amounts: "none", parentId: null });
   // What each family still has to do, by nudge: never another family's, and never a waiver's reason.
   const owed: { kind: "due_14" | "due_3"; dueOn: string; days: number; familyId: AppFamilyId; items: VolunteerDueWords[] }[] = [];

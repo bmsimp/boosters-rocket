@@ -593,8 +593,15 @@
     {
       "idx": 84,
       "version": "7",
-      "when": 1797964551103,
-      "tag": "0084_store_price_follows",
+      "when": 1797964164765,
+      "tag": "0084_requirement_cover_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1797971553323,
+      "tag": "0085_store_price_follows",
       "breakpoints": true
     }
   ]

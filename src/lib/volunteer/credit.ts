@@ -27,7 +27,7 @@ export type CreditRow = {
   signupId: string | null; shiftId: string | null; filler: Filler | null; fillerName: string | null; fillerParentId: string | null;
 };
 /** A volunteer requirement the family's credit can count toward, with its title and who it is asked of. */
-export type CreditRequirementRow = CreditRequirement & { title: string; covers: Requirement["covers"]; coveredIds: SubjectId[]; seasonId: string };
+export type CreditRequirementRow = CreditRequirement & { title: string; covers: Requirement["covers"]; coveredIds: readonly SubjectId[]; seasonId: string };
 export type FamilyCredit = { familyId: AppFamilyId; credits: CreditRow[]; requirements: CreditRequirementRow[]; slots: Slot[]; allocation: Allocation };
 
 /** The live (not removed) credit of these families, in the order it was earned; null is every family, for staff. */
@@ -70,12 +70,11 @@ export async function allocateFamilies(familyIds: readonly AppFamilyId[] | null,
   const students = await q.select({ id: student.id, familyId: student.familyId }).from(student)
     .where(and(inArray(student.familyId, families), eq(student.active, true)));
   const asked: SubjectsAsked = { families, students: students.map((s) => s.id) };
-  const chosen = rows.filter((x) => x.r.covers === "chosen").map((x) => x.r.id);
   // Only these families' own entries of each chosen list.
-  const covers = await loadCovers(chosen, asked, tx);
+  const covers = await loadCovers(rows.map((x) => x.r), asked, tx);
   const requirements: CreditRequirementRow[] = rows.map((x, i) => ({
     id: x.r.id, title: x.r.title, required: x.r.required, appliesTo: x.r.appliesTo, amount: x.r.amount, amountUnit: x.r.amountUnit, dueOn: x.r.dueOn, order: i,
-    covers: x.r.covers, coveredIds: covers.get(x.r.id) ?? [], seasonId: x.seasonId,
+    covers: x.r.covers, coveredIds: covers.get(x.r.id)!, seasonId: x.seasonId,
   }));
   // A requirement staff waived for the family or a student needs nothing, so it takes no credit and what it would have
   // taken flows on to the others. Only when it was waived is read, never why. So does one whose buy-out is paid
