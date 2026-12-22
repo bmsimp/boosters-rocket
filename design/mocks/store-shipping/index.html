@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- A static mock for shipping store orders (docs/superpowers/specs/2026-12-22-store-shipping-design.md), with the real words. It draws with the
+     portal's own stylesheet, src/app/booster.css, and the default club color. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Store shipping mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame, and plain tables standing in for DataTable. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-total { display: flex; justify-content: space-between; font: var(--title-l); margin-top: var(--s4); font-variant-numeric: tabular-nums; }
+  .mock-table { overflow-x: auto; }
+  .mock-table table { width: 100%; border-collapse: collapse; font: var(--body-m); }
+  .mock-table th, .mock-table td { text-align: left; padding: var(--s3); border-bottom: 1px solid var(--outline-variant); vertical-align: top; }
+  .mock-table .num { font-variant-numeric: tabular-nums; }
+  .mock-sheet { border-radius: var(--shape-xl); padding: var(--s5); background: var(--card); }
+  .mock-sheet h2 { font: var(--title-l); }
+  .mock-desk { max-width: 1100px; margin: var(--s4) auto 0; padding: 0 var(--s4); }
+  .mock-bar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; padding: var(--s3) 0; }
+</style>
+</head>
+<body>
+
+<p class="mock-caption"><b>Screen 1. Your bag</b>, with Ship it chosen.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Your bag</h1>
+  <section class="box stack"><h2>In your bag</h2>
+    <p>Band hoodie, Medium<br><span class="hint">For Maya, 2 at $38.00</span></p>
+    <fieldset class="checks"><legend>How do you want it?</legend><label><input type="radio" name="h"> Pick it up: free, at the booster table</label><label><input type="radio" name="h" checked> Ship it: $14.00</label></fieldset>
+    <label class="field"><span class="field-label">Name on the parcel</span><input type="text" value="Ana Rivera"></label>
+    <label class="field"><span class="field-label">Address</span><input type="text" value="12 Example Street"></label>
+    <label class="field"><span class="field-label">Apartment or unit (optional)</span><input type="text"></label>
+    <label class="field"><span class="field-label">City</span><input type="text" value="Springfield"></label>
+    <label class="field"><span class="field-label">State</span><select><option>Illinois</option></select></label>
+    <label class="field"><span class="field-label">ZIP code</span><input type="text" inputmode="numeric" value="62701"></label>
+    <p class="mock-bar"><span>Items</span><span class="num" style="margin-left:auto">$76.00</span></p>
+    <p class="mock-bar"><span>Shipping</span><span class="num" style="margin-left:auto">$14.00</span></p>
+    <p class="mock-total"><span>Total</span><span>$90.00</span></p>
+    <p><button class="btn btn-lg" type="button">Pay $90.00 on Stripe</button></p></section>
+  <p class="hint">With an item that can't ship, the choice gives way to this line:</p>
+  <section class="box"><p>Seat cushion can only be picked up. To ship the rest, order it on its own.</p></section>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. Your order</b>, sent.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Your order</h1>
+  <section class="box"><p><b>Sent December 28 by USPS</b></p><p><a href="#s3">9400 1000 0000 0000 0000 00</a></p><p>Ana Rivera<br>12 Example Street<br>Springfield, IL 62701</p></section>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption" id="s3"><b>Screen 3. Store settings, Shipping.</b></p>
+<main class="mock-desk"><section class="box stack"><h2>Shipping</h2>
+  <fieldset class="checks"><legend>Ship orders</legend><label><input type="checkbox" checked> Families can have orders shipped</label></fieldset>
+  <label class="field"><span class="field-label">Flat amount an order</span><input type="text" value="8.00"></label>
+  <label class="field"><span class="field-label">Heavy extra for each piece</span><input type="text" value="3.00"></label>
+  <p>A bag with 2 hoodies, marked heavy, pays $8.00 + 2 × $3.00 = $14.00.</p>
+  <p><button class="btn btn-lg" type="button">Save shipping</button></p></section></main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Store items</b>, the Shipping column.</p>
+<main class="mock-desk"><section class="box">
+  <div class="mock-table checks"><table><thead><tr><th>Pick</th><th>Item</th><th>Price</th><th>In the store</th><th>Shipping</th></tr></thead><tbody>
+    <tr><td><input type="checkbox" checked aria-label="Select Band hoodie"></td><td>Band hoodie</td><td class="num">$38.00</td><td>Shown</td><td>Heavy</td></tr>
+    <tr><td><input type="checkbox" aria-label="Select Window sticker"></td><td>Window sticker</td><td class="num">$4.00</td><td>Shown</td><td>Can ship</td></tr>
+    <tr><td><input type="checkbox" aria-label="Select Seat cushion"></td><td>Seat cushion</td><td class="num">$12.00</td><td>Shown</td><td>Pickup only</td></tr>
+  </tbody></table></div><div class="mock-bar"><b>1 item selected</b><button class="btn btn-text" type="button">Clear selection</button><button class="btn" type="button">Change shipping</button></div>
+</section></main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Store orders, To ship.</b></p>
+<main class="mock-desk"><section class="box"><h2>To ship</h2><p><button class="btn btn-outlined" type="button">Download addresses</button></p>
+  <div class="mock-table"><table><thead><tr><th>Placed</th><th>Family</th><th>Items</th><th>Send to</th><th>Total</th><th>Actions</th></tr></thead><tbody>
+    <tr><td>December 22, 2026</td><td>Rivera family</td><td>Band hoodie Medium ×2</td><td>Ana Rivera<br>12 Example Street<br>Springfield, IL 62701</td><td class="num">$90.00<br><span class="hint">$14.00 shipping</span></td><td><div class="mock-bar"><button class="btn btn-tonal btn-sm" type="button">Mark as sent</button><button class="btn btn-outlined btn-sm" type="button">Change the address</button></div></td></tr>
+  </tbody></table></div></section></main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. Mark as sent</b>, a Drawer.</p>
+<div class="mock-phone"><form class="mock-sheet stack">
+  <h2>Mark the order sent</h2><p>Rivera family: Band hoodie Medium ×2.</p>
+  <label class="field"><span class="field-label">Carrier</span><select><option>USPS</option></select></label>
+  <label class="field"><span class="field-label">Tracking number (optional)</span><input type="text" value="9400 1000 0000 0000 0000 00"></label>
+  <p>This emails the family now.</p><p><button class="btn btn-lg" type="button">Mark as sent</button></p>
+</form></div>
+
+</body>
+</html>

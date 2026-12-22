@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
   ip: "203.0.113.50",
   pathname: "/",
   revalidated: [] as string[],
+  cookies: new Map<string, { value: string; options: Record<string, unknown> }>(),
 }));
 
 vi.mock("@/lib/auth/identity", () => ({
@@ -39,7 +40,14 @@ vi.mock("@/lib/auth/identity", () => ({
 }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "cf-connecting-ip": state.ip }),
-  cookies: async () => ({ get: () => undefined, getAll: () => [], has: () => false, set: () => undefined, delete: () => undefined }),
+  // The browser's cookies: what an action sets, the next page reads, until the test ends or forgetCookies().
+  cookies: async () => ({
+    get: (name: string) => { const c = state.cookies.get(name); return c && { name, value: c.value }; },
+    getAll: () => [...state.cookies].map(([name, c]) => ({ name, value: c.value })),
+    has: (name: string) => state.cookies.has(name),
+    set: (name: string, value: string, options: Record<string, unknown> = {}) => { state.cookies.set(name, { value, options }); },
+    delete: (name: string) => { state.cookies.delete(name); },
+  }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: (path: string) => { state.revalidated.push(path); } }));
 vi.mock("next/navigation", () => ({
@@ -51,11 +59,12 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-/** Nobody is signed in at either door; the request's address, the path and the revalidated paths are as at the start. Runs before every test. */
+/** Nobody is signed in at either door; the request's address, the path, the revalidated paths and the cookies are as at the start. Runs before every test. */
 export function signedOut(): void {
   state.parent = { status: "none" }; state.parentSession = false;
   state.staff = null; state.staffSession = false;
   state.ip = "203.0.113.50"; state.pathname = "/"; state.revalidated.length = 0;
+  state.cookies.clear();
 }
 beforeEach(signedOut);
 
@@ -103,6 +112,11 @@ export function fromIp(ip: string): void { state.ip = ip; }
 export function atPath(pathname: string): void { state.pathname = pathname; }
 /** The paths passed to revalidatePath() since the test began. */
 export const revalidatedPaths = (): readonly string[] => state.revalidated;
+
+/** The cookies set since the test began, each with its value and options. */
+export const cookiesSet = (): ReadonlyMap<string, { value: string; options: Record<string, unknown> }> => state.cookies;
+/** Another browser: it holds none of them. */
+export function forgetCookies(): void { state.cookies.clear(); }
 
 export type PageProps = { params?: Record<string, string | string[]>; searchParams?: Record<string, string | string[] | undefined>; children?: ReactNode };
 // A page declares its own props type; the helper passes params and searchParams as the promises Next.js gives it.

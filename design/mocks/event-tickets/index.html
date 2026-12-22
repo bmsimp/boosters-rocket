@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- A static mock for event tickets (docs/superpowers/specs/2026-12-22-event-tickets-design.md), with the real words. It draws with the
+     portal's own stylesheet, src/app/booster.css, and the default club color. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Event tickets mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame, and plain tables standing in for DataTable. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-total { display: flex; justify-content: space-between; font: var(--title-l); margin-top: var(--s4); font-variant-numeric: tabular-nums; }
+  .mock-table { overflow-x: auto; }
+  .mock-table table { width: 100%; border-collapse: collapse; font: var(--body-m); }
+  .mock-table th, .mock-table td { text-align: left; padding: var(--s3); border-bottom: 1px solid var(--outline-variant); vertical-align: top; }
+  .mock-table .num { font-variant-numeric: tabular-nums; }
+  .mock-sheet { border-radius: var(--shape-xl); padding: var(--s5); background: var(--card); }
+  .mock-sheet h2 { font: var(--title-l); }
+  .mock-desk { max-width: 1100px; margin: var(--s4) auto 0; padding: 0 var(--s4); }
+  .mock-bar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; padding: var(--s3) 0; }
+</style>
+</head>
+<body>
+
+<p class="mock-caption"><b>Screen 1. Your order</b>, with two tickets, one used.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Your tickets</h1>
+  <p>Show these at the door. Take a screenshot now in case there's no signal.</p>
+  <section class="box stack"><h2>Winter concert</h2><p>December 30, 7:00 PM, the high school auditorium</p><p><b>Adult, ticket 1 of 2</b></p><p><svg viewBox="0 0 21 21" width="180" height="180" role="img" aria-label="Ticket code" style="background:#fff;padding:12px;border-radius:12px"><path fill="#000" d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0z"/><path fill="#fff" d="M1 1h5v5H1zM15 1h5v5h-5zM1 15h5v5H1z"/><path fill="#000" d="M2 2h3v3H2zM16 2h3v3h-3zM2 16h3v3H2zM8 1h2v2H8zM11 3h2v3h-2zM8 8h3v2H8zM13 8h2v3h-2zM17 9h3v2h-3zM1 9h3v1H1zM9 12h4v2H9zM15 14h3v2h-3zM10 16h2v4h-2zM14 18h4v2h-4zM19 16h2v3h-2z"/></svg></p></section>
+  <section class="box"><h2>Winter concert</h2><p><b>Adult, ticket 2 of 2</b></p><p>Used at 6:42 PM</p></section>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. A scanned ticket</b> that is good, then one already used.</p>
+<div class="mock-phone"><main class="wrap single">
+  <section class="box stack"><h1 class="page-title">Good</h1><p>Adult ticket. Winter concert.<br>Dana Ortiz, 1 of 4.</p>
+    <p><button class="btn btn-lg" type="button">Let 1 in</button></p><p><button class="btn btn-tonal btn-lg" type="button">Let all 4 in</button></p></section>
+  <section class="box stack"><h1 class="page-title">Already used</h1><p>Used at 6:42 PM.</p><p><button class="btn btn-tonal" type="button">Find a name</button></p></section>
+  <section class="box"><p><b>1 in. Scan the next one.</b></p><p><button class="btn btn-text" type="button">Undo</button></p></section>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. The event's door page.</b></p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Winter concert</h1><p>142 in. 38 still to come. 12 sold at the door.</p>
+  <p><button class="btn btn-lg" type="button">Sold at the door</button></p>
+  <section class="box stack"><label class="field"><span class="field-label">Find a name</span><input type="text" value="ort"></label>
+    <div class="mock-bar"><span><b>Dana Ortiz</b><br><span class="hint">4 Adult, 1 in · order 91c2</span></span><button class="btn btn-tonal" type="button" style="margin-left:auto">Let in</button></div></section>
+  <p><button class="btn btn-outlined" type="button">Print the list</button></p>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Sold at the door</b>, a Drawer.</p>
+<div class="mock-phone"><form class="mock-sheet stack">
+  <h2>Sold at the door</h2>
+  <label class="field"><span class="field-label">Kind of ticket</span><select><option>Adult, $10.00</option></select></label>
+  <label class="field"><span class="field-label">How many</span><select><option>2</option></select></label>
+  <label class="field"><span class="field-label">Cash taken</span><input type="text" inputmode="decimal" value="20.00"></label>
+  <p><button class="btn btn-lg" type="button">Let 2 in and record $20.00</button></p>
+</form></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Door sales</b>, for the treasurer.</p>
+<main class="mock-desk"><section class="box"><h2>Door sales</h2><p>Enter the door's cash in your books yourself.</p><p><button class="btn btn-outlined" type="button">Download door sales</button></p>
+  <div class="mock-table"><table><thead><tr><th>When</th><th>Recorded by</th><th>Kind</th><th>How many</th><th>Cash</th></tr></thead><tbody>
+    <tr><td>6:48 PM</td><td>Sam Lee</td><td>Adult</td><td class="num">2</td><td class="num">$20.00</td></tr>
+    <tr><td>6:51 PM</td><td>Sam Lee</td><td>Student</td><td class="num">3</td><td class="num">$15.00</td></tr>
+    <tr><td><b>Total</b></td><td></td><td></td><td class="num"><b>5</b></td><td class="num"><b>$35.00</b></td></tr>
+  </tbody></table></div></section></main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. An item's Drawer</b>, the new field.</p>
+<div class="mock-phone"><div class="mock-sheet stack"><h2>Change Concert ticket</h2>
+  <label class="field"><span class="field-label">Tickets for</span><select><option>Winter concert, December 30</option></select><small class="field-hint">Each piece sold lets one person in.</small></label></div></div>
+
+</body>
+</html>
