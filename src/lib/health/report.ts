@@ -27,6 +27,8 @@ import { AGENT_LATE_MS, agentBeat, backupRows, sizeWords, type AgentBeat, type B
 import { readOffsite } from "@/lib/backups/offsite";
 import { storeWhere } from "@/lib/store/where";
 import { storeJobMark } from "@/lib/store/job";
+import { HEALTH_MARK } from "@/lib/student-health/job";
+import { storedHealth } from "@/lib/student-health/state";
 import { paceState } from "@/lib/store/pace";
 import { BUILD_VERSION } from "./version";
 import { env } from "@/env";
@@ -41,7 +43,7 @@ import { env } from "@/env";
 export type HealthState = "ok" | "attention" | "off";
 export type HealthLine = {
   key: "database" | "worker" | "cleanup" | "quickbooks" | "money" | "mail" | "forms" | "parents" | "due_reminders" | "backup" | "version"
-    | "buyout_check" | "volunteer_reminders" | "volunteer_waitlist" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "push" | "square" | "email_words" | "outside_calendars";
+    | "buyout_check" | "volunteer_reminders" | "volunteer_waitlist" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "push" | "square" | "email_words" | "student_health" | "outside_calendars";
   title: string;
   /** "ok": working. "attention": something a person should look at. "off": not set up or switched off, which may be by choice. */
   state: HealthState;
@@ -334,9 +336,28 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
 
   const storeLine = await storeHealthLine();
   if (storeLine) lines.push(storeLine);
+  const healthDetails = await studentHealthLine();
+  if (healthDetails) lines.push(healthDetails);
 
   lines.push({ key: "version", title: "Version", state: "ok", word: "", says: `Running ${BUILD_VERSION}.`, times: [], notes: [], fix: null });
   return lines;
+}
+
+/**
+ * Students' health details (src/lib/student-health/job.ts), only while the club keeps them, or while the worker's last
+ * look failed: it deletes them on the club's date and seals them again after a change of the server's key. It names no
+ * student and says nothing of who has added any.
+ */
+async function studentHealthLine(): Promise<HealthLine | null> {
+  const [s, mark] = await Promise.all([storedHealth(), readMark(HEALTH_MARK)]);
+  const failing = failedLast(mark);
+  if (!s.on && !failing) return null;
+  const locked = mark?.failure?.kind === "some_failed" ? mark.failure.count : 0;
+  const verdict: Pick<HealthLine, "state" | "word" | "says"> = failing
+    ? { state: "attention", word: "Needs attention", says: locked > 0 ? `${locked === 1 ? "One student's health details" : `${locked} students' health details`} can't be opened with this server's encryption key.`
+      : "The last look at students' health details stopped with an error, so they may not be deleted on their date. It's tried again every minute." }
+    : mark?.okAt ? { state: "ok", word: "Working", says: "The worker deletes everyone's on the club's date." } : { state: "off", word: "Not run yet", says: "The worker hasn't looked at them yet." };
+  return { key: "student_health", title: "Students' health details", ...verdict, times: [{ label: "Last looked at", at: mark?.okAt ?? null }], notes: [], fix: { href: "/staff/settings/student-health", label: "Open Student health details" } };
 }
 
 /**

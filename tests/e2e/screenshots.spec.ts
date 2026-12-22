@@ -3,6 +3,7 @@ import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { createSecretBox } from "../../src/lib/crypto/secret-box";
+import { E2E_HEALTH } from "./health-seed";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_PUSH, IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
 import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
@@ -2229,5 +2230,97 @@ test("a request for another guardian, for the owner to look at", async ({ browse
     }
   } finally {
     await clearRequests(sql);
+  }
+});
+
+test("students' health details, for the owner to look at", async ({ page, browser }, info) => {
+  // Issue #306, at both widths, light and dark: the switch off and on, the readers' list, a student, making a sheet and
+  // the sheet as a page and as it prints; then the guardian's Home, Family, details, form and refusal. Rows and settings
+  // are put back as the seed had them; nothing is saved from a page.
+  const p = info.project.name, h = E2E_HEALTH;
+  const [was] = await sql`SELECT value FROM setting WHERE key = 'student_health'`;
+  const kept = await sql`SELECT * FROM student_health WHERE student_id = ${h.own}`;
+  const parent = await browser.newContext({ viewport: page.viewportSize()!, baseURL: info.project.use.baseURL });
+  await parent.addCookies([parentSessionCookie()]);
+  const mine = await parent.newPage();
+  try {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await mine.emulateMedia({ colorScheme: scheme });
+      const look = async (on: typeof page, name: string) => { await settle(on); await on.screenshot(shot(`health-details-${name}-${scheme}`, p)); };
+      await page.goto("/staff/settings/student-health");
+      await expect(page.getByRole("button", { name: "Turn off student health details" })).toBeVisible();
+      await look(page, "settings-on");
+      await page.goto("/staff/settings/student-health?readers=1");
+      await look(page, "settings-readers");
+      await page.goto("/staff/student-health");
+      await look(page, "readers-list");
+      await page.goto(`/staff/student-health/${h.own}`);
+      await expect(page.getByText(h.allergies)).toBeVisible();
+      await expect(page.getByText("Left blank by the family")).toBeVisible();
+      await look(page, "reader-student");
+      await page.goto("/staff/student-health?sheet=1");
+      await page.getByLabel("Trip", { exact: true }).selectOption({ index: 2 });
+      await look(page, "sheet-form");
+      await page.goto(`/staff/student-health/sheets/${h.sheet}`);
+      await look(page, "sheet");
+      await mine.goto("/family");
+      await look(mine, "guardian-family");
+      await mine.goto(`/family/health/${h.own}`);
+      await expect(mine.getByText(h.allergies)).toBeVisible();
+      await look(mine, "guardian-saved");
+      await mine.getByRole("button", { name: /^Delete/ }).click();
+      await look(mine, "guardian-delete");
+      await mine.goto(`/family/health/${h.own}`);
+      await mine.getByRole("button", { name: /^Change/ }).click();
+      await expect(mine.getByLabel(/has no allergies/)).toBeFocused();
+      await look(mine, "guardian-form");
+      await mine.getByRole("button", { name: "Add a second contact" }).click();
+      await expect(mine.locator("#contact-1-name")).toBeFocused();
+      await mine.getByRole("button", { name: "Remove the second contact" }).click();
+      await expect(mine.getByRole("button", { name: "Add a second contact" })).toBeFocused();
+      await mine.getByLabel(/has no allergies/).check();
+      await mine.getByRole("button", { name: /^Save/ }).click();
+      await expect(mine.getByText("Clear one of them.")).toBeVisible();
+      await look(mine, "guardian-refused");
+      await sql`DELETE FROM student_health WHERE student_id = ${h.own}`;
+      await mine.goto("/");
+      await expect(mine.getByRole("link", { name: "Add Xochitl's health details" })).toBeVisible();
+      await look(mine, "guardian-home");
+      await sql`INSERT INTO student_health ${sql(kept)}`;
+      await sql`DELETE FROM setting WHERE key = 'student_health'`;
+      await page.goto("/staff/settings/student-health");
+      await expect(page.getByRole("button", { name: "Turn on student health details" })).toBeVisible();
+      await look(page, "settings-off");
+      await sql`INSERT INTO setting (key, value) VALUES ('student_health', ${sql.json(was!.value)})`;
+    }
+    // As it prints: the page alone, no menu, no buttons.
+    await page.goto(`/staff/student-health/sheets/${h.sheet}`);
+    await page.emulateMedia({ media: "print", colorScheme: "light" });
+    await expect(page.getByRole("button", { name: "Print this sheet" })).toBeHidden();
+    await expect(page.locator("header.bar")).toBeHidden();
+    await expect(page.getByText("Destroy this after the trip.")).toBeVisible();
+    // The whole paper, not the column the menu left behind.
+    expect((await page.locator("main.health-sheet").boundingBox())!.width).toBeGreaterThan((page.viewportSize()?.width ?? 0) * 0.9);
+    await page.screenshot(shot("health-details-sheet-print", p));
+    // Someone who chose Dark still prints black, the labels too.
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await expect(page.locator(".health-sheet dt").first()).toHaveCSS("color", "rgb(0, 0, 0)");
+    await expect(page.locator("html")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await page.screenshot(shot("health-details-sheet-print-dark", p));
+    // Making one prints it as it opens, once.
+    await page.emulateMedia({ media: null });
+    await page.addInitScript(() => { window.print = () => { sessionStorage.setItem("printed", String(Number(sessionStorage.getItem("printed") ?? 0) + 1)); }; });
+    await page.goto(`/staff/student-health/sheets/${h.sheet}?print=1`);
+    await expect(page).toHaveURL(new RegExp(`/sheets/${h.sheet}$`));
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("printed"))).toBe("1");
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Print this sheet" })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("printed"))).toBe("1");
+  } finally {
+    await page.emulateMedia({ media: null });
+    await sql`INSERT INTO setting (key, value) VALUES ('student_health', ${sql.json(was!.value)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    await sql`INSERT INTO student_health ${sql(kept)} ON CONFLICT (student_id) DO NOTHING`;
+    await parent.close();
   }
 });

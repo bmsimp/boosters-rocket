@@ -106,3 +106,22 @@ export function testMessage(b: Brand, to: string): MailMessage {
   const line = `This is a test from the ${b.clubName} portal. Outgoing mail works.`;
   return { to, subject: `Test email from ${b.clubName}`, text: mailText([{ text: line, html: "" }]), html: frame(b, lineHtml(line)) };
 }
+
+/** Lines as a mail with fixed words, for Admins alone. */
+const plain = (b: Brand, to: string, subject: string, said: string[]): MailMessage =>
+  ({ to, subject, text: mailText(said.map((text) => ({ text, html: "" }))), html: frame(b, said.map(lineHtml).join("")) });
+const NAMES = new Intl.ListFormat("en-US", { style: "long", type: "conjunction" });
+
+/** To every other Admin, when one names a reader of students' health details. It names staff, never a student. */
+export const healthReaderMessage = (b: Brand, to: string, o: { readers: string[]; by: string }): MailMessage =>
+  plain(b, to, "Who can read students' health details", [
+    `${NAMES.format(o.readers)} can now read students' health details in the ${b.clubName} portal. ${o.by} added them.`,
+    "If that isn't right, change it in Settings, Student health details.",
+  ]);
+
+/** To every Admin, on the club's date. `on`: that day, YYYY-MM-DD. */
+export const healthDeletedMessage = (b: Brand, to: string, o: { on: string; onAgain: boolean }): MailMessage =>
+  plain(b, to, "Students' health details were deleted", [
+    `The ${b.clubName} portal deleted every student's health details, as the club chose for ${new Date(`${o.on}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}. ${o.onAgain ? "An Admin has turned them on again since." : "They are off now."}`,
+    ...(o.onAgain ? [] : ["To use them again, pick a new date in Settings, Student health details."]),
+  ]);

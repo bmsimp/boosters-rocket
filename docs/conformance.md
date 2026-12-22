@@ -4,7 +4,8 @@
 then brought up to date when step 7's four slices were merged on `parent-portal` the same day, and again when step
 8's six were merged (2026-11-17), and brought up to date for the sign-in release (slice SI-11, 2026-11-20) and for its
 slice SI-9b (2026-11-21, on `signin/si-9b-passkeys-after-address`), and for stage 5, accounting as a plugin (slice
-P10, 2026-11-28, on `docs/stage5-p10`), and for the club store (2026-12-21, issue #188).
+P10, 2026-11-28, on `docs/stage5-p10`), and for the club store (2026-12-21, issue #188), and for
+students' health details (2026-12-22, issue #306).
 **Against:** `docs/superpowers/specs/2026-11-06-booster-rocket-v1-design.md` (the v1 spec), as the later specs in that
 folder override it (`2026-11-10-parent-email-code-sign-in-design.md`, `2026-11-10-quickbooks-connection-and-roster-design.md`,
 `2026-11-11-parents-from-quickbooks-design.md`, `2026-11-15-documenso-verification.md`, and for setup
@@ -15,8 +16,9 @@ the "Sign-in" entry of section 9, open questions 20 to 36, Appendix A under "Sig
 in", as the sign-in release built them; and, for how the portal connects to QuickBooks,
 `docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md` (rows 8.1.5 to 8.1.9, 14.7 and 14.9); and,
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
-for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows); and, for forms signed in
-the portal, `docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10).
+for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows); for forms signed in
+the portal, `docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10); and, for students' health details,
+`docs/superpowers/specs/2026-12-21-health-details-design.md` (the H rows).
 
 One row per requirement. **Built** means code and a test that would fail without it. **Partly built** means code with
 no test, or a test that covers only part. **Missing** means no code. **Changed** and **Dropped** mean a later spec or the
@@ -44,10 +46,11 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store | 49 | 3 | 1 | 3 | 3 |
+| Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **307** | **6** | **1** | **22** | **8** |
+| **All** | **316** | **6** | **1** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -565,6 +568,23 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
 | S.58 | Offered to every club on the portal's store with QuickBooks on, whatever it chose or turned on before, a store that moved once and went back too; never with QuickBooks off (9.7) | Built | `booksToMoveInto()`; `store-books-move.test.ts` "the move is offered whatever the club did before", "with QuickBooks off the move isn't offered…", "Store settings, for the portal's store with QuickBooks on" |
 | S.59 | The move's page says when a confirmed press may be running, hides an old answer when a new press starts, and keeps the answer of a move that worked (9.7) | Built | `pressUnderWay()`, `items/move/move-confirm.tsx`; `tests/e2e/store-move-answers.spec.ts`; `store-books-move.test.ts` "says the store may be moving…", "goes by the claim alone…" |
+
+## Students' health details
+
+`docs/superpowers/specs/2026-12-21-health-details-design.md` (issue #306). Tests are in `tests/integration/student-health.test.ts`
+unless a row says otherwise.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| H.1 | Off for every club; on only with a lawyer's answers confirmed, a delete date within 12 months and a reader; an Admin's alone (3) | Built | `turnOnHealth()` (`src/lib/student-health/setting.ts`); "is off for a new club…", "is an Admin's alone…" |
+| H.2 | Turning it off deletes everyone's (3) | Built | "turning it off deletes everyone's at once…" |
+| H.3 | Readers are named one by one, an Admin isn't one unasked, other Admins are emailed, and one no longer active staff is dropped (4) | Built | `requireHealthReaderPage()`, `healthReaderAction()`; "are the only ones…", "emails every other Admin…", "a staff member whose sign-in is turned off…" |
+| H.4 | A guardian adds, confirms, changes and deletes their own students'; another guardian's save is never overwritten; Family and Home say only whether they are added (2, 5) | Built | "adds, reads, changes, confirms and deletes…", "never overwrites…", "with another family's student's id in every field…" |
+| H.5 | An empty box is never shown as "none" (2) | Built | `HealthFacts`; "says nothing to tell only by ticking it…" |
+| H.6 | A reader opens a student or prints a trip sheet, audited before anything is read; a sheet waits to be marked destroyed (5) | Built | "open one student's…", "read nothing when the audit row can't be written", "trip sheets" |
+| H.7 | Sealed for the student and family, and sealed again after a change of the server's key (6) | Built | `student-health-reseal.test.ts`; "are told when a student's can't be opened…" |
+| H.8 | Deleted on the club's date, when a student is made inactive or moves, and when a guardian asks; the screens say so for every student (6) | Built | "deleting"; `tests/unit/health-forgotten.test.ts`, which finds a write that forgets |
+| H.9 | In no mail, audit row, log, export, plugin or other page (7) | Built | "is in no email, audit row, log or table but the one sealed value…"; `parent-isolation.test.ts`; `health-forgotten.test.ts`, the closed list of importers |
 
 ## Outside calendars
 

@@ -7,10 +7,11 @@ import { myGuardianRequests } from "@/lib/parents/guardian-requests";
 import { getParentSettings } from "@/lib/parents/settings";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { myFamilyNames } from "@/lib/parents/my-family-names";
+import { myHealthRows } from "@/lib/student-health/my-health";
 import { getClubSettings } from "@/lib/settings/club";
 import { Card, KeyValue, LinkButton, PageHeader } from "../../components/ui";
 import { GuardianAsks } from "./guardian-asks";
-import { DetailsBox, NotSetUpBox, StudentsBox } from "../family-boxes";
+import { DetailsBox, NotSetUpBox, StudentHealthBoxes, StudentsBox } from "../family-boxes";
 
 export const metadata = { title: "Family" };
 
@@ -26,15 +27,15 @@ export default async function FamilyPage() {
   const many = ctx.families.length > 1;
   // The person's own families come from the session (their open guardian rows), never from the page, and each is named
   // from the app's own record through the person's own row (myFamilyNames()), the way the chooser names them.
-  const [family, club, ownEmail, app, passkey, settings, asks, names] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
-    hasPasskey(ctx.parentId), getParentSettings(), myGuardianRequests({ familyId: ctx.familyId, parentId: ctx.parentId }), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null]);
+  const [family, club, ownEmail, app, passkey, settings, asks, names, health] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
+    hasPasskey(ctx.parentId), getParentSettings(), myGuardianRequests({ familyId: ctx.familyId, parentId: ctx.parentId }), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null, myHealthRows(ctx.familyId)]);
   const others = names ? ctx.families.filter((f) => f.guardianId !== ctx.guardianId).map((f) => names.get(f.guardianId)).filter((n): n is string => !!n) : [];
   return (
     <main className="wrap single family-page">
       <PageHeader title={family ? family.name : "Your family"} />
       {family ? (
         <>
-          {family.students && <StudentsBox students={family.students} />}
+          {health?.length ? <StudentHealthBoxes rows={health} /> : family.students && <StudentsBox students={family.students} />}
           <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} ownEmail={ownEmail && "below"} showEmail={false} />
           {/* This person's own asks alone: never the family's other guardians, nor that another of them asked. */}
           <Card className="guardian-asks" title="Add another guardian" titleId="ask-h" description="Another parent or guardian can have their own sign-in. The club checks each request first.">

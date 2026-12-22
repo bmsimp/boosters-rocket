@@ -89,6 +89,13 @@ const literals = (argument: string): string[] | null => {
   return out.every((a) => a !== undefined) ? (out as string[]) : null;
 };
 
+/** The pages only a named reader opens (docs/agents/student-health.md), each with its guard: the list alone stays while a printed sheet waits. Adding one is a decision named in a brief. */
+const HEALTH_READER_PAGES: Record<string, string> = {
+  "src/app/staff/(app)/student-health/page.tsx": "requireHealthReaderPage({ sheets: true })",
+  "src/app/staff/(app)/student-health/[studentId]/page.tsx": "requireHealthReaderPage()",
+  "src/app/staff/(app)/student-health/sheets/[sheetId]/page.tsx": "requireHealthReaderPage()",
+};
+
 /** A plugin's page: requirePluginPage(key, permission) itself, with the manifest's key and permission written out. */
 function pluginPageProblem(file: string, source: string, plugin: { key: string; permission: string | null }): string | null {
   const want = [plugin.key, ...(plugin.permission === null ? [] : [plugin.permission])];
@@ -114,6 +121,11 @@ function staffPageProblem(file: string, source = read(file)): string | null {
   if (plugin) return pluginPageProblem(file, source, plugin);
   if (/\brequirePluginPage\(/.test(pageBody(source))) {
     return `${file}: requirePluginPage() guards a plugin's own pages, the ones its manifest names (src/plugins/<key>/plugin.ts). Add this page to the manifest's \`pages\`, or guard it with requireStaffPage(...).`;
+  }
+  // Students' health details: for the readers an Admin named, whatever permission anyone holds.
+  if (HEALTH_READER_PAGES[file]) {
+    return importsFromGuards(source, "requireHealthReaderPage") && pageBody(source).includes(`const ctx = await ${HEALTH_READER_PAGES[file]};`) ? null
+      : `${file}: a page of students' health details must make \`const ctx = await ${HEALTH_READER_PAGES[file]};\` the first line of its default export: a permission, an Admin's included, isn't enough.`;
   }
   const call = /\brequireStaffPage\(\s*([^)]*?)\s*\)/.exec(pageBody(source));
   if (!importsFromGuards(source, "requireStaffPage") || !call) {
@@ -232,6 +244,12 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
   { module: "@/lib/groups/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
   { module: "@/lib/calendar/mail", names: "all", why: "the mail about a cancelled or changed club event reads the sign-in address of every guardian in the families it is for" },
+  { module: "@/lib/student-health/staff", names: "all", why: "it opens any student's health details, for the readers an Admin named" },
+  { module: "@/lib/student-health/sheets", names: "all", why: "trip sheets: the health details of students of every family" },
+  { module: "@/lib/student-health/readers", names: "all", why: "which staff may read students' health details" },
+  { module: "@/lib/student-health/setting", names: "all", why: "the club's switch for health details: turning it off deletes every family's" },
+  { module: "@/lib/student-health/admin-mail", names: "all", why: "it reads every Admin's address" },
+  { module: "@/lib/student-health/job", names: "all", why: "the worker deletes and seals again every family's health details" },
   { module: "@/lib/signed-forms/matrix", names: "all", why: "the matrix lists every family's forms and who has signed them" },
   { module: "@/lib/signed-forms/evidence", names: "all", why: "it opens any family's signed form, its evidence and the earlier company's archive" },
   { module: "@/lib/signed-forms/evidence-job", names: "all", why: "the worker fetches every family's completed forms" },
@@ -666,6 +684,13 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/calendar/audience.ts",
   // Who a requirement asked of groups asks: loadCovers() passes the session's family and students, and only their own places come back.
   "src/lib/groups/rule.ts",
+  // Students' health details (docs/agents/student-health.md): the session family's own, read, saved and deleted; the
+  // rules, the seal, whether the club keeps them, and the delete of the students it is given.
+  "src/lib/student-health/my-health.ts",
+  "src/lib/student-health/rules.ts",
+  "src/lib/student-health/seal.ts",
+  "src/lib/student-health/state.ts",
+  "src/lib/student-health/delete.ts",
   "src/lib/calendar/rules.ts",
   "src/lib/calendar/kinds.ts",
   // A family's private calendar link (slice C3): its tokens, its answer and its file, for the one family and guardian

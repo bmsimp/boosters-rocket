@@ -10,6 +10,7 @@ import { PageAnswer } from "@/app/components/page-answer";
 import { Button, Card, DataTable, Drawer, EmptyState, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { MakeFamilyActive, PortalChanges } from "./portal-changes";
+import { HealthNote } from "./health-note";
 import { ActivateStudentButton, DeactivateForm, MoveForm, NameForm } from "./write-forms";
 import { activateStudentAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "./write-actions";
 import { Elsewhere, SignIns } from "./[id]/family-parts";
@@ -74,9 +75,9 @@ function StudentChanges({ id, name, families }: { id: string; name: string; fami
       {families.length > 0 && <>
         <h3>Move to another family</h3>
         <p className="hint">Completed forms and earned credit stay where they are; unfinished forms start again and places on shifts still to come are given up.</p>
-        <MoveForm families={families} act={moveAction.bind(null, NO_BOOKS, id)} />
+        <MoveForm families={families} note={<HealthNote />} act={moveAction.bind(null, NO_BOOKS, id)} />
       </>}
-      <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season.`}
+      <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season.`} note={<HealthNote />}
         act={deactivateHereAction.bind(null, NO_BOOKS, "student", id)} />
     </Drawer>
   );

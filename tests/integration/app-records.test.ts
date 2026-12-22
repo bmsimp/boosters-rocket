@@ -10,17 +10,19 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, accountingLinkEnded, auditLog, family, guardian, parent, qboConnection, setting, student } from "@/lib/db/schema";
+import { accountingLink, accountingLinkEnded, auditLog, family, guardian, parent, qboConnection, setting, student, studentHealth } from "@/lib/db/schema";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
 import { askRosterWrite, deactivateLinked, moveStudent, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
 import { saveShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { importRecordsFromRoster } from "@/plugins/quickbooks/links/roster-import";
 import { customerOfFamily, customerOfStudent, familyLinkedTo, studentLinkedTo } from "@/plugins/quickbooks/links/links";
+import { asAppFamilyId, asAppStudentId } from "@/lib/families/ids";
 import { resetDb, seedGuardian, seedParent } from "../helpers/db";
 import { FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";
 import { asOp, connectRoster, REALM, seedAnaRivera, staffWith, WORKER } from "../helpers/roster-writes";
+import { detailsOf, seedHealth } from "../helpers/student-health";
 import { seedEvent, seedSignup } from "../helpers/volunteer";
 import { NO_CHANGES, appRecordRows, appRecordsByCustomer, recordIds, syncAppRecords, whatAFreshRunWouldChange } from "../helpers/app-records";
 
@@ -200,6 +202,26 @@ describe("the records stand alone: what QuickBooks holds changes none of them (s
     expect(await studentOf("12")).toEqual({ customer: "12", name: "Leon Rivera", active: false, family: "20" });
     expect(await whatAFreshRunWouldChange()).toEqual(NO_CHANGES);
     expect((await recordIds())["student:12"]).toBe(leo);
+  });
+
+  it("a move, and making a student inactive, each delete the student's health details in the same change", async () => {
+    await seedParentSettings(SIGNINS_ON);
+    const tag = await connectRoster(stub);
+    await seedAnaRivera();
+    const op = asOp(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
+    const ids = await recordIds(), parentId = (await anasLink()).parentId, leo = asAppStudentId(ids["student:12"]!);
+    const [riveras, chens] = [asAppFamilyId(ids["family:10"]!), asAppFamilyId(ids["family:20"]!)];
+    const add = (familyId: typeof riveras) => seedHealth({ familyId, studentId: leo, parentId }, detailsOf("Quandelberry"));
+    const left = async () => (await db.select().from(studentHealth)).length;
+    const why = async () => (await audits("health.delete")).map((r) => [r.targetId, (r.after as { reason: string }).reason]);
+
+    await add(riveras);
+    expect((await moveStudent(String(leo), String(chens), tag, op)).ok).toBe(true);
+    expect(await left()).toBe(0);
+    await add(chens);
+    expect((await deactivateLinked({ kind: "student", recordId: String(leo) }, tag, op)).ok).toBe(true);
+    expect(await left()).toBe(0);
+    expect(await why()).toEqual([[String(leo), "moved"], [String(leo), "inactive"]]);
   });
 
   it("a record read again after it changed in QuickBooks is stored in the cache and audited, and its app record is left as it was", async () => {

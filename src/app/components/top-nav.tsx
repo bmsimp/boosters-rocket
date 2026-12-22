@@ -54,6 +54,7 @@ const RAIL_ICONS: Record<string, ReactNode> = {
   "/staff/groups": <><circle cx="12" cy="9" r="2.8" /><path d="M6.8 19.5c0-3 2.3-5.2 5.2-5.2s5.2 2.2 5.2 5.2" /><circle cx="5" cy="7.5" r="1.9" /><circle cx="19" cy="7.5" r="1.9" /><path d="M2 15c.2-1.7 1.3-2.9 2.8-3.2M22 15c-.2-1.7-1.3-2.9-2.8-3.2" /></>,
   "/staff/roster/requests": <><circle cx="10" cy="8" r="3.5" /><path d="M3.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M19 8v6M16 11h6" /></>,
   "/staff/links": <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
+  "/staff/student-health": <><rect x="5" y="5" width="14" height="16" rx="2" /><path d="M9 5V3h6v2M12 10v6M9 13h6" /></>,
   "/staff/messages": <path d="M4 5h16v11H8l-4 4z" />,
   "/staff/seasons": <><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   "/staff/seasons/progress": <path d="M5 12.5l4.5 4.5L19 7.5" />,

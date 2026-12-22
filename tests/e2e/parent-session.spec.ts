@@ -50,6 +50,8 @@ const OTHER_FAMILIES = [
   "e2e00000-0000-4000-8000-000000000012", "Hallsigner",
   // The Rivera family's store order: its id and its total (tests/e2e/store-seed.ts).
   "57a0e000-0000-4000-8000-0000000000c3", "$72.00",
+  // The second family's student's health details: his id and what his family wrote (tests/e2e/health-seed.ts).
+  "4ea17000-0000-4000-8000-0000000000b3", "Wolfsbane", "Waldemar Neighborly",
   "Rivera", "Okafor", "Lee Family", "Lincoln High", "onerror=alert", "Second Family", "Wolfgang", "Secondborn",
   "ana@example.com", "sam@example.com", "555-0101", "E2E-FAMILY-2", "E2E-P2", "E2E-S3",
   // What the second family owes: its invoice numbers, each amount, its total and the address behind its Pay button.

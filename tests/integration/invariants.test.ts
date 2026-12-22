@@ -65,7 +65,9 @@ describe("every server action is guarded (spec §7, §12)", () => {
       expect(g, `${file} → ${name} is not wrapped in staffAction`).toBeDefined();
       expect(g?.door, `${file} → ${name}`).toBe("staff");
       // staffSelfAction: a staff member's own record only (src/lib/guards.ts), in place of a permission.
-      expect(g?.permission ?? g?.self, `${file} → ${name} declares no permission`).toBeTruthy();
+      // healthReaderAction: only the readers an Admin named, in the one file of their pages' actions.
+      const reader = file === "src/app/staff/(app)/student-health/actions.ts" && g?.healthReader;
+      expect(reader || (g?.permission ?? g?.self), `${file} → ${name} declares no permission`).toBeTruthy();
     }
   });
 
