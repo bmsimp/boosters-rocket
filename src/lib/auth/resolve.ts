@@ -7,6 +7,7 @@ import { getParentSettings, parentDoorClosed } from "@/lib/parents/settings";
 import { hasSecondFactor } from "@/lib/parents/passkeys";
 import { sessionStanding } from "@/lib/parents/enrolment-rule";
 import type { AppFamilyId } from "@/lib/families/ids";
+import { dropUnusedStaffLinks } from "@/lib/staff/signin/links";
 
 export type StaffIdentity = { door: "staff"; staffUserId: string; name: string; email: string };
 /** One family the person may enter: their open guardian row in it, and the app's own family record that row names. */
@@ -53,12 +54,16 @@ export async function resolveStaff(authUserId: string, ip: string | null = null)
   const [invite] = await db.select().from(staffUser).where(and(
     eq(staffUser.email, email), isNull(staffUser.authUserId), inArray(staffUser.status, ["invited", "active"])));
   if (invite) {
-    const [row] = await db.update(staffUser).set({ authUserId, status: "active", updatedAt: new Date() })
-      .where(and(eq(staffUser.id, invite.id), isNull(staffUser.authUserId))).returning();
-    if (!row) return null;
-    await writeAudit({ actor: { door: "staff", id: row.id, label: row.email }, action: "staff.bind", targetType: "staff_user", targetId: row.id,
-      before: { status: invite.status, authUserId: null }, after: { status: "active", authUserId }, ip });
-    return toStaff(row);
+    // One kind of sign-in each (the staff sign-in spec, rule 3): a set-up link they never used ends here.
+    return db.transaction(async (tx) => {
+      const [row] = await tx.update(staffUser).set({ authUserId, status: "active", updatedAt: new Date() })
+        .where(and(eq(staffUser.id, invite.id), isNull(staffUser.authUserId), inArray(staffUser.status, ["invited", "active"]))).returning();
+      if (!row) return null;
+      const linksRemoved = await dropUnusedStaffLinks(tx, row.id);
+      await writeAudit({ actor: { door: "staff", id: row.id, label: row.email }, action: "staff.bind", targetType: "staff_user", targetId: row.id,
+        before: { status: invite.status, authUserId: null }, after: { status: "active", authUserId, ...(linksRemoved ? { linksRemoved } : {}) }, ip }, tx);
+      return toStaff(row);
+    });
   }
 
   const createdId = await bootstrapHook(email);
