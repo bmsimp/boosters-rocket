@@ -89,7 +89,7 @@ function StandingRow({ title, lines, stepName, today }: { title: string; lines: 
 
 /**
  * The family's students, each with where they stand in the current step and that step's requirements under them, then
- * what the step asks of the family itself. For a club that doesn't list students (`students` null), what the step asks
+ * what the step asks of the family itself. For a family with no student in books that keep none (`students` null), what the step asks
  * of the family alone, under the season's name, and nothing when it asks nothing and nothing is left behind.
  */
 export function HomeStudents({ students, season }: { students: MyStudent[] | null; season: MySeason | null }) {
