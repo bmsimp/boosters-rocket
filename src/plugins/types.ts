@@ -259,9 +259,10 @@ export type StoreCatalogItem = {
    */
   options: readonly { sourceId: string; name: string; priceCents: number; stock?: number | null }[];
   /**
-   * The item's photo at the source, an https address on the source's own hosts, or null for none (the spec's section 4:
-   * `read()` gives the photo). No page links to it: the core is to copy it into the portal and serve its copy, as it serves
-   * the portal store's own photos (slice C2); until that copy is built it is read and not kept.
+   * The item's photo at the source: an https address on the source's own hosts (`ownsPhotoHost`), or null when the item
+   * has none, which takes the portal's copy away. Left out, the plugin says nothing of its photo (it gives none, or one it
+   * can't hand on), and nothing changes. No page links to it: the store job copies it into the portal, which serves its
+   * copy as it serves the portal store's own photos (src/lib/store/photo-copy.ts).
    */
   photoUrl?: string | null;
 };
@@ -479,6 +480,8 @@ export type Slots = {
     counts?: StoreCounts;
     /** What part of the last read didn't work, in words for the staff member who pressed for it; null when all of it did. */
     problem?(): Promise<string | null>;
+    /** Whether a host is the source's own for item photos: the core fetches a `photoUrl` from no other. Left out, it fetches none. */
+    ownsPhotoHost?(host: string): Promise<boolean>;
     manageUrl: string;
     /**
      * The store adds its own to the source's items (the store spec's section 9.3, QuickBooks'): a photo kept in the

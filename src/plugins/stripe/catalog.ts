@@ -2,7 +2,8 @@
 // with its active one-time Prices in US dollars, a Price's nickname its size ("Youth M"; a product with one Price and
 // no nickname is "One size"). Stripe keeps no stock, so no size carries a count: the portal's own count stays as staff
 // set it (src/lib/store/sync.ts). Payment Links the club made by hand are not read: they can't carry the portal's
-// order. Names and descriptions are Stripe's text, tidied by the core's copy and drawn as text only. Read by the
+// order. A product's `images` are not read either: Stripe's docs don't say which host an uploaded one is on, and one set
+// through its API can be anywhere, so no host can be listed as Stripe's own yet (issue #334). Names and descriptions are Stripe's text, tidied by the core's copy and drawn as text only. Read by the
 // worker's store job, never by a parent page.
 import "server-only";
 import { formatMoney } from "@/lib/cents";

@@ -42,11 +42,11 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 46 | 3 | 2 | 3 | 3 |
+| The club store | 46 | 4 | 1 | 3 | 3 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **281** | **9** | **2** | **22** | **8** |
+| **All** | **281** | **10** | **1** | **22** | **8** |
 
-Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
+Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
 Stripe and Intuit; the one of notifications, only on real phones. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
@@ -475,7 +475,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.10 | Checkout checks every line again, holds the stock, makes one order with a line for each and empties the bag; a changed price refuses with the new total (2) | Built | `checkoutBag()`; `store.test.ts` "at the booster table: one order with a line for each…", "refuses a bag the page didn't show…" |
 | S.11 | One button whose words follow the store, then the provider's page; when none can be made the bag comes back (2, 4) | Built | `payWords()`; `tests/unit/store-rules.test.ts` "words the checkout by where the family pays"; `store.test.ts` "with a store plugin: hands it the whole order…", "with a store plugin that can't make a page…" |
 | S.12 | The order's page, in words for each state, with Check again (2) | Built | `src/app/(parent)/store/orders/[orderId]/page.tsx`; `store.test.ts` "Check again reads only the family's own waiting order"; `tests/unit/store-rules.test.ts` "reads each order state in words…" |
-| S.13 | A provider's photos, copied and served by the portal (4, 5) | Missing | Square's photo address is read (`src/plugins/square/catalog.ts`) and nothing copies it; Stripe's isn't read. Their items show the store's mark |
+| S.13 | A provider's photos, copied and served by the portal (4, 5) | Partly built | Square's: `src/lib/store/photo-copy.ts`; `store-photos.test.ts` "is copied without its camera data…", "is fetched once over many runs…", "an address off Square's hosts is never fetched…". Stripe's isn't read: its docs don't say which host an uploaded image is on (issue #334), so its items show the store's mark |
 | S.14 | Reached from Home's Store card and a desktop top link, never a phone tab (answer 3) | Built | `tests/unit/parent-nav.test.ts` "adds the store's link before Family…"; `tests/e2e/screenshots.spec.ts` "the store, for the owner to look at" finds the card on Home |
 | S.15 | Store items: show and hide many at once, move up and down (3) | Partly built | `store.test.ts` "show items and mark orders picked up…". Move up and Move down (`moveItem()`) have no test |
 | S.16 | Store orders by state; mark many picked up, and undo one (3) | Partly built | `store.test.ts` "show items and mark orders picked up…", "refuse a staff member without the permission". Undo picked up (`undoPickedUp()`) has no test |
@@ -565,7 +565,7 @@ Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
 | 14.1, 14.4 | A release that publishes its image, and Dependabot's security updates switched on | Owner check | GitHub (the owner's runbook, part 1 items 10 and 11) |
 | 14.6 | Both databases of a full installation restored once (one backup has been restored into a scratch database) | An hour of the owner's | The owner's runbook, part 4 item 18, and its Results table |
 | I.11 | A warning from setup (or a test that holds the runbook's) that a change of `APP_URL` stops every passkey | An hour for a test of the runbook's sentence; more for a warning in setup | `tests/unit/runbooks.test.ts`, or `src/app/setup/` |
-| S.13 | A photo from Square or Stripe, copied into the portal | A day: Square's address is read already; Stripe's isn't. The copy goes through `checkPhoto()` | `src/lib/store/sync.ts`, `photos.ts`, `src/plugins/stripe/catalog.ts` |
+| S.13 | A photo from Stripe, copied into the portal as Square's is | An hour or two, once a test-mode answer shows the host Stripe serves an uploaded product image from | `src/plugins/stripe/catalog.ts`, `plugin.ts` |
 | S.15, S.16, S.18 | A test for Move up and Move down, for Undo picked up, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
 | S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day, and an owner decision first: the portal asks for the price alone | `src/plugins/stripe/checkout.ts` |
 

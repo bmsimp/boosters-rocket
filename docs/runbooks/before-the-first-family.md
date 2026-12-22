@@ -797,7 +797,7 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    be saved first, and that page shows the two addresses to give the app.
    **Pass:** Square brings you back, and Store settings names the account and location and says "Sandbox: no money
    moves". Within 15 minutes Store items lists the location's items with their sizes, prices and stock, all hidden.
-   (Square's photos don't come across yet.) **If not:** note the words shown, and Health's Square line.
+   An item with a JPEG or PNG photo in Square shows it there too. **If not:** note the words shown, and Health's Square line.
 2. **Pay for an order.** Show an item with two sizes. As a test guardian, put both sizes in the bag, one for a student
    and one for the family, press **Pay** … **on Square**, and pay on Square's page.
    **Pass:** Square's page shows both lines and the same total, plus any sales tax set in Square; it brings you back to

@@ -16,6 +16,7 @@ import { setting, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { Plugin, StoreCatalogItem } from "@/plugins/types";
 import { lockForMove, MOVE_LOCK_TIMEOUT, moveIntoBooks, type MovePress, type MoveRefused } from "./books-move";
+import { noteAddresses, photoAddress } from "./photo-copy";
 import { sourceText } from "./rules";
 
 /** What a group's `source_id` starts with: an item the store made of several of the source's (Group as sizes). */
@@ -30,9 +31,10 @@ const MAX_PRICE = 10_000_000;
 type CleanOption = { sourceId: string; name: string; priceCents: number; stock: number | null | undefined };
 /**
  * An item kept from a read. `whole`: every size the source gave was kept, so a size not among them is no longer sold;
- * when some were cut or couldn't be read, sizes not among them are left as they were.
+ * when some were cut or couldn't be read, sizes not among them are left as they were. `photoUrl` undefined: the source
+ * says nothing of its photo, so the photo it has stays.
  */
-type CleanItem = { sourceId: string; name: string; description: string; options: CleanOption[]; whole: boolean };
+type CleanItem = { sourceId: string; name: string; description: string; options: CleanOption[]; whole: boolean; photoUrl?: string | null };
 
 /** One item as the source gave it, checked: null when it can't be kept (no id, no name, no size with a price). */
 export function cleanItem(i: StoreCatalogItem): CleanItem | null {
@@ -47,7 +49,7 @@ export function cleanItem(i: StoreCatalogItem): CleanItem | null {
     seen.add(id);
     return [{ sourceId: id, name: oname, priceCents: price, stock: stock === null || stock === undefined ? stock : Math.min(stock, 1_000_000) }];
   });
-  return options.length ? { sourceId, name, description: sourceText(i.description, 4000), options, whole: options.length === i.options.length } : null;
+  return options.length ? { sourceId, name, description: sourceText(i.description, 4000), options, whole: options.length === i.options.length, photoUrl: photoAddress(i.photoUrl) } : null;
 }
 
 /** The source's id of an item that couldn't be kept this read, so it isn't taken for one the source stopped selling. */
@@ -158,6 +160,8 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     let added = 0;
     const [{ top } = { top: 0 }] = await tx.select({ top: sql<number>`coalesce(max(${storeItem.place}), 0)::int` }).from(storeItem).where(eq(storeItem.source, source));
     let place = top;
+    // Each item's photo at the source now, for the store job to copy (./photo-copy.ts).
+    const photos = new Map<string, string | null>();
     for (const i of items) {
       const member = memberOf.get(i.sourceId);
       if (member && i.options.length === 1) {
@@ -168,6 +172,7 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       }
       const [had] = await tx.select({ id: storeItem.id, ownSizes: storeItem.ownSizes }).from(storeItem).where(and(eq(storeItem.source, source), eq(storeItem.sourceId, i.sourceId)));
       let itemId = had?.id;
+      if (had && i.photoUrl !== undefined) photos.set(had.id, i.photoUrl);
       if (had?.ownSizes) {
         // Its sizes are the portal's: only its words are the source's.
         await tx.update(storeItem).set({ name: i.name, description: i.description, goneAt: null, updatedAt: now }).where(eq(storeItem.id, had.id));
@@ -180,6 +185,7 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
         const [row] = await tx.insert(storeItem).values({ source, sourceId: i.sourceId, name: i.name, description: i.description, shown: false, place }).returning({ id: storeItem.id });
         itemId = row!.id;
         added += 1;
+        if (i.photoUrl !== undefined) photos.set(itemId, i.photoUrl);
       }
       let at = 0;
       for (const o of i.options) {
@@ -203,7 +209,8 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       .returning({ id: storeItem.id });
     const goneMembers = [...memberOf].filter(([sourceId]) => !given.has(sourceId)).map(([, id]) => id);
     if (!cut) for (const id of goneMembers) await tx.update(storeOption).set({ goneAt: now, updatedAt: now }).where(and(eq(storeOption.id, id), isNull(storeOption.goneAt)));
-    await writeAudit({ actor, action: "store.catalog.read", after: { source, items: items.length, added, gone: gone.length, skipped } }, tx);
+    const photosRemoved = await noteAddresses(tx, source, photos);
+    await writeAudit({ actor, action: "store.catalog.read", after: { source, items: items.length, added, gone: gone.length, skipped, ...(photosRemoved > 0 ? { photosRemoved } : {}) } }, tx);
     return { ok: true as const, items: items.length, added, gone: gone.length, skipped, ...(o.press ? { moved: true as const } : {}) };
   }).catch((e: unknown): SyncResult => {
     if (catalog.pace && lockTimedOut(e)) return { ok: false, why: "busy" };
