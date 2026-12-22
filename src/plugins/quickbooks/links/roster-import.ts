@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import { accountingLink, family, qboCustomer, student } from "@/lib/db/schema";
+import { dropReasonsOfMoved } from "@/lib/calendar/my-absences";
 import { getShape } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { deleteHealthOf, deleteHealthOfFamily, ROSTER_ACTOR } from "@/lib/student-health/delete";
@@ -140,6 +141,7 @@ async function importInto(tx: Tx, one: OneFamily | undefined): Promise<OneFamily
     if (s.name === next.name && s.active === next.active && s.familyId === next.familyId) continue;
     await tx.update(student).set({ ...next, updatedAt: new Date() }).where(eq(student.id, s.id));
     if (!next.active || next.familyId !== s.familyId) await deleteHealthOf(tx, [s.id], { reason: next.active ? "moved" : "inactive", actor: ROSTER_ACTOR });
+    if (s.familyId !== next.familyId) await dropReasonsOfMoved(tx, s.id);
     changes.students.changed++;
   }
 

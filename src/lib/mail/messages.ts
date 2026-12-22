@@ -101,6 +101,13 @@ export const clubEventCancelledMail = (b: Brand, to: string, o: { event: string;
 export const clubEventChangedMail = (b: Brand, to: string, o: { event: string; now: ClubEventWords; was: ClubEventWords | null; link: string; calendar: string }): MailMessage =>
   renderEmail(T.calendarEventChanged, b, to, o);
 
+/** To the staff member an event names: a student can't make it, or can after all. Never the reason. */
+export const absenceNoticeMail = (b: Brand, to: string, o: { student: string; out: boolean; event: string; when: string; link: string }): MailMessage =>
+  renderEmail(T.absenceNotice, b, to, o);
+/** To the guardian who said a student can't make an event whose day staff moved: please tell us again. */
+export const absenceDayMovedMail = (b: Brand, to: string, o: { student: string; event: string; day: string; link: string }): MailMessage =>
+  renderEmail(T.absenceDayMoved, b, to, o);
+
 /** Outgoing mail's test: not a template, since it proves the connection. */
 export function testMessage(b: Brand, to: string): MailMessage {
   const line = `This is a test from the ${b.clubName} portal. Outgoing mail works.`;

@@ -33,6 +33,8 @@ export const PERMISSIONS = [
   "Forms.Signature.ReadWrite",     // remind guardians to sign, set a form's reminder schedule, and start a form that isn't finished again
   "Calendar.Event.Read",           // see the club's calendar events, their notes for staff and how many families each reaches
   "Calendar.Event.ReadWrite",      // add, change and cancel the club's calendar events (a band director's role may hold it; not Admin-only)
+  "Calendar.Attendance.Read",      // see who can't make a calendar event that asks, by name with their family and any reason; seen with Calendar.Event.Read
+  "Calendar.Attendance.ReadWrite", // mark who came to such an event, and see and download the list
   "Settings.Calendar.ReadWrite",   // admin-only: turn families' private calendar links off, or on again (Settings, Calendar links)
   "Settings.StudentHealth.ReadWrite", // admin-only: turn students' health details on or off, pick the day they are deleted and name who can read them; it lets nobody read them (health_reader)
   "Settings.Parts.ReadWrite",      // admin-only: choose whether forms and volunteering are each in use or coming soon (Settings, Forms and volunteering)

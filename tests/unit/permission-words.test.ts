@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ACTION_NAMES } from "@/lib/audit/actions";
 import { ADMIN_ONLY, GRANTABLE, PERMISSIONS } from "@/lib/permissions/registry";
 import { expandRules } from "@/lib/permissions/rules";
-import { PERMISSION_AREAS, PERMISSION_WORDS, readTwinOf, withReadTwins } from "@/lib/permissions/words";
+import { PERMISSION_AREAS, PERMISSION_WORDS, readTwinOf, readTwinsOf, withReadTwins } from "@/lib/permissions/words";
 import { checklistView, rulesFromChecklist } from "@/lib/permissions/checklist";
 
 describe("every permission has words", () => {
@@ -55,6 +55,15 @@ describe("every permission has words", () => {
     expect(PERMISSION_WORDS["Calendar.Groups.ReadWrite"]).toBe("Keep the groups of students: make and rename them, and add or remove students");
     for (const [action, words] of Object.entries(ACTION_NAMES).filter(([a]) => a.startsWith("calendar.group."))) expect(words, action).not.toMatch(/calendar/i);
     expect(rulesFromChecklist(["Accounting.Link.ReadWrite"])).toEqual({ ok: true, rules: { include: ["Roster.Read", "Accounting.Link.ReadWrite"], exclude: [] } });
+  });
+
+  it("has the attendance permissions a custom role (a band director's) may be given: marking who came brings seeing who can't, which brings the events", () => {
+    expect(GRANTABLE).toContain("Calendar.Attendance.Read");
+    expect(GRANTABLE).toContain("Calendar.Attendance.ReadWrite");
+    expect(readTwinsOf("Calendar.Attendance.ReadWrite")).toEqual(["Calendar.Attendance.Read", "Calendar.Event.Read"]);
+    expect(withReadTwins(["Calendar.Attendance.ReadWrite"]).sort()).toEqual(["Calendar.Attendance.Read", "Calendar.Attendance.ReadWrite", "Calendar.Event.Read"]);
+    const saved = rulesFromChecklist(["Calendar.Attendance.ReadWrite"]);
+    expect(saved.ok && [...saved.rules.include].sort()).toEqual(["Calendar.Attendance.Read", "Calendar.Attendance.ReadWrite", "Calendar.Event.Read"]);
   });
 
   it("has the emails' permission a custom role (a secretary's) may be given, which brings the club settings' view with it", () => {

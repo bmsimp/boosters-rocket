@@ -3,6 +3,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { familiesReached, listClubEvents, SHOWS, type Show, type StaffEventRow } from "@/lib/calendar/staff";
 import { groupChoices } from "@/lib/groups/groups";
+import { tellChoices } from "@/lib/calendar/attendance";
 import { timeWords } from "@/lib/calendar/rules";
 import { dateWords } from "@/lib/volunteer/clock";
 import { Card, DataTable, Drawer, EmptyState, LinkButton, PageHeader, StatusBadge, Toolbar } from "@/app/components/ui";
@@ -47,11 +48,11 @@ export default async function StaffCalendarPage({ searchParams }: { searchParams
   const asked = ((await searchParams) ?? {}).show;
   const show: Show = SHOWS.find((s) => s === asked) ?? "upcoming";
   const mayChange = can(ctx.effective, "Calendar.Event.ReadWrite");
-  const [rows, reach, groups] = await Promise.all([listClubEvents(show), mayChange ? familiesReached({ id: "", audience: "everyone" }) : Promise.resolve(0),
-    mayChange ? groupChoices() : Promise.resolve([])]);
+  const [rows, reach, groups, tellable] = await Promise.all([listClubEvents(show), mayChange ? familiesReached({ id: "", audience: "everyone" }) : Promise.resolve(0),
+    mayChange ? groupChoices() : Promise.resolve([]), mayChange ? tellChoices() : Promise.resolve([])]);
   const add = mayChange ? (
     <Drawer param="add" value="event" label="Add an event" variant="filled" description="Families it's for see it on their calendar at once.">
-      <EventForm id="add-event" reach={reach} groups={groups} mayAddGroup={can(ctx.effective, "Calendar.Groups.ReadWrite") && can(ctx.effective, "Roster.Read")} save={createClubEventAction} />
+      <EventForm id="add-event" tellable={tellable} reach={reach} groups={groups} mayAddGroup={can(ctx.effective, "Calendar.Groups.ReadWrite") && can(ctx.effective, "Roster.Read")} save={createClubEventAction} />
     </Drawer>
   ) : undefined;
   return (

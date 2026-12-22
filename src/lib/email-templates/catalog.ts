@@ -669,13 +669,45 @@ export const calendarEventChanged: EmailDef<EventChangedData> = {
   attachments: (o) => [clubEventFile(o.calendar, "PUBLISH")],
 };
 
+/* ---- Who can't make an event (docs/superpowers/specs/2026-12-22-cant-make-it-design.md) ---- */
+
+type AbsenceNoticeData = { student: string; out: boolean; event: string; when: string; link: string };
+const absenceLine = (o: AbsenceNoticeData) => `${o.student} ${o.out ? "can't make it" : "can make it after all"}: ${o.event}, ${o.when}.`;
+export const absenceNotice: EmailDef<AbsenceNoticeData> = {
+  key: "absence_notice", group: "Season and messages", title: "A student can't make an event", sentWhen: "To the staff member an event names, when a parent says a student can't make it or takes it back.",
+  fields: COMMON, values: (_d, b) => common(b),
+  fixed: [
+    { id: "who", label: "who can't make it, and which event", render: (o) => lines([absenceLine(o)]) },
+    { id: "link", label: "the link to the event", render: (o) => lines([`See everyone who can't make it: ${o.link}`]) },
+  ],
+  links: true,
+  subject: { fixed: (o) => `${o.student} ${o.out ? "can't make it" : "can make it after all"}: ${o.event}` },
+  body: doc(fixedPart("who"), fixedPart("link")),
+  sample: (b) => ({ student: "Maya Ortiz", out: true, event: "Rehearsal", when: "Tuesday, January 12, 6:00 pm", link: sampleLink(b, "/staff/calendar") }),
+};
+
+type AbsenceMovedData = { student: string; event: string; day: string; link: string };
+export const absenceDayMoved: EmailDef<AbsenceMovedData> = {
+  key: "absence_day_moved", group: "Season and messages", title: "The day moved, so please tell us again", sentWhen: "To the parent who said a student can't make an event, when staff move its day.",
+  fields: [...COMMON, CLUB_EVENT, { id: "day", label: "New day", sample: "Thursday, January 14" }],
+  values: (d, b) => ({ ...common(b), event: d.event, day: d.day }),
+  fixed: [
+    { id: "ask", label: "what moved, and what to do", render: (o) => lines([`${o.event} moved to ${o.day}. You told us ${o.student} can't make the old day. If ${o.student} can't make the new one, please tell us again.`]) },
+    { id: "link", label: "the link to the event", render: (o) => lines([`Tell us here: ${o.link}`]) },
+  ],
+  links: true,
+  subject: { default: "{Event} moved to {New day}" },
+  body: doc(fixedPart("ask"), fixedPart("link")),
+  sample: (b) => ({ student: "Maya Ortiz", event: CLUB_EVENT.sample, day: "Thursday, January 14", link: sampleLink(b, "/calendar") }),
+};
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
   signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, staffSetup,
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
-  requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged,
+  requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,
 ] as const satisfies readonly EmailDef<any>[];
 /* eslint-enable @typescript-eslint/no-explicit-any */
 type AnyEmail = EmailDef<unknown>;

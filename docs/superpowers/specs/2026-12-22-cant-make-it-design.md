@@ -1,6 +1,6 @@
 # "Maya can't make it", and who came — design
 
-**Status:** the owner answered its questions on 2026-12-22 (section 11). Nothing is built until he merges it.
+**Status:** the owner answered its questions on 2026-12-22 (section 11). All three slices are built (issue #344).
 **Issue:** #344. **Research:** #318, section 4.
 **Mock:** `design/mocks/cant-make-it/index.html` (the parent's event page; the staff event page, the event form's new part
 and Mark who came), with the real words.

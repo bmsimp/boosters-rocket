@@ -2077,6 +2077,8 @@ export const emailTemplateVersion = pgTable("email_template_version", {
  * for staff only: no parent query and no calendar link reads it. A weekly repeat is an event of its own in one series
  * (`series_id`, the first one's), so one can move or be cancelled alone. `revision` goes up with a new date, time or
  * place (a calendar file's SEQUENCE). A cancelled event stays, with the words staff wrote for families; nothing is deleted.
+ * `asks_absence` asks families to say if a student can't make it (docs/superpowers/specs/2026-12-22-cant-make-it-design.md),
+ * off unless staff turn it on, and `absence_told_to` is the staff member emailed each time one does, or nobody.
  */
 export const clubEvent = pgTable("club_event", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2092,6 +2094,8 @@ export const clubEvent = pgTable("club_event", {
   details: text("details").notNull().default(""),
   audience: text("audience", { enum: ["everyone", "groups"] }).notNull().default("everyone"),
   staffNote: text("staff_note").notNull().default(""),
+  asksAbsence: boolean("asks_absence").notNull().default(false),
+  absenceToldTo: uuid("absence_told_to").references(() => staffUser.id, { onDelete: "restrict" }),
   revision: integer("revision").notNull().default(0),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   cancelledBy: uuid("cancelled_by").references(() => staffUser.id, { onDelete: "restrict" }),
@@ -2108,6 +2112,7 @@ export const clubEvent = pgTable("club_event", {
   check("club_event_title_length", sql`char_length(${t.title}) between 1 and 120`),
   check("club_event_cancelled_together", sql`(${t.cancelledAt} is null) = (${t.cancelledBy} is null) and (${t.cancelWords} is null or ${t.cancelledAt} is not null)`),
   check("club_event_revision", sql`${t.revision} >= 0`),
+  check("club_event_told_to_asks", sql`${t.absenceToldTo} is null or ${t.asksAbsence}`),
 ]);
 
 /**
@@ -2260,6 +2265,70 @@ export const calendarMail = pgTable("calendar_mail", {
   check("calendar_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
   check("calendar_mail_events", sql`cardinality(${t.eventIds}) >= 1 and cardinality(${t.eventIds}) <= 60 and ${t.eventIds}[1] = ${t.eventId}`),
   check("calendar_mail_was", sql`${t.kind} = 'changed' or (${t.wasWhen} is null and ${t.wasPlace} is null)`),
+]);
+
+/**
+ * A family said a student can't make a club event that asks (docs/superpowers/specs/2026-12-22-cant-make-it-design.md):
+ * one row per event and student; taking it back deletes it. `reason` is a parent's own few words, for staff who may see
+ * who is out and the student's own family: never in an email, a download or an audit row, deleted when the event's day
+ * moves, when the student moves family and 14 days after the event. `day_moved_at` is set when the event's day moved
+ * after it was said: the student then no longer counts as out, and the family is asked again. A student who moves family
+ * takes the row along. Deleted a year after the event. Not keyed by a QuickBooks id.
+ */
+export const eventAbsence = pgTable("event_absence", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => clubEvent.id, { onDelete: "restrict" }),
+  studentId: uuid("student_id").notNull().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  saidBy: uuid("said_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  saidAt: timestamp("said_at", { withTimezone: true }).notNull().defaultNow(),
+  reason: text("reason"),
+  dayMovedAt: timestamp("day_moved_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("event_absence_uq").on(t.eventId, t.studentId),
+  index("event_absence_student_ix").on(t.studentId),
+  check("event_absence_reason_length", sql`${t.reason} is null or char_length(${t.reason}) between 1 and 200`),
+  check("event_absence_moved_no_reason", sql`${t.dayMovedAt} is null or ${t.reason} is null`),
+]);
+
+/**
+ * Who came to a club event that asks, as staff marked it (the same spec, section 4): one row per event and student. The
+ * club's own list, never the school's attendance. A family reads its own students' marks once the event has ended.
+ * Deleted a year after the event.
+ */
+export const eventAttendance = pgTable("event_attendance", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => clubEvent.id, { onDelete: "restrict" }),
+  studentId: uuid("student_id").notNull().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  came: boolean("came").notNull(),
+  markedBy: uuid("marked_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  markedAt: timestamp("marked_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("event_attendance_uq").on(t.eventId, t.studentId), index("event_attendance_student_ix").on(t.studentId)]);
+
+/**
+ * The mail about who can't make an event (the same spec, sections 3 and 4), staff only, one row per press, queued in the
+ * press's own transaction: `said` and `undone` to the staff member the event names, `moved` to the guardian who said it
+ * when the day moves. It holds ids alone, never the reason; who it goes to, and whether they may still be told, is read
+ * at the send (src/lib/calendar/absence-mail.ts), which keeps `status`, `tries`, `reason` (why a send failed) and
+ * `next_try_at` as `calendar_mail` does. Rows over 90 days old are removed by the daily clean-up.
+ */
+export const absenceMail = pgTable("absence_mail", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => clubEvent.id, { onDelete: "restrict" }),
+  studentId: uuid("student_id").notNull().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  kind: text("kind", { enum: ["said", "undone", "moved"] }).notNull(),
+  toStaffId: uuid("to_staff_id").references(() => staffUser.id, { onDelete: "restrict" }),
+  toParentId: uuid("to_parent_id").references(() => parent.id, { onDelete: "restrict" }),
+  status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
+  tries: integer("tries").notNull().default(0),
+  reason: text("reason"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  index("absence_mail_queued_ix").on(t.status).where(sql`status = 'queued'`),
+  index("absence_mail_event_ix").on(t.eventId, t.studentId),
+  check("absence_mail_to_one", sql`(${t.kind} = 'moved' and ${t.toParentId} is not null and ${t.toStaffId} is null) or (${t.kind} <> 'moved' and ${t.toStaffId} is not null and ${t.toParentId} is null)`),
+  check("absence_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
 ]);
 
 // ---- The club store (docs/superpowers/specs/2026-11-29-store-plugin-design.md, docs/agents/store.md) ----

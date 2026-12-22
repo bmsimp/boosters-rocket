@@ -16,7 +16,13 @@ describe("checkEvent", () => {
   it("cleans what was typed and keeps the details' lines", () => {
     expect(checkEvent(input(), TODAY, { repeats: true })).toEqual({ ok: true, repeats: [], value: {
       title: "Drumline practice", kind: "practice", startsOn: "2026-12-01", endsOn: "2026-12-01", allDay: false, startsAt: "18:00", endsAt: "20:00",
-      place: "Band room", details: "Bring sticks.\n\nPickup at the front.", staffNote: "" }, audience: { audience: "everyone", groupIds: [] } });
+      place: "Band room", details: "Bring sticks.\n\nPickup at the front.", staffNote: "" }, audience: { audience: "everyone", groupIds: [] }, asks: { asksAbsence: false, absenceToldTo: null } });
+  });
+  it("asks who can't make it only when ticked, and names nobody to email otherwise", () => {
+    const told = "5d0c2b7e-0000-4000-8000-0000000000c1";
+    expect(checkEvent(input({ asksAbsence: true, absenceToldTo: told }), TODAY, { repeats: true })).toMatchObject({ ok: true, asks: { asksAbsence: true, absenceToldTo: told } });
+    expect(checkEvent(input({ asksAbsence: true, absenceToldTo: "" }), TODAY, { repeats: true })).toMatchObject({ ok: true, asks: { asksAbsence: true, absenceToldTo: null } });
+    expect(checkEvent(input({ asksAbsence: false, absenceToldTo: told }), TODAY, { repeats: true })).toMatchObject({ ok: true, asks: { asksAbsence: false, absenceToldTo: null } });
   });
   it("takes who it's for: Everyone (any groups sent dropped), or the groups ticked, each once", () => {
     const g1 = "5d0c2b7e-0000-4000-8000-0000000000a1", g2 = "5d0c2b7e-0000-4000-8000-0000000000a2";

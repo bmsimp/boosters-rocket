@@ -50,10 +50,11 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
+| Who can't make it, and who came | 11 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| **All** | **331** | **6** | **1** | **22** | **8** |
+| **All** | **342** | **6** | **1** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -667,6 +668,25 @@ rows here yet. Tests are in `tests/`, named by file.
 | C.3 | The kinds of file, 10 MB each, 30 files, 100 MB in all, two staff at once counted one after the other (4) | Built | `src/lib/files/`; `club-files.test.ts` "adding a file"; `message-files.test.ts` |
 | C.4 | A replace or rename from a page that is out of date is refused; a replace keeps the address and deletes the old copy (3, 4) | Built | `club-files.test.ts` "replaces a file in place…" |
 | C.5 | One 404 for anyone who may not open a file, fixed names, never cached; staff presses audited, a parent opening one not (6) | Built | `club-files.test.ts` "answers nobody, staff, a parent of an inactive family and an unknown id with one 404 and no bytes" |
+
+## Who can't make it, and who came
+
+`docs/superpowers/specs/2026-12-22-cant-make-it-design.md` (issue #344), all three slices. Tests are in
+`tests/integration/calendar-absence.test.ts` unless another file is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| A.1 | Asked only where staff turned it on; said, taken back and given a reason until the event starts, by the club's clock (2, 7) | Built | "a parent says a student can't make it"; `calendar-absence-rules.test.ts` |
+| A.2 | The event and the student looked up again within the session's family, one refusal for everything else (6) | Built | "refuses another family's event and student…"; `parent-isolation.test.ts` |
+| A.3 | The page says who hears of it, and names no one who isn't emailed (2, 7) | Built | "the person who is told" |
+| A.4 | A moved day clears what was said, after asking staff, and emails who said it; a new time does neither (3) | Built | "a moved day" |
+| A.5 | The staff card, its count alone without the permission, audited when a reason shows (4, 6) | Built | "staff see who is out" |
+| A.6 | The staff home's line on the day (4) | Built | "has a line on the staff home on the day…" |
+| A.7 | The named person emailed each time, checked again before the send, never with the reason (4) | Built | "who loses the permission before the send…" |
+| A.8 | Mark who came, from the start until 14 days after, each person's own changes kept (4) | Built | "who came" |
+| A.9 | The download, audited, with no reasons (4, 6) | Built | "downloads names with who came and never a reason…" |
+| A.10 | A parent reads their own students' marks, once the event has ended (2, 7) | Built | "a parent reads only their own students' marks…" |
+| A.11 | A reason gone 14 days after the event, on a move of day or family; the rest after a year, the queue after 90 days (5) | Built | `cleanup.test.ts` "who can't make an event…"; "a reason goes when the student moves family…" |
 
 ## Notifications on Home
 

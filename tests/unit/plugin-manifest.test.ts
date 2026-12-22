@@ -32,7 +32,7 @@ const CORE_TABLES = [
   "message", "message_version", "message_file", "message_version_file", "message_read", "message_mail", "club_file",
   "backup_request", "backup_file", "email_template_version",
   "club_event", "club_group", "club_group_member", "club_event_group", "calendar_feed", "calendar_mail",
-  "student_health", "health_reader", "health_sheet",
+  "student_health", "health_reader", "health_sheet", "event_absence", "event_attendance", "absence_mail",
   "push_subscription", "push_send",
   // The portal's one registration with Boosters Rocket Connect, whatever it connects through the relay (src/lib/connect/):
   // QuickBooks' until it moved into the core, under the name it had, so no club registers again.

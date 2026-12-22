@@ -13,6 +13,7 @@ import { WAITLIST_JOB, runWaitlist } from "@/lib/volunteer/waitlist";
 import { DUE_REMINDERS_JOB, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { MESSAGES_MAIL_JOB, sendMessageMail } from "@/lib/messages/mail";
 import { CALENDAR_MAIL_JOB, sendCalendarMail } from "@/lib/calendar/mail";
+import { ABSENCE_MAIL_JOB, sendAbsenceMail } from "@/lib/calendar/absence-mail";
 import { sendOffsiteCopies } from "@/lib/backups/offsite";
 import { PUSH_JOB, sendPushes } from "@/lib/push/queue";
 import { preparePushKeys } from "@/lib/push/keys";
@@ -120,6 +121,15 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (c.sent + c.failed + c.retrying > 0) ran.push({ job: CALENDAR_MAIL_JOB, ok: c.failed + c.retrying === 0 });
   } catch {
     ran.push({ job: CALENDAR_MAIL_JOB, ok: false });
+  }
+  // The mail about who can't make an event (src/lib/calendar/absence-mail.ts): to the staff member an event names, and to
+  // a guardian whose event's day moved. It answers what a family told the club, so it doesn't wait for the club's message
+  // email. Guarded the same way; in this wake's answer only when it sent or tried something.
+  try {
+    const a = await sendAbsenceMail();
+    if (a.sent + a.failed + a.retrying > 0) ran.push({ job: ABSENCE_MAIL_JOB, ok: a.failed + a.retrying === 0 });
+  } catch {
+    ran.push({ job: ABSENCE_MAIL_JOB, ok: false });
   }
   // Web Push (src/lib/push/queue.ts): a batch of the pushes the message posts and the reminders above queued, at each
   // wake, with its own backoff. It needs neither mail nor QuickBooks; in this wake's answer only when it tried something.
