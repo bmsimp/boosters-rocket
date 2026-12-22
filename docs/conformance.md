@@ -42,10 +42,10 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 49 | 2 | 2 | 3 | 3 |
+| The club store | 54 | 2 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **294** | **8** | **2** | **22** | **8** |
+| **All** | **299** | **8** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -563,6 +563,18 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
 | S.58 | Offered to every club on the portal's store with QuickBooks on, whatever it chose or turned on before, a store that moved once and went back too; never with QuickBooks off (9.7) | Built | `booksToMoveInto()`; `store-books-move.test.ts` "the move is offered whatever the club did before", "with QuickBooks off the move isn't offered…", "Store settings, for the portal's store with QuickBooks on" |
 | S.59 | The move's page says when a confirmed press may be running, hides an old answer when a new press starts, and keeps the answer of a move that worked (9.7) | Built | `pressUnderWay()`, `items/move/move-confirm.tsx`; `tests/e2e/store-move-answers.spec.ts`; `store-books-move.test.ts` "says the store may be moving…", "goes by the claim alone…" |
+
+### Discount codes
+
+`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slice C1. Slices C2 to C4 have no rows yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.60 | Staff make, change and end codes, with their own permission; a used code changes only its end and its limit (3) | Built | `src/lib/store/staff-codes.ts`; `store-codes.test.ts` "are checked field by field", "change in every way until an order has one…", "need their own permission" |
+| S.61 | A family's code comes off its bag, its order and what staff take at the table; one left with nothing to pay is ready at once (2, 4, 6) | Built | `discountOf()`; `tests/unit/store-rules.test.ts`; `store-codes.test.ts` "takes its money off the bag…", "makes an order with nothing left to pay…" |
+| S.62 | Uses are counted from the orders: two families can't both take the last, and an order closed unpaid gives its use back (4) | Built | `discountFor()`; `store-codes.test.ts` "two families can't both take the last one…", "an order closed unpaid gives its use back…" |
+| S.63 | Nobody pays a total they weren't shown; one answer for every code that doesn't work, with tries limited; no family sees another's code (7) | Built | `store-codes.test.ts` "is refused at checkout when it ended…", "gives every code that doesn't work the one answer…", "limits a person's tries…", "is never seen by a family…"; `parent-isolation.test.ts` |
+| S.64 | A store paid another way shows no field and no Discount codes page (9) | Built | `codesOffered()`; `store-codes.test.ts` "has no Discount codes page or menu entry…" |
 
 ## Outside calendars
 
