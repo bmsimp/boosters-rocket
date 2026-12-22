@@ -1,14 +1,15 @@
 // Staff only: how a club sets its seasons up (v1 spec §10.1). Every write is one transaction with its audit row.
 // Never imported by parent code (tests/integration/page-guards.test.ts): the chosen lists here name other families.
 import "server-only";
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { clubGroup, requirement, requirementCover, requirementCoverGroup, requirementProgress, season, seasonStep, type RequirementKind } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { dropUnopenedForms, formsHolding, formsHoldingWords } from "@/lib/forms/removal";
+import { RECORDS_LOCK } from "@/lib/families/records-lock";
+import { dropUnopenedForms, formsHolding, formsHoldingWords, lockRequests, seasonFormsHeld, wordsHeld } from "@/lib/forms/removal";
 import { copyWords } from "@/lib/forms/words";
-import { linkedShifts, placesHolding, placesHoldingWords } from "@/lib/volunteer/removal";
+import { linkedShifts, lockLinkedShifts, placesRefusal, volunteerRecords } from "@/lib/volunteer/removal";
 import { paymentTracking } from "@/lib/settings/payments";
 import { clubToday } from "@/lib/settings/club";
 import { partsInUse, type PartsInUse } from "@/lib/settings/parts";
@@ -146,7 +147,8 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
   if (!name.ok) return name;
   const today = await clubToday();
   return db.transaction(async (tx) => {
-    const [last] = start === "last" ? await tx.select().from(season).orderBy(desc(season.createdAt), desc(season.id)).limit(1) : [];
+    // Held while it is copied, so it can't be deleted halfway: one being deleted is waited for, and the season before it copied.
+    const [last] = start === "last" ? await tx.select().from(season).orderBy(desc(season.createdAt), desc(season.id)).limit(1).for("key share") : [];
     if (start === "last" && !last) return refuse("There is no season to copy yet.");
     const from = last ? await getSeasonSetup(last.id, tx) : null;
     const [made] = await tx.insert(season).values({ name: name.value }).returning();
@@ -219,6 +221,74 @@ export async function setCurrentSeason(seasonId: string | null, o: SeasonOp): Pr
     await writeAudit({ actor: o.actor, action: "season.current.set", permission: o.permission, targetType: "season", targetId: next?.id ?? before?.id, ip: o.ip,
       before: { current: named(before) }, after: { current: named(next) } }, tx);
     return { ok: true as const };
+  });
+}
+
+/** "ticks, waivers and buy-outs". */
+const listed = (words: readonly string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+
+/** What is recorded in a season with these requirements, each in a word or two; empty when nothing is. */
+async function recordedInSeason(requirementIds: string[], tx: Tx): Promise<string[]> {
+  if (requirementIds.length === 0) return [];
+  const some = (when: ReturnType<typeof sql>) => sql<boolean>`coalesce(bool_or(${when}), false)`;
+  const [p] = await tx.select({
+    ticks: some(sql`${requirementProgress.metAt} is not null and ${requirement.kind} <> 'payment'`),
+    marks: some(sql`${requirementProgress.metAt} is not null and ${requirement.kind} = 'payment'`),
+    waivers: some(sql`${requirementProgress.waivedAt} is not null`),
+  }).from(requirementProgress).innerJoin(requirement, eq(requirement.id, requirementProgress.requirementId)).where(inArray(requirementProgress.requirementId, requirementIds));
+  const forms = await seasonFormsHeld(requirementIds, tx), v = await volunteerRecords(requirementIds, tx);
+  return [
+    ...(p?.ticks ? ["ticks"] : []), ...(p?.waivers ? ["waivers"] : []), ...(p?.marks ? ["payments marked paid"] : []), ...(forms ? ["forms made for families to sign"] : []),
+    ...(v.places > 0 ? ["volunteer places"] : []), ...(v.credits > 0 ? ["volunteer credit"] : v.removedOutside + v.removedCheckIns > 0 ? ["removed volunteer credit"] : []),
+    ...(v.buyouts > 0 ? ["buy-outs"] : []),
+  ];
+}
+
+/** Why a season can't be deleted and what to do instead, in the words staff read; null when it can be. */
+async function seasonKeptWhy(s: { name: string; isCurrent: boolean }, requirementIds: string[], tx: Tx): Promise<string | null> {
+  const recorded = await recordedInSeason(requirementIds, tx);
+  if (recorded.length > 0) return `${s.name} can't be deleted because it has ${listed(recorded)} on record. ${s.isCurrent ? "Keep it, and stop showing it to parents when it's over." : "Keep it: parents don't see it."}`;
+  return s.isCurrent ? `${s.name} can't be deleted while it's the current season. Stop showing it to parents first.` : null;
+}
+
+/** The same for the season's page, so nobody is asked to confirm a delete that would be refused. */
+export async function whySeasonIsKept(setup: SeasonSetup): Promise<string | null> {
+  return db.transaction((tx) => seasonKeptWhy(setup, setup.steps.flatMap((x) => x.requirements.map((r) => r.id)), tx));
+}
+
+/**
+ * Deletes a season nothing is recorded in, with its steps, requirements, who they are asked of, links to shifts and the
+ * form requests nobody opened (issue #335); a group it was asked of stays. Refused for the current season and for one
+ * with any history, which is kept: there is no way past the refusal. Everything is checked here, under locks: the records lock alone, which every tick, waiver,
+ * payment mark, sign-up, check-in, credit and buy-out holds while it is written; the season's row, which making it
+ * current takes; the shifts, steps and requirements, so nothing is added or linked meanwhile; and the form requests.
+ * The audit row keeps the season as it was.
+ */
+export async function deleteSeason(seasonId: string, o: SeasonOp): Promise<Done<{ name: string }>> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${RECORDS_LOCK})`);
+    const [s] = await tx.select().from(season).where(eq(season.id, seasonId)).for("update");
+    if (!s) return refuse(GONE);
+    await lockLinkedShifts((await requirementsOf((await stepsOf(s.id, tx)).map((x) => x.id), tx)).map((r) => r.id), tx);
+    const steps = await tx.select().from(seasonStep).where(eq(seasonStep.seasonId, s.id)).orderBy(asc(seasonStep.position), asc(seasonStep.createdAt)).for("update");
+    const rows = steps.length === 0 ? [] : (await tx.select().from(requirement).where(inArray(requirement.stepId, steps.map((x) => x.id)))
+      .orderBy(asc(requirement.id)).for("update")).sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
+    const ids = rows.map((r) => r.id);
+    await lockRequests(ids, tx);
+    const kept = await seasonKeptWhy(s, ids, tx);
+    if (kept !== null) return refuse(kept);
+    const shifts = await linkedShifts(ids, tx), chosen = await everyCover(rows.filter((r) => r.covers === "chosen"), tx);
+    // The groups themselves, not whoever is in them today: that is what the requirement held.
+    const groups = new Map<string, string[]>();
+    for (const r of rows) if (r.covers === "groups") groups.set(r.id, await coverGroupsOf(r.id, tx));
+    const words = await wordsHeld(ids, tx);
+    await dropUnopenedForms(ids, tx);
+    await tx.delete(season).where(eq(season.id, s.id)); // its steps, requirements, chosen lists, groups' rows and links to shifts go with it
+    await writeAudit({ actor: o.actor, action: "season.delete", permission: o.permission, targetType: "season", targetId: s.id, ip: o.ip,
+      before: { name: s.name, steps: steps.map((x) => ({ ...stepFacts(x), position: x.position, requirements: rows.filter((r) => r.stepId === x.id).map((r) => ({
+        ...requirementFacts(r), itemQboId: r.itemQboId, buyoutUnitCents: r.buyoutUnitCents, form: r.form, ...(words.has(r.id) ? { formWords: words.get(r.id) } : {}), formReminders: r.formReminders,
+        subjectIds: (chosen.get(r.id) ?? []).map(String).sort(), ...(groups.has(r.id) ? { groupIds: groups.get(r.id) } : {}), shiftIds: shifts.get(r.id) ?? [] })) })) } }, tx);
+    return { ok: true as const, name: s.name };
   });
 }
 
@@ -302,8 +372,8 @@ export async function removeStep(stepId: string, o: SeasonOp): Promise<Done> {
     // A form that was made for a family to sign is history too (src/lib/forms/removal.ts); one nobody opened is not.
     const held = await formsHolding(rows.map((r) => r.id), tx);
     if (held > 0) return refuse(formsHoldingWords(s.name, held));
-    const places = await placesHolding(rows.map((r) => r.id), tx);
-    if (places > 0) return refuse(placesHoldingWords(s.name, places));
+    const places = await placesRefusal("step", s.name, rows.map((r) => r.id), tx);
+    if (places !== null) return refuse(places);
     const shifts = await linkedShifts(rows.map((r) => r.id), tx);
     await dropUnopenedForms(rows.map((r) => r.id), tx);
     await tx.delete(seasonStep).where(eq(seasonStep.id, s.id)); // its requirements and their chosen lists go with it
@@ -459,8 +529,8 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
       + `Clear them first on its progress page, or make it optional so it no longer holds the step open.`);
     const held = await formsHolding([r.id], tx);
     if (held > 0) return refuse(formsHoldingWords(r.title, held));
-    const places = await placesHolding([r.id], tx);
-    if (places > 0) return refuse(placesHoldingWords(r.title, places));
+    const places = await placesRefusal("requirement", r.title, [r.id], tx);
+    if (places !== null) return refuse(places);
     const shifts = (await linkedShifts([r.id], tx)).get(r.id);
     await dropUnopenedForms([r.id], tx);
     const covered = (await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id))).map(coverText).sort();

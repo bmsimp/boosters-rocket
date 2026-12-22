@@ -253,6 +253,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "roster.writes.given_up_other_company": "Changes waiting for an earlier QuickBooks company given up after a company change: nothing more is sent for them",
   "season.create": "Season made",
   "season.current.set": "Current season chosen or cleared",
+  "season.delete": "Season with nothing recorded in it deleted, with its steps and requirements",
   "season.due_reminders.sent": "Reminders before a payment's or a checklist item's due date emailed",
   "season.progress.family.read": "A family's season progress opened",
   "season.payment.marked": "Payment marked paid by hand",
