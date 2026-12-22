@@ -1,0 +1,107 @@
+<!doctype html>
+<!-- A static mock for Xero as a second accounting system (docs/superpowers/specs/2026-12-22-xero-plugin-design.md), with the real words. It draws
+     with the portal's own stylesheet, src/app/booster.css, and the default club color. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Xero mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame, and plain tables standing in for DataTable. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-total { display: flex; justify-content: space-between; font: var(--title-l); margin-top: var(--s4); font-variant-numeric: tabular-nums; }
+  .mock-table { overflow-x: auto; }
+  .mock-table table { width: 100%; border-collapse: collapse; font: var(--body-m); }
+  .mock-table th, .mock-table td { text-align: left; padding: var(--s3); border-bottom: 1px solid var(--outline-variant); vertical-align: top; }
+  .mock-table .num { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+
+<p class="mock-caption"><b>Screen 1. Setup, Your books.</b> Xero joins the two choices of today.</p>
+<main class="wrap single">
+  <h1 class="page-title">Your books</h1>
+  <form class="box">
+    <fieldset class="checks"><legend>Where does the club keep its books?</legend>
+      <label><input type="radio" name="b"> QuickBooks Online</label>
+      <label><input type="radio" name="b" checked> Xero</label>
+      <label><input type="radio" name="b"> No accounting system</label>
+    </fieldset>
+    <p>You'll connect it from Settings after setup.</p>
+    <div class="box-foot"><button class="btn" type="button">Save and go on</button></div>
+  </form>
+</main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. Settings, Xero, connected.</b> </p>
+<main class="wrap single">
+  <h1 class="page-title">Xero</h1>
+  <p class="lede">Shows each family its invoices from Xero. The portal never changes anything in Xero.</p>
+  <section class="box" aria-labelledby="s2"><h2 id="s2">Connected to Example Boosters</h2>
+    <p>Last read today at 3:40 PM.</p>
+    <div class="checks"><label><input type="checkbox" checked> Families can pay online</label></div>
+    <p>Tick this if your Xero invoices have a way to pay online, such as Stripe.</p>
+    <div class="box-foot"><button class="btn" type="button">Save</button></div>
+  </section>
+  <section class="box" aria-labelledby="s2b"><h2 id="s2b">Change the connection</h2>
+    <div class="box-foot"><button class="btn btn-outlined" type="button">Connect a different organization</button><button class="btn btn-outlined" type="button">Disconnect Xero</button></div>
+  </section>
+</main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Accounting links.</b> Suggested by email address. Nothing is linked until someone presses.</p>
+<main class="wrap single">
+  <h1 class="page-title">Accounting links</h1>
+  <p class="lede">Link each family to its contact in Xero, so it sees its own invoices.</p>
+  <section class="box" aria-label="Families">
+    <div class="mock-table checks"><table><thead><tr><th>Link</th><th>Family</th><th>Contact in Xero</th><th>Now</th><th></th></tr></thead><tbody>
+      <tr><td><input type="checkbox" checked aria-label="Link the Ortiz family"></td><td>Ortiz family</td><td>Dana Ortiz<br>dana@example.org</td><td>Suggested</td><td><button class="btn btn-outlined" type="button">Choose a contact</button></td></tr>
+      <tr><td><input type="checkbox" checked aria-label="Link the Chen family"></td><td>Chen family</td><td>Chen, Robin<br>robin@example.org</td><td>Suggested</td><td><button class="btn btn-outlined" type="button">Choose a contact</button></td></tr>
+      <tr><td></td><td>Novak family</td><td></td><td>Not linked</td><td><button class="btn btn-outlined" type="button">Choose a contact</button></td></tr>
+      <tr><td></td><td>Rivera family</td><td>Rivera household</td><td>Linked</td><td><button class="btn btn-outlined" type="button">Unlink</button></td></tr>
+    </tbody></table></div>
+    <div class="box-foot"><button class="btn" type="button">Link 38 suggested families</button></div>
+  </section>
+</main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Choose a contact, a drawer on a phone.</b> A student can have a contact of their own, for a club that bills students separately.</p>
+<div class="mock-phone"><main class="wrap single">
+  <section class="box" aria-labelledby="s4"><h2 id="s4">Link the Novak family</h2>
+    <label class="field"><span>Who is it for?</span><select><option>The family</option><option>Theo</option></select></label>
+    <label class="field"><span>Find a contact in Xero</span><input type="search" value="Novak"></label>
+    <div class="checks"><label><input type="radio" name="c" checked> Novak, Sasha, sasha@example.org</label>
+      <label><input type="radio" name="c"> Novak Plumbing, no email</label></div>
+    <div class="stack"><button class="btn btn-lg" type="button">Link this contact</button><button class="btn btn-text" type="button">Go back</button></div>
+  </section>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. A parent's Payments, on a phone.</b> With "Families can pay online" unticked, Pay reads Open invoice.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Payments</h1>
+  <p class="lede">What your family owes the boosters, and what you've paid.</p>
+  <section class="box" aria-labelledby="s5"><h2 id="s5">Open invoices</h2>
+    <p><b>Band camp fee</b><br>Invoice INV-0042, due August 1<br><b>$150.00</b></p>
+    <a class="btn" href="#">Pay</a>
+    <div class="mock-total"><span>Total</span><span>$150.00</span></div>
+    <p class="asof">From Xero, as of 3:40 PM. A payment you just made can take 15 minutes to show.</p>
+  </section>
+  <section class="box" aria-labelledby="s5b"><h2 id="s5b">Paid</h2>
+    <p><b>Uniform fee</b><br>Invoice INV-0017, $60.00</p>
+  </section>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. A payment's page.</b> The item that meets it.</p>
+<main class="wrap single">
+  <h1 class="page-title">Band camp fee</h1>
+  <section class="box" aria-labelledby="s6"><h2 id="s6">Paid by</h2>
+    <label class="field"><span>Xero item</span><select><option>Band camp</option><option>Uniform fee</option></select></label>
+    <p>12 students have no contact of their own in Xero, so this can't read Paid for them. Ask it of each family instead.</p>
+    <div class="box-foot"><button class="btn" type="button">Save the item</button></div>
+  </section>
+</main>
+</body>
+</html>
