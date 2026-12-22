@@ -673,6 +673,13 @@
       "when": 1797983393232,
       "tag": "0095_cant_make_it",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797983472240,
+      "tag": "0096_public_shop",
+      "breakpoints": true
     }
   ]
 }

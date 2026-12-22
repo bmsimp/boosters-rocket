@@ -28,6 +28,8 @@ export const MAX_STOCK = 100_000;
 
 /** Where the club's store is, as `store.where` holds it: no store, the portal's own, or a store plugin's key. */
 export const STORE_WHERE_KEY = "store.where";
+/** Whether the public shop is open, and how its orders are picked up (./public-shop.ts). */
+export const PUBLIC_SHOP_KEY = "store.public";
 
 /**
  * An order's sales tax as the service it was paid on gave it (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md,

@@ -8,6 +8,8 @@ import { PARAMS } from "./parent-params";
 import { MIN_TARGET, focusStop, layoutProblems } from "./a11y-checks";
 import { mintZeldaLink, NO_SUCH_LINK, removeZeldaLinks, resetPasskeyOffer, takeZeldaPassword, type LinkPurpose } from "./signin-links";
 import { E2E_SIGNIN } from "./signin-seed";
+import { openShop } from "./shop-seed";
+import { E2E_STORE } from "./store-seed";
 import { makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { appCodeAt, clearZeldaCounts, keepZeldaProof, proveZeldaSinceHerApp, removeZeldaSecondSteps, setUpAppOnPage, setZeldaProof } from "./authenticator-steps";
 import { enrollingSession, makeStrictParent, removeStrictParent, storeLevel } from "./strict-seed";
@@ -68,7 +70,7 @@ const summary = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").
  * the end of `address`; the links are removed as each page is closed (and after the run), so the seed is as it was.
  */
 type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email"; app?: AppState;
-  offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps" };
+  offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps"; shop?: true };
 /**
  * A state of the "Authenticator app" box of /family/sign-in that only presses reach (the sign-in release, slice SI-6b):
  * the set-up shown (the QR code, the key and its copy press, the code field), the backup codes shown once, the box with
@@ -119,6 +121,11 @@ const BEFORE_SIGN_IN: Target[] = [
   { label: "/sign-in/email/[token], a link that can't be used", address: `/sign-in/email/${NO_SUCH_LINK}`, signedIn: false },
   // "Set up or reset my password" (slice SI-3a): the form, never submitted here.
   { label: "/sign-in/password", address: "/sign-in/password", signedIn: false },
+  // The public shop (issue #351), open for the opening alone (tests/e2e/shop-seed.ts), and closed as the seed has it.
+  { label: "/shop", address: "/shop", signedIn: false, shop: true },
+  { label: "/shop/[itemId]", address: `/shop/${E2E_STORE.shirt}`, signedIn: false, shop: true },
+  { label: "/shop/[itemId], not sold there", address: `/shop/${E2E_STORE.hidden}`, signedIn: false, shop: true, status: 404 },
+  { label: "/shop, closed", address: "/shop", signedIn: false },
   { label: "/offline.html", address: "/offline.html", signedIn: false },
   // An address with no page: a signed-in parent keeps the frame around it (src/app/not-found.tsx), anyone else gets it plain.
   { label: "not found, signed in", address: "/no-such-page", signedIn: true, status: 404 },
@@ -183,11 +190,13 @@ const ENROL_SESSION_TOKEN = "e2e-a11y-enrolling-session-token";
 const TARGETS = [...parentTargets(), ...APP_TARGETS, ...OFFER_TARGETS, ...NOTIFY_TARGETS, ...ENROL_TARGETS, ...BEFORE_SIGN_IN];
 
 /** The pages under src/app/sign-in, from disk: "set-up/[token]/page.tsx" is "/sign-in/set-up/[token]". */
+/** The pages under src/app/shop, from disk. */
+const shopRoutes = () => parentRoutes("src/app/shop").map((route) => (route === "/" ? "/shop" : `/shop${route}`));
 const signInRoutes = () => parentRoutes("src/app/sign-in").map((route) => (route === "/" ? "/sign-in" : `/sign-in${route}`));
 
-test("every page under src/app/sign-in is opened here", () => {
+test("every page under src/app/sign-in and src/app/shop is opened here", () => {
   const labels = BEFORE_SIGN_IN.map((t) => t.label);
-  const missing = signInRoutes().filter((route) => !labels.some((l) => l === route || l.startsWith(`${route} `) || l.startsWith(`${route},`)));
+  const missing = [...signInRoutes(), ...shopRoutes()].filter((route) => !labels.some((l) => l === route || l.startsWith(`${route} `) || l.startsWith(`${route},`)));
   expect(missing, "A page a visitor reaches before signing in is checked here: add it to BEFORE_SIGN_IN, labelled with its route.").toEqual([]);
 });
 
@@ -279,6 +288,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
       }
     }, target.deviceStore);
   }
+  const closeShop = target.shop ? await openShop(sql) : null;
   const page = await context.newPage();
   // A set-up link works only for a person with no password: the seed's of Zelda's is taken away for it, and put back
   // as the page is closed (removeZeldaLinks()). A reset link works with it, or without.
@@ -303,6 +313,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
     if (target.link) { await removeZeldaLinks(sql); await removeMover(sql); }
     if (target.app) { await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await putProofBack(); }
     if (removeOffer) await removeOffer();
+    if (closeShop) await closeShop();
     if (target.enrol) { await removeStrictParent(sql); await storeLevel(sql, "standard"); }
   };
   return { page, close };

@@ -46,7 +46,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 56 | 3 | 1 | 3 | 3 |
+| The club store | 59 | 3 | 3 | 3 | 3 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
@@ -54,9 +54,9 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| **All** | **342** | **6** | **1** | **22** | **8** |
+| **All** | **345** | **6** | **3** | **22** | **8** |
 
-Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43). The four owner checks of
+Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
 Stripe and Intuit; the one of notifications, only on real phones. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
@@ -534,6 +534,18 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.30 | The store's permissions, `Settings.Store.ReadWrite` for an Admin only, and its audit words (5) | Built | `src/lib/permissions/registry.ts`; `tests/unit/permissions/rules.test.ts`, `tests/unit/audit-actions.test.ts`; `store-portal.test.ts` "refuses staff who may only see orders…" |
 | S.31 | The store can't move while an order waits for payment (3) | Built | `store.test.ts` "can't move the store while an order waits for payment"; an order left waiting is still read: "reads back an order still waiting after the store was turned off…" |
 
+### The public shop
+
+`docs/superpowers/specs/2026-12-22-public-shop-design.md` (issue #351), by its slices.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.76 | A shop for anyone with no sign-in, showing only the items staff chose, with their photos; closed until it is opened (S1) | Built; a Square or Stripe item has no photo to show yet (S.13) | `src/app/shop`, `src/lib/store/public-shop.ts`; `public-shop.test.ts` "show only the items staff chose…", "are closed until the setting says open…" |
+| S.77 | No shop page shows anything of a family, or reads a session (7) | Built | `public-shop.test.ts` "show nothing of two families…", "imports nothing itself that reads a session or a family"; `tests/e2e/parent-session.spec.ts` "the public shop sends a signed-in parent nothing of theirs"; `doors.test.ts` "the public shop shows a visitor…" |
+| S.78 | Staff choose which items are sold there, many at once, audited; only for a store in Square or Stripe (3) | Built | `setItemPublic()`; `public-shop.test.ts` "is staff's choice…", "is drawn on Store items only while…" |
+| S.79 | The bag, checkout and a buyer's order (S2) | Missing | Waits for sandbox payments on Square and Stripe (#181) |
+| S.80 | Open the shop, buyers' orders for staff, the receipt, and the removal of a buyer's details (S3) | Missing | After S.63 |
+
 ### In Square
 
 | # | Requirement | State | Proof |
@@ -716,6 +728,7 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 | S.13 | A photo from Stripe, copied into the portal as Square's is | An hour or two, once a test-mode answer shows the host Stripe serves an uploaded product image from | `src/plugins/stripe/catalog.ts`, `plugin.ts` |
 | S.15, S.18 | A test for Move up and Move down, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
 | S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day: the owner decided on Stripe Tax (2026-12-22), the sales tax spec's slice T2 | `src/plugins/stripe/checkout.ts` |
+| S.79, S.80 | The public shop's bag, checkout, orders and Open the shop | Two slices; the first merges only with sandbox payments recorded (#181) | `src/app/shop/`, `src/lib/store/`, `src/plugins/square/`, `src/plugins/stripe/` |
 
 ## Fixed in this step
 

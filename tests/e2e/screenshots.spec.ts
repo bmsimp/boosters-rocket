@@ -11,6 +11,7 @@ import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { shirtPng } from "./store-photo";
+import { openShop } from "./shop-seed";
 import { E2E_STORE } from "./store-seed";
 import { clearRequests, E2E_REQUEST } from "./guardian-request-seed";
 import { E2E_FILES } from "./club-files-seed";
@@ -1572,6 +1573,64 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
     await sql`UPDATE setting SET value = ${sql.json(where!.value as object)} WHERE key = 'store.where'`;
     await sql`UPDATE setting SET value = ${sql.json(on!.value as string[])} WHERE key = 'plugins.on'`;
   }
+});
+
+/**
+ * The public shop, slice S1 (docs/superpowers/specs/2026-12-22-public-shop-design.md), for the owner to look at: the shop
+ * and an item with no sign-in, light and dark, the not-found and the closed shop, and Store items with its Public shop
+ * column, two rows ticked and the press's Drawer open. The shop is open for this test alone; nothing is saved.
+ */
+test("the public shop, for the owner to look at", async ({ page, browser }, info) => {
+  const shut = await openShop(sql);
+  const stranger = await browser.newContext({ viewport: page.viewportSize() });
+  try {
+    const shop = await stranger.newPage();
+    for (const scheme of SCHEMES) {
+      await shop.emulateMedia({ colorScheme: scheme });
+      await shop.goto("/shop");
+      await expect(shop.locator(".store-item")).toHaveCount(2);
+      await expect(shop.locator(".store-item img").first()).toHaveJSProperty("complete", true);
+      expect(await shop.locator(".store-item img").first().evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      await settle(shop);
+      await shop.screenshot(shot(`shop-${scheme}`, info.project.name));
+      await shop.locator(".store-item", { hasText: "Marching band T-shirt" }).click();
+      await expect(shop.getByRole("heading", { level: 1, name: "Marching band T-shirt" })).toBeVisible();
+      await settle(shop);
+      await shop.screenshot(shot(`shop-item-${scheme}`, info.project.name));
+    }
+    await shop.emulateMedia({ colorScheme: "light" });
+    expect((await shop.goto(`/shop/${E2E_STORE.ticket}`))?.status()).toBe(404);
+    await expect(shop.getByRole("link", { name: "Go to the shop" })).toBeVisible();
+    await settle(shop);
+    await shop.screenshot(shot("shop-not-found", info.project.name));
+    // A family's own way in: the line's link asks a stranger to sign in, and comes back to the Store.
+    await shop.goto("/shop");
+    await shop.getByRole("link", { name: "Sign in" }).click();
+    await expect(shop).toHaveURL(/\/sign-in\?next=%2Fstore$/);
+
+    await page.goto("/staff/store/items");
+    await expect(page.getByRole("columnheader", { name: "Public shop" })).toBeAttached();
+    await settle(page);
+    await page.screenshot(shot("shop-staff-items", info.project.name));
+    await page.getByRole("checkbox", { name: "Winter concert ticket" }).check();
+    await page.getByRole("checkbox", { name: "Last year's scarf" }).check();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/shop-staff-ticked-${info.project.name}.png` });
+    // On a phone the presses are in the bar's sheet.
+    if (info.project.name === "phone") {
+      await page.getByRole("button", { name: "2 selected · Actions" }).click();
+      await settle(page);
+      await page.screenshot({ path: "test-results/screenshots/shop-staff-actions-phone.png" });
+    }
+    await page.getByRole("button", { name: "Sell in the public shop" }).filter({ visible: true }).click();
+    await expect(page.getByRole("dialog", { name: "Sell in the public shop" })).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/shop-staff-sell-${info.project.name}.png` });
+  } finally { await stranger.close(); await shut(); }
+  await page.goto("/shop");
+  await expect(page.getByText("The shop isn't open right now.")).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("shop-closed", info.project.name));
 });
 
 // The portal's own store, slice C2 (docs/superpowers/specs/2026-11-29-store-plugin-design.md): Change this item's Drawer
