@@ -31,11 +31,13 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, code, 
   const [pending, start] = useTransition();
   const [answer, setAnswer] = useState<Done | null>(null);
   const focus = useRef<HTMLDivElement>(null);
-  const say = (r: Done) => { setAnswer(r); requestAnimationFrame(() => focus.current?.focus()); };
+  // A refused code is answered by its field; everything else over the main button.
+  const [aboutCode, setAboutCode] = useState(false);
+  const say = (r: Done, code = false) => { setAnswer(r); setAboutCode(code && !r.ok); requestAnimationFrame(() => focus.current?.focus()); };
   const change = (id: string, q: number) => { if (!pending) start(async () => { const r = await safely(() => setQuantity(id, q), failed); if (!r.ok) say(r); else setAnswer(null); router.refresh(); }); };
   // What was typed in the code field; null while nobody has, when a code that stopped working is shown in it.
   const [typed, setTyped] = useState<string | null>(null);
-  const saveCode = (act: () => Promise<Done>) => { if (!pending) start(async () => { const r = await safely(act, failed); say(r); if (r.ok) { setTyped(null); router.refresh(); } }); };
+  const saveCode = (act: () => Promise<Done>) => { if (!pending) start(async () => { const r = await safely(act, failed); say(r, true); if (r.ok) { setTyped(null); router.refresh(); } }); };
   const pay = () => {
     if (pending) return;
     start(async () => {
@@ -70,10 +72,11 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, code, 
         )}
       </List>
       {takesCode && (
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); saveCode(() => putCode(typed ?? stopped ?? "")); }}>
+        <form className="stack bag-code" onSubmit={(e) => { e.preventDefault(); saveCode(() => putCode(typed ?? stopped ?? "")); }}>
           <TextInput id="bag-code" label="Discount code" maxLength={40} autoCapitalize="characters" autoComplete="off" spellCheck={false}
             error={stopped !== null && typed === null ? NO_CODE : undefined} value={typed ?? stopped ?? ""} onChange={(e) => setTyped(e.target.value)} />
           <p><Button type="submit" variant="tonal" busy={pending}>Use this code</Button></p>
+          {answer && aboutCode && <ActionOutcome state={answer} ref={focus} />}
         </form>
       )}
       <ListTotal label="Total" amount={formatMoney(totalCents)} />
@@ -83,7 +86,7 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, code, 
           {blocked.some((l) => l.problem?.kind === "short") ? ", or lower the quantity where fewer are left," : ""} to check out{blocked.some((l) => l.problem?.kind === "online_only") ? ", or ask the club" : ""}.
         </Notice>
       )}
-      {answer && <ActionOutcome state={answer} ref={focus} />}
+      {answer && !(aboutCode && takesCode) && <ActionOutcome state={answer} ref={focus} />}
       <div className="stack">
         <p><Button size="lg" busy={pending} aria-disabled={!ready || undefined} onClick={() => (ready ? pay() : undefined)}>{pending ? "One moment…" : button}</Button></p>
         {line && <p className="hint">{line}</p>}

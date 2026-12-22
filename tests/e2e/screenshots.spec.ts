@@ -1262,9 +1262,9 @@ test("discount codes, for the owner to look at", async ({ page, context }, info)
       (${old}, 'FALL5', 'FALL5', 'amount', 500, null, false, null, null, true, ${staff!.id}, now() - interval '20 days', now() - interval '60 days')`;
     await sql`INSERT INTO store_code_item (code_id, item_id) VALUES (${shirt5}, ${E2E_STORE.shirt}), (${spring}, ${E2E_STORE.hidden})`;
     await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, code_id, code_words, discount_cents, created_at)
-      VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, 'portal', 'table', 3100, ${shirt5}, 'SHIRT5', 500, now() - interval '1 hour')`;
+      VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, 'portal', 'table', 1300, ${shirt5}, 'SHIRT5', 500, now() - interval '1 hour')`;
     await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
-      VALUES (${order}, ${E2E_STORE.shirtYouthL}, 'Marching band T-shirt', 'Youth L', 'The family', 2, 1800)`;
+      VALUES (${order}, ${E2E_STORE.shirtYouthL}, 'Marching band T-shirt', 'Youth L', 'The family', 1, 1800)`;
 
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
@@ -1272,6 +1272,8 @@ test("discount codes, for the owner to look at", async ({ page, context }, info)
       await expect(page.getByRole("heading", { level: 1, name: "Discount codes" })).toBeVisible();
       await expect(page.getByText("None of its items are in the store")).toBeVisible();
       await picture(`store-codes-staff-${scheme}`);
+      // The row's button keeps its words on one line, inside its edges.
+      if (info.project.name === "phone") expect(await page.getByRole("button", { name: /^End this code/ }).first().evaluate((b) => { const r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().height; })).toBeLessThan(30);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     }
     await page.emulateMedia({ colorScheme: "light" });
@@ -1308,6 +1310,7 @@ test("discount codes, for the owner to look at", async ({ page, context }, info)
     await field.fill("SHIRT50");
     await page.getByRole("button", { name: "Use this code" }).click();
     await expect(page.getByText("That code doesn't work for what's in your bag. Check it, or ask the club.").first()).toBeVisible();
+    await expect(page.locator("form.bag-code")).toContainText("That code doesn't work"); // by its field, not by the main button
     await picture("store-codes-bag-wrong");
     await field.fill("shirt5");
     await page.getByRole("button", { name: "Use this code" }).click();

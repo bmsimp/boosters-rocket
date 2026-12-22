@@ -336,7 +336,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "store.check.limited": "A parent pressed Check again on a store order too often in a short while (counted once a window)",
   "store.checkout.limited": "A parent tried to check out their store bag too often in a short while (counted once a window)",
   "store.code.changed": "A discount code for the store changed by staff",
-  "store.code.ended": "A discount code for the store ended, by staff or, once past its last day, as its word was used again",
+  "store.code.ended": "A discount code for the store ended",
   "store.code.limited": "A parent tried discount codes in the store too often in a short while (counted once a window)",
   "store.code.made": "A discount code for the store made by staff",
   "store.connect.refused": "Connecting the club's store service through Boosters Rocket didn't finish (the reason only)",

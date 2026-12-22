@@ -50,7 +50,7 @@ export default async function DiscountCodesPage() {
 function RowPresses({ code: c, items, today }: { code: StaffCode; items: CodeItem[]; today: string }) {
   const offered = [...items, ...(c.items ?? []).filter((m) => !items.some((i) => i.id === m.id))];
   return (
-    <span className="row-actions store-row-buttons">
+    <span className="row-actions store-row-buttons code-row-buttons">
       <Drawer param="change-code" value={c.id} label={<>Change<span className="visually-hidden"> {c.words}</span></>} title={`Change ${c.words}`} variant="tonal" size="sm">
         <CodeForm used={c.used} items={offered} today={today} save={changeCodeAction.bind(null, c.id)}
           start={{ words: c.words, kind: c.kind, off: c.kind === "amount" ? (c.off / 100).toFixed(2) : String(c.off), itemIds: c.items && c.items.map((i) => i.id),
