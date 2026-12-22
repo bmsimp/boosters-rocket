@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { asParent, asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -11,7 +11,7 @@ import { turnOffAccounting } from "@/lib/settings/turn-off";
 import { turnOnAccounting } from "@/lib/settings/turn-on";
 import { SHAPE_KEY } from "@/plugins/quickbooks/books/shape";
 import { createAction, moveAction, renameHereAction } from "@/app/staff/(app)/roster/write-actions";
-import { savePersonDetailsAction } from "@/app/staff/(app)/parents/actions";
+import { renamePersonAction, savePersonDetailsAction } from "@/app/staff/(app)/parents/actions";
 import RosterPage from "@/app/staff/(app)/roster/page";
 import ImportPage from "@/app/staff/(app)/roster/import/page";
 import ParentsPage from "@/app/staff/(app)/parents/page";
@@ -232,5 +232,15 @@ describe("the words", () => {
     expect(await renderPage(ParentsPage as Page)).not.toContain("never gives or ends a sign-in");
     expect(await person()).not.toContain("QuickBooks");
     expect(await db.select().from(auditLog).where(eq(auditLog.action, "parent.read"))).toHaveLength(3);
+  });
+
+  it("of a refusal while someone else changes the person speak of sending only for books the portal writes to", async () => {
+    const held = [vi.spyOn(recordSends(), "guardianMaySend").mockResolvedValue(true), vi.spyOn(recordSends(), "whileGuardiansHeld").mockResolvedValue(null)];
+    try {
+      const refused = async () => { const r = await renamePersonAction(a.identity.parentId, "Another Name"); return r.ok ? [] : r.errors; };
+      expect(await refused()).toEqual(["This person is being changed at this moment (by someone else here, or a change to one of their Parent customers on its way to QuickBooks), so their name wasn't changed. Try again in a minute."]);
+      await accountingOff();
+      expect(await refused()).toEqual(["This person is being changed by someone else just now, so their name wasn't changed. Try again in a minute."]);
+    } finally { held.forEach((h) => h.mockRestore()); }
   });
 });

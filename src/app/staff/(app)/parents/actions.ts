@@ -159,13 +159,23 @@ const changingWords = (b: Books) => `This family is being changed in ${b.books} 
 const pendingWords = (b: Books) => `A change to this guardian's Parent ${b.customer} in ${b.books} is waiting or stuck on the Reconciliation page, so nothing was changed. Once it has gone through, or been given up there, try again.`;
 // Someone holds the guardian row's "being sent" lock at this moment: another staff member's change to them being saved,
 // or a change to their Parent customer on its way to the books. Each refusal says its own cause.
-const beingChangedWords = (b: Books) => `This guardian is being changed at this moment (by someone else here, or a change to their Parent ${b.customer} on its way to ${b.books}), so nothing was changed. Try again in a minute.`;
+// With nothing sent, only someone else here can be the cause.
+const guardianBusyWords = async () => {
+  const b = await booksWrittenTo();
+  return b ? `This guardian is being changed at this moment (by someone else here, or a change to their Parent ${b.customer} on its way to ${b.books}), so nothing was changed. Try again in a minute.`
+    : "This guardian is being changed by someone else just now, so nothing was changed. Try again in a minute.";
+};
+const personBusyWords = async () => {
+  const b = await booksWrittenTo();
+  return b ? `This person is being changed at this moment (by someone else here, or a change to one of their Parent ${b.customers} on its way to ${b.books}), so their name wasn't changed. Try again in a minute.`
+    : "This person is being changed by someone else just now, so their name wasn't changed. Try again in a minute.";
+};
 // Another add of the same address to the same family got there first.
 const RACED_WORDS = "Someone else changed this guardian at the same moment, so nothing was changed. Reload the page to see where they stand, then try again if you need to.";
 /** What became of the Parent customer in the books, after the portal's own sentence (stage 3's slice 9h). */
 const withBooks = (said: string, books: string[]) => [said, ...books].join(" ");
 const otherCompanyWords = (b: Books) => `${b.books} is connected to a different company from the one this roster was read from, so the portal can't tell which ${b.customer} this family is linked to, and nobody was added. An Admin can sort that out under ${b.books}.`;
-const addRefused = (b: Books, busy: string) => ({
+const addRefused = (b: Books, busy: string, changing: string) => ({
   invalid_name: "Give the guardian's name, up to 100 characters.",
   invalid_email: "That isn't an email address the portal can send sign-in emails to. Check it and try again.",
   no_family: NOT_FROM_PAGE.errors[0]!,
@@ -178,7 +188,7 @@ const addRefused = (b: Books, busy: string) => ({
   already: "The person with this address is already one of this family's guardians.",
   busy,
   qbo_pending: pendingWords(b),
-  being_changed: beingChangedWords(b),
+  being_changed: changing,
   raced: RACED_WORDS,
 }) as const;
 
@@ -197,7 +207,7 @@ export const addGuardianAction = staffAction(R, async (ctx, familyId: string, na
     const where = r.person.families.length === 0 ? "who isn't a guardian of any family now" : `a guardian of ${listed(r.person.families)}`;
     return { ok: false, samePerson: r.person.id, errors: [`This address already belongs to ${r.person.name}, ${where}. Nothing has been changed yet. If this is the same person, press "Yes, add them": they are added under the name they have. If not, check the address.`] };
   }
-  if (!r.ok) return { ok: false, errors: [addRefused(await booksNouns(), await busyWords())[r.reason]] };
+  if (!r.ok) return { ok: false, errors: [addRefused(await booksNouns(), await busyWords(), await guardianBusyWords())[r.reason]] };
   refresh();
   // Said of a person who held the address already, between their name and what follows it.
   const known = r.person === "existing" ? ", who already had a sign-in with this address (their name is unchanged)" : "";
@@ -220,7 +230,7 @@ export const removeGuardianAction = staffAction(R, async (ctx, guardianId: strin
   return { ok: true, message: withBooks("Removed. They can't sign in to this family any more, and are signed out of it.", r.quickbooks) };
 });
 
-const reinstateRefused = (b: Books, busy: string) => ({
+const reinstateRefused = (b: Books, busy: string, changing: string) => ({
   previous_company: "This sign-in was from a different QuickBooks company, so it can't be brought back.",
   blocked: "This person is blocked. Unblock them on their page first.",
   no_family: "This sign-in isn't in a family the portal holds, so it can't be brought back.",
@@ -231,7 +241,7 @@ const reinstateRefused = (b: Books, busy: string) => ({
   other_company: otherCompanyWords(b).replace("and nobody was added", "and this sign-in wasn't brought back"),
   busy,
   qbo_pending: pendingWords(b),
-  being_changed: beingChangedWords(b),
+  being_changed: changing,
 }) as const;
 
 // Said after an add or a reinstate in a family whose sign-ins a take from the books held (stage 4's slice M4b): the
@@ -244,7 +254,7 @@ export const reinstateGuardianAction = staffAction(R, async (ctx, guardianId: st
   if (!r.ok) {
     if (r.reason === "not_found") return NOT_FROM_PAGE;
     if (r.reason === "already_open") return { ok: true, message: "This guardian's sign-in for this family is open already." }; // nothing changed
-    return { ok: false, errors: [reinstateRefused(await booksNouns(), await busyWords())[r.reason]] };
+    return { ok: false, errors: [reinstateRefused(await booksNouns(), await busyWords(), await guardianBusyWords())[r.reason]] };
   }
   refresh();
   const held = (await signinHeldOfGuardian(guardianId)) ? ` ${HELD_STILL}` : "";
@@ -311,7 +321,7 @@ export const renamePersonAction = staffAction(P, async (ctx, parentId: string, n
   if (!r.ok) {
     if (r.reason === "busy") return { ok: false, errors: [await busyWords()] };
     if (r.reason === "qbo_pending") { const b = await booksNouns(); return { ok: false, errors: [`A change to one of this person's Parent ${b.customers} in ${b.books} is waiting or stuck on the Reconciliation page, so their name wasn't changed. Once it has gone through, or been given up there, try again.`] }; }
-    if (r.reason === "being_changed") { const b = await booksNouns(); return { ok: false, errors: [`This person is being changed at this moment (by someone else here, or a change to one of their Parent ${b.customers} on its way to ${b.books}), so their name wasn't changed. Try again in a minute.`] }; }
+    if (r.reason === "being_changed") return { ok: false, errors: [await personBusyWords()] };
     if (r.reason === "raced") return { ok: false, errors: ["This person's memberships changed at that same moment, so their name wasn't changed. Reload the page and try again."] };
     return r.reason === "invalid" ? { ok: false, errors: ["Give their name, up to 100 characters."] } : { ok: false, errors: ["That person isn't in the portal any more."] };
   }
