@@ -173,6 +173,12 @@ describe("turning QuickBooks off", () => {
     expect(await depositOf(a)).toMatchObject({ state: "done", words: "Paid" });
   });
 
+  it("marks nothing paid by an invoice dated before the day the payment counts from (issue #283)", async () => {
+    await db.update(requirement).set({ countInvoicesFrom: "2999-01-01" }).where(eq(requirement.id, depositId));
+    await turnOffAccounting("quickbooks", byHand, { actor: actor(), ip: null });
+    expect(await db.select().from(requirementProgress).where(eq(requirementProgress.requirementId, depositId))).toEqual([]);
+  });
+
   it("through Boosters Rocket, needs the box ticked on a page drawn for it, and changes nothing without", async () => {
     await db.update(qboConnection).set({ tokenMode: "relay", connectMode: "relay", relayEnvironment: "sandbox" });
     expect(await turnOffAccounting("quickbooks", { ...byHand, drawnFor: "relay" }, { actor: actor(), ip: null })).toEqual({ ok: false, errors: [DISCONNECT_ACK_NEEDED] });

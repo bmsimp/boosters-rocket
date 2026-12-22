@@ -10,7 +10,7 @@ import type { RequirementFields } from "@/lib/seasons/progress";
 import type { PaidAsRead, TurnOff, TurnOffBlocker } from "@/plugins/types";
 import { getSwitchRecord, ofRosterCompany } from "@/plugins/quickbooks/books/source";
 import { figuresBySubject } from "@/plugins/quickbooks/money/payment-standings";
-import { invoicesFor, paymentStanding } from "@/plugins/quickbooks/money/payment-rule";
+import { countingInvoices, invoicesFor, paymentStanding } from "@/plugins/quickbooks/money/payment-rule";
 import { DISCONNECT_ACK_NEEDED, DISCONNECT_PAGE_STALE, forgetForTurnOff, revokeAfterTurnOff } from "@/plugins/quickbooks/connection/connection";
 
 const RECONCILIATION = { href: "/staff/reconciliation", label: "Open Reconciliation" };
@@ -57,21 +57,21 @@ export async function paidAsLastRead(requirements: readonly RequirementFields[])
   const payments = requirements.filter((r) => r.kind === "payment");
   if (payments.length === 0) return [];
   const [items, subjects] = await Promise.all([
-    db.select({ id: requirement.id, itemQboId: requirement.itemQboId }).from(requirement).where(inArray(requirement.id, payments.map((r) => r.id))),
+    db.select({ id: requirement.id, itemQboId: requirement.itemQboId, countFrom: requirement.countInvoicesFrom }).from(requirement).where(inArray(requirement.id, payments.map((r) => r.id))),
     figuresBySubject(null),
   ]);
-  const itemOf = new Map(items.map((r) => [r.id, r.itemQboId]));
+  const paidBy = new Map(items.map((r) => [r.id, r]));
   const out: PaidAsRead[] = [];
   for (const r of payments) {
-    const item = itemOf.get(r.id) ?? null;
+    const { itemQboId: item, countFrom } = paidBy.get(r.id) ?? { itemQboId: null, countFrom: null };
     if (item === null) continue;
     for (const s of subjects) {
       if (s.whose.appliesTo !== r.appliesTo) continue;
       const theirs = invoicesFor(s.whose, s.invoices);
-      if (!paymentStanding(item, theirs).met) continue;
+      if (!paymentStanding(item, theirs, { countFrom }).met) continue;
       // The amount only when it is the product's alone: invoices that bill nothing else, in one currency. The figures
       // keep no line amounts, so an invoice that bills other things too gives no amount.
-      const carrying = theirs.filter((i) => i.itemQboIds?.includes(item));
+      const carrying = countingInvoices(item, countFrom, theirs);
       const alone = carrying.every((i) => i.itemQboIds?.length === 1) && new Set(carrying.map((i) => i.currency)).size === 1;
       out.push({ requirementId: r.id, subjectId: s.subjectId, cents: alone ? carrying.reduce((sum, i) => sum + i.totalCents, 0) : null, readAt: s.readAt });
     }

@@ -1,5 +1,5 @@
 {
-  "id": "a2a30f87-f2be-4142-8384-4ddb72895e20",
+  "id": "68c498d5-d279-40ab-9dc6-e98fea2627af",
   "prevId": "0828498f-6bdb-4b62-92e8-c1d788eacb39",
   "version": "7",
   "dialect": "postgresql",
@@ -6464,6 +6464,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "count_invoices_from": {
+          "name": "count_invoices_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "position": {
           "name": "position",
           "type": "integer",
@@ -6542,6 +6548,10 @@
         "requirement_owed_cents": {
           "name": "requirement_owed_cents",
           "value": "\"requirement\".\"owed_cents\" is null or (\"requirement\".\"kind\" = 'payment' and \"requirement\".\"owed_cents\" > 0)"
+        },
+        "requirement_count_invoices_from": {
+          "name": "requirement_count_invoices_from",
+          "value": "\"requirement\".\"count_invoices_from\" is null or \"requirement\".\"kind\" = 'payment'"
         }
       },
       "isRLSEnabled": false
@@ -6700,102 +6710,6 @@
           "value": "num_nonnulls(\"requirement_cover\".\"family_id\", \"requirement_cover\".\"student_id\") = 1"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.requirement_cover_group": {
-      "name": "requirement_cover_group",
-      "schema": "",
-      "columns": {
-        "requirement_id": {
-          "name": "requirement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "requirement_cover_group_uq": {
-          "name": "requirement_cover_group_uq",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "requirement_cover_group_group_ix": {
-          "name": "requirement_cover_group_group_ix",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "requirement_cover_group_requirement_id_requirement_id_fk": {
-          "name": "requirement_cover_group_requirement_id_requirement_id_fk",
-          "tableFrom": "requirement_cover_group",
-          "tableTo": "requirement",
-          "columnsFrom": [
-            "requirement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "requirement_cover_group_group_id_club_group_id_fk": {
-          "name": "requirement_cover_group_group_id_club_group_id_fk",
-          "tableFrom": "requirement_cover_group",
-          "tableTo": "club_group",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.requirement_progress": {
