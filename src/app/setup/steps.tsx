@@ -80,10 +80,10 @@ const BOOKS_ERRORS: Record<string, string> = {
 };
 
 /**
- * "Your books" (stage 5's slice P8; mock, screen 1), on a new installation: QuickBooks Online, or no accounting system
- * with the payments choice. Choosing only records it; QuickBooks is connected after setup, from Settings.
+ * "Your books" (stage 5's slice P8; mock, screen 1), on a new installation: an accounting system, or none
+ * with the payments choice. Choosing only records it; the system is connected after setup, from Settings.
  */
-export function BooksStep({ n, books, byHand, error }: { n: number; books: "quickbooks" | "none"; byHand: boolean; error?: string }) {
+export function BooksStep({ n, offered, books, byHand, error }: { n: number; offered: { value: string; label: string; hint: string }[]; books: string; byHand: boolean; error?: string }) {
   const message = error ? BOOKS_ERRORS[error] : undefined;
   return (
     <>
@@ -91,7 +91,7 @@ export function BooksStep({ n, books, byHand, error }: { n: number; books: "quic
       <p className="lede">If the club keeps its books in an accounting system, families can see what they owe and pay from the portal. You can change this later under Settings.</p>
       {message && <Notice tone="problem">{message}</Notice>}
       <section className="box" aria-labelledby="books-h"><h2 id="books-h">Where the club keeps its books</h2>
-        <BooksForm books={books} payments={byHand ? "byHand" : "none"} save={saveSetupBooksAction} />
+        <BooksForm offered={offered} books={books} payments={byHand ? "byHand" : "none"} save={saveSetupBooksAction} />
       </section>
       <form action={goToStepAction.bind(null, "mail")}><button className="btn btn-outlined">Back to outgoing mail</button></form>
     </>

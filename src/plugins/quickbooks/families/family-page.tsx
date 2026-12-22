@@ -124,7 +124,7 @@ function FamilyDetails({ familyId, details, editable }: { familyId: AppFamilyId;
   return (
     <Card title="Phone and mailing address" titleId="entry-details-h">
       <p>The family&apos;s own, shared by its guardians, since the books have no parents. Guardians change them on their Family page{editable ? ", and you can here" : ""}. Each change is saved here first, then sent to the family&apos;s customer in QuickBooks. If QuickBooks has details the portal didn&apos;t know of, nothing is sent over them: Reconciliation lists those.</p>
-      {editable ? <DetailsForm initial={details} act={saveFamilyDetailsAction.bind(null, String(familyId))} />
+      {editable ? <DetailsForm initial={details} sentTo="QuickBooks" act={saveFamilyDetailsAction.bind(null, String(familyId))} />
         : <KeyValue items={[{ key: "phone", label: "Phone", value: v.phone || "None" }, { key: "address", label: "Mailing address", value: address || "None" }]} />}
     </Card>
   );

@@ -4,7 +4,7 @@ import { staffAction, type StaffCtx } from "@/lib/guards";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { isUuid } from "@/lib/seasons/ids";
 import { markPaid, unmarkPaid, type MarkInput } from "@/lib/seasons/staff-progress";
-import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { rosterMovedWords } from "@/lib/seasons/roster-lock";
 
 // Payments by hand on a payment requirement's progress page (stage 5's slice P5b,
 // docs/superpowers/specs/2026-11-28-accounting-plugin-design.md, section 2a): Mark paid for one family or student, for
@@ -44,7 +44,8 @@ export const markManyPaidAction = staffAction(PROGRESS, async (ctx, requirementI
   if (!isUuid(requirementId) || !tag(rosterTag) || ids === null || !mark(input)) return NOT_FROM_PAGE;
   const o = op(ctx), values = fields(input);
   const one = async (id: string): Promise<Done> => { const m = await markPaid(requirementId, rosterTag, id, values, o); return m.ok ? { ok: true, message: "" } : m; };
-  const r = await eachRow(ids, (id) => id, one, { stop: (errors) => errors.includes(ROSTER_MOVED) });
+  const moved = await rosterMovedWords();
+  const r = await eachRow(ids, (id) => id, one, { stop: (errors) => errors.includes(moved) });
   if (r.rows.some((x) => x.outcome === "done")) refresh();
   return { ok: true, message: bulkWords(r, "marked paid"), ...r };
 });
