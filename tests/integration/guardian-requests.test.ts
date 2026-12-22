@@ -198,7 +198,7 @@ describe("staff answer", () => {
     asStaff(await staffWith("viewer@club.org", ["Roster.Read", "Parents.ReadWrite"]));
     expect(await pageOutcome(RequestsPage)).toEqual({ redirect: "/refused" });
     expect(await pageOutcome(RequestPage, { params: { id: waiting() } })).toEqual({ redirect: "/refused" });
-    await expect(addRequestedGuardianAction(waiting(), null)).rejects.toThrow(AccessDenied);
+    await expect(addRequestedGuardianAction(waiting(), null, false)).rejects.toThrow(AccessDenied);
     await expect(declineRequestAction(waiting(), "")).rejects.toThrow(AccessDenied);
     expect((await row(waiting())).state).toBe("waiting");
   });
@@ -228,7 +228,7 @@ describe("staff answer", () => {
   });
 
   it("adds someone new: a guardian by addGuardian()'s own rules, the ask marked, the parent told once", async () => {
-    expect(await addRequestedGuardianAction(waiting(), null)).toEqual({ ok: true, message: `Added Ottoline Fairweather. ${FAMILY_A.parent.name} was emailed.` });
+    expect(await addRequestedGuardianAction(waiting(), null, false)).toEqual({ ok: true, message: `Added Ottoline Fairweather. ${FAMILY_A.parent.name} was emailed.` });
     expect(await guardiansOf(a.identity)).toEqual([a.spec.parent.email, EMAIL].sort());
     expect(await row(waiting())).toMatchObject({ state: "added", answeredBy: staff.id, note: null });
     expect(await audits("roster.guardian_request.added")).toMatchObject([{ actorId: staff.id, permission: R, targetId: String(a.identity.familyId), after: { requestId: waiting(), email: EMAIL } }]);
@@ -237,7 +237,7 @@ describe("staff answer", () => {
     expect(mail.outbox[0]).toMatchObject({ to: a.spec.parent.email, subject: "Your request was answered" });
     expect(mail.outbox[0]!.text).toContain("The club added Ottoline Fairweather.");
     expect(await requestPage(waiting())).toContain("Added by reg on");
-    expect(await addRequestedGuardianAction(waiting(), null)).toEqual({ ok: false, errors: ["This request has been answered or taken back already, so nothing was changed."] });
+    expect(await addRequestedGuardianAction(waiting(), null, false)).toEqual({ ok: false, errors: ["This request has been answered or taken back already, so nothing was changed."], settled: true });
     expect(await declineRequestAction(waiting(), "")).toMatchObject({ ok: false });
     expect(mail.outbox).toHaveLength(1);
   });
@@ -247,14 +247,14 @@ describe("staff answer", () => {
     const page = await requestPage(id);
     expect(page).toContain(`In the portal as ${b.spec.parent.name}, a guardian of ${FAMILY_B.family.name}.`);
     expect(page).toContain(`Add ${b.spec.parent.name} to this family too`);
-    const unseen = await addRequestedGuardianAction(id, null);
+    const unseen = await addRequestedGuardianAction(id, null, false);
     expect(unseen).toMatchObject({ ok: false });
     expect(JSON.stringify(unseen)).toContain(`This address now belongs to ${b.spec.parent.name}`);
     // The person shown has another address by now: addGuardian() would have made someone new of the old one.
-    expect(await addRequestedGuardianAction(id, a.identity.parentId)).toMatchObject({ ok: false, errors: [expect.stringContaining("doesn't have this address any more")] });
+    expect(await addRequestedGuardianAction(id, a.identity.parentId, false)).toMatchObject({ ok: false, errors: [expect.stringContaining("doesn't have this address any more")] });
     expect((await row(id)).state).toBe("waiting");
     expect(await guardiansOf(a.identity)).toEqual([a.spec.parent.email]);
-    expect(await addRequestedGuardianAction(id, b.identity.parentId)).toMatchObject({ ok: true });
+    expect(await addRequestedGuardianAction(id, b.identity.parentId, false)).toMatchObject({ ok: true });
     expect(await guardiansOf(a.identity)).toEqual([a.spec.parent.email, b.spec.parent.email].sort());
     // The parent is told the name they typed, never the one the portal knew.
     expect(mail.outbox.map((m) => [m.to, m.text.includes("The club added Betty."), m.text.includes(b.spec.parent.name)])).toEqual([[a.spec.parent.email, true, false]]);
@@ -263,20 +263,20 @@ describe("staff answer", () => {
   it("every refusal of addGuardian() leaves the ask waiting, says why and emails nobody", async () => {
     for (const reason of Object.keys(ADD_REFUSED).filter((r) => r !== "already") as (keyof typeof ADD_REFUSED)[]) {
       add.instead = async () => ({ ok: false, reason });
-      expect(await addRequestedGuardianAction(waiting(), null), reason).toEqual({ ok: false, errors: [ADD_REFUSED[reason]] });
+      expect(await addRequestedGuardianAction(waiting(), null, false), reason).toEqual({ ok: false, errors: [ADD_REFUSED[reason]] });
       expect(await row(waiting()), reason).toMatchObject({ state: "waiting", answeredBy: null, answeredAt: null });
     }
     add.instead = null;
     // And the real ones a request meets: a blocked holder, an inactive family, a roster read under way.
     const blocked = await seedParent({ name: "Blocked Person", email: EMAIL, blocked: true });
     expect(await requestPage(waiting())).not.toContain("Mark as added");
-    expect(await addRequestedGuardianAction(waiting(), blocked.id)).toEqual({ ok: false, errors: [ADD_REFUSED.blocked] });
+    expect(await addRequestedGuardianAction(waiting(), blocked.id, false)).toEqual({ ok: false, errors: [ADD_REFUSED.blocked] });
     await db.update(parent).set({ blocked: false }).where(eq(parent.id, blocked.id));
     await db.update(family).set({ active: false }).where(eq(family.id, a.identity.familyId));
-    expect(await addRequestedGuardianAction(waiting(), blocked.id)).toEqual({ ok: false, errors: [ADD_REFUSED.inactive] });
+    expect(await addRequestedGuardianAction(waiting(), blocked.id, false)).toEqual({ ok: false, errors: [ADD_REFUSED.inactive] });
     await db.update(family).set({ active: true }).where(eq(family.id, a.identity.familyId));
     const lock = await holdTheRosterLock();
-    try { expect(await addFromRequest(waiting(), blocked.id, staff.id, op(), { rosterWaitMs: 50 })).toEqual({ ok: false, reason: "busy" }); } finally { await lock.release(); }
+    try { expect(await addFromRequest(waiting(), blocked.id, false, staff.id, op(), { rosterWaitMs: 50 })).toEqual({ ok: false, reason: "busy" }); } finally { await lock.release(); }
     expect((await row(waiting())).state).toBe("waiting");
     expect(await guardiansOf(a.identity)).toEqual([a.spec.parent.email]);
     expect(await audits("roster.guardian_request.added")).toEqual([]);
@@ -284,7 +284,7 @@ describe("staff answer", () => {
   });
 
   it("two staff pressing at once add one guardian, answer once and email once", async () => {
-    const both = await Promise.all([addRequestedGuardianAction(waiting(), null), addRequestedGuardianAction(waiting(), null), declineRequestAction(waiting(), "")]);
+    const both = await Promise.all([addRequestedGuardianAction(waiting(), null, false), addRequestedGuardianAction(waiting(), null, false), declineRequestAction(waiting(), "")]);
     expect(both.filter((r) => r.ok)).toHaveLength(1);
     expect(await audits("roster.guardian_request.added").then((r) => r.length) + (await audits("roster.guardian_request.declined")).length).toBe(1);
     expect((await guardiansOf(a.identity)).filter((e) => e === EMAIL).length).toBe((await row(waiting())).state === "added" ? 1 : 0);
@@ -295,7 +295,7 @@ describe("staff answer", () => {
     let go!: () => void, started!: () => void;
     const under = new Promise<void>((r) => { started = r; }), gate = new Promise<void>((r) => { go = r; });
     add.instead = async () => { started(); await gate; return { ok: false, reason: "busy" }; };
-    const adding = addRequestedGuardianAction(waiting(), null);
+    const adding = addRequestedGuardianAction(waiting(), null, false);
     await under;
     expect(await declineRequestAction(waiting(), "")).toEqual({ ok: false, errors: ["Someone else is answering this request at this moment. Reload the page to see how it stands."] });
     asParent(a.identity);
@@ -311,11 +311,50 @@ describe("staff answer", () => {
     if (!added.ok) throw new Error("not added");
     expect(await requestPage(waiting())).toContain("Mark as added");
     // Pressed from the page as it was before the stop, which showed nobody with the address.
-    expect(await addRequestedGuardianAction(waiting(), null)).toMatchObject({ ok: true });
+    expect(await addRequestedGuardianAction(waiting(), null, false)).toMatchObject({ ok: true });
     expect((await row(waiting())).state).toBe("added");
     expect(await guardiansOf(a.identity)).toEqual([a.spec.parent.email, EMAIL].sort());
     expect((await audits("roster.guardian_request.added"))[0]!.after).toMatchObject({ alreadyGuardian: true });
     expect(mail.outbox).toHaveLength(1);
+  });
+
+  it("someone the club removed from this family is never let back in unseen: the page says so, and only a press from it gives it back", async () => {
+    const id = await seedGuardianRequest({ familyId: a.identity.familyId, askedBy: a.identity.parentId, name: "Sam", email: "sam@example.com" });
+    const sam = await seedParentIn({ familyQboId: FAMILY_A.family.qboId, name: "Sam Removed", email: "sam@example.com" });
+    const samId = sam.identity.parentId;
+    expect(await requestPage(id)).toContain("Mark as added");
+    await db.update(guardian).set({ status: "disabled", disabledReason: "removed", statusBeforeDisable: "active" }).where(and(eq(guardian.parentId, samId), eq(guardian.familyId, a.identity.familyId)));
+    // Mark as added, pressed from the page as it was before they were removed.
+    expect(await addRequestedGuardianAction(id, samId, false)).toMatchObject({ ok: false, errors: [expect.stringContaining("was a guardian of this family before")] });
+    expect((await row(id)).state).toBe("waiting");
+    expect(await guardiansOf(a.identity)).toEqual([a.spec.parent.email]);
+    const page = await requestPage(id);
+    expect(page).toContain("Sam Removed was a guardian of this family before, and the club ended that.");
+    expect(page).toContain("Add Sam Removed back to this family");
+    expect(await addRequestedGuardianAction(id, samId, true)).toMatchObject({ ok: true, message: expect.stringContaining("Sam Removed's sign-in for this family is back.") });
+    expect(await guardiansOf(a.identity)).toEqual([a.spec.parent.email, "sam@example.com"].sort());
+  });
+
+  it("many requests added at once all go through: they never hold every database connection between them", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 12; i++) ids.push(await seedGuardianRequest({ familyId: a.identity.familyId, askedBy: a.identity.parentId, name: `Many ${i}`, email: `many${i}@example.com` }));
+    const all = await Promise.all(ids.map((id) => addRequestedGuardianAction(id, null, false)));
+    expect(all.filter((r) => !r.ok)).toEqual([]);
+    expect(await guardiansOf(a.identity)).toHaveLength(13);
+  }, 60_000);
+
+  it("the page says who will be emailed, and offers no add to an inactive family", async () => {
+    await seedParentSettings({ welcome: true });
+    const EMAILED = "and will get an email to set up their sign-in.";
+    expect(await requestPage(waiting())).toContain(EMAILED);
+    const known = await seedParent({ name: "Known Person", email: EMAIL });
+    expect(await requestPage(waiting())).toContain(EMAILED);
+    await db.update(parent).set({ welcomedAt: new Date() }).where(eq(parent.id, known.id));
+    expect(await requestPage(waiting())).not.toContain(EMAILED);
+    await db.update(family).set({ active: false }).where(eq(family.id, a.identity.familyId));
+    const page = await requestPage(waiting());
+    expect(page).toContain(ADD_REFUSED.inactive);
+    expect(page).not.toContain("Add Known Person");
   });
 
   it("declines with a note only staff see; the parent is told, never why", async () => {
@@ -348,7 +387,7 @@ describe("staff answer", () => {
       await db.update(parent).set({ blocked: gone === "blocked" }).where(eq(parent.id, a.identity.parentId));
       if (gone === "removed") await db.update(guardian).set({ status: "disabled", disabledReason: "removed", statusBeforeDisable: was!.status as "active" }).where(askerRow());
       expect(await requestPage(waiting()), gone).toContain("so this request can only be declined");
-      expect(await addRequestedGuardianAction(waiting(), null), gone).toEqual({ ok: false, errors: ["The person who asked is blocked or no longer a guardian of this family, so this request can only be declined."] });
+      expect(await addRequestedGuardianAction(waiting(), null, false), gone).toEqual({ ok: false, errors: ["The person who asked is blocked or no longer a guardian of this family, so this request can only be declined."] });
     }
     expect(await declineRequestAction(waiting(), "")).toEqual({ ok: true, message: `Declined. ${FAMILY_A.parent.name} wasn't emailed.` });
     expect(mail.outbox).toEqual([]);
@@ -357,13 +396,13 @@ describe("staff answer", () => {
   it("with parent sign-ins off, nobody is emailed a link to a page they can't open", async () => {
     await seedParentSettings({ signin: false });
     expect(await requestPage(waiting())).toContain("so they won't get an email");
-    expect(await addRequestedGuardianAction(waiting(), null)).toMatchObject({ ok: true, message: expect.stringContaining("wasn't emailed") });
+    expect(await addRequestedGuardianAction(waiting(), null, false)).toMatchObject({ ok: true, message: expect.stringContaining("wasn't emailed") });
     expect(mail.outbox).toEqual([]);
   });
 
   it("values no page sends get one plain refusal", async () => {
     for (const [id, who] of [["x", null], [waiting(), "x"], [waiting(), 7], [null, null], [{}, null]] as [unknown, unknown][]) {
-      expect(await addRequestedGuardianAction(id as never, who as never)).toEqual({ ok: false, errors: [NOT_FROM_PAGE] });
+      expect(await addRequestedGuardianAction(id as never, who as never, false)).toEqual({ ok: false, errors: [NOT_FROM_PAGE] });
     }
     for (const [id, note] of [["x", ""], [waiting(), null], [waiting(), "n".repeat(2001)]] as [unknown, unknown][]) {
       expect(await declineRequestAction(id as never, note as never)).toEqual({ ok: false, errors: [NOT_FROM_PAGE] });

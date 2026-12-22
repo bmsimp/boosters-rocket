@@ -55,20 +55,24 @@ async function askerStanding(familyId: AppFamilyId, askedBy: string, tx?: Tx): P
   return { name: p!.name, email: p!.email, guardian: isGuardian, mailed: isGuardian && counts !== undefined && !parentDoorClosed(settings) };
 }
 
-/** Who has the address asked for now. `here`: they are an open guardian of this family already. */
-export type Holder = { id: string; name: string; blocked: boolean; here: boolean; families: { id: AppFamilyId; name: string }[] };
+/**
+ * Who has the address asked for now. `here`: they are an open guardian of this family already; `before`: they were one,
+ * and that was ended, so an add gives it back; `welcomed`: they have had their welcome email already.
+ */
+export type Holder = { id: string; name: string; blocked: boolean; here: boolean; before: boolean; welcomed: boolean; families: { id: AppFamilyId; name: string }[] };
 
 async function holderOf(email: string, familyId: AppFamilyId): Promise<Holder | null> {
-  const [p] = await db.select({ id: parent.id, name: parent.name, blocked: parent.blocked }).from(parent).where(eq(parent.email, email));
+  const [p] = await db.select({ id: parent.id, name: parent.name, blocked: parent.blocked, welcomedAt: parent.welcomedAt }).from(parent).where(eq(parent.email, email));
   if (!p) return null;
-  const rows = await db.select({ id: family.id, name: family.name }).from(guardian).innerJoin(family, eq(family.id, guardian.familyId))
-    .where(and(eq(guardian.parentId, p.id), ne(guardian.status, "disabled"))).orderBy(asc(family.name), asc(family.id));
-  return { ...p, here: rows.some((r) => r.id === familyId), families: rows.filter((r) => r.id !== familyId).map((r) => ({ id: r.id, name: recordNameWords(r.name, "family") })) };
+  const rows = await db.select({ id: family.id, name: family.name, status: guardian.status }).from(guardian).innerJoin(family, eq(family.id, guardian.familyId))
+    .where(eq(guardian.parentId, p.id)).orderBy(asc(family.name), asc(family.id));
+  const own = rows.find((r) => r.id === familyId), open = rows.filter((r) => r.status !== "disabled");
+  return { id: p.id, name: p.name, blocked: p.blocked, welcomed: p.welcomedAt !== null, here: own !== undefined && own.status !== "disabled", before: own?.status === "disabled", families: open.filter((r) => r.id !== familyId).map((r) => ({ id: r.id, name: recordNameWords(r.name, "family") })) };
 }
 
 export type RequestShown = {
   id: string; name: string; email: string; state: GuardianRequestState; askedAt: Date;
-  family: { id: AppFamilyId; name: string };
+  family: { id: AppFamilyId; name: string; active: boolean };
   asker: { name: string; guardian: boolean; mailed: boolean };
   /** Once answered: by whom, when, and the note. */
   answer: { by: string | null; at: Date; note: string | null } | null;
@@ -84,7 +88,7 @@ export type RequestShown = {
  */
 export async function openRequest(id: string, o: StaffOp): Promise<RequestShown | null> {
   if (!isUuid(id)) return null;
-  const [r] = await db.select({ q: guardianRequest, familyName: family.name, staffName: staffUser.name, staffEmail: staffUser.email }).from(guardianRequest)
+  const [r] = await db.select({ q: guardianRequest, familyName: family.name, familyActive: family.active, staffName: staffUser.name, staffEmail: staffUser.email }).from(guardianRequest)
     .innerJoin(family, eq(family.id, guardianRequest.familyId)).leftJoin(staffUser, eq(staffUser.id, guardianRequest.answeredBy)).where(eq(guardianRequest.id, id));
   if (!r) return null;
   const { q } = r;
@@ -97,7 +101,7 @@ export async function openRequest(id: string, o: StaffOp): Promise<RequestShown 
   ]);
   return {
     id: q.id, name: q.name, email: q.email, state: q.state, askedAt: q.createdAt,
-    family: { id: q.familyId, name: recordNameWords(r.familyName, "family") },
+    family: { id: q.familyId, name: recordNameWords(r.familyName, "family"), active: r.familyActive },
     asker: { name: asker.name, guardian: asker.guardian, mailed: asker.mailed },
     answer: q.answeredAt ? { by: r.staffName || r.staffEmail, at: q.answeredAt, note: q.note } : null,
     holder, guardians, welcomes: settings.welcome && !parentDoorClosed(settings),
@@ -106,7 +110,7 @@ export async function openRequest(id: string, o: StaffOp): Promise<RequestShown 
 
 /** Whether the person who asked was told by email: `none` when they can't sign in to the family, so nobody was. */
 export type Told = "sent" | "failed" | "none";
-type NotAnswered = { ok: false; reason: "not_there" | "answered" | "being_answered" | "asker_gone" | "holder_changed" };
+type NotAnswered = { ok: false; reason: "not_there" | "answered" | "being_answered" | "asker_gone" | "holder_changed" | "was_guardian" };
 type Held = { familyId: AppFamilyId; askedBy: string; name: string; email: string };
 
 /**
@@ -129,6 +133,18 @@ async function answering<T>(id: string, work: (tx: Tx, r: Held) => Promise<T>): 
   }
 }
 
+let lastAdd: Promise<unknown> = Promise.resolve();
+/**
+ * Runs the adds from requests one after another in this process. Each holds the ask's row on one database connection
+ * and the guardian's "being sent" lock on another while addGuardian() saves on a third: a few different asks added at
+ * once could hold every connection of the pool with each waiting for one more, and nothing would ever let go.
+ */
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const run = lastAdd.then(work);
+  lastAdd = run.catch(() => undefined);
+  return run;
+}
+
 /** Tells the person who asked, after the answer is stored: the card's own words. A mail that failed changes nothing. */
 async function tell(r: { name: string; askerEmail: string; mailed: boolean; added: boolean }): Promise<Told> {
   if (!r.mailed) return "none";
@@ -137,35 +153,45 @@ async function tell(r: { name: string; askerEmail: string; mailed: boolean; adde
 }
 
 export type AddRequestResult =
-  | { ok: true; name: string; askerName: string; told: Told; familyId: AppFamilyId; quickbooks: string[] }
+  /** `how`: a new membership, one that had ended given back, or a guardian of the family already, only marked. */
+  | { ok: true; how: "added" | "back" | "already"; name: string; askerName: string; told: Told; familyId: AppFamilyId; quickbooks: string[] }
   | NotAnswered | Exclude<AddGuardianResult, { ok: true }>;
 
 /**
  * Adds the person asked for: addGuardian(), its checks, its audit rows and what it sends unchanged, then the ask marked
  * added with its own audit row. `samePerson`: the id of whoever the page showed as having the address, or null when it
  * showed nobody; anyone else by now is refused as addGuardian() refuses it, and an address the person shown no longer
- * has is refused too (`holder_changed`), since addGuardian() would make someone new of it. addGuardian() commits on its own, before the
- * mark: a portal stopped between the two leaves the ask waiting, and the next press finds them a guardian already
- * (`already`) and marks it. Any other refusal leaves the ask waiting.
+ * has is refused too (`holder_changed`), since addGuardian() would make someone new of it. `shownBefore`: the page said
+ * they were a guardian of this family before; without it, someone whose membership has ended, since the page was read or
+ * before, is refused (`was_guardian`), so nobody the club removed is let back in unseen. addGuardian() commits on its
+ * own, before the mark: a portal stopped between the two leaves the ask waiting, and the next press finds them a
+ * guardian already and only marks it. Any other refusal leaves the ask waiting.
  */
-export async function addFromRequest(id: string, samePerson: string | null, staffUserId: string, o: StaffOp, w: Waits = {}): Promise<AddRequestResult> {
-  const r = await answering(id, async (tx, q) => {
+export async function addFromRequest(id: string, samePerson: string | null, shownBefore: boolean, staffUserId: string, o: StaffOp, w: Waits = {}): Promise<AddRequestResult> {
+  const r = await oneAtATime(() => answering(id, async (tx, q) => {
     const asker = await askerStanding(q.familyId, q.askedBy, tx);
     if (!asker.guardian) return { ok: false as const, reason: "asker_gone" as const };
-    if (samePerson !== null) {
-      const [p] = await tx.select({ id: parent.id }).from(parent).where(and(eq(parent.id, samePerson), eq(parent.email, q.email)));
-      if (!p) return { ok: false as const, reason: "holder_changed" as const };
+    const [p] = await tx.select({ id: parent.id, blocked: parent.blocked }).from(parent).where(eq(parent.email, q.email));
+    if (samePerson !== null && p?.id !== samePerson) return { ok: false as const, reason: "holder_changed" as const };
+    // Their row in this family, held while it is open, so a removal can't land between this look and the mark.
+    const [own] = p ? await tx.select({ status: guardian.status }).from(guardian).where(and(eq(guardian.parentId, p.id), eq(guardian.familyId, q.familyId), ne(guardian.status, "disabled"))).for("share")
+      : [];
+    if (own && p!.blocked) return { ok: false as const, reason: "blocked" as const };
+    if (p && !own && samePerson !== null && !shownBefore) {
+      const [closed] = await tx.select({ id: guardian.id }).from(guardian).where(and(eq(guardian.parentId, p.id), eq(guardian.familyId, q.familyId)));
+      if (closed) return { ok: false as const, reason: "was_guardian" as const };
     }
-    const added = await addGuardian(q.familyId, { name: q.name, email: q.email, samePerson }, o, w);
+    const added = own ? { ok: false as const, reason: "already" as const } : await addGuardian(q.familyId, { name: q.name, email: q.email, samePerson }, o, w);
     if (!added.ok && added.reason !== "already") return added;
     await tx.update(guardianRequest).set({ state: "added", answeredBy: staffUserId, answeredAt: new Date() }).where(eq(guardianRequest.id, id));
     await writeAudit({ actor: o.actor, action: "roster.guardian_request.added", permission: o.permission, targetType: "family", targetId: String(q.familyId),
       after: { requestId: id, name: q.name, email: q.email, ...(added.ok ? { guardianId: added.guardianId } : { alreadyGuardian: true }) }, ip: o.ip }, tx);
-    return { ok: true as const, q, asker, name: added.ok ? added.name : q.name, quickbooks: added.ok ? added.quickbooks : [] };
-  });
+    const how = !added.ok ? "already" as const : added.outcome === "reinstated" ? "back" as const : "added" as const;
+    return { ok: true as const, how, q, asker, name: added.ok ? added.name : q.name, quickbooks: added.ok ? added.quickbooks : [] };
+  }));
   if (!r.ok) return r;
   const told = await tell({ name: r.q.name, askerEmail: r.asker.email, mailed: r.asker.mailed, added: true });
-  return { ok: true, name: r.name, askerName: r.asker.name, told, familyId: r.q.familyId, quickbooks: r.quickbooks };
+  return { ok: true, how: r.how, name: r.name, askerName: r.asker.name, told, familyId: r.q.familyId, quickbooks: r.quickbooks };
 }
 
 export type DeclineResult = { ok: true; name: string; askerName: string; told: Told } | NotAnswered | { ok: false; reason: "invalid_note" };

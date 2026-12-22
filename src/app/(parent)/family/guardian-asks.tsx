@@ -1,5 +1,6 @@
 "use client";
 import { startTransition, useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type Ref } from "react";
+import { useSearchParams } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, Drawer, List, ListRow, LocalTime, Notice, TextInput } from "@/app/components/ui";
 import { QUESTIONS, requestAddedWords, requestDeclinedWords, WRITE_TO_THE_CLUB } from "@/lib/parents/guardian-request-words";
@@ -68,6 +69,10 @@ function AskDrawer({ familyName }: { familyName: string }) {
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const form = useId();
+  // Opened again, it starts without the last answer: "Sent" over an empty form would read as this one's.
+  const open = useSearchParams().get("ask") === "guardian";
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) { setWasOpen(open); if (open) setAnswer(null); }
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (pending) return;
