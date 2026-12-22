@@ -63,6 +63,43 @@ test.describe("staff", () => {
     }
   });
 
+  test("an unlinked family made active again with one student, then the other, then inactive: each answer is said on the page (issue #254)", async ({ page }) => {
+    const [oak] = await sql`INSERT INTO family (name, active) VALUES ('Oakhurst Family', false) RETURNING id`;
+    const id = oak!.id as string;
+    await sql`INSERT INTO student (name, active, family_id) VALUES ('Amy Oakhurst', false, ${id}), ('Bo Oakhurst', false, ${id})`;
+    try {
+      await page.goto(`/staff/roster/${id}`);
+      await page.getByRole("link", { name: "Make active again" }).click();
+      const drawer = page.getByRole("dialog", { name: "Make Oakhurst Family active again" });
+      await drawer.getByLabel("Amy Oakhurst").check();
+      await drawer.getByRole("button", { name: "Make Oakhurst Family active again" }).click();
+      // The Drawer goes with the card that held it; the answer is under the page's head, and has the focus.
+      const answer = page.getByText("Made Oakhurst Family active again, with Amy Oakhurst.", { exact: false });
+      await expect(answer).toBeVisible();
+      await expect(drawer).toHaveCount(0);
+      await expect(page.locator(":focus")).toContainText("Made Oakhurst Family active again");
+      await noSidewaysScroll(page);
+      const students = () => sql`SELECT name, active FROM student WHERE family_id = ${id} ORDER BY name`;
+      expect((await students()).map((s) => s.active)).toEqual([true, false]);
+
+      await page.getByRole("button", { name: /^Make active again\s*: Bo Oakhurst$/ }).click();
+      await expect(page.getByText("Made Bo Oakhurst active again.")).toBeVisible();
+      expect((await students()).map((s) => s.active)).toEqual([true, true]);
+
+      // Inactive once more: its own answer stands in place of the earlier one, over the way back.
+      await page.getByRole("link", { name: "Change the family Oakhurst Family" }).click();
+      const change = page.getByRole("dialog", { name: "Change the family Oakhurst Family" });
+      await change.getByRole("button", { name: "Make Oakhurst Family inactive" }).click();
+      await change.getByRole("button", { name: "Yes, make it inactive" }).click();
+      await expect(page.getByText("Made Oakhurst Family inactive in the portal", { exact: false })).toBeVisible();
+      await expect(page.getByText("Made Bo Oakhurst active again.")).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "This family is inactive" })).toBeVisible();
+    } finally {
+      await sql`DELETE FROM student WHERE family_id = ${id}`;
+      await sql`DELETE FROM family WHERE id = ${id}`;
+    }
+  });
+
   test("a family's page says what can be changed here and what is changed in QuickBooks", async ({ page }) => {
     await page.goto(await familyPages.roster("E2E-40"));
     await expect(page.getByRole("region", { name: "Change in QuickBooks" })).toContainText("A guardian's phone and mailing address are the portal's own. Guardians change them on their Family page, and staff on the person's page");

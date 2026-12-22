@@ -762,6 +762,13 @@ describe("an unlinked record is made active again in the portal only", () => {
     const [amy] = await studentsOf(oak);
     await changeInPortal({ op: "deactivate_family", familyId: String(oak) }, tag, op);
     await db.update(student).set({ familyId: oak }).where(eq(student.id, leo!.id));
+    // Another family's student, ticked by a page made up or gone stale: refused, and nobody comes back.
+    const elm = await unlinkedFamily("Elm Family", ["Eve Elm"]);
+    const [eve] = await studentsOf(elm);
+    await changeInPortal({ op: "deactivate_student", studentId: String(eve!.id) }, tag, op);
+    expect(await back(oak, [amy!.id, eve!.id])).toEqual({ ok: false, errors: [ACTIVE_AGAIN_COPY.students] });
+    expect((await db.select().from(student).where(eq(student.id, eve!.id)))[0]).toMatchObject({ active: false, familyId: elm });
+    expect((await db.select().from(family).where(eq(family.id, oak)))[0]!.active).toBe(false);
     expect(await back(oak, [amy!.id, leo!.id])).toEqual({ ok: false, errors: [linkedActiveWords("Leo Rivera")] });
     expect((await studentsOf(oak)).every((s) => !s.active)).toBe(true);
     expect(await back(oak, [amy!.id])).toMatchObject({ ok: true });
