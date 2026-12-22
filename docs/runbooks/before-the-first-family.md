@@ -784,6 +784,91 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
    (after 7 days) unused: press again for them when you choose. **If not:** Health's mail line says why sending failed,
    and while it fails Health's parent sign-ins line says welcome emails are waiting.
 
+## 9. The club store, if the club has one
+
+Only for a club that wants a store, and before its families see it: do the checks for the place its store will be, and
+skip the others. The portal's tests answer for Square, Stripe and QuickBooks from stand-ins, so none of this has been
+seen at the real ones. Use a test host, a test family with a student, and two test guardians in two families.
+
+The store is chosen in **Settings, Store**, by an Admin, under "Where is the club's store?". It can't be moved while an
+order waits for payment. New items start hidden: families see one only after **Store items** shows it. Families open the
+store from Home's **Open the store**, or on a computer from **Store** at the top.
+
+**Square**, in Square's sandbox:
+
+1. **Connect it.** Choose **Square** and **Use Square**. Under **Change how Square connects**, choose **Square's
+   sandbox** and **Save how Square connects**, then **Connect Square** and sign in to a sandbox seller. Through Boosters
+   Rocket, the portal must be registered first (**Register this portal**); with the club's own Square app, its keys must
+   be saved first, and that page shows the two addresses to give the app.
+   **Pass:** Square brings you back, and Store settings names the account and location and says "Sandbox: no money
+   moves". Within 15 minutes Store items lists the location's items with their sizes, prices and stock, all hidden.
+   (Square's photos don't come across yet.) **If not:** note the words shown, and Health's Square line.
+2. **Pay for an order.** Show an item with two sizes. As a test guardian, put both sizes in the bag, one for a student
+   and one for the family, press **Pay** … **on Square**, and pay on Square's page.
+   **Pass:** Square's page shows both lines and the same total, plus any sales tax set in Square; it brings you back to
+   the order, which reads **Paid** within a few minutes (15 at most); Store orders has it under **Ready to pick up**; and
+   the other family's Store page doesn't show it. In Square, the order names the student by first name only, and no
+   family name or email the portal sent. **If not:** press **Check again** on the order, and note what it says.
+3. **Refund one, and leave one unpaid.** Refund the paid order in Square. Make another order and don't pay it.
+   **Pass:** the first reads refunded within 15 minutes; the second closes after a day, its page says nothing was
+   charged, its pieces can be bought again, and its old payment page takes no payment. **If not:** note which part
+   didn't happen, and Health's Store line.
+
+**Stripe**, in test mode:
+
+4. **Connect it.** Choose **Stripe** and **Use Stripe**, then **Use the club's own Stripe key**, paste a test key
+   (`sk_test_` or `rk_test_`) and **Connect with this key**.
+   **Pass:** Store settings names the account and says **Test mode**, and Store items lists its active products, each
+   Price's nickname as a size. If it says Stripe can't reach this portal's address, payments show within 15 minutes
+   instead of at once. **If not:** note the words shown. A restricted key may lack a permission: try a secret key.
+5. **Pay for an order.** Stripe keeps no stock, so give one size a count of 2 with **Set stock for Stripe products**, and
+   show the item. As a test guardian, buy one and pay with Stripe's test card, 4242 4242 4242 4242.
+   **Pass:** Stripe's page shows the portal's total; it brings you back to the order, which reads **Paid**; the count is
+   now 1; and the other family sees nothing of it. In Stripe, the payment carries no family name or email but what was
+   typed on Stripe's page. **If not:** press **Check again**, and note what it says.
+6. **Refund one, and leave one unpaid**, as in check 3, in Stripe. **Pass** and **If not** are the same. Then, with
+   nothing waiting, **Disconnect Stripe** and connect the club's live key before families pay: test mode takes no money.
+   A Stripe order carries no sales tax, even with Stripe Tax on; ask the treasurer whether that will do.
+
+**QuickBooks**, connected to an Intuit sandbox company:
+
+7. **Read the items.** Run check 1 of [part 2](#2-check-the-portals-requests-in-the-intuit-sandbox) first: its row
+   "Making a store order's invoice" must be as expected. Then choose **QuickBooks Online** as the store and open Store
+   items.
+   **Pass:** it lists the company's products and services with a price, hidden, each with its category and whether it's
+   taxable; **Read items from QuickBooks** brings in a price just changed there. **If not:** note the words shown, and
+   Health's Store line.
+8. **Create an item in QuickBooks.** On Store items, **Create an item in QuickBooks**: make one **Taxable** and one **Tax
+   exempt**.
+   **Pass:** each appears once in QuickBooks' own list, with the price, income account and tax choice you gave. The check
+   in part 2 doesn't try this request, so this is the first time QuickBooks sees it. **If not:** note QuickBooks' words
+   on Store items, and don't press again until you have looked for the item in QuickBooks.
+9. **Order both and pay.** Show both. As a guardian of a family linked to a customer, buy one of each and press **Pay** …
+   **online**; then receive the payment in full on that invoice in QuickBooks.
+   **Pass:** one invoice is on that family's customer, with a line for each and tax on the taxable one alone (if the
+   company charges sales tax); the order's page gets its Pay button; and the order reads **Paid** within 15 minutes of
+   the payment. QuickBooks doesn't bring a family back to the portal after it pays. **If not:** look at the invoice in
+   QuickBooks and at Reconciliation, and note both.
+10. **Leave one unpaid for 7 days.**
+    **Pass:** the invoice is voided in QuickBooks and the order closes, its pieces back in the store. An invoice with
+    part of it paid is never voided. **If not:** note the invoice's state and Health's Store line.
+    Then make one more order, delete its unpaid invoice in QuickBooks, wait 15 minutes, and on Store orders press
+    **Cancel this order** on it. **Pass:** the button wasn't there before the invoice was deleted; the order is
+    cancelled, and its pieces are back in the store. **If not:** note the words shown.
+
+**The booster table**, for the portal's own store with no accounting:
+
+11. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
+    item** with a photo from a phone and a count of 2, and show it. As a test guardian, **Order now, pay at the booster
+    table**, twice. On Store orders, under **Waiting for payment**, **Mark paid** the first with a note for staff, and
+    **Cancel this order** on the second.
+    **Pass:** the photo is the right way up; the first order reads ready to pick up and the second that nothing was
+    charged; the note is nowhere in the family's pages; and one is left. **If not:** note which part was wrong.
+12. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
+    picked up**.
+    **Pass:** both take a press or two, and the family's page follows. **If not:** write where it was awkward in
+    `docs/ui-backlog.md`.
+
 ## Results
 
 Add a row for each item each time you do it.

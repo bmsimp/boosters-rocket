@@ -233,7 +233,7 @@ async function created(item: Item, w: Extract<StoreInvoiceWrite, { op: "store_in
       ...(elsewhere ? { flag: "other_customer" as const } : {}) })
       .where(and(eq(qboStoreInvoice.orderId, r.orderId), inArray(qboStoreInvoice.state, ["being_invoiced", "stuck"]))).returning({ id: qboStoreInvoice.orderId });
     if (!made) {
-      // Ended by a change of company meanwhile: the invoice is named on it, for the treasurer, and nothing else changes.
+      // Ended meanwhile, by a change of company or by staff cancelling the order (./close.ts): the invoice is named on it, for the treasurer, and nothing else changes.
       const [kept] = await tx.update(qboStoreInvoice).set({ invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, updatedAt: new Date() })
         .where(and(eq(qboStoreInvoice.orderId, r.orderId), eq(qboStoreInvoice.state, "ended"), isNull(qboStoreInvoice.invoiceQboId))).returning({ id: qboStoreInvoice.orderId });
       if (kept) await writeAudit({ actor, action: "quickbooks.store_invoice.found_after_ending", targetType: "store_order", targetId: r.orderId,
@@ -471,12 +471,13 @@ async function noteRead(r: Row, to: { state?: StoreInvoiceState; flag?: NonNulla
     const [now] = await tx.select().from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, r.orderId)).for("update");
     if (!now || now.state !== r.state) return;
     const link = to.link && !now.payUrl ? to.link : null;
-    const flag = to.flag && now.flag !== to.flag ? to.flag : null;
+    // One known to be on another customer is never on this one: it stays named so, and isn't called missing.
+    const flag = to.flag && now.flag !== to.flag && !(to.flag === "missing" && now.flag === "other_customer") ? to.flag : null;
     // The order's own page learns the link whenever the row has one and the order doesn't yet (keepPayLink() changes nothing otherwise).
     const known = link ?? now.payUrl;
     if (known && to.link !== undefined) await keepPayLink(tx, r.orderId, known);
-    // Back in QuickBooks after a check that didn't find it: no longer missing, so its order can close as any other.
-    const found = to.why === "found" && now.flag === "missing";
+    // On its customer after a check that didn't find it there: no longer missing, so its order can close as any other.
+    const found = to.why === "found" && (now.flag === "missing" || now.flag === "other_customer");
     if (!to.state && !flag && !link && !found) return;
     await tx.update(qboStoreInvoice).set({ ...(to.state ? { state: to.state } : {}), ...(flag ? { flag } : found ? { flag: null } : {}), ...(link ? { payUrl: link } : {}), updatedAt: new Date() })
       .where(eq(qboStoreInvoice.orderId, r.orderId));
@@ -516,7 +517,7 @@ export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<s
       out.set(r.orderId, { state: "open", paidCents: null });
       continue;
     }
-    if (r.flag === "missing") await noteRead(r, { why: "found", inv });
+    if (r.flag === "missing" || r.flag === "other_customer") await noteRead(r, { why: "found", inv });
     if (inv.totalCents === 0 && r.state !== "being_voided") {
       await noteRead(r, { state: "voided", why: "voided_in_quickbooks", inv });
       out.set(r.orderId, { state: "expired", paidCents: null });
@@ -581,4 +582,57 @@ export async function cancelStoreInvoice(ref: string): Promise<boolean> {
   if (!item) return false;
   const step = await sendStoreWrite(item, new Date(), { mayWait: true }).catch(() => "waiting" as const);
   return step === "done";
+}
+
+/**
+ * Whether QuickBooks holds an invoice for this order now, read live from the customer it was billed to: staff's close
+ * of an order that can't close itself (./close.ts) asks before it cancels anything. An invoice is the order's by its id
+ * (the row's, or the one a try kept on its queue item) or by the order's id in its note. `gone`: none, or only voided
+ * ones. `stands`: one that isn't voided; when the portal never kept it (its create was given up after it had gone), or
+ * it took the place of one that is gone (a copy with the order's note), it is kept now, so the order carries on by it. `unconnected`: nothing can be asked until
+ * an Admin reconnects the order's company. `unreadable`: QuickBooks didn't answer, or answered an invoice of this order
+ * the portal can't read. It never sees one moved to another customer.
+ */
+export async function lookForStoreInvoice(orderId: string, actor: Actor): Promise<"gone" | "stands" | "unreadable" | "unconnected"> {
+  const [r] = await db.select().from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, orderId));
+  if (!r || !isQboId(r.customerQboId)) return "unreadable";
+  if ((await writableCompany()) !== r.realmId) return "unconnected";
+  const items = await db.select().from(writeQueue).where(and(sql`${writeQueue.request}->>'op' = 'store_invoice_create'`, sql`${writeQueue.request}->>'orderId' = ${orderId}`));
+  const known = new Set([r.invoiceQboId, ...items.map((i) => i.resultQboId)].filter((id): id is string => id !== null));
+  let raw: Record<string, unknown>[];
+  try {
+    raw = await qboInvoices([r.customerQboId], { reason: "store_orders", realmId: r.realmId, retry: true, failFast: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2) });
+  } catch (e) {
+    // A read's own token failures carry no NO_TOKEN mark: a connection that ended on this very read is an Admin's too.
+    if (e instanceof QboError) return answerFromQuickBooks(e.code) && !["invalid_grant", "unreadable"].includes(e.code) ? "unreadable" : "unconnected";
+    throw e;
+  }
+  const ours = raw.filter((i) => known.has(String(i.Id)) || (typeof i.PrivateNote === "string" && i.PrivateNote.includes(`${INVOICE_WRITES.storeNotePrefix}${orderId}`))).map(invoiceOf);
+  if (ours.includes(null)) return "unreadable";
+  const live = ours.filter((i): i is Invoice => i !== null && i.totalCents !== 0);
+  const standing = live.find((i) => i.qboId === r.invoiceQboId) ?? live[0];
+  if (!standing) return "gone";
+  const item = items[0];
+  if (r.invoiceQboId === null && r.state === "stuck" && item && isStoreWrite(item.request) && item.request.op === "store_invoice_create") {
+    try { await created(item, item.request, r, standing, "found", actor, false); } catch (e) { if (codeOf(e) !== "55P03") throw e; }
+  } else if (r.invoiceQboId !== null && r.invoiceQboId !== standing.qboId) {
+    try { await keepReplacement(r, standing, actor); } catch (e) { if (codeOf(e) !== "55P03") throw e; }
+  }
+  return "stands";
+}
+
+/** The invoice that took a missing one's place is the order's from now on, its Pay online link too: read, paid and voided as any other. */
+async function keepReplacement(r: Row, inv: Invoice, actor: Actor): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`set local lock_timeout = '10s'`);
+    await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
+    const [kept] = await tx.update(qboStoreInvoice).set({ state: "invoiced", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: inv.link, flag: null, lastCode: null, updatedAt: new Date() })
+      .where(and(eq(qboStoreInvoice.orderId, r.orderId), eq(qboStoreInvoice.flag, "missing"), eq(qboStoreInvoice.invoiceQboId, r.invoiceQboId!), inArray(qboStoreInvoice.state, ["invoiced", "stuck"]))).returning({ id: qboStoreInvoice.orderId });
+    if (!kept) return;
+    // The order's old link pays nothing any more: the new one takes its place, or none does until a read brings it.
+    await tx.update(storeOrder).set({ payUrl: inv.link, updatedAt: new Date() }).where(and(eq(storeOrder.id, r.orderId), eq(storeOrder.state, "waiting")));
+    await markMoneyStale(tx, r.familyId);
+    await writeAudit({ actor, action: "quickbooks.store_invoice.found", targetType: "store_order", targetId: r.orderId, before: { state: r.state, flag: r.flag, invoiceQboId: r.invoiceQboId },
+      after: { state: "invoiced", flag: null, invoiceQboId: inv.qboId, totalCents: inv.totalCents, balanceCents: inv.balanceCents } }, tx);
+  });
 }
