@@ -77,8 +77,8 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
       {writes && restartable && (
         <section className="box" aria-labelledby="restart-h">
           <h2 id="restart-h">Start again</h2>
-          <p>{view.here ? "Use it when the form's words changed after a guardian signed, or a guardian who must sign can't reach it."
-            : "Use it when the form was declined, isn't sealed six hours after everyone signed, is gone from Documenso, or a guardian who must sign can't reach it."}</p>
+          {/* For a form signed here the reasons to choose from say as much. */}
+          {!view.here && <p>Use it when the form was declined, isn&apos;t sealed six hours after everyone signed, is gone from Documenso, or a guardian who must sign can&apos;t reach it.</p>}
           <StartAgainForm reasons={(view.here ? RESTART_HERE : RESTART_DOCUMENSO).map((value) => ({ value, label: RESTART_REASONS[value] }))}
             consequence={view.here ? "Every guardian signs again, on the form's words as they are now. The signatures so far are kept, but no longer count."
               : "The document in Documenso is withdrawn, and the family reads only that the form is ready to sign again."} run={startAgainAction.bind(null, row.id)} />

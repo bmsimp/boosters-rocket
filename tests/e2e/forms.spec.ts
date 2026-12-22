@@ -87,7 +87,7 @@ test("an Admin finds Forms settings not set up, with the webhook address on the 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Documenso");
   // Not set up: the head says so, there is no Connection card to say it again, and Configure says what it means for parents.
   await expect(page.getByRole("region", { name: "Connection", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Configure", exact: true })).toContainText("Not connected. Families can sign forms in the portal without it.");
+  await expect(page.getByRole("region", { name: "Configure", exact: true })).toContainText("Not connected. Configure Documenso only if a form needs its own PDF.");
   // The steps are on their own page, opened from the plain view.
   await page.getByRole("region", { name: "Configure", exact: true }).getByRole("link", { name: "Configure" }).click();
   await expect(page).toHaveURL(/\/staff\/settings\/forms\/setup$/);

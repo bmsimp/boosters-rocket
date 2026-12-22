@@ -72,7 +72,7 @@ describe("forms settings", () => {
   it("says forms aren't set up, gives the webhook address, and tells an Admin what to do in Documenso", async () => {
     asStaff(admin);
     // The head says "Not set up"; the page says it once more only where it says what that means for parents.
-    expect(textOf(await renderPage(FormsSettingsPage))).toContain("Not connected. Families can sign forms in the portal without it. Configure how the portal reaches Documenso if a form needs its own PDF.");
+    expect(textOf(await renderPage(FormsSettingsPage))).toContain("Not connected. Configure Documenso only if a form needs its own PDF.");
     // The steps are on their own page (the pattern the QuickBooks page set).
     const text = textOf(await renderPage(FormsSetupPage));
     expect(text).toContain("Open the team's settings, then API Tokens . Create a token that doesn't expire");
