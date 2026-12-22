@@ -135,7 +135,7 @@ export async function leaveWaitlist(ctx: ParentCtx, waitId: unknown, now: Date =
       // The worker gave them the place while this page was open: "off the waitlist" would leave them holding it unknowing.
       const [holds] = w.signupId ? await tx.select({ id: volunteerSignup.id }).from(volunteerSignup).where(and(eq(volunteerSignup.id, w.signupId), isNull(volunteerSignup.cancelledAt))) : [];
       const self = w.fillerParentId === ctx.parentId;
-      return no(holds ? `${self ? "You have" : `${w.fillerName} has`} a place on this shift now. You can cancel it under Your sign-ups.` : GONE);
+      return no(holds ? `${self ? "You have" : `${w.fillerName} has`} a place on this shift now. You can cancel it on the Volunteer page, under Your sign-ups.` : GONE);
     }
     const [row] = await tx.select({ shift: volunteerShift, event: volunteerEvent }).from(volunteerShift).innerJoin(volunteerEvent, eq(volunteerEvent.id, volunteerShift.eventId)).where(eq(volunteerShift.id, w.shiftId));
     const { shift, event } = row!;

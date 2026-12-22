@@ -17,7 +17,7 @@ import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
 import { patchMailStatus } from "@/lib/mail/settings";
 import { setPartInUse } from "@/lib/settings/parts";
 import { runDueJobs } from "@/lib/jobs/runner";
-import { cancelMySignup, loadMyVolunteering, loadShiftForMe, signUpForShift } from "@/lib/volunteer/my-volunteer";
+import { cancelMySignup, loadMyVolunteering, loadShiftForMe, NOT_OFFERED, signUpForShift } from "@/lib/volunteer/my-volunteer";
 import { joinWaitlist, leaveWaitlist, loadMyWaits } from "@/lib/volunteer/my-waitlist";
 import { volunteerForMovedStudent } from "@/lib/volunteer/moved-student";
 import { cancelEvent, cancelShift, copyEvent, getEventSetup, updateEvent, updateShift } from "@/lib/volunteer/setup";
@@ -155,6 +155,15 @@ describe("a page left open", () => {
     expect(revalidatedPaths().length).toBeGreaterThan(before);
   });
 
+  it("keeps the reason on screen when the club has cancelled the shift, whose page is not found by now", async () => {
+    const s = await full({ inDays: 30 });
+    asParent(s.b.identity);
+    await db.update(volunteerShift).set({ cancelledAt: new Date() }).where(eq(volunteerShift.id, s.shift.id));
+    const before = revalidatedPaths().length;
+    for (const press of [signUpAction, joinWaitlistAction]) expect(await press(s.shift.id, "me")).toEqual({ ok: false, errors: [NOT_OFFERED] });
+    expect(revalidatedPaths().length).toBe(before);
+  });
+
   it("tells someone who leaves after they were given the place that they hold it, and names who is emailed", async () => {
     const s = await full();
     const mine = await waitB(s), student = await waitB(s, BARNABY);
@@ -162,7 +171,7 @@ describe("a page left open", () => {
     expect((await loadMyWaits(s.B, {}, BEFORE)).at(-1)!.words).toBe(`${BARNABY!.name} is 2nd in line. ${BARNABY!.name} doesn't have a place yet. We'll email ${FAMILY_A.parent.name} if ${BARNABY!.name} gets one.`);
     await free(s.held.id);
     await wake(BEFORE);
-    expect(await leaveWaitlist(s.B, mine.id, BEFORE)).toEqual({ ok: false, errors: ["You have a place on this shift now. You can cancel it under Your sign-ups."] });
+    expect(await leaveWaitlist(s.B, mine.id, BEFORE)).toEqual({ ok: false, errors: ["You have a place on this shift now. You can cancel it on the Volunteer page, under Your sign-ups."] });
     expect(await leaveWaitlist(s.A, mine.id, BEFORE)).toEqual(await leaveWaitlist(s.A, NO_SUCH, BEFORE));
   });
 });
