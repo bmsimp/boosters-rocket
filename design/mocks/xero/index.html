@@ -38,7 +38,26 @@
   </form>
 </main>
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 2. Settings, Xero, connected.</b> </p>
+<p class="mock-caption"><b>Screen 2. Connect Xero.</b> The steps, one after another. Nothing is saved until the last press.</p>
+<main class="wrap single">
+  <h1 class="page-title">Connect Xero</h1>
+  <section class="box" aria-labelledby="c1"><h2 id="c1">1. Make an app in Xero</h2>
+    <p>The person who owns your Xero organization does this part. Choose <b>Just my organization</b>.</p>
+    <p>Give it these permissions, to read only: invoices, contacts and settings.</p>
+    <div class="box-foot"><a class="btn btn-outlined" href="#">Open Xero's developer site</a></div>
+  </section>
+  <form class="box" aria-labelledby="c2"><h2 id="c2">2. Paste what Xero gives you</h2>
+    <label class="field"><span>Client ID</span><input type="text"></label>
+    <label class="field"><span>Client secret</span><input type="password"></label>
+    <div class="box-foot"><button class="btn" type="button">Check with Xero</button></div>
+  </form>
+  <section class="box" aria-labelledby="c3"><h2 id="c3">3. Is this your club?</h2>
+    <p>These open <b>Example Boosters</b> in Xero.</p>
+    <div class="box-foot"><button class="btn" type="button">Connect to Example Boosters</button></div>
+  </section>
+</main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Settings, Xero, connected.</b></p>
 <main class="wrap single">
   <h1 class="page-title">Xero</h1>
   <p class="lede">Shows each family its invoices from Xero. The portal never changes anything in Xero.</p>
@@ -49,11 +68,11 @@
     <div class="box-foot"><button class="btn" type="button">Save</button></div>
   </section>
   <section class="box" aria-labelledby="s2b"><h2 id="s2b">Change the connection</h2>
-    <div class="box-foot"><button class="btn btn-outlined" type="button">Connect a different organization</button><button class="btn btn-outlined" type="button">Disconnect Xero</button></div>
+    <div class="box-foot"><button class="btn btn-outlined" type="button">Replace the client secret</button><button class="btn btn-outlined" type="button">Connect a different organization</button><button class="btn btn-outlined" type="button">Disconnect Xero</button></div>
   </section>
 </main>
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 3. Accounting links.</b> Suggested by email address. Nothing is linked until someone presses.</p>
+<p class="mock-caption"><b>Screen 4. Accounting links.</b> Suggested by email address. Nothing is linked until someone presses.</p>
 <main class="wrap single">
   <h1 class="page-title">Accounting links</h1>
   <p class="lede">Link each family to its contact in Xero, so it sees its own invoices.</p>
@@ -64,11 +83,11 @@
       <tr><td></td><td>Novak family</td><td></td><td>Not linked</td><td><button class="btn btn-outlined" type="button">Choose a contact</button></td></tr>
       <tr><td></td><td>Rivera family</td><td>Rivera household</td><td>Linked</td><td><button class="btn btn-outlined" type="button">Unlink</button></td></tr>
     </tbody></table></div>
-    <div class="box-foot"><button class="btn" type="button">Link 38 suggested families</button></div>
+    <div class="box-foot"><button class="btn" type="button">Link 38 suggested families</button><a class="btn btn-outlined" href="#">Make families from contacts</a></div>
   </section>
 </main>
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 4. Choose a contact, a drawer on a phone.</b> A student can have a contact of their own, for a club that bills students separately.</p>
+<p class="mock-caption"><b>Screen 5. Choose a contact, a drawer on a phone.</b> A student can have a contact of their own, for a club that bills students separately.</p>
 <div class="mock-phone"><main class="wrap single">
   <section class="box" aria-labelledby="s4"><h2 id="s4">Link the Novak family</h2>
     <label class="field"><span>Who is it for?</span><select><option>The family</option><option>Theo</option></select></label>
@@ -79,7 +98,28 @@
   </section>
 </main></div>
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 5. A parent's Payments, on a phone.</b> With "Families can pay online" unticked, Pay reads Open invoice.</p>
+<p class="mock-caption"><b>Screen 6. Make families from contacts.</b> Nothing starts ticked, since vendors are contacts too.</p>
+<main class="wrap single">
+  <h1 class="page-title">Make families from contacts</h1>
+  <p class="lede">Tick the contacts that are families. You add their students afterward.</p>
+  <section class="box" aria-label="Contacts">
+    <div class="mock-table checks"><table><thead><tr><th>Make</th><th>Family</th><th>Who can sign in</th></tr></thead><tbody>
+      <tr><td><input type="checkbox" checked aria-label="Make the Haddad family"></td><td>Haddad family</td><td>Noor Haddad<br>noor@example.org</td></tr>
+      <tr><td><input type="checkbox" checked aria-label="Make the Park family"></td><td>Park family</td><td>Nobody yet: no email address in Xero</td></tr>
+      <tr><td><input type="checkbox" aria-label="Make Northside Printing"></td><td>Northside Printing</td><td>orders@example.com</td></tr>
+      <tr><td></td><td>Quinn, Alex</td><td>The Quinn family has this address. <a class="btn btn-outlined" href="#">Link it instead</a></td></tr>
+    </tbody></table></div>
+    <div class="box-foot"><button class="btn" type="button">Make 24 families</button></div>
+  </section>
+</main>
+<div class="mock-phone"><main class="wrap single">
+  <section class="box" aria-labelledby="s6d"><h2 id="s6d">Make 24 families?</h2>
+    <p>24 families will be added and linked to Xero. 22 guardians will be able to sign in and see their family's invoices.</p>
+    <div class="stack"><button class="btn btn-lg" type="button">Make 24 families</button><button class="btn btn-text" type="button">Go back</button></div>
+  </section>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 7. A parent's Payments, on a phone.</b> With "Families can pay online" unticked, Pay reads Open invoice.</p>
 <div class="mock-phone"><main class="wrap single">
   <h1 class="page-title">Payments</h1>
   <p class="lede">What your family owes the boosters, and what you've paid.</p>
@@ -94,7 +134,7 @@
   </section>
 </main></div>
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 6. A payment's page.</b> The item that meets it.</p>
+<p class="mock-caption"><b>Screen 8. A payment's page.</b> The item that meets it.</p>
 <main class="wrap single">
   <h1 class="page-title">Band camp fee</h1>
   <section class="box" aria-labelledby="s6"><h2 id="s6">Paid by</h2>
