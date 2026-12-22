@@ -1963,7 +1963,7 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
     await both(page, `club-files-${param}`, false);
   }
   await page.goto("/staff/files");
-  await page.getByRole("button", { name: `Remove this file: ${handbook!.name}` }).click();
+  await page.getByRole("button", { name: `Remove this file : ${handbook!.name}` }).click();
   await expect(page.getByRole("dialog", { name: `Remove ${handbook!.name}?` })).toBeVisible();
   await both(page, "club-files-remove", false);
   const context = await browser.newContext({ viewport: page.viewportSize()! });

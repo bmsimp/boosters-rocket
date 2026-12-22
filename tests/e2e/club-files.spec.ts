@@ -6,7 +6,8 @@ import { parentSessionCookie } from "./parent-session";
 /**
  * Club files in a browser (issue #342): a staff member adds a file, whose name starts as the file's own, a parent opens
  * it from Home, staff put a new copy in its place and remove it. The file is titled with its pass and removed after, so
- * the seeded files are left as they were.
+ * the seeded files are left as they were. A row's button is read "Replace this file : Its name": the words after the
+ * colon are drawn for a screen reader alone, in a box of their own, which a browser reads with a space before it.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -46,7 +47,7 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
     expect(download.suggestedFilename()).toBe("attachment.pdf");
     const address = download.url();
 
-    await staff.getByRole("link", { name: `Replace this file: ${name}` }).click();
+    await staff.getByRole("link", { name: `Replace this file : ${name}` }).click();
     const again = staff.getByRole("dialog", { name: `Replace ${name}` });
     await again.getByLabel("New copy").setInputFiles({ name: "notes-2.pdf", mimeType: "application/pdf", buffer: pdf("second") });
     await again.getByRole("button", { name: "Replace this file" }).click();
@@ -56,9 +57,9 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
 
     // Someone else changes the name, and this page reads it again after a move: the form starts from the new name.
     await sql`UPDATE club_file SET name = ${`${name} B`}, revision = revision + 1 WHERE name = ${name}`;
-    await staff.getByRole("button", { name: `Move down: ${name}` }).click();
-    await expect(staff.locator(":focus")).toContainText("Moved down.");
-    await staff.getByRole("link", { name: `Change the name: ${name} B` }).click();
+    await staff.getByRole("button", { name: `Move up : ${name}` }).click();
+    await expect(staff.locator(":focus")).toContainText("Moved up.");
+    await staff.getByRole("link", { name: `Change the name : ${name} B` }).click();
     const rename = staff.getByRole("dialog", { name: `Change the name of ${name} B` });
     await expect(rename.getByLabel("Name families will see")).toHaveValue(`${name} B`);
     await rename.getByLabel("Name families will see").fill(name);
@@ -66,7 +67,7 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
     await expect(staff.getByText(`Saved. Families see it as ${name}.`)).toBeVisible();
     await staff.getByRole("dialog", { name: `Change the name of ${name}` }).getByRole("link", { name: "Close" }).click();
 
-    await staff.getByRole("button", { name: `Remove this file: ${name}` }).click();
+    await staff.getByRole("button", { name: `Remove this file : ${name}` }).click();
     await staff.getByRole("dialog", { name: `Remove ${name}?` }).getByRole("button", { name: "Remove this file" }).click();
     await expect(staff.getByText(`Removed ${name}.`)).toBeVisible();
     expect((await forParent.request.get(address)).status()).toBe(404);
