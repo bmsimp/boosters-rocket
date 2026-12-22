@@ -90,6 +90,23 @@ export function GroupBulk({ rows, books, act }: {
   );
 }
 
+/**
+ * Undo this payment, for an order marked paid by hand, behind its confirm. The order leaves Ready to pick up with its
+ * row, so what the press says once it has worked is drawn under the page's head; a refusal stays in the dialog.
+ */
+export function UndoPaid({ familyName, act }: { familyName: string; act: () => Promise<Done> }) {
+  const sayOnPage = usePageAnswer();
+  return (
+    <ConfirmDialog label="Undo this payment" context={familyName} variant="outlined" size="sm" cancelLabel="Keep it paid" busyLabel="Undoing…" answerHere={sayOnPage === null}
+      consequence="The family sees the order as not paid yet. The mark stays in the audit log."
+      act={async (): Promise<Done> => {
+        const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
+        if (r.ok) sayOnPage?.(r);
+        return r;
+      }} />
+  );
+}
+
 /** Ungroup a group's sizes, behind a confirm that says what families will see; its answer is drawn under the page's head. */
 export function Ungroup({ name, shown, empty, act }: { name: string; shown: boolean; empty: boolean; act: () => Promise<Done> }) {
   const router = useRouter();

@@ -11,7 +11,7 @@ import { familyPage } from "../../family-pages";
 import { clubToday } from "@/lib/settings/club";
 import { BulkResults, BulkSelect, Card, ConfirmDialog, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, type Tone } from "@/app/components/ui";
 import { MarkPaidForm } from "../../seasons/paid-forms";
-import { PickedUpBulk } from "../store-presses";
+import { PickedUpBulk, UndoPaid } from "../store-presses";
 import { cancelOrderAction, markPaidAction, markPickedUpAction, undoPaidAction, undoPickedUpAction } from "../actions";
 
 export const metadata = { title: "Store orders" };
@@ -73,8 +73,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
         ...(mayChange && (show.key === "picked" || show.key === "all" || orders.some((o) => o.canUndoPayment)) ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
           ? <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
               consequence="The family sees the order as ready to pick up again." act={undoPickedUpAction.bind(null, o.id)} />
-          : o.canUndoPayment ? <ConfirmDialog label="Undo this payment" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it paid" busyLabel="Undoing…"
-              consequence="The family sees the order as not paid yet. The mark stays in the audit log." act={undoPaidAction.bind(null, o.id)} />
+          : o.canUndoPayment ? <UndoPaid familyName={o.familyName} act={undoPaidAction.bind(null, o.id)} />
           : null }] : []),
       ]} />
   );
