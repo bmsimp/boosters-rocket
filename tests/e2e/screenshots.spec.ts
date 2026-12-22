@@ -1628,6 +1628,45 @@ test("checking in beside another guardian, and the check-in sheet, for the owner
 });
 
 /**
+ * The waitlist (issue #258): a full shift on the Volunteer page and its own page before and after a press, a wait in Your
+ * sign-ups, the staff event page with two waiting, and a buy-out's page while still in line. At both widths, light and
+ * dark. The shift is this test's own and is taken away after.
+ */
+test("the volunteer waitlist, for the owner to look at", async ({ page, context }, info) => {
+  const { fullShift } = await import("./waitlist-seed");
+  const { E2E_BUYOUT } = await import("./buyout-seed");
+  const shift = await fullShift(sql, { requirementId: E2E_BUYOUT.invoiced });
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  try {
+    await shift.waitFromOther();
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/volunteer/shifts/${shift.id}`);
+    await expect(page.getByRole("heading", { name: "Join the waitlist" })).toBeVisible();
+    await both("waitlist-join");
+    await page.getByRole("button", { name: "Put me on the waitlist" }).click();
+    await expect(page.getByText("You're on the waitlist, 2nd in line.")).toBeVisible();
+    await both("waitlist-joined");
+    await page.goto("/volunteer");
+    await expect(page.getByText("You're 2nd in line.")).toBeVisible();
+    await both("waitlist-volunteer");
+    await page.goto(`/volunteer/pay-instead/${E2E_BUYOUT.invoiced}/family`);
+    await expect(page.getByText("You're still on the waitlist for Pancake breakfast.")).toBeVisible();
+    await both("waitlist-pay-instead");
+    await page.goto(`/staff/volunteer/${shift.eventId}`);
+    await expect(page.getByText("Waiting for a place, first in line first")).toBeVisible();
+    await both("waitlist-staff");
+  } finally {
+    await shift.remove();
+  }
+});
+
+/**
  * A change of a parent's sign-in email by staff (issue #192), on a person of its own: the card for someone who has never
  * set up their sign-in, for someone who has, and while a link waits; the link's page asking, refused and done. The press
  * that confirms is made once, on that person, who is removed after.
