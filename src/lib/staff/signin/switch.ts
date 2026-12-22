@@ -6,6 +6,7 @@ import { db } from "@/lib/db/client";
 import { setting, staffAuthPasskey, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { workingStaffProviders } from "@/lib/auth/providers";
+import { dropHealthReader } from "@/lib/student-health/readers";
 import { holdAdmins } from "./last-admin";
 import { PORTAL_SIGNIN_READY } from "./release";
 import { holdSwitch, PORTAL_SIGNIN_SETTING, portalSigninOn } from "./state";
@@ -56,6 +57,8 @@ export async function turnOffPortalSignin(o: Opts): Promise<SwitchOutcome> {
       .where(inArray(staffUser.authUserId, tx.select({ id: staffAuthPasskey.userId }).from(staffAuthPasskey))).for("update");
     if (people.length) {
       await tx.update(staffUser).set({ authUserId: null, status: sql`CASE WHEN ${staffUser.status} = 'active' THEN 'invited' ELSE ${staffUser.status} END`, updatedAt: new Date() }).where(inArray(staffUser.id, people.map((p) => p.id)));
+      // No longer active staff, so no longer readers of students' health details: an Admin names them again.
+      for (const p of people) await dropHealthReader(tx, p.id, o);
       await tx.delete(staffAuthUser).where(inArray(staffAuthUser.id, people.map((p) => p.authUserId!)));
     }
     const links = await tx.delete(staffSigninToken).returning({ id: staffSigninToken.id });

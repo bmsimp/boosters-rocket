@@ -20,7 +20,7 @@ export async function tellAdminsOfReaders(added: readonly { id: string; name: st
   }
 }
 
-export async function tellAdminsOfDeletion(on: string): Promise<void> {
+export async function tellAdminsOfDeletion(on: string, onAgain = false): Promise<void> {
   const brand = await currentBrand();
-  for (const { email } of await admins()) await sendMail(healthDeletedMessage(brand, email, { on }), { purpose: "health_deleted" });
+  for (const { email } of await admins()) await sendMail(healthDeletedMessage(brand, email, { on, onAgain }), { purpose: "health_deleted" });
 }

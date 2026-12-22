@@ -20,6 +20,13 @@ export const BOTH = "You ticked nothing to tell, but wrote something below. Clea
 const NEITHER = "Write something in one of the three boxes, or tick that there is nothing to tell.";
 export const NOT_FROM_PAGE = "That didn't go through. Reload the page and try again.";
 
+/** A day the calendar has, as YYYY-MM-DD: February 30 isn't one, though Date.parse() takes it. */
+export function isRealDay(day: unknown): day is string {
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const at = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(day);
+}
+
 /** Text as it is kept: one kind of line break, no control characters, no space at its ends. Null for what isn't text. */
 function clean(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 5000) return null;

@@ -10,13 +10,13 @@ import { listClubEvents } from "@/lib/calendar/staff";
 import { asAppStudentId } from "@/lib/families/ids";
 import { isUuid } from "@/lib/seasons/ids";
 import { clubToday } from "@/lib/settings/club";
-import { NOT_FROM_PAGE } from "./rules";
+import { isRealDay, NOT_FROM_PAGE } from "./rules";
+import { lastDeleteDay } from "./setting";
 import { readHealthOf, type ReaderOp, type ReadHealth } from "./staff";
 import { healthUntil } from "./state";
 
 export const TRIP_NAME_MAX = 120;
 const SHEET_MAX = 1000;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 type No = { ok: false; errors: string[] };
 const refuse = (...errors: string[]): No => ({ ok: false, errors });
 
@@ -48,7 +48,7 @@ export async function makeSheet(raw: unknown, op: ReaderOp & { staffUserId: stri
   } else {
     const name = typeof r.name === "string" ? r.name.trim() : "", day = typeof r.day === "string" ? r.day : "";
     const errors = [name === "" ? "Enter the trip's name." : name.length > TRIP_NAME_MAX ? `The trip's name can be ${TRIP_NAME_MAX} characters at most.` : null,
-      !DAY.test(day) || Number.isNaN(Date.parse(day)) || day < today ? "Pick the day of the trip, today or later." : null].filter((x): x is string => x !== null);
+      !isRealDay(day) || day < today || day > lastDeleteDay(today) ? "Pick the day of the trip, within the next 12 months." : null].filter((x): x is string => x !== null);
     if (errors.length) return refuse(...errors);
     trip = { tripName: name, tripOn: day, tripEndsOn: day };
   }

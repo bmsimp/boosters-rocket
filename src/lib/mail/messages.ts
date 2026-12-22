@@ -108,8 +108,8 @@ export const healthReaderMessage = (b: Brand, to: string, o: { readers: string[]
   ]);
 
 /** To every Admin, on the club's date. `on`: that day, YYYY-MM-DD. */
-export const healthDeletedMessage = (b: Brand, to: string, o: { on: string }): MailMessage =>
+export const healthDeletedMessage = (b: Brand, to: string, o: { on: string; onAgain: boolean }): MailMessage =>
   plain(b, to, "Students' health details were deleted", [
-    `The ${b.clubName} portal deleted every student's health details, as the club chose for ${new Date(`${o.on}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}. They are off now.`,
-    "To use them again, pick a new date in Settings, Student health details.",
+    `The ${b.clubName} portal deleted every student's health details, as the club chose for ${new Date(`${o.on}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}. ${o.onAgain ? "An Admin has turned them on again since." : "They are off now."}`,
+    ...(o.onAgain ? [] : ["To use them again, pick a new date in Settings, Student health details."]),
   ]);

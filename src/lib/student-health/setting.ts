@@ -6,9 +6,9 @@ import { db, type Tx } from "@/lib/db/client";
 import { healthReader, setting } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { clubToday } from "@/lib/settings/club";
-import { tellAdminsOfReaders } from "./admin-mail";
+import { tellAdminsOfDeletion, tellAdminsOfReaders } from "./admin-mail";
 import { deleteAllHealth } from "./delete";
-import { NOT_FROM_PAGE } from "./rules";
+import { isRealDay, NOT_FROM_PAGE } from "./rules";
 import { readerChoices } from "./readers";
 import { HEALTH_OFF, HEALTH_SETTING, storedHealth, type StoredHealth } from "./state";
 
@@ -24,8 +24,7 @@ export function lastDeleteDay(today: string): string {
 }
 
 function dayError(day: unknown, today: string): string | null {
-  const real = typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) && new Date(`${day}T00:00:00Z`).toISOString().startsWith(day);
-  if (!real) return "Pick the day all health details are deleted.";
+  if (!isRealDay(day)) return "Pick the day all health details are deleted.";
   return day > today && day <= lastDeleteDay(today) ? null : "Pick a day after today, within the next 12 months.";
 }
 
@@ -39,11 +38,10 @@ async function held(tx: Tx): Promise<StoredHealth> {
   return storedHealth(tx, "update");
 }
 
-/** Makes the readers exactly these active staff, each change audited. Answers who was added, or what is wrong. */
+/** Makes the readers exactly these active staff, each change audited. Answers who was added, or what is wrong. None at all is allowed: after a leak the only reader may have to go. */
 async function setReaders(tx: Tx, raw: unknown, op: HealthOp): Promise<{ added: { id: string; name: string }[]; changed: boolean } | { error: string }> {
   if (!Array.isArray(raw) || raw.length > 1000 || raw.some((x) => typeof x !== "string")) return { error: NOT_FROM_PAGE };
   const ids = new Set(raw as string[]);
-  if (ids.size === 0) return { error: "Tick at least one person who can read them." };
   const people = await readerChoices(tx);
   if ([...ids].some((id) => !people.some((p) => p.id === id))) return { error: "Someone you ticked isn't active staff any more. Reload the page and tick them again." };
   const added = people.filter((p) => ids.has(p.id) && !p.reader), removed = people.filter((p) => !ids.has(p.id) && p.reader);
@@ -77,16 +75,20 @@ export async function turnOnHealth(raw: { lawyer: unknown; deletesOn: unknown; r
     if (raw.lawyer !== true) throw new Refused("Tick that a lawyer has answered the club's questions first.");
     const wrong = dayError(raw.deletesOn, today);
     if (wrong) throw new Refused(wrong);
+    if (Array.isArray(raw.readers) && raw.readers.length === 0) throw new Refused("Tick at least one person who can read them.");
     const readers = await setReaders(tx, raw.readers, op);
     if ("error" in readers) throw new Refused(readers.error);
     // Nothing kept from before its date is ever shown again, even when the worker hasn't deleted it yet.
     await deleteAllHealth(tx, { reason: "date", actor: op.actor, permission: HEALTH_PERMISSION, ip: op.ip });
     const after: StoredHealth = { on: true, deletesOn: raw.deletesOn as string, lawyer: { by: op.staffUserId, name: op.name, on: today } };
+    // The club's date passed while the worker was stopped, or it hasn't told the Admins yet: they are told now.
+    const passed = before.on ? before.deletesOn : before.tell ?? null;
     await putHealthSetting(tx, after);
     await auditChange(tx, op, before, after);
-    return readers;
+    return { ...readers, passed };
   });
   if ("refused" in r) return refuse(r.refused);
+  if (r.passed) await tellAdminsOfDeletion(r.passed, true);
   await tellAdminsOfReaders(r.added, op);
   return { ok: true, message: "Student health details are on. Families can add them now." };
 }
