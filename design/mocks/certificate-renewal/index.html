@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- A static mock for docs/superpowers/specs/2026-12-22-certificate-renewal-design.md, with the real words. It draws with the portal's own
+     stylesheet, src/app/booster.css, and the default club color. The club, people and ids are made up. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Certificate renewal mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: captions and rules. Everything else is booster.css. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  /* The mail, as src/lib/email-templates/frame.ts draws it: always on white. */
+  .mock-mail { max-width: 600px; margin: var(--s4) auto var(--s6); background: #fff; color: #1a1a1a; font-family: Arial, Helvetica, sans-serif; }
+  .mock-mail-bar { background: #1e1b4b; color: #fff; padding: 16px 24px; font-size: 1.125rem; font-weight: bold; }
+  .mock-mail-body { padding: 24px; }
+  .mock-mail-body p { margin: 0 0 16px; }
+  .mock-mail-body a { color: #0000ee; overflow-wrap: anywhere; }
+  .mock-mail-foot { margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #e3e4e8; font-size: 0.8125rem; color: #6b6b6b; }
+</style>
+</head>
+<body>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-1"><b>Screen 1. The Microsoft form, in setup and in Settings.</b> Object ID is new. The steps above the certificate stay, and are left out here.</p>
+
+<main class="wrap single"><div class="page-head"><div><h1 class="page-title">Set up staff sign-in</h1><p class="lede">Set up one way or both. Microsoft sign-in uses a certificate Boosters Rocket made; Google uses a client secret, which is never shown again once saved.</p></div></div><section class="box"><h2>Microsoft</h2><div class="stack"><p class="hint">Certificate ready to add to the app: Thumbprint <code>A1B2C3D4E5F60718293A4B5C6D7E8F9012345678</code>, expires November 9, 2028.</p><p><button type="button" class="btn btn-outlined">Download certificate (.cer)</button></p><label class="field"><span>Directory (tenant) ID</span><input type="text" value=""></label><label class="field"><span>Application (client) ID</span><input type="text" value=""></label><div class="field"><label class="field-label" for="oid">Object ID</label><p class="field-hint" id="oid-h">From App registrations, not Enterprise applications. It lets the portal renew its certificate.</p><input type="text" id="oid" aria-describedby="oid-h" value=""></div><button type="button" class="btn ">Check and save</button></div></section></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-2"><b>Screen 2. Just saved.</b> The first renewal starts by itself, to prove it works.</p>
+
+<main class="wrap single"><div class="page-head"><div><h1 class="page-title">Staff sign-in</h1><p class="lede">How board members and directors sign in: with Microsoft, Google, or both. Only Admins can change this.</p></div></div><section class="box"><h2>Microsoft</h2><span class="state done"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>Working</span><div class="notice notice-info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div class="notice-body"><p>Renewing now. The portal switches to the new certificate in about an hour, and staff can keep signing in.</p></div></div><dl class="details"><dt>Directory (tenant) ID</dt><dd><code>0f8fad5b-d9cb-469f-a165-70867728950e</code></dd><dt>Application (client) ID</dt><dd><code>7c9e6679-7425-40de-944b-e07fc1f90ae7</code></dd><dt>Object ID</dt><dd><code>3d813cbb-47fb-32ba-91df-831e1593ac29</code></dd><dt>Certificate</dt><dd>Expires November 9, 2028</dd></dl><p class="settings-open"><button type="button" class="btn btn-outlined">Configure</button></p></section></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-3"><b>Screen 3. Renewed, and how it looks from then on.</b> </p>
+
+<main class="wrap single"><div class="page-head"><div><h1 class="page-title">Staff sign-in</h1><p class="lede">How board members and directors sign in: with Microsoft, Google, or both. Only Admins can change this.</p></div></div><section class="box"><h2>Microsoft</h2><span class="state done"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>Working</span><dl class="details"><dt>Directory (tenant) ID</dt><dd><code>0f8fad5b-d9cb-469f-a165-70867728950e</code></dd><dt>Application (client) ID</dt><dd><code>7c9e6679-7425-40de-944b-e07fc1f90ae7</code></dd><dt>Object ID</dt><dd><code>3d813cbb-47fb-32ba-91df-831e1593ac29</code></dd><dt>Certificate</dt><dd>Expires December 21, 2028</dd><dt>Renewal</dt><dd>By itself, from October 22, 2028</dd></dl><p class="settings-open"><button type="button" class="btn btn-outlined">Configure</button></p></section></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-4"><b>Screen 4. A club set up before this change.</b> Sign-in works as before.</p>
+
+<main class="wrap single"><div class="page-head"><div><h1 class="page-title">Staff sign-in</h1><p class="lede">How board members and directors sign in: with Microsoft, Google, or both. Only Admins can change this.</p></div></div><section class="box"><h2>Microsoft</h2><span class="state done"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>Working</span><div class="notice notice-info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div class="notice-body"><p>Add the app&#x27;s Object ID, and nobody has to replace this certificate by hand.</p><p><button type="button" class="btn btn-outlined">Add the Object ID</button></p></div></div><dl class="details"><dt>Directory (tenant) ID</dt><dd><code>0f8fad5b-d9cb-469f-a165-70867728950e</code></dd><dt>Application (client) ID</dt><dd><code>7c9e6679-7425-40de-944b-e07fc1f90ae7</code></dd><dt>Certificate</dt><dd>Expires November 9, 2028</dd></dl><p class="settings-open"><button type="button" class="btn btn-outlined">Configure</button></p></section></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-5"><b>Screen 5. The renewal failed.</b> The words and the button follow the reason: section 4 of the spec has them all.</p>
+
+<main class="wrap single"><div class="page-head"><div><h1 class="page-title">Staff sign-in</h1><p class="lede">How board members and directors sign in: with Microsoft, Google, or both. Only Admins can change this.</p></div></div><section class="box"><h2>Microsoft</h2><span class="state done"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>Working</span><div class="notice notice-due"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div class="notice-body"><p class=notice-title>The certificate wasn&#x27;t renewed</p><p>Microsoft didn&#x27;t recognize the Object ID. Copy it from the app under App registrations, not Enterprise applications.</p><p><button type="button" class="btn btn-outlined">Change the Object ID</button></p></div></div><dl class="details"><dt>Directory (tenant) ID</dt><dd><code>0f8fad5b-d9cb-469f-a165-70867728950e</code></dd><dt>Application (client) ID</dt><dd><code>7c9e6679-7425-40de-944b-e07fc1f90ae7</code></dd><dt>Object ID</dt><dd><code>3d813cbb-47fb-32ba-91df-831e1593ac29</code></dd><dt>Certificate</dt><dd>Expires November 9, 2028</dd></dl><p class="settings-open"><button type="button" class="btn btn-outlined">Configure</button></p></section></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-6"><b>Screen 6. Health and the staff home.</b> The new Health line, working and not, then the staff home&#x27;s warning. The part about email shows only when the portal sends through Microsoft 365.</p>
+
+<main class="wrap single"><div class="page-head"><div><h1 class="page-title">Health</h1><p class="lede">Whether each part of the portal is working, and when it last worked.</p></div></div><section class="box"><h2>The portal</h2><ul class="lines"><li><div><span class="what"><b>Staff sign-in</b></span><span class="when">Staff can sign in with Microsoft. The certificate renews by itself.</span></div><span class="state done"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>Working</span></li><li><div><span class="what"><b>Staff sign-in</b></span><span class="when">The Microsoft certificate expires November 9, 2028, and the portal couldn&#x27;t renew it.</span><span class="when"><button type="button" class="btn btn-tonal btn-sm">Open sign-in settings</button></span></div><span class="state todo"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5l6 10.5H2L8 2.5zM8 7v2.5M8 11.6v.1"/></svg>Needs attention</span></li></ul></section><section class="box"><h2>On the staff home</h2><div class="notice notice-due"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div class="notice-body"><p class=notice-title>Sign-in needs attention</p><p>Microsoft: the certificate expires November 9, 2028, and the portal&#x27;s email stops with it. Use Replace certificate under Sign-in.</p><p><button type="button" class="btn btn-outlined">Open sign-in settings</button></p></div></div></section></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-7"><b>Screen 7. The email to Admins.</b> 30 and 7 days before, only while no renewal has worked, in the frame every mail has. Subject: &quot;Staff can&#x27;t sign in with Microsoft after November 9&quot;.</p>
+
+<div class="mock-mail"><div class="mock-mail-bar">Lakeside Band Boosters</div><div class="mock-mail-body">
+<p>The certificate that lets staff sign in with Microsoft expires on November 9, 2028, and the portal couldn&#x27;t renew it. The portal can&#x27;t send email after that day either.</p>
+<p>To replace it, open this link:</p>
+<p><a href="#screen-5">https://portal.example.org/staff/settings/sign-in</a></p>
+<p class="mock-mail-foot">Powered by Boosters Rocket</p></div></div>
+</body>
+</html>
