@@ -172,7 +172,7 @@ function LookOver({ file, review: r, onAgain, onAdd }: { file: Picked; review: R
       )}
       {toAdd.length === 0 && <Notice tone="info">There&apos;s no new family to add from this file.{r.problems.length === 0 && <div className="box-foot">{another}</div>}</Notice>}
       {toAdd.length > 0 ? (
-        <BulkSelect pageIds={toAdd.map((f) => f.id)} initial={r.ready.map((f) => f.id)} noun={{ one: "family", many: "families" }} actions={<AddButton onAdd={onAdd} />}>
+        <BulkSelect pageIds={toAdd.map((f) => f.id)} initial={r.ready.map((f) => f.id)} noun={{ one: "family", many: "families" }} actions={<><Welcomes review={r} /><AddButton onAdd={onAdd} /></>}>
           {r.look.length > 0 && (
             <Card title={r.look.length === 1 ? "Look at this one first" : "Look at these first"} titleId="look-h"
               description={r.look.length === 1 ? "Tick it if this is the same person. They will see this family too." : "Tick each one where it's the same person. They will see that family too."}>
@@ -185,7 +185,6 @@ function LookOver({ file, review: r, onAgain, onAdd }: { file: Picked; review: R
             </Card>
           )}
           <Already already={r.already} />
-          <Welcomes review={r} />
         </BulkSelect>
       ) : <Already already={r.already} />}
     </>
@@ -210,12 +209,12 @@ function useTicked(rows: readonly ReviewFamily[]): ReviewFamily[] {
   return rows.filter((f) => selection.ids.has(f.id));
 }
 
-/** Who the press will email, by what is ticked now: each person once, however many of the families they are in. */
+/** Beside the button, on the bar and in the phone's sheet: who the press will email, by what is ticked now: each person once, however many of the families they are in. */
 function Welcomes({ review: r }: { review: Review }) {
   const people = new Set(useTicked([...r.look, ...r.ready]).flatMap((f) => f.guardians.filter((g) => g.welcome).map((g) => g.email))).size;
   let words: ReactNode = "Welcome emails are off, so nobody is emailed.";
   if (r.welcomesOn) words = people === 0 ? "Welcome emails are on, but nobody ticked here needs one." : `Welcome emails are on: ${count(people, "person", "people")} will get a link to set up their sign-in.`;
-  return <Notice tone="info">{words}</Notice>;
+  return <p className="bulk-note">{words}</p>;
 }
 
 function AddButton({ onAdd }: { onAdd: (ids: string[]) => void }) {

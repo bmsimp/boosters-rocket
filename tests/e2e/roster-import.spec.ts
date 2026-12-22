@@ -107,9 +107,17 @@ test("staff add a club's families from a spreadsheet", async ({ page }, info) =>
     await page.setViewportSize(size);
   }
 
+  // The bar floats in view from the top of the page, above a phone's tab bar, with who will be emailed beside the button.
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  const bar = (await page.locator(".bulk-bar").boundingBox())!;
+  const tabs = await page.locator("nav.staff-tabs").boundingBox();
+  expect(bar.y + bar.height).toBeLessThanOrEqual(tabs?.y ?? page.viewportSize()!.height);
+  await page.screenshot({ path: `test-results/screenshots/import-review-top-${project}.png` });
+
   // The bar's button, which a phone keeps behind its one "Actions" button.
   const actions = page.getByRole("button", { name: `${READY} selected · Actions` });
   if (await actions.isVisible()) { await actions.click(); await page.screenshot({ path: `test-results/screenshots/import-actions-${project}.png` }); }
+  await expect(page.getByText("Welcome emails are off, so nobody is emailed.").filter({ visible: true })).toHaveCount(1);
   const slow = async (route: import("@playwright/test").Route) => { if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 700)); await route.continue(); };
   await page.route("**/staff/roster/import", slow);
   await page.getByRole("button", { name: `Add ${READY} families` }).filter({ visible: true }).click();
