@@ -172,7 +172,8 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
         // Its groups go with it while they are active: an inactive one is on nothing new. One left with none asks nobody,
         // and the season's page says so.
         const groups = r.covers === "groups" ? await tx.select({ groupId: requirementCoverGroup.groupId }).from(requirementCoverGroup)
-          .innerJoin(clubGroup, and(eq(clubGroup.id, requirementCoverGroup.groupId), eq(clubGroup.active, true))).where(eq(requirementCoverGroup.requirementId, r.id)) : [];
+          .innerJoin(clubGroup, and(eq(clubGroup.id, requirementCoverGroup.groupId), eq(clubGroup.active, true))).where(eq(requirementCoverGroup.requirementId, r.id))
+          .orderBy(asc(clubGroup.id)).for("share", { of: clubGroup }) : []; // held, so none is made inactive under the copy
         if (groups.length) await tx.insert(requirementCoverGroup).values(groups.map((g) => ({ requirementId: row!.id, groupId: g.groupId })));
         copied++;
       }

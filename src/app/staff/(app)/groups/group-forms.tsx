@@ -7,7 +7,7 @@ import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { Button, ConfirmDialog, LinkButton, TextInput, Toolbar, useBulkSelection } from "@/app/components/ui";
 import { PRESS_MAX } from "@/lib/bulk";
 
-// The Groups pages' forms and presses (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 5): a group's name
+// The Groups pages' forms and presses (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 6): a group's name
 // in a Drawer (Add a group, Rename this group), Remove from the group on each student's row, and Add students on many
 // at once. Each is given only what it shows: names, and the bound action, which carries the ids.
 type Done = { ok: true; message: string; groupId?: string } | { ok: false; errors: string[] };

@@ -76,11 +76,11 @@ export const addGroupStudentsAction = staffAction(WRITE, async (ctx, groupId: un
   const o = op(ctx);
   let last: string | null = null;
   const add = async (id: string) => {
-    const done = await addGroupStudent(groupId, id, o);
-    if (done.ok) last = nowAskedWords(done.asks.name, done.asks);
+    const done = await addGroupStudent(groupId, id, o, ids.length === 1);
+    if (done.ok && ids.length === 1) last = nowAskedWords(done.asks.name, done.asks);
     return done;
   };
   const r = await eachRow(ids, (id) => id, add, { stop: (errors) => errors.includes(GROUP_GONE) });
   if (r.rows.some((x) => x.outcome === "done")) refresh();
-  return { ok: true, message: ids.length === 1 && last ? `${bulkWords(r, "added")} ${last}` : bulkWords(r, "added"), ...r };
+  return { ok: true, message: last ? `${bulkWords(r, "added")} ${last}` : bulkWords(r, "added"), ...r };
 });

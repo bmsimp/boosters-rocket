@@ -33,7 +33,7 @@ function eventsWords({ upcoming, alone }: GroupUpcoming): string {
 }
 
 /**
- * One group of students (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 5): the students in it,
+ * One group of students (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 6): the students in it,
  * each with Remove from the group on its row (saying first what they stop being asked for), the requirements it is on, and every
  * other active student in the club, found by name (`?q=`, for a club with hundreds) and ticked to Add students many at
  * once (BulkSelect); Rename this group in a Drawer (`?rename=<id>`), and Make this group inactive, a ConfirmDialog

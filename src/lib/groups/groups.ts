@@ -7,6 +7,7 @@
 // (offered for nothing new, its events still to come no longer reaching its families, its past ones keeping it, the
 // requirements it is on still asking its students) and active again.
 import "server-only";
+import { randomInt } from "node:crypto";
 import { and, asc, eq, exists, gte, inArray, isNull, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/lib/db/client";
@@ -80,7 +81,9 @@ export async function groupUses(): Promise<(groupId: string) => GroupUse> {
  * The groups an event or a requirement can be for, as their forms offer them: each one's name, its count of active
  * students, and whom it reaches (its families, or its students for a requirement asked of each student), as numbers
  * that stand for nothing outside this answer (the same number for the same family or student in every group of it), so
- * the form can say how many the groups ticked reach without being sent an id or a name. `alsoOn`: a requirement whose
+ * the form can say how many the groups ticked reach without being sent an id or a name. They are dealt out at random
+ * each time and listed by number: in the ids' order, a form that lists every student too would tell who is in a group
+ * to someone who may not see that (Roster.Read). `alsoOn`: a requirement whose
  * own groups are offered even while inactive, since it still asks their students; no other inactive group is.
  */
 export type GroupChoice = GroupRow & { reaches: number[]; active: boolean };
@@ -92,16 +95,15 @@ export async function groupChoices(o: { reach?: "family" | "student"; alsoOn?: s
     counted().where(or(eq(clubGroup.active, true), kept)).groupBy(clubGroup.id).orderBy(asc(sql`lower(${clubGroup.name})`), asc(clubGroup.id)),
     db.selectDistinct({ groupId: clubGroupMember.groupId, whom: sql<string>`${whom}`.as("whom") }).from(clubGroupMember)
       .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true)))
-      .innerJoin(family, and(eq(family.id, student.familyId), eq(family.active, true)))
-      .orderBy(sql`whom`)]);
-  const number = new Map<string, number>();
+      .innerJoin(family, and(eq(family.id, student.familyId), eq(family.active, true)))]);
+  const dealt = [...new Set(reach.map((r) => String(r.whom)))];
+  for (let i = dealt.length - 1; i > 0; i--) { const j = randomInt(i + 1); [dealt[i], dealt[j]] = [dealt[j]!, dealt[i]!]; }
+  const number = new Map(dealt.map((whom, i) => [whom, i]));
   const of = new Map<string, number[]>();
   for (const r of reach) {
-    const key = String(r.whom);
-    if (!number.has(key)) number.set(key, number.size);
-    of.set(r.groupId, [...(of.get(r.groupId) ?? []), number.get(key)!]);
+    of.set(r.groupId, [...(of.get(r.groupId) ?? []), number.get(String(r.whom))!]);
   }
-  return groups.map(({ id, name, students, inactiveSince }) => ({ id, name, students, active: inactiveSince === null, reaches: of.get(id) ?? [] }));
+  return groups.map(({ id, name, students, inactiveSince }) => ({ id, name, students, active: inactiveSince === null, reaches: (of.get(id) ?? []).sort((a, b) => a - b) }));
 }
 
 /** A student as a group's page lists them: the app's record, its name and its family's, in words. */
@@ -260,10 +262,11 @@ async function lockedGroup(tx: Tx, groupId: string) {
 
 /**
  * Adds one active student to a group, any family's: the press of one row, which Add students does for each ticked.
- * Their family sees the group's events at once, and its requirements ask them at once: `asks` says how many more, and
- * the message says it too. No email goes for it.
+ * Their family sees the group's events at once, and its requirements ask them at once: with `tell` (a student added
+ * alone), `asks` and the message say how many more; many at once aren't told one by one, so it isn't read for them.
+ * No email goes for it.
  */
-export async function addGroupStudent(groupId: string, studentId: string, o: GroupOp): Promise<Done<{ asks: { name: string } & OnlyThrough }>> {
+export async function addGroupStudent(groupId: string, studentId: string, o: GroupOp, tell = true): Promise<Done<{ asks: { name: string } & OnlyThrough }>> {
   if (!isUuid(groupId) || !isUuid(studentId)) return refuse(GROUP_GONE);
   return db.transaction(async (tx) => {
     const g = await lockedGroup(tx, groupId);
@@ -274,7 +277,7 @@ export async function addGroupStudent(groupId: string, studentId: string, o: Gro
     if (!made) return refuse("Already in this group.");
     await writeAudit({ actor: o.actor, action: "calendar.group.member.add", permission: o.permission, targetType: "club_group", targetId: g.id, ip: o.ip,
       after: { group: g.name, studentId: s.id, student: s.name } }, tx);
-    const name = recordNameWords(s.name, "student"), only = (await onlyThrough(g.id, tx)).get(String(s.id)) ?? ASKS_NOTHING;
+    const name = recordNameWords(s.name, "student"), only = (tell ? (await onlyThrough(g.id, tx)).get(String(s.id)) : undefined) ?? ASKS_NOTHING;
     return { ok: true as const, message: [`${name} added to ${g.name}.`, nowAskedWords(name, only)].filter(Boolean).join(" "), asks: { name, ...only } };
   });
 }

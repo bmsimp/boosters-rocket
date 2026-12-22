@@ -17,7 +17,7 @@ function usedBy({ events, requirements }: GroupUse): string {
 }
 
 /**
- * The club's groups of students (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 5): each group
+ * The club's groups of students (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 6): each group
  * with how many students are in it and what uses it, Add a group in a Drawer (`?add=group`), and below them the
  * inactive groups, offered for nothing new. A row opens the group's page,
  * where its students are kept and it is made inactive or active again. Behind Roster.Read, since a group's
