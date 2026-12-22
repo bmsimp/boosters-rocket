@@ -39,6 +39,8 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Settings.Calendar.ReadWrite": "Turn families' calendar links off, or on again",
   "Settings.Parts.ReadWrite": "Choose whether forms and volunteering are in use or coming soon",
   "Calendar.Groups.ReadWrite": "Keep the groups of students an event can be for: make and rename them, and add or remove students",
+  "Calendar.Attendance.Read": "See who can't make an event, with their families and any reason given",
+  "Calendar.Attendance.ReadWrite": "Mark who came to an event, and download the list",
   "Messages.Post.ReadWrite": "Post messages to every family, edit your own, and see every message with who it was emailed to",
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
   "Settings.Messages.ReadWrite": "Allow messages to be emailed to families, or stop it",
@@ -57,7 +59,7 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
   { area: "Seasons", permissions: ["Season.Steps.Read", "Season.Steps.ReadWrite", "Season.Progress.Read", "Season.Progress.ReadWrite"] },
   { area: "Forms", permissions: ["Forms.Signature.Read", "Forms.Signature.ReadWrite"] },
   { area: "Volunteering", permissions: ["Volunteer.Event.Read", "Volunteer.Event.ReadWrite", "Volunteer.Credit.ReadWrite"] },
-  { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite", "Calendar.Groups.ReadWrite"] },
+  { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite", "Calendar.Groups.ReadWrite", "Calendar.Attendance.Read", "Calendar.Attendance.ReadWrite"] },
   { area: "Money", permissions: ["Finance.Balance.Read"] },
   { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite"] },
@@ -68,10 +70,10 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
  * A change whose "see" permission has another name: its pages and actions all need that one too, so the checklist
  * brings it (the roster's changes are made from the roster pages, behind Roster.Read; a family is made from a customer
  * on Reconciliation, a Roster.Read page too; the emails' words are changed on Settings, behind Settings.Club.Read; the calendar's groups list every family's
- * students, behind Roster.Read).
+ * students, behind Roster.Read; who can't make an event is read on the event's page, behind Calendar.Event.Read).
  */
 const SEE_WITH: Partial<Record<Permission, Permission>> = { "Roster.Family.ReadWrite": "Roster.Read", "Accounting.Link.ReadWrite": "Roster.Read", "Settings.Emails.ReadWrite": "Settings.Club.Read",
-  "Calendar.Groups.ReadWrite": "Roster.Read" };
+  "Calendar.Groups.ReadWrite": "Roster.Read", "Calendar.Attendance.Read": "Calendar.Event.Read" };
 
 /**
  * The permission a ticked one brings with it: a ReadWrite brings its Read (rules.ts gives X.Read to a role that names
@@ -86,13 +88,20 @@ export function readTwinOf(p: Permission): Permission | null {
   return (GRANTABLE as readonly string[]).includes(twin) ? (twin as Permission) : null;
 }
 
+/** Everything a ticked permission brings, nearest first: its twin, and what that one is seen with (marking who came brings seeing it, which brings the events). */
+export function readTwinsOf(p: Permission): Permission[] {
+  const out: Permission[] = [];
+  for (let next = readTwinOf(p); next !== null && !out.includes(next); next = readTwinOf(next)) out.push(next);
+  return out;
+}
+
 /**
- * What a checklist save of these permissions writes: each with the permission it brings (readTwinOf). The Roles page
+ * What a checklist save of these permissions writes: each with the permissions it brings (readTwinsOf). The Roles page
  * starts its ticks from this, so a role written with patterns that holds a change without its "see" permission shows
  * what saving will give it, not a box that reads "comes with" while it isn't granted.
  */
 export function withReadTwins(granted: readonly Permission[]): Permission[] {
   const out = new Set(granted);
-  for (const p of granted) { const twin = readTwinOf(p); if (twin) out.add(twin); }
+  for (const p of granted) for (const twin of readTwinsOf(p)) out.add(twin);
   return [...out];
 }

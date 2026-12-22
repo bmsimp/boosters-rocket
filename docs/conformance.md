@@ -44,8 +44,9 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store | 48 | 3 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
+| Who can't make it, and who came | 11 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **293** | **9** | **2** | **22** | **8** |
+| **All** | **304** | **9** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -581,6 +582,25 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | O.8 | A copy is replaced whole, only by a file read to its end (6, 7) | Built | `job.ts`; `outside-calendars.test.ts` "leaves the last good copy at…" |
 | O.9 | Read every 6 hours; after a failure in 1 hour, then 6, then once a day (5) | Built | `job.ts`; `outside-calendars.test.ts` "how often" |
 | O.10 | The Health line, needing attention at 48 hours for a calendar families see (9) | Built | `health.ts`; `outside-calendars.test.ts` "the Health line" |
+
+## Who can't make it, and who came
+
+`docs/superpowers/specs/2026-12-22-cant-make-it-design.md` (issue #344), all three slices. Tests are in
+`tests/integration/calendar-absence.test.ts` unless another file is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| A.1 | Asked only where staff turned it on; said, taken back and given a reason until the event starts, by the club's clock (2, 7) | Built | "a parent says a student can't make it"; `calendar-absence-rules.test.ts` |
+| A.2 | The event and the student looked up again within the session's family, one refusal for everything else (6) | Built | "refuses another family's event and student…"; `parent-isolation.test.ts` |
+| A.3 | The page says who hears of it, and names no one who isn't emailed (2, 7) | Built | "the person who is told" |
+| A.4 | A moved day clears what was said, after asking staff, and emails who said it; a new time does neither (3) | Built | "a moved day" |
+| A.5 | The staff card, its count alone without the permission, audited when a reason shows (4, 6) | Built | "staff see who is out" |
+| A.6 | The staff home's line on the day (4) | Built | "has a line on the staff home on the day…" |
+| A.7 | The named person emailed each time, checked again before the send, never with the reason (4) | Built | "who loses the permission before the send…" |
+| A.8 | Mark who came, from the start until 14 days after, each person's own changes kept (4) | Built | "who came" |
+| A.9 | The download, audited, with no reasons (4, 6) | Built | "downloads names with who came and never a reason…" |
+| A.10 | A parent reads their own students' marks, once the event has ended (2, 7) | Built | "a parent reads only their own students' marks…" |
+| A.11 | A reason gone 14 days after the event, on a move of day or family; the rest after a year, the queue after 90 days (5) | Built | `cleanup.test.ts` "who can't make an event…"; "a reason goes when the student moves family…" |
 
 ## Notifications on Home
 

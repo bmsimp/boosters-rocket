@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import { accountingLink, family, qboCustomer, student } from "@/lib/db/schema";
+import { dropReasonsOfMoved } from "@/lib/calendar/my-absences";
 import { getShape } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { asAppFamilyId, asAppStudentId, QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
@@ -137,6 +138,7 @@ async function importInto(tx: Tx, one: OneFamily | undefined): Promise<OneFamily
     const next = want ? { name: want.name, active: want.active, familyId } : { name: s.name, active: false, familyId };
     if (s.name === next.name && s.active === next.active && s.familyId === next.familyId) continue;
     await tx.update(student).set({ ...next, updatedAt: new Date() }).where(eq(student.id, s.id));
+    if (s.familyId !== next.familyId) await dropReasonsOfMoved(tx, s.id);
     changes.students.changed++;
   }
 

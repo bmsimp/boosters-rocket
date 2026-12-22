@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { ChoiceGroup } from "@/app/components/choice-group";
-import { Button, Checkbox, LinkButton, Select, TextArea, TextInput } from "@/app/components/ui";
+import { dayWords } from "@/lib/calendar/absence-rules";
+import { Button, Checkbox, LinkButton, Select, Sheet, TextArea, TextInput } from "@/app/components/ui";
 
 // The Add an event and Change this event form (docs/superpowers/specs/2026-11-29-calendar-design.md, section 6), in a
 // Drawer. As on the season pages, state is the source of truth and the press calls the action, so a refusal keeps what
@@ -17,14 +18,17 @@ export type EventFields = {
   place: string; details: string; staffNote: string; repeatsUntil: string;
   /** "everyone", or "groups" with the groups ticked. */
   audience: string; groupIds: string[];
+  /** Whether it asks families to say if a student can't make it, and the staff member emailed each time ("" for no one). */
+  asksAbsence: boolean; absenceToldTo: string;
 };
 /** A group the form offers: its name, its count of active students, and the families it reaches, as numbers. */
 export type GroupOffer = { id: string; name: string; students: number; reaches: number[] };
-type Done = { ok: true; message: string; eventId?: string } | { ok: false; errors: string[] };
+/** `families`: a new day would clear what this many families said, so it isn't saved until the person agrees. */
+type Done = { ok: true; message: string; eventId?: string } | { ok: false; errors: string[]; families?: number };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 
 const KINDS = [["practice", "Practice"], ["game", "Game"], ["concert", "Concert"], ["meeting", "Meeting"], ["other", "Other"]] as const;
-const EMPTY: EventFields = { title: "", kind: "practice", startsOn: "", endsOn: "", allDay: false, startsAt: "", endsAt: "", place: "", details: "", staffNote: "", repeatsUntil: "", audience: "everyone", groupIds: [] };
+const EMPTY: EventFields = { title: "", kind: "practice", startsOn: "", endsOn: "", allDay: false, startsAt: "", endsAt: "", place: "", details: "", staffNote: "", repeatsUntil: "", audience: "everyone", groupIds: [], asksAbsence: false, absenceToldTo: "" };
 
 /** How many events a weekly repeat makes from the first day to the last one's, counting the first. */
 function weeksOf(from: string, until: string): number {
@@ -38,11 +42,12 @@ function weeksOf(from: string, until: string): number {
  * a weekly series); a change says what it did here. `reach`: how many families Everyone reaches. `mayAddGroup`: the
  * person may keep groups, so with none yet the form offers the way to add one. `offerEmail`, for a change while the club
  * allows email: "Email the families", ticked to begin with, to the families it's for after the save (the count above),
- * sent only for a new day, time or place, which the server decides.
+ * sent only for a new day, time or place, which the server decides. `tellable`: the staff an event that asks may name to be emailed each time, by name. A change to a
+ * day families have already answered for asks first, in a dialog that says how many it clears.
  */
-export function EventForm({ id, initial, reach, groups, mayAddGroup = false, offerEmail: offered = false, save }: {
-  id: string; initial?: EventFields; reach: number; groups: GroupOffer[]; mayAddGroup?: boolean; offerEmail?: boolean;
-  save: (f: EventFields, email?: boolean) => Promise<Done>;
+export function EventForm({ id, initial, reach, groups, mayAddGroup = false, offerEmail: offered = false, tellable, save }: {
+  id: string; initial?: EventFields; reach: number; groups: GroupOffer[]; mayAddGroup?: boolean; offerEmail?: boolean; tellable: { id: string; name: string }[];
+  save: (f: EventFields, email?: boolean, clearing?: number) => Promise<Done>;
 }) {
   const router = useRouter();
   const [f, setF] = useState<EventFields>(initial ?? EMPTY);
@@ -54,15 +59,21 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
   const sent = (): EventFields => ({ ...f, repeatsUntil: weekly ? f.repeatsUntil : "", ...(f.allDay ? { startsAt: "", endsAt: "" } : {}), groupIds: forGroups ? f.groupIds : [] });
   const tick = (groupId: string, on: boolean) => setF((old) => ({ ...old, groupIds: on ? [...old.groupIds, groupId] : old.groupIds.filter((g) => g !== groupId) }));
   const reaches = forGroups ? new Set(groups.filter((g) => f.groupIds.includes(g.id)).flatMap((g) => g.reaches)).size : reach;
-  const [state, run, pending] = useActionState(async () => {
-    const r = await safely(() => (offersEmail ? save(sent(), email) : save(sent())), failed);
+  const [asking, setAsking] = useState<number | null>(null);
+  const [state, run, pending] = useActionState(async (_was: Done | null, clearing: number | undefined) => {
+    const r = await safely(() => (clearing !== undefined ? save(sent(), offersEmail && email, clearing) : offersEmail ? save(sent(), email) : save(sent())), failed);
+    // A new day that clears what families said is asked about first, in the dialog, and never shown as a refusal.
+    setAsking(!r.ok && r.families !== undefined ? r.families : null);
+    if (!r.ok && r.families !== undefined) return null;
     if (r.ok && r.eventId && !initial) router.push(`/staff/calendar/${r.eventId}`);
     return r;
   }, null);
   const many = weekly ? weeksOf(f.startsOn, f.repeatsUntil) : 1;
   const label = initial ? "Save the event" : many > 1 ? `Add ${many} events` : "Add the event";
+  const keep = () => { if (!pending) setAsking(null); };
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
+    <>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run(undefined)); }}>
       <TextInput id={`${id}-title`} label="Title" maxLength={120} value={f.title} onChange={set("title")} autoComplete="off" />
       <Select id={`${id}-kind`} label="Kind" value={f.kind} onChange={set("kind")}>
         {KINDS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
@@ -99,6 +110,13 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
       )}
       <TextArea id={`${id}-details`} label="Details for families (optional)" rows={3} maxLength={2000} value={f.details} onChange={set("details")} />
       <TextInput id={`${id}-note`} label="Note for staff (optional)" hint="Families never see this." maxLength={500} value={f.staffNote} onChange={set("staffNote")} autoComplete="off" />
+      <Checkbox id={`${id}-asks`} label="Ask families to say if a student can't make it" checked={f.asksAbsence} onChange={(e) => setF((old) => ({ ...old, asksAbsence: e.target.checked }))} />
+      {f.asksAbsence && (
+        <Select id={`${id}-told`} label="Email this person each time (optional)" value={f.absenceToldTo} onChange={set("absenceToldTo")}>
+          <option value="">No one</option>
+          {tellable.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </Select>
+      )}
       <p className="hint" aria-live="polite">Goes to {reaches} {reaches === 1 ? "family" : "families"}.</p>
       {offersEmail && (
         <Checkbox id={`${id}-email`} label="Email the families" checked={email} onChange={(e) => setEmail(e.target.checked)}
@@ -107,5 +125,14 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
       {state && <ActionOutcome state={state} />}
       <p><Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : label}</Button></p>
     </form>
+    <Sheet open={asking !== null} busy={pending} kind="confirm" title={`Move ${f.title.trim()} to ${/^\d{4}-\d{2}-\d{2}$/.test(f.startsOn) ? dayWords(f.startsOn) : "the new day"}?`} onClose={keep} footer={
+      <>
+        <Button variant="text" data-autofocus onClick={keep}>Keep the old day</Button>
+        <Button busy={pending} onClick={() => { if (!pending && asking !== null) startTransition(() => run(asking)); }}>{pending ? "Moving…" : "Move this event"}</Button>
+      </>
+    }>
+      <p>Moving the day clears what {asking === 1 ? "1 family" : `${asking} families`} told you, and we&apos;ll email them to ask again.</p>
+    </Sheet>
+    </>
   );
 }

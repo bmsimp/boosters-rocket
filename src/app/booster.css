@@ -1110,6 +1110,12 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 /* ---- Calendar: the parent's calendar and an event's page, and the staff calendar pages. FullCalendar's own look on our
    tokens is src/app/(parent)/calendar/calendar.scss. Keep new rules for them inside this block. ---- */
 .calendar-details { white-space: pre-line; margin-top: var(--s4); max-width: 70ch; }
+/* Mark who came, on a phone in a full room: large names, each row its own target, and the save kept in reach above the tab bar. */
+.who-came .checks { display: grid; margin-top: var(--s4); }
+.who-came .checks label { min-height: 56px; font: var(--title-l); }
+.who-came-foot { position: sticky; bottom: 0; z-index: 5; display: grid; gap: var(--s3); justify-items: start; margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--shape-l) var(--shape-l) 0 0; background: var(--card); box-shadow: var(--shadow-3); }
+.who-came-foot > * { margin: 0; }
+@media (max-width: 1199.98px) { html:has(nav.staff-tabs) .who-came-foot { bottom: calc(80px + env(safe-area-inset-bottom)); } }
 .home-coming-up > p { margin-top: var(--s2); }
 .home-coming-up .calendar-cancelled .list-title { text-decoration: line-through; text-decoration-thickness: 1px; }
 /* ---- End of Calendar ---- */

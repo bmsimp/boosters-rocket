@@ -267,7 +267,7 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   b.messages = { ...shared, ...messages.b }; b.markers.push(...messages.b.markers);
   // The club calendar: an Everyone event for both, and an event for a group only each family's first student is in,
   // each with a note for staff that no parent page shows. Each group's name and its event's title are its family's.
-  const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });
+  const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId, parentId: a.identity.parentId }, { studentQboId: FAMILY_B.students[0]!.qboId, parentId: b.identity.parentId });
   a.calendar = { everyoneId: calendar.everyoneId, ...calendar.a }; a.markers.push(...calendar.a.markers); a.season.staffOnly.push(...calendar.a.staffOnly);
   b.calendar = { everyoneId: calendar.everyoneId, ...calendar.b }; b.markers.push(...calendar.b.markers); b.season.staffOnly.push(...calendar.b.staffOnly);
   // A calendar link for each family's guardian: its token is its family's alone.

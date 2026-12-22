@@ -160,6 +160,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/api/auth/parent/[...all]/route.ts": "Better Auth's own handler for the parent door; the routes a parent doesn't need answer 404 (PARENT_DISABLED_PATHS in src/lib/auth/parent-auth.ts, tests/integration/parent-door.test.ts).",
   "src/app/api/auth/staff/[...all]/route.ts": "Better Auth's own handler for the staff door (src/lib/auth/staff-auth.ts); the routes staff don't need answer 404 (STAFF_DISABLED_PATHS there), and portal sign-in's three do while it is off (tests/integration/staff-passkey.test.ts).",
   "src/app/api/documenso/webhook/route.ts": "The secret Documenso sends in X-Documenso-Secret, compared in constant time; without it, a bare 404. A message is only a hint: the handler stores what Documenso's API says about the portal's own request, never what the body says, and answers with no data (tests/integration/forms-webhook.test.ts).",
+  "src/app/staff/(app)/calendar/[id]/who-came/download/route.ts": "The staff session and Calendar.Attendance.ReadWrite, checked in the handler first; anyone else is redirected with no rows, and an event with no list is Not found (tests/integration/calendar-absence.test.ts)",
   "src/app/api/calendar/[file]/route.ts": "A family's private calendar link, fetched by a calendar service with no session: its guard is its token, 32 random bytes looked up by its keyed hash alone (answerFeed(), src/lib/calendar/feed.ts), answered only while its row stands, the club's switch is on, parent sign-ins are on, the person isn't blocked, the family's record is active and the person's guardian row in it counts at the gate, each read at every fetch, and only with that family's items from the one reader. 60 fetches an hour per link, and misses limited per IP address. Every refusal the same 404, byte for byte; text/calendar, no-store, no-referrer, noindex, nosniff and a fixed file name (tests/integration/calendar-feed.test.ts).",
   "src/app/api/store/webhook/[key]/route.ts": "A store service's notice that orders changed (the store spec, section 5): a bare 404 unless that plugin is the club's store and on, then the plugin's own check of the service's signature on the raw body (`store.webhook`), before anything is read; the notice only names orders to read again, and each is read back from the plugin before a row changes (readOrdersAgain()), so a forged one changes nothing. It returns no data, no-store (tests/integration/store.test.ts).",
   "src/app/api/health/route.ts": "Public on purpose: answers only {ok: true} or {ok: false} (tests/integration/health.test.ts).",
@@ -229,6 +230,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/table", names: "all", why: "orders paid at the booster table: every family's orders, their staff notes and the orders' CSV (the store spec, slice C2)" },
   { module: "@/lib/calendar/staff", names: "all", why: "the club's events with their notes for staff, and how many families each reaches, counted across every family" },
   { module: "@/lib/calendar/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
+  { module: "@/lib/calendar/attendance", names: "all", why: "who can't make an event and who came: the students of every family it is for, with the reasons their families wrote" },
+  { module: "@/lib/calendar/absence-mail", names: "all", why: "the mail about who can't make an event reads a staff member's address and a guardian's, and clears every family's answers when the day moves" },
   { module: "@/lib/calendar/mail", names: "all", why: "the mail about a cancelled or changed club event reads the sign-in address of every guardian in the families it is for" },
   { module: "@/lib/signed-forms/matrix", names: "all", why: "the matrix lists every family's forms and who has signed them" },
   { module: "@/lib/signed-forms/evidence", names: "all", why: "it opens any family's signed form, its evidence and the earlier company's archive" },
@@ -654,6 +657,11 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/store/states.ts",
   "src/lib/store/apply.ts",
   "src/lib/calendar/audience.ts",
+  // Who can't make an event (docs/superpowers/specs/2026-12-22-cant-make-it-design.md): the session family's own presses,
+  // the name of the staff member an event names, and the pure rules.
+  "src/lib/calendar/my-absences.ts",
+  "src/lib/calendar/absence-told.ts",
+  "src/lib/calendar/absence-rules.ts",
   "src/lib/calendar/rules.ts",
   "src/lib/calendar/kinds.ts",
   // A family's private calendar link (slice C3): its tokens, its answer and its file, for the one family and guardian
