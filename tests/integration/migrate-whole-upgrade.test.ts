@@ -239,7 +239,7 @@ describe("the whole upgrade from the release at 0022, in one run of the migrator
       expect(carried!.after).toMatchObject({ sessionsCarried: 2, sessionsCleared: 0, emailChangesCarried: 1, emailChangesDeleted: 0, realmId: REALM });
     });
 
-    it("says each form request with a document is signed in Documenso (0083)", async () => {
+    it("says each form request with a document is signed in Documenso (0086)", async () => {
       const rows = await q((pg) => pg`SELECT signed_in, envelope_id IS NOT NULL AS has FROM signature_request`);
       expect(rows.length).toBeGreaterThan(0);
       for (const r of rows) expect(r.signed_in).toBe(r.has ? "documenso" : null);

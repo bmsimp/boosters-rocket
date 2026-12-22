@@ -69,7 +69,7 @@ export function NotificationSettings({ on, kinds: saved, publicKey, shifts: show
     <Card title="Notifications" titleId="notifications-h" description={showShifts
       ? "Get a notice on this device when the club posts a message, something is due, or you're volunteering tomorrow."
       : "Get a notice on this device when the club posts a message or something is due."}>
-      {view === "ios-install" && <Notice tone="info" live="none">On an iPhone, add the portal to your Home Screen first (below), then open it from there to turn notifications on.</Notice>}
+      {view === "ios-install" && <Notice tone="info" live="none">On an iPhone, notifications need iOS 16.4 or later. Add the portal to your Home Screen first (below), then open it from there to turn them on.</Notice>}
       {view === "unsupported" && <Notice tone="info" live="none">This browser can&apos;t show notifications from the portal. Your email still gets everything.</Notice>}
       {view === "blocked" && <Notice tone="warning" live="none">Notifications are blocked for this site. Allow them in your browser or phone settings, then come back here.</Notice>}
       {(view === "off" || view === "on") && (
@@ -78,7 +78,7 @@ export function NotificationSettings({ on, kinds: saved, publicKey, shifts: show
             <legend>Tell me about</legend>
             <Checkbox id="push-messages" label="Club messages" checked={kinds.messages} onChange={tick("messages")} />
             <Checkbox id="push-due" label="Due dates" hint={dueHint(forms, showShifts)} checked={kinds.dueDates} onChange={tick("dueDates")} />
-            {showShifts && <Checkbox id="push-shifts" label="Volunteer shifts" hint="The day before a shift you signed up for" checked={kinds.shifts} onChange={tick("shifts")} />}
+            {showShifts && <Checkbox id="push-shifts" label="Volunteer shifts" hint="The day before a shift you signed up for, and when a waitlist place opens" checked={kinds.shifts} onChange={tick("shifts")} />}
           </fieldset>
           {view === "off" && <p className="hint">Your email still gets everything. The notice never shows amounts or names.</p>}
           <div className="row-actions">

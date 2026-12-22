@@ -38,7 +38,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Calendar.Event.ReadWrite": "Add, change and cancel the club's calendar events",
   "Settings.Calendar.ReadWrite": "Turn families' calendar links off, or on again",
   "Settings.Parts.ReadWrite": "Choose whether forms and volunteering are in use or coming soon",
-  "Calendar.Groups.ReadWrite": "Keep the groups of students an event can be for: make and rename them, and add or remove students",
+  "Calendar.Groups.ReadWrite": "Keep the groups of students: make and rename them, and add or remove students",
   "Messages.Post.ReadWrite": "Post messages to every family, edit your own, and see every message with who it was emailed to",
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
   "Settings.Messages.ReadWrite": "Allow messages to be emailed to families, or stop it",
@@ -46,17 +46,18 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Store.Items.ReadWrite": "Add and change store items, and choose which ones families see",
   "Store.Orders.Read": "See every family's store orders",
   "Store.Orders.ReadWrite": "Mark store orders paid at the booster table or picked up, and cancel them",
+  "Settings.OutsideCalendars.ReadWrite": "Add public calendars, such as a school's, and choose which of their events families see",
   "Settings.Store.ReadWrite": "Say where the club's store is, and connect it",
   "Admin.Backups.ReadWrite": "See backups, make one, download one, restore one, and set up off-site copies",
 };
 
 /** The areas of the checklist, in the order the Roles page shows them. Each grantable permission is in exactly one. */
 export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[] }[] = [
-  { area: "Families", permissions: ["Roster.Read", "Roster.Family.ReadWrite", "Parents.ReadWrite", "Accounting.Link.ReadWrite"] },
+  { area: "Families", permissions: ["Roster.Read", "Roster.Family.ReadWrite", "Parents.ReadWrite", "Calendar.Groups.ReadWrite", "Accounting.Link.ReadWrite"] },
   { area: "Seasons", permissions: ["Season.Steps.Read", "Season.Steps.ReadWrite", "Season.Progress.Read", "Season.Progress.ReadWrite"] },
   { area: "Forms", permissions: ["Forms.Signature.Read", "Forms.Signature.ReadWrite"] },
   { area: "Volunteering", permissions: ["Volunteer.Event.Read", "Volunteer.Event.ReadWrite", "Volunteer.Credit.ReadWrite"] },
-  { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite", "Calendar.Groups.ReadWrite"] },
+  { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite"] },
   { area: "Money", permissions: ["Finance.Balance.Read"] },
   { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite"] },
@@ -66,7 +67,7 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
 /**
  * A change whose "see" permission has another name: its pages and actions all need that one too, so the checklist
  * brings it (the roster's changes are made from the roster pages, behind Roster.Read; a family is made from a customer
- * on Reconciliation, a Roster.Read page too; the emails' words are changed on Settings, behind Settings.Club.Read; the calendar's groups list every family's
+ * on Reconciliation, a Roster.Read page too; the emails' words are changed on Settings, behind Settings.Club.Read; the groups of students list every family's
  * students, behind Roster.Read).
  */
 const SEE_WITH: Partial<Record<Permission, Permission>> = { "Roster.Family.ReadWrite": "Roster.Read", "Accounting.Link.ReadWrite": "Roster.Read", "Settings.Emails.ReadWrite": "Settings.Club.Read",

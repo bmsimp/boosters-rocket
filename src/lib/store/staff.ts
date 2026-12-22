@@ -13,7 +13,6 @@ import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
 import { leftOf, STORE_WHERE_KEY, type OrderState } from "./rules";
 import { booksCatalog, holdStoreWhere, sourceOf, storedWhere, storeWhere } from "./where";
 import { GROUP_PREFIX } from "./sync";
-import { leaveStore } from "./books-move";
 
 export type StaffOp = { actor: Actor; ip: string | null; permission: string };
 export type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -60,7 +59,6 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
     await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: on }).onConflictDoUpdate({ target: setting.key, set: { value: on, updatedAt: new Date() } });
     const value = { where };
     await tx.insert(setting).values({ key: STORE_WHERE_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
-    await leaveStore(tx, "chosen"); // its move into the books isn't offered after this (section 9.7)
     await writeAudit({ actor: op.actor, action: "store.where.changed", permission: op.permission, before: { where: before }, after: { where }, ip: op.ip }, tx);
     return { ok: true as const, message: where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : inBooks ? `The club's store is in ${books.name}.` : "The club's store is the portal's own." };
   });
@@ -167,6 +165,8 @@ export type OrdersShown = "waiting" | "ready" | "picked" | "all";
 export type StaffOrder = {
   id: string; familyId: AppFamilyId; familyName: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; paidAt: Date | null;
   forNames: string; items: string;
+  /** Marked paid by hand, not picked up, and of the store the club has now: what undoPaidAtTable() (./table.ts) takes. */
+  canUndoPayment: boolean;
 };
 
 /** Which orders each view of Store orders holds (its download the same). */
@@ -178,6 +178,7 @@ export const ordersWhere = (show: OrdersShown) => (show === "waiting" ? inArray(
 export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder[]> {
   const where = ordersWhere(show);
   const newestFirst = show === "all" || show === "picked";
+  const source = sourceOf(await storeWhere());
   const orders = await db.select({ o: storeOrder, familyName: family.name }).from(storeOrder).innerJoin(family, eq(family.id, storeOrder.familyId))
     .where(where).orderBy(newestFirst ? desc(storeOrder.createdAt) : asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);
   const lines = orders.length ? await db.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((r) => r.o.id))).orderBy(asc(storeOrderLine.id)) : [];
@@ -188,6 +189,7 @@ export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder
       totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt,
       forNames: [...new Set(mine.map((l) => l.forName))].join(", "),
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "),
+      canUndoPayment: o.state === "paid" && o.paidBy !== null && o.payPlugin === null && o.pickedUpAt === null && o.source === source,
     };
   });
 }

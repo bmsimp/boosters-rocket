@@ -17,9 +17,10 @@ import { templateOf } from "@/lib/forms/how";
 import { formsWaiting } from "@/lib/forms/job";
 import { evidenceHealth } from "@/lib/signed-forms/evidence-job";
 import { lastDueReminders } from "@/lib/seasons/due-reminders";
+import { partInUse } from "@/lib/settings/parts";
 import { dateWords } from "@/lib/volunteer/clock";
 import { lastBackup } from "./backup";
-import { volunteerRemindersLine } from "./job-lines";
+import { volunteerRemindersLine, volunteerWaitlistLine } from "./job-lines";
 import { pushLine, readPushHealth } from "./push-line";
 import { pluginsOn } from "@/plugins";
 import { AGENT_LATE_MS, agentBeat, backupRows, sizeWords, type AgentBeat, type BackupRow } from "@/lib/backups/status";
@@ -40,7 +41,7 @@ import { env } from "@/env";
 export type HealthState = "ok" | "attention" | "off";
 export type HealthLine = {
   key: "database" | "worker" | "cleanup" | "quickbooks" | "money" | "mail" | "forms" | "parents" | "due_reminders" | "backup" | "version"
-    | "buyout_check" | "volunteer_reminders" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "push" | "square" | "email_words";
+    | "buyout_check" | "volunteer_reminders" | "volunteer_waitlist" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "push" | "square" | "email_words" | "outside_calendars";
   title: string;
   /** "ok": working. "attention": something a person should look at. "off": not set up or switched off, which may be by choice. */
   state: HealthState;
@@ -213,6 +214,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
 
   // The volunteer reminders the worker sends (./job-lines.ts).
   lines.push(await volunteerRemindersLine({ signin: parents.signin, welcome: parents.welcome, mailWorking: mail.working }));
+  lines.push(await volunteerWaitlistLine({ volunteering: await partInUse("volunteering"), signin: parents.signin, mailWorking: mail.working }));
 
   // Forms: the club's Documenso, from what the portal recorded of its own calls (this page calls nothing outside the
   // portal). Documenso can't be asked whether its webhook is set up, so the line shows when one last arrived.

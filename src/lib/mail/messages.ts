@@ -72,6 +72,12 @@ export const formReminderMessage = (b: Brand, to: string, o: { familyName?: stri
 /** When the club gives up one place: staff removed the sign-up, or its student is no longer listed with the family. */
 export const volunteerRemovedMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved"; contact: string; link: string; calendar: string }): MailMessage =>
   renderEmail(T.volunteerRemoved, b, to, o);
+/** When the next person waiting gets a place that opened: a sign-up's own details, and its calendar file. */
+export const waitlistPlaceMessage = (b: Brand, to: string, o: Parameters<typeof volunteerSignupMessage>[2]): MailMessage => renderEmail(T.waitlistPlace, b, to, o);
+/** When a place opens after the turnover, to each person waiting: the first to sign up gets it. */
+export const waitlistOpenedMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; contact: string; link: string }): MailMessage => renderEmail(T.waitlistOpened, b, to, o);
+/** When staff change a shift's day or time, or cancel it: its waitlist has ended. */
+export const waitlistEndedMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; why: "changed" | "cancelled"; contact: string; link: string }): MailMessage => renderEmail(T.waitlistEnded, b, to, o);
 /** The day before a shift: where and when, and who to contact. */
 export const volunteerReminderMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; contact: string; link: string }): MailMessage =>
   renderEmail(T.volunteerReminder, b, to, o);

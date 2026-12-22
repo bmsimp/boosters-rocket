@@ -1,5 +1,5 @@
 {
-  "id": "cfda8901-3d08-4502-8fd5-0aaf087c71bb",
+  "id": "c3d153a5-55f3-491e-999b-27f7a4c3991c",
   "prevId": "68c498d5-d279-40ab-9dc6-e98fea2627af",
   "version": "7",
   "dialect": "postgresql",
@@ -2730,260 +2730,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.form_signature": {
-      "name": "form_signature",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "request_id": {
-          "name": "request_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version_id": {
-          "name": "version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "form_title": {
-          "name": "form_title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "typed_name": {
-          "name": "typed_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "signed_at": {
-          "name": "signed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ip": {
-          "name": "ip",
-          "type": "inet",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_agent": {
-          "name": "user_agent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "form_signature_open_uq": {
-          "name": "form_signature_open_uq",
-          "columns": [
-            {
-              "expression": "request_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "ended_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "form_signature_version_ix": {
-          "name": "form_signature_version_ix",
-          "columns": [
-            {
-              "expression": "version_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "form_signature_request_id_signature_request_id_fk": {
-          "name": "form_signature_request_id_signature_request_id_fk",
-          "tableFrom": "form_signature",
-          "tableTo": "signature_request",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "form_signature_version_id_form_version_id_fk": {
-          "name": "form_signature_version_id_form_version_id_fk",
-          "tableFrom": "form_signature",
-          "tableTo": "form_version",
-          "columnsFrom": [
-            "version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "form_signature_typed_name": {
-          "name": "form_signature_typed_name",
-          "value": "char_length(\"form_signature\".\"typed_name\") between 1 and 200"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.form_version": {
-      "name": "form_version",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "requirement_id": {
-          "name": "requirement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "n": {
-          "name": "n",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sha256": {
-          "name": "sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "saved_by": {
-          "name": "saved_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "saved_at": {
-          "name": "saved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "form_version_n_uq": {
-          "name": "form_version_n_uq",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "n",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "form_version_requirement_id_requirement_id_fk": {
-          "name": "form_version_requirement_id_requirement_id_fk",
-          "tableFrom": "form_version",
-          "tableTo": "requirement",
-          "columnsFrom": [
-            "requirement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "form_version_n_positive": {
-          "name": "form_version_n_positive",
-          "value": "\"form_version\".\"n\" >= 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.form_withdrawal": {
       "name": "form_withdrawal",
       "schema": "",
@@ -3854,6 +3600,320 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.outside_calendar": {
+      "name": "outside_calendar",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address_ciphertext": {
+          "name": "address_ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address_key_id": {
+          "name": "address_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "host": {
+          "name": "host",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shown_at": {
+          "name": "shown_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tried_at": {
+          "name": "tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failures": {
+          "name": "failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_code": {
+          "name": "last_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "events_found": {
+          "name": "events_found",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "events_left_off": {
+          "name": "events_left_off",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "outside_calendar_added_by_staff_user_id_fk": {
+          "name": "outside_calendar_added_by_staff_user_id_fk",
+          "tableFrom": "outside_calendar",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "outside_calendar_name_length": {
+          "name": "outside_calendar_name_length",
+          "value": "char_length(\"outside_calendar\".\"name\") between 1 and 120"
+        },
+        "outside_calendar_counts": {
+          "name": "outside_calendar_counts",
+          "value": "\"outside_calendar\".\"failures\" >= 0 and \"outside_calendar\".\"events_found\" >= 0 and \"outside_calendar\".\"events_left_off\" >= 0"
+        },
+        "outside_calendar_code_while_failing": {
+          "name": "outside_calendar_code_while_failing",
+          "value": "(\"outside_calendar\".\"failures\" = 0) = (\"outside_calendar\".\"last_code\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.outside_calendar_event": {
+      "name": "outside_calendar_event",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "place": {
+          "name": "place",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "details": {
+          "name": "details",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_on": {
+          "name": "starts_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_on": {
+          "name": "ends_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "all_day": {
+          "name": "all_day",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled": {
+          "name": "cancelled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "outside_calendar_event_calendar_ix": {
+          "name": "outside_calendar_event_calendar_ix",
+          "columns": [
+            {
+              "expression": "calendar_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "outside_calendar_event_calendar_id_outside_calendar_id_fk": {
+          "name": "outside_calendar_event_calendar_id_outside_calendar_id_fk",
+          "tableFrom": "outside_calendar_event",
+          "tableTo": "outside_calendar",
+          "columnsFrom": [
+            "calendar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "outside_calendar_event_days": {
+          "name": "outside_calendar_event_days",
+          "value": "\"outside_calendar_event\".\"ends_on\" >= \"outside_calendar_event\".\"starts_on\""
+        },
+        "outside_calendar_event_times": {
+          "name": "outside_calendar_event_times",
+          "value": "(\"outside_calendar_event\".\"all_day\" and \"outside_calendar_event\".\"starts_at\" is null and \"outside_calendar_event\".\"ends_at\" is null) or (not \"outside_calendar_event\".\"all_day\" and \"outside_calendar_event\".\"starts_at\" is not null and (\"outside_calendar_event\".\"ends_at\" is not null or \"outside_calendar_event\".\"ends_on\" = \"outside_calendar_event\".\"starts_on\"))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.outside_calendar_left_out": {
+      "name": "outside_calendar_left_out",
+      "schema": "",
+      "columns": {
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "outside_calendar_left_out_calendar_id_outside_calendar_id_fk": {
+          "name": "outside_calendar_left_out_calendar_id_outside_calendar_id_fk",
+          "tableFrom": "outside_calendar_left_out",
+          "tableTo": "outside_calendar",
+          "columnsFrom": [
+            "calendar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "outside_calendar_left_out_calendar_id_title_pk": {
+          "name": "outside_calendar_left_out_calendar_id_title_pk",
+          "columns": [
+            "calendar_id",
+            "title"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -7898,12 +7958,6 @@
           "notNull": true,
           "default": "'not_opened'"
         },
-        "signed_in": {
-          "name": "signed_in",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "envelope_id": {
           "name": "envelope_id",
           "type": "text",
@@ -8187,12 +8241,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "signature_request_portal": {
-          "name": "signature_request_portal",
-          "value": "\"signature_request\".\"signed_in\" is distinct from 'portal' or (\"signature_request\".\"envelope_id\" is null and \"signature_request\".\"state\" in ('waiting', 'complete'))"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.signed_form_copy": {
@@ -8378,18 +8427,11 @@
           "primaryKey": false,
           "notNull": false
         },
-        "signed_in": {
-          "name": "signed_in",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'documenso'"
-        },
         "envelope_id": {
           "name": "envelope_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "template_id": {
           "name": "template_id",
@@ -8557,10 +8599,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "signed_form_evidence_document": {
-          "name": "signed_form_evidence_document",
-          "value": "(\"signed_form_evidence\".\"signed_in\" = 'portal') = (\"signed_form_evidence\".\"envelope_id\" is null)"
-        },
         "signed_form_evidence_app_records": {
           "name": "signed_form_evidence_app_records",
           "value": "(\"signed_form_evidence\".\"earlier_company_at\" is not null and \"signed_form_evidence\".\"family_id\" is null and \"signed_form_evidence\".\"student_id\" is null) or (\"signed_form_evidence\".\"earlier_company_at\" is null and \"signed_form_evidence\".\"family_id\" is not null and (\"signed_form_evidence\".\"student_id\" is null) = (\"signed_form_evidence\".\"subject_kind\" = 'family'))"

@@ -218,7 +218,7 @@ describe("migrations 0028 and 0029: forms name the app's own families and studen
 
     it("keeps the evidence exactly as it was, every column and every byte, the current company's with the app's records beside it and the earlier company's with none", async () => {
       const after = await q(async (pg) => [...await pg`SELECT * FROM signed_form_evidence ORDER BY id`]);
-      // Every column it had before, as it was: the two new ones aside, and where it was signed (0083), which is Documenso for all of these.
+      // Every column it had before, as it was: the two new ones aside, and where it was signed (0086), which is Documenso for all of these.
       expect(after.map((e) => e.signed_in)).toEqual(after.map(() => "documenso"));
       expect(after.map((e) => Object.fromEntries(Object.entries(e).filter(([column]) => !["family_id", "student_id", "signed_in"].includes(column))))).toEqual(evidenceBefore);
       expect(await q(async (pg) => [...await pg`SELECT * FROM signed_form_file ORDER BY id`])).toEqual(filesBefore);

@@ -30,11 +30,13 @@ export function useBulkSelection(): Bulk {
   return b;
 }
 
-export function BulkSelect({ pageIds, total, noun, actions, children }: {
+export function BulkSelect({ pageIds, total, noun, actions, initial, children }: {
   pageIds: string[]; total?: number; noun: { one: string; many: string }; actions: ReactNode; children: ReactNode;
+  /** The rows ticked as the page opens (a review whose rows are ready to go); none otherwise. */
+  initial?: readonly string[];
 }) {
   const all = total ?? pageIds.length;
-  const [selection, setSelection] = useState<Selection>(NOTHING);
+  const [selection, setSelection] = useState<Selection>(() => (initial ? { ...NOTHING, ids: new Set(initial) } : NOTHING));
   const [menu, setMenu] = useState(false);
   const anchor = useRef<string | null>(null);
   const count = selectedCount(selection, all);

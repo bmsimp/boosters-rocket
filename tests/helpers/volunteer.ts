@@ -1,6 +1,6 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, requirement, volunteerCredit, volunteerEvent, volunteerShift, volunteerShiftRequirement, volunteerSignup } from "@/lib/db/schema";
+import { accountingLink, requirement, volunteerCredit, volunteerEvent, volunteerShift, volunteerShiftRequirement, volunteerSignup, volunteerWaitlist } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { calendarDayIn } from "@/lib/settings/club";
@@ -66,6 +66,16 @@ export async function seedSignup(o: { shiftId: string; familyQboId: string; sign
   return row!;
 }
 
+/** A place in line for a full shift, as a guardian's press leaves it: for themselves or for a student. */
+export async function seedWait(o: { shiftId: string; familyQboId: string; askedBy: string; student?: { qboId: string; name: string }; guardianName?: string; told?: boolean }) {
+  const [row] = await db.insert(volunteerWaitlist).values({
+    shiftId: o.shiftId, familyId: await familyRecord(o.familyQboId), askedBy: o.askedBy, fillerKind: o.student ? "student" : "guardian",
+    fillerParentId: o.student ? null : o.askedBy, studentId: o.student ? await studentRecord(o.student.qboId) : null, fillerName: o.student?.name ?? o.guardianName ?? "A guardian",
+    ...(o.told ? { tell: "opened" as const, triedAt: new Date(), outcome: "sent" as const } : {}),
+  }).returning();
+  return row!;
+}
+
 /**
  * Confirmed credit, as a check-in or staff leave it: a check-in of one sign-up (by the guardian, or `staff_checkin`),
  * or volunteering done outside the portal toward one requirement, with a note only staff see.
@@ -85,12 +95,16 @@ export async function seedOutsideCredit(o: { familyQboId: string; requirementId:
 
 /** The event seedTwoFamilies() gives the club: its name and shift are the club's, shown to everyone. */
 export const TWO_FAMILY_EVENT = "Marching band car wash";
+/** The event whose one shift both families wait for: past its turnover, with a place that opened and both told, so the worker has nothing to do. */
+export const TWO_FAMILY_WAIT_EVENT = "Uniform return table";
 /** The optional volunteer requirement seedTwoFamilies() adds to its season's last step, in hours: the shared shift counts toward it. */
 export const TWO_FAMILY_HOURS = "Spring volunteer hours";
 
 export type FamilyVolunteer = {
   /** The shift both families are signed up for, and its check-in code. */
   shiftId: string; code: string;
+  /** This family's place in line for the shift of TWO_FAMILY_WAIT_EVENT. */
+  waitId: string;
   /** Strings that belong to this family's sign-up and credit alone: their ids, a staff note. */
   markers: string[];
   /** What this family's parent must find on the Volunteer page: the event, the count every family sees, and their own sign-up and credit. */
@@ -108,7 +122,7 @@ export type FamilyVolunteer = {
  * signs up its first student, family B its parent. Each parent must see the count, "2 of 4 places filled", and their
  * own sign-up, and nothing of the other's. With the season (seedTwoFamilySeason), the shift counts toward an optional
  * volunteer requirement in its last step (TWO_FAMILY_HOURS, six hours each family); A's student is checked in, and B
- * has two hours done outside the portal, credited by staff with a note only staff see (v1 spec §12 invariant 8).
+ * has two hours done outside the portal, credited by staff with a note only staff see (v1 spec §12 invariant 8). Each family also waits for the one shift of a second event (TWO_FAMILY_WAIT_EVENT).
  */
 export async function seedTwoFamilyVolunteering(a: { spec: ParentFamilySpec; parentId: string }, b: { spec: ParentFamilySpec; parentId: string }, season?: SeededSeason): Promise<{ a: FamilyVolunteer; b: FamilyVolunteer }> {
   const stepId = season ? Object.values(season.stepIds).at(-1) : undefined;
@@ -120,14 +134,17 @@ export async function seedTwoFamilyVolunteering(a: { spec: ParentFamilySpec; par
   const forA = await seedSignup({ shiftId: shift!.id, familyQboId: a.spec.family.qboId, signedUpBy: a.parentId, student });
   const forB = await seedSignup({ shiftId: shift!.id, familyQboId: b.spec.family.qboId, signedUpBy: b.parentId, guardianName: b.spec.parent.name });
   const checkedIn = await seedCheckIn({ signupId: forA.id, familyQboId: a.spec.family.qboId, by: a.parentId });
+  const { shifts: [full] } = await seedEvent({ name: TWO_FAMILY_WAIT_EVENT, inDays: 2, location: "Band hall lobby", shifts: [{ startsAt: "09:00", endsAt: "10:00", places: 1, role: "Sorting" }] });
+  const waitA = await seedWait({ shiftId: full!.id, familyQboId: a.spec.family.qboId, askedBy: a.parentId, student, told: true });
+  const waitB = await seedWait({ shiftId: full!.id, familyQboId: b.spec.family.qboId, askedBy: b.parentId, guardianName: b.spec.parent.name, told: true });
   const note = "Drove the instrument trailer to state QB91";
   const outside = hours ? await seedOutsideCredit({ familyQboId: b.spec.family.qboId, requirementId: hours.id, minutes: 120, note }) : null;
   const page = [TWO_FAMILY_EVENT, "2 of 4 places filled"];
   return {
-    a: { shiftId: shift!.id, code: shift!.checkinCode, markers: [forA.id, checkedIn.id], page: [...page, `${student.name} is doing this one`, "Checked in"],
+    a: { shiftId: shift!.id, code: shift!.checkinCode, markers: [forA.id, checkedIn.id, waitA.id], waitId: waitA.id, page: [...page, `Take ${student.name} off the waitlist`, `${student.name} is doing this one`, "Checked in"],
       checkIn: [student.name, "Checked in"], shift: ["Signed up from your family", `${student.name} (checked in)`], staffOnly: [] },
-    b: { shiftId: shift!.id, code: shift!.checkinCode, markers: [forB.id, ...(outside ? [outside.id, note, "Added by the club"] : [])],
-      page: [...page, "You&#x27;re doing this one", ...(outside ? ["Added by the club", `2 hours toward ${TWO_FAMILY_HOURS}`] : [])],
+    b: { shiftId: shift!.id, code: shift!.checkinCode, markers: [forB.id, waitB.id, ...(outside ? [outside.id, note, "Added by the club"] : [])],
+      waitId: waitB.id, page: [...page, "Leave the waitlist", "You&#x27;re doing this one", ...(outside ? ["Added by the club", `2 hours toward ${TWO_FAMILY_HOURS}`] : [])],
       checkIn: ["You", "Not checked in yet"], shift: ["Signed up from your family"], staffOnly: outside ? [note] : [] },
   };
 }
