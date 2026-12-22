@@ -1,6 +1,6 @@
 # Signing in the portal, and signing services as plugins — design
 
-**Status:** drafted on 2026-12-21 for the owner to approve. Nothing in it is built.
+**Status:** approved by the owner on 2026-12-21, with every recommendation in section 11. Nothing in it is built.
 **Asked for by:** the owner, on 2026-12-21 (issue #261): forms signed in the portal itself (#266), then Documenso as a
 plugin, then a second service (#268), all in one spec, built in that order.
 **Mock:** `design/mocks/signing/index.html` (open it from a checkout).
@@ -32,7 +32,7 @@ On a form requirement's page, the card "The form to sign" gets a choice, **How i
 - **Signed in Documenso**: "Families sign a PDF you set up in Documenso.", by the name of the signing service that is on. Left out while none is on.
 
 With the first, staff write the words in the editor club messages use (`RichTextEditor`): headings, bold, italic,
-underline, lists and links. No pictures and no files (open question 1). The server rebuilds the words from the same
+underline, lists and links. No pictures and no files (answer 1). The server rebuilds the words from the same
 allowlist (`checkBody()`, with an empty set of pictures). Staff then choose who must sign, as today, and press **Save the form**.
 The permission is the one that attaches a template today (`SETUP` in `src/app/staff/(app)/seasons/form-actions.ts`).
 
@@ -73,7 +73,7 @@ The press sends the request's id, the version on the screen and the typed name. 
 - stores the signature, the state and the audit rows in one transaction.
 
 A second press changes nothing. Presses are counted under the limit opens have today (`form_open_parent`). The typed name doesn't have to match the name on file
-(open question 4): both are kept.
+(answer 4): both are kept.
 
 There is no **Decline** button. A guardian who won't sign simply doesn't, and the consent text already offers paper.
 
@@ -178,7 +178,7 @@ forms that is before the press.
 
 ## 6. The second service: DocuSeal
 
-Recommended over SignWell (open question 3). From each service's own documentation, read on 2026-12-21:
+Chosen over SignWell (answer 3). From each service's own documentation, read on 2026-12-21:
 
 | What the portal needs | DocuSeal | SignWell |
 | --- | --- | --- |
@@ -250,11 +250,11 @@ staff, notaries, medical information (#270), removing Documenso from `deploy/`, 
 - **DocuSeal's prices and rules** are its own and can change.
 - **A lawyer** hasn't seen a record. One should read a sample before the first club uses it; the runbook gets that check.
 
-## 11. Open questions for the owner
+## 11. The owner's answers
 
-Each has a recommendation, which stands if you raise no change.
+Answered on 2026-12-21, each as recommended.
 
-| # | Question | Recommended | Why |
+| # | Question | Answer | Why |
 | --- | --- | --- | --- |
 | 1 | May staff attach a PDF in place of writing the words? | No, words only at first | A phone's browser often shows only a PDF's first page, so a parent could sign what they never saw. A club with a PDF pastes its words in |
 | 2 | Is the signed copy a page to print, or a PDF? | A page to print, and the words in the email | A PDF needs a new dependency, and proves nothing the record doesn't |
