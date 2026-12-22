@@ -55,13 +55,13 @@ export async function listItems(tx?: Tx): Promise<Item[]> {
 }
 
 /**
- * The items the portal itself changed in QuickBooks since `at` (Change in QuickBooks, ../store/item-change.ts), by the
- * database's clock: an answer asked for before then may still hold their old words and price, so it never takes the
- * place of what QuickBooks answered to the change. A time ahead of the clock counts for nothing.
+ * The items whose words the store took from QuickBooks since `at` for a change staff asked for (Change in QuickBooks,
+ * ../store/item-change.ts), whether it was made or refused as someone had changed the item there, by the database's clock: an answer asked for before then may still hold their old words and price, so it never takes the
+ * place of what QuickBooks answered then. A time ahead of the clock counts for nothing.
  */
 export async function itemsChangedSince(tx: Tx, realmId: string, at: string): Promise<string[]> {
-  const rows = await tx.select({ id: sql<string>`${writeQueue.request}->>'itemQboId'` }).from(writeQueue).where(and(eq(writeQueue.realmId, realmId), eq(writeQueue.state, "done"),
-    sql`${writeQueue.request}->>'op' = 'store_item_update'`, sql`${writeQueue.finishedAt} > ${at}::timestamptz`, sql`${writeQueue.finishedAt} <= clock_timestamp()`));
+  const rows = await tx.select({ id: sql<string>`${writeQueue.request}->>'itemQboId'` }).from(writeQueue).where(and(eq(writeQueue.realmId, realmId),
+    sql`${writeQueue.request}->>'op' = 'store_item_update'`, sql`(${writeQueue.request}->>'keptAt')::timestamptz > ${at}::timestamptz`, sql`(${writeQueue.request}->>'keptAt')::timestamptz <= clock_timestamp()`));
   return [...new Set(rows.map((r) => r.id))];
 }
 

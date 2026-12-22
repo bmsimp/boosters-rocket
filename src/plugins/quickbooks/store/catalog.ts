@@ -69,7 +69,7 @@ export async function readStoreCatalog(o: { asked: boolean; now: Date; signal?: 
   }));
 }
 
-/** The items Change in QuickBooks changed since `at`, as QuickBooks answered (the slot's `changedSince`). */
+/** The items Change in QuickBooks took from QuickBooks since `at`, as it answered (the slot's `changedSince`). */
 export async function changedSince(tx: Tx, realmId: string, at: string): Promise<Map<string, { name: string; description: string; priceCents: number | null }>> {
   const ids = await itemsChangedSince(tx, realmId, at);
   if (ids.length === 0) return new Map();

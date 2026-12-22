@@ -144,6 +144,34 @@ describe("Change in QuickBooks", () => {
     expect((await audits("quickbooks.item.changed"))[0]!.after).toMatchObject({ how: "found" });
   });
 
+  it("a change that was made, its answer lost, and then undone in QuickBooks isn't sent over that", async () => {
+    stub.loseItemAnswer = true;
+    await change({ price: "20" });
+    expect(there("11").UnitPrice).toBe(20);
+    Object.assign(there("11"), { UnitPrice: 18, SyncToken: "5" });
+    await worker();
+    expect(there("11").UnitPrice).toBe(18);
+    expect(posts()).toHaveLength(1);
+    expect(await queued()).toMatchObject({ state: "stuck", lastCode: "item_moved_on" });
+  });
+
+  it("two presses at once on one item send one change", async () => {
+    const [a, b] = await Promise.all([change({ price: "20" }), change({ price: "21" })]);
+    expect([a.ok, b.ok].sort()).toEqual([false, true]);
+    expect(posts()).toHaveLength(1);
+    expect(await sizeOf("11")).toMatchObject({ priceCents: there("11").UnitPrice as number * 100 });
+  });
+
+  it("takes what the item was from its own list, never from the page", async () => {
+    stub.failNext = 1;
+    expect(await change({ price: "20", name: "Not its name" }, "11", { ...SHIRT, name: "Not its name" })).toMatchObject({ ok: true, status: "waiting" });
+    expect((await queued()).request).toMatchObject({ was: { name: "T-shirt" }, change: { priceCents: 2000 } });
+    // A field staff changed that the list has moved on from since the Drawer opened: they look again, nothing asked.
+    const from = stub.apiCalls().length;
+    expect(await change({ price: "160" }, "12", { name: "Band camp", price: "140.00", description: "", tax: "exempt" })).toMatchObject({ ok: false, errors: [expect.stringContaining("Someone changed this item")], now: { price: "150.00" } });
+    expect(stub.apiCalls()).toHaveLength(from);
+  });
+
   it("is sent again when the first try never reached QuickBooks", async () => {
     stub.failNext = 1; // the read
     expect(await change({ price: "20" })).toMatchObject({ ok: true, status: "waiting" });
@@ -186,11 +214,45 @@ describe("Change in QuickBooks", () => {
     expect((await loadOpenWrites())[0]!.words).toBe("Change the store item “T-shirt” in QuickBooks: price from $18.00 to $20.00");
     expect(await change({ price: "21" })).toEqual({ ok: false, errors: ["An earlier change to T-shirt needs a look on Reconciliation first."] });
     const id = (await queued()).id;
-    stub.itemFault = null;
     expect((await tryAgainNow(id, op())).ok).toBe(true);
-    await db.update(writeQueue).set({ state: "stuck" });
+    stub.itemFault = "6000";
+    await worker();
+    expect(await queued()).toMatchObject({ state: "stuck" });
     expect(await giveUp(id, "Priced by hand", op())).toEqual({ ok: true, message: "Given up, so nothing more will be sent. If QuickBooks did make the change, it shows on Store items after the next read." });
+    stub.itemFault = null;
     expect(await change({ price: "21" })).toMatchObject({ ok: true });
+  });
+
+  it("tried again after a refusal, it goes through, though the item changed there meanwhile in another field", async () => {
+    stub.failNext = 1;
+    await change({ price: "20" });
+    stub.itemFault = "6000";
+    await worker();
+    stub.itemFault = null;
+    Object.assign(there("11"), { Name: "Marching T-shirt", SyncToken: "9" });
+    expect((await tryAgainNow((await queued()).id, op())).ok).toBe(true);
+    await worker();
+    expect(await queued()).toMatchObject({ state: "done" });
+    expect(there("11")).toMatchObject({ UnitPrice: 20, Name: "Marching T-shirt" });
+  });
+
+  it("a read that began before a refused change can't put the old price back over what staff were shown", async () => {
+    const old = stub.items.map((i) => ({ ...i }));
+    stub.beforeItemsAnswer = async () => { stub.beforeItemsAnswer = null; Object.assign(there("11"), { UnitPrice: 25, SyncToken: "4" }); expect(await change({ price: "20" })).toMatchObject({ ok: false, now: { price: "25.00" } }); return old; };
+    expect((await syncCatalog(quickbooks)).ok).toBe(true);
+    expect(await listRow("11")).toMatchObject({ unitPriceCents: 2500 });
+    expect(await sizeOf("11")).toMatchObject({ priceCents: 2500 });
+  });
+
+  it("an item with no price that staff have just priced isn't taken out by a read that began before", async () => {
+    await show("11");
+    await db.update(qboItem).set({ unitPriceCents: null }).where(eq(qboItem.qboId, "11"));
+    there("11").UnitPrice = undefined;
+    const old = stub.items.map((i) => ({ ...i }));
+    stub.beforeItemsAnswer = async () => { stub.beforeItemsAnswer = null; expect(await change({ price: "20" }, "11", { ...SHIRT, price: "" })).toMatchObject({ ok: true }); return old; };
+    expect((await syncCatalog(quickbooks)).ok).toBe(true);
+    expect(await storeRow("11")).toMatchObject({ goneAt: null, shown: true });
+    expect(await sizeOf("11")).toMatchObject({ priceCents: 2000 });
   });
 
   it("a read that began before the change can't put the old price back", async () => {
@@ -237,11 +299,12 @@ describe("Change in QuickBooks", () => {
     await db.insert(requirement).values([
       { stepId: step!.id, kind: "payment", title: "Band camp fee", appliesTo: "student", position: 1, itemQboId: "12" },
       { stepId: step!.id, kind: "volunteer", title: "Shifts with no buy-out", appliesTo: "family", amount: 2, amountUnit: "shifts", position: 2, itemQboId: "12" },
+      { stepId: step!.id, kind: "volunteer", title: "Concession shifts", appliesTo: "family", amount: 2, amountUnit: "shifts", position: 3, itemQboId: "12", buyoutUnitCents: 2500 },
     ]);
     asStaff(keeper);
-    expect(await renderPage(StoreItemsPage)).toContain("Also used for Band camp fee, Spring 2027. A change here changes it there too.");
+    expect(await renderPage(StoreItemsPage)).toContain("Also used for Band camp fee, Spring 2027; Concession shifts, Spring 2027. A change here changes it there too.");
     expect(await change({ price: "160" }, "12", { name: "Band camp", price: "150.00", description: "", tax: "exempt" })).toMatchObject({ ok: true });
-    expect((await audits("quickbooks.item.changed"))[0]!.after).toMatchObject({ usedFor: ["Band camp fee, Spring 2027"] });
+    expect((await audits("quickbooks.item.changed"))[0]!.after).toMatchObject({ usedFor: ["Band camp fee, Spring 2027", "Concession shifts, Spring 2027"] });
   });
 
   it("draws no form while QuickBooks can't take a change, and refuses the press", async () => {
@@ -256,6 +319,7 @@ describe("Change in QuickBooks", () => {
     await change({ price: "20" });
     await clearRosterOfOtherCompany("9130000000000099", { actor: op().actor, ip: null });
     expect(await queued()).toMatchObject({ state: "given_up" });
+    await worker();
     expect(posts()).toEqual([]);
   });
 

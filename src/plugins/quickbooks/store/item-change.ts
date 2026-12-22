@@ -153,9 +153,8 @@ export async function askItemChange(itemQboId: string, typed: ItemForm, was: Ite
   if (!isQboId(itemQboId)) return refuse(CHANGE_COPY.gone);
   const c = checkChange(typed, was);
   if (!c.ok) return c;
-  const write: StoreItemChange = { op: "store_item_update", itemQboId, was: c.was, change: c.change };
-  if (changedKeys(write).length === 0) return refuse(CHANGE_COPY.nothing);
-  const queued = await db.transaction(async (tx): Promise<Item | ChangeDone> => {
+  if (Object.keys(c.change).length === 0) return refuse(CHANGE_COPY.nothing);
+  const queued = await db.transaction(async (tx): Promise<Item | ChangeDone | { taken: string; realmId: string }> => {
     await tx.execute(sql`set local lock_timeout = '10s'`);
     await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
     await tx.execute(sql`set local lock_timeout to default`);
@@ -167,15 +166,21 @@ export async function askItemChange(itemQboId: string, typed: ItemForm, was: Ite
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_item_update'), hashtext(${itemQboId}))`);
     const [open] = await tx.select({ state: writeQueue.state }).from(writeQueue).where(and(eq(writeQueue.realmId, realmId), inArray(writeQueue.state, ["waiting", "stuck"]),
       sql`${writeQueue.request}->>'op' = 'store_item_update'`, sql`${writeQueue.request}->>'itemQboId' = ${itemQboId}`)).limit(1);
-    if (open?.state === "stuck") return refuse(`An earlier change to ${c.was.name} needs a look on Reconciliation first.`);
-    if (open) return refuse(`A change to ${c.was.name} is already on its way to QuickBooks. You can change it again once QuickBooks has it.`);
+    const [kept] = await tx.select({ name: qboItem.name, priceCents: qboItem.unitPriceCents, description: qboItem.description, taxable: qboItem.taxable }).from(qboItem)
+      .where(and(eq(qboItem.qboId, itemQboId), eq(qboItem.realmId, realmId)));
+    if (!kept) return refuse(CHANGE_COPY.gone);
+    if (open?.state === "stuck") return refuse(`An earlier change to ${kept.name} needs a look on Reconciliation first.`);
+    if (open) return refuse(`A change to ${kept.name} is already on its way to QuickBooks. You can change it again once QuickBooks has it.`);
     const sold = await soldAs(tx, itemQboId);
-    const [kept] = await tx.select({ id: qboItem.qboId }).from(qboItem).where(and(eq(qboItem.qboId, itemQboId), eq(qboItem.realmId, realmId)));
-    if (!sold || !kept) return refuse(CHANGE_COPY.gone);
+    if (!sold) return refuse(CHANGE_COPY.gone);
+    // What the item was comes from the list, never from the browser. Where the Drawer showed something else in a field
+    // staff changed, the list has been read since: they look again, and QuickBooks needn't be asked.
+    const write: StoreItemChange = { op: "store_item_update", itemQboId, was: kept, change: c.change };
+    if (!reads(write, kept, c.was)) return { ...refuse(CHANGE_COPY.movedOn), now: formOf(kept) };
     if (c.change.name !== undefined) {
       const [taken] = await tx.select({ id: qboItem.qboId }).from(qboItem)
         .where(and(eq(qboItem.realmId, realmId), sql`${qboItem.qboId} <> ${itemQboId}`, sql`lower(${qboItem.name}) = lower(${c.change.name})`)).limit(1);
-      if (taken) return refuse(ITEM_COPY.taken(c.change.name, await freeName(c.change.name, realmId)));
+      if (taken) return { taken: c.change.name, realmId };
     }
     const [item] = await tx.insert(writeQueue).values({ realmId, request: write, targetQboId: null, familyId: null, studentId: null, sent: false, tries: 0, lastCode: null,
       nextTryAt: new Date(Date.now() + LEASE_MS), askedBy: o.staffUserId, askedByLabel: o.actor.label }).returning();
@@ -183,6 +188,7 @@ export async function askItemChange(itemQboId: string, typed: ItemForm, was: Ite
       before: inWords(write, write.was), after: { ...inWords(write, write.change), ...(await auditExtra(tx, item!, write)) } }, tx);
     return item!;
   });
+  if ("taken" in queued) return refuse(ITEM_COPY.taken(queued.taken, await freeName(queued.taken, queued.realmId)));
   if ("ok" in queued) return queued;
   let r: Tried;
   try { r = await sendItemChange(queued, new Date(), { mayWait: false, actor: o.actor }); } catch { r = { step: "waiting" }; }
@@ -236,16 +242,21 @@ async function keep(tx: Tx, realmId: string, itemQboId: string, live: StoreItemF
   return { storeItemId, seen };
 }
 
+/** The change with the time the store took the item's words for it, which a read asked for earlier is held against (itemsChangedSince()). */
+const keptNow = sql`${writeQueue.request} || jsonb_build_object('keptAt', clock_timestamp())`;
+
 /**
  * The change isn't made. At the press (`told`) the staff member reads why, so the queue's item is closed; on the
  * worker's try nobody is there to tell, so it is stuck, on Reconciliation and on its row. `live`, when QuickBooks was
- * read and holds something else, is kept in the store, so staff look at the item as it stands.
+ * read and holds something else, is kept in the store, so staff look at the item as it stands. This try's send, if it
+ * came to one, changed nothing, so whether the item may have been sent is as it was before it.
  */
 async function refused(item: Item, w: StoreItemChange, code: string, actor: Actor, told: boolean, live?: StoreItemFields): Promise<Tried> {
   const went = await db.transaction(async (tx) => {
     if (!(await lockForFinish(tx, item)) || (await getRosterSource(tx)) !== item.realmId) return false;
     const now = new Date(), state = told ? "given_up" as const : "stuck" as const;
-    await tx.update(writeQueue).set({ state, lastCode: short(code), tries: item.tries + 1, lastTriedAt: now, nextTryAt: null, finishedAt: told ? now : null, updatedAt: now }).where(eq(writeQueue.id, item.id));
+    await tx.update(writeQueue).set({ state, sent: item.sent, lastCode: short(code), tries: item.tries + 1, lastTriedAt: now, nextTryAt: null, finishedAt: told ? now : null, updatedAt: now,
+      ...(live ? { request: keptNow } : {}) }).where(eq(writeQueue.id, item.id));
     const storeItemId = live ? (await keep(tx, item.realmId, w.itemQboId, live)).storeItemId : (await soldAs(tx, w.itemQboId))?.id ?? null;
     await writeAudit({ actor, action: "roster.write.refused", targetType: "write_queue", targetId: item.id,
       before: { state: item.state, tries: item.tries }, after: { state, code: short(code), op: w.op } }, tx);
@@ -257,16 +268,15 @@ async function refused(item: Item, w: StoreItemChange, code: string, actor: Acto
 }
 
 /**
- * QuickBooks has the change: the queue's item done, and the store as QuickBooks answered, in one transaction. When it
- * finished is the database's clock's, which a read asked for earlier is held against (itemsChangedSince()). One given up
- * meanwhile changes nothing: the next read of QuickBooks brings the change in.
+ * QuickBooks has the change: the queue's item done, and the store as QuickBooks answered, in one transaction. One given
+ * up meanwhile changes nothing: the next read of QuickBooks brings the change in.
  */
 async function finished(item: Item, w: StoreItemChange, live: StoreItemFields, how: "sent" | "found", actor: Actor): Promise<Tried> {
   return db.transaction(async (tx): Promise<Tried> => {
     if (!(await lockForFinish(tx, item)) || (await getRosterSource(tx)) !== item.realmId) return { step: "stuck" };
     const { storeItemId, seen } = await keep(tx, item.realmId, w.itemQboId, live);
     await tx.update(writeQueue).set({ state: "done", lastIntuitTid: null, resultQboId: w.itemQboId, tries: item.tries + 1, lastTriedAt: new Date(), nextTryAt: null,
-      finishedAt: sql`clock_timestamp()`, updatedAt: new Date() }).where(eq(writeQueue.id, item.id));
+      finishedAt: new Date(), updatedAt: new Date(), request: keptNow }).where(eq(writeQueue.id, item.id));
     await writeAudit({ actor, action: "roster.write.done", targetType: "write_queue", targetId: item.id,
       before: { state: item.state, tries: item.tries }, after: { state: "done", how, tries: item.tries + 1, op: w.op, resultQboId: w.itemQboId } }, tx);
     await writeAudit({ actor, action: "quickbooks.item.changed", targetType: "store_item", targetId: storeItemId ?? undefined,
@@ -277,8 +287,8 @@ async function finished(item: Item, w: StoreItemChange, live: StoreItemFields, h
 
 /**
  * One try of a queued change: the worker's queue job (`mayWait`) and the try made at once. One read of that item, then
- * at most one write. A lost answer needs nothing of its own: the next try's read shows whether QuickBooks has the change,
- * and the version keeps a late one from landing twice.
+ * at most one write. After a lost answer the next try's read shows whether QuickBooks has the change; it is sent again
+ * only from the very version it was sent with, so a late one can't land twice, nor over a change made there since.
  */
 export async function sendItemChange(item: Item, now: Date, o: { mayWait: boolean; actor?: Actor }): Promise<Tried> {
   const w = item.request;
@@ -298,8 +308,11 @@ export async function sendItemChange(item: Item, now: Date, o: { mayWait: boolea
   if (!live || syncToken === null) return tryFailed(item, "check_bad_answer", item.sent, now, actor);
   if (reads(w, live, w.change)) return finished(item, w, live, "found", actor);
   if (!reads(w, live, w.was)) return refused(item, w, MOVED_ON, actor, told, live);
+  // It may have been sent before, and the item has changed there since: that send may have been made and then undone, by
+  // someone who meant to. It isn't sent over that.
+  if (item.sent && w.sentVersion !== undefined && w.sentVersion !== syncToken) return refused(item, w, MOVED_ON, actor, told, live);
   // Marked as maybe sent before it goes, only while it is still waiting: one given up meanwhile sends nothing.
-  const [still] = await db.update(writeQueue).set({ sent: true, updatedAt: new Date() }).where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting"))).returning({ id: writeQueue.id });
+  const [still] = await db.update(writeQueue).set({ sent: true, request: { ...w, sentVersion: syncToken }, updatedAt: new Date() }).where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting"))).returning({ id: writeQueue.id });
   if (!still) return { step: "stuck" };
   let answer: Record<string, unknown>;
   try {

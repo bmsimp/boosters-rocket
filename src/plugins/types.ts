@@ -478,8 +478,9 @@ export type Slots = {
     /** For a source that takes an order's pieces out of its count before the portal lets go of them (QuickBooks): how its counts and the portal's holds fit together. Left out: `stock` as given. */
     counts?: StoreCounts;
     /**
-     * The items the portal itself changed at the source since `at` (Change in QuickBooks), as the source answered: their
-     * words and price stand over those of a read asked for before then, which may be the old ones.
+     * The items the store took from the source one at a time since `at` (Change in QuickBooks), as the source answered:
+     * their words and price stand over those of a read asked for before then, which may be the old ones, and one with a
+     * price isn't gone for being missing from that read.
      */
     changedSince?(tx: Tx, scope: string, at: string): Promise<Map<string, { name: string; description: string; priceCents: number | null }>>;
     /** What part of the last read didn't work, in words for the staff member who pressed for it; null when all of it did. */

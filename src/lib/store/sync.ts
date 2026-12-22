@@ -139,6 +139,8 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
         if (c) items[at] = { ...i, name: sourceText(c.name, 200, { oneLine: true }) || i.name, description: sourceText(c.description, 4000),
           options: i.options.map((op) => ({ ...op, priceCents: c.priceCents !== null && c.priceCents > 0 ? c.priceCents : op.priceCents })) };
       });
+      // One the read left out as it had no price then, which staff have priced since, is still sold.
+      for (const [id, c] of changed) if (c.priceCents !== null && c.priceCents > 0) given.add(id);
     }
     const now = new Date();
     // What to keep as the stock of a size its source counts: what is left to promise, and what the size's own open
