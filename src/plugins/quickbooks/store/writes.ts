@@ -233,7 +233,7 @@ async function created(item: Item, w: Extract<StoreInvoiceWrite, { op: "store_in
       ...(elsewhere ? { flag: "other_customer" as const } : {}) })
       .where(and(eq(qboStoreInvoice.orderId, r.orderId), inArray(qboStoreInvoice.state, ["being_invoiced", "stuck"]))).returning({ id: qboStoreInvoice.orderId });
     if (!made) {
-      // Ended by a change of company meanwhile: the invoice is named on it, for the treasurer, and nothing else changes.
+      // Ended meanwhile, by a change of company or by staff cancelling the order (./close.ts): the invoice is named on it, for the treasurer, and nothing else changes.
       const [kept] = await tx.update(qboStoreInvoice).set({ invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, updatedAt: new Date() })
         .where(and(eq(qboStoreInvoice.orderId, r.orderId), eq(qboStoreInvoice.state, "ended"), isNull(qboStoreInvoice.invoiceQboId))).returning({ id: qboStoreInvoice.orderId });
       if (kept) await writeAudit({ actor, action: "quickbooks.store_invoice.found_after_ending", targetType: "store_order", targetId: r.orderId,
@@ -581,4 +581,35 @@ export async function cancelStoreInvoice(ref: string): Promise<boolean> {
   if (!item) return false;
   const step = await sendStoreWrite(item, new Date(), { mayWait: true }).catch(() => "waiting" as const);
   return step === "done";
+}
+
+/**
+ * Whether QuickBooks holds an invoice for this order now, read live from the customer it was billed to: staff's close
+ * of an order that can't close itself (./close.ts) asks before it cancels anything. An invoice is the order's by its id
+ * (the row's, or the one a try kept on its queue item) or by the order's id in its note. `gone`: none, or only voided
+ * ones. `stands`: one that isn't voided; when the portal never kept it (its create was given up after it had gone), it
+ * is kept now, so the order carries on by it as any other. `unreadable`: QuickBooks couldn't be asked, is another
+ * company's, or answered an invoice of this order the portal can't read. It never sees one moved to another customer.
+ */
+export async function lookForStoreInvoice(orderId: string, actor: Actor): Promise<"gone" | "stands" | "unreadable"> {
+  const [r] = await db.select().from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, orderId));
+  if (!r || !isQboId(r.customerQboId) || (await writableCompany()) !== r.realmId) return "unreadable";
+  const items = await db.select().from(writeQueue).where(and(sql`${writeQueue.request}->>'op' = 'store_invoice_create'`, sql`${writeQueue.request}->>'orderId' = ${orderId}`));
+  const known = new Set([r.invoiceQboId, ...items.map((i) => i.resultQboId)].filter((id): id is string => id !== null));
+  let raw: Record<string, unknown>[];
+  try {
+    raw = await qboInvoices([r.customerQboId], { reason: "store_orders", realmId: r.realmId, retry: true, failFast: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2) });
+  } catch (e) {
+    if (e instanceof QboError) return "unreadable";
+    throw e;
+  }
+  const ours = raw.filter((i) => known.has(String(i.Id)) || (typeof i.PrivateNote === "string" && i.PrivateNote.includes(`${INVOICE_WRITES.storeNotePrefix}${orderId}`))).map(invoiceOf);
+  if (ours.includes(null)) return "unreadable";
+  const standing = ours.find((i) => i !== null && i.totalCents !== 0);
+  if (!standing) return "gone";
+  const item = items[0];
+  if (r.invoiceQboId === null && r.state === "stuck" && item && isStoreWrite(item.request) && item.request.op === "store_invoice_create") {
+    try { await created(item, item.request, r, standing, "found", actor, false); } catch (e) { if (codeOf(e) !== "55P03") throw e; }
+  }
+  return "stands";
 }

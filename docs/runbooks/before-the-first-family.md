@@ -850,6 +850,9 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
 10. **Leave one unpaid for 7 days.**
     **Pass:** the invoice is voided in QuickBooks and the order closes, its pieces back in the store. An invoice with
     part of it paid is never voided. **If not:** note the invoice's state and Health's Store line.
+    Then make one more order, delete its unpaid invoice in QuickBooks, wait 15 minutes, and on Store orders press
+    **Cancel this order** on it. **Pass:** the button wasn't there before the invoice was deleted; the order is
+    cancelled, and its pieces are back in the store. **If not:** note the words shown.
 
 **The booster table**, for the portal's own store with no accounting:
 

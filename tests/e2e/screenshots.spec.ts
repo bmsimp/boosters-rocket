@@ -1139,6 +1139,45 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
   }
 });
 
+// Cancel this order for an order QuickBooks holds no invoice for (issue #188): Store orders with such an order, and its
+// confirm open, at each project's width. The order and its invoice's row are stored here and taken away after; the
+// confirm is closed again, so nothing is cancelled and nothing reaches Intuit.
+test("an order QuickBooks has no invoice for, for the owner to look at", async ({ page }, info) => {
+  const stuck = "57a0e000-0000-4000-8000-0000000000e3";
+  const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  try {
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, pay_plugin, provider_ref, created_at)
+      VALUES (${stuck}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'waiting', 3600, 'quickbooks', ${stuck}, now() - interval '9 days')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${stuck}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 2, 1800)`;
+    await sql`INSERT INTO qbo_store_invoice (order_id, family_id, customer_qbo_id, realm_id, state, invoice_qbo_id, invoice_sync_token, flag)
+      VALUES (${stuck}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'invoiced', '7703', '0', 'missing')`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/store/orders?show=waiting");
+      const row = page.getByRole("row").filter({ hasText: "$36.00" }).filter({ has: page.getByRole("button", { name: /^Cancel this order/ }) }).first();
+      await expect(row).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`store-no-invoice-${scheme}`, info.project.name));
+    }
+    const presses = page.getByRole("button", { name: /^Cancel this order/ });
+    const words = page.getByText("QuickBooks has no invoice for this order.");
+    for (let i = 0; i < await presses.count(); i++) {
+      await presses.nth(i).click();
+      if (await words.isVisible()) break;
+      await page.keyboard.press("Escape");
+    }
+    await expect(words).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/store-no-invoice-confirm-${info.project.name}.png` });
+    await page.getByRole("button", { name: "Keep the order" }).click();
+  } finally {
+    await sql`DELETE FROM qbo_store_invoice WHERE order_id = ${stuck}`;
+    await sql`DELETE FROM store_order_line WHERE order_id = ${stuck}`;
+    await sql`DELETE FROM store_order WHERE id = ${stuck}`;
+  }
+});
+
 // The QuickBooks-native store, slice Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9): Items
 // from QuickBooks with the seed's portal items listed as items from before, three sweatpants ticked (light, dark and at
 // 2560), Group as sizes open on them, Change store details, and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,

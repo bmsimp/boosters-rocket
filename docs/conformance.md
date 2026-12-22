@@ -42,8 +42,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 45 | 3 | 2 | 3 | 3 |
-| **All** | **279** | **9** | **2** | **22** | **7** |
+| The club store | 46 | 3 | 2 | 3 | 3 |
+| **All** | **280** | **9** | **2** | **22** | **7** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -519,6 +519,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.54 | How often the portal asks QuickBooks for the store's items (9.8) | Built | `src/lib/store/pace.ts`; `store-read-costs.test.ts` "nothing shown: the items, accounts and preferences once each", "one item shown: the items each hour…", "a waiting order is checked every 15 minutes…" |
 | S.55 | Turning QuickBooks off waits for open orders; a change of company ends the old one's items and invoices (9.2, 9.3) | Built | `store-quickbooks.test.ts` "is refused while a store order waits to be paid through QuickBooks", "ends every live store invoice of the earlier company…"; `store-qbo-native.test.ts` "ends the earlier company's items at a change of company…" |
 | S.56 | Against the Intuit sandbox: an invoice with a Pay link, paid there and read paid; voided after 7 days; an item made there with its account and tax (6, P3 and Q1) | Owner check | The check of the portal's requests makes a store order's invoice ("Making a store order's invoice"), but no item; `docs/runbooks/before-the-first-family.md`, part 9, checks 7 to 10 |
+| S.57 | Staff cancel an order QuickBooks holds no invoice for, asked first, and its stock returns (issue #188) | Built | `src/plugins/quickbooks/store/close.ts`; `store-quickbooks-close.test.ts` "is cancelled with its stock given back, audited…", "is kept when QuickBooks holds the invoice again…", "is kept while QuickBooks can't be asked…", "is kept when QuickBooks made it after all…" |
 
 ### Its move into QuickBooks
 
