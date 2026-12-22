@@ -26,7 +26,7 @@ export async function SecretExpiryWarning() {
       ))}</ul>
       <p className="box-foot">
         {parents.length < items.length && <LinkButton plain variant="outlined" href="/staff/settings/sign-in">Open sign-in settings</LinkButton>}
-        {parents.map((i) => <LinkButton key={i.key} plain variant="outlined" href={`/staff/settings/${i.key}/setup`}>{usesCertificate(i.key) ? "Replace the Microsoft certificate" : "Enter a new Google secret"}</LinkButton>)}
+        {parents.map((i) => <LinkButton key={i.key} plain variant="outlined" href={`/staff/settings/${i.key}/setup#${usesCertificate(i.key) ? "pp-cert-h" : "pp-values-h"}`}>{usesCertificate(i.key) ? "Replace the Microsoft certificate" : "Enter a new Google secret"}</LinkButton>)}
       </p>
     </Notice>
   );
