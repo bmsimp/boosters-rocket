@@ -17,6 +17,7 @@ import { newestAuditAt } from "@/lib/audit/query";
 import { agentBeat, answering } from "@/lib/backups/status";
 import { lastBackup } from "@/lib/health/backup";
 import { BACKUP_OLD_MS } from "@/lib/health/report";
+import { portalSigninOn } from "@/lib/staff/signin/state";
 import { credentialStanding } from "../secret-expiry-rule";
 import type { IntegrationKey, PageKey, SettingsItem } from "./sections";
 import { registrationView } from "@/lib/connect/registration";
@@ -45,7 +46,7 @@ export function ago(at: Date, now = new Date()): string {
 }
 
 /** The rows of the Integrations page, by the systems they are for. */
-export type IntegrationRowKey = "quickbooks" | "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "square" | "connect";
+export type IntegrationRowKey = "quickbooks" | "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "staff-portal" | "square" | "connect";
 export type IntegrationRow = {
   key: IntegrationRowKey; item: IntegrationKey; name: string; does: string; status: Status;
   /** A second label beside the name ("Sandbox"), or null. */
@@ -101,14 +102,14 @@ export const mailRows = cache(async (): Promise<IntegrationRow[]> => {
 });
 
 /**
- * Staff sign-in's two rows. While neither provider works nobody can sign in as staff, so every row that isn't working
+ * Staff sign-in's rows: Microsoft, Google and, while it is on, portal sign-in. While none of them works nobody can sign in as staff, so every row that isn't working
  * needs attention, "Not set up" included: one tone for that state wherever it is shown.
  */
 export const signInRows = cache(async (): Promise<IntegrationRow[]> => {
-  const saved = await providerSummaries();
+  const [saved, portal] = await Promise.all([providerSummaries(), portalSigninOn()]);
   const now = new Date();
   const works = (s: ProviderSummary | undefined) => s !== undefined && ["working", "expiring"].includes(credentialStanding(s, now));
-  const nobody = !saved.some((s) => works(s));
+  const nobody = !portal && !saved.some((s) => works(s));
   const row = (key: "staff-microsoft" | "staff-google", s: ProviderSummary | undefined): IntegrationRow => {
     const cert = key === "staff-microsoft";
     const what = cert ? "Certificate" : "Secret";
@@ -124,7 +125,9 @@ export const signInRows = cache(async (): Promise<IntegrationRow[]> => {
       expires: s?.expiresAt && (standing === "expiring" || standing === "expired") ? { what: standing === "expired" ? `${what} expired` : `${what} expires`, iso: s.expiresAt.toISOString() } : null,
     };
   };
-  return [row("staff-microsoft", saved.find((s) => s.key === "staff-microsoft")), row("staff-google", saved.find((s) => s.key === "staff-google"))];
+  return [row("staff-microsoft", saved.find((s) => s.key === "staff-microsoft")), row("staff-google", saved.find((s) => s.key === "staff-google")),
+    ...(portal ? [{ key: "staff-portal" as const, item: "sign-in" as const, name: "Portal sign-in", status: { tone: "done" as const, words: "On" }, badge: null,
+      href: "/staff/settings/sign-in#staff-portal", does: "Staff sign in with a passkey kept by the portal.", expires: null }] : [])];
 });
 
 /**

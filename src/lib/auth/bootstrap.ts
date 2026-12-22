@@ -14,6 +14,9 @@ export async function adminCount(tx?: Tx): Promise<number> {
   return Number(first?.n ?? 0);
 }
 
+/** The lock every change of who is an Admin takes, first of all its locks but `booster.auth_provider`. */
+export const lockAdmins = (tx: Tx) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.admins'))`);
+
 /** Creates the first Admin while setup is open at the Admin step, if `email` is the Admin email setup recorded and no Admin exists. */
 export async function claimBootstrapAdmin(email: string): Promise<string | null> {
   const got = email.trim().toLowerCase();
