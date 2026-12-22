@@ -96,6 +96,15 @@ const columns = (c: Checked) => ({ words: c.words, capitals: c.words.toUpperCase
 /** What the audit log keeps of a code. */
 const facts = (c: Checked) => ({ code: c.words, ...(c.kind === "amount" ? { amountCents: c.amountCents } : { percent: c.percent }), items: c.itemIds ?? "all", endsOn: c.endsOn, usesMax: c.usesMax, onceEach: c.onceEach });
 
+/**
+ * Before a code is written: one write at a time, so two never take the same word at once, and its items held before the
+ * code is, since saving an item waits on sizes a checkout holds while that checkout waits for its code.
+ */
+async function holdCodes(tx: Tx, itemIds: string[] | null): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.store_codes'))`);
+  if (itemIds) await tx.select({ id: storeItem.id }).from(storeItem).where(inArray(storeItem.id, itemIds)).orderBy(asc(storeItem.id)).for("key share");
+}
+
 /** Why these items can't be the code's: each must be one families see now, or already the code's. Null when they can. */
 async function itemsProblem(tx: Tx, itemIds: string[] | null, had: readonly string[] = []): Promise<Done | null> {
   if (itemIds === null) return null;
@@ -106,7 +115,7 @@ async function itemsProblem(tx: Tx, itemIds: string[] | null, had: readonly stri
 /** Ends any code of this word that is past its last day, so its word can be used again: audited as ended, on its own day. */
 async function endPast(tx: Tx, capitals: string, op: StaffOp): Promise<void> {
   const past = await tx.update(storeCode).set({ endedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(storeCode.capitals, capitals), isNull(storeCode.endedAt), lt(storeCode.endsOn, await clubToday()))).returning({ id: storeCode.id, words: storeCode.words, endsOn: storeCode.endsOn });
+    .where(and(eq(storeCode.capitals, capitals), isNull(storeCode.endedAt), lt(storeCode.endsOn, await clubToday(undefined, tx)))).returning({ id: storeCode.id, words: storeCode.words, endsOn: storeCode.endsOn });
   for (const p of past) {
     await writeAudit({ actor: op.actor, action: "store.code.ended", permission: op.permission, targetType: "store_code", targetId: p.id, after: { code: p.words, why: "past_its_last_day", endsOn: p.endsOn }, ip: op.ip }, tx);
   }
@@ -121,10 +130,11 @@ export async function makeCode(input: CodeInput, staffUserId: string, op: StaffO
   return db.transaction(async (tx): Promise<Done> => {
     await holdStoreWhere(tx);
     if (!(await codesOffered(await storeWhere(tx), tx))) return refuse(NOT_NOW);
+    await holdCodes(tx, r.code.itemIds);
     const problem = await itemsProblem(tx, r.code.itemIds);
     if (problem) return problem;
     await endPast(tx, r.code.words.toUpperCase(), op);
-    // The index of codes not ended refuses a word in use, also when two staff make it at once.
+    // The index of codes not ended refuses a word in use.
     const [row] = await tx.insert(storeCode).values({ ...columns(r.code), madeBy: staffUserId }).onConflictDoNothing().returning({ id: storeCode.id });
     if (!row) return refuse(TAKEN);
     if (r.code.itemIds) await tx.insert(storeCodeItem).values(r.code.itemIds.map((itemId) => ({ codeId: row.id, itemId })));
@@ -136,7 +146,7 @@ export async function makeCode(input: CodeInput, staffUserId: string, op: StaffO
 /** The code, locked, while it is running; null once it has ended. A checkout with it waits for this, and this for it. */
 async function runningCode(tx: Tx, id: string) {
   const [c] = await tx.select().from(storeCode).where(and(eq(storeCode.id, id), isNull(storeCode.endedAt))).for("update");
-  return c && (c.endsOn === null || c.endsOn >= (await clubToday())) ? c : null;
+  return c && (c.endsOn === null || c.endsOn >= (await clubToday(undefined, tx))) ? c : null;
 }
 
 /**
@@ -149,6 +159,7 @@ export async function changeCode(id: string, input: CodeInput, op: StaffOp): Pro
   return db.transaction(async (tx): Promise<Done> => {
     await holdStoreWhere(tx);
     if (!(await codesOffered(await storeWhere(tx), tx))) return refuse(NOT_NOW);
+    await holdCodes(tx, r.code.itemIds);
     const had = await runningCode(tx, id);
     if (!had) return refuse(OVER);
     const hadItems = (await tx.select({ id: storeCodeItem.itemId }).from(storeCodeItem).where(eq(storeCodeItem.codeId, id)).orderBy(asc(storeCodeItem.itemId))).map((i) => i.id);

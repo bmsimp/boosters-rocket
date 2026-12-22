@@ -23,7 +23,7 @@ export async function codesOffered(w: StoreWhere, tx?: Tx): Promise<boolean> {
 /** Whether any code is running: all a parent's page is told of the club's codes. */
 export async function anyCodeRunning(tx?: Tx): Promise<boolean> {
   const [row] = await (tx ?? db).select({ id: storeCode.id }).from(storeCode)
-    .where(and(isNull(storeCode.endedAt), or(isNull(storeCode.endsOn), gte(storeCode.endsOn, await clubToday())))).limit(1);
+    .where(and(isNull(storeCode.endedAt), or(isNull(storeCode.endsOn), gte(storeCode.endsOn, await clubToday(undefined, tx))))).limit(1);
   return row !== undefined;
 }
 
@@ -43,7 +43,7 @@ export async function discountFor(familyId: AppFamilyId, codeId: string, lines: 
   const q = o.tx ?? db;
   const rows = q.select().from(storeCode).where(eq(storeCode.id, codeId));
   const [code] = await (o.lock ? rows.for("update") : rows);
-  if (!code || code.endedAt !== null || (code.endsOn !== null && code.endsOn < (await clubToday()))) return null;
+  if (!code || code.endedAt !== null || (code.endsOn !== null && code.endsOn < (await clubToday(undefined, o.tx)))) return null;
   if (code.usesMax !== null || code.onceEach) {
     const [used] = await q.select({ all: sql<number>`count(*)::int`, mine: sql<number>`count(*) filter (where ${storeOrder.familyId} = ${familyId})::int` })
       .from(storeOrder).where(and(eq(storeOrder.codeId, code.id), inArray(storeOrder.state, USED_IN)));

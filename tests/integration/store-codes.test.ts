@@ -220,6 +220,26 @@ describe("a code's uses", () => {
     expect(orders.map((o) => [o.codeId, o.totalCents])).toEqual([[codeId, 3300]]);
   });
 
+  it("a checkout and staff's writes finish on the one connection they have, so no one waiting for a code can hang the portal", async () => {
+    const id = await seedStoreCode({ words: "DATED", endsOn: await clubToday() });
+    await inBag(a, hoodie);
+    const pool = (db as unknown as { $client: { options: { max: number } } }).$client.options.max;
+    let open: () => void = () => {};
+    const gate = new Promise<void>((r) => { open = r; });
+    let held = 0;
+    // Every connection of the pool but one is busy.
+    const busy = Array.from({ length: pool - 1 }, () => db.transaction(async (tx) => { await tx.select().from(setting).limit(1); held++; await gate; }));
+    try {
+      await expect.poll(() => held).toBe(pool - 1);
+      expect((await type(a, "DATED")).ok).toBe(true);
+      expect((await orderOf(await checkOut(a))).discountCents).toBe(500);
+      asStaff(keeper);
+      expect((await makeCodeAction(fields({ words: "NEW", itemIds: [hoodie.itemId] }))).ok).toBe(true);
+      expect((await changeCodeAction(id, fields({ words: "DATED", onceEach: false, usesMax: "9" }))).ok).toBe(true);
+      expect((await endCodeAction(id)).ok).toBe(true);
+    } finally { open(); await Promise.all(busy); }
+  });
+
   it("an order closed unpaid gives its use back, to the club and to its family; a refunded one doesn't", async () => {
     await seedStoreCode({ words: "ONE", usesMax: 1, onceEach: true });
     await inBag(a, hoodie);
@@ -304,6 +324,13 @@ describe("staff's codes", () => {
     expect(await changeCodeAction(o.id, fields({ words: "HOODIE5" }))).toEqual(taken);
   });
 
+  it("two changed to the same word at once: one is saved and the other told the word is taken", async () => {
+    const one = await seedStoreCode({ words: "ONE" }), two = await seedStoreCode({ words: "TWO" });
+    const both = await Promise.all([changeCodeAction(one, fields({ words: "SAME" })), changeCodeAction(two, fields({ words: "SAME" }))]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect(both.find((r) => !r.ok)).toEqual({ ok: false, errors: ["A code with that word is running already. End it first, or choose another word."] });
+  });
+
   it("change in every way until an order has one, then only in their last day and limit, each audited", async () => {
     await makeCodeAction(fields());
     const id = (await db.select().from(storeCode))[0]!.id;
@@ -366,5 +393,11 @@ describe("a store paid another way", () => {
     asParent(a.identity);
     expect(await bagOf(a)).toMatchObject({ discount: null, takesCode: false, stopped: null, totalCents: 3800 });
     expect((await putCodeInBagAction("HOODIE5")).ok).toBe(false);
+    // The code still lies with the bag, and a checkout takes nothing off for it.
+    await db.update(setting).set({ value: [] }).where(eq(setting.key, "plugins.on"));
+    const seen = (await bagOf(a)).stamp;
+    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, "plugins.on"));
+    expect(await checkoutAction(seen)).toMatchObject({ ok: false });
+    expect(await db.select().from(storeOrder)).toEqual([]);
   });
 });
