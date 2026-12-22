@@ -271,10 +271,23 @@ test.describe("the install hint on the Display page", () => {
     const steps = page.locator(".install-hint ol li");
     await expect(steps).toHaveCount(3);
     await expect(steps.nth(0)).toContainText("Tap Share");
+    await expect(steps.nth(0)).toContainText("three lines or three dots"); // iOS 27's Page Menu button, and iOS 26's More
     await expect(steps.nth(1)).toContainText("Add to Home Screen");
+    await expect(steps.nth(2)).toHaveText("If you see Open as Web App, turn it on. Then tap Add.");
     await expect(page.locator(".install-hint")).not.toContainText("First open this page in Safari");
-    await expect(page.locator(".install-hint")).toContainText("No Add to Home Screen in the list?"); // some apps' browsers look just like Safari
+    await expect(page.locator(".install-hint")).toContainText("No Add to Home Screen in the list? Scroll to the bottom, tap Edit Actions and add it.");
+    await expect(page.locator(".install-hint")).toContainText("this page is open inside another app"); // some apps' browsers look just like Safari
     await expect(page.locator(".install-hint").getByRole("button")).toHaveCount(0); // a permanent box: nothing to dismiss, no button Apple won't honor
+    await context.close();
+  });
+
+  test("on an iPhone the Notifications card says which iOS it needs, and to add the portal to the Home Screen first", async ({ browser }) => {
+    const { context, page } = await displayPage(browser, `${IPHONE} Version/18.5 Mobile/15E148 Safari/604.1`);
+    // Safari has no PushManager until the portal is opened from the Home Screen.
+    await context.addInitScript(() => { delete (window as unknown as { PushManager?: unknown }).PushManager; });
+    await page.goto("/display");
+    await expect(page.getByText("On an iPhone, notifications need iOS 16.4 or later. Add the portal to your Home Screen first (below), then open it from there to turn them on.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on notifications" })).toHaveCount(0);
     await context.close();
   });
 

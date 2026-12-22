@@ -70,13 +70,13 @@ export function InstallHint({ permanent = false }: { permanent?: boolean }) {
               a compass icon or a menu with &ldquo;Open in Safari&rdquo; or &ldquo;Open in browser&rdquo;. Then, in Safari:</p>
           )}
           <ol className="steps-list install-steps">
-            <li>Tap Share <ShareIcon /> (the square with an arrow pointing up). If you don&apos;t see it, tap the button with three dots first.</li>
+            <li>Tap Share <ShareIcon /> (the square with an arrow pointing up). If you don&apos;t see it, tap the button with three lines or three dots first.</li>
             <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
-            <li>Tap <b>Add</b>.</li>
+            <li>If you see <b>Open as Web App</b>, turn it on. Then tap <b>Add</b>.</li>
           </ol>
           {view === "ios" && (
-            // A link opened from some apps looks exactly like Safari to this page, and has no Add to Home Screen.
-            <p className="hint install-first">No Add to Home Screen in the list? This page is open inside another app. Tap the compass icon to open it in Safari, then try again.</p>
+            // Safari can have it left out of the list, and a link opened from some apps looks exactly like Safari to this page and has none.
+            <p className="hint install-first">No Add to Home Screen in the list? Scroll to the bottom, tap <b>Edit Actions</b> and add it. If it isn&apos;t there either, this page is open inside another app: tap the compass icon to open it in Safari, then try again.</p>
           )}
           {!permanent && (
             <div className="row-actions install-actions">
