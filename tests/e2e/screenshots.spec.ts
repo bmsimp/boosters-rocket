@@ -1459,6 +1459,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await expect(change.getByLabel("Price")).toHaveValue("18.00");
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
+      await settle(page); // its colors change over a moment
       await drawerShot(change, `store-i1-change-${scheme}`);
     }
     await page.emulateMedia({ colorScheme: "light" });
@@ -1471,7 +1472,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     // none of whose sizes can be sold. At every laptop width the table stays inside its card and no button past it.
     await sql`INSERT INTO store_item (id, source, source_id, name, shown, place) VALUES
       (${ids.group}, 'quickbooks', ${`group-${ids.group}`}, 'Sweatpants', true, 2), (${ids.empty}, 'quickbooks', ${`group-${ids.empty}`}, 'Marching band jackets', true, 3)`;
-    await sql`UPDATE store_option SET item_id = ${ids.group}, name = source_id WHERE item_id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
+    await sql`UPDATE store_option SET item_id = ${ids.group}, name = CASE source_id WHEN '9202' THEN 'Youth M' WHEN '9203' THEN 'Youth L' ELSE 'Adult M' END WHERE item_id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
     await sql`UPDATE store_item SET gone_at = now(), shown = false WHERE id IN (${ids.ym}, ${ids.yl}, ${ids.am})`;
     // Counted in QuickBooks and not, in one group, with a longer name and a three-digit price.
     await sql`UPDATE store_option SET stock_at_source = false, price_cents = 12500 WHERE item_id = ${ids.group} AND source_id = '9204'`;

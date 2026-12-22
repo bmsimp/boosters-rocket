@@ -54,7 +54,6 @@ export async function changePresses({ itemIds, e }: { itemIds: readonly string[]
     const stuck = asked.some((a) => a.stuck);
     const badge = asked.length > 0 && <StatusBadge tone={stuck ? "late" : "info"}>{stuck ? "Change needs a look" : "Change on its way"}</StatusBadge>;
     if (asked.length === parts.length) { drawn.set(i.id, badge); continue; }
-    const kept = i.ownSizes ? sizes.filter((s) => s.itemId === i.id).length : 0;
     const own = isGroup(i) || i.ownDescription !== "";
     const choices = parts.map((p): ChangeSize => {
       const r = inBooks.get(p.id)!, o = open.get(p.id);
@@ -65,7 +64,7 @@ export async function changePresses({ itemIds, e }: { itemIds: readonly string[]
       {badge}
       <Drawer param="change" value={i.id} label={<>Change in QuickBooks<span className="visually-hidden">: {i.name}</span></>} title={`Change ${i.name} in QuickBooks`} variant="outlined" size="sm">
         {writable
-          ? <ChangeItemForm sizes={choices} group={isGroup(i)} keptSizes={kept} ownDescription={own} salesTaxOff={books?.salesTax === false} save={changeStoreItemAction} />
+          ? <ChangeItemForm sizes={choices} group={isGroup(i)} ownSizes={i.ownSizes} ownDescription={own} salesTaxOff={books?.salesTax === false} save={changeStoreItemAction} />
           : <Notice tone="warning" live="none">QuickBooks can&apos;t take a change until it&apos;s connected again.{can(e, "Settings.QuickBooks.ReadWrite")
               ? <div className="box-foot"><LinkButton variant="tonal" href="/staff/settings/quickbooks">Open QuickBooks settings</LinkButton></div> : " Ask an Admin."}</Notice>}
       </Drawer>

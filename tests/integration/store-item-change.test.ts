@@ -286,7 +286,8 @@ describe("Change in QuickBooks", () => {
     await db.insert(storeOption).values({ itemId: row.id, name: "Adult M", priceCents: 2100, place: 2 });
     asStaff(keeper);
     const html = await renderPage(StoreItemsPage, { searchParams: { change: row.id } });
-    expect(html).toContain("2 sizes keep their own prices.");
+    expect(html).toContain("Families pay each size&#x27;s own price, in Change store details. This changes the price in QuickBooks only.");
+    expect(html).not.toContain("New orders use this price.");
     expect(html).toContain("Families see the store&#x27;s own description, in Change store details.");
     // Families see neither, so the answer doesn't say they do.
     expect(await change({ price: "20", description: "New." })).toMatchObject({ ok: true, message: "Saved in QuickBooks." });

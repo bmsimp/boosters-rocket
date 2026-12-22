@@ -10,7 +10,7 @@ type Done = ({ ok: true; message: string; status?: "waiting" | "attention" } | {
 type Save = (itemQboId: string, input: Fields, was: Fields) => Promise<Done>;
 /** One QuickBooks item a row can change: the item itself, or one size of a group, with a change of it still open, if any. */
 export type ChangeSize = { id: string; label: string; start: Fields; used: string | null; open: "waiting" | "stuck" | null };
-type Shared = { keptSizes: number; ownDescription: boolean; salesTaxOff: boolean; save: Save };
+type Shared = { ownSizes: boolean; ownDescription: boolean; salesTaxOff: boolean; save: Save };
 
 /** The form of Change in QuickBooks: for a group of sizes, first which size, as each is its own item there. */
 export function ChangeItemForm({ sizes, group, ...shared }: { sizes: ChangeSize[]; group: boolean } & Shared) {
@@ -38,7 +38,7 @@ const alike = (a: Fields, b: Fields) => a.name === b.name && a.price === b.price
  * press, so the server sends only what staff changed, and nothing over a change made there since. An answer that says
  * how the item stands now fills the fields with it.
  */
-function ItemFields({ size, keptSizes, ownDescription, salesTaxOff, save }: { size: ChangeSize } & Shared) {
+function ItemFields({ size, ownSizes, ownDescription, salesTaxOff, save }: { size: ChangeSize } & Shared) {
   const id = useId();
   const router = useRouter();
   const sayOnPage = usePageAnswer();
@@ -70,7 +70,7 @@ function ItemFields({ size, keptSizes, ownDescription, salesTaxOff, save }: { si
       {size.used && <p>{size.used}</p>}
       <TextInput id={`${id}-name`} label="Name" required maxLength={100} value={f.name} onChange={(e) => set("name")(e.target.value)} />
       <TextInput id={`${id}-price`} label="Price" inputMode="decimal" maxLength={12} value={f.price} onChange={(e) => set("price")(e.target.value)}
-        hint={`New orders use this price. Orders and invoices already made keep theirs.${keptSizes > 0 ? ` ${keptSizes === 1 ? "1 size keeps its own price" : `${keptSizes} sizes keep their own prices`}.` : ""}`} />
+        hint={ownSizes ? "Families pay each size's own price, in Change store details. This changes the price in QuickBooks only." : "New orders use this price. Orders and invoices already made keep theirs."} />
       <TextArea id={`${id}-desc`} label="Description (optional)" rows={3} maxLength={4000} value={f.description} onChange={(e) => set("description")(e.target.value)}
         hint={ownDescription ? "Families see the store's own description, in Change store details." : undefined} />
       <ChoiceGroup name={`${id}-tax`} legend="Sales tax" cols={1} value={f.tax} onChange={set("tax")}
