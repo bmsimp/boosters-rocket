@@ -37,7 +37,7 @@ export const PERMISSIONS = [
   "Calendar.Attendance.ReadWrite", // mark who came to such an event, and see and download the list
   "Settings.Calendar.ReadWrite",   // admin-only: turn families' private calendar links off, or on again (Settings, Calendar links)
   "Settings.Parts.ReadWrite",      // admin-only: choose whether forms and volunteering are each in use or coming soon (Settings, Forms and volunteering)
-  "Calendar.Groups.ReadWrite",     // keep the groups of students a calendar event can be for: make and rename them, add and remove students; seen with Roster.Read, since a group lists every family's students
+  "Calendar.Groups.ReadWrite",     // keep the groups of students (Families, Groups) an event or a requirement can be for: make and rename them, add and remove students; seen with Roster.Read, since a group lists every family's students
   "Volunteer.Credit.ReadWrite",    // see a family's volunteer credit, add a missed check-in, remove one, credit volunteering done outside the portal
   "Accounting.Link.ReadWrite",     // link families to accounting: see every family's link to the books (Accounting links, with Roster.Read: every family's guardians' names and sign-in addresses in one list, not audited) and make a family from a QuickBooks customer no family is linked to (open question 1 of the app-owned families spec; not Admin-only, so a treasurer's role can hold it)
   "Messages.Post.ReadWrite",       // see every message staff posted and its mail results, post a message to every family, and edit one's own (club messages; not Admin-only)

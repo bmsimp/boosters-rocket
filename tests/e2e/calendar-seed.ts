@@ -25,11 +25,16 @@ export const E2E_CALENDAR = {
   rehearsalTitle: "Full band rehearsal",
   otherTitle: "Tuba sectional for the Zephyr group",
   otherGroupName: "Zephyr tubas",
+  /** A requirement asked of Drumline and one asked of the second family's group alone (requirements for groups, issue #309). */
+  ownRequirement: "ca1e0000-0000-4000-8000-0000000000c1",
+  otherRequirement: "ca1e0000-0000-4000-8000-0000000000c2",
+  ownRequirementTitle: "Drum key bought",
+  otherRequirementTitle: "Zephyr mouthpiece returned",
   staffNote: "Bus 14 is confirmed for the away trip",
 } as const;
 
-/** Stores the events and groups, the students by their app records (`studentOf`, by customer id). */
-export async function storeCalendar(tx: postgres.TransactionSql, staffId: string, studentOf: (customer: string) => Promise<string>): Promise<void> {
+/** Stores the events, the groups and the requirements asked of them (optional, in the step given), the students by their app records (`studentOf`, by customer id). */
+export async function storeCalendar(tx: postgres.TransactionSql, staffId: string, stepId: string, studentOf: (customer: string) => Promise<string>): Promise<void> {
   const c = E2E_CALENDAR;
   await tx`INSERT INTO club_group (id, name) VALUES (${c.ownGroup}, 'Drumline'), (${c.otherGroup}, ${c.otherGroupName})`;
   await tx`INSERT INTO club_group (id, name, active, inactive_since) VALUES (${c.oldGroup}, 'Jazz band', false, current_date - 21)`;
@@ -50,4 +55,8 @@ export async function storeCalendar(tx: postgres.TransactionSql, staffId: string
   await tx`UPDATE club_event SET asks_absence = true, absence_told_to = ${staffId} WHERE id = ${c.practice}`;
   await tx`INSERT INTO event_attendance (event_id, student_id, came, marked_by) VALUES (${c.rehearsal}, ${await studentOf("E2E-S1")}, false, ${staffId}), (${c.rehearsal}, ${await studentOf("E2E-S2")}, true, ${staffId})`;
   await tx`INSERT INTO club_event_group (event_id, group_id) VALUES (${c.practice}, ${c.ownGroup}), (${c.practiceNext}, ${c.ownGroup}), (${c.other}, ${c.otherGroup})`;
+  await tx`INSERT INTO requirement (id, step_id, kind, title, required, applies_to, covers, position) VALUES
+    (${c.ownRequirement}, ${stepId}, 'checklist', ${c.ownRequirementTitle}, false, 'student', 'groups', 200),
+    (${c.otherRequirement}, ${stepId}, 'checklist', ${c.otherRequirementTitle}, false, 'student', 'groups', 201)`;
+  await tx`INSERT INTO requirement_cover_group (requirement_id, group_id) VALUES (${c.ownRequirement}, ${c.ownGroup}), (${c.otherRequirement}, ${c.otherGroup})`;
 }

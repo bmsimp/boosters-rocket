@@ -5,10 +5,11 @@ import { pluginsOn } from "@/plugins";
 import { jobDue as due } from "./due";
 import { sendOwedWelcomes } from "@/lib/parents/welcome";
 import { CHALLENGE_SWEEP_JOB, CLEANUP_JOB, removedInAll, runCleanup, sweepExpiredChallenges } from "./cleanup";
-import { CHALLENGE_SWEEP_MARK, failedLast, markJob, readMark, REMINDERS_MARK } from "./marks";
+import { CHALLENGE_SWEEP_MARK, failedLast, markJob, readMark, REMINDERS_MARK, WAITLIST_MARK } from "./marks";
 import { FORMS_JOB, checkOpenForms } from "@/lib/forms/job";
 import { runSignedFormsJobs } from "@/lib/signed-forms/worker";
 import { REMINDERS_JOB, sendVolunteerReminders } from "@/lib/volunteer/reminders";
+import { WAITLIST_JOB, runWaitlist } from "@/lib/volunteer/waitlist";
 import { DUE_REMINDERS_JOB, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { MESSAGES_MAIL_JOB, sendMessageMail } from "@/lib/messages/mail";
 import { CALENDAR_MAIL_JOB, sendCalendarMail } from "@/lib/calendar/mail";
@@ -24,6 +25,7 @@ export const WAKE_KEY = "worker.last_wake";
 
 /** One wake of the worker: records it, then runs whichever jobs are due. `now` is only for deciding what is due. */
 export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: string; ok: boolean }[] }> {
+  const began = Date.now();
   const wake = { at: new Date().toISOString() };
   await db.insert(setting).values({ key: WAKE_KEY, value: wake }).onConflictDoUpdate({ target: setting.key, set: { value: wake, updatedAt: new Date() } });
   const ran: { job: string; ok: boolean }[] = [];
@@ -83,6 +85,16 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
   } catch {
     await markJob(REMINDERS_MARK, "threw");
     ran.push({ job: REMINDERS_JOB, ok: false });
+  }
+  // The waitlist for full volunteer shifts (src/lib/volunteer/waitlist.ts): places that opened given to the next in line,
+  // and the emails about them, at any hour. Guarded the same way; in this wake's answer only when it did something.
+  try {
+    const w = await runWaitlist(() => new Date(now.getTime() + Date.now() - began));
+    await markJob(WAITLIST_MARK, { counts: { given: w.given, sent: w.sent }, failed: w.failed }); // for the Health page
+    if (w.given + w.sent + w.failed > 0) ran.push({ job: WAITLIST_JOB, ok: w.failed === 0 });
+  } catch {
+    await markJob(WAITLIST_MARK, "threw");
+    ran.push({ job: WAITLIST_JOB, ok: false });
   }
   // Reminders before a payment's or a checklist item's due date (src/lib/seasons/due-reminders.ts), guarded the same
   // way: mail and the stored figures, never a live read of QuickBooks; in this wake's answer only when it sent something.

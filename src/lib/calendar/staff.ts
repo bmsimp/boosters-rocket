@@ -15,7 +15,7 @@ import { clockOf } from "@/lib/volunteer/clock";
 import { clearForNewDay, clearedByNewDay } from "./absence-mail";
 import { mayBeTold } from "./absence-told";
 import { forWords, groupCounts } from "./audience";
-import { groupsOf, groupsStand } from "./groups";
+import { groupsOf, groupsStand } from "@/lib/groups/groups";
 import { dropChangeMail, queueCancelMail, queueChangeMail } from "./mail";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { CANCEL_WORDS_MAX, KIND_WORDS, checkEvent, daysBetween, isPast, movedBy, shownChanged, whenOrWhereChanged, type Asks, type Audience, type ClubEventKind, type EventFacts, type EventInput } from "./rules";

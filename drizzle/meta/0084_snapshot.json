@@ -1,198 +1,9 @@
 {
-  "id": "18b64018-ab02-4d9f-ba28-d99724f83c62",
+  "id": "ef6f85ba-cdfc-4567-84e7-1580c2922d38",
   "prevId": "c3d153a5-55f3-491e-999b-27f7a4c3991c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.absence_mail": {
-      "name": "absence_mail",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "to_staff_id": {
-          "name": "to_staff_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "to_parent_id": {
-          "name": "to_parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "tries": {
-          "name": "tries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_try_at": {
-          "name": "next_try_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "absence_mail_queued_ix": {
-          "name": "absence_mail_queued_ix",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "status = 'queued'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "absence_mail_event_ix": {
-          "name": "absence_mail_event_ix",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "absence_mail_event_id_club_event_id_fk": {
-          "name": "absence_mail_event_id_club_event_id_fk",
-          "tableFrom": "absence_mail",
-          "tableTo": "club_event",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "absence_mail_student_id_student_id_fk": {
-          "name": "absence_mail_student_id_student_id_fk",
-          "tableFrom": "absence_mail",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "absence_mail_to_staff_id_staff_user_id_fk": {
-          "name": "absence_mail_to_staff_id_staff_user_id_fk",
-          "tableFrom": "absence_mail",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "to_staff_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "absence_mail_to_parent_id_parent_id_fk": {
-          "name": "absence_mail_to_parent_id_parent_id_fk",
-          "tableFrom": "absence_mail",
-          "tableTo": "parent",
-          "columnsFrom": [
-            "to_parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "absence_mail_to_one": {
-          "name": "absence_mail_to_one",
-          "value": "(\"absence_mail\".\"kind\" = 'moved' and \"absence_mail\".\"to_parent_id\" is not null and \"absence_mail\".\"to_staff_id\" is null) or (\"absence_mail\".\"kind\" <> 'moved' and \"absence_mail\".\"to_staff_id\" is not null and \"absence_mail\".\"to_parent_id\" is null)"
-        },
-        "absence_mail_reason_length": {
-          "name": "absence_mail_reason_length",
-          "value": "\"absence_mail\".\"reason\" is null or char_length(\"absence_mail\".\"reason\") <= 200"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.accounting_link": {
       "name": "accounting_link",
       "schema": "",
@@ -1811,19 +1622,6 @@
           "notNull": true,
           "default": "''"
         },
-        "asks_absence": {
-          "name": "asks_absence",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "absence_told_to": {
-          "name": "absence_told_to",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "revision": {
           "name": "revision",
           "type": "integer",
@@ -1909,19 +1707,6 @@
         }
       },
       "foreignKeys": {
-        "club_event_absence_told_to_staff_user_id_fk": {
-          "name": "club_event_absence_told_to_staff_user_id_fk",
-          "tableFrom": "club_event",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "absence_told_to"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
         "club_event_cancelled_by_staff_user_id_fk": {
           "name": "club_event_cancelled_by_staff_user_id_fk",
           "tableFrom": "club_event",
@@ -1976,10 +1761,6 @@
         "club_event_revision": {
           "name": "club_event_revision",
           "value": "\"club_event\".\"revision\" >= 0"
-        },
-        "club_event_told_to_asks": {
-          "name": "club_event_told_to_asks",
-          "value": "\"club_event\".\"absence_told_to\" is null or \"club_event\".\"asks_absence\""
         }
       },
       "isRLSEnabled": false
@@ -2543,277 +2324,6 @@
           "value": "\"email_template_version\".\"subject\" is null or char_length(\"email_template_version\".\"subject\") between 1 and 200"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.event_absence": {
-      "name": "event_absence",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "said_by": {
-          "name": "said_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "said_at": {
-          "name": "said_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "day_moved_at": {
-          "name": "day_moved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "event_absence_uq": {
-          "name": "event_absence_uq",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "event_absence_student_ix": {
-          "name": "event_absence_student_ix",
-          "columns": [
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "event_absence_event_id_club_event_id_fk": {
-          "name": "event_absence_event_id_club_event_id_fk",
-          "tableFrom": "event_absence",
-          "tableTo": "club_event",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "event_absence_student_id_student_id_fk": {
-          "name": "event_absence_student_id_student_id_fk",
-          "tableFrom": "event_absence",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "event_absence_said_by_parent_id_fk": {
-          "name": "event_absence_said_by_parent_id_fk",
-          "tableFrom": "event_absence",
-          "tableTo": "parent",
-          "columnsFrom": [
-            "said_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "event_absence_reason_length": {
-          "name": "event_absence_reason_length",
-          "value": "\"event_absence\".\"reason\" is null or char_length(\"event_absence\".\"reason\") between 1 and 200"
-        },
-        "event_absence_moved_no_reason": {
-          "name": "event_absence_moved_no_reason",
-          "value": "\"event_absence\".\"day_moved_at\" is null or \"event_absence\".\"reason\" is null"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.event_attendance": {
-      "name": "event_attendance",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "came": {
-          "name": "came",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "marked_by": {
-          "name": "marked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "marked_at": {
-          "name": "marked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "event_attendance_uq": {
-          "name": "event_attendance_uq",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "event_attendance_student_ix": {
-          "name": "event_attendance_student_ix",
-          "columns": [
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "event_attendance_event_id_club_event_id_fk": {
-          "name": "event_attendance_event_id_club_event_id_fk",
-          "tableFrom": "event_attendance",
-          "tableTo": "club_event",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "event_attendance_student_id_student_id_fk": {
-          "name": "event_attendance_student_id_student_id_fk",
-          "tableFrom": "event_attendance",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "event_attendance_marked_by_staff_user_id_fk": {
-          "name": "event_attendance_marked_by_staff_user_id_fk",
-          "tableFrom": "event_attendance",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "marked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.family": {
@@ -7514,6 +7024,102 @@
           "value": "num_nonnulls(\"requirement_cover\".\"family_id\", \"requirement_cover\".\"student_id\") = 1"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.requirement_cover_group": {
+      "name": "requirement_cover_group",
+      "schema": "",
+      "columns": {
+        "requirement_id": {
+          "name": "requirement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "requirement_cover_group_uq": {
+          "name": "requirement_cover_group_uq",
+          "columns": [
+            {
+              "expression": "requirement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "requirement_cover_group_group_ix": {
+          "name": "requirement_cover_group_group_ix",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "requirement_cover_group_requirement_id_requirement_id_fk": {
+          "name": "requirement_cover_group_requirement_id_requirement_id_fk",
+          "tableFrom": "requirement_cover_group",
+          "tableTo": "requirement",
+          "columnsFrom": [
+            "requirement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "requirement_cover_group_group_id_club_group_id_fk": {
+          "name": "requirement_cover_group_group_id_club_group_id_fk",
+          "tableFrom": "requirement_cover_group",
+          "tableTo": "club_group",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.requirement_progress": {

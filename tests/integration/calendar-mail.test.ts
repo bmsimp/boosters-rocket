@@ -23,7 +23,7 @@ import { daysAfter } from "@/lib/volunteer/clock";
 import { MESSAGES_SETTING } from "@/lib/settings/messages";
 import { eventEmailReach, sendCalendarMail } from "@/lib/calendar/mail";
 import type { EventInput } from "@/lib/calendar/rules";
-import { addGroupStudentsAction, createGroupAction } from "@/app/staff/(app)/calendar/groups/actions";
+import { addGroupStudentsAction, createGroupAction } from "@/app/staff/(app)/groups/actions";
 import { cancelClubEventAction, createClubEventAction, updateClubEventAction } from "@/app/staff/(app)/calendar/actions";
 import StaffCalendarEventPage from "@/app/staff/(app)/calendar/[id]/page";
 import { runDueJobs } from "@/lib/jobs/runner";

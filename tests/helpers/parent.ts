@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { familyMoney, parent, parentAuthAccount, parentAuthSession, parentAuthUser, setting, type StoredInvoice } from "@/lib/db/schema";
+import { familyMoney, parent, parentAuthAccount, parentAuthSession, parentAuthUser, requirement, setting, type StoredInvoice } from "@/lib/db/schema";
 import { resolveParentSession, type ParentIdentity } from "@/lib/auth/resolve";
 import { chooseFamily } from "@/lib/parents/family-choice";
 import { formatMoney } from "@/lib/cents";
@@ -16,6 +16,7 @@ import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
 import { seedTwoFamilyMessages, type FamilyMessages } from "./messages";
 import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
+import { askGroups } from "./groups";
 import { seedTwoFamilyStore, type FamilyStore } from "./store";
 
 /** The password proveRecently() gives a person who has none: the door helper's (DOOR_PASSWORD, tests/helpers/parent-door.ts). */
@@ -270,6 +271,13 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId, parentId: a.identity.parentId }, { studentQboId: FAMILY_B.students[0]!.qboId, parentId: b.identity.parentId });
   a.calendar = { everyoneId: calendar.everyoneId, ...calendar.a }; a.markers.push(...calendar.a.markers); a.season.staffOnly.push(...calendar.a.staffOnly);
   b.calendar = { everyoneId: calendar.everyoneId, ...calendar.b }; b.markers.push(...calendar.b.markers); b.season.staffOnly.push(...calendar.b.staffOnly);
+  // A requirement asked of each family's own group (requirements for groups, issue #309): its title and id are its
+  // family's alone, and its Season page shows it. Optional and in the last step, so it holds no step open.
+  for (const [p, title] of [[a, "Quillfeather music stand returned QA78"], [b, "Wrenhallow music stand returned QB88"]] as const) {
+    const [r] = await db.insert(requirement).values({ stepId: seasons.season.stepIds["Wrap-up"]!, kind: "checklist", title, required: false, appliesTo: "student", position: 90 }).returning({ id: requirement.id });
+    await askGroups(r!.id, [p.calendar!.groupId]);
+    p.markers.push(title, r!.id); p.season!.page.push(title);
+  }
   // A calendar link for each family's guardian: its token is its family's alone.
   for (const p of [a, b]) {
     p.calendar!.feed = await seedFeed(p.identity.familyId, p.identity.parentId);

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { familiesReached, staffClubEvent } from "@/lib/calendar/staff";
-import { groupChoices } from "@/lib/calendar/groups";
+import { groupChoices } from "@/lib/groups/groups";
 import { attendanceDownload, eventAbsences, tellChoices } from "@/lib/calendar/attendance";
 import { mayMark, maySay, outWords } from "@/lib/calendar/absence-rules";
 import { mayBeTold, toldName } from "@/lib/calendar/absence-told";

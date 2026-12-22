@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { ACTION_NAMES } from "@/lib/audit/actions";
 import { ADMIN_ONLY, GRANTABLE, PERMISSIONS } from "@/lib/permissions/registry";
 import { expandRules } from "@/lib/permissions/rules";
 import { PERMISSION_AREAS, PERMISSION_WORDS, readTwinOf, readTwinsOf, withReadTwins } from "@/lib/permissions/words";
@@ -49,6 +50,10 @@ describe("every permission has words", () => {
     expect(PERMISSION_AREAS.find((a) => a.permissions.includes("Accounting.Link.ReadWrite"))?.area).toBe("Families");
     expect(readTwinOf("Accounting.Link.ReadWrite")).toBe("Roster.Read");
     expect(readTwinOf("Calendar.Groups.ReadWrite")).toBe("Roster.Read");
+    // Groups are for requirements too (issue #309): the permission keeps its name, in the Families area, with words that name no calendar.
+    expect(PERMISSION_AREAS.find((a) => a.permissions.includes("Calendar.Groups.ReadWrite"))?.area).toBe("Families");
+    expect(PERMISSION_WORDS["Calendar.Groups.ReadWrite"]).toBe("Keep the groups of students: make and rename them, and add or remove students");
+    for (const [action, words] of Object.entries(ACTION_NAMES).filter(([a]) => a.startsWith("calendar.group."))) expect(words, action).not.toMatch(/calendar/i);
     expect(rulesFromChecklist(["Accounting.Link.ReadWrite"])).toEqual({ ok: true, rules: { include: ["Roster.Read", "Accounting.Link.ReadWrite"], exclude: [] } });
   });
 

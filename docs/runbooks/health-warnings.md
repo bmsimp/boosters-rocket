@@ -258,6 +258,18 @@ The emails the worker sends the day before each volunteer shift, and 14 and 3 da
 - **"The last try to send volunteer reminders stopped with an error."** The worker tries again a minute later. If it
   keeps saying so, look at `docker compose logs worker`.
 
+## Volunteer waitlist
+
+The worker's look, every minute, at the full shifts people wait for: it gives a place that opens to the next in line,
+and near the shift emails everyone waiting instead.
+
+- **"Off"** or **"Waiting for mail"**: volunteering is marked coming soon, parent sign-ins are off, or outgoing mail
+  isn't set up and tested. Nobody is given a place they can't be told of; a place that opens is anyone's until then.
+- **"N waitlist emails couldn't be sent at the last try."** Each is tried again after 15 minutes, until the shift
+  starts. Someone given a place holds it meanwhile. Look at the Outgoing mail line, which has the mail service's reason.
+- **"The last look at the waitlists stopped with an error."** The worker tries again a minute later. If it keeps
+  saying so, look at `docker compose logs worker`.
+
 ## Forms (Documenso)
 
 - **"Not set up."** Parents read that forms aren't ready; nothing else is affected. [Documenso](documenso.md).

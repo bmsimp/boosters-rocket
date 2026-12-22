@@ -69,9 +69,8 @@ themselves.
   when the club uses it, balances and open invoices with pay links (or payments marked by hand), parent contact edits, seasonal commitment forms with
   signature tracking, admin-configured season steps holding requirements (forms, payments,
   volunteering, checklist items), volunteer sign-up with shifts, self check-in and paid buy-outs,
-  staff permissions, and an audit log.
-- Not v1: messaging, volunteer waitlists, inventory, medical forms,
-  student logins.
+  staff permissions, and an audit log. A full volunteer shift has a waitlist (since 2026-12-22).
+- Not v1: messaging, inventory, medical forms, student logins.
 - Many clubs require volunteering per family or per student; requirements must be configurable,
   never hard-coded.
 - One family must never see another family's data; public pages show no family data at all.

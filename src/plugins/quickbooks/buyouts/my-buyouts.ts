@@ -44,6 +44,8 @@ export type MyBuyout = {
   who: string;
   /** How the requirement stands, in the words the season pages use ("1 of 2 shifts done", "Buy-out invoiced", "Paid instead"). */
   standing: string; met: boolean;
+  /** False when the requirement no longer asks them, and only the buy-out they chose keeps it here. */
+  asked: boolean;
   /** What a buy-out would cost now, worked out on the server; and its stamp, which the confirm sends back. */
   quote: Quote; stamp: string | null;
   /** Which family, requirement and subject the page shows (subjectStamp()), which the confirm and the switch-back send back. */
@@ -94,8 +96,8 @@ export const quoteStamp = (familyId: AppFamilyId, requirementId: string, subject
 export const subjectStamp = (familyId: AppFamilyId, requirementId: string, subject: SubjectId): string =>
   createHmac("sha256", env.BETTER_AUTH_SECRET).update(`buyout-subject-app:${String(familyId)}|${requirementId}|${String(subject)}`).digest("base64url").slice(0, 22);
 
-/** One of the family's subjects: its key, its own customer (who would be billed), its app record, and who it is in words. */
-type Subject = { key: string; qboId: string; record: SubjectId; studentId: AppStudentId | null; who: string };
+/** One of the family's subjects: its key, its own customer (who would be billed), its app record, who it is in words, and whether the requirement asks it now. */
+type Subject = { key: string; qboId: string; record: SubjectId; studentId: AppStudentId | null; who: string; asked: boolean };
 
 /**
  * Who would be billed for each of the family's subjects, from QuickBooks' side and nowhere else: the family's own
@@ -122,7 +124,7 @@ async function billedCustomers(records: SessionFamily): Promise<{ family: string
 }
 
 /**
- * Who in the family a requirement asks, each with its key: the family once, or each of its students it covers. A
+ * Who in the family a requirement is for, each with its key and whether it asks them now: the family once, or each of its students. A
  * student's key is its place among the family's active students as sessionFamily() lists them (by name, then the app's
  * id); one with no customer to bill is asked nothing, and keeps its place. A key that comes to name another student
  * (one joined or left the family, or a rename moved the order) fails the subject's stamp (subjectStamp()), which the
@@ -130,11 +132,11 @@ async function billedCustomers(records: SessionFamily): Promise<{ family: string
  */
 function subjectsOf(r: Requirement, records: SessionFamily, billed: { family: string; students: Map<string, string> }): Subject[] {
   if (r.appliesTo === "family") {
-    return isCovered(r, records.familyId) ? [{ key: "family", qboId: billed.family, record: records.familyId, studentId: null, who: "Your family" }] : [];
+    return [{ key: "family", qboId: billed.family, record: records.familyId, studentId: null, who: "Your family", asked: isCovered(r, records.familyId) }];
   }
   return records.students.flatMap((s, i) => {
     const customer = billed.students.get(String(s.id));
-    return customer !== undefined && isCovered(r, s.id) ? [{ key: `s${i + 1}`, qboId: customer, record: s.id, studentId: s.id, who: s.name }] : [];
+    return customer !== undefined ? [{ key: `s${i + 1}`, qboId: customer, record: s.id, studentId: s.id, who: s.name, asked: isCovered(r, s.id) }] : [];
   });
 }
 
@@ -143,7 +145,9 @@ const isFor = (b: { studentId: AppStudentId | null }, s: Subject) => b.studentId
 
 /**
  * Every buy-out choice the current season gives the session's family: each volunteer requirement that offers a buy-out,
- * or has one standing for the family, for the family or for each of its students it asks. `only` narrows it to one
+ * or has one standing for the family, for the family or for each of its students it asks. A requirement that no longer
+ * asks one of them (a student who left its group, or was taken off its list) still brings the buy-out the family chose
+ * for it, so an open invoice can be seen and switched back; nothing new is ever offered there. `only` narrows it to one
  * requirement. In the season's order. None while the family has no active record.
  */
 async function loadTargets(ctx: Pick<ParentCtx, "familyId" | "parentId">, only?: string): Promise<BuyoutTarget[]> {
@@ -163,8 +167,8 @@ async function loadTargets(ctx: Pick<ParentCtx, "familyId" | "parentId">, only?:
   if (billed === null) return [];
   const own = records.students.map((s) => s.id);
   const asked: SubjectsAsked = { families: [records.familyId], students: own };
-  const covers = await loadCovers(rows.filter((x) => x.r.covers === "chosen").map((x) => x.r.id), asked);
-  const requirements = rows.map((x) => ({ row: x.r, r: toRequirement(x.r, covers.get(x.r.id) ?? []) }));
+  const covers = await loadCovers(rows.map((x) => x.r), asked);
+  const requirements = rows.map((x) => ({ row: x.r, r: toRequirement(x.r, covers) }));
   const ids = requirements.map((x) => x.r.id);
   // The family's own buy-outs only: the session's family record is the only family asked about.
   const mine = await db.select().from(buyout).where(and(eq(buyout.familyId, records.familyId), inArray(buyout.requirementId, ids)));
@@ -183,21 +187,22 @@ async function loadTargets(ctx: Pick<ParentCtx, "familyId" | "parentId">, only?:
     for (const s of subjectsOf(r, records, billed)) {
       const fact = facts.get(pairKey(r.id, s.record)) ?? null;
       const live = fact ? mine.find((b) => b.requirementId === r.id && isFor(b, s) && LIVE_STATES.includes(b.state)) ?? null : null;
-      if (!buyoutOffered(terms) && !live) continue;
+      const last = mine.filter((b) => b.requirementId === r.id && isFor(b, s)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+      if (!s.asked && !last) continue;
+      if (!buyoutOffered(terms) && !live && s.asked) continue;
       if (!live && elsewhere.some((e) => e.requirementId === r.id && isFor(e, s))) continue;
       // A requirement staff waived needs nothing (v1 spec §10.2): there is nothing to buy, as when credit has met it.
-      const shown = !live && standing.facts.waived(r.id, s.record) ? { met: true, words: "Waived" } : standing.facts.standing(r, s.record);
-      const quote = shown.met ? { ok: false as const, why: "met" as const } : quoteBuyout(terms, confirmed.get(pairKey(r.id, s.record)) ?? 0);
-      const last = mine.filter((b) => b.requirementId === r.id && isFor(b, s)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+      const shown = !s.asked && !live ? { met: false, words: "Not asked for now" } : !live && standing.facts.waived(r.id, s.record) ? { met: true, words: "Waived" } : standing.facts.standing(r, s.record);
+      const quote = !s.asked ? { ok: false as const, why: "off" as const } : shown.met ? { ok: false as const, why: "met" as const } : quoteBuyout(terms, confirmed.get(pairKey(r.id, s.record)) ?? 0);
       out.push({
         familyId: records.familyId, studentId: s.studentId, customerQboId: s.qboId, itemQboId: row.itemQboId ?? "", realmId: source ?? "", requirement: r,
         view: {
           requirementId: r.id, title: r.title, unit: r.amountUnit ?? "shifts", key: s.key, who: s.who, standing: shown.words, met: shown.met,
           quote, stamp: row.itemQboId ? quoteStamp(records.familyId, r.id, s.record, s.qboId, row.itemQboId, quote) : null,
-          subjectStamp: subjectStamp(records.familyId, r.id, s.record),
+          subjectStamp: subjectStamp(records.familyId, r.id, s.record), asked: s.asked,
           buyout: live && fact ? { state: live.state, units: live.units, unitCents: live.unitCents, amountCents: live.amountCents, invoicePaid: fact.invoicePaid,
             clubLooking: live.flag !== null } : null,
-          may: live?.flag ? "nothing" : guardianMay(fact, quote), refusedBefore: !live && last?.state === "refused",
+          may: live?.flag ? "nothing" : guardianMay(fact, quote), refusedBefore: s.asked && !live && last?.state === "refused",
           endedForCompany: !live && last?.state === "voided" && last.endReason === "earlier_company",
         },
       });
@@ -206,9 +211,12 @@ async function loadTargets(ctx: Pick<ParentCtx, "familyId" | "parentId">, only?:
   return out;
 }
 
-/** The Volunteer page's list: every buy-out choice the season gives the family, in words and amounts. */
+/**
+ * The Volunteer page's list: every buy-out choice the season gives the family, in words and amounts, and any buy-out
+ * under way for a requirement that no longer asks them, until it is paid or switched back.
+ */
 export async function loadMyBuyouts(ctx: Pick<ParentCtx, "familyId" | "parentId">): Promise<MyBuyout[]> {
-  return (await loadTargets(ctx)).map((t) => t.view);
+  return (await loadTargets(ctx)).map((t) => t.view).filter((b) => b.asked || (b.buyout !== null && b.buyout.state !== "paid" && !b.buyout.invoicePaid));
 }
 
 /**

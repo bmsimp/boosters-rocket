@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { familiesReached, listClubEvents, SHOWS, type Show, type StaffEventRow } from "@/lib/calendar/staff";
-import { groupChoices } from "@/lib/calendar/groups";
+import { groupChoices } from "@/lib/groups/groups";
 import { tellChoices } from "@/lib/calendar/attendance";
 import { timeWords } from "@/lib/calendar/rules";
 import { dateWords } from "@/lib/volunteer/clock";
@@ -59,7 +59,7 @@ export default async function StaffCalendarPage({ searchParams }: { searchParams
     <main className="wrap single">
       <PageHeader title="Calendar" lede="Families' calendars also show their due dates and volunteer shifts; change those on Seasons and Volunteering." actions={add} />
       <Card title="Events" titleId="events-h">
-        <Toolbar label="Which events" end={can(ctx.effective, "Roster.Read") ? <LinkButton variant="outlined" href="/staff/calendar/groups">{can(ctx.effective, "Calendar.Groups.ReadWrite") ? "Keep the groups" : "See the groups"}</LinkButton> : undefined}>
+        <Toolbar label="Which events" end={can(ctx.effective, "Roster.Read") ? <LinkButton variant="outlined" href="/staff/groups">{can(ctx.effective, "Calendar.Groups.ReadWrite") ? "Keep the groups" : "See the groups"}</LinkButton> : undefined}>
           <ShowChoice show={show} />
         </Toolbar>
         {rows.length === 0 ? <EmptyState title={SHOW_WORDS[show].none}>{show === "upcoming" && mayChange ? "Add the club's practices, games and meetings, and families see them on their calendar." : undefined}</EmptyState> : (

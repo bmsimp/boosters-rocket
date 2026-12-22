@@ -354,12 +354,13 @@ const VOLUNTEER_FIELDS = [...COMMON, EVENT, HELPING, SHIFT_CONTACT];
 const volunteerValues = (d: { who: VolunteerWho; shift: VolunteerShiftWords; contact: string }, b: Brand) => ({ ...common(b), event: d.shift.event, helping: helping(d.who, d.shift), shiftContact: d.contact });
 
 type SignupData = { who: VolunteerWho; shift: VolunteerShiftWords; contact: string; cancelUntil: string | null; link: string; calendar: string };
+const cancelLines = (o: SignupData) => lines([o.cancelUntil ? `Plans change? You can cancel on the portal until ${o.cancelUntil}: ${o.link}` : `If you can't make it after all, please let ${o.contact} know.`]);
 export const volunteerSignup: EmailDef<SignupData> = {
   key: "volunteer_signup", group: "Volunteering", title: "Signed up", sentWhen: "When a parent takes a shift.",
   fields: VOLUNTEER_FIELDS, values: volunteerValues,
   fixed: [
     shiftFixed(),
-    { id: "cancel", label: "how to cancel", render: (o) => lines([o.cancelUntil ? `Plans change? You can cancel on the portal until ${o.cancelUntil}: ${o.link}` : `If you can't make it after all, please let ${o.contact} know.`]) },
+    { id: "cancel", label: "how to cancel", render: cancelLines },
     calendarLine("The calendar file with this email adds the shift to your calendar."),
   ],
   links: true,
@@ -424,6 +425,61 @@ export const volunteerRemoved: EmailDef<RemovedData> = {
   body: doc(fixedPart("removed"), fixedPart("shift"), fixedPart("calendar"), fixedPart("link")),
   sample: (b) => ({ who: SAMPLE_WHO, shift: SAMPLE_SHIFT, why: "staff", contact: SHIFT_CONTACT.sample, link: sampleLink(b, "/volunteer"), calendar: SAMPLE_CALENDAR }),
   attachments: (o) => [calendarFile(o.calendar, "CANCEL")],
+};
+
+/** "Fall concert (Ushers)": the event, and the role when the shift has one. */
+const shiftName = (s: VolunteerShiftWords) => `${s.event}${s.role ? ` (${s.role})` : ""}`;
+const WAITLIST_FIELDS = [...COMMON, EVENT, SHIFT_CONTACT];
+const waitlistValues = (d: { shift: VolunteerShiftWords; contact: string }, b: Brand) => ({ ...common(b), event: d.shift.event, shiftContact: d.contact });
+
+export const waitlistPlace: EmailDef<SignupData> = {
+  key: "waitlist_place", group: "Volunteering", title: "Place from the waitlist", sentWhen: "When a place opens and the next person waiting gets it.",
+  fields: VOLUNTEER_FIELDS, values: volunteerValues,
+  fixed: [
+    { id: "place", label: "who has the place, and where", render: (o) => lines([o.who.self
+      ? `Good news! A place opened up, and it's yours. You're helping at ${shiftName(o.shift)}.`
+      : `Good news! A place opened up, and ${o.who.name} has the place. They're helping at ${shiftName(o.shift)}.`]) },
+    shiftFixed(),
+    { id: "cancel", label: "how to cancel", render: cancelLines },
+    calendarLine("The calendar file with this email adds the shift to your calendar."),
+  ],
+  links: true,
+  subject: { default: "You have a place: {Event}" },
+  body: doc(fixedPart("place"), fixedPart("shift"), fixedPart("cancel"), para("Questions about the shift? Contact ", f("shiftContact"), "."), fixedPart("calendar")),
+  sample: (b) => volunteerSignup.sample(b),
+  attachments: (o) => [calendarFile(o.calendar)],
+};
+
+type WaitlistOpenedData = { who: VolunteerWho; shift: VolunteerShiftWords; contact: string; link: string };
+export const waitlistOpened: EmailDef<WaitlistOpenedData> = {
+  key: "waitlist_opened", group: "Volunteering", title: "A place has opened", sentWhen: "When a place opens close to the shift, to everyone waiting for it.",
+  fields: WAITLIST_FIELDS, values: waitlistValues,
+  fixed: [
+    { id: "opened", label: "that a place has opened, and who gets it", render: (o) => lines([`A place has opened on a shift ${o.who.self ? "you're" : `${o.who.name} is`} on the waitlist for. The first to sign up gets it.`]) },
+    shiftFixed(),
+    { id: "link", label: "the link to sign up", render: (o) => lines([`Sign up here: ${o.link}`]) },
+  ],
+  links: true,
+  subject: { default: "A place has opened: {Event}" },
+  body: doc(fixedPart("opened"), fixedPart("shift"), fixedPart("link")),
+  sample: (b) => ({ who: SAMPLE_WHO, shift: SAMPLE_SHIFT, contact: SHIFT_CONTACT.sample, link: sampleLink(b, "/volunteer/shifts/sample") }),
+};
+
+type WaitlistEndedData = { who: VolunteerWho; shift: VolunteerShiftWords; why: "changed" | "cancelled"; contact: string; link: string };
+export const waitlistEnded: EmailDef<WaitlistEndedData> = {
+  key: "waitlist_ended", group: "Volunteering", title: "Off the waitlist", sentWhen: "When staff change a shift's day or time, or cancel it, to everyone waiting for it.",
+  fields: WAITLIST_FIELDS, values: waitlistValues,
+  fixed: [
+    { id: "ended", label: "why the waitlist ended", render: (o) => lines([o.why === "changed"
+      ? `The club changed when this shift is, so ${o.who.self ? "you're" : `${o.who.name} is`} no longer on its waitlist.`
+      : "The club cancelled this shift, so its waitlist is closed. There's nothing you need to do."]) },
+    { id: "shift", label: "when and where it is now, or was", render: (o) => lines([`${o.why === "changed" ? "It's now" : "The shift was"}: ${o.shift.when}, at ${o.shift.location}.`]) },
+    { id: "link", label: "the link to sign up again, when the shift is still on", render: (o) => (o.why === "changed" ? lines([`If that works for you, you can sign up or join the waitlist again: ${o.link}`]) : []) },
+  ],
+  links: true,
+  subject: { default: "You're off the waitlist: {Event}" },
+  body: doc(fixedPart("ended"), fixedPart("shift"), fixedPart("link")),
+  sample: (b) => ({ who: SAMPLE_WHO, shift: SAMPLE_SHIFT, why: "changed", contact: SHIFT_CONTACT.sample, link: sampleLink(b, "/volunteer/shifts/sample") }),
 };
 
 type TomorrowData = { who: VolunteerWho; shift: VolunteerShiftWords; contact: string; link: string };
@@ -604,7 +660,7 @@ export const absenceDayMoved: EmailDef<AbsenceMovedData> = {
 export const EMAILS = [
   signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, staffSetup,
   formReminder, formCopy,
-  volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, volunteerReminder, volunteerDue,
+  volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,
 ] as const satisfies readonly EmailDef<any>[];
 /* eslint-enable @typescript-eslint/no-explicit-any */

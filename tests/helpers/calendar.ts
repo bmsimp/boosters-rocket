@@ -39,6 +39,8 @@ export async function seedClubGroup(name: string, studentQboIds: string[], o: { 
 
 /** This family's part of the club calendar seedTwoFamilies() seeds: its own group's event, and the words its pages must show. */
 export type FamilyCalendar = {
+  /** The group only this family's first student is in. */
+  groupId: string;
   /** The event for a group only this family's student is in: its id opens /calendar/[id] for this family alone. */
   groupEventId: string;
   /** Its title, its group's name and the reason the family gave for a student who can't make it: this family's alone. */
@@ -69,7 +71,7 @@ export async function seedTwoFamilyCalendar(a: { studentQboId: string; parentId:
     const studentId = await studentRecord(who.studentQboId);
     await db.insert(eventAbsence).values({ eventId: groupEventId, studentId, saidBy: who.parentId, reason });
     await db.insert(eventAttendance).values({ eventId: groupEventId, studentId, came: false, markedBy: staff.id });
-    return { groupEventId, markers: [title, group, reason], page: [everyone, title], staffOnly: [everyoneNote, note] };
+    return { groupId, groupEventId, markers: [title, group, reason], page: [everyone, title], staffOnly: [everyoneNote, note] };
   };
   return {
     everyoneId,

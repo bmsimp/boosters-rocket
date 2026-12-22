@@ -5,6 +5,7 @@ import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { ChoiceGroup } from "@/app/components/choice-group";
 import { dayWords } from "@/lib/calendar/absence-rules";
+import { GroupTicks, reachOf, type GroupOffer } from "../group-ticks";
 import { Button, Checkbox, LinkButton, Select, Sheet, TextArea, TextInput } from "@/app/components/ui";
 
 // The Add an event and Change this event form (docs/superpowers/specs/2026-11-29-calendar-design.md, section 6), in a
@@ -21,8 +22,6 @@ export type EventFields = {
   /** Whether it asks families to say if a student can't make it, and the staff member emailed each time ("" for no one). */
   asksAbsence: boolean; absenceToldTo: string;
 };
-/** A group the form offers: its name, its count of active students, and the families it reaches, as numbers. */
-export type GroupOffer = { id: string; name: string; students: number; reaches: number[] };
 /** `families` and `marks`: a new day would clear what this many families said and who staff marked, so it isn't saved until the person agrees. */
 type Done = { ok: true; message: string; eventId?: string } | { ok: false; errors: string[]; families?: number; marks?: number; cantEmail?: number; cantEmailNames?: string[] };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
@@ -60,8 +59,7 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
   const set = (k: keyof EventFields) => (e: { target: { value: string } }) => setF((old) => ({ ...old, [k]: e.target.value }));
   const forGroups = f.audience === "groups";
   const sent = (): EventFields => ({ ...f, repeatsUntil: weekly ? f.repeatsUntil : "", ...(f.allDay ? { startsAt: "", endsAt: "" } : {}), groupIds: forGroups ? f.groupIds : [] });
-  const tick = (groupId: string, on: boolean) => setF((old) => ({ ...old, groupIds: on ? [...old.groupIds, groupId] : old.groupIds.filter((g) => g !== groupId) }));
-  const reaches = forGroups ? new Set(groups.filter((g) => f.groupIds.includes(g.id)).flatMap((g) => g.reaches)).size : reach;
+  const reaches = forGroups ? reachOf(groups, f.groupIds) : reach;
   const [asking, setAsking] = useState<{ families: number; marks: number; cantEmail: number; names: string[] } | null>(null);
   const [state, run, pending] = useActionState(async (_was: Done | null, clearing: number | undefined) => {
     const r = await safely(() => (clearing !== undefined ? save(sent(), offersEmail && email, clearing) : offersEmail ? save(sent(), email) : save(sent())), failed);
@@ -101,16 +99,8 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
         { value: "groups", label: "Chosen groups", hint: groups.length === 0 ? "No groups yet." : "Families with a student in a group you tick.",
           disabled: groups.length === 0 && !forGroups },
       ]} />
-      {groups.length === 0 && mayAddGroup && <p><LinkButton variant="outlined" href="/staff/calendar/groups?add=group">Add a group</LinkButton></p>}
-      {forGroups && (
-        <fieldset className="checks">
-          <legend>Groups</legend>
-          {groups.map((g) => (
-            <Checkbox key={g.id} id={`${id}-group-${g.id}`} label={`${g.name} (${g.students} ${g.students === 1 ? "student" : "students"})`}
-              checked={f.groupIds.includes(g.id)} onChange={(e) => tick(g.id, e.target.checked)} />
-          ))}
-        </fieldset>
-      )}
+      {groups.length === 0 && mayAddGroup && <p><LinkButton variant="outlined" href="/staff/groups?add=group">Add a group</LinkButton></p>}
+      {forGroups && <GroupTicks id={id} groups={groups} ticked={f.groupIds} onChange={(groupIds) => setF((old) => ({ ...old, groupIds }))} />}
       <TextArea id={`${id}-details`} label="Details for families (optional)" rows={3} maxLength={2000} value={f.details} onChange={set("details")} />
       <TextInput id={`${id}-note`} label="Note for staff (optional)" hint="Families never see this." maxLength={500} value={f.staffNote} onChange={set("staffNote")} autoComplete="off" />
       <Checkbox id={`${id}-asks`} label="Ask families to say if a student can't make it" checked={f.asksAbsence} onChange={(e) => setF((old) => ({ ...old, asksAbsence: e.target.checked }))} />
