@@ -1,7 +1,8 @@
 /**
- * What tests/e2e/parent-a11y.spec.ts measures in the page itself, beside axe-core: sideways scrolling, text clipped by
- * its box, text drawn over other text, and tap targets under 48 by 48 CSS pixels. Each finding names the element by a
- * short CSS path and the start of its text.
+ * What the accessibility specs measure in the page itself. For tests/e2e/parent-a11y.spec.ts, beside axe-core: sideways
+ * scrolling, text clipped by its box, text drawn over other text, and tap targets under 48 by 48 CSS pixels. For
+ * tests/e2e/staff-forced-colors.spec.ts: `forcedColorProblems`, at the end. Each finding names the element by a short
+ * CSS path or its words.
  *
  * `layoutProblems` runs inside the browser (page.evaluate sends its source), so it must stay self-contained: no imports,
  * nothing from this module's scope. It reads the page and changes nothing but the scroll position, which it puts back.
@@ -206,4 +207,77 @@ export function focusStop(): { element: string; problems: string[] } | null {
     }
   }
   return { element, problems };
+}
+
+/**
+ * What a contrast theme (forced colors) must still show, for tests/e2e/staff-forced-colors.spec.ts: which tick box,
+ * radio mark or tile is chosen; a notice's border all round, icon and word; and a focus ring in one of the system's
+ * colors on the element that has the focus. Computed styles are read, which in forced colors are the colors the system
+ * draws. A kind the page has none of is a problem too, so a page that changes can't pass by showing nothing. Runs in
+ * the browser: self-contained, like layoutProblems.
+ */
+export function forcedColorProblems(kind: "ticks" | "radios" | "tiles" | "notices" | "ring"): string[] {
+  if (!matchMedia("(forced-colors: active)").matches) return ["forced colors are not on"];
+  const problems: string[] = [];
+  const system = (name: string): string => {
+    const probe = document.createElement("i");
+    probe.style.cssText = `forced-color-adjust: none; color: ${name}`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  };
+  const canvas = system("Canvas"), text = system("CanvasText");
+  /** The colors the system draws words, controls and choices in. A club's color among them would be one the person's theme never chose. */
+  const inks = ["CanvasText", "ButtonText", "LinkText", "Highlight"].map(system).filter((c) => c !== canvas);
+  const seen = (color: string) => inks.includes(color);
+  const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((e) => e.getClientRects().length > 0);
+
+  if (kind === "ring") {
+    const el = document.activeElement as HTMLElement;
+    const tile = el.closest(".choice") && el.nextElementSibling ? el.nextElementSibling : el;
+    const color = getComputedStyle(tile).outlineColor;
+    if (!seen(color)) problems.push(`the focus ring is ${color}, not one of the system's colors`);
+    return problems;
+  }
+
+  if (kind === "notices") {
+    const notices = all("main .notice");
+    if (!notices.length) problems.push("no notice on the page");
+    for (const notice of notices) {
+      const name = `notice "${(notice.textContent ?? "").slice(0, 40)}"`, s = getComputedStyle(notice);
+      for (const side of ["top", "right", "bottom", "left"]) {
+        const style = s.getPropertyValue(`border-${side}-style`), width = parseFloat(s.getPropertyValue(`border-${side}-width`));
+        if (style === "none" || !(width >= 1) || !seen(s.getPropertyValue(`border-${side}-color`))) problems.push(`${name} has no visible ${side} border`);
+      }
+      const icon = notice.querySelector(":scope > svg");
+      if (!icon || icon.getBoundingClientRect().width < 16) problems.push(`${name} has no icon`);
+      else if (getComputedStyle(icon).color !== text) problems.push(`${name}: its icon is ${getComputedStyle(icon).color}, not the system's text color`);
+      const word = notice.querySelector<HTMLElement>(".notice-word, .notice-title");
+      if (!word?.innerText.trim() || word.getBoundingClientRect().width < 8 || !seen(getComputedStyle(word).color)) problems.push(`${name} has no word`);
+    }
+    return problems;
+  }
+
+  const selector = { ticks: "main .checks input[type=checkbox]", radios: "main .checks input[type=radio]", tiles: "main .choice input[type=radio]" }[kind];
+  const inputs = all(selector).filter((e) => !(e as HTMLInputElement).disabled) as HTMLInputElement[];
+  const on = inputs.filter((e) => e.checked), off = inputs.filter((e) => !e.checked);
+  if (!on.length || !off.length) return [`${kind}: ${on.length} chosen and ${off.length} not, and one of each is needed`];
+  /** Whether a control's outline can be seen, and whether it is drawn as chosen, both in the system's colors. */
+  const mark = (e: HTMLInputElement) => {
+    const drawn = kind === "tiles" ? e.nextElementSibling! : e;
+    const before = getComputedStyle(drawn, "::before"), after = getComputedStyle(drawn, "::after");
+    const edge = parseFloat(before.borderTopWidth) >= 1 && seen(before.borderTopColor);
+    if (kind === "tiles") return { edge, chosen: before.backgroundImage !== "none" && before.backgroundImage.includes(system("Highlight")) };
+    if (after.visibility !== "visible") return { edge, chosen: false };
+    // A tick is drawn on a filled box; a radio's dot is the fill itself.
+    if (kind === "ticks") return { edge, chosen: seen(before.backgroundColor) && after.borderRightColor === system("HighlightText") && parseFloat(after.borderRightWidth) >= 1 };
+    return { edge, chosen: seen(after.backgroundColor) };
+  };
+  for (const e of inputs) {
+    const { edge, chosen } = mark(e), name = `${kind}, "${(e.labels?.[0]?.innerText ?? "").slice(0, 40)}"`;
+    if (!edge) problems.push(`${name}: its outline can't be seen`);
+    if (chosen !== e.checked) problems.push(`${name}: it is ${e.checked ? "chosen and drawn as if not" : "not chosen and drawn as if it were"}`);
+  }
+  return problems;
 }

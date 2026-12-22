@@ -16,6 +16,12 @@ const FINISH = "src/lib/auth/parent-signin-finish.ts";
 const PLUGIN = "src/lib/auth/parent-code-plugin.ts";
 /** The pending step's and the remembered device's cookies (slice SI-3b): the one other file that may set a (signed) cookie. */
 const STEP = "src/lib/auth/parent-signin-step.ts";
+/**
+ * The staff door's own finish, for its portal sign-in (issue #312): it makes the staff instance's session and sets its
+ * cookie, and nothing of a parent's. tests/unit/staff-one-way-in.test.ts holds it.
+ */
+const STAFF_FINISH = "src/lib/auth/staff-signin-finish.ts";
+const STAFF_MAY = new Set(["createSession(", "setSessionCookie("]);
 /** What only the finish and the step's module may do: set a cookie, signed or not. Everything else in MAKES_A_SESSION is the finish's alone. */
 const SETS_A_COOKIE = new Set(["setSignedCookie(", "setCookie("]);
 /** Where the Set-Cookie of a sign-in finished on the server is copied onto a server action's answer (an action has no endpoint of its own). */
@@ -65,10 +71,15 @@ describe("one way in", () => {
       const s = code(read(f));
       for (const m of MAKES_A_SESSION) {
         if (f === STEP && SETS_A_COOKIE.has(m.what)) continue;
+        if (f === STAFF_FINISH && STAFF_MAY.has(m.what)) continue;
         if (m.pattern.test(s)) found.push(`${f}: ${m.what}`);
       }
     }
     expect(found, `Only ${FINISH} may make a parent session or set its cookie (AGENTS.md, "Sign-in release"): a new way in calls the finish.`).toEqual([]);
+  });
+
+  it("the staff door's finish names nothing of a parent's", () => {
+    expect(code(read(STAFF_FINISH))).not.toMatch(/parent/i);
   });
 
   it("the module of the pending step's and the device's cookies never names the session's", () => {

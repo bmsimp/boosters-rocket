@@ -1554,7 +1554,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 /* A quiet press alone on its line (Change my name) lines its words up with the text above it: its padding hangs into the margin. */
 .staff-name-edit > .btn-quiet { margin-inline-start: calc(-1 * var(--s3)); }
 @media (min-width: 840px) {
-  .staff-person { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto; align-items: start; }
+  .staff-person { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 13rem; align-items: start; }
   .staff-person > [role="alert"], .staff-person > [role="status"] { grid-column: 1 / -1; }
 }
 /* Settings, Emails: one email's words beside its preview and fields from 1200px, stacked below; the preview is the mail's

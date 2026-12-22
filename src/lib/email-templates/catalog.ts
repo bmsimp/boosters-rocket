@@ -194,6 +194,21 @@ export const passwordReset = linkEmail({
   after: " Until you use it, your password stays as it is.", path: "/sign-in/reset/sample", life: "1 hour",
 });
 
+export const staffSetup: EmailDef<LinkData> = {
+  key: "staff_setup", group: "Sign-in", title: "Set up your staff sign-in", sentWhen: "When an Admin adds someone who will sign in with a passkey, or emails them a new link.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    { id: "link", label: "the link, and how long it works", render: (d, b) => lines([`${b.clubName} added you to its staff. To set up how you sign in, open this link:`, { link: d.link },
+      `The link works once, for ${d.life}. If it runs out, ask an Admin to email you a new one.`]) },
+    { id: "notYou", label: "if they weren't expecting it", render: () => lines(["Don't forward this email: whoever opens the link first can sign in as you. If you weren't expecting it, please tell the club."]) },
+  ],
+  links: false,
+  subject: { default: "Set up your {Club name} staff sign-in" },
+  body: doc(fixedPart("link"), fixedPart("notYou")),
+  sample: (b) => ({ link: sampleLink(b, "/staff/sign-in/set-up/sample"), life: "3 days" }),
+};
+
 type ResetData = { link: string; life: string; contact: string | null; strict: boolean };
 export const signinReset: EmailDef<ResetData> = {
   key: "signin_reset", group: "Sign-in", title: "Sign-in was reset", sentWhen: "When an Admin resets a parent's sign-in.",
@@ -555,7 +570,7 @@ export const calendarEventChanged: EmailDef<EventChangedData> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
-  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice,
+  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, staffSetup,
   formReminder, formCopy,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged,
