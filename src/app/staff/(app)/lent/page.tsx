@@ -25,7 +25,7 @@ export default async function LentItemsPage() {
   const mayChange = can(ctx.effective, "Lent.Items.ReadWrite");
   const { active, retired } = await listItems();
   const add = mayChange ? (
-    <Drawer param="add" value="item" label="Add an item" variant={active.length === 0 ? "filled" : "outlined"}>
+    <Drawer param="add" value="item" label="Add an item" variant="filled">
       <ItemForm id="add-item" label="Add this item" save={addItemAction} />
     </Drawer>
   ) : undefined;
@@ -33,7 +33,7 @@ export default async function LentItemsPage() {
     <main className="wrap single">
       <PageHeader title="Lent items" lede="What the club lends to students, and what is still out." />
       {!mayChange && <Notice tone="info" live="none">Only staff who may keep the lent items can change them.</Notice>}
-      <Card title="Items" titleId="items-h" actions={add}>
+      <Card title="Items" titleId="items-h" headActions={add}>
         {active.length === 0 ? <EmptyState title="No items yet.">{mayChange ? "Add one, such as Marching jacket, then add its numbered pieces." : undefined}</EmptyState> : (
           <DataTable caption="What the club lends, by name" captionHidden rows={active} rowKey={(i) => i.id} columns={[
             nameColumn, count("pieces", "Pieces", (i) => i.counts.pieces), count("lent", "Lent", (i) => i.counts.lent), count("late", "Late", (i) => i.counts.late),
@@ -42,7 +42,7 @@ export default async function LentItemsPage() {
         )}
       </Card>
       {retired.length > 0 && (
-        <Card title="Retired items" titleId="retired-h" description="Kept for the record, and lent no more.">
+        <Card title="Retired items" titleId="retired-h" description="Kept for the record. The club no longer lends them.">
           <DataTable caption="Retired items, by name" captionHidden rows={retired} rowKey={(i) => i.id} columns={[nameColumn, count("pieces", "Pieces", (i) => i.counts.pieces + i.counts.retired)]} />
         </Card>
       )}

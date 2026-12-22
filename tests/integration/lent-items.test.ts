@@ -74,7 +74,7 @@ describe("lending's switch", () => {
     expect(await pageOutcome(LentItemsPage)).toEqual({ notFound: true });
     expect(await pageOutcome(LentItemPage, { params: { itemId } })).toEqual({ notFound: true });
     expect(await pageOutcome(LentPiecePage, { params: { pieceId: p["1"]! } })).toEqual({ notFound: true });
-    const OFF = { ok: false, errors: ["Lending is turned off, so nothing was saved. An Admin can turn it on in Settings, Forms, volunteering and lending."] };
+    const OFF = { ok: false, errors: ["Lending is turned off, so nothing was saved. An Admin can turn it on in Settings, on the Forms, volunteering and lending page."] };
     for (const press of [() => addItemAction(JACKET), () => changeItemAction(itemId, JACKET, JACKET), () => retireItemAction(itemId), () => removeItemAction(itemId),
       () => addPiecesAction(itemId, pieces("2")), () => changePieceAction(p["1"], { size: "M", serialNumber: "", note: "" }, BLANK), () => movePieceAction(p["1"], "set_aside"), () => removePieceAction(p["1"])]) {
       expect(await press()).toEqual(OFF);
@@ -107,6 +107,9 @@ describe("lending's switch", () => {
     const { pieces: p } = await seedLentItem("Marching jacket", ["114", "115"]);
     const first = await seedLoan(p["114"]!, FAMILY_A.students[0]!.qboId, keeper.id), second = await seedLoan(p["115"]!, FAMILY_A.students[1]!.qboId, keeper.id);
     expect(await setPartInUseAction("lending", false)).toEqual({ ok: false, errors: ["2 pieces are still lent, so lending stays on until they are back."] });
+    const held = await renderPage(PartsSettingsPage);
+    expect(held).toContain("2 pieces are still lent, so lending stays on until they are back.");
+    expect(held).not.toContain("Turn off lending");
     await endLoan(first, keeper.id);
     expect(await setPartInUseAction("lending", false)).toEqual({ ok: false, errors: ["1 piece is still lent, so lending stays on until it is back."] });
     expect((await partsInUse()).lending).toBe(true);
@@ -196,6 +199,9 @@ describe("items", () => {
     const { itemId, pieces: p } = await seedLentItem("Marching jacket", ["114"]);
     const loan = await seedLoan(p["114"]!, FAMILY_A.students[0]!.qboId, keeper.id);
     expect(await retireItemAction(itemId)).toEqual({ ok: false, errors: ["1 piece of it is still lent, so it can't be retired yet."] });
+    const out = await itemPage(itemId);
+    expect(out).toContain("1 piece of it is still lent, so it can&#x27;t be retired yet.");
+    expect(out).not.toContain("Retire this item");
     await endLoan(loan, keeper.id);
     expect(await removeItemAction(itemId)).toEqual({ ok: false, errors: ["Marching jacket has been lent, so it can't be removed. Retire it instead."] });
     expect(await itemPage(itemId)).not.toContain("Remove this item");

@@ -15,7 +15,7 @@ import { clubToday } from "@/lib/settings/club";
 import { PARTS_PLACE, PARTS_SETTING, partInUse } from "@/lib/settings/parts";
 import type { Permission } from "@/lib/permissions/registry";
 import {
-  COST_MAX_CENTS, ITEM_NAME_MAX, LENT_OWNERS, LENT_SORTS, NOTE_MAX, SERIAL_MAX, SIZE_MAX, byNumber, numbersFrom, numbersWords, oneLine, piecesWords,
+  COST_MAX_CENTS, ITEM_NAME_MAX, LENT_OWNERS, LENT_SORTS, NOTE_MAX, SERIAL_MAX, SIZE_MAX, byNumber, itemStillLentWords, numbersFrom, numbersWords, oneLine, piecesWords,
   type LentCounts, type LentOwner, type LentSort, type LentState,
 } from "./rules";
 
@@ -204,7 +204,7 @@ export async function retireItem(id: string, o: LentOp): Promise<Done> {
     if (!i) return refuse(ITEM_GONE);
     if (!i.active) return { ok: true as const, message: `${i.name} is retired already, so nothing changed.` };
     const pieces = await lockedPieces(tx, i.id), out = await openAmong(tx, pieces.map((p) => p.id));
-    if (out > 0) return refuse(`${piecesWords(out)} of it ${out === 1 ? "is" : "are"} still lent, so it can't be retired yet.`);
+    if (out > 0) return refuse(itemStillLentWords(out));
     const [after] = await tx.update(lentItem).set({ active: false, updatedAt: new Date() }).where(eq(lentItem.id, i.id)).returning();
     await writeAudit({ actor: o.actor, action: "lent.item.retire", permission: o.permission, targetType: "lent_item", targetId: i.id, ip: o.ip, before: itemSaid(i), after: { ...itemSaid(after!), pieces: pieces.length } }, tx);
     return { ok: true as const, message: `${i.name} is retired.` };

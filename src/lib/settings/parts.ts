@@ -25,7 +25,7 @@ export type ComingSoonPart = Exclude<Part, "lending">;
 export type PartsInUse = Record<Part, boolean>;
 
 /** Where an Admin changes it, in the words the staff pages' line uses. */
-export const PARTS_PLACE = "Settings, Forms, volunteering and lending";
+export const PARTS_PLACE = "Settings, on the Forms, volunteering and lending page";
 
 const readParts = (row: { value: unknown } | undefined): PartsInUse => {
   const v = (row?.value ?? null) as Partial<Record<Part, unknown>> | null;
@@ -40,6 +40,14 @@ export async function partsInUse(tx: Tx | typeof db = db): Promise<PartsInUse> {
 
 /** Whether one part is in use. */
 export const partInUse = async (part: Part, tx: Tx | typeof db = db): Promise<boolean> => (await partsInUse(tx))[part];
+
+/** Why lending can't be turned off now, in words, or null when nothing is lent. */
+export async function lendingStaysOn(tx: Tx | typeof db = db): Promise<string | null> {
+  const [out] = await tx.select({ n: sql<number>`count(*)::int` }).from(lentLoan).where(isNull(lentLoan.endedOn));
+  const n = out?.n ?? 0;
+  if (n === 0) return null;
+  return n === 1 ? "1 piece is still lent, so lending stays on until it is back." : `${n} pieces are still lent, so lending stays on until they are back.`;
+}
 
 /**
  * Puts one part in use, or sets it to coming soon (lending: off), audited with before and after in the same transaction.
@@ -56,9 +64,8 @@ export async function setPartInUse(part: Part, inUse: boolean, o: { actor: Actor
     const before = readParts(row);
     if (before[part] === inUse) return { ok: true as const, changed: false };
     if (part === "lending" && !inUse) {
-      const [out] = await tx.select({ n: sql<number>`count(*)::int` }).from(lentLoan).where(isNull(lentLoan.endedOn));
-      const n = out?.n ?? 0;
-      if (n > 0) return { ok: false as const, errors: [n === 1 ? "1 piece is still lent, so lending stays on until it is back." : `${n} pieces are still lent, so lending stays on until they are back.`] };
+      const kept = await lendingStaysOn(tx);
+      if (kept) return { ok: false as const, errors: [kept] };
     }
     const value: PartsInUse = { ...before, [part]: inUse };
     await tx.insert(setting).values({ key: PARTS_SETTING, value })

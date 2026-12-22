@@ -28,6 +28,9 @@ export const ADD_MAX = 200;
 /** "1 piece", "80 pieces". */
 export const piecesWords = (n: number) => `${n} ${n === 1 ? "piece" : "pieces"}`;
 
+/** Why an item with pieces out can't be retired: said where its button would be, and by the server. */
+export const itemStillLentWords = (n: number) => `${piecesWords(n)} of it ${n === 1 ? "is" : "are"} still lent, so it can't be retired yet.`;
+
 /** One line as typed: its spaces made one, its ends trimmed, and characters nobody can see left out, so no two numbers look alike. */
 export const oneLine = (raw: string) => raw.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
 
@@ -57,10 +60,10 @@ export const byNumber = (a: { number: string }, b: { number: string }) =>
 /** How many pieces an item has, by where they are. `pieces` leaves the retired out, so the rest add up to it; `late` are among the lent. */
 export type LentCounts = { pieces: number; lent: number; late: number; ready: number; setAside: number; lost: number; retired: number };
 
-/** "80 pieces: 46 lent, 33 ready to lend, 1 lost." The zeros are left out. */
-export function countsWords(c: LentCounts): string {
+/** "80 pieces: 46 lent, 33 ready to lend, 1 lost." The zeros are left out; `none` is said of an item with no pieces. */
+export function countsWords(c: LentCounts, none = "No pieces yet."): string {
   const parts = ([[c.lent, "lent"], [c.ready, "ready to lend"], [c.setAside, "set aside"], [c.lost, "lost"]] as const).filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`);
-  const all = c.pieces === 0 ? "No pieces yet." : `${piecesWords(c.pieces)}: ${parts.join(", ")}.`;
+  const all = c.pieces === 0 ? none : `${piecesWords(c.pieces)}: ${parts.join(", ")}.`;
   if (c.retired === 0) return all;
   return c.pieces === 0 ? `${c.retired} retired.` : `${all} ${c.retired} more retired.`;
 }

@@ -209,8 +209,8 @@ describe("a part coming soon, for staff", () => {
 
   it("keeps its staff pages, each with one line saying families see it as coming soon and where to change it", async () => {
     asStaff(await seedStaff({ email: "admin@club.org", admin: true }));
-    const FORMS_LINE = "Families see forms as coming soon. An Admin can change that in Settings, Forms, volunteering and lending.";
-    const VOLUNTEER_LINE = "Families see volunteering as coming soon. An Admin can change that in Settings, Forms, volunteering and lending.";
+    const FORMS_LINE = "Families see forms as coming soon. An Admin can change that in Settings, on the Forms, volunteering and lending page.";
+    const VOLUNTEER_LINE = "Families see volunteering as coming soon. An Admin can change that in Settings, on the Forms, volunteering and lending page.";
     expect(await renderPage(SignedFormsPage)).not.toContain(FORMS_LINE);
     expect(await renderPage(VolunteerEventsPage)).not.toContain(VOLUNTEER_LINE);
     await comingSoon("forms", "volunteering");

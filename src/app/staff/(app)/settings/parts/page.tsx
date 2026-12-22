@@ -1,7 +1,7 @@
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { partsInUse, type ComingSoonPart } from "@/lib/settings/parts";
-import { Card, ConfirmDialog, StateWords } from "@/app/components/ui";
+import { lendingStaysOn, partsInUse, type ComingSoonPart } from "@/lib/settings/parts";
+import { Card, ConfirmDialog, Notice, StateWords } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { SwitchButton } from "../parents/forms";
 import { setPartInUseAction } from "./actions";
@@ -35,6 +35,7 @@ export default async function PartsSettingsPage() {
   const ctx = await requireStaffPage("Settings.Club.Read");
   const parts = await partsInUse();
   const canChange = can(ctx.effective, "Settings.Parts.ReadWrite");
+  const staysOn = canChange && parts.lending ? await lendingStaysOn() : null;
   return (
     <main className="wrap single">
       <SettingsHeader effective={ctx.effective} title="Forms, volunteering and lending" lede="Choose which of these the club uses in the portal." />
@@ -58,6 +59,7 @@ export default async function PartsSettingsPage() {
         <p>{parts.lending ? "Staff keep a list of the uniforms and instruments the club lends." : `${canChange ? "Turn it on" : "An Admin can turn it on"} to keep a list of the uniforms and instruments the club lends.`}</p>
         {!canChange
           ? parts.lending && <p className="hint">Only an Admin can change this.</p>
+          : staysOn ? <Notice tone="info" live="none">{staysOn}</Notice>
           : parts.lending
             ? <ConfirmDialog key="off" label="Turn off lending" cancelLabel="Keep lending on" busyLabel="Saving…"
                 consequence="Lent items leaves the menu. The list is kept, and is there again if you turn lending back on." act={setPartInUseAction.bind(null, "lending", false)} />
