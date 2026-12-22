@@ -37,10 +37,13 @@ export function ImportFamilies({ check, save }: {
   const [view, setView] = useState<View>({ at: "choose" });
   const page = useRef<HTMLElement>(null);
   const first = useRef(true);
-  // Each step takes the place of the one before it, and of the button that was pressed: its heading takes the focus.
+  // Whether the page is still open: an action's answer comes back to a page that was left, too.
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
+  // Each step takes the place of the one before it, and of the button that was pressed: its answer or its heading takes the focus.
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    const target = page.current?.querySelector<HTMLElement>("[data-step-focus], h1");
+    const target = page.current?.querySelector<HTMLElement>("[data-step-focus]") ?? page.current?.querySelector<HTMLElement>("h1");
     if (!target) return;
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
@@ -53,8 +56,9 @@ export function ImportFamilies({ check, save }: {
       const group = ids.slice(i, i + GROUP_MAX);
       setView({ at: "saving", upTo: i + group.length, total: ids.length });
       const lost: GroupAnswer = { ok: false, errors: [STOPPED], added: { families: 0, students: 0, guardians: 0 }, notAdded: [] };
-      // Only the press itself drops a page on its way: a link pressed since is let through, and ends the save after its group.
+      // Only the press itself drops a page on its way: a link pressed since is let through, and ends the save after its group (below).
       const r = await safely(() => save(file.body, review.pressId, review.seal, group), lost, { press: i === 0 });
+      if (!open.current) return;
       for (const k of ["families", "students", "guardians"] as const) outcome.added[k] += r.added[k];
       outcome.notAdded.push(...r.notAdded);
       if (!r.ok) outcome.errors = r.errors;
@@ -151,6 +155,7 @@ const SELECT = { word: "Add", label: (f: ReviewFamily) => f.name };
 /** Screen 2: the review, up to four parts, each left out when empty. */
 function LookOver({ file, review: r, onAgain, onAdd }: { file: Picked; review: Review; onAgain: () => void; onAdd: (ids: string[]) => void }) {
   const toAdd = [...r.look, ...r.ready];
+  const oneRow = new Set(r.problems.flatMap((p) => p.rows)).size === 1;
   const another = <Button variant="outlined" onClick={onAgain}>Choose another file</Button>;
   return (
     <>
@@ -159,7 +164,7 @@ function LookOver({ file, review: r, onAgain, onAdd }: { file: Picked; review: R
       {r.ignored.length > 0 && <Notice tone="info">{r.ignored.length === 1 ? "This column isn't one the portal reads, so it was left out:" : "These columns aren't ones the portal reads, so they were left out:"} {r.ignored.join(", ")}.</Notice>}
       {r.problems.length > 0 && (
         <Card title="Rows to fix" titleId="fix-h" actions={another}
-          description={`${r.leftOut === 0 ? "These rows are left out." : r.leftOut === 1 ? "This family is left out." : `These ${r.leftOut} families are left out.`} Fix ${r.leftOut === 1 ? "it" : "them"} in your spreadsheet and choose the file again.`}>
+          description={`${r.leftOut > 1 ? `These ${r.leftOut} families are left out.` : r.leftOut === 1 ? "This family is left out." : oneRow ? "This row is left out." : "These rows are left out."} Fix ${r.leftOut === 1 || (r.leftOut === 0 && oneRow) ? "it" : "them"} in your spreadsheet and choose the file again.`}>
           <List label="Rows to fix">
             {r.problems.map((p, i) => <ListRow key={i} title={`${rowsWords(p.rows)}${p.family === null ? "" : `: ${p.family}`}`} meta={p.what} />)}
           </List>

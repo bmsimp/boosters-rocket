@@ -60,7 +60,10 @@ const pick = (page: Page, name: string, body: string | Buffer) => page.getByLabe
 async function look(page: Page, name: string, project: string): Promise<void> {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    // The selection's bar is sticky, over the rows as they scroll by its design: measured in its own place, at the list's end.
+    const placed = await page.addStyleTag({ content: ".bulk-bar { position: static !important; }" });
     expect(await page.evaluate(layoutProblems, MIN_TARGET), `${name}, ${colorScheme}`).toEqual([]);
+    await placed.evaluate((el) => (el as Element).remove());
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
     expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), `${name}, ${colorScheme}`).toEqual([]);
     await page.screenshot({ path: `test-results/screenshots/import-${name}-${project}-${colorScheme}.png`, fullPage: true });
@@ -113,6 +116,7 @@ test("staff add a club's families from a spreadsheet", async ({ page }, info) =>
   await expect(page.getByText(`Adding 25 of ${READY} families. Keep this page open until it's done.`)).toBeVisible();
   await page.screenshot({ path: `test-results/screenshots/import-saving-${project}.png` });
   await expect(page.getByText(`Added ${READY} families, with 28 students and 28 guardians.`)).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("[data-step-focus]")).toBeFocused();
   await page.unroute("**/staff/roster/import", slow);
   await look(page, "answer", project);
   const [n] = await sql`SELECT count(*)::int AS n FROM family WHERE name LIKE ${`%${MARK}%`} AND active`;
@@ -124,4 +128,29 @@ test("staff add a club's families from a spreadsheet", async ({ page }, info) =>
   await page.getByRole("button", { name: "Check the file" }).click();
   await expect(page.getByRole("region", { name: "Already in the portal" }).getByRole("listitem")).toHaveCount(READY + 2);
   await expect(page.getByRole("region", { name: "Ready to add" })).toHaveCount(0);
+});
+
+test("leaving the page part way ends the save after the group being saved", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/staff/roster");
+  await page.getByRole("link", { name: "Add families from a spreadsheet" }).click();
+  await pick(page, "families.csv", csv);
+  await page.getByRole("button", { name: "Check the file" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Look over your file" })).toBeVisible();
+  const actions = page.getByRole("button", { name: `${READY} selected · Actions` });
+  if (await actions.isVisible()) await actions.click();
+  let saves = 0;
+  await page.route("**/staff/roster/import", async (route) => {
+    if (route.request().method() === "POST") { saves++; await new Promise((r) => setTimeout(r, 1_500)); }
+    await route.continue();
+  });
+  await page.getByRole("button", { name: `Add ${READY} families` }).filter({ visible: true }).click();
+  await expect(page.getByText(`Adding 25 of ${READY} families.`)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Roster" })).toBeVisible();
+  const added = async () => (await sql`SELECT count(*)::int AS n FROM family WHERE name LIKE ${`%${MARK}%`} AND active`)[0]!.n as number;
+  await expect.poll(added, { timeout: 30_000 }).toBe(25 + 2);
+  await page.waitForTimeout(4_000); // longer than the next group would take to be sent
+  expect(saves).toBe(1);
+  expect(await added()).toBe(25 + 2);
 });
