@@ -24,8 +24,8 @@ export const cancelSignupAction = parentAction(async (ctx, signupId: unknown) =>
 
 /**
  * Checking in at a shift with its code (v1 spec §11.4, §12 invariant 8): `code` and `signupId` (or "all") come from the
- * browser. The library finds the shift by the code, the sign-up among the session family's own live sign-ups on it,
- * and checks the window again at the moment of writing.
+ * browser. The library finds the shift by the code, the sign-up among the session family's own live sign-ups on it
+ * that this guardian may check in (their own place or a student's), and checks the window again at the moment of writing.
  */
 export const checkInAction = parentAction(async (ctx, code: unknown, signupId: unknown) => {
   const r = await checkIn(ctx, code, signupId);

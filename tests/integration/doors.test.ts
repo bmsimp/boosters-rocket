@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parentEmailChange, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
+import { auditLog, parentEmailChange, role, roleAssignment, roleRule, setting, staffSigninToken } from "@/lib/db/schema";
 import { hashEmailLinkToken } from "@/lib/parents/email-link";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins";
 import { AccessDenied, guardOf } from "@/lib/guards";
@@ -13,6 +13,9 @@ import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { moneyMarkers, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { mintLink, unknownToken } from "../helpers/signin-links";
+import { STAFF_SIGNIN_COPY } from "@/lib/staff/signin/copy";
+import { hashStaffLink } from "@/lib/staff/signin/links";
+import { PORTAL_SIGNIN_SETTING } from "@/lib/staff/signin/state";
 
 /**
  * Three of the v1 spec's privacy invariants (§12), checked for everything on disk rather than page by page:
@@ -216,6 +219,25 @@ describe("invariant 4: the public pages show no family data", () => {
       const text = outcome.html.toLowerCase();
       expect([...markers(), "ansgar.moved"].filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
     }
+  });
+
+  // Every page under src/app/staff/sign-in but the sign-in page itself (PUBLIC, above) is a link's.
+  it("a staff set-up link shows a visitor with no session none of either family's data and names nobody, refused or live", async () => {
+    const pages = filesUnder("src/app/staff/sign-in").filter((f) => /\/page\.tsx$/.test(f) && !PUBLIC.some((p) => p.file === f));
+    expect(pages).toEqual(["src/app/staff/sign-in/set-up/[token]/page.tsx"]);
+    const Page = await load(pages[0]!);
+    const pat = await seedStaff({ email: "pat.new@example.org", name: "Pat Newcomer", status: "invited" }), live = unknownToken();
+    await db.insert(setting).values({ key: PORTAL_SIGNIN_SETTING, value: { on: true } });
+    await db.insert(staffSigninToken).values({ purpose: "setup", staffUserId: pat.id, tokenHash: hashStaffLink(live), expiresAt: new Date(Date.now() + 3_600_000) });
+    try {
+      for (const [token, form] of [[unknownToken(), false], [live, true]] as const) {
+        const outcome = await pageOutcome(Page, { params: { token } });
+        if (!("html" in outcome)) expect.fail(`the page did not render for a visitor with no session: ${JSON.stringify(outcome)}`);
+        expect(outcome.html.includes(STAFF_SIGNIN_COPY.addPasskey), "a passkey is offered only for a live link").toBe(form);
+        const text = outcome.html.toLowerCase();
+        expect([...markers(), "pat.new", "newcomer"].filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
+      }
+    } finally { await db.delete(setting).where(eq(setting.key, PORTAL_SIGNIN_SETTING)); }
   });
 
   it("the family chooser sends a visitor with no session to sign in, showing nothing", async () => {

@@ -6,7 +6,7 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 // The real session read, with only the request made up.
 import { fromBrowser } from "../helpers/page-request";
 
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { getIP } from "better-auth/api";
 import { db } from "@/lib/db/client";
 import { withClientIp } from "@/lib/request";
@@ -153,14 +153,15 @@ describe("the address a client comes from", () => {
     // And its handler is the stamping one. A sign-out is audited with the trusted address, or with none.
     const signOut = async (headers: Record<string, string>) => {
       await db.delete(auditLog);
-      const made = await ctx.internalAdapter.createSession("s1");
+      // A row, not createSession(): the staff instance refuses a session made outside its own ways in (issue #312).
+      const made = { token: `made-${randomUUID()}` };
+      await db.insert(staffAuthSession).values({ id: made.token, token: made.token, userId: "s1", expiresAt: new Date(Date.now() + 60_000) });
       const sig = createHmac("sha256", env.BETTER_AUTH_SECRET).update(made.token).digest("base64");
       const res = await auth.handler(new Request(`${env.APP_URL}/api/auth/staff/sign-out`, {
         method: "POST", body: "{}",
         headers: { cookie: `${ctx.authCookies.sessionToken.name}=${encodeURIComponent(`${made.token}.${sig}`)}`, origin: env.APP_URL, "content-type": "application/json", ...headers },
       }));
       expect(res.status).toBe(200);
-      // (Making the session by hand, outside a request, audits a sign-in with no address; only the sign-out is the handler's.)
       return (await db.select().from(auditLog)).filter((r) => r.action === "signout").map((r) => [r.action, r.ip]);
     };
     expect(await signOut({ "cf-connecting-ip": TRUE, ...LIES })).toEqual([["signout", TRUE]]);
