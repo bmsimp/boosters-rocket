@@ -178,7 +178,7 @@ describe("changing the list", () => {
     expect(await renameFileAction(two, 1, " Second ")).toEqual({ ok: true, message: "Saved. Families see it as Second." });
     expect(await renameFileAction(two, 2, "Second")).toMatchObject({ ok: true });
     expect(await renameFileAction(two, 2, "  ")).toEqual({ ok: false, errors: ["Type the name families will see."] });
-    expect(await moveFileAction(two, "up")).toEqual({ ok: true, message: "Moved up." });
+    expect(await moveFileAction(two, "up")).toEqual({ ok: true, message: "Moved Second up." });
     expect(await names()).toEqual(["Second", "One"]);
     expect(await moveFileAction(two, "up")).toMatchObject({ ok: false });
     expect(await moveFileAction(one, "down")).toMatchObject({ ok: false });

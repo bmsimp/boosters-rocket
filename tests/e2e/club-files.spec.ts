@@ -63,7 +63,14 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
     // Someone else changes the name, and this page reads it again after a move: the form starts from the new name.
     await sql`UPDATE club_file SET name = ${`${name} B`}, revision = revision + 1 WHERE name = ${name}`;
     await staff.getByRole("button", { name: `Move down : ${name}` }).click();
-    await expect(staff.locator(":focus")).toContainText("Moved down.");
+    // It stays with its file, to be pressed again; at the end of the list the file's other button has the focus.
+    await expect(staff.getByRole("button", { name: `Move down : ${name} B` })).toBeFocused();
+    for (let i = 0; i < 2; i++) {
+      await expect(staff.locator(":focus")).toHaveText(/^Move down/); // no longer busy with the last press
+      await staff.locator(":focus").press("Enter");
+      await expect(staff.getByRole("row").nth(3 + i)).toContainText(`${name} B`);
+    }
+    await expect(staff.getByRole("button", { name: `Move up : ${name} B` })).toBeFocused();
     await staff.getByRole("link", { name: `Change the name : ${name} B` }).click();
     const rename = staff.getByRole("dialog", { name: `Change the name of ${name} B` });
     await expect(rename.getByLabel("Name families will see")).toHaveValue(`${name} B`);
