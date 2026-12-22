@@ -97,7 +97,7 @@ sandbox company and the club's Microsoft 365 mail, but no Documenso.
     release does, without building the image again. A release with a lower version than another full release, such as
     1.0.1 after 1.1.0, is published but leaves `stable` alone, and the workflow's log says why. (`v0.1.0` was made
     before these rules: changing it to a full release does nothing. Publish a new version instead.)
-    **Pass:** the workflow is green, and the repository's **Packages** shows `booster-rocket` with three tags: the
+    **Pass:** the workflow is green, and the repository's **Packages** shows `boosters-rocket` with three tags: the
     version, the commit's first 12 characters and, for the newest full release, `stable`. If clubs are to pull it without signing in, open the
     package's settings and make it public. **If not:** the workflow's log; a tag that doesn't match `package.json`
     stops it at once and says so.
