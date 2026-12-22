@@ -177,8 +177,8 @@ test("staff see the season's set-up: its steps, what each asks, and every kind o
   const listed = page.getByRole("region", { name: "Seasons", exact: true }).locator("tbody tr");
   await expect(listed).toHaveCount(1);
   await expect(listed.getByRole("rowheader")).toHaveText("Fall 2026");
-  // 10 requirements, and the three volunteer ones with a buy-out (tests/e2e/buyout-seed.ts).
-  await expect(listed.locator(".t-value")).toHaveText(["Yes, the current season", "4", "13"]);
+  // 10 requirements, the three volunteer ones with a buy-out (tests/e2e/buyout-seed.ts) and two asked of groups (calendar-seed.ts).
+  await expect(listed.locator(".t-value")).toHaveText(["Yes, the current season", "4", "15"]);
   await page.getByRole("link", { name: "Fall 2026" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fall 2026");
   await expect(page.getByRole("heading", { level: 2, name: /^\d\. / })).toHaveText(["1. Join", "2. Uniforms", "3. Season", "4. Wrap-up"]);

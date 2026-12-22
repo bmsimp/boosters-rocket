@@ -168,7 +168,7 @@ test("a second tap while the page that shows a press worked is loading doesn't k
   const name = `E2E second tap ${info.project.name}`;
   await sql`DELETE FROM club_group WHERE name = ${name}`;
   try {
-    await page.goto("/staff/calendar/groups?add=group");
+    await page.goto("/staff/groups?add=group");
     const drawer = page.getByRole("dialog", { name: "Add a group" });
     await drawer.getByLabel("Name").fill(name);
     const next = await hold(page, pageData); // the new group's own page
@@ -177,7 +177,7 @@ test("a second tap while the page that shows a press worked is loading doesn't k
     await expect.poll(() => next.held.n).toBeGreaterThan(0);
     await add.click({ force: true });
     next.letGo();
-    await expect(page).toHaveURL(/\/staff\/calendar\/groups\/[0-9a-f-]{36}$/);
+    await expect(page).toHaveURL(/\/staff\/groups\/[0-9a-f-]{36}$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
     expect(await sql`SELECT 1 FROM club_group WHERE name = ${name}`).toHaveLength(1);
   } finally {
