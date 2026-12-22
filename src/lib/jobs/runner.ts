@@ -137,7 +137,8 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
   // of the server's key. Guarded the same way; in this wake's answer only when it did something or something failed.
   try {
     const h = await runHealthJob(now);
-    await markJob(HEALTH_MARK, { counts: { deleted: h.deleted, resealed: h.resealed }, failed: h.unreadable }); // for the Health page
+    // For the Health page. Every row is looked at each time, so a look that finds none unreadable clears the last one that did.
+    await markJob(HEALTH_MARK, { counts: { looked: 1, deleted: h.deleted, resealed: h.resealed }, failed: h.unreadable });
     if (h.deleted + h.resealed + h.unreadable > 0) ran.push({ job: HEALTH_JOB, ok: h.unreadable === 0 });
   } catch {
     await markJob(HEALTH_MARK, "threw");

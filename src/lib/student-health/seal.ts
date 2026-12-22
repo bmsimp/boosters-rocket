@@ -3,20 +3,23 @@
 import "server-only";
 import { secretBox, SecretBoxError, type SealedSecret } from "@/lib/crypto/secret-box";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { checkHealth, type HealthDetails } from "./rules";
+import type { HealthDetails } from "./rules";
 
 const aad = (studentId: AppStudentId, familyId: AppFamilyId) => `student_health:${String(studentId)}:${String(familyId)}`;
 
 export const sealHealth = (d: HealthDetails, studentId: AppStudentId, familyId: AppFamilyId): SealedSecret =>
   secretBox().seal(JSON.stringify(d), aad(studentId, familyId));
 
-/** The details, or null when they can't be opened (the key they were sealed under is gone, or the row isn't this student's). */
+/**
+ * The details, or null when they can't be opened (the key they were sealed under is gone, or the row isn't this
+ * student's). What was sealed passed the form's rules then; they aren't asked again here, so a rule changed later never
+ * hides what a family wrote.
+ */
 export function openHealth(sealed: SealedSecret, studentId: AppStudentId, familyId: AppFamilyId): HealthDetails | null {
   try {
-    const r = checkHealth(JSON.parse(secretBox().open(sealed, aad(studentId, familyId))));
-    return r.ok ? r.details : null;
+    return JSON.parse(secretBox().open(sealed, aad(studentId, familyId))) as HealthDetails;
   } catch (e) {
-    if (e instanceof SecretBoxError || e instanceof SyntaxError) return null;
+    if (e instanceof SecretBoxError) return null;
     throw e;
   }
 }
