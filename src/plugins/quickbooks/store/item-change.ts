@@ -8,13 +8,13 @@
 // that may name the client's item update (tests/unit/quickbooks-writes.test.ts). No parent code may import it
 // (STAFF_ONLY_IMPORTS).
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { qboItem, requirement, season, seasonStep, storeItem, storeOption, writeQueue, type StoreItemChange, type StoreItemFields } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { formatMoney, toCents } from "@/lib/cents";
 import { typedCents } from "@/lib/seasons/setup";
-import { sourceText } from "@/lib/store/rules";
+import { sourcePriceOf, sourceText } from "@/lib/store/rules";
 import { GROUP_PREFIX } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
 import { isItemName, isQboId, qboItemsById, qboUpdateItem, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
@@ -218,25 +218,27 @@ type Tried = { step: ItemStep; code?: string; now?: StoreItemFields; seen?: bool
  * Keeps an item as QuickBooks has just answered it, in QuickBooks' list and in the store, in the caller's transaction,
  * which holds the roster lock and the queue's row: then the catalog's lock, the sizes in id order, and the list's row,
  * the order a read takes them in. Its count and when that was read are left alone. Its own size, or a group's, takes the
- * price; sizes kept here have no source id, so they keep theirs. Whether families see any of it.
+ * price. Of sizes kept here, only one whose price staff left blank (`price_follows`) does, as after a read (syncCatalog()):
+ * a price of 0 or none is no price to follow, so it keeps its last. Whether families see any of it.
  */
 async function keep(tx: Tx, realmId: string, itemQboId: string, live: StoreItemFields): Promise<{ storeItemId: string | null; seen: boolean }> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext('quickbooks'))`);
   const sizes = await tx.select({ id: storeOption.id, was: storeOption.priceCents, itemId: storeItem.id, shown: storeItem.shown, optionGone: storeOption.goneAt, itemGone: storeItem.goneAt }).from(storeOption)
-    .innerJoin(storeItem, eq(storeItem.id, storeOption.itemId)).where(and(eq(storeItem.source, "quickbooks"), eq(storeOption.sourceId, itemQboId))).orderBy(asc(storeOption.id)).for("update", { of: storeOption });
+    .innerJoin(storeItem, eq(storeItem.id, storeOption.itemId)).where(and(eq(storeItem.source, "quickbooks"), or(eq(storeOption.sourceId, itemQboId), and(eq(storeItem.sourceId, itemQboId), eq(storeItem.ownSizes, true), eq(storeOption.priceFollows, true), isNull(storeOption.goneAt)))))
+    .orderBy(asc(storeOption.id)).for("update", { of: storeOption });
   await tx.update(qboItem).set({ name: live.name, description: live.description, unitPriceCents: live.priceCents, taxable: live.taxable }).where(and(eq(qboItem.qboId, itemQboId), eq(qboItem.realmId, realmId)));
-  const now = new Date();
+  const now = new Date(), priceCents = sourcePriceOf(live.priceCents);
   let seen = false;
-  // A price of 0 or none never sells anything: the next read takes such an item out of the store.
-  if (live.priceCents !== null && live.priceCents > 0 && sizes.length) {
-    seen = sizes.some((s) => s.shown && s.optionGone === null && s.itemGone === null && s.was !== live.priceCents);
-    await tx.update(storeOption).set({ priceCents: live.priceCents, updatedAt: now }).where(inArray(storeOption.id, sizes.map((s) => s.id)));
+  // A price of 0 or none never sells anything: the next read takes such an item out of the store, but for one with sizes kept here.
+  if (priceCents !== null && sizes.length) {
+    seen = sizes.some((s) => s.shown && s.optionGone === null && s.itemGone === null && s.was !== priceCents);
+    await tx.update(storeOption).set({ priceCents, updatedAt: now }).where(and(inArray(storeOption.id, sizes.map((s) => s.id)), ne(storeOption.priceCents, priceCents)));
   }
   const [own] = await tx.select().from(storeItem).where(and(eq(storeItem.source, "quickbooks"), eq(storeItem.sourceId, itemQboId))).for("update");
   if (own) {
     const name = sourceText(live.name, 200, { oneLine: true }) || own.name, description = sourceText(live.description, 4000);
     seen ||= own.shown && own.goneAt === null && (name !== own.name || (own.ownDescription === "" && description !== own.description));
-    await tx.update(storeItem).set({ name, description, updatedAt: now }).where(eq(storeItem.id, own.id));
+    await tx.update(storeItem).set({ name, description, ...(own.ownSizes ? { sourcePriceCents: priceCents } : {}), updatedAt: now }).where(eq(storeItem.id, own.id));
   }
   const storeItemId = own && own.goneAt === null ? own.id : sizes.find((s) => s.optionGone === null && s.itemGone === null)?.itemId ?? own?.id ?? null;
   return { storeItemId, seen };

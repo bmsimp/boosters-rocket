@@ -341,7 +341,8 @@ describe("a size kept here whose price is left blank", () => {
   it("draws a following size's field blank, with what it costs now and QuickBooks' price to follow", async () => {
     const shirt = await shirtWithSizes();
     asStaff(keeper);
-    const html = await renderPage(StoreItemsPage, { searchParams: { details: shirt.id } });
+    const page = await renderPage(StoreItemsPage, { searchParams: { details: shirt.id } });
+    const html = page.split("<dialog").find((d) => d.includes("Leave a price blank") && d.includes("Now $18.00"))!; // Change store details' Drawer: Change in QuickBooks' has QuickBooks' own price
     expect(html).toContain("Leave a price blank to use QuickBooks&#x27; price ($18.00).");
     expect(html).toContain("Now $18.00");
     expect(html).toContain('value="20.00"');

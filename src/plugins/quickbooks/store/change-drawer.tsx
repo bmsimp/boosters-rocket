@@ -23,6 +23,18 @@ function usedWords(uses: readonly string[]): string | null {
 }
 
 /**
+ * What a new price reaches, under the price. `kept`: an item's sizes kept in the store, or null for any other item. A
+ * size whose price is blank follows QuickBooks' price; when none does, the price is QuickBooks' only. With exactly one
+ * that doesn't, no hint: the approved words have no line for it.
+ */
+function priceHint(kept: readonly { follows: boolean }[] | null): string | undefined {
+  const own = kept?.filter((s) => !s.follows).length ?? 0;
+  if (kept && own === kept.length) return "Families pay each size's own price, in Change store details. This changes the price in QuickBooks only.";
+  if (own === 1) return undefined;
+  return `New orders use this price. Orders and invoices already made keep theirs.${own === 0 ? "" : ` ${own} sizes keep their own prices.`}`;
+}
+
+/**
  * Change in QuickBooks (docs/superpowers/specs/2026-12-22-quickbooks-item-changes-design.md, section 2), the slot
  * `store.changeItem`: for each row of Store items, its button and Drawer, read together for the whole list. A group of
  * sizes is several QuickBooks items, so its Drawer starts with which size. While a change is on its way, or waits for
@@ -34,7 +46,7 @@ export async function changePresses({ itemIds, e }: { itemIds: readonly string[]
   const [items, sizes, open, writable, books] = await Promise.all([
     db.select({ id: storeItem.id, name: storeItem.name, sourceId: storeItem.sourceId, ownSizes: storeItem.ownSizes, ownDescription: storeItem.ownDescription }).from(storeItem)
       .where(and(inArray(storeItem.id, [...itemIds]), eq(storeItem.source, "quickbooks"), isNull(storeItem.goneAt))),
-    db.select({ itemId: storeOption.itemId, sourceId: storeOption.sourceId, name: storeOption.name }).from(storeOption)
+    db.select({ itemId: storeOption.itemId, sourceId: storeOption.sourceId, name: storeOption.name, follows: storeOption.priceFollows }).from(storeOption)
       .where(and(inArray(storeOption.itemId, [...itemIds]), isNull(storeOption.goneAt))).orderBy(asc(storeOption.place)),
     openItemChanges(), canCreateItems(), storeBooks(),
   ]);
@@ -64,7 +76,7 @@ export async function changePresses({ itemIds, e }: { itemIds: readonly string[]
       {badge}
       <Drawer param="change" value={i.id} label={<>Change in QuickBooks<span className="visually-hidden">: {i.name}</span></>} title={`Change ${i.name} in QuickBooks`} variant="outlined" size="sm">
         {writable
-          ? <ChangeItemForm sizes={choices} group={isGroup(i)} ownSizes={i.ownSizes} ownDescription={own} salesTaxOff={books?.salesTax === false} save={changeStoreItemAction} />
+          ? <ChangeItemForm sizes={choices} group={isGroup(i)} priceHint={priceHint(i.ownSizes ? sizes.filter((s) => s.itemId === i.id) : null)} ownDescription={own} salesTaxOff={books?.salesTax === false} save={changeStoreItemAction} />
           : <Notice tone="warning" live="none">QuickBooks can&apos;t take a change until it&apos;s connected again.{can(e, "Settings.QuickBooks.ReadWrite")
               ? <div className="box-foot"><LinkButton variant="tonal" href="/staff/settings/quickbooks">Open QuickBooks settings</LinkButton></div> : " Ask an Admin."}</Notice>}
       </Drawer>

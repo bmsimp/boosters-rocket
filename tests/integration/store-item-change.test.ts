@@ -295,6 +295,39 @@ describe("Change in QuickBooks", () => {
     expect((await db.select().from(storeOption).where(eq(storeOption.itemId, row.id))).map((o) => o.priceCents).sort()).toEqual([1800, 2100]);
   });
 
+  it("a size kept here with its price blank takes the new price at once, beside one with its own, and the hint says which", async () => {
+    const row = await storeRow("11");
+    await db.update(storeItem).set({ ownSizes: true, sourcePriceCents: 1800, shown: true }).where(eq(storeItem.id, row.id));
+    await db.update(storeOption).set({ sourceId: null, name: "Youth M", priceFollows: true }).where(eq(storeOption.itemId, row.id));
+    await db.insert(storeOption).values([{ itemId: row.id, name: "Adult M", priceCents: 2100, place: 2 }, { itemId: row.id, name: "Adult L", priceCents: 2200, place: 3 },
+      { itemId: row.id, name: "Gone", priceCents: 1800, priceFollows: true, goneAt: new Date(), place: 4 }]);
+    const prices = async () => Object.fromEntries((await db.select().from(storeOption).where(eq(storeOption.itemId, row.id))).map((o) => [o.name, o.priceCents]));
+    const drawer = async () => (await renderPage(StoreItemsPage, { searchParams: { change: row.id } })).split("<dialog").find((d) => d.includes("Change T-shirt in QuickBooks</h2>"))!;
+    asStaff(keeper);
+    expect(await drawer()).toContain("New orders use this price. Orders and invoices already made keep theirs. 2 sizes keep their own prices.");
+    expect(await change({ price: "20" })).toMatchObject({ ok: true, message: "Saved in QuickBooks. Families see the change now." });
+    expect(await prices()).toEqual({ "Youth M": 2000, "Adult M": 2100, "Adult L": 2200, Gone: 1800 });
+    expect(await storeRow("11")).toMatchObject({ sourcePriceCents: 2000 });
+    // Someone took its price away there: no price to follow, so the size keeps its last one, as after a read.
+    Object.assign(there("11"), { UnitPrice: undefined, SyncToken: "9" });
+    expect(await change({ price: "21" }, "11", { ...SHIRT, price: "20.00" })).toMatchObject({ ok: false, now: { price: "" } });
+    expect(await prices()).toMatchObject({ "Youth M": 2000 });
+    expect(await storeRow("11")).toMatchObject({ sourcePriceCents: null });
+    expect(await change({ price: "23" }, "11", { ...SHIRT, price: "" })).toMatchObject({ ok: true });
+    expect(await prices()).toMatchObject({ "Youth M": 2300, "Adult M": 2100 });
+    Object.assign(there("11"), { UnitPrice: 0, SyncToken: "20" });
+    expect(await change({ price: "24" }, "11", { ...SHIRT, price: "23.00" })).toMatchObject({ ok: false, now: { price: "0.00" } });
+    expect(await prices()).toMatchObject({ "Youth M": 2300 });
+    expect(await storeRow("11")).toMatchObject({ sourcePriceCents: null });
+    // One size with its own price beside one that follows: neither line is true of both, so there is no hint.
+    await db.update(storeOption).set({ priceFollows: true }).where(eq(storeOption.name, "Adult M"));
+    const mixed = await drawer();
+    for (const words of ["New orders use this price.", "Families pay each size"]) expect(mixed).not.toContain(words);
+    // Every size follows: nothing keeps a price of its own.
+    await db.update(storeOption).set({ priceFollows: true }).where(eq(storeOption.itemId, row.id));
+    expect(await drawer()).toContain("New orders use this price. Orders and invoices already made keep theirs.</p>");
+  });
+
   it("names the payments and buy-outs the item is used for, in the Drawer and the audit rows", async () => {
     const [s] = await db.insert(season).values({ name: "Spring 2027", isCurrent: true }).returning();
     const [step] = await db.insert(seasonStep).values({ seasonId: s!.id, name: "Dues", position: 1 }).returning();
