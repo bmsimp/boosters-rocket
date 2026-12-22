@@ -4,7 +4,7 @@ import { asParent, asStaff, pageOutcome, renderPage } from "../helpers/signed-in
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, authProvider, providerCertificate, role, roleAssignment, roleRule } from "@/lib/db/schema";
-import { loadProviders, parentProviderSummaries, providerSummaries, providersVersion, removeProvider, workingWays } from "@/lib/auth/providers";
+import { loadProviders, parentProviderSummaries, parseProviderForm, providerSummaries, providersVersion, removeProvider, saveProvider, workingWays } from "@/lib/auth/providers";
 import { certificateRows, getOrCreatePendingCertificate } from "@/lib/auth/certificates";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { AccessDenied } from "@/lib/guards";
@@ -134,6 +134,18 @@ describe("Google for parents", () => {
     expect(asked).toEqual([]);
     expect(await parentProviderSummaries()).toEqual([]);
   });
+
+  it("refuses to keep a secret someone replaced during the check, since it was never checked with this client ID", async () => {
+    await seedProvider("parent-google", { clientId: G }, "first");
+    const parsed = parseProviderForm("parent-google", { clientId: `new-${G}`, secret: "" });
+    if (!parsed.ok) throw new Error("parse");
+    const opts = { actor: { door: "staff" as const, id: admin.id, label: admin.email }, ip: null, updatedBy: admin.id };
+    const other = parseProviderForm("parent-google", { clientId: G, secret: "second" });
+    if (!other.ok) throw new Error("parse");
+    expect(await saveProvider(parsed.draft, { ...opts, check: async () => { await saveProvider(other.draft, { ...opts, check: async () => ({ ok: true }) }); return { ok: true }; } }))
+      .toEqual({ ok: false, errors: ["The client secret changed while this was being checked. Try again."] });
+    expect((await parentProviderSummaries())[0]!.config).toEqual({ clientId: G });
+  });
 });
 
 describe("Microsoft for parents", () => {
@@ -152,6 +164,18 @@ describe("Microsoft for parents", () => {
     const html = await renderPage(MicrosoftPage) + await renderPage(MicrosoftSetupPage);
     expect(html).not.toContain("PRIVATE KEY");
     expect(html).not.toContain(pending.privateKeyCiphertext);
+  });
+
+  it("refuses the staff sign-in app, before the check and if it is saved during one", async () => {
+    await getOrCreatePendingCertificate("parent-microsoft", { actor: { door: "staff", id: admin.id, label: admin.email }, ip: null, createdBy: admin.id });
+    const refused = { ok: false, errors: ["That is the staff sign-in app. Make a separate app for parents, then enter its values here."] };
+    const parsed = parseProviderForm("parent-microsoft", { tenantId: T, clientId: C });
+    if (!parsed.ok) throw new Error("parse");
+    const during = async () => { await seedProvider("staff-microsoft", { tenantId: T, clientId: C }); return { ok: true as const }; };
+    expect(await saveProvider(parsed.draft, { actor: { door: "staff", id: admin.id, label: admin.email }, ip: null, updatedBy: admin.id, check: during })).toEqual(refused);
+    expect(await saveParentProviderAction("parent-microsoft", values())).toEqual(refused);
+    expect(asked).toEqual([]);
+    expect(await parentProviderSummaries()).toEqual([]);
   });
 
   it("replaces the certificate from its page, the old one in use until the new one is checked", async () => {
@@ -197,7 +221,7 @@ describe("staff sign-in beside the parents' apps", () => {
     expect(await removeParentProviderAction("parent-microsoft")).toEqual({ ok: true, message: "The Microsoft app is removed." });
     expect(await db.select().from(authProvider)).toHaveLength(0);
     expect((await certificateRows("parent-microsoft")).active).toBeNull();
-    expect((await db.select().from(providerCertificate)).every((c) => c.privateKeyCiphertext === null || c.status !== "active")).toBe(true);
+    expect((await db.select().from(providerCertificate)).every((c) => c.status === "retired" && c.privateKeyCiphertext === null)).toBe(true);
     expect(await actionsWritten()).toContain("setup.provider.remove");
   });
 });

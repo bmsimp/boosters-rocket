@@ -248,10 +248,12 @@ export async function saveProvider(draft: ProviderDraft, opts: {
   // The check talks to Microsoft, so it runs outside the transaction (and its lock). The row it used is re-read, under the
   // same lock removeProvider takes, when the save happens, so a concurrent save or removal can't be overwritten from stale data.
   let plain = draft.secret;
+  let keptCiphertext: string | null = null;
   if (plain === null) {
     const current = await existingRow(db);
     if (!current) return { ok: false, errors: ["Enter the client secret."] };
     plain = openRow(current, box);
+    keptCiphertext = current.secretCiphertext;
     if (plain === null) return { ok: false, errors: ["The saved secret can't be read any more. Enter the client secret again."] };
   }
   const checked = await opts.check({ key: draft.key, config: draft.config, secret: plain });
@@ -267,8 +269,13 @@ export async function saveProvider(draft: ProviderDraft, opts: {
   const secretChanged = draft.secret !== null;
   const r = await db.transaction(async (tx): Promise<SaveOutcome> => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.auth_provider'))`);
+    if (await isStaffApp(draft, tx)) return STAFF_APP;
     const existing = await existingRow(tx);
     if (!secretChanged && !existing) return { ok: false, errors: ["Enter the client secret."] };
+    // Google was asked about the secret read before the lock: one saved since was never checked with this client ID.
+    if (!secretChanged && isParentProviderKey(draft.key) && existing!.secretCiphertext !== keptCiphertext) {
+      return { ok: false, errors: ["The client secret changed while this was being checked. Try again."] };
+    }
     const sealed = secretChanged ? box.seal(plain, draft.key) : { ciphertext: existing!.secretCiphertext, keyId: existing!.secretKeyId };
     const now = new Date();
     const expiresAt = draft.secretExpiresAt ?? (secretChanged ? null : existing!.secretExpiresAt);
@@ -314,6 +321,7 @@ async function saveCertificateProvider(
   const r = await db.transaction(async (tx): Promise<SaveOutcome> => {
     // Provider lock first, then (inside activatePendingCertificate) the certificate lock: the order removeProvider uses too.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.auth_provider'))`);
+    if (await isStaffApp(draft, tx)) return STAFF_APP;
     const existing = await existingRow(tx);
     // The check ran without the lock: refuse if a concurrent save or removal changed the certificate it was checked with.
     const current = await certificateRows(draft.key, tx);

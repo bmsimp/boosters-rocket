@@ -410,7 +410,7 @@ built; what it doesn't name isn't.
 | # | Requirement | State | Proof |
 |---|---|---|---|
 | G.1 | Two integrations, Google and Microsoft for parents, apart from staff sign-in, for an Admin only (section 4) | Built | `src/app/staff/(app)/settings/parent-provider.tsx`; `parent-provider-settings.test.ts` "refuses everyone but an Admin, however wide their role", "never counts one as a way for staff to sign in" |
-| G.2 | Apps of their own, never the staff ones (section 4) | Built | `saveProvider()` (`src/lib/auth/providers.ts`); `parent-provider-settings.test.ts` "refuses the staff sign-in app, before asking Google" |
+| G.2 | Apps of their own, never the staff ones (section 4) | Built | Saving a parents' app refuses the staff app's client ID; a staff save isn't held to it. `saveProvider()` (`src/lib/auth/providers.ts`); `parent-provider-settings.test.ts` "refuses the staff sign-in app, before asking Google", "refuses the staff sign-in app, before the check and if it is saved during one" |
 | G.3 | Each has its steps, its values and a check; a secret is sealed, and never reaches a page or an audit row (section 4) | Built | `checkParentGoogle()` (`src/lib/auth/provider-checks.ts`); `parent-provider-settings.test.ts` "checks, seals and saves, audited in words that hold no secret", "saves nothing Google refuses" |
 | G.4 | Google's page says a home page and a privacy policy are needed, and that the club gives its own (section 4) | Built | `parent-provider-settings.test.ts` "say what the club needs first" |
 | G.5 | An on and off switch for each (section 4) | Missing | It comes with the parents' buttons, slice 3 (the owner's answer of 2026-12-22); `parent-provider-settings.test.ts` "say Off once an app is saved, with no button that turns it on" |
