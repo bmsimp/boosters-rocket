@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { redrawn } from "@/app/components/redrawn-picture";
 import { ActionOutcome, Button, Field, Notice, Select, TextArea, TextInput } from "@/app/components/ui";
+import { formatMoney } from "@/lib/cents";
 import { sizeRow, type ItemStart, type ProductStart, type Saved, type SizeRow } from "./rows";
 
 // Add an item and Change this item, for the portal's own store (the store spec, slice C2), inside their Drawer on Store
@@ -57,7 +58,7 @@ export function ItemForm({ start, details, product, label, busyLabel, fresh = fa
   const startsHere = sizesAre === "source" && !booksOne;
   const canFollow = details !== undefined && details.booksPrice !== null && (sizesAre === "here" || startsHere);
   // A size follows the books' price, but they have none now: it keeps its last one.
-  const lastPrice = details !== undefined && details.booksPrice === null && sizes.some((s) => s.nowPrice !== undefined);
+  const lastPrice = details !== undefined && details.booksPrice === null && sizes.some((s) => s.nowCents !== undefined);
   const canCount = sizes.some((s) => !s.atSource || startsHere);
   // Back to the books' one size: it is as the books have it again, whatever was typed meanwhile.
   const removeSize = (key: string) => setSizes((all) => {
@@ -118,15 +119,20 @@ export function ItemForm({ start, details, product, label, busyLabel, fresh = fa
       )}
       <fieldset className="store-edit-sizes">
         <legend>Sizes</legend>
-        <p className="hint">{details && sizesAre === "group" ? `Each size is its own item in ${details.booksName}, with its price there.`
-          : sizesAre === "source" ? "Add sizes to sell it in more than one size." : ""}{canFollow && `${startsHere ? " " : ""}Leave a price blank to use ${details.booksOf} price (${details.booksPrice}).`}{lastPrice && `A blank price stays the same until ${details.booksName} has one.`}{canCount && `${details && (sizesAre !== "here" || canFollow || lastPrice) ? " " : ""}Leave stock blank to not count it.`}</p>
+        <p className="hint">{[
+          details && sizesAre === "group" && `Each size is its own item in ${details.booksName}, with its price there.`,
+          booksOne && "Add sizes to sell it in more than one size.",
+          canFollow && `Leave a price blank to use ${details.booksOf} price (${details.booksPrice}).`,
+          lastPrice && `A blank price stays the same until ${details.booksName} has one.`,
+          canCount && "Leave stock blank to not count it.",
+        ].filter(Boolean).join(" ")}</p>
         {sizes.map((s, i) => (
           <div key={s.key} className="store-edit-size">
             {booksOne ? <Fixed label={`Size ${i + 1}`} value={s.name} />
               : <TextInput id={`${id}-${s.key}-name`} label={`Size ${i + 1}`} maxLength={100} value={s.name} onChange={change(s.key, "name")} />}
             {details && (sizesAre === "group" || booksOne) ? <Fixed label={`${details.booksOf} price`} value={`$${s.price}`} />
               : <TextInput id={`${id}-${s.key}-price`} label="Price" inputMode="decimal" maxLength={12} value={s.price} onChange={change(s.key, "price")}
-                hint={s.nowPrice === undefined ? undefined : `Now $${s.nowPrice}`} />}
+                hint={s.nowCents === undefined ? undefined : `Now ${formatMoney(s.nowCents)}`} />}
             {s.atSource && !startsHere ? <Fixed label="Left to sell" value={String(Math.max(0, Number(s.stock) - s.held))} hint={`Counted in ${details?.booksName ?? "the books"}`} />
               : <TextInput id={`${id}-${s.key}-stock`} label="In stock" inputMode="numeric" maxLength={6} value={s.stock} onChange={change(s.key, "stock")}
               hint={s.held > 0 ? `${s.held} in orders not paid yet` : undefined} />}

@@ -1,7 +1,7 @@
 // What Store items' item form starts with and holds, shared by the page (a server component) and the form.
 
 /** A size as the form holds it: its id once saved, its words as typed, and the stock count it was opened with. */
-export type SizeRow = { key: string; id: string | null; name: string; price: string; stock: string; stockWas: string | null; held: number; atSource?: boolean; /** What a size whose price follows the books' costs now, "18.00": its field is blank. */ nowPrice?: string };
+export type SizeRow = { key: string; id: string | null; name: string; price: string; stock: string; stockWas: string | null; held: number; atSource?: boolean; /** What a size whose price follows the books' costs now, in cents: its field is blank. */ nowCents?: number };
 /** What the form starts with. */
 export type ItemStart = { name: string; description: string; photoId: string | null; sizes: SizeRow[] };
 /**
@@ -15,5 +15,5 @@ export type Saved = { ok: true; message: string; itemId: string; sizes: { id: st
 export const priceField = (cents: number) => (cents / 100).toFixed(2);
 /** A saved size as the form holds it. */
 export const sizeRow = (s: { id: string; name: string; priceCents: number; follows?: boolean; stock: number | null; held: number; atSource?: boolean }): SizeRow =>
-  ({ key: s.id, id: s.id, name: s.name, price: s.follows ? "" : priceField(s.priceCents), ...(s.follows ? { nowPrice: priceField(s.priceCents) } : {}), stock: s.stock === null ? "" : String(s.stock), stockWas: s.stock === null ? "" : String(s.stock), held: s.held, atSource: s.atSource ?? false });
+  ({ key: s.id, id: s.id, name: s.name, price: s.follows ? "" : priceField(s.priceCents), ...(s.follows ? { nowCents: s.priceCents } : {}), stock: s.stock === null ? "" : String(s.stock), stockWas: s.stock === null ? "" : String(s.stock), held: s.held, atSource: s.atSource ?? false });
 
