@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 
 /**
  * Questions for the browser specs (issue #333), put into the seed's current step and taken away after, so what the
- * other specs read of the season stays as it was: a shirt size asked of each student (seven choices, a dropdown), a
+ * other specs read of the season stays as it was: a jersey size asked of each student (seven choices, a dropdown), a
  * lunch asked of each student (tiles), a ride asked of each family, and a hat size whose due date has passed.
  */
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-export const QUESTIONS = { size: "Shirt size", lunch: "Band camp lunch", ride: "How will you get to the first game?", hat: "Hat size" } as const;
+export const QUESTIONS = { size: "Jersey size", lunch: "Band camp lunch", ride: "How will you get to the first game?", hat: "Hat size" } as const;
 export type SeededQuestions = Record<keyof typeof QUESTIONS, { id: string; choice: (label: string) => string }> & { seasonId: string; stepId: string };
 
 export async function seedQuestions(sql: postgres.Sql): Promise<SeededQuestions> {

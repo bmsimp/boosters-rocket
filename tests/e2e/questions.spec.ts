@@ -38,7 +38,8 @@ test("a parent answers from Home, is told what is left, and changes an answer", 
   // Changed in the same visit, which the page then knows it saved, and again after a reload.
   await card.getByLabel(QUESTIONS.size).selectOption({ label: "Adult L" });
   await save.click();
-  await expect(outcome).toContainText("Saved.");
+  // The words are the first save's too, so the reload waits for what is stored.
+  await expect.poll(async () => (await sql`SELECT choice_id FROM requirement_answer WHERE requirement_id = ${q.size.id}`).map((r) => r.choice_id)).toEqual([q.size.choice("Adult L")]);
   await page.reload();
   await expect(card.getByLabel(QUESTIONS.size)).toHaveValue(q.size.choice("Adult L"));
   await page.goto("/");
