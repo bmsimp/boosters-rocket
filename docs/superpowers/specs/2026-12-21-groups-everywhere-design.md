@@ -1,6 +1,6 @@
 # Groups for requirements and messages — design
 
-**Status:** a draft for the owner's review, 2026-12-21. Nothing is built. His questions are in section 11.
+**Status:** a draft for the owner's review, 2026-12-21. Nothing is built. His answers are in section 11.
 **Mock:** `design/mocks/groups/index.html` (who a requirement is asked of, the groups list, a group's page, New
 message, a parent's message, a family's page), with the real words.
 **Issue:** #255. **Research:** #250.
@@ -165,11 +165,12 @@ changes a screen.
 - A student taken out between the queue and the send gets no email and no push.
 - Leaving with a form out, a tick, and a buy-out open, then coming back.
 
-## 11. Questions for the owner
+## 11. The owner's answers (2026-12-21)
 
-1. **An inactive group's requirements.** Recommended: they keep asking the same students. The other way is that they stop
-   asking, as events do, which could quietly drop a form families still owe.
-2. **Who a posted message is for.** Recommended: it can't be changed. The other way is to let staff add groups later,
-   which needs a second email to only the new families.
-3. **When it goes in.** Recommended: G1 is merged before his review of every screen, so nothing changes under the pilot
-   families. If it isn't ready by then, it waits until the pilot is over. G2 and G3 can follow at any time.
+1. **An inactive group's requirements** keep asking the same students (section 4). The group can't be chosen for
+   anything new.
+2. **Who a posted message is for** can't be changed (section 5). Staff post again for the right groups, and an Admin can
+   delete the first.
+3. **When it goes in:** each slice as soon as it is ready, even while pilot families use the portal. The recommendation
+   was to have G1 in before his review of every screen, or to wait for the pilot's end. So G1's pull request must show
+   that no requirement already saved, for everyone or for a hand-picked list, asks anyone different after it.
