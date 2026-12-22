@@ -78,8 +78,8 @@ export const on = (page: Page) => ({
   go: page.getByRole("button", { name: "Move this store and hide 2 items" }),
   moving: page.getByRole("button", { name: "Moving…" }),
   changed: page.getByText("This list has changed"),
-  /** Said of a press that runs, to anyone but the one waiting for its answer. */
-  mayBeMoving: page.getByText("This store may be moving right now. Reload the page in a minute to check, though it can take a few minutes.", { exact: true }),
+  /** Said of a press that runs, to anyone but the one waiting for its answer. Not `exact`: a notice's text starts with its own word, "Note". */
+  mayBeMoving: page.getByText("This store may be moving right now. Reload the page in a minute to check, though it can take a few minutes."),
   box: page.getByRole("checkbox", { name: "I've checked everything this move will change" }),
   words: page.locator("label", { hasText: "I've checked everything this move will change" }),
   back: page.getByRole("link", { name: "Back to Store items" }),
