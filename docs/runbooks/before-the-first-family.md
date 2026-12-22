@@ -512,9 +512,10 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     "Notifications are on for this device." and the message's notice arrives; after **Not now** the offer stays away on
     that phone's browser (the iPhone's Home Screen app keeps its own answer, so it may still offer there).
     **If not:** note the phone, its version, the browser or the app, and a screenshot.
-48. **A club file in the installed app,** on a real iPhone, as a test parent. As staff, add a PDF on **Files**. On the
-    phone, open the portal from the Home Screen, press **See club files** on Home, then **Download** beside the PDF.
-    **Pass:** the PDF opens or saves, and you can get back to the portal without closing the app.
+48. **A club file in the installed app,** on a real iPhone, as a test parent. As staff, add a PDF and a picture on **Files**.
+    On the phone, open the portal from the Home Screen, press **See club files** on Home, then **Download** beside the PDF,
+    and after it **Open** beside the picture.
+    **Pass:** the PDF opens or saves, the picture opens, and after each you can get back to the portal without closing the app.
     **If not:** note the phone, its version, what the screen showed and a screenshot.
 
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,

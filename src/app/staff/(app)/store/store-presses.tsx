@@ -115,3 +115,28 @@ export function PickedUpBulk({ rows, act }: { rows: Row[]; act: (ids: string[]) 
       description="Families see them as picked up." act={act} />
   );
 }
+
+/**
+ * A row's own press (Move up, Move down, Undo picked up): saves at once, then draws the page again, a refusal by it.
+ * `onPage`: its answer, either way, is drawn under the page's head (PageAnswer), for one whose row changes with it.
+ */
+export function RowPress({ label, busyLabel, who, variant = "text", size = "sm", onPage = false, act }: {
+  label: string; busyLabel: string; who: string; variant?: "text" | "outlined"; size?: "sm" | "lg"; onPage?: boolean; act: () => Promise<Done>;
+}) {
+  const router = useRouter();
+  const sayOnPage = usePageAnswer();
+  const [pending, start] = useTransition();
+  const [state, setState] = useState<Done | null>(null);
+  return (
+    <span className="row-actions">
+      <Button variant={variant} size={size} busy={pending} onClick={() => { if (!pending) start(async () => {
+        const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
+        if (onPage && sayOnPage) sayOnPage(r); else setState(r.ok ? null : r);
+        router.refresh();
+      }); }}>
+        {pending ? busyLabel : label}{who && <span className="visually-hidden">: {who}</span>}
+      </Button>
+      {state && <ActionOutcome state={state} />}
+    </span>
+  );
+}

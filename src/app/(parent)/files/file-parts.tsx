@@ -3,7 +3,7 @@ import { fileSizeWords, FILE_WORDS, isPicture } from "@/lib/files/types";
 import { LinkButton, List, ListRow, LocalTime, SectionLabel } from "@/app/components/ui";
 
 /** "Added Dec 2" or "Updated Dec 20": when the copy families have now went up. */
-const When = ({ file }: { file: MyClubFile }) => <>{file.updated ? "Updated" : "Added"} <LocalTime iso={file.at.toISOString()} dateOnly /></>;
+const When = ({ file }: { file: MyClubFile }) => <>{file.updated ? "Updated" : "Added"} <span className="file-when"><LocalTime iso={file.at.toISOString()} dateOnly /></span></>;
 
 /** The club's files in the order staff chose: each its name, its kind and size, when it went up, and its button. */
 export function ClubFileList({ files }: { files: MyClubFile[] }) {

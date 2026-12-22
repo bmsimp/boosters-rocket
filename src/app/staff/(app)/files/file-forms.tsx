@@ -1,6 +1,6 @@
 "use client";
-import { useId, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
 import { ActionOutcome, Button, ConfirmDialog, Drawer, Field, TextInput } from "@/app/components/ui";
@@ -31,11 +31,15 @@ async function send(file: File, query: Record<string, string>): Promise<Done> {
 const wrongWith = (file: File | null): string | null =>
   (!file ? CHOOSE_A_FILE : file.size > CLUB_FILE_MAX_BYTES ? tooBigWords(keptName(file.name), CLUB_FILE_MAX_BYTES) : null);
 
-/** A Drawer's press: its answer drawn in the Drawer, taking the focus. Each action it runs brings the page's list back. */
-function usePress() {
+/** A Drawer's press: its answer drawn in the Drawer, taking the focus. Each action it runs brings the page's list back.
+ *  `param` and `value` are the Drawer's own: once it closes its answer is gone, so it opens again with none. */
+function usePress(param: string, value: string) {
   const [pending, start] = useTransition();
   const [state, setState] = useState<Done | null>(null);
   const answer = useRef<HTMLDivElement>(null);
+  const open = useSearchParams()?.get(param) === value;
+  const [was, setWas] = useState(open);
+  if (was !== open) { setWas(open); if (!open) setState(null); }
   const say = (d: Done | null) => { setState(d); if (d) requestAnimationFrame(() => answer.current?.focus()); };
   const run = (act: () => Promise<Done>, worked?: () => void) => {
     if (pending) return;
@@ -51,7 +55,7 @@ function usePress() {
 /** Add a file: the file, and the name families will see, which starts as the file's own. Empty again once it is added. */
 export function AddFile() {
   const id = useId();
-  const { pending, say, run, outcome } = usePress();
+  const { pending, say, run, outcome } = usePress("add", "file");
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
@@ -86,7 +90,7 @@ type Row = { id: string; name: string; revision: number };
 /** Replace this file: a new copy in its place, its name and its place in the list kept. */
 export function ReplaceFile({ file: row }: { file: Row }) {
   const id = useId();
-  const { pending, say, run, outcome } = usePress();
+  const { pending, say, run, outcome } = usePress("replace", row.id);
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const submit = () => {
@@ -111,7 +115,7 @@ export function ReplaceFile({ file: row }: { file: Row }) {
 /** Change the name families see. */
 export function RenameFile({ file: row, act }: { file: Row; act: (revision: number, name: string) => Promise<Done> }) {
   const id = useId();
-  const { pending, say, run, outcome } = usePress();
+  const { pending, say, run, outcome } = usePress("rename", row.id);
   const [name, setName] = useState(row.name);
   // The field follows the file: once the page has read a newer revision, it starts from that name again, so a name typed
   // over an older one is never sent as if it were typed over this one.
@@ -125,10 +129,46 @@ export function RenameFile({ file: row, act }: { file: Row; act: (revision: numb
     <Drawer param="rename" value={row.id} label={<>Change the name<span className="visually-hidden">: {row.name}</span></>} title={`Change the name of ${row.name}`} variant="text" size="sm"
       footer={<Button type="submit" form={`${id}-form`} size="lg" busy={pending}>{pending ? "Saving…" : "Save the name"}</Button>}>
       <form id={`${id}-form`} className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <TextInput id={`${id}-name`} label="Name families will see" maxLength={CLUB_FILE_NAME_MAX} readOnly={pending} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+        <TextInput id={`${id}-name`} label="Name families will see" maxLength={CLUB_FILE_NAME_MAX} readOnly={pending} value={name} onChange={(e) => { setName(e.target.value); say(null); }} autoComplete="off" />
         {outcome}
       </form>
     </Drawer>
+  );
+}
+
+type Move = (() => Promise<Done>) | null;
+
+/**
+ * Move up and Move down: each saves at once, and the focus stays with the file, so it can be moved again. At an end of the
+ * list the button pressed is gone, and the file's other one takes the focus. The row's new place shows that it worked,
+ * said in words to a screen reader; a refusal is drawn by the buttons. `null`: there is no place that way.
+ */
+export function MoveFile({ name, up, down }: { name: string; up: Move; down: Move }) {
+  const [pending, start] = useTransition();
+  const [going, setGoing] = useState<"up" | "down" | null>(null);
+  const [state, setState] = useState<Done | null>(null);
+  const box = useRef<HTMLSpanElement>(null);
+  const pressed = useRef(false);
+  const first = up === null, last = down === null;
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) box.current?.querySelector("button")?.focus();
+  }, [first, last]);
+  const button = (way: "up" | "down", act: Move, label: string) => act && (
+    <Button variant="text" size="sm" busy={pending && going === way} onClick={() => {
+      if (pending) return;
+      pressed.current = true; setGoing(way);
+      start(async () => { setState(await safely(act, failed)); });
+    }}>{pending && going === way ? "Moving…" : label}<span className="visually-hidden">: {name}</span></Button>
+  );
+  return (
+    <span className="row-actions" ref={box}>
+      {button("up", up, "Move up")}
+      {button("down", down, "Move down")}
+      <span role="status" className="visually-hidden">{state?.ok ? state.message : ""}</span>
+      {state && !state.ok && <ActionOutcome state={state} />}
+    </span>
   );
 }
 

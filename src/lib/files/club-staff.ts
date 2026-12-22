@@ -114,7 +114,7 @@ export async function moveClubFile(o: FilesOp & { id: string; way: "up" | "down"
     [order[at], order[to]] = [order[to]!, order[at]!];
     for (let i = 0; i < order.length; i++) await tx.update(clubFile).set({ position: i + 1 }).where(eq(clubFile.id, order[i]!));
     await writeAudit({ actor: o.actor, action: "files.move", permission: FILES_PERMISSION, targetType: "club_file", targetId: file.id, after: { ...said(file), way: o.way }, ip: o.ip }, tx);
-    return { ok: true as const, message: o.way === "up" ? "Moved up." : "Moved down." };
+    return { ok: true as const, message: `Moved ${file.name} ${o.way}.` };
   });
 }
 

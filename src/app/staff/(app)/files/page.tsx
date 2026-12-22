@@ -4,9 +4,8 @@ import { usingWords } from "@/lib/files/club-rules";
 import { fileSizeWords, FILE_WORDS } from "@/lib/files/types";
 import { PageAnswer } from "@/app/components/page-answer";
 import { Card, DataTable, EmptyState, LocalTime, PageHeader } from "@/app/components/ui";
-import { RowPress } from "../row-press";
 import { moveFileAction, removeFileAction, renameFileAction } from "./actions";
-import { AddFile, RemoveFile, RenameFile, ReplaceFile } from "./file-forms";
+import { AddFile, MoveFile, RemoveFile, RenameFile, ReplaceFile } from "./file-forms";
 
 export const metadata = { title: "Files" };
 export const dynamic = "force-dynamic";
@@ -29,13 +28,12 @@ export default async function FilesPage() {
             <DataTable caption="Club files, in the order families see them" captionHidden rows={files.map((f, at) => ({ ...f, at }))} rowKey={(f) => f.id} columns={[
               // A plain link, never Next's: it opens a file, not a page.
               { key: "file", header: "File", rowHeader: true, cell: (f) => <a className="link-line" href={`/staff/files/${f.id}`}>{f.name}</a> },
-              { key: "kind", header: "Kind and size", cell: (f) => <>{FILE_WORDS[f.type]}, {fileSizeWords(f.size)}. {f.replacedAt ? "Updated" : "Added"} <LocalTime iso={(f.replacedAt ?? f.addedAt).toISOString()} dateOnly /></> },
+              { key: "kind", header: "Kind and size", cell: (f) => <>{FILE_WORDS[f.type]}, {fileSizeWords(f.size)}. {f.replacedAt ? "Updated" : "Added"} <span className="file-when"><LocalTime iso={(f.replacedAt ?? f.addedAt).toISOString()} dateOnly /></span></> },
               { key: "actions", header: "What you can do", quiet: true, cell: (f) => (
-                <div className="row-actions">
+                <div className="row-actions file-actions">
                   <ReplaceFile file={{ id: f.id, name: f.name, revision: f.revision }} />
                   <RenameFile file={{ id: f.id, name: f.name, revision: f.revision }} act={renameFileAction.bind(null, f.id)} />
-                  {f.at > 0 && <RowPress label="Move up" busyLabel="Moving…" onPage who={f.name} act={moveFileAction.bind(null, f.id, "up")} />}
-                  {f.at < last && <RowPress label="Move down" busyLabel="Moving…" onPage who={f.name} act={moveFileAction.bind(null, f.id, "down")} />}
+                  {last > 0 && <MoveFile name={f.name} up={f.at > 0 ? moveFileAction.bind(null, f.id, "up") : null} down={f.at < last ? moveFileAction.bind(null, f.id, "down") : null} />}
                   <RemoveFile name={f.name} act={removeFileAction.bind(null, f.id)} />
                 </div>
               ) },
