@@ -1,10 +1,10 @@
 # Students' health details for trips — design
 
-**Status:** drafted on 2026-12-21 for the owner to approve. Nothing in it is built.
+**Status:** approved by the owner on 2026-12-21, with every recommendation in section 13, to be built now. Nothing in it is built yet.
 **Asked for by:** the owner, on 2026-12-21 (issue #261, question 3; issue #270).
 **Mock:** `design/mocks/health-details/index.html` (open it from a checkout).
 **Overrides, once built:** "medical forms" in the lists of what isn't in v1 (`PRODUCT.md`, and section 2 of the v1 spec).
-**No family uses it until a lawyer has answered section 9.** The switch in section 3 holds the portal to that.
+**It may be built before a lawyer has answered section 9, but no family uses it until then.** The switch in section 3 holds the portal to that.
 **Not for the pilot:** #204 waits for none of this.
 
 Words used here. **Health details** are what a guardian enters for one student. A **reader** is a staff member an Admin
@@ -171,16 +171,17 @@ details for a family, offline use on a phone, and any claim about HIPAA.
 
 ## 12. Risks
 
+- **It is built before the lawyer's answers,** so an answer may mean changing what was built, or leaving it off.
 - **The research recommended leaving this out,** and its reason stands: this would be the most harmful thing the portal holds if it leaked.
 - **Paper is the weakest point.** The portal can ask that a sheet be destroyed; it can't see that it was.
 - **Old details can mislead.** A sheet shows the day each student's were last checked, and a chaperone should still ask.
 - **A guardian may put health details elsewhere,** such as a message or a form. #273 asks staff not to invite it.
 
-## 13. Open questions for the owner
+## 13. The owner's answers
 
-Each has a recommendation, which stands if you raise no change.
+Answered on 2026-12-21, each as recommended.
 
-| # | Question | Recommended | Why |
+| # | Question | Answer | Why |
 | --- | --- | --- | --- |
 | 1 | Can every Admin read them? | No, only people named one by one | An Admin sets the portal up; few of them go on a trip |
 | 2 | When are they deleted? | On one date a year the club picks | Families then enter fresh details each year, which keeps them right |
