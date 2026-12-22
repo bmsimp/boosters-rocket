@@ -30,7 +30,7 @@ export const LENDING_OFF = `Lending is turned off, so nothing was saved. An Admi
 const ITEM_RETIRED = "This item is retired, so it can't be changed.";
 
 /** Whether lending is on, held as it is until this transaction ends: turning it off waits for the write, or the write for it. */
-async function lendingHeld(tx: Tx): Promise<boolean> {
+export async function lendingHeld(tx: Tx): Promise<boolean> {
   await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, PARTS_SETTING)).for("share");
   return partInUse("lending", tx);
 }
@@ -132,6 +132,21 @@ async function nameTaken(tx: Tx, name: string, not?: string): Promise<boolean> {
 }
 const takenWords = (name: string) => refuse(`There's already an item called ${name}. Choose another name.`);
 
+/**
+ * What a change saves, given what the form asks for, what it started from and what is stored now: a field the person
+ * left alone keeps what is stored, so a page opened a while ago undoes no one's work. Null when a field they did change
+ * was changed by someone else since.
+ */
+function merged<T extends object>(asked: T, was: T, now: T): T | null {
+  const out = { ...asked };
+  for (const k of Object.keys(asked) as (keyof T)[]) {
+    if (asked[k] === was[k]) out[k] = now[k];
+    else if (now[k] !== was[k] && now[k] !== asked[k]) return null;
+  }
+  return out;
+}
+const CHANGED_SINCE = "Someone else changed this after you opened it, so nothing was saved. Reload the page to see it.";
+
 const itemSaid = (i: typeof lentItem.$inferSelect) => ({ name: i.name, sort: i.sort, belongsTo: i.belongsTo, replacementCents: i.replacementCents, active: i.active });
 const pieceSaid = (p: typeof lentPiece.$inferSelect) => ({ number: p.number, size: p.size, serialNumber: p.serialNumber, staffNote: p.staffNote, state: p.state });
 
@@ -150,19 +165,23 @@ export async function addItem(fields: ItemFields, o: LentOp): Promise<Done<{ ite
 
 const lockedItem = async (tx: Tx, id: string) => (await tx.select().from(lentItem).where(eq(lentItem.id, id)).for("update"))[0] ?? null;
 
-export async function changeItem(id: string, fields: ItemFields, o: LentOp): Promise<Done> {
+/** Changes an item. `started` is what the form held when it was opened. */
+export async function changeItem(id: string, fields: ItemFields, started: ItemFields, o: LentOp): Promise<Done> {
   if (!isUuid(id)) return refuse(ITEM_GONE);
-  const v = itemValues(fields);
+  const v = itemValues(fields), was = itemValues(started);
   if (!v.ok) return v;
+  if (!was.ok) return was;
   return db.transaction(async (tx) => {
     if (!(await lendingHeld(tx))) return refuse(LENDING_OFF);
     const i = await lockedItem(tx, id);
     if (!i) return refuse(ITEM_GONE);
     if (!i.active) return refuse(ITEM_RETIRED);
-    if (await nameTaken(tx, v.values.name, i.id)) return takenWords(v.values.name);
-    const same = (Object.keys(v.values) as (keyof ItemValues)[]).every((k) => v.values[k] === i[k]);
+    const values = merged<ItemValues>(v.values, was.values, { name: i.name, sort: i.sort, belongsTo: i.belongsTo, replacementCents: i.replacementCents });
+    if (!values) return refuse(CHANGED_SINCE);
+    if (await nameTaken(tx, values.name, i.id)) return takenWords(values.name);
+    const same = (Object.keys(values) as (keyof ItemValues)[]).every((k) => values[k] === i[k]);
     if (same) return { ok: true as const, message: "Nothing was different, so nothing changed." };
-    const [after] = await tx.update(lentItem).set({ ...v.values, updatedAt: new Date() }).where(eq(lentItem.id, i.id)).returning();
+    const [after] = await tx.update(lentItem).set({ ...values, updatedAt: new Date() }).where(eq(lentItem.id, i.id)).returning();
     await writeAudit({ actor: o.actor, action: "lent.item.change", permission: o.permission, targetType: "lent_item", targetId: i.id, ip: o.ip, before: itemSaid(i), after: itemSaid(after!) }, tx);
     return { ok: true as const, message: "Saved." };
   });
@@ -235,8 +254,7 @@ export async function addPieces(itemId: string, f: PiecesFields, o: LentOp): Pro
     const i = await lockedItem(tx, itemId);
     if (!i) return refuse(ITEM_GONE);
     if (!i.active) return refuse(ITEM_RETIRED);
-    const asked = n.numbers.map((x) => x.toLowerCase());
-    const there = await tx.select({ number: lentPiece.number }).from(lentPiece).where(and(eq(lentPiece.itemId, i.id), inArray(sql`lower(${lentPiece.number})`, asked)));
+    const there = await tx.select({ number: lentPiece.number }).from(lentPiece).where(and(eq(lentPiece.itemId, i.id), inArray(sql`lower(${lentPiece.number})`, n.numbers.map((x) => sql`lower(${x})`))));
     if (there.length) {
       const taken = there.sort(byNumber).map((p) => p.number);
       return refuse(taken.length === 1 ? `Number ${taken[0]} is on the list already, so nothing was added.` : `Numbers ${numbersWords(taken)} are on the list already, so nothing was added.`);
@@ -259,10 +277,12 @@ async function lockedPiece(tx: Tx, id: string) {
 /** What Change this piece sends, as typed. */
 export type PieceFields = { size: string; serialNumber: string; note: string };
 
-export async function changePiece(id: string, f: PieceFields, o: LentOp): Promise<Done> {
+/** Changes a piece's details. `started` is what the form held when it was opened. */
+export async function changePiece(id: string, f: PieceFields, started: PieceFields, o: LentOp): Promise<Done> {
   if (!isUuid(id)) return refuse(PIECE_GONE);
-  const d = details(f.size, f.serialNumber), staffNote = f.note.trim() || null;
+  const d = details(f.size, f.serialNumber), was = details(started.size, started.serialNumber), staffNote = f.note.trim() || null;
   if (!d.ok) return d;
+  if (!was.ok) return was;
   if (staffNote && staffNote.length > NOTE_MAX) return refuse(`Make the note ${NOTE_MAX} characters or fewer.`);
   return db.transaction(async (tx) => {
     if (!(await lendingHeld(tx))) return refuse(LENDING_OFF);
@@ -270,8 +290,10 @@ export async function changePiece(id: string, f: PieceFields, o: LentOp): Promis
     if (!at) return refuse(PIECE_GONE);
     const { piece: p, item } = at;
     if (!item.active) return refuse(ITEM_RETIRED);
-    if (p.size === d.size && p.serialNumber === d.serialNumber && p.staffNote === staffNote) return { ok: true as const, message: "Nothing was different, so nothing changed." };
-    const [after] = await tx.update(lentPiece).set({ size: d.size, serialNumber: d.serialNumber, staffNote, updatedAt: new Date() }).where(eq(lentPiece.id, p.id)).returning();
+    const values = merged({ size: d.size, serialNumber: d.serialNumber, staffNote }, { size: was.size, serialNumber: was.serialNumber, staffNote: started.note.trim() || null }, { size: p.size, serialNumber: p.serialNumber, staffNote: p.staffNote });
+    if (!values) return refuse(CHANGED_SINCE);
+    if (p.size === values.size && p.serialNumber === values.serialNumber && p.staffNote === values.staffNote) return { ok: true as const, message: "Nothing was different, so nothing changed." };
+    const [after] = await tx.update(lentPiece).set({ ...values, updatedAt: new Date() }).where(eq(lentPiece.id, p.id)).returning();
     await writeAudit({ actor: o.actor, action: "lent.piece.change", permission: o.permission, targetType: "lent_piece", targetId: p.id, ip: o.ip,
       before: { item: item.name, ...pieceSaid(p) }, after: { item: item.name, ...pieceSaid(after!) } }, tx);
     return { ok: true as const, message: "Saved." };
@@ -315,6 +337,7 @@ export async function removePiece(id: string, o: LentOp): Promise<Done> {
     const at = await lockedPiece(tx, id);
     if (!at) return refuse(PIECE_GONE);
     const { piece: p, item } = at;
+    if (!item.active) return refuse(ITEM_RETIRED);
     if (await everLent(tx, [p.id])) return refuse(`Number ${p.number} has been lent, so it can't be removed. Retire it instead.`);
     await tx.delete(lentPiece).where(eq(lentPiece.id, p.id));
     await writeAudit({ actor: o.actor, action: "lent.piece.remove", permission: o.permission, targetType: "lent_piece", targetId: p.id, ip: o.ip, before: { item: item.name, itemId: item.id, ...pieceSaid(p) } }, tx);

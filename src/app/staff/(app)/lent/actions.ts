@@ -15,7 +15,7 @@ const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reloa
 function fieldsOf<K extends string>(v: unknown, keys: readonly K[]): Record<K, string> | null {
   if (typeof v !== "object" || v === null) return null;
   const from = v as Record<string, unknown>, out = {} as Record<K, string>;
-  for (const k of keys) { const x = from[k]; if (typeof x !== "string" || x.length > 2000) return null; out[k] = x; }
+  for (const k of keys) { const x = from[k]; if (typeof x !== "string" || x.length > 2000 || x.includes("\0")) return null; out[k] = x; }
   return out;
 }
 const itemFields = (v: unknown): ItemFields | null => fieldsOf(v, ["name", "sort", "belongsTo", "cost"]);
@@ -31,10 +31,10 @@ export const addItemAction = staffAction(WRITE, async (ctx, fields: unknown): Pr
   return r;
 });
 
-export const changeItemAction = staffAction(WRITE, async (ctx, itemId: unknown, fields: unknown): Promise<Done> => {
-  const f = itemFields(fields);
-  if (!isUuid(itemId) || !f) return NOT_FROM_PAGE;
-  const r = await changeItem(itemId, f, op(ctx));
+export const changeItemAction = staffAction(WRITE, async (ctx, itemId: unknown, fields: unknown, started: unknown): Promise<Done> => {
+  const f = itemFields(fields), was = itemFields(started);
+  if (!isUuid(itemId) || !f || !was) return NOT_FROM_PAGE;
+  const r = await changeItem(itemId, f, was, op(ctx));
   if (r.ok) refresh();
   return r;
 });
@@ -59,10 +59,10 @@ export const addPiecesAction = staffAction(WRITE, async (ctx, itemId: unknown, f
   return r;
 });
 
-export const changePieceAction = staffAction(WRITE, async (ctx, pieceId: unknown, fields: unknown): Promise<Done> => {
-  const f = pieceFields(fields);
-  if (!isUuid(pieceId) || !f) return NOT_FROM_PAGE;
-  const r = await changePiece(pieceId, f, op(ctx));
+export const changePieceAction = staffAction(WRITE, async (ctx, pieceId: unknown, fields: unknown, started: unknown): Promise<Done> => {
+  const f = pieceFields(fields), was = pieceFields(started);
+  if (!isUuid(pieceId) || !f || !was) return NOT_FROM_PAGE;
+  const r = await changePiece(pieceId, f, was, op(ctx));
   if (r.ok) refresh();
   return r;
 });

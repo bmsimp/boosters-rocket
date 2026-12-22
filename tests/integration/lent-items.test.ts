@@ -4,6 +4,8 @@ import { asParent, asStaff, pageOutcome, renderPage } from "../helpers/signed-in
 import { db } from "@/lib/db/client";
 import { auditLog, lentItem, lentLoan, lentPiece, role, roleAssignment, roleRule, student } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
+import { lendingHeld } from "@/lib/lent/items";
+import { clubToday } from "@/lib/settings/club";
 import { partsInUse, setPartInUse } from "@/lib/settings/parts";
 import { addItemAction, addPiecesAction, changeItemAction, changePieceAction, movePieceAction, removeItemAction, removePieceAction, retireItemAction } from "@/app/staff/(app)/lent/actions";
 import { setPartInUseAction } from "@/app/staff/(app)/settings/parts/actions";
@@ -30,6 +32,8 @@ const audits = () => db.select().from(auditLog).where(like(auditLog.action, "len
 const actions = async () => (await audits()).map((a) => a.action);
 const NOT_FROM_PAGE = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
 const JACKET = { name: "Marching jacket", sort: "uniform", belongsTo: "club", cost: "$185.00" };
+const BLANK = { size: "", serialNumber: "", note: "" };
+const SHAKO = { name: "Shako", sort: "uniform", belongsTo: "club", cost: "" };
 const pieces = (from: string, to = "", size = "", serialNumber = "") => ({ from, to, size, serialNumber });
 const numbersOf = async (itemId: string) => (await db.select({ n: lentPiece.number }).from(lentPiece).where(eq(lentPiece.itemId, itemId))).map((p) => p.n);
 const errorsOf = (r: Answer) => (r.ok ? [] : r.errors);
@@ -71,8 +75,8 @@ describe("lending's switch", () => {
     expect(await pageOutcome(LentItemPage, { params: { itemId } })).toEqual({ notFound: true });
     expect(await pageOutcome(LentPiecePage, { params: { pieceId: p["1"]! } })).toEqual({ notFound: true });
     const OFF = { ok: false, errors: ["Lending is turned off, so nothing was saved. An Admin can turn it on in Settings, Forms, volunteering and lending."] };
-    for (const press of [() => addItemAction(JACKET), () => changeItemAction(itemId, JACKET), () => retireItemAction(itemId), () => removeItemAction(itemId),
-      () => addPiecesAction(itemId, pieces("2")), () => changePieceAction(p["1"], { size: "M", serialNumber: "", note: "" }), () => movePieceAction(p["1"], "set_aside"), () => removePieceAction(p["1"])]) {
+    for (const press of [() => addItemAction(JACKET), () => changeItemAction(itemId, JACKET, JACKET), () => retireItemAction(itemId), () => removeItemAction(itemId),
+      () => addPiecesAction(itemId, pieces("2")), () => changePieceAction(p["1"], { size: "M", serialNumber: "", note: "" }, BLANK), () => movePieceAction(p["1"], "set_aside"), () => removePieceAction(p["1"])]) {
       expect(await press()).toEqual(OFF);
     }
     expect(await actions()).toEqual([]);
@@ -112,12 +116,21 @@ describe("lending's switch", () => {
     expect(rows.map((r) => [(r.before as { lending: boolean }).lending, (r.after as { lending: boolean }).lending])).toEqual([[false, true], [true, false]]);
   });
 
-  it("waits for a write under way before it turns off", async () => {
-    const actor = { door: "staff" as const, id: keeper.id, label: keeper.email };
-    const [added, off] = await Promise.all([addItemAction(JACKET), setPartInUse("lending", false, { actor, ip: null })]);
-    expect(off).toMatchObject({ ok: true });
-    // Whichever went first, the item is there exactly when its press said so.
-    expect(await db.select().from(lentItem)).toHaveLength(added.ok ? 1 : 0);
+  it("waits for a write under way before it turns off, and then sees what that write lent", async () => {
+    await seedSignedInParent(FAMILY_A);
+    const { pieces: p } = await seedLentItem("Marching jacket", ["114"]);
+    const studentId = await studentRecord(FAMILY_A.students[0]!.qboId), lentOn = await clubToday();
+    let settled = false, off: ReturnType<typeof setPartInUse> | undefined;
+    await db.transaction(async (tx) => {
+      expect(await lendingHeld(tx)).toBe(true); // what every lending write begins with
+      off = setPartInUse("lending", false, { actor: { door: "staff", id: keeper.id, label: keeper.email }, ip: null });
+      void off.finally(() => { settled = true; });
+      await new Promise((r) => setTimeout(r, 400));
+      expect(settled).toBe(false);
+      await tx.insert(lentLoan).values({ pieceId: p["114"]!, studentId, lentOn, lentBy: keeper.id });
+    });
+    expect(await off).toEqual({ ok: false, errors: ["1 piece is still lent, so lending stays on until it is back."] });
+    expect((await partsInUse()).lending).toBe(true);
   });
 });
 
@@ -129,8 +142,8 @@ describe("who may keep the list", () => {
       expect(html).toContain("Only staff who may keep the lent items can change them.");
       expect(html).not.toMatch(/Add an item|Add pieces|Change this|Retire|Remove|Set aside for repair/);
     }
-    const presses = [() => addItemAction(JACKET), () => changeItemAction(itemId, JACKET), () => retireItemAction(itemId), () => removeItemAction(itemId), () => addPiecesAction(itemId, pieces("8")),
-      () => changePieceAction(p["7"], { size: "", serialNumber: "", note: "" }), () => movePieceAction(p["7"], "retire"), () => removePieceAction(p["7"])];
+    const presses = [() => addItemAction(JACKET), () => changeItemAction(itemId, JACKET, JACKET), () => retireItemAction(itemId), () => removeItemAction(itemId), () => addPiecesAction(itemId, pieces("8")),
+      () => changePieceAction(p["7"], BLANK, BLANK), () => movePieceAction(p["7"], "retire"), () => removePieceAction(p["7"])];
     for (const press of presses) await expect(press()).rejects.toBeInstanceOf(AccessDenied);
     asStaff(await staffWith("other@club.example", "Roster.Read", "Season.Steps.ReadWrite"));
     expect(await pageOutcome(LentItemsPage)).toMatchObject({ redirect: "/refused" });
@@ -163,14 +176,14 @@ describe("items", () => {
 
   it("are changed, keeping their own name, with before and after; saving the same writes nothing", async () => {
     const { itemId } = await seedLentItem("Shako", []);
-    expect(await changeItemAction(itemId, { name: "Shako", sort: "uniform", belongsTo: "club", cost: "" })).toEqual({ ok: true, message: "Nothing was different, so nothing changed." });
+    expect(await changeItemAction(itemId, { name: "Shako", sort: "uniform", belongsTo: "club", cost: "" }, SHAKO)).toEqual({ ok: true, message: "Nothing was different, so nothing changed." });
     expect(await actions()).toEqual([]);
-    expect(await changeItemAction(itemId, { name: "Shako", sort: "other", belongsTo: "school", cost: "40" })).toEqual({ ok: true, message: "Saved." });
+    expect(await changeItemAction(itemId, { name: "Shako", sort: "other", belongsTo: "school", cost: "40" }, SHAKO)).toEqual({ ok: true, message: "Saved." });
     expect((await audits())[0]).toMatchObject({ action: "lent.item.change", before: { sort: "uniform", belongsTo: "club", replacementCents: null }, after: { sort: "other", belongsTo: "school", replacementCents: 4000 } });
     await seedLentItem("Bib pants", []);
-    expect(await changeItemAction(itemId, { name: "bib pants", sort: "other", belongsTo: "school", cost: "40" })).toMatchObject({ ok: false });
-    expect(await changeItemAction("nope", JACKET)).toEqual(NOT_FROM_PAGE);
-    expect(await changeItemAction(crypto.randomUUID(), JACKET)).toEqual({ ok: false, errors: ["That item isn't on the list any more. Reload the page."] });
+    expect(await changeItemAction(itemId, { name: "bib pants", sort: "other", belongsTo: "school", cost: "40" }, { ...SHAKO, sort: "other", belongsTo: "school", cost: "$40.00" })).toMatchObject({ ok: false });
+    expect(await changeItemAction("nope", JACKET, JACKET)).toEqual(NOT_FROM_PAGE);
+    expect(await changeItemAction(crypto.randomUUID(), JACKET, JACKET)).toEqual({ ok: false, errors: ["That item isn't on the list any more. Reload the page."] });
   });
 
   it("never lent can be removed with their pieces; ever lent, they can only be retired, and not while one is out", async () => {
@@ -192,7 +205,7 @@ describe("items", () => {
     expect(list).toContain("Retired items");
     expect(await itemPage(itemId)).not.toMatch(/Add pieces|Change this item|Retire this item/);
     expect(await piecePage(p["114"]!)).toContain("Marching jacket is retired, so its pieces can&#x27;t be changed.");
-    for (const r of [await addPiecesAction(itemId, pieces("9")), await changeItemAction(itemId, JACKET), await movePieceAction(p["114"], "set_aside")]) expect(errorsOf(r)).toEqual(["This item is retired, so it can't be changed."]);
+    for (const r of [await addPiecesAction(itemId, pieces("9")), await changeItemAction(itemId, JACKET, JACKET), await movePieceAction(p["114"], "set_aside"), await removePieceAction(p["114"])]) expect(errorsOf(r)).toEqual(["This item is retired, so it can't be changed."]);
     expect(await addItemAction(JACKET)).toMatchObject({ ok: true });
   });
 });
@@ -266,11 +279,33 @@ describe("pieces", () => {
 
   it("have a size, a serial number and a note for staff, changed with before and after", async () => {
     const { pieces: p } = await seedLentItem("Marching jacket", ["114"], { size: "M" });
-    expect(await changePieceAction(p["114"], { size: "L", serialNumber: "S-9", note: " left cuff mended " })).toEqual({ ok: true, message: "Saved." });
+    expect(await changePieceAction(p["114"], { size: "L", serialNumber: "S-9", note: " left cuff mended " }, { ...BLANK, size: "M" })).toEqual({ ok: true, message: "Saved." });
     expect((await audits())[0]).toMatchObject({ action: "lent.piece.change", targetType: "lent_piece", targetId: p["114"], before: { size: "M", staffNote: null }, after: { item: "Marching jacket", number: "114", size: "L", serialNumber: "S-9", staffNote: "left cuff mended" } });
     const html = await piecePage(p["114"]!);
     for (const words of ["Marching jacket 114", "S-9", "left cuff mended"]) expect(html).toContain(words);
-    expect(await changePieceAction(p["114"], { size: "", serialNumber: "", note: "x".repeat(501) })).toEqual({ ok: false, errors: ["Make the note 500 characters or fewer."] });
+    expect(await changePieceAction(p["114"], { size: "", serialNumber: "", note: "x".repeat(501) }, BLANK)).toEqual({ ok: false, errors: ["Make the note 500 characters or fewer."] });
+  });
+
+  it("keep what someone else saved since the form was opened, and refuse a change to the same field", async () => {
+    const { itemId, pieces: p } = await seedLentItem("Shako", ["114"], { size: "M" });
+    const opened = { ...BLANK, size: "M" };
+    expect(await changePieceAction(p["114"], { ...opened, note: "left cuff mended" }, opened)).toMatchObject({ ok: true });
+    expect(await changePieceAction(p["114"], { ...opened, size: "L" }, opened)).toEqual({ ok: true, message: "Saved." });
+    expect(await db.select().from(lentPiece)).toMatchObject([{ size: "L", staffNote: "left cuff mended" }]);
+    const SINCE = { ok: false, errors: ["Someone else changed this after you opened it, so nothing was saved. Reload the page to see it."] };
+    expect(await changePieceAction(p["114"], { ...opened, size: "S" }, opened)).toEqual(SINCE);
+    expect(await changeItemAction(itemId, { ...SHAKO, cost: "40" }, SHAKO)).toMatchObject({ ok: true });
+    expect(await changeItemAction(itemId, { ...SHAKO, belongsTo: "school" }, SHAKO)).toMatchObject({ ok: true });
+    expect(await db.select().from(lentItem)).toMatchObject([{ belongsTo: "school", replacementCents: 4000 }]);
+    expect(await changeItemAction(itemId, { ...SHAKO, cost: "50" }, SHAKO)).toEqual(SINCE);
+  });
+
+  it("have numbers nobody can mistake: letters outside English are matched too, and what can't be seen is left out", async () => {
+    const { itemId } = await seedLentItem("Marching jacket", ["114", "\u01301"]);
+    expect(await addPiecesAction(itemId, pieces("114\u200b"))).toEqual({ ok: false, errors: ["Number 114 is on the list already, so nothing was added."] });
+    expect(await addPiecesAction(itemId, pieces("\u01301"))).toMatchObject({ ok: false, errors: [expect.stringContaining("is on the list already")] });
+    expect(await addPiecesAction(itemId, pieces("\u200b"))).toEqual({ ok: false, errors: ["Enter the first number."] });
+    expect(await addPiecesAction(itemId, pieces("1\0"))).toEqual(NOT_FROM_PAGE);
   });
 
   it("never lent can be removed; ever lent, they can't, and while lent they can't be moved", async () => {

@@ -28,8 +28,8 @@ export const ADD_MAX = 200;
 /** "1 piece", "80 pieces". */
 export const piecesWords = (n: number) => `${n} ${n === 1 ? "piece" : "pieces"}`;
 
-/** One line as typed: its ends trimmed and its spaces made one. */
-export const oneLine = (raw: string) => raw.trim().replace(/\s+/g, " ");
+/** One line as typed: its spaces made one, its ends trimmed, and characters nobody can see left out, so no two numbers look alike. */
+export const oneLine = (raw: string) => raw.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
 
 export type Numbers = { ok: true; numbers: string[] } | { ok: false; error: string };
 

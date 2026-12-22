@@ -14,12 +14,14 @@ const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 export type ItemStart = { name: string; sort: string; belongsTo: string; cost: string };
 
 /** An item: a new one opens its page, where its pieces are added; a change says what it did here. */
-export function ItemForm({ id, initial, label, save }: { id: string; initial?: ItemStart; label: string; save: (f: ItemStart) => Promise<Done> }) {
+export function ItemForm({ id, initial, label, save }: { id: string; initial?: ItemStart; label: string; save: (f: ItemStart, started: ItemStart) => Promise<Done> }) {
   const router = useRouter();
   const [f, setF] = useState<ItemStart>(initial ?? { name: "", sort: "uniform", belongsTo: "club", cost: "" });
+  const [started, setStarted] = useState(f); // what a change began from, so it undoes no one else's (merged(), items.ts)
   const set = (k: keyof ItemStart) => (v: string) => setF((old) => ({ ...old, [k]: v }));
   const [state, run, pending] = useActionState(async () => {
-    const r = await safely(() => save(f), failed);
+    const r = await safely(() => save(f, started), failed);
+    if (r.ok) setStarted(f);
     if (r.ok && r.itemId) router.push(`/staff/lent/${r.itemId}`);
     return r;
   }, null);
@@ -61,10 +63,15 @@ export function AddPiecesForm({ add }: { add: (f: typeof NO_PIECES) => Promise<D
 
 export type PieceStart = { size: string; serialNumber: string; note: string };
 
-export function PieceForm({ initial, save }: { initial: PieceStart; save: (f: PieceStart) => Promise<Done> }) {
+export function PieceForm({ initial, save }: { initial: PieceStart; save: (f: PieceStart, started: PieceStart) => Promise<Done> }) {
   const [f, setF] = useState(initial);
+  const [started, setStarted] = useState(initial);
   const set = (k: keyof PieceStart) => (v: string) => setF((old) => ({ ...old, [k]: v }));
-  const [state, run, pending] = useActionState(async () => safely(() => save(f), failed), null);
+  const [state, run, pending] = useActionState(async () => {
+    const r = await safely(() => save(f, started), failed);
+    if (r.ok) setStarted(f);
+    return r;
+  }, null);
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
       <TextInput id="piece-size" label="Size" maxLength={SIZE_MAX} value={f.size} onChange={(e) => set("size")(e.target.value)} autoComplete="off" />

@@ -18,6 +18,7 @@ It is the core's, not a plugin: it asks no outside service for anything and stan
 - **Locks, in one order: the setting, the item, the piece.** Whatever lends or takes back a piece takes the same. Two presses adding the same numbers wait on the item, and the second is told which are taken; it adds none.
 - Add pieces is all or nothing, 200 at the most (`numbersFrom()`, `rules.ts`). A range is whole numbers and keeps the zeros in front; one piece alone may be any text and may have a serial number.
 - An item or a piece ever lent (an undone loan counts) can't be removed, only retired; one never lent can be removed. Retired is for good: nothing brings an item or a piece back. An item can't be retired while a piece of it is lent, and a retired item and its pieces are changed no more.
+- Change this item and Change this piece send what the form began with too: a field left alone keeps what is stored now, and one someone else changed since is refused (`merged()`).
 - An item's count of pieces leaves the retired ones out.
 
 ## Who may, and the audit

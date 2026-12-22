@@ -38,9 +38,10 @@ export type FamilyLent = { pieceId: string; loanId: string; markers: string[]; s
 
 /**
  * Something lent to each family's first student (tests/helpers/parent.ts), of an item only that family has, with a note
- * for staff on its piece. The item's name is its family's marker; the note no parent page may show.
+ * for staff on its piece, and lending on, so a parent page that shows lent things draws them. The item's name is its family's marker; the note no parent page may show.
  */
 export async function seedTwoFamilyLent(a: { studentQboId: string }, b: { studentQboId: string }): Promise<{ a: FamilyLent; b: FamilyLent }> {
+  await lending(true);
   const staff = await seedStaff({ email: "uniform.keeper@club.example", name: "Una Uniformkeeper" });
   const one = async (name: string, note: string, studentQboId: string): Promise<FamilyLent> => {
     const { pieces } = await seedLentItem(name, ["114"], { staffNote: note });

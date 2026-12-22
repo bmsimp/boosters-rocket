@@ -602,7 +602,7 @@ named by file; those of `lent-items.test.ts` unless another is named.
 |---|---|---|---|
 | L.1 | Three tables, additive; one open loan a piece, held by the database; kept at a change of company and by the clean-up (6) | Built | `drizzle/0086_lent_items.sql`; "have one open loan at most…"; `cleanup.test.ts` |
 | L.2 | A third part on Settings, Forms, volunteering and lending; off, no menu entry, no page and no write (7) | Built | `src/lib/settings/parts.ts`, `src/lib/lent/menu.ts`; "starts off, and off is not there…"; `staff-menu.test.ts` "shows Lent items after Volunteer credit…" |
-| L.3 | Turning lending off is refused while a piece is lent, with the count (7) | Built | `setPartInUse()`; "is turned on and off by an Admin on Settings…", "waits for a write under way…" |
+| L.3 | Turning lending off is refused while a piece is lent, with the count (7) | Built | `setPartInUse()`; "is turned on and off by an Admin on Settings…", "waits for a write under way before it turns off, and then sees what that write lent" |
 | L.4 | `Lent.Items.Read` and `Lent.Items.ReadWrite`, an area of their own, neither Admin only, the second bringing the first (7) | Built | `src/lib/permissions/`; "shows the list to someone who may see it, with no button…"; `permission-words.test.ts` |
 | L.5 | The list of items with their counts, and an item's pieces, all, lent, late or ready to lend (2) | Built | `src/app/staff/(app)/lent/`; "count each item's pieces by where they are…" |
 | L.6 | Add pieces: "101 to 180" in one press, 200 at the most, a serial number for one alone (2) | Built | `addPieces()`; "are added 80 in one press…", "are 200 at the most…"; `lent-rules.test.ts` |
