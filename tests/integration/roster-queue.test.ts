@@ -489,6 +489,13 @@ describe("staff try a change again, or give it up", () => {
     expect(filed.sort((a, b) => (a.op < b.op ? -1 : 1))).toEqual([{ op: "create", familyId: null, studentId: null }, { op: "move", familyId: rivera, studentId: leo }, { op: "rename", familyId: rivera, studentId: leo }]);
   });
 
+  it("links an item to its family's page when that family is inactive with no link: it is made active again there (issue #254)", async () => {
+    const [gone] = await db.insert(family).values({ name: "Oak Family", active: false }).returning();
+    const item = await seedQueued({ op: "create", role: "family", name: "Oak Family", typeQboId: "1", familyQboId: null, email: null }, { familyQboId: null });
+    await db.update(writeQueue).set({ familyId: gone!.id }).where(eq(writeQueue.id, item.id));
+    expect((await loadOpenWrites()).find((i) => i.id === item.id)!.familyId).toBe(gone!.id);
+  });
+
   it("finds a family's items by its record, its customer as target, or a move into it, as the page did by customer", async () => {
     const rivera = await recordOfCustomer("10", "family"), chen = await recordOfCustomer("20", "family");
     // One item of each arm for Chen Family (20): filed under its record, about the family itself but filed under none (as

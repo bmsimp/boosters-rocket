@@ -986,7 +986,7 @@ function linkRowsOf(b: LinkBasics, queue: readonly QueueView[], o: { studentsRul
 
 /**
  * The inactive family records the books have active (slice M4b, open question 12: Take QuickBooks' into the app is the
- * only way a record becomes active again), from the screen's reads alone (no query of its own, so the view's count
+ * only way a linked record becomes active again), from the screen's reads alone (no query of its own, so the view's count
  * above is unchanged): each family record inactive in the portal with a family link of the records' company whose
  * customer the books' copy holds active and the roster lists as a family (a member in flat books) that stands
  * (linkStanding()), by name then id. One with no link, or whose customer the books have inactive, don't hold or don't
