@@ -10,6 +10,7 @@ import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { toCents } from "@/lib/cents";
+import { isCalendarDate } from "@/lib/seasons/progress";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { LIST_KEY } from "./run-keys";
@@ -132,36 +133,44 @@ export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () =
   });
 }
 
-/** The product or service a payment requirement is met by, with its name when the stored list holds it. */
-export async function requirementItem(requirementId: string): Promise<{ qboId: string; name: string | null; active: boolean } | null> {
-  const [row] = await db.select({ itemQboId: requirement.itemQboId }).from(requirement).where(eq(requirement.id, requirementId));
-  if (!row?.itemQboId) return null;
+export type PaidBy = { item: { qboId: string; name: string | null; active: boolean } | null; countFrom: string | null };
+/** The product or service a payment requirement is met by, with its name when the stored list holds it, and the day its invoices count from. */
+export async function requirementPaidBy(requirementId: string): Promise<PaidBy> {
+  const [row] = await db.select({ itemQboId: requirement.itemQboId, countFrom: requirement.countInvoicesFrom }).from(requirement).where(eq(requirement.id, requirementId));
+  if (!row?.itemQboId) return { item: null, countFrom: row?.countFrom ?? null };
   const source = await getRosterSource();
   const [item] = source === null ? [] : await db.select().from(qboItem).where(and(eq(qboItem.qboId, row.itemQboId), eq(qboItem.realmId, source)));
-  return { qboId: row.itemQboId, name: item?.name ?? null, active: item?.active ?? false };
+  return { item: { qboId: row.itemQboId, name: item?.name ?? null, active: item?.active ?? false }, countFrom: row.countFrom };
 }
 
+/** What staff changed of how a payment is met: a part left out stays as it is, whatever the page was drawn with. */
+export type PaidByChange = { itemQboId?: string | null; countFrom?: string | null };
 /**
- * Chooses the product or service a payment requirement is met by, from the stored list (or none, with null). Under the
+ * Chooses the product or service a payment requirement is met by, from the stored list (or none, with null), and the
+ * day its invoices count from (null: every invoice counts). Each is audited when it changes. Under the
  * roster lock and against the company the page was shown (`rosterTag`): the id is that company's. An item that is
  * inactive in QuickBooks can't be newly chosen.
  */
-export async function chooseItem(requirementId: string, rosterTag: string, itemQboId: string | null, o: ItemOp): Promise<Done> {
+export async function chooseItem(requirementId: string, rosterTag: string, change: PaidByChange, o: ItemOp): Promise<Done> {
+  if (typeof change.countFrom === "string" && !isCalendarDate(change.countFrom)) return refuse("Enter the date as a day on the calendar.");
   return db.transaction(async (tx): Promise<Done> => {
     if (!(await lockBooksAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
     if (r.kind !== "payment") return refuse("Only a payment requirement is met by a product or service.");
+    const { itemQboId = r.itemQboId, countFrom = r.countInvoicesFrom } = change;
     const items = await listItems(tx);
     const named = (id: string | null) => (id === null ? null : { qboId: id, name: items.find((i) => i.qboId === id)?.name ?? null });
-    if (itemQboId !== null) {
+    if (itemQboId !== null && itemQboId !== r.itemQboId) {
       const item = items.find((i) => i.qboId === itemQboId);
       if (!item) return refuse("That product or service isn't in the list read from QuickBooks. Read the list again and choose from it.");
-      if (!item.active && item.qboId !== r.itemQboId) return refuse("That product or service is inactive in QuickBooks. Choose another.");
+      if (!item.active) return refuse("That product or service is inactive in QuickBooks. Choose another.");
     }
-    if (r.itemQboId === itemQboId) return { ok: true };
-    await tx.update(requirement).set({ itemQboId, updatedAt: new Date() }).where(eq(requirement.id, r.id));
-    await writeAudit({ actor: o.actor, action: "season.requirement.item", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
+    if (r.itemQboId === itemQboId && r.countInvoicesFrom === countFrom) return { ok: true };
+    await tx.update(requirement).set({ itemQboId, countInvoicesFrom: countFrom, updatedAt: new Date() }).where(eq(requirement.id, r.id));
+    if (r.countInvoicesFrom !== countFrom) await writeAudit({ actor: o.actor, action: "season.requirement.update", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
+      before: { title: r.title, countInvoicesFrom: r.countInvoicesFrom }, after: { title: r.title, countInvoicesFrom: countFrom } }, tx);
+    if (r.itemQboId !== itemQboId) await writeAudit({ actor: o.actor, action: "season.requirement.item", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
       before: { title: r.title, item: named(r.itemQboId) }, after: { item: named(itemQboId) } }, tx);
     return { ok: true };
   });
