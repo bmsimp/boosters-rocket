@@ -285,7 +285,8 @@ describe("Change in QuickBooks", () => {
     await db.update(storeOption).set({ sourceId: null, name: "Youth M" }).where(eq(storeOption.itemId, row.id));
     await db.insert(storeOption).values({ itemId: row.id, name: "Adult M", priceCents: 2100, place: 2 });
     asStaff(keeper);
-    const html = await renderPage(StoreItemsPage, { searchParams: { change: row.id } });
+    const page = await renderPage(StoreItemsPage, { searchParams: { change: row.id } });
+    const html = page.split("<dialog").find((d) => d.includes("Change T-shirt in QuickBooks</h2>"))!; // its own Drawer: other items' say otherwise
     expect(html).toContain("Families pay each size&#x27;s own price, in Change store details. This changes the price in QuickBooks only.");
     expect(html).not.toContain("New orders use this price.");
     expect(html).toContain("Families see the store&#x27;s own description, in Change store details.");
