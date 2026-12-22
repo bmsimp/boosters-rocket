@@ -1279,7 +1279,7 @@ test("discount codes, for the owner to look at", async ({ page, context }, info)
     const make = page.getByRole("dialog");
     await make.getByLabel("Code", { exact: true }).fill("HOODIE5");
     await make.getByLabel("Amount", { exact: true }).fill("5");
-    await make.getByText("Chosen items").click();
+    await make.getByRole("radio", { name: /^Chosen items/ }).check();
     await make.getByLabel("Band hoodie").check();
     await expect(make).toContainText("Takes $5.00 off an order with a Band hoodie. Each family can use it once.");
     await picture("store-codes-make");
@@ -1307,7 +1307,7 @@ test("discount codes, for the owner to look at", async ({ page, context }, info)
     await picture("store-codes-bag-field");
     await field.fill("SHIRT50");
     await page.getByRole("button", { name: "Use this code" }).click();
-    await expect(page.getByText("That code doesn't work for what's in your bag. Check it, or ask the club.")).toBeVisible();
+    await expect(page.getByText("That code doesn't work for what's in your bag. Check it, or ask the club.").first()).toBeVisible();
     await picture("store-codes-bag-wrong");
     await field.fill("shirt5");
     await page.getByRole("button", { name: "Use this code" }).click();
