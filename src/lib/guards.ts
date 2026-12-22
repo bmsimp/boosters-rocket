@@ -116,8 +116,9 @@ export type BeforeSignInCtx = { ip: string | null };
  * answer for every address (src/lib/parents/password-request.ts). A sign-in it leads to is finished only by the one
  * finish every sign-in goes through (src/lib/auth/parent-signin-finish.ts). The function is given only the visitor's
  * address. Registered as the door
- * "before-sign-in", which tests/integration/invariants.test.ts allows in one file only, src/app/sign-in/password-actions.ts:
- * a new use of it is a decision, with its own checklist in AGENTS.md ("Page or action before sign-in").
+ * "before-sign-in", which tests/integration/invariants.test.ts allows in two files only: src/app/sign-in/password-actions.ts, and for
+ * the staff door src/app/staff/sign-in/actions.ts (a passkey added from a staff set-up link, whose guard is that link,
+ * src/lib/staff/signin/links.ts). Another use of it is a decision, with its own checklist in AGENTS.md ("Page or action before sign-in").
  */
 export function beforeSignInAction<A extends unknown[], R>(fn: (ctx: BeforeSignInCtx, ...args: A) => Promise<R>) {
   const wrapped = async (...args: A): Promise<R> => fn({ ip: await requestIp() }, ...args);

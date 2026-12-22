@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { createHmac } from "node:crypto";
 import { db } from "@/lib/db/client";
-import { auditLog, staffAuthUser } from "@/lib/db/schema";
+import { auditLog, staffAuthSession, staffAuthUser } from "@/lib/db/schema";
 import { recordSignin, recordSignout } from "@/lib/auth/signin-audit";
 import { getStaffAuth } from "@/lib/auth/staff-auth";
 import { getParentAuth } from "@/lib/auth/parent-auth";
@@ -17,8 +17,10 @@ type Door = typeof staffAuth | typeof parentAuth;
 /** Signs a real session in the door's database and POSTs to its /sign-out endpoint with the signed cookie. */
 async function signOutThroughBetterAuth(door: Door, userId: string, ip: string) {
   const ctx = await door.$context;
-  // Inside the one finish's scope, as the finish makes a session: the parent instance refuses any other (slice SI-7a).
-  const session = await whileFinishing(() => ctx.internalAdapter.createSession(userId));
+  // Each instance refuses a session its own finish or return didn't make: the parents' is made inside their finish's
+  // scope (slice SI-7a); the staff door's, whose scope no other file can enter (issue #312), is written as a row.
+  const session = door === staffAuth ? (await db.insert(staffAuthSession).values({ id: "s", token: "a-staff-session-token", userId, expiresAt: new Date(Date.now() + 60_000) }).returning())[0]!
+    : await whileFinishing(() => ctx.internalAdapter.createSession(userId));
   const sig = createHmac("sha256", env.BETTER_AUTH_SECRET).update(session.token).digest("base64");
   const cookie = `${ctx.authCookies.sessionToken.name}=${encodeURIComponent(`${session.token}.${sig}`)}`;
   const res = await door.handler(new Request(`${env.APP_URL}${ctx.options.basePath}/sign-out`, {

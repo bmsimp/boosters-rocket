@@ -1,0 +1,139 @@
+<!doctype html>
+<!-- A static mock for students' health details (docs/superpowers/specs/2026-12-21-health-details-design.md), with the
+     real words. Drawn with the portal's own stylesheet and the default club color. Every name is invented. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Health details mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { max-width: 390px; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-form { display: grid; gap: var(--s4); margin-top: var(--s4); }
+  .mock-nowrap { white-space: nowrap; }
+  .mock-back { display: inline-flex; align-items: center; min-height: var(--target); }
+  .mock-row { display: block; color: inherit; text-decoration: none; }
+  .mock-over { max-width: 560px; margin: var(--s4) auto 0; padding: var(--s5); border-radius: var(--shape-xl); background: var(--card); }
+  .mock-over h2 { font: var(--title-l); }
+  .mock-over .box-foot { display: flex; flex-wrap: wrap; gap: var(--s2); }
+</style>
+</head>
+<body>
+<p class="mock-caption"><b>Screen 1. Where a guardian finds it.</b> The line on Home, until the details are added, then the row for each student on Family.</p>
+<div class="mock-phone"><main class="wrap single">
+<section class="box" aria-labelledby="a1"><h2 id="a1">To do</h2><ul class="list"><li><a class="list-row mock-row" href="#"><div class="list-main"><span class="list-title">Add Maya&#39;s health details</span><span class="list-meta">For trips</span></div></a></li></ul></section><section class="box" aria-labelledby="a2"><h2 id="a2">Maya Ortiz</h2><ul class="list"><li><a class="list-row mock-row" href="#"><div class="list-main"><span class="list-title">Health details</span><span class="list-meta">Not added yet</span></div></a></li></ul></section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. A guardian adds them, on a phone.</b> Who can read them is said first.</p>
+<div class="mock-phone"><main class="wrap single">
+<a class="mock-back" href="#">Back to Family</a><h1 class="page-title">Maya's health details</h1>
+  <section class="box" aria-labelledby="f-h"><h2 id="f-h">For trips</h2>
+    <p>Write only what a chaperone needs to know. Staff the club has named, chaperones on a trip, and every guardian with a sign-in for your family can see it.</p>
+    <div class="mock-form">
+      <div class="checks"><label><input type="checkbox"><span>Maya has no allergies, medicines or anything else to tell</span></label></div>
+      <label class="field"><span>Allergies, and what to do</span><textarea rows="3">Peanuts. Carries an EpiPen in the front pocket of the blue bag.</textarea></label>
+      <label class="field"><span>Medicines they take</span><textarea rows="2"></textarea></label>
+      <label class="field"><span>Anything else a chaperone should know</span><textarea rows="2"></textarea></label>
+    </div></section><section class="box" aria-labelledby="b2"><h2 id="b2">Emergency contact</h2>
+    <div class="mock-form">
+      <label class="field"><span>Name</span><input value="Sam Ortiz"></label>
+      <label class="field"><span>How they know Maya</span><input value="Grandparent"></label>
+      <label class="field"><span>Phone</span><input type="tel" value="555-0142"></label>
+      <div><button type="button" class="btn btn-outlined">Add a second contact</button></div>
+    </div></section><div class="mock-form"><p class="hint">The club deletes these on June 30, 2027.</p><div><button type="button" class="btn btn-lg">Save Maya's health details</button></div></div>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Both the tick and some words.</b> Nothing is saved, and nothing the guardian typed is lost.</p>
+<div class="mock-phone"><main class="wrap single">
+<a class="mock-back" href="#">Back to Family</a><h1 class="page-title">Maya's health details</h1>
+  <div class="notice notice-due" role="alert"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg><div class="notice-body"><p>You ticked nothing to tell, but wrote something below. Clear one of them.</p></div></div><section class="box" aria-labelledby="fx-h"><h2 id="fx-h">For trips</h2>
+    <p>Write only what a chaperone needs to know. Staff the club has named, chaperones on a trip, and every guardian with a sign-in for your family can see it.</p>
+    <div class="mock-form">
+      <div class="checks"><label><input type="checkbox" checked><span>Maya has no allergies, medicines or anything else to tell</span></label></div>
+      <label class="field"><span>Allergies, and what to do</span><textarea rows="3">Peanuts. Carries an EpiPen in the front pocket of the blue bag.</textarea></label>
+      <label class="field"><span>Medicines they take</span><textarea rows="2"></textarea></label>
+      <label class="field"><span>Anything else a chaperone should know</span><textarea rows="2"></textarea></label>
+    </div></section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Saved, and later in the year.</b> The answer shows only after a save. Confirming moves the date and nothing else.</p>
+<div class="mock-phone"><main class="wrap single">
+<a class="mock-back" href="#">Back to Family</a><h1 class="page-title">Maya's health details</h1><div class="notice notice-done" role="status"><svg class="status-icon tone-done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 8.5l3 3 7-7"></path></svg><div class="notice-body"><p>Saved. Thank you!</p></div></div><section class="box" aria-labelledby="d1"><h2 id="d1">Last checked January 14</h2><dl class="details"><dt>Allergies</dt><dd>Peanuts. Carries an EpiPen in the front pocket of the blue bag.</dd><dt>Medicines</dt><dd>Left blank by the family</dd><dt>Anything else</dt><dd>Left blank by the family</dd><dt>Emergency contact</dt><dd>Sam Ortiz, grandparent, <span class="mock-nowrap">555-0142</span></dd></dl>
+    <div class="mock-form"><button type="button" class="btn btn-lg">Confirm Maya's details are still right</button><button type="button" class="btn btn-outlined">Change Maya's health details</button><button type="button" class="btn btn-danger">Delete Maya's health details</button></div></section>
+</main></div>
+
+<p class="mock-caption"><b>Screen 4b. Delete asks first.</b> </p>
+<div class="mock-over"><h2>Delete Maya's health details?</h2><p>This deletes them from the portal now. Printed sheets and the club's backups may still hold a copy.</p><div class="box-foot"><button type="button" class="btn btn-danger-filled">Delete Maya's health details</button><button type="button" class="btn btn-text">Keep them</button></div></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Staff who are named readers.</b> The list never says who has an allergy, or who has nothing to tell. Everyone else gets Not found.</p>
+<main class="wrap single">
+<div class="page-head"><div><h1 class="page-title">Students' health details</h1><p class="lede">The club keeps a record each time you open a student or print a sheet.</p></div><button type="button" class="btn btn-lg">Print a trip sheet</button></div>
+  <section class="box" aria-labelledby="e1"><h2 id="e1">Printed trip sheets</h2><ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Spring contest</span><span class="list-meta">Trip on March 6 · printed March 5 · 42 students</span></div></li></ul></section>
+  <section class="box" aria-labelledby="e2"><h2 id="e2">Students</h2><ul class="list"><li><a class="list-row mock-row" href="#"><div class="list-main"><span class="list-title">Maya Ortiz</span><span class="list-meta">Added · checked January 14</span></div></a></li><li><a class="list-row mock-row" href="#"><div class="list-main"><span class="list-title">Theo Lindqvist</span><span class="list-meta">Not added yet</span></div></a></li><li><a class="list-row mock-row" href="#"><div class="list-main"><span class="list-title">Wren Castellano</span><span class="list-meta">Added · checked February 2</span></div></a></li></ul></section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5b. The day after the trip.</b> The button appears now, and the reader's Home says "1 trip sheet to destroy".</p>
+<main class="wrap single">
+<section class="box" aria-labelledby="e3"><h2 id="e3">Printed trip sheets</h2><ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Spring contest</span><span class="list-meta">Trip on March 6 · 42 students</span></div><div class=list-trail><button type="button" class="btn btn-tonal">Mark this sheet destroyed</button></div></li></ul></section>
+</main>
+
+<div class="mock-over"><h2>Mark this sheet destroyed?</h2><p>Only press this once every copy is destroyed.</p><div class="box-foot"><button type="button" class="btn btn-lg">Mark this sheet destroyed</button><button type="button" class="btn btn-text">Not yet</button></div></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. One student, for a reader.</b> Opening it is recorded before anything is shown.</p>
+<main class="wrap single">
+<a class="mock-back" href="#">Back to Students' health details</a><h1 class="page-title">Maya Ortiz</h1><section class="box" aria-labelledby="g1"><h2 id="g1">Last checked January 14</h2><dl class="details"><dt>Allergies</dt><dd>Peanuts. Carries an EpiPen in the front pocket of the blue bag.</dd><dt>Medicines</dt><dd>Left blank by the family</dd><dt>Anything else</dt><dd>Left blank by the family</dd><dt>Emergency contact</dt><dd>Sam Ortiz, grandparent, <span class="mock-nowrap">555-0142</span></dd></dl></section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 7. Print a trip sheet.</b> A Drawer. The calendar event fills in its students, and the reader can print one chaperone's group alone.</p>
+<div class="mock-over"><h2>Print a trip sheet</h2><div class="mock-form"><label class="field"><span>Trip</span><select><option>Spring contest, March 6</option></select></label>
+  <fieldset class="checks"><legend>Students on this sheet</legend><label><input type="checkbox" checked><span>Maya Ortiz</span></label><label><input type="checkbox" checked><span>Theo Lindqvist</span></label><label><input type="checkbox" checked><span>Wren Castellano</span></label></fieldset>
+  <p class="hint">Everyone who holds this sheet can read every student on it. Print one for each chaperone's group.</p></div><div class="box-foot"><button type="button" class="btn btn-lg">Print this sheet</button><button type="button" class="btn btn-text">Cancel</button></div></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 8. The printed sheet.</b> A student with nothing to tell, or not added, is on it and marked so.</p>
+<main class="wrap single">
+<div class="page-head"><div><h1 class="page-title">Spring contest</h1><p class="lede">March 6, 2027 · printed by Alex Rivera on March 5 at 6:10 PM</p></div></div>
+  <p><b>Destroy this after the trip.</b></p>
+  <section class="box" aria-labelledby="i1"><h2 id="i1">Maya Ortiz</h2><dl class="details"><dt>Allergies</dt><dd>Peanuts. Carries an EpiPen in the front pocket of the blue bag.</dd><dt>Medicines</dt><dd>Left blank by the family</dd><dt>Anything else</dt><dd>Left blank by the family</dd><dt>Emergency contact</dt><dd>Sam Ortiz, grandparent, <span class="mock-nowrap">555-0142</span></dd><dt>Checked</dt><dd>January 14</dd></dl></section>
+  <section class="box" aria-labelledby="i2"><h2 id="i2">Wren Castellano</h2><p>The family says there is nothing to tell.</p><dl class="details"><dt>Emergency contact</dt><dd>Robin Castellano, parent, <span class="mock-nowrap">555-0177</span></dd><dt>Checked</dt><dd>February 2</dd></dl></section>
+  <section class="box" aria-labelledby="i3"><h2 id="i3">Theo Lindqvist</h2><p>Not added. Ask the family before the trip.</p></section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 9. An Admin turns it on.</b> Settings, Student health details. All three are needed.</p>
+<main class="wrap single">
+<h1 class="page-title">Student health details</h1><p class="lede">Guardians add what a chaperone needs in an emergency.</p><section class="box" aria-labelledby="j1"><h2 id="j1">Turn on student health details</h2>
+    <div class="mock-form">
+      <div class="checks"><label><input type="checkbox"><span>A lawyer has answered the club's questions about keeping health details.</span></label></div>
+      <p><a class="link-line" href="#">Read the questions for a lawyer</a></p>
+      <label class="field"><span>Delete all health details on</span><input type="date" value="2027-06-30"></label>
+      <p class="hint">Health details also turn off that day, until an Admin picks a new date.</p>
+      <fieldset class="checks"><legend>Who can read them</legend><label><input type="checkbox" checked><span>Alex Rivera</span></label><label><input type="checkbox"><span>Casey Whitfield</span></label></fieldset>
+      <p class="hint">Only the people you tick can read them. Other Admins get an email when you add someone.</p>
+    </div>
+    <div class="box-foot"><button type="button" class="btn btn-lg">Turn on student health details</button></div></section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 10. The same page, once it is on.</b> Each Change opens a Drawer.</p>
+<main class="wrap single">
+<h1 class="page-title">Student health details</h1><p class="lede">Guardians add what a chaperone needs in an emergency.</p><section class="box" aria-labelledby="k1"><h2 id="k1">On</h2><dl class="details"><dt>Deleted on</dt><dd>June 30, 2027</dd><dt>Who can read them</dt><dd>Alex Rivera</dd><dt>Lawyer's answers</dt><dd>Confirmed by Casey Whitfield, January 5, 2027</dd></dl>
+    <div class="box-foot"><button type="button" class="btn btn-tonal">Change who can read them</button> <button type="button" class="btn btn-tonal">Change the date</button> <button type="button" class="btn btn-danger">Turn off student health details</button></div></section>
+</main>
+
+<div class="mock-over"><h2>Turn off student health details?</h2><p>This deletes every student's health details now. Families would have to enter them again.</p><div class="box-foot"><button type="button" class="btn btn-danger-filled">Turn off and delete them all</button><button type="button" class="btn btn-text">Keep them on</button></div></div>
+
+</body>
+</html>
