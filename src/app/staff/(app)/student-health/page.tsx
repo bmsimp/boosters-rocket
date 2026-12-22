@@ -45,7 +45,7 @@ export default async function StudentsHealthPage() {
               <List>
                 {students.map((s) => (
                   <ListRow key={s.id} href={`/staff/student-health/${s.id}`} title={s.name}
-                    meta={s.checkedOn ? ["Added", <span key="on">checked <CalendarDate iso={s.checkedOn} /></span>] : "Not added yet"} />
+                    meta={s.unreadable ? "Can't be opened. Ask the family." : s.checkedOn ? ["Added", <span key="on">checked <CalendarDate iso={s.checkedOn} /></span>] : "Not added yet"} />
                 ))}
               </List>
             )}

@@ -29,7 +29,7 @@ export function StudentHealthBoxes({ rows }: { rows: MyHealthRow[] }) {
   return rows.map((s) => (
     <Card key={s.studentId} title={s.name} titleId={`stu-${s.studentId}`}>
       <List>
-        <ListRow href={`/family/health/${s.studentId}`} title="Health details" meta={s.checkedOn ? <span>Checked <CalendarDate iso={s.checkedOn} /></span> : "Not added yet"} />
+        <ListRow href={`/family/health/${s.studentId}`} title="Health details" meta={s.checkedOn ? <span>Checked <CalendarDate iso={s.checkedOn} /></span> : s.again ? "Please write these again" : "Not added yet"} />
       </List>
     </Card>
   ));

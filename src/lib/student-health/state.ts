@@ -28,10 +28,11 @@ export async function storedHealth(tx?: Tx, lock?: "share" | "update"): Promise<
 
 /**
  * The club's delete date while health details are on, else null. From that day they are off, whether or not the worker
- * has deleted them yet. With `tx` the setting is held for the transaction, so nothing is saved while it is turned off.
+ * has deleted them yet. With `held` the setting is held for that transaction, so nothing is saved while it is turned
+ * off; it brings the club's day, read before the transaction, which must ask the pool for no second connection.
  */
-export async function healthUntil(tx?: Tx): Promise<string | null> {
-  const s = await storedHealth(tx, tx && "share");
-  return s.on && s.deletesOn! > (await clubToday()) ? s.deletesOn : null;
+export async function healthUntil(held?: { tx: Tx; today: string }): Promise<string | null> {
+  const s = await storedHealth(held?.tx, held && "share");
+  return s.on && s.deletesOn! > (held?.today ?? (await clubToday())) ? s.deletesOn : null;
 }
 export const healthOn = async (): Promise<boolean> => (await healthUntil()) !== null;

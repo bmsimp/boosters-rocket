@@ -10,7 +10,7 @@ import { recordNameWords } from "@/lib/families/words";
 import { isUuid } from "@/lib/seasons/ids";
 import { calendarDayIn, getClubSettings } from "@/lib/settings/club";
 import type { HealthDetails } from "./rules";
-import { openHealth } from "./seal";
+import { canOpen, openHealth } from "./seal";
 
 export type ReaderOp = { actor: Actor; ip: string | null };
 
@@ -22,11 +22,12 @@ export type ReadHealth = { id: string; name: string } & (
 const active = and(eq(student.active, true), eq(family.active, true));
 const theirs = and(eq(studentHealth.studentId, student.id), eq(studentHealth.familyId, student.familyId));
 
-export type RosterRow = { id: string; name: string; checkedOn: string | null };
+/** `unreadable`: added, under a key the server no longer has. */
+export type RosterRow = { id: string; name: string; checkedOn: string | null; unreadable: boolean };
 export async function healthRoster(): Promise<RosterRow[]> {
-  const [rows, club] = await Promise.all([db.select({ id: student.id, name: student.name, at: studentHealth.checkedAt }).from(student)
+  const [rows, club] = await Promise.all([db.select({ id: student.id, name: student.name, at: studentHealth.checkedAt, keyId: studentHealth.detailsKeyId }).from(student)
     .innerJoin(family, eq(family.id, student.familyId)).leftJoin(studentHealth, theirs).where(active).orderBy(asc(student.name), asc(student.id)), getClubSettings()]);
-  return rows.map((r) => ({ id: String(r.id), name: recordNameWords(r.name, "student"), checkedOn: r.at && calendarDayIn(club.timeZone, r.at) }));
+  return rows.map((r) => ({ id: String(r.id), name: recordNameWords(r.name, "student"), checkedOn: r.at && calendarDayIn(club.timeZone, r.at), unreadable: r.keyId !== null && !canOpen(r.keyId) }));
 }
 
 /**

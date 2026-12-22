@@ -8,7 +8,7 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 import { renderToStaticMarkup } from "react-dom/server";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, healthReader, healthSheet, qboCustomer, role, roleAssignment, roleRule, setting, staffUser, student, studentHealth } from "@/lib/db/schema";
+import { auditLog, family, healthReader, healthSheet, qboCustomer, role, roleAssignment, roleRule, setting, staffUser, student, studentHealth } from "@/lib/db/schema";
 import { env } from "@/env";
 import { createSecretBox } from "@/lib/crypto/secret-box";
 import { AccessDenied } from "@/lib/guards";
@@ -16,7 +16,7 @@ import { GRANTABLE } from "@/lib/permissions/registry";
 import { setStaffStatus } from "@/lib/staff/roles";
 import { changeByHand, moveByHand } from "@/lib/families/by-hand";
 import type { AppStudentId } from "@/lib/families/ids";
-import { clubToday } from "@/lib/settings/club";
+import { calendarDayIn, clubToday, getClubSettings } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { healthOn, storedHealth } from "@/lib/student-health/state";
 import { runHealthJob } from "@/lib/student-health/job";
@@ -144,8 +144,12 @@ describe("the club's switch", () => {
     expect((await audits("health.reader.remove")).map((r) => r.targetId)).toEqual([reader.id]);
     outbox.length = 0;
     expect(await changeHealthReadersAction([admin.id])).toEqual({ ok: true, message: "Nothing changed." });
-    expect(await changeHealthReadersAction([])).toMatchObject({ ok: false });
     expect(outbox).toEqual([]);
+    // The last one can be taken off while it is on, as the leak runbook asks: then nobody reads any.
+    expect(await changeHealthReadersAction([])).toMatchObject({ ok: true });
+    expect(await healthOn()).toBe(true);
+    expect(await pageOutcome(ReadersPage)).toEqual({ notFound: true });
+    expect(await renderPage(SettingsPage)).toContain("Nobody can read them now.");
   });
 
   it("turning it off deletes everyone's at once, and nothing comes back when it is on again", async () => {
@@ -157,12 +161,18 @@ describe("the club's switch", () => {
     const [gone] = await audits("health.delete");
     expect(gone).toMatchObject({ actorId: admin.id, after: { reason: "turned_off", students: 2 } });
     expect(new Set((gone!.after as { studentIds: string[] }).studentIds)).toEqual(new Set([String(aurelio), String(barnaby)]));
-    // Kept past the club's date because the worker was stopped: never shown by turning it on again.
+    // Kept past the club's date because the worker was stopped: never shown by turning it on again, and the Admins are told.
+    await seedWorkingMail();
+    outbox.length = 0;
     await healthSwitchedOn({ readers: [reader], deletesOn: await clubToday() });
     await seedMine();
     expect(await healthOn()).toBe(false);
     expect(await turnOn()).toMatchObject({ ok: true });
     expect(await row(aurelio)).toBeUndefined();
+    expect(outbox.map((m) => [m.to, m.subject])).toEqual([[admin.email, "Students' health details were deleted"]]);
+    expect(outbox[0]!.text).toContain("An Admin has turned them on again since.");
+    await runHealthJob();
+    expect(outbox).toHaveLength(1);
   });
 
   it("a staff member whose sign-in is turned off is no reader any more, and isn't one when it is turned on again", async () => {
@@ -254,6 +264,38 @@ describe("a guardian", () => {
     asParent(a.identity);
     const both = await Promise.all([saveHealthAction(String(aurelio), null, { ...mine, allergies: "One" }), saveHealthAction(String(aurelio), null, { ...mine, allergies: "Two" })]);
     expect(both.map((r) => r.ok).sort()).toEqual([false, true]);
+  });
+
+  it("more saves waiting at once than the portal has connections all finish once they may", async () => {
+    asParent(a.identity);
+    let free = () => {};
+    const waiting = new Promise<void>((done) => { free = done; });
+    const holder = db.transaction(async (tx) => {
+      await tx.select().from(student).where(eq(student.id, aurelio)).for("update");
+      await waiting;
+    });
+    const saves = Promise.all(Array.from({ length: 12 }, () => saveHealthAction(String(aurelio), null, mine)));
+    await new Promise((r) => setTimeout(r, 1500)); // time enough for each to take a connection and wait
+    free();
+    await holder;
+    expect((await saves).filter((r) => r.ok)).toHaveLength(1);
+  });
+
+  it("a save that waited behind the family being made inactive, or the student moving, is refused and keeps nothing", async () => {
+    asParent(a.identity);
+    const behind = async (change: Parameters<typeof db.transaction>[0]) => {
+      let save: Promise<{ ok: boolean }> | undefined;
+      await db.transaction(async (tx) => {
+        await change(tx);
+        save = saveHealthAction(String(aurelio), null, mine);
+        await new Promise((r) => setTimeout(r, 1000));
+      });
+      expect(await save).toMatchObject({ ok: false });
+      expect(await row(aurelio)).toBeUndefined();
+    };
+    await behind(async (tx) => { await tx.update(family).set({ active: false }).where(eq(family.id, a.identity.familyId)); }); // the family's row alone
+    await db.update(family).set({ active: true }).where(eq(family.id, a.identity.familyId));
+    await behind(async (tx) => { await tx.update(student).set({ familyId: b.identity.familyId }).where(eq(student.id, aurelio)); });
   });
 
   it("with another family's student's id in every field, reads and changes nothing", async () => {
@@ -350,7 +392,15 @@ describe("the readers", () => {
     asStaff(reader);
     expect(await renderPage(OneStudentPage, guardianPage(String(aurelio)))).toContain("The portal can&#x27;t open these. Ask the family.");
     asParent(a.identity);
-    expect(await renderPage(GuardianPage, guardianPage(String(aurelio)))).toContain("can&#x27;t open what was saved before");
+    const page = await renderPage(GuardianPage, guardianPage(String(aurelio)));
+    expect(page).toContain("can&#x27;t open what was saved before");
+    expect(page).toContain("Delete Aurelio&#x27;s health details");
+    // The lists don't pass it off as in order: Family asks for it again, Home reminds, and the readers' list says so.
+    expect(await renderPage(FamilyPage)).toContain("Please write these again");
+    expect(await renderPage(ParentHome)).toMatch(/Aurelio&#x27;s health details/);
+    asStaff(reader);
+    expect(await renderPage(ReadersPage)).toContain("Can&#x27;t be opened. Ask the family.");
+    asParent(a.identity);
     // A row put under another student or family doesn't open either.
     const theirs = (await row(barnaby))!;
     await db.update(studentHealth).set({ detailsCiphertext: theirs.detailsCiphertext, detailsKeyId: theirs.detailsKeyId }).where(eq(studentHealth.studentId, aurelio));
@@ -382,6 +432,7 @@ describe("trip sheets", () => {
     await db.update(student).set({ active: false }).where(eq(student.id, azalea));
     for (const bad of [null, {}, { eventId: null, name: "Trip", day: today, studentIds: [] }, { eventId: null, name: "Trip", day: today, studentIds: [String(azalea)] }, { eventId: null, name: "Trip", day: today, studentIds: ["x"] },
       { eventId: null, name: " ", day: today, studentIds: ids }, { eventId: null, name: "Trip", day: daysAfter(today, -1), studentIds: ids }, { eventId: null, name: "Trip", day: "2027-13-01", studentIds: ids },
+      { eventId: null, name: "Trip", day: "2027-02-30", studentIds: ids }, { eventId: null, name: "Trip", day: daysAfter(today, 400), studentIds: ids },
       { eventId: crypto.randomUUID(), studentIds: ids }]) expect(await makeSheetAction(bad), JSON.stringify(bad)).toMatchObject({ ok: false });
     expect(await db.select().from(healthSheet)).toEqual([]);
   });
@@ -460,6 +511,16 @@ describe("deleting", () => {
     for (const w of healthWords(WORD)) expect(html).not.toContain(w);
     await db.delete(setting).where(eq(setting.key, "student_health"));
     expect(await page()).not.toContain("health details");
+  });
+
+  it("the club's date begins at the club's own midnight, not the server's", async () => {
+    const until = (await storedHealth()).deletesOn!;
+    const { timeZone } = await getClubSettings();
+    // The first instant of that day in the club's zone, to the minute.
+    let at = Date.parse(`${until}T00:00:00Z`) - 14 * 3_600_000;
+    while (calendarDayIn(timeZone, new Date(at)) < until) at += 60_000;
+    expect(await runHealthJob(new Date(at - 1000))).toMatchObject({ deleted: 0 });
+    expect(await runHealthJob(new Date(at))).toMatchObject({ deleted: 3 });
   });
 
   it("on the club's date the worker deletes everyone's, turns it off and tells the Admins once", async () => {

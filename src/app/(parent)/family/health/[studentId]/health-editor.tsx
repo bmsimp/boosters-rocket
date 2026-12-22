@@ -37,6 +37,11 @@ export function HealthEditor({ health }: { health: MyHealth }) {
   const set = (part: Partial<HealthDetails>) => setTyped((t) => ({ ...t, ...part }));
   const setContact = (i: number, part: Partial<HealthContact>) => set({ contacts: typed.contacts.map((c, j) => (j === i ? { ...c, ...part } : c)) });
 
+  const remove = (
+    <ConfirmDialog label={`Delete ${whose} health details`} cancelLabel="Keep them" busyLabel="Deleting…" answerHere={false}
+      consequence="This deletes them from the portal now. Printed sheets and the club's backups may still hold a copy."
+      act={async () => { const r = await deleteHealthAction(studentId); if (r.ok) take(r); return r; }} />
+  );
   const head = (
     <>
       <PageHeader title={`${upper(whose)} health details`} back={{ href: "/family", label: "Back to Family" }} />
@@ -52,10 +57,8 @@ export function HealthEditor({ health }: { health: MyHealth }) {
           <HealthFacts details={saved.details} />
           <div className="health-presses">
             <Button size="lg" busy={pending} onClick={() => press(() => confirmHealthAction(studentId, saved.version))}>Confirm {whose} details are still right</Button>
-            <Button variant="outlined" onClick={() => { setTyped(saved.details ?? NO_DETAILS); setAnswer(null); setWriting(true); }}>Change {whose} health details</Button>
-            <ConfirmDialog label={`Delete ${whose} health details`} cancelLabel="Keep them" busyLabel="Deleting…" answerHere={false}
-              consequence="This deletes them from the portal now. Printed sheets and the club's backups may still hold a copy."
-              act={async () => { const r = await deleteHealthAction(studentId); if (r.ok) take(r); return r; }} />
+            <Button variant="outlined" onClick={() => { setTyped(saved.details ?? NO_DETAILS); setAnswer(null); setTheirs(false); setWriting(true); }}>Change {whose} health details</Button>
+            {remove}
           </div>
         </Card>
       </>
@@ -93,6 +96,7 @@ export function HealthEditor({ health }: { health: MyHealth }) {
         <p className="hint">The club deletes these on <CalendarDate iso={deletesOn} />.</p>
         <div className="row-actions">
           <Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : `Save ${whose} health details`}</Button>
+          {saved && !saved.details && remove}
           {saved?.details && !theirs && <Button variant="text" onClick={() => { setAnswer(null); setWriting(false); }}>Cancel</Button>}
         </div>
       </form>

@@ -10,6 +10,9 @@ const aad = (studentId: AppStudentId, familyId: AppFamilyId) => `student_health:
 export const sealHealth = (d: HealthDetails, studentId: AppStudentId, familyId: AppFamilyId): SealedSecret =>
   secretBox().seal(JSON.stringify(d), aad(studentId, familyId));
 
+/** Whether the server still has the key a value was sealed under: for a list, which opens nobody's. */
+export const canOpen = (keyId: string): boolean => secretBox().hasKey(keyId);
+
 /**
  * The details, or null when they can't be opened (the key they were sealed under is gone, or the row isn't this
  * student's). What was sealed passed the form's rules then; they aren't asked again here, so a rule changed later never

@@ -16,14 +16,14 @@ What this covers: the details a guardian writes for trips, the named readers, tr
 
 ## The guardian
 
-- `my-health.ts` is parent code: the family is the session's, and the student is looked up in it, active, every time. Family shows each student with "Not added yet" or the day theirs were checked; Home shows "Add Maya's health details" until they are. Neither says what they hold.
-- A save sends the `version` it was opened at. If another guardian saved first it is refused, the typed words are kept and theirs are shown (`current`). A save holds the setting (`for share`) and the student's row (`for update`), so it is taken in turn with turning off, a make-inactive and a move.
+- `my-health.ts` is parent code: the family is the session's, and the student is looked up in it, active, every time. Family shows each student with "Not added yet" or the day theirs were checked; Home shows "Add Maya's health details" until they are. Neither says what they hold. Details sealed under a key that is gone (`canOpen()`) are asked for again on Family and Home, can still be deleted, and the readers' list says they can't be opened.
+- A save sends the `version` it was opened at. If another guardian saved first it is refused, the typed words are kept and theirs are shown (`current`). A save holds the setting (`for share`), then the family (`for share`), then the student (`for update`), in the order every other write takes them, so it is taken in turn with turning off, a make-inactive and a move and none waits for another in a ring. The club's day and zone are read before the transaction (`clock()`): inside one, each read would wait for a second connection.
 
 ## The readers
 
 - `/staff/student-health`: every active student with "Not added yet" or the day checked, never who has an allergy or nothing to tell. `readHealthOf()` (`staff.ts`) is the one read: it commits an audit row for each student (`health.read`), then opens.
 - Trip sheets (`sheets.ts`): from a calendar event, which ticks the students of its groups (none for an event for everyone), or a trip typed in. Making one records it (`health.sheet.print`) and opens its page, which prints and is there until the trip is over. From the next day it waits under Printed trip sheets, and on each reader's staff home, for **Mark this sheet destroyed**. The list and its menu entry stay for that after health details are turned off (`sheetsWaiting()`), showing the sheets alone.
-- Adding a reader emails every other Admin (`admin-mail.ts`). A staff member whose sign-in is turned off is taken off the list in that write (`dropHealthReader()`).
+- Adding a reader emails every other Admin (`admin-mail.ts`). A staff member whose sign-in is turned off is taken off the list in that write (`dropHealthReader()`), as is everyone who used portal sign-in when it is turned off. Turning on needs a reader; the last one can be taken off later (a leak), and then nobody reads any.
 
 ## Deleting
 
