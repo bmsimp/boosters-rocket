@@ -1454,7 +1454,7 @@ test("the staff sign-in page after a sign-in that didn't finish, for the owner t
 
 test("staff portal sign-in, for the owner to look at", async ({ page, browser, baseURL }, info) => {
   // Issue #312, at both widths, light and dark, with portal sign-in on: the sign-in page's passkey button; a set-up
-  // link's page, live, done and refused; Settings, Staff's people and Add someone; Staff sign-in's card and its question.
+  // link's page, live, done and refused; Settings, Staff's people and Add someone; Staff sign-in's card.
   test.setTimeout(120_000);
   await removeStaffSignin(sql);
   await portalSigninOn(sql);
@@ -1482,9 +1482,8 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
       await page.goto("/staff/settings/sign-in");
       await expect(page.locator("#staff-portal")).toContainText("On. 1 person uses a passkey.");
       await look(page, "settings");
-      await page.getByRole("button", { name: "Turn off portal sign-in" }).click();
-      await expect(page.getByRole("dialog")).toBeVisible();
-      await look(page, "turn-off");
+      // The seed has no Microsoft or Google set up, so the card says to set one up first and has no button to turn it off.
+      await expect(page.locator("#staff-portal")).toContainText("Set up Microsoft or Google before turning this off.");
       await page.goto("/staff/settings/integrations");
       await expect(page.locator("main")).toContainText("Portal sign-in");
       await look(page, "integrations");

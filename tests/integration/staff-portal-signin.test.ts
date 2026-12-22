@@ -272,10 +272,23 @@ describe("the screens", () => {
     expect(staff).toContain("Email a new link<span");
     expect(staff).toContain("Email a set-up link<span");
     expect(staff).toContain("How will they sign in?");
+    // The choice it opens on, in the words of what this club has.
+    expect(staff).toContain("They sign in with their Google account using this email.");
     const settings = await renderPage(SignInSettings as Page);
     expect(settings).toContain("On. 1 person uses a passkey.");
     expect(settings).toContain("Turn off portal sign-in");
+    expect(settings).not.toContain("before turning this off");
     const door = await pageOutcome(StaffSignIn as Page);
     expect("html" in door && door.html).toContain("Sign in with a passkey");
+  });
+
+  it("with no Microsoft or Google set up, the card says what comes before turning it off, with no button that would be refused", async () => {
+    await storePortalSignin(true);
+    const pat = await seedStaff({ email: "pat@example.org", name: "Pat", admin: true });
+    await seedStaffPasskey(pat.id);
+    asStaff(pat);
+    const settings = await renderPage(SignInSettings as Page);
+    expect(settings).toContain("Set up Microsoft or Google before turning this off.");
+    expect(settings).not.toContain("Turn off portal sign-in");
   });
 });

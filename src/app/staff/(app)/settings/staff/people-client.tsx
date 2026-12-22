@@ -10,7 +10,8 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 
 type Ways = { portal: boolean; outside: ("microsoft" | "google")[] };
-const outsideWords = (o: Ways["outside"]) => (o.length === 2 ? "With Microsoft or Google" : o[0] === "microsoft" ? "With Microsoft" : "With Google");
+const accountWords = (o: Ways["outside"]) => (o.length === 2 ? "Microsoft or Google" : o[0] === "microsoft" ? "Microsoft" : "Google");
+const outsideWords = (o: Ways["outside"]) => `With ${accountWords(o)}`;
 
 /** Adding someone. A club with both kinds of sign-in is asked which they will use; one with a single kind isn't. */
 export function InviteForm({ roles, ways }: { roles: RoleOption[]; ways: Ways }) {
@@ -29,6 +30,7 @@ export function InviteForm({ roles, ways }: { roles: RoleOption[]; ways: Ways })
       {state && !state.ok && <ActionOutcome state={state} />}
       {state?.ok && <Notice tone="done">{state.message}</Notice>}
       {byLink && <p>We&apos;ll email them a link to set up their sign-in. It works for 3 days.</p>}
+      {ways.portal && !byLink && <p>They sign in with their {accountWords(ways.outside)} account using this email.</p>}
       <button className="btn" disabled={pending}>{byLink ? "Add and email a set-up link" : "Add to staff"}</button>
     </form>
   );

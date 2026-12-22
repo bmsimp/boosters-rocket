@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { staffAuthClient } from "@/lib/auth/client";
-import { Button, Notice } from "@/app/components/ui";
+import { Button, LinkButton, Notice } from "@/app/components/ui";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { passkeysWork, readCeremony, toStaffCheck } from "./ceremony";
 
@@ -32,10 +32,17 @@ export function PasskeyButton({ primary, portalOrigin }: { primary: boolean; por
     } catch { setProblem(COPY.failed); }
     setBusy(false);
   };
-  if (cannot) return <Notice tone="info" live="none">{cannot}</Notice>;
+  if (cannot) {
+    return (
+      <>
+        <Notice tone="info" live="none">{cannot}</Notice>
+        {cannot !== COPY.passkeyUnsupported && <p><LinkButton size="lg" plain href={`${portalOrigin}/staff/sign-in`}>{COPY.toSignIn}</LinkButton></p>}
+      </>
+    );
+  }
   return (
     <>
-      <Button variant={primary ? "filled" : "outlined"} busy={busy} onClick={go}>{COPY.passkeyButton}</Button>
+      <Button variant={primary ? "filled" : "outlined"} size={primary ? "lg" : "md"} busy={busy} onClick={go}>{COPY.passkeyButton}</Button>
       {problem && <Notice tone="problem">{problem}</Notice>}
     </>
   );

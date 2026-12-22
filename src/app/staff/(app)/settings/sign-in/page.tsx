@@ -32,7 +32,8 @@ export default async function SignInSettingsPage() {
   const ctx = await requireStaffPage("Settings.SignIn.ReadWrite");
   const [saved, rows, portal] = await Promise.all([providerSummaries(), signInRows(), portalSigninView()]);
   const summaries = [...saved, ...(await pendingOnlySummaries(saved.map((x) => x.key)))];
-  const working = portal.on || saved.some((s) => s.readable);
+  const outside = saved.some((s) => s.readable);
+  const working = portal.on || outside;
   return (
     <main className="wrap single">
       <IntegrationHead title="Staff sign-in" status={systemStatus(rows)}
@@ -65,7 +66,8 @@ export default async function SignInSettingsPage() {
         <Card id="staff-portal" title="Portal sign-in" titleId="staff-portal-h">
           <StateWords state={portal.on ? "done" : "todo"} words={!portal.on ? "Off" : portal.people === 0 ? "On. Nobody uses a passkey yet."
             : `On. ${portal.people === 1 ? "1 person uses" : `${portal.people} people use`} a passkey.`} />
-          <PortalSwitch on={portal.on} people={portal.people} />
+          {portal.on && !outside ? <p>Set up Microsoft or Google before turning this off.</p>
+            : <div className="settings-open"><PortalSwitch on={portal.on} people={portal.people} /></div>}
         </Card>
       )}
       </div>

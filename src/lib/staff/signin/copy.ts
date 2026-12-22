@@ -20,7 +20,7 @@ export const STAFF_SIGNIN_COPY = {
   addFailed: "We couldn't add that passkey. Please try again.",
   addUnsure: "We couldn't tell whether that went through. Try signing in with your passkey first.",
   addUnsupported: "This browser can't add a passkey. Open the link on another phone or computer.",
-  linkNoGood: "This link doesn't work any more. Ask an Admin to email you a new one.",
+  linkNoGood: "This link doesn't work any more. If you've set up already, sign in. If not, ask an Admin to email you a new one.",
   done: "Your passkey is added. Sign in with it to open the staff pages.",
   toSignIn: "Go to staff sign in",
 } as const;

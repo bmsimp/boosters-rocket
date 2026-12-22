@@ -146,7 +146,11 @@ describe("setting up from the link", () => {
     expect((await setUp(fine.token)).said).toEqual(NO_GOOD);
     expect((await audits("staff.signin.set_up_refused")).map((r) => (r.after as { reason: string }).reason)).toEqual(["expired", "turned_off", "has_sign_in", "portal_signin_off"]);
     expect(await db.select().from(staffAuthPasskey)).toHaveLength(1); // the one seeded
-    for (const { token } of [late, off, has, fine]) expect(await pageHtml(token)).toContain(COPY.linkNoGood);
+    for (const { token } of [late, off, has, fine]) {
+      const html = await pageHtml(token);
+      expect(html).toContain(COPY.linkNoGood);
+      expect(html).toContain('href="/staff/sign-in"');
+    }
   });
 
   it("lasts 3 days, to the second", async () => {

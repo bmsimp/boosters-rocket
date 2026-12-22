@@ -25,7 +25,7 @@ export const inviteStaffAction = staffAction("Staff.Users.ReadWrite", async (ctx
   const link = r.ok && way === "portal" ? await emailStaffSetupLink(r.id, { actor: actor(ctx), ip: ctx.ip }) : null;
   revalidatePath("/staff/settings/staff");
   if (!r.ok) return r;
-  if (link && !link.ok) return { ok: false, errors: ["They're on the staff list now, but the set-up link wasn't emailed.", ...link.errors] };
+  if (link && !link.ok) return { ok: false, errors: ["They're on the staff list now, but the set-up link wasn't emailed.", ...link.errors, "Use Email a set-up link on their row to try again."] };
   return { ok: true, id: r.id, message: link ? `Added. ${link.message}` : "Added. They can sign in now." };
 });
 

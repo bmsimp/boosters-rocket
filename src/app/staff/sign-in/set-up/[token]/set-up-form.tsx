@@ -25,7 +25,7 @@ export function StaffSetUp({ token, link }: { token: string; link: string | null
   }, []);
   const title = <h1 className="page-title">{COPY.setUpTitle}</h1>;
   if (result?.ok) return <>{title}<Done message={result.message} /></>;
-  if (link === null) return <>{title}<Notice tone="info">{COPY.linkNoGood}</Notice></>;
+  if (link === null) return <>{title}<Notice tone="info">{COPY.linkNoGood}</Notice><ToSignIn /></>;
   const add = async () => {
     if (busy) return;
     setBusy(true); setResult(null);
@@ -38,6 +38,9 @@ export function StaffSetUp({ token, link }: { token: string; link: string | null
     } catch { setResult(no(COPY.addFailed)); }
     setBusy(false);
   };
+  // Once signing in may be the way on, it is the page's main button. A link that has stopped working can't add one.
+  const gone = result?.ok === false && result.errors.includes(COPY.linkNoGood);
+  const signInFirst = gone || (result?.ok === false && result.unsure === true);
   return (
     <>
       {title}
@@ -45,13 +48,15 @@ export function StaffSetUp({ token, link }: { token: string; link: string | null
       {unsupported ? <Notice tone="info" live="none">{COPY.addUnsupported}</Notice> : (
         <>
           <ActionOutcome state={result} />
-          <Button size="lg" busy={busy} onClick={add}>{busy ? COPY.adding : COPY.addPasskey}</Button>
-          {result?.ok === false && result.unsure && <p><LinkButton size="lg" variant="outlined" plain href="/staff/sign-in">{COPY.toSignIn}</LinkButton></p>}
+          {signInFirst && <ToSignIn />}
+          {!gone && <Button size="lg" variant={signInFirst ? "outlined" : "filled"} busy={busy} onClick={add}>{busy ? COPY.adding : COPY.addPasskey}</Button>}
         </>
       )}
     </>
   );
 }
+
+const ToSignIn = () => <p><LinkButton size="lg" plain href="/staff/sign-in">{COPY.toSignIn}</LinkButton></p>;
 
 /** It is set up: the words take the focus the button had. */
 function Done({ message }: { message: string }) {
@@ -60,7 +65,7 @@ function Done({ message }: { message: string }) {
   return (
     <>
       <Notice tone="done" ref={line} tabIndex={-1}>{message}</Notice>
-      <p><LinkButton size="lg" plain href="/staff/sign-in">{COPY.toSignIn}</LinkButton></p>
+      <ToSignIn />
     </>
   );
 }
