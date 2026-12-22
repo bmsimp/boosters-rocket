@@ -407,7 +407,7 @@ export const volunteerCancel: EmailDef<CancelData> = {
 
 type RemovedData = { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved" | "inactive"; contact: string; link: string | null; calendar: string };
 export const volunteerRemoved: EmailDef<RemovedData> = {
-  key: "volunteer_removed", group: "Volunteering", title: "Place freed", sentWhen: "When staff take someone off a shift.",
+  key: "volunteer_removed", group: "Volunteering", title: "Place freed", sentWhen: "When staff take someone off a shift, or a student moves or is no longer active.",
   fields: VOLUNTEER_FIELDS, values: volunteerValues,
   fixed: [
     { id: "removed", label: "why the place was freed", render: (o) => {
