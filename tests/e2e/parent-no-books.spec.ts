@@ -46,9 +46,11 @@ test("Payments answers not found and keeps the club bar and the tabs", async ({ 
   await expect(page.getByRole("main")).not.toContainText("QZ-1041");
 });
 
-// A club that never had books has no membership shape stored; the seeded club keeps one, so it is taken away here.
+// A club that never had books has no membership shape stored; the seeded club keeps one, so it is taken away here. So are
+// students' health details: while they are on, Family gives each student a card in place of the plain list.
 test("with no membership shape ever stored, Home and Family list the family's students", async ({ page }) => {
   const [shape] = await sql`DELETE FROM setting WHERE key = 'membership.shape' RETURNING value`;
+  const [health] = await sql`DELETE FROM setting WHERE key = 'student_health' RETURNING value`;
   try {
     for (const path of ["/", "/family"]) {
       const res = await page.goto(path);
@@ -58,5 +60,6 @@ test("with no membership shape ever stored, Home and Family list the family's st
     }
   } finally {
     if (shape) await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
+    if (health) await sql`INSERT INTO setting (key, value) VALUES ('student_health', ${sql.json(health.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
   }
 });
