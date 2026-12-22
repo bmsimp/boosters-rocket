@@ -36,6 +36,7 @@ beforeEach(async () => {
   await db.update(signatureRequest).set({ evidenceOwed: false }).where(eq(signatureRequest.state, "complete"));
   await db.update(signatureRequest).set({ evidenceOwed: true, completedAt: new Date(Date.now() - 2 * HOUR) }).where(eq(signatureRequest.id, families.a.forms!.ids.complete));
   // A shift in two days with 3 places, 1 taken; a cancelled one beside it and one in ten days, which don't count.
+  // The two families' seed has one more: the place that opened on the shift both wait for, in two days too.
   const soon = await seedEvent({ name: "Concessions", inDays: 2, shifts: [{ startsAt: "10:00", endsAt: "12:00", places: 3 }, { startsAt: "13:00", endsAt: "15:00", places: 5, cancelled: true }] });
   await seedSignup({ shiftId: soon.shifts[0]!.id, familyQboId: FAMILY_A.family.qboId, signedUpBy: families.a.identity.parentId, guardianName: FAMILY_A.parent.name });
   await seedEvent({ name: "Later", inDays: 10, shifts: [{ startsAt: "10:00", endsAt: "12:00", places: 4 }] });
@@ -44,7 +45,7 @@ beforeEach(async () => {
 describe("the counts", () => {
   it("count forms waiting too long and shifts with places to fill, and nothing else", async () => {
     expect(await formsToChase()).toEqual({ sealingLate: 1, evidenceLate: 1, dueSoon: { forms: 1, unsigned: 2 } });
-    expect(await shiftsToFill()).toEqual({ shifts: 1, places: 2 });
+    expect(await shiftsToFill()).toEqual({ shifts: 2, places: 3 });
     // A form due further off than a week is not near; one past its due date still is.
     await db.update(requirement).set({ dueOn: addDays(await clubToday(), 8) }).where(eq(requirement.title, "Travel consent"));
     expect((await formsToChase()).dueSoon).toEqual({ forms: 0, unsigned: 0 });
@@ -70,7 +71,7 @@ describe("the staff home", () => {
         "2 changes waiting to reach QuickBooks", 'href="/staff/reconciliation"']],
       [["Forms.Signature.Read"], ["due", "sealing", "evidence"], ["2 forms still to sign, due within 7 days or already due",
         "1 form signed but not yet finished by Documenso", "1 signed form waiting for the signed copy to be kept", 'href="/staff/forms"']],
-      [["Volunteer.Event.Read"], ["shifts"], ["2 places to fill on 1 shift in the next 7 days", 'href="/staff/volunteer"']],
+      [["Volunteer.Event.Read"], ["shifts"], ["3 places to fill on 2 shifts in the next 7 days", 'href="/staff/volunteer"']],
     ];
     for (const [i, [permissions, items, words]] of cases.entries()) {
       asStaff(await staffWith(`one${i}@club.org`, permissions));

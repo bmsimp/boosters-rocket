@@ -123,5 +123,5 @@ export const removeSignupAction = staffAction(WRITE, async (ctx, signupId: strin
   if (!r.ok) return r;
   refresh();
   const told = r.told > 0 ? " The guardian who signed up has been emailed." : r.failed > 0 ? " The guardian couldn't be emailed (see Mail under Settings)." : "";
-  return { ok: true, message: `Removed. The place is free again.${told}` };
+  return { ok: true, message: `Removed. ${r.toNext ? "The next person waiting gets the place in a minute or two." : "The place is free again."}${told}` };
 });

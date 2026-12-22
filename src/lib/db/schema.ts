@@ -1194,6 +1194,44 @@ export const volunteerSignup = pgTable("volunteer_signup", {
 ]);
 
 /**
+ * One person's place in line for one shift that is full (the waitlist spec, 2026-12-21, section 7): a guardian, or one
+ * of the family's students, with sign-up's own columns and check for who it is for. `asked_by` is the guardian who put
+ * them there and the only one told about it. The line is in the order of `created_at`, then the id. A wait that ended
+ * keeps its row: when, why, and the sign-up it became when the worker gave it a place. `tell` is the email owed about
+ * it, written in the change's own transaction: the place given, a place that opened after the turnover, or a shift
+ * the club changed or cancelled. `tried_at` with no `outcome` is a send under way; once `sent`, `tell` stays, saying
+ * what the asker was last told (so a place that opened is told once until the shift fills again). One person has one
+ * live wait on a shift at most.
+ */
+export const volunteerWaitlist = pgTable("volunteer_waitlist", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  shiftId: uuid("shift_id").notNull().references(() => volunteerShift.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  askedBy: uuid("asked_by").notNull(),                 // parent.id
+  fillerKind: text("filler_kind", { enum: ["guardian", "student"] }).notNull(),
+  fillerParentId: uuid("filler_parent_id"),            // parent.id, when a guardian waits
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(), // when a student waits
+  fillerName: text("filler_name").notNull(),
+  createdAt: created(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  endedWhy: text("ended_why", { enum: ["left", "given", "signed_up", "shift_changed", "cancelled", "moved", "started"] }),
+  signupId: uuid("signup_id").references(() => volunteerSignup.id, { onDelete: "restrict" }), // the place it was given
+  tell: text("tell", { enum: ["place", "opened", "changed", "cancelled"] }),
+  triedAt: timestamp("tried_at", { withTimezone: true }),
+  outcome: text("outcome", { enum: ["sent", "failed"] }),
+}, (t) => [
+  index("volunteer_waitlist_shift_ix").on(t.shiftId, t.createdAt, t.id),
+  index("volunteer_waitlist_family_id_ix").on(t.familyId),
+  index("volunteer_waitlist_student_id_ix").on(t.studentId),
+  index("volunteer_waitlist_tell_ix").on(t.tell).where(sql`tell is not null and outcome is distinct from 'sent'`),
+  uniqueIndex("volunteer_waitlist_guardian_uq").on(t.shiftId, t.fillerParentId).where(sql`ended_at is null and filler_kind = 'guardian'`),
+  uniqueIndex("volunteer_waitlist_student_id_uq").on(t.shiftId, t.studentId).where(sql`ended_at is null and filler_kind = 'student'`),
+  check("volunteer_waitlist_filler_record", sql`(${t.fillerKind} = 'guardian' and ${t.fillerParentId} is not null and ${t.studentId} is null) or (${t.fillerKind} = 'student' and ${t.studentId} is not null and ${t.fillerParentId} is null)`),
+  check("volunteer_waitlist_ended", sql`(${t.endedAt} is null) = (${t.endedWhy} is null)`),
+  check("volunteer_waitlist_given", sql`(${t.signupId} is not null) = (${t.endedWhy} is not distinct from 'given')`),
+]);
+
+/**
  * Confirmed volunteer credit (v1 spec §11.4), one row per credit. A check-in (`checkin`, by the guardian with the
  * shift's code, or `staff_checkin`, added by staff for one that was missed) names the sign-up it came from, and so its
  * shift, family and filler; it credits the shift's length in minutes as it was then, and one shift. Volunteering done
@@ -2052,7 +2090,7 @@ export const pushSubscription = pgTable("push_subscription", {
 export const pushSend = pgTable("push_send", {
   id: uuid("id").primaryKey().defaultRandom(),
   subscriptionId: uuid("subscription_id").notNull().references(() => pushSubscription.id, { onDelete: "cascade" }),
-  kind: text("kind", { enum: ["message", "message_update", "due", "shift"] }).notNull(),
+  kind: text("kind", { enum: ["message", "message_update", "due", "shift", "waitlist_place", "waitlist_opened"] }).notNull(),
   path: text("path").notNull(),
   messageId: uuid("message_id").references(() => clubMessage.id, { onDelete: "cascade" }),
   tries: integer("tries").notNull().default(0),

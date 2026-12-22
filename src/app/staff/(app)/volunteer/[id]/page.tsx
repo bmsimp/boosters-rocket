@@ -60,7 +60,7 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
       {event.shifts.map((s) => (
         <section className="box" key={s.id} aria-labelledby={`shift-${s.id}`}>
           <h2 id={`shift-${s.id}`}>{shiftTimeWords(s.startsAt, s.endsAt)}{s.role ? `, ${s.role}` : ""}</h2>
-          <p>{s.cancelled ? "Cancelled. " : ""}{s.signups.length} of {s.places} {s.places === 1 ? "place" : "places"} filled · {hoursWords(s.minutes)} {s.minutes === 60 ? "hour" : "hours"}</p>
+          <p>{s.cancelled ? "Cancelled. " : ""}{s.signups.length} of {s.places} {s.places === 1 ? "place" : "places"} filled{s.waiting.length > 0 ? ` · ${s.waiting.length} waiting` : ""} · {hoursWords(s.minutes)} {s.minutes === 60 ? "hour" : "hours"}</p>
           <p className="hint">{s.requirementIds.length === 0 ? "Counts toward no requirement." : `Counts toward: ${s.requirementIds.map(labelOf).join("; ")}.`}</p>
           {canPrint && !s.cancelled && <p><LinkButton variant="tonal" size="sm" href={`/staff/volunteer/check-in/${s.id}`}>Check-in code to print</LinkButton></p>}
           {s.signups.length === 0 ? <p>Nobody has signed up yet.</p> : (
@@ -85,10 +85,17 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
                   )}
                   {canPrint && !x.checkIn && (
                     <ConfirmDialog label={`Take ${x.fillerName} off this shift`} size="sm" busyLabel="Removing…"
-                      consequence={`The place is freed${s.ended ? "" : ", and the guardian who signed up is emailed"}.`}
+                      consequence={`The place ${s.nextGets ? "goes to the next person waiting" : "is freed"}${s.ended ? "" : ", and the guardian who signed up is emailed"}.`}
                       act={removeSignupAction.bind(null, x.id)} />
                   )}
                 </>) }] : []),
+            ]} />
+          )}
+          {s.waiting.length > 0 && (
+            <DataTable caption="Waiting for a place, first in line first" rows={s.waiting} rowKey={(x) => x.id} columns={[
+              { key: "who", header: "Who", rowHeader: true, cell: (x) => x.fillerName },
+              { key: "family", header: "Family", cell: (x) => <>{x.familyName}{x.fillerKind === "student" ? `, asked for by ${x.askedByName}` : ""}</> },
+              { key: "when", header: "Joined", cell: (x) => <LocalTime iso={x.joinedAt} /> },
             ]} />
           )}
           {canChange && !s.cancelled && (
@@ -96,7 +103,7 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
               <ShiftForm initial={{ startsAt: s.startsAt, endsAt: s.endsAt, places: s.places, role: s.role ?? "", requirementIds: s.requirementIds }} requirements={options}
                 save={updateShiftAction.bind(null, s.id)} label="Save shift" />
               <ConfirmDialog label="Cancel this shift" busyLabel="Cancelling…"
-                consequence="Everyone signed up for it is emailed, and its places are no longer offered. This can't be undone."
+                consequence="Everyone signed up for it is emailed, and its places are no longer offered. Anyone waiting is emailed too, and loses their place in line. This can't be undone."
                 act={cancelShiftAction.bind(null, s.id)} />
             </Drawer></div>
           )}
@@ -109,9 +116,9 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
             <ShiftForm requirements={options} save={addShiftAction.bind(null, event.id)} label="Add shift" />
           </section>
           <section className="box" aria-labelledby="cancel-h"><h2 id="cancel-h">Cancel the event</h2>
-            <p>Everyone signed up for its shifts is emailed. The event stays here, marked cancelled.</p>
+            <p>Everyone signed up for its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. The event stays here, marked cancelled.</p>
             <ConfirmDialog label="Cancel this event" busyLabel="Cancelling…"
-              consequence="Everyone signed up for any of its shifts is emailed. This can't be undone."
+              consequence="Everyone signed up for any of its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. This can't be undone."
               act={cancelEventAction.bind(null, event.id)} />
           </section>
         </>

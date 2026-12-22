@@ -12,6 +12,7 @@ import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_STORE } from "./store-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
+import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
 import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin } from "./staff-signin-seed";
 
@@ -58,6 +59,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And staff portal sign-in (issue #312): the sign-in page, the set-up link's page, Settings, Staff and Staff sign-in.
  *
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
+ *
+ * And the portal's address on setup (before the code, and at a step), on Health, and with its mismatch warning (issue
+ * #315), at both widths, light and dark.
  *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  *
@@ -2058,6 +2062,45 @@ test("checking in beside another guardian, and the check-in sheet, for the owner
 });
 
 /**
+ * The waitlist (issue #258): a full shift on the Volunteer page and its own page before and after a press, a wait in Your
+ * sign-ups, the staff event page with two waiting, and a buy-out's page while still in line. At both widths, light and
+ * dark. The shift is this test's own and is taken away after.
+ */
+test("the volunteer waitlist, for the owner to look at", async ({ page, context }, info) => {
+  const { fullShift } = await import("./waitlist-seed");
+  const { E2E_BUYOUT } = await import("./buyout-seed");
+  const shift = await fullShift(sql, { requirementId: E2E_BUYOUT.invoiced });
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  try {
+    await shift.waitFromOther();
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/volunteer/shifts/${shift.id}`);
+    await expect(page.getByRole("heading", { name: "Join the waitlist" })).toBeVisible();
+    await both("waitlist-join");
+    await page.getByRole("button", { name: "Put me on the waitlist" }).click();
+    await expect(page.getByText("You're on the waitlist, 2nd in line.")).toBeVisible();
+    await both("waitlist-joined");
+    await page.goto("/volunteer");
+    await expect(page.getByText("You're 2nd in line.")).toBeVisible();
+    await both("waitlist-volunteer");
+    await page.goto(`/volunteer/pay-instead/${E2E_BUYOUT.invoiced}/family`);
+    await expect(page.getByText("You're still on the waitlist for Pancake breakfast.")).toBeVisible();
+    await both("waitlist-pay-instead");
+    await page.goto(`/staff/volunteer/${shift.eventId}`);
+    await expect(page.getByText("Waiting for a place, first in line first")).toBeVisible();
+    await both("waitlist-staff");
+  } finally {
+    await shift.remove();
+  }
+});
+
+/**
  * A change of a parent's sign-in email by staff (issue #192), on a person of its own: the card for someone who has never
  * set up their sign-in, for someone who has, and while a link waits; the link's page asking, refused and done. The press
  * that confirms is made once, on that person, who is removed after.
@@ -2098,5 +2141,41 @@ test("a staff change of a sign-in email, for the owner to look at", async ({ pag
   } finally {
     await visitor.close();
     await removeMover(sql);
+  }
+});
+
+// Issue #315: what a change of the portal's address does to passkeys, wherever the address is shown. The mismatch is the
+// same server reached by number instead of by name. Setup is reopened for the pictures and put back.
+test("the portal's address and its passkeys, on setup and Health, for the owner to look at", async ({ page }, info) => {
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const words = page.getByText("Choose it for good: passkeys work only at this address");
+  await page.goto("/staff/settings/health");
+  await expect(words).toBeVisible();
+  await both("address-health");
+
+  const [held] = await sql`SELECT value FROM setting WHERE key = 'setup.state'`;
+  try {
+    const out = execFileSync("node", ["scripts/setup-code.mjs", "--reopen"], { encoding: "utf8", env: process.env });
+    const code = /Setup code: (\S+)/.exec(out)![1]!;
+    await page.goto(`http://127.0.0.1:${e2ePort()}/setup`);
+    await expect(page.getByText("Any passkeys already made stop working when you do.")).toBeVisible();
+    await both("address-setup-mismatch");
+    await page.goto("/setup");
+    await expect(words).toBeVisible();
+    await both("address-setup-locked");
+    await page.getByLabel("Setup code").fill(code);
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: /^Step \d: / })).toBeVisible();
+    await expect(words).toBeVisible();
+    await both("address-setup-step");
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(held!.value as Record<string, unknown>)} WHERE key = 'setup.state'`;
+    await sql`DELETE FROM setting WHERE key = 'setup.code'`;
   }
 });
