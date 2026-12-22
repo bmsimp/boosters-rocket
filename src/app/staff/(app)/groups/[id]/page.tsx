@@ -6,6 +6,7 @@ import { FIND_MAX, staffGroup, stillAsksWords, type GroupUpcoming } from "@/lib/
 import { requirementsWords } from "@/lib/groups/requirements";
 import { firstName } from "@/lib/parents/first-name";
 import { BulkResults, BulkSelect, CalendarDate, Card, ConfirmDialog, DataTable, Drawer, EmptyState, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
+import { DownloadListButton } from "../../download-list-button";
 import { addGroupStudentsAction, makeGroupActiveAction, makeGroupInactiveAction, removeGroupStudentAction, renameGroupAction } from "../actions";
 import { AddStudentsBulk, FindStudents, FindWhileTicking, GroupNameForm, PressAnswers, RemoveStudent } from "../group-forms";
 
@@ -52,7 +53,7 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
   const n = g.members.length;
   const students = `${n} ${n === 1 ? "student" : "students"}`;
   const rename = mayChange && g.active ? (
-    <Drawer param="rename" value={g.id} label="Rename this group" variant="outlined" description="Families see the new name on its events at once.">
+    <Drawer param="rename" value={g.id} label="Rename this group" variant="tonal" description="Families see the new name on its events at once.">
       <GroupNameForm id="rename-group" initial={g.name} label="Save the name" save={renameGroupAction.bind(null, g.id)} />
     </Drawer>
   ) : undefined;
@@ -65,7 +66,8 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
   const here = `/staff/groups/${g.id}`;
   return (
     <main className="wrap single"><BulkResults>
-      <PageHeader title={g.name} back={{ href: "/staff/groups", label: "Back to Groups" }} lede={lede} actions={rename} />
+      <PageHeader title={g.name} back={{ href: "/staff/groups", label: "Back to Groups" }} lede={lede}
+        actions={n > 0 || rename ? <>{rename}{n > 0 && <DownloadListButton href={`${here}/download`} variant={rename ? "text" : "outlined"} />}</> : undefined} />
       {!mayChange && <Notice tone="info" live="none">Only staff who may keep groups can change them.</Notice>}
       <Card title="In this group" titleId="members-h">
         <PressAnswers>
