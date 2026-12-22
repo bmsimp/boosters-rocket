@@ -133,8 +133,8 @@ export async function loadProgressOverview(seasonId: string): Promise<ProgressOv
   if (!s) return null;
   const steps = await db.select().from(seasonStep).where(eq(seasonStep.seasonId, s.id)).orderBy(asc(seasonStep.position), asc(seasonStep.createdAt));
   const rows = steps.length ? await db.select().from(requirement).where(inArray(requirement.stepId, steps.map((x) => x.id))).orderBy(asc(requirement.position), asc(requirement.createdAt)) : [];
-  const covers = await everyCover(rows.map((r) => r.id));
-  const tracked = await trackedOnly(rows.map((r) => toRequirement(r, covers.get(r.id) ?? [])));
+  const covers = await everyCover(rows);
+  const tracked = await trackedOnly(rows.map((r) => toRequirement(r, covers)));
   const requirements = rows.map((r, i) => ({ stepId: r.stepId, requirement: tracked[i]! }));
   const untracked = rows.some((r) => r.kind === "payment") && (await paymentTracking()).kind === "none";
   const [families, { facts }] = await Promise.all([loadSeasonFamilies(), everyonesFacts(requirements.map((r) => r.requirement), { amounts: "none", parentId: null })]);

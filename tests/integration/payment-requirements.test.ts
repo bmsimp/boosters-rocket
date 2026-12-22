@@ -16,7 +16,7 @@ import { runMoneyJob } from "@/plugins/quickbooks/money/sweep";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
 import { currentRosterTag, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { loadMySeason } from "@/lib/seasons/my-season";
-import { loadFacts, toRequirement } from "@/lib/seasons/recorded";
+import { loadCovers, loadFacts, toRequirement } from "@/lib/seasons/recorded";
 import { loadFamilyProgress, loadRequirementProgress } from "@/lib/seasons/staff-progress";
 import HomePage from "@/app/(parent)/page";
 import RequirementProgressPage from "@/app/staff/(app)/seasons/progress/[requirementId]/page";
@@ -173,8 +173,10 @@ describe("a payment requirement asked by the app's own records", () => {
     ] }] })).requirementIds;
     const asked = { families: [familyId], students: [raffertyId] };
     const viewing = { amounts: "all" as const, parentId: null };
-    const requirements = [...rows, ...(await db.select().from(requirement).where(eq(requirement.id, ticked["Fee form handed in"]!))),
-      ...(await db.select().from(requirement).where(eq(requirement.id, ticked["Locker form handed in"]!)))].map((r) => toRequirement(r, []));
+    const allRows = [...rows, ...(await db.select().from(requirement).where(eq(requirement.id, ticked["Fee form handed in"]!))),
+      ...(await db.select().from(requirement).where(eq(requirement.id, ticked["Locker form handed in"]!)))];
+    const covers = await loadCovers(allRows, asked);
+    const requirements = allRows.map((r) => toRequirement(r, covers));
     const words = async () => {
       const { facts } = await loadFacts(requirements, asked, viewing);
       return requirements.map((r) => [r.title, facts.standing(r, r.appliesTo === "family" ? familyId : raffertyId).words]);

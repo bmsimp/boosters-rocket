@@ -70,6 +70,14 @@ const nextConfig: NextConfig = {
       { source: "/api/calendar/:file", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
     ];
   },
+  async redirects() {
+    // Groups moved out from under Calendar (issue #309): an old bookmark leads to the same page. Temporary (307), so no
+    // browser keeps it for good.
+    return [
+      { source: "/staff/calendar/groups", destination: "/staff/groups", permanent: false },
+      { source: "/staff/calendar/groups/:id", destination: "/staff/groups/:id", permanent: false },
+    ];
+  },
   async rewrites() {
     // Browsers ask for /favicon.ico on their own (a PDF, an image opened by itself). It gets the club's icon, from the
     // one handler that draws them all (src/app/icons/[name]/route.ts); pages name the icon themselves in their head.

@@ -194,7 +194,7 @@ describe("seasons", () => {
         { title: "Guard gloves", appliesTo: "student", required: false, chosen: ["13", "22"] }] },
       { name: "Wrap-up" },
     ] });
-    expect(await createSeasonAction("Fall 2027", "last")).toEqual({ ok: true, seasonId: expect.any(String), message: "Copied. Dates were left out, and chosen lists were copied as they were: check both before parents see it." });
+    expect(await createSeasonAction("Fall 2027", "last")).toEqual({ ok: true, seasonId: expect.any(String), message: "Copied. Dates were left out, and who each requirement is asked of was copied, less any inactive group: check both before parents see it." });
     const copy = (await seasons()).find((s) => s.name === "Fall 2027")!;
     expect(copy.isCurrent).toBe(false);
     expect((await stepsOf(copy.id)).map((s) => [s.name, s.startsOn, s.endsOn])).toEqual([["Join", null, null], ["Wrap-up", null, null]]);

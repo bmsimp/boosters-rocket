@@ -987,8 +987,9 @@ export const seasonStep = pgTable("season_step", {
 
 /**
  * Something a step asks of each family or each student (v1 spec §10.1). `kind` and `applies_to` are fixed once it is
- * made. `amount` and `amount_unit` are for the volunteer kind only. `covers` says whether it is asked of everyone or of
- * the families or students listed in `requirement_cover`.
+ * made. `amount` and `amount_unit` are for the volunteer kind only. `covers` says whether it is asked of everyone, of
+ * the families or students listed in `requirement_cover` (`chosen`), or of the students in the groups named in
+ * `requirement_cover_group` (`groups`: src/lib/groups/rule.ts).
  */
 export const requirement = pgTable("requirement", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -1000,7 +1001,7 @@ export const requirement = pgTable("requirement", {
   amount: integer("amount"),
   amountUnit: text("amount_unit", { enum: ["shifts", "hours"] }),
   dueOn: date("due_on", { mode: "string" }),
-  covers: text("covers", { enum: ["everyone", "chosen"] }).notNull().default("everyone"),
+  covers: text("covers", { enum: ["everyone", "chosen", "groups"] }).notNull().default("everyone"),
   itemQboId: text("item_qbo_id"),                      // payment: the QuickBooks product or service it is met by (src/plugins/quickbooks/money/payment-rule.ts); volunteer: what a buy-out is billed with
   buyoutUnitCents: integer("buyout_unit_cents"),       // volunteer only: a buy-out's price per shift or hour still owed, in cents; null when no buy-out is offered (src/plugins/quickbooks/buyouts/)
   owedCents: integer("owed_cents"),                    // payment only, tracked by hand: what each family or student owes, in cents ("$150 owed"); null for no amount (src/lib/seasons/by-hand.ts)
@@ -1032,6 +1033,16 @@ export const requirementCover = pgTable("requirement_cover", {
   index("requirement_cover_student_ix").on(t.studentId),
   check("requirement_cover_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
 ]);
+
+/**
+ * The groups a requirement with `covers = 'groups'` is asked of (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md).
+ * Who that is is never stored: it is read from the groups as they are now, by src/lib/groups/rule.ts.
+ */
+export const requirementCoverGroup = pgTable("requirement_cover_group", {
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("requirement_cover_group_uq").on(t.requirementId, t.groupId), index("requirement_cover_group_group_ix").on(t.groupId)]);
 
 /**
  * What is recorded for one family or one student against one requirement: that it is met, a waiver, or both. A row
@@ -1907,10 +1918,10 @@ export const clubEvent = pgTable("club_event", {
 
 /**
  * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event that is for some families
- * only (spec section 3). A parent sees a group's name on an event, never who else is in it. An inactive group is
- * offered for no new event and reaches nobody on an event still to come; an event whose last day was before
- * `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was. The pages that
- * keep groups are slice C4's.
+ * only and for a requirement asked of some students only. A parent sees a group's name on an event, never who else is
+ * in it. An inactive group is offered for nothing new and reaches nobody on an event still to come; an event whose last
+ * day was before `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was.
+ * A requirement it is already on still asks its students.
  */
 export const clubGroup = pgTable("club_group", {
   id: uuid("id").primaryKey().defaultRandom(),

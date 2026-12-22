@@ -83,8 +83,8 @@ async function carryOverPlan(key: string): Promise<{ requirements: number; plann
   if (!plugin?.on || plugin.key !== key) return null;
   const rows = await db.select().from(requirement).where(eq(requirement.kind, "payment"));
   if (rows.length === 0) return { requirements: 0, planned: [] };
-  const covers = await everyCover(rows.map((r) => r.id));
-  const requirements = rows.map((r) => toRequirement(r, covers.get(r.id) ?? []));
+  const covers = await everyCover(rows);
+  const requirements = rows.map((r) => toRequirement(r, covers));
   const [paid, families, club] = await Promise.all([plugin.on.paidAsLastRead(requirements), loadSeasonFamilies(), getClubSettings()]);
   const asked = new Map(requirements.map((r) => [r.id, new Set(coveredBy(r, families).map((s) => String(s.id)))]));
   const seen = new Set<string>(), planned: Planned[] = [];

@@ -4,10 +4,10 @@ import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
-import { Button, LinkButton, TextInput, Toolbar, useBulkSelection } from "@/app/components/ui";
+import { Button, ConfirmDialog, LinkButton, TextInput, Toolbar, useBulkSelection } from "@/app/components/ui";
 import { PRESS_MAX } from "@/lib/bulk";
 
-// The Groups pages' forms and presses (docs/superpowers/specs/2026-11-29-calendar-design.md, section 6): a group's name
+// The Groups pages' forms and presses (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 5): a group's name
 // in a Drawer (Add a group, Rename this group), Remove from the group on each student's row, and Add students on many
 // at once. Each is given only what it shows: names, and the bound action, which carries the ids.
 type Done = { ok: true; message: string; groupId?: string } | { ok: false; errors: string[] };
@@ -19,7 +19,7 @@ export function GroupNameForm({ id, initial, label, save }: { id: string; initia
   const [name, setName] = useState(initial ?? "");
   const [state, run, pending] = useActionState(async () => {
     const r = await safely(() => save(name), failed);
-    if (r.ok && r.groupId) router.push(`/staff/calendar/groups/${r.groupId}`);
+    if (r.ok && r.groupId) router.push(`/staff/groups/${r.groupId}`);
     return r;
   }, null);
   return (
@@ -47,10 +47,19 @@ export function PressAnswers({ children }: { children: ReactNode }) {
   );
 }
 
-/** Remove from the group, on a student's row: the student's name is read out with it, not drawn. */
-export function RemoveStudent({ who, act }: { who: string; act: () => Promise<Done> }) {
+/**
+ * Remove from the group, on a student's row: the student's name is read out with it, not drawn. One press, unless
+ * leaving changes what they are asked for (`stops`: the words that say so), which a dialog says first.
+ */
+export function RemoveStudent({ who, first, group, stops, act }: { who: string; first: string; group: string; stops: string | null; act: () => Promise<Done> }) {
   const add = useContext(Answers);
   const [pending, start] = useTransition();
+  if (stops !== null) {
+    return (
+      <ConfirmDialog label="Remove from the group" context={who} variant="outlined" size="sm" title={`Remove ${who} from ${group}?`} consequence={`${stops} Anything already signed or paid is kept.`}
+        cancelLabel={`Keep ${first} in the group`} busyLabel="Removing…" answerHere={false} act={async () => { const r = await act(); if (r.ok) add(r); return r; }} />
+    );
+  }
   const press = () => { if (!pending) start(async () => { const r = await safely(() => act(), failed); add(r.ok ? r : { ok: false, errors: r.errors.map((e) => `${who}: ${e}`) }); }); };
   return (
     <Button variant="outlined" size="sm" busy={pending} onClick={press}>
@@ -62,12 +71,13 @@ export function RemoveStudent({ who, act }: { who: string; act: () => Promise<Do
 /** A student the Add students press can take: their id, name and family's name, as the row shows them. */
 export type StudentPick = { id: string; name: string; familyName: string };
 
-export function AddStudentsBulk({ group, rows, act }: { group: string; rows: StudentPick[]; act: (ids: string[]) => Promise<BulkAnswer> }) {
+/** `then`: what the group's requirements do for the students added, said before the press; empty when it is on none. */
+export function AddStudentsBulk({ group, rows, then, act }: { group: string; rows: StudentPick[]; then: string; act: (ids: string[]) => Promise<BulkAnswer> }) {
   const shown = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}, ${r.familyName}` }]));
   const words = (n: number) => (n === 1 ? "Add 1 student" : `Add ${n} students`);
   return (
     <BulkAction rows={shown} cap={PRESS_MAX} label={words} confirmLabel={(n) => `${words(n)} to ${group}`} busyLabel="Adding…" done="Added"
-      description="Their families see this group's events on their calendar at once." act={act} />
+      description={`Their families see this group's events on their calendar at once.${then}`} act={act} />
   );
 }
 

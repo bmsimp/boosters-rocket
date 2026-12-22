@@ -1,7 +1,10 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { FIND_MAX, staffGroup, type GroupUpcoming } from "@/lib/calendar/groups";
+import { FIND_MAX, staffGroup, stillAsksWords, type GroupUpcoming } from "@/lib/groups/groups";
+import { requirementsWords } from "@/lib/groups/requirements";
+import { firstName } from "@/lib/parents/first-name";
 import { BulkResults, BulkSelect, CalendarDate, Card, ConfirmDialog, DataTable, Drawer, EmptyState, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
 import { addGroupStudentsAction, makeGroupActiveAction, makeGroupInactiveAction, removeGroupStudentAction, renameGroupAction } from "../actions";
 import { AddStudentsBulk, FindStudents, FindWhileTicking, GroupNameForm, PressAnswers, RemoveStudent } from "../group-forms";
@@ -11,13 +14,17 @@ export const dynamic = "force-dynamic";
 
 /** What making the group active again does, in one sentence: only the events still stored for it go back to its families. */
 function activeWords({ upcoming }: GroupUpcoming): string {
-  if (upcoming === 0) return "It's offered for new events again.";
-  return `It's offered for new events again, and ${upcoming === 1 ? "its upcoming event goes" : `its ${upcoming} upcoming events go`} to its families again.`;
+  if (upcoming === 0) return "It's offered for new events and requirements again.";
+  return `It's offered for new events and requirements again, and ${upcoming === 1 ? "its upcoming event goes" : `its ${upcoming} upcoming events go`} to its families again.`;
 }
 
-/** What making the group inactive does to its events still to come, in one sentence, by its button and in its dialog. */
-function inactiveWords({ upcoming, alone }: GroupUpcoming): string {
-  if (upcoming === 0) return "It won't be offered for new events, and its past events keep it.";
+/** What making the group inactive does to its events and its requirements, by its button and in its dialog. */
+const inactiveWords = (upcoming: GroupUpcoming, requirements: number): string =>
+  [eventsWords(upcoming), ...(requirements ? [stillAsksWords(requirements)] : [])].join(" ");
+
+/** Its events still to come, in one sentence. */
+function eventsWords({ upcoming, alone }: GroupUpcoming): string {
+  if (upcoming === 0) return "It won't be offered for new events or requirements, and its past events keep it.";
   const stop = upcoming === 1 ? "Its upcoming event stops going to its families" : `Its ${upcoming} upcoming events stop going to its families`;
   if (alone === 0) return `${stop}, and its past events keep it.`;
   if (upcoming === 1) return `${stop}, and then reaches no family until you choose who it's for.`;
@@ -26,14 +33,15 @@ function inactiveWords({ upcoming, alone }: GroupUpcoming): string {
 }
 
 /**
- * One group of students (spec section 6): the students in it, each with Remove from the group on its row, and every
+ * One group of students (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 5): the students in it,
+ * each with Remove from the group on its row (saying first what they stop being asked for), the requirements it is on, and every
  * other active student in the club, found by name (`?q=`, for a club with hundreds) and ticked to Add students many at
  * once (BulkSelect); Rename this group in a Drawer (`?rename=<id>`), and Make this group inactive, a ConfirmDialog
- * saying what happens to its upcoming events. An inactive group's page lists its students and offers Make this group
+ * saying what happens to its upcoming events and its requirements. An inactive group's page lists its students and offers Make this group
  * active again. Behind Roster.Read: it lists students of every family, with their families' names, as the roster does,
  * and like the roster it is not audited. A parent sees a group's name on its events, never who is in it.
  */
-export default async function CalendarGroupPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function GroupPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireStaffPage("Roster.Read");
   const { id } = await params;
   const sp = (await searchParams) ?? {};
@@ -49,12 +57,15 @@ export default async function CalendarGroupPage({ params, searchParams }: { para
     </Drawer>
   ) : undefined;
   const lede = g.active ? `${students}. Their families see this group's events.`
-    : <><StatusBadge tone="neutral">Inactive</StatusBadge> {students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />, so it isn&apos;t offered for new events.</>;
-  const consequence = inactiveWords(g.upcoming);
-  const here = `/staff/calendar/groups/${g.id}`;
+    : <><StatusBadge tone="neutral">Inactive</StatusBadge> {students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />, so it isn&apos;t offered for new events or requirements.</>;
+  const consequence = inactiveWords(g.upcoming, g.requirements.length);
+  const seesRequirements = can(ctx.effective, "Season.Steps.Read");
+  const on = g.requirements.length;
+  const then = on === 0 ? "" : ` The ${on === 1 ? "requirement it is on is" : `${requirementsWords(on)} it is on are`} then asked of them.`;
+  const here = `/staff/groups/${g.id}`;
   return (
     <main className="wrap single"><BulkResults>
-      <PageHeader title={g.name} back={{ href: "/staff/calendar/groups", label: "Back to Groups" }} lede={lede} actions={rename} />
+      <PageHeader title={g.name} back={{ href: "/staff/groups", label: "Back to Groups" }} lede={lede} actions={rename} />
       {!mayChange && <Notice tone="info" live="none">Only staff who may keep groups can change them.</Notice>}
       <Card title="In this group" titleId="members-h">
         <PressAnswers>
@@ -63,11 +74,20 @@ export default async function CalendarGroupPage({ params, searchParams }: { para
               { key: "student", header: "Student", rowHeader: true, sorted: "ascending", cell: (s) => s.name },
               { key: "family", header: "Family", cell: (s) => s.familyName },
               ...(mayChange && g.active ? [{ key: "remove", header: "Remove", quiet: true, cell: (s: (typeof g.members)[number]) =>
-                <RemoveStudent who={s.name} act={removeGroupStudentAction.bind(null, g.id, s.id)} /> }] : []),
+                <RemoveStudent who={s.name} first={firstName(s.name) ?? s.name} group={g.name} stops={g.stops.get(s.id) ?? null} act={removeGroupStudentAction.bind(null, g.id, s.id)} /> }] : []),
             ]} />
           )}
         </PressAnswers>
       </Card>
+      {on > 0 && (
+        <Card title="Requirements it is on" titleId="requirements-h">
+          <DataTable caption={`Requirements asked of ${g.name}`} captionHidden rows={g.requirements} rowKey={(r) => r.id} columns={[
+            { key: "requirement", header: "Requirement", rowHeader: true, cell: (r) => (seesRequirements ? <Link href={`/staff/seasons/${r.seasonId}/requirements/${r.id}`}>{r.title}</Link> : r.title) },
+            { key: "season", header: "Season", cell: (r) => r.seasonName },
+            { key: "due", header: "Due", cell: (r) => (r.dueOn ? <CalendarDate iso={r.dueOn} /> : "No due date") },
+          ]} />
+        </Card>
+      )}
       {mayChange && g.active && (
         <Card title="Add students" titleId="add-h" description="Find students by name, tick them, then press Add.">
           {g.othersInAll === 0 ? <EmptyState title="Every active student is in this group." /> : (
@@ -79,7 +99,7 @@ export default async function CalendarGroupPage({ params, searchParams }: { para
                 </>
               ) : (
                 <BulkSelect pageIds={g.others.map((s) => s.id)} noun={{ one: "student", many: "students" }}
-                  actions={<AddStudentsBulk group={g.name} rows={g.others} act={addGroupStudentsAction.bind(null, g.id)} />}>
+                  actions={<AddStudentsBulk group={g.name} rows={g.others} then={then} act={addGroupStudentsAction.bind(null, g.id)} />}>
                   <FindWhileTicking here={here} typed={typed} max={FIND_MAX} />
                   <DataTable caption={typed ? `Students not in ${g.name} matching ${typed.trim()}, by name` : `Students not in ${g.name}, by name`} captionHidden rows={g.others} rowKey={(s) => s.id} select={{ label: (s) => s.name }} columns={[
                     { key: "student", header: "Student", rowHeader: true, sorted: "ascending", cell: (s) => s.name },

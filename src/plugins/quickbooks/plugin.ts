@@ -81,11 +81,11 @@ export const quickbooks = {
     // Its status on Settings (slice P7): the connection, and its Health line.
     "settings.status": async (health) => (await import("@/plugins/quickbooks/settings-status")).quickbooksStatus(health),
     // Its pages in the staff menu, the hubs and the tab bar (slice P3), where they were: Accounting links in Families after
-    // Parents (the page is the linking permission's and checks Roster.Read itself, so it is offered only with both), and
+    // Groups (the page is the linking permission's and checks Roster.Read itself, so it is offered only with both), and
     // the Money group, which is all QuickBooks'.
     "staff.menu": [
       { group: "Families", href: "/staff/links", label: "Accounting links", about: "Which family is which customer in the books, and what differs between them.",
-        needs: ["Accounting.Link.ReadWrite", "Roster.Read"], after: "/staff/parents" },
+        needs: ["Accounting.Link.ReadWrite", "Roster.Read"], after: "/staff/groups" },
       { group: "Money", href: "/staff/balances", label: "Balances", about: "What each family owes, from the books.", needs: ["Finance.Balance.Read"] },
       { group: "Money", href: "/staff/reconciliation", label: "Reconciliation", about: "Changes waiting to reach the books, and what needs a look.", needs: ["Roster.Read"] },
     ],
