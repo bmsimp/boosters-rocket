@@ -181,7 +181,7 @@ our `DataTable` and Drawer; only the parent's views are FullCalendar's.
 
 Reading an outside calendar in (a Google Calendar, the school district's) is a plugin through a slot such as
 `calendar.sources`, as accounting is. Not designed here: its own spec is
-`2026-12-21-outside-calendars-design.md` (a draft, issue #264). Slice C6 adds the slot `calendar.items` that QuickBooks
+`2026-12-21-outside-calendars-design.md` (issue #264). Slice C6 adds the slot `calendar.items` that QuickBooks
 fills with the family's own invoice due dates, without amounts in the feed.
 
 ## 11. Slices

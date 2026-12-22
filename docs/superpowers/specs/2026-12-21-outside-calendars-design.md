@@ -1,6 +1,6 @@
 # Outside calendars — design
 
-**Status:** a draft for the owner's review, 2026-12-21. Nothing is built. Its questions for him are in section 12.
+**Status:** approved by the owner on 2026-12-21, with his answers in section 12. Nothing is built yet.
 **Issue:** #264. The research behind it, with sources, is #257.
 **Mock:** `design/mocks/outside-calendars/index.html` (the parent's Agenda, Month and an outside event; the staff's
 Integrations row, Add a calendar, its preview and the list), with the real words.
@@ -151,7 +151,7 @@ used to look around the server's network. The reason is kept as a short code for
 
 ## 6. Reading the file safely
 
-- **The parser is a new dependency**, for the owner to approve (question 1). Repeats, exceptions, moved single events
+- **The parser is a new dependency** (the owner's answer 1). Repeats, exceptions, moved single events
   and time zones are too easy to get wrong by hand.
 
 | | `node-ical` 0.27.7 | `ical.js` 2.2.1 |
@@ -162,7 +162,7 @@ used to look around the server's network. The reason is kept as a short code for
 | Repeats | Works out a range of dates, with exceptions and moved events | A parser; more of the work is ours |
 | Time zones | Named zones, and Windows' names mapped | From the file |
 
-  **Recommended: `node-ical`**, pinned exactly. It can also fetch an address by itself; a test refuses any use of that.
+  **Chosen: `node-ical`**, pinned exactly. It can also fetch an address by itself; a test refuses any use of that.
 - **A file can be built to do harm.** node-ical's own documentation warns that a rule repeating every second can make
   millions of events. So: rules that repeat by the hour, minute or second are skipped; a file with more than 5,000
   events is refused; at most 400 dates come from one repeating event and 2,000 from one calendar, soonest first, and
@@ -207,7 +207,7 @@ Both kinds are the plugin's, in its manifest; neither holds a QuickBooks id, so 
 ## 9. Permissions, audit and Health
 
 - `Settings.OutsideCalendars.ReadWrite`, Admin-only, the plugin's own: it sends the server to an address and puts words
-  in front of every family (question 4).
+  in front of every family (the owner's answer 4).
 - Audited in the write's transaction: `outside_calendar.add`, `.change`, `.show`, `.stop`, `.remove`, `.leave_out`,
   `.put_back`, naming the calendar and its host, never the full address. The worker's reads are not audited; Health
   holds them.
@@ -238,14 +238,14 @@ Both kinds are the plugin's, in its manifest; neither holds a QuickBooks id, so 
 
 Each is its own pull request. All three are the owner's to merge: a plugin, tables, a dependency and new screens.
 
-## 12. Questions for the owner
+## 12. The owner's answers (2026-12-21)
 
-1. **The dependency.** Add `node-ical`, pinned exactly? Recommended: yes.
-2. **Leave out.** Let staff hide events by title, so a district's board meetings don't bury the club's events?
-   Recommended: yes.
-3. **Where they show.** Calendar only: not Home's Coming up, and not the family's private calendar link? Recommended:
-   Calendar only.
-4. **Who may add one.** Admins only? Recommended: yes, since the server goes wherever the address says.
+He approved the spec and the mock, and said yes to each recommendation:
+
+1. **The dependency:** `node-ical`, pinned exactly.
+2. **Leave out:** staff can hide events by title, so a district's board meetings don't bury the club's events.
+3. **Where they show:** Calendar only, not Home's Coming up and not the family's private calendar link.
+4. **Who may add one:** Admins only, since the server goes wherever the address says.
 
 ## 13. Not in this version
 
