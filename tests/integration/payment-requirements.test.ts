@@ -140,7 +140,8 @@ describe("what a parent reads for a payment requirement", () => {
 describe("last season's invoices for the same product (issue #283)", () => {
   it("a payment copied to a new season reads No invoice yet until this season is billed, while last season's stays Paid", async () => {
     const fall = await seeded();
-    stub.invoices = [line("1", [sale(BAND_FEE)], { Balance: 0, TxnDate: "2026-06-10" })];
+    const lastSeason = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10); // paid invoices are kept 12 months
+    stub.invoices = [line("1", [sale(BAND_FEE)], { Balance: 0, TxnDate: lastSeason })];
     await runMoneyJob({ paceMs: 0 });
     expect(await seasonText()).toContain("Band fee Paid");
     asStaff(await withRole("setter@club.org", ["Season.*"]));
@@ -305,22 +306,22 @@ describe("staff choose the product or service from QuickBooks", () => {
     asStaff(setter);
     await readItemsAction();
     const trip = fall.requirementIds["Trip deposit"]!, tag = await currentRosterTag();
-    expect(await chooseItemAction(trip, tag, UNIFORM, null)).toEqual({ ok: true, message: "Saved." });
+    expect(await chooseItemAction(trip, tag, { itemQboId: UNIFORM })).toEqual({ ok: true, message: "Saved." });
     expect(await itemOf(trip)).toBe(UNIFORM);
     expect((await audits("season.requirement.item")).map((r) => [r.actorId, r.permission, r.targetId, r.before, r.after])).toEqual([
       [setter.id, "Season.Steps.ReadWrite", trip, { title: "Trip deposit", item: null }, { item: { qboId: UNIFORM, name: "Uniform <b>fee</b>" } }]]);
-    expect(await chooseItemAction(trip, tag, "99", null)).toEqual({ ok: false, errors: ["That product or service isn't in the list read from QuickBooks. Read the list again and choose from it."] });
-    expect(await chooseItemAction(trip, tag, TRIP, null)).toEqual({ ok: false, errors: ["That product or service is inactive in QuickBooks. Choose another."] });
-    expect(await chooseItemAction(trip, "another-company-tag", BAND_FEE, null)).toEqual({ ok: false, errors: [ROSTER_MOVED] });
-    for (const bad of ["<b>41</b>", "4".repeat(40), "", 41]) expect(await chooseItemAction(trip, tag, bad as string, null)).toEqual(BROWSER);
-    expect(await chooseItemAction("not-a-uuid", tag, BAND_FEE, null)).toEqual(BROWSER);
+    expect(await chooseItemAction(trip, tag, { itemQboId: "99" })).toEqual({ ok: false, errors: ["That product or service isn't in the list read from QuickBooks. Read the list again and choose from it."] });
+    expect(await chooseItemAction(trip, tag, { itemQboId: TRIP })).toEqual({ ok: false, errors: ["That product or service is inactive in QuickBooks. Choose another."] });
+    expect(await chooseItemAction(trip, "another-company-tag", { itemQboId: BAND_FEE })).toEqual({ ok: false, errors: [ROSTER_MOVED] });
+    for (const bad of ["<b>41</b>", "4".repeat(40), "", 41]) expect(await chooseItemAction(trip, tag, { itemQboId: bad as string })).toEqual(BROWSER);
+    expect(await chooseItemAction("not-a-uuid", tag, { itemQboId: BAND_FEE })).toEqual(BROWSER);
     expect(await itemOf(trip)).toBe(UNIFORM);
     // Only a payment requirement is met by a product or service.
     const made = await addRequirementAction(fall.stepIds.Fees!, "checklist", "family", { title: "Fee form handed in", required: true, amount: null, amountUnit: null, dueOn: null });
     expect(made.ok).toBe(true);
     const checklist = (await db.select().from(requirement).where(eq(requirement.title, "Fee form handed in")))[0]!.id;
-    expect(await chooseItemAction(checklist, tag, BAND_FEE, null)).toEqual({ ok: false, errors: ["Only a payment requirement is met by a product or service."] });
-    expect(await chooseItemAction(trip, tag, null, null)).toMatchObject({ ok: true });
+    expect(await chooseItemAction(checklist, tag, { itemQboId: BAND_FEE })).toEqual({ ok: false, errors: ["Only a payment requirement is met by a product or service."] });
+    expect(await chooseItemAction(trip, tag, { itemQboId: null })).toMatchObject({ ok: true });
     expect(await itemOf(trip)).toBeNull();
   });
 
@@ -331,17 +332,26 @@ describe("staff choose the product or service from QuickBooks", () => {
     const band = fall.requirementIds["Band fee"]!, tag = await currentRosterTag();
     const fromOf = async () => (await db.select().from(requirement).where(eq(requirement.id, band)))[0]!.countInvoicesFrom;
     // The product stays as it was, so no list has to hold it for the day to be saved.
-    expect(await chooseItemAction(band, tag, BAND_FEE, "2027-05-01")).toEqual({ ok: true, message: "Saved." });
+    expect(await chooseItemAction(band, tag, { countFrom: "2027-05-01" })).toEqual({ ok: true, message: "Saved." });
     expect([await itemOf(band), await fromOf()]).toEqual([BAND_FEE, "2027-05-01"]);
     expect((await audits("season.requirement.update")).map((r) => [r.actorId, r.permission, r.targetId, r.before, r.after])).toEqual([
       [setter.id, "Season.Steps.ReadWrite", band, { title: "Band fee", countInvoicesFrom: null }, { title: "Band fee", countInvoicesFrom: "2027-05-01" }]]);
     expect(await audits("season.requirement.item")).toEqual([]);
-    expect(await chooseItemAction(band, tag, BAND_FEE, "2027-02-30")).toEqual({ ok: false, errors: ["Enter the date as a day on the calendar."] });
-    for (const bad of ["", "2027-05-01T00:00", 5, undefined]) expect(await chooseItemAction(band, tag, BAND_FEE, bad as string)).toEqual(BROWSER);
+    expect(await chooseItemAction(band, tag, { countFrom: "2027-02-30" })).toEqual({ ok: false, errors: ["Enter the date as a day on the calendar."] });
+    for (const bad of ["", "2027-05-01T00:00", 5]) expect(await chooseItemAction(band, tag, { countFrom: bad as string })).toEqual(BROWSER);
+    for (const bad of [undefined, null, BAND_FEE, []]) expect(await chooseItemAction(band, tag, bad as never)).toEqual(BROWSER);
     expect(await fromOf()).toBe("2027-05-01");
     const page = async () => renderPage(RequirementPage, { params: { id: fall.seasonId, requirementId: band } });
     expect(textOf(await page())).toContain("Invoices dated before 2027-05-01 don't count.");
-    expect(await chooseItemAction(band, tag, BAND_FEE, null)).toEqual({ ok: true, message: "Saved." });
+    // Each part is saved alone: a page drawn before the other changed never puts it back.
+    await readItemsAction();
+    expect(await chooseItemAction(band, tag, { itemQboId: UNIFORM })).toEqual({ ok: true, message: "Saved." });
+    expect([await itemOf(band), await fromOf()]).toEqual([UNIFORM, "2027-05-01"]);
+    // A product the list no longer holds is still shown as the one chosen, and its day can still be changed.
+    await db.delete(qboItem).where(eq(qboItem.qboId, UNIFORM));
+    expect(await page()).toContain(`Number ${UNIFORM} (not in the list)`);
+    expect(await chooseItemAction(band, tag, { countFrom: null })).toEqual({ ok: true, message: "Saved." });
+    expect(await itemOf(band)).toBe(UNIFORM);
     expect(await fromOf()).toBeNull();
     expect(textOf(await page())).not.toContain("Invoices dated before");
   });
@@ -366,7 +376,7 @@ describe("staff choose the product or service from QuickBooks", () => {
     expect(before.match(new RegExp(NO_ITEM, "g"))).toHaveLength(1);
     expect(before).toMatch(new RegExp(`Trip deposit Payment · Required ${NO_ITEM}`));
     await readItemsAction();
-    await chooseItemAction(fall.requirementIds["Trip deposit"]!, await currentRosterTag(), BAND_FEE, null);
+    await chooseItemAction(fall.requirementIds["Trip deposit"]!, await currentRosterTag(), { itemQboId: BAND_FEE });
     expect(await step()).not.toContain(NO_ITEM);
   });
 
@@ -374,7 +384,7 @@ describe("staff choose the product or service from QuickBooks", () => {
     const fall = await seeded();
     asStaff(await withRole("reader@club.org", ["Season.*.Read", "Finance.Balance.Read"]));
     await expect(readItemsAction()).rejects.toThrow(AccessDenied);
-    await expect(chooseItemAction(fall.requirementIds["Trip deposit"]!, await currentRosterTag(), BAND_FEE, null)).rejects.toThrow(AccessDenied);
+    await expect(chooseItemAction(fall.requirementIds["Trip deposit"]!, await currentRosterTag(), { itemQboId: BAND_FEE })).rejects.toThrow(AccessDenied);
     expect(await items()).toEqual([]);
   });
 
@@ -383,7 +393,7 @@ describe("staff choose the product or service from QuickBooks", () => {
     setter = await withRole("setter@club.org", ["Season.Steps.*"]);
     asStaff(setter);
     await readItemsAction();
-    await chooseItemAction(fall.requirementIds["Uniform fee"]!, await currentRosterTag(), UNIFORM, null);
+    await chooseItemAction(fall.requirementIds["Uniform fee"]!, await currentRosterTag(), { itemQboId: UNIFORM });
     const html = await renderPage(RequirementPage, { params: { id: fall.seasonId, requirementId: fall.requirementIds["Uniform fee"]! } });
     expect(html).toContain("<b>Uniform &lt;b&gt;fee&lt;/b&gt;</b>");
     expect(html).not.toContain("Uniform <b>fee</b>");

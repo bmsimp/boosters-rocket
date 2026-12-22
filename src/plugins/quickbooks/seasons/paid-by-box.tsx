@@ -25,7 +25,8 @@ async function PaidByBox({ requirementId, appliesTo, rosterTag, canChange }: Req
           {items.length === 0
             ? <p className="hint">No list of products and services has been read from QuickBooks yet.</p>
             : <PaymentItemForm chosen={item?.qboId ?? null} countFrom={countFrom} save={chooseItemAction.bind(null, requirementId, rosterTag)}
-                items={items.filter((i) => i.active || i.qboId === item?.qboId).map((i) => ({ qboId: i.qboId, label: i.active ? i.name : `${i.name} (inactive)` }))} />}
+                items={[...items.filter((i) => i.active || i.qboId === item?.qboId).map((i) => ({ qboId: i.qboId, label: i.active ? i.name : `${i.name} (inactive)` })),
+                  ...(item && !items.some((i) => i.qboId === item.qboId) ? [{ qboId: item.qboId, label: `Number ${item.qboId} (not in the list)` }] : [])]} />}
           {itemsAt && <p className="hint">The list was read from QuickBooks <LocalTime iso={itemsAt} />.</p>}
           <OneButton label="Read the list from QuickBooks" pendingLabel="Reading…" act={readItemsAction} />
         </>

@@ -143,19 +143,22 @@ export async function requirementPaidBy(requirementId: string): Promise<PaidBy> 
   return { item: { qboId: row.itemQboId, name: item?.name ?? null, active: item?.active ?? false }, countFrom: row.countFrom };
 }
 
+/** What staff changed of how a payment is met: a part left out stays as it is, whatever the page was drawn with. */
+export type PaidByChange = { itemQboId?: string | null; countFrom?: string | null };
 /**
  * Chooses the product or service a payment requirement is met by, from the stored list (or none, with null), and the
  * day its invoices count from (null: every invoice counts). Each is audited when it changes. Under the
  * roster lock and against the company the page was shown (`rosterTag`): the id is that company's. An item that is
  * inactive in QuickBooks can't be newly chosen.
  */
-export async function chooseItem(requirementId: string, rosterTag: string, itemQboId: string | null, countFrom: string | null, o: ItemOp): Promise<Done> {
-  if (countFrom !== null && !isCalendarDate(countFrom)) return refuse("Enter the date as a day on the calendar.");
+export async function chooseItem(requirementId: string, rosterTag: string, change: PaidByChange, o: ItemOp): Promise<Done> {
+  if (typeof change.countFrom === "string" && !isCalendarDate(change.countFrom)) return refuse("Enter the date as a day on the calendar.");
   return db.transaction(async (tx): Promise<Done> => {
     if (!(await lockBooksAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
     if (r.kind !== "payment") return refuse("Only a payment requirement is met by a product or service.");
+    const { itemQboId = r.itemQboId, countFrom = r.countInvoicesFrom } = change;
     const items = await listItems(tx);
     const named = (id: string | null) => (id === null ? null : { qboId: id, name: items.find((i) => i.qboId === id)?.name ?? null });
     if (itemQboId !== null && itemQboId !== r.itemQboId) {
