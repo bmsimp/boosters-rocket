@@ -1940,7 +1940,12 @@ test("students' health details, for the owner to look at", async ({ page, browse
       await look(mine, "guardian-delete");
       await mine.goto(`/family/health/${h.own}`);
       await mine.getByRole("button", { name: /^Change/ }).click();
+      await expect(mine.getByLabel(/has no allergies/)).toBeFocused();
       await look(mine, "guardian-form");
+      await mine.getByRole("button", { name: "Add a second contact" }).click();
+      await expect(mine.locator("#contact-1-name")).toBeFocused();
+      await mine.getByRole("button", { name: "Remove the second contact" }).click();
+      await expect(mine.getByRole("button", { name: "Add a second contact" })).toBeFocused();
       await mine.getByLabel(/has no allergies/).check();
       await mine.getByRole("button", { name: /^Save/ }).click();
       await expect(mine.getByText("Clear one of them.")).toBeVisible();
@@ -1959,10 +1964,25 @@ test("students' health details, for the owner to look at", async ({ page, browse
     // As it prints: the page alone, no menu, no buttons.
     await page.goto(`/staff/student-health/sheets/${h.sheet}`);
     await page.emulateMedia({ media: "print", colorScheme: "light" });
-    await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Print this sheet" })).toBeHidden();
     await expect(page.locator("header.bar")).toBeHidden();
     await expect(page.getByText("Destroy this after the trip.")).toBeVisible();
+    // The whole paper, not the column the menu left behind.
+    expect((await page.locator("main.health-sheet").boundingBox())!.width).toBeGreaterThan((page.viewportSize()?.width ?? 0) * 0.9);
     await page.screenshot(shot("health-details-sheet-print", p));
+    // Someone who chose Dark still prints black, the labels too.
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await expect(page.locator(".health-sheet dt").first()).toHaveCSS("color", "rgb(0, 0, 0)");
+    await page.screenshot(shot("health-details-sheet-print-dark", p));
+    // Making one prints it as it opens, once.
+    await page.emulateMedia({ media: null });
+    await page.addInitScript(() => { window.print = () => { sessionStorage.setItem("printed", String(Number(sessionStorage.getItem("printed") ?? 0) + 1)); }; });
+    await page.goto(`/staff/student-health/sheets/${h.sheet}?print=1`);
+    await expect(page).toHaveURL(new RegExp(`/sheets/${h.sheet}$`));
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("printed"))).toBe("1");
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Print this sheet" })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("printed"))).toBe("1");
   } finally {
     await page.emulateMedia({ media: null });
     await sql`INSERT INTO setting (key, value) VALUES ('student_health', ${sql.json(was!.value)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;

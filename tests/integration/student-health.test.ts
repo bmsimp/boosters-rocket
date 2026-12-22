@@ -219,8 +219,9 @@ describe("a guardian", () => {
     asParent(a.identity);
     const contacts = mine.contacts;
     expect(await saveHealthAction(String(aurelio), null, { ...NO_DETAILS, contacts })).toMatchObject({ ok: false });
-    expect(await saveHealthAction(String(aurelio), null, { ...mine, nothing: true })).toEqual({ ok: false, errors: [BOTH] });
-    expect(await saveHealthAction(String(aurelio), null, { ...mine, contacts: NO_DETAILS.contacts })).toMatchObject({ ok: false });
+    expect(await saveHealthAction(String(aurelio), null, { ...mine, nothing: true })).toMatchObject({ ok: false, errors: [BOTH], fields: {} });
+    expect(await saveHealthAction(String(aurelio), null, { ...mine, contacts: NO_DETAILS.contacts })).toMatchObject({ ok: false,
+      fields: { "contact-0-name": "Enter the name of the emergency contact.", "contact-0-phone": "Enter a phone number for the emergency contact." } });
     expect(await row(aurelio)).toBeUndefined();
     expect(await saveHealthAction(String(aurelio), null, { ...mine, medicines: "", other: " \n" })).toMatchObject({ ok: true });
     for (const html of [await renderPage(GuardianPage, guardianPage(String(aurelio))), (asStaff(reader), await renderPage(OneStudentPage, guardianPage(String(aurelio))))]) {
@@ -399,7 +400,7 @@ describe("the readers", () => {
     expect(await renderPage(FamilyPage)).toContain("Please write these again");
     expect(await renderPage(ParentHome)).toMatch(/Aurelio&#x27;s health details/);
     asStaff(reader);
-    expect(await renderPage(ReadersPage)).toContain("Can&#x27;t be opened. Ask the family.");
+    expect(await renderPage(ReadersPage)).toContain("Can&#x27;t be opened");
     asParent(a.identity);
     // A row put under another student or family doesn't open either.
     const theirs = (await row(barnaby))!;
@@ -417,6 +418,7 @@ describe("trip sheets", () => {
     expect(await renderPage(ReadersPage, { searchParams: { sheet: "1" } })).toContain("Marching contest");
     const made = await makeSheetAction({ eventId: event, name: "ignored", day: "ignored", studentIds: [String(aurelio), String(azalea)] });
     if (!made.ok) throw new Error(made.errors.join());
+    expect(await renderPage(ReadersPage)).toContain(`href="/staff/student-health/sheets/${made.id}"`); // the way back to it, until the trip is over
     const html = await renderPage(SheetPage, { params: { sheetId: made.id } });
     for (const w of ["Marching contest", "Rae Reader", "Destroy this after the trip.", `${WORD}-cashews`, "Not added. Ask the family before the trip."]) expect(html).toContain(w);
     expect(html).not.toContain("Thistlewick");
@@ -446,6 +448,7 @@ describe("trip sheets", () => {
     await db.update(healthSheet).set({ tripOn: daysAfter(today, -1), tripEndsOn: daysAfter(today, -1) });
     expect(await pageOutcome(SheetPage, { params: { sheetId: made.id } })).toEqual({ notFound: true });
     expect(await renderPage(StaffHome)).toContain("1 trip sheet to destroy");
+    expect(await renderPage(ReadersPage)).not.toContain(`/student-health/sheets/${made.id}`);
     await db.delete(setting).where(eq(setting.key, "student_health"));
     const list = await renderPage(ReadersPage);
     expect(list).toContain("Bowl trip");

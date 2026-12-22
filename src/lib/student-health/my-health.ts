@@ -13,7 +13,7 @@ import { firstName } from "@/lib/parents/first-name";
 import { isUuid } from "@/lib/seasons/ids";
 import { calendarDayIn, getClubSettings } from "@/lib/settings/club";
 import { deleteHealthOf } from "./delete";
-import { checkHealth, NOT_FROM_PAGE, type HealthDetails } from "./rules";
+import { checkHealth, NOT_FROM_PAGE, type HealthDetails, type HealthFieldErrors } from "./rules";
 import { canOpen, openHealth, sealHealth } from "./seal";
 import { healthUntil } from "./state";
 
@@ -61,7 +61,7 @@ export async function myStudentHealth(familyId: AppFamilyId, rawId: unknown): Pr
 }
 
 /** `current`: what another guardian saved meanwhile (null: they deleted it), which the form shows beside the words it keeps. */
-export type HealthAnswer = { ok: true; message: string; saved: MySaved | null } | { ok: false; errors: string[]; current?: MySaved | null };
+export type HealthAnswer = { ok: true; message: string; saved: MySaved | null } | { ok: false; errors: string[]; fields?: HealthFieldErrors; current?: MySaved | null };
 const gone = (): HealthAnswer => ({ ok: false, errors: [NOT_FROM_PAGE] });
 
 /** The club's zone and day, read before a write's transaction: inside one, each read would wait for a second connection. */
@@ -85,8 +85,8 @@ async function hold(tx: Tx, familyId: AppFamilyId, rawId: unknown, today: string
 }
 
 const sameVersion = (raw: unknown, saved: MySaved | null) => (saved === null ? raw === null : raw === saved.version);
-const CHANGED = "Another guardian saved these first, so yours aren't saved. What you typed is still here. Read theirs below, then save again to replace them.";
-const DELETED = "Another guardian deleted these first, so yours aren't saved. What you typed is still here. Save again to add them.";
+const CHANGED = "Another guardian saved these first, so yours aren't saved yet. Read theirs, then save again to replace them.";
+const DELETED = "Another guardian deleted these first, so yours aren't saved yet. Save again to add them.";
 
 /** Saves the whole of one student's details, read at `version` (null: none were there). The audit row names the student and nothing written. */
 export async function saveMyHealth(who: Who, rawId: unknown, version: unknown, raw: unknown): Promise<HealthAnswer> {

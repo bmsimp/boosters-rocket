@@ -35,23 +35,27 @@ function clean(value: unknown): string | null {
 
 const TEXTS = [["allergies", "Allergies"], ["medicines", "Medicines"], ["other", "Anything else"]] as const;
 
+/** What is wrong with each box, by its id on the form. */
+export type HealthFieldErrors = Record<string, string>;
+
 /** Checks what the browser sent, whatever its type says. An error names a box, never what was typed in it. */
-export function checkHealth(raw: unknown): { ok: true; details: HealthDetails } | { ok: false; errors: string[] } {
+export function checkHealth(raw: unknown): { ok: true; details: HealthDetails } | { ok: false; errors: string[]; fields?: HealthFieldErrors } {
   const no = (...errors: string[]) => ({ ok: false as const, errors });
   if (typeof raw !== "object" || raw === null) return no(NOT_FROM_PAGE);
   const r = raw as Record<string, unknown>;
   if (typeof r.nothing !== "boolean" || !Array.isArray(r.contacts) || r.contacts.length < 1 || r.contacts.length > CONTACTS_MAX) return no(NOT_FROM_PAGE);
-  const errors: string[] = [];
+  const errors: string[] = [], fields: HealthFieldErrors = {};
+  const wrong = (error: string, box?: string) => { errors.push(error); if (box) fields[box] ??= error; };
   const texts = { allergies: "", medicines: "", other: "" };
   for (const [key, label] of TEXTS) {
     const text = clean(r[key]);
     if (text === null) return no(NOT_FROM_PAGE);
-    if (text.length > HEALTH_TEXT_MAX) errors.push(`${label} can be 1,000 characters at most.`);
+    if (text.length > HEALTH_TEXT_MAX) wrong(`${label} can be 1,000 characters at most.`, `health-${key}`);
     texts[key] = text;
   }
   const wrote = TEXTS.some(([key]) => texts[key] !== "");
-  if (r.nothing && wrote) errors.push(BOTH);
-  if (!r.nothing && !wrote) errors.push(NEITHER);
+  if (r.nothing && wrote) wrong(BOTH);
+  if (!r.nothing && !wrote) wrong(NEITHER, "health-allergies");
   const contacts: HealthContact[] = [];
   for (const [i, c] of (r.contacts as unknown[]).entries()) {
     if (typeof c !== "object" || c === null) return no(NOT_FROM_PAGE);
@@ -60,12 +64,12 @@ export function checkHealth(raw: unknown): { ok: true; details: HealthDetails } 
     if (name === null || relation === null || phone === null) return no(NOT_FROM_PAGE);
     if (i > 0 && !name && !relation && !phone) continue; // a second contact opened and left empty
     const which = i === 0 ? "the emergency contact" : "the second contact";
-    if (!name) errors.push(`Enter the name of ${which}.`);
-    if (!relation) errors.push(`Enter how ${which} knows the student.`);
-    if ((phone.match(/\d/g) ?? []).length < 7) errors.push(`Enter a phone number for ${which}.`);
-    if (name.length > CONTACT_NAME_MAX || relation.length > CONTACT_NAME_MAX) errors.push(`A contact's name, and how they know the student, can be ${CONTACT_NAME_MAX} characters at most.`);
-    if (phone.length > CONTACT_PHONE_MAX) errors.push(`A phone number can be ${CONTACT_PHONE_MAX} characters at most.`);
+    if (!name) wrong(`Enter the name of ${which}.`, `contact-${i}-name`);
+    if (!relation) wrong(`Enter how ${which} knows the student.`, `contact-${i}-relation`);
+    if ((phone.match(/\d/g) ?? []).length < 7) wrong(`Enter a phone number for ${which}.`, `contact-${i}-phone`);
+    if (name.length > CONTACT_NAME_MAX || relation.length > CONTACT_NAME_MAX) wrong(`A contact's name, and how they know the student, can be ${CONTACT_NAME_MAX} characters at most.`, `contact-${i}-${name.length > CONTACT_NAME_MAX ? "name" : "relation"}`);
+    if (phone.length > CONTACT_PHONE_MAX) wrong(`A phone number can be ${CONTACT_PHONE_MAX} characters at most.`, `contact-${i}-phone`);
     contacts.push({ name, relation, phone });
   }
-  return errors.length ? { ok: false, errors } : { ok: true, details: { nothing: r.nothing, ...texts, contacts } };
+  return errors.length ? { ok: false, errors, fields } : { ok: true, details: { nothing: r.nothing, ...texts, contacts } };
 }

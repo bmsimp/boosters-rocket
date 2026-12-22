@@ -55,7 +55,7 @@ function LineAction({ line, who }: { line: Line; who: string | null }) {
  */
 export function HomeToDo({ money, season, students, health = [], paymentsByHand = false }: { money: HomeCards | null; season: MySeason | null; students: MyStudent[] | null; paymentsByHand?: boolean;
   /** The students whose health details aren't added yet, while the club keeps them. */
-  health?: { studentId: string; call: string }[] }) {
+  health?: { studentId: string; call: string; again: boolean }[] }) {
   const today = season?.today ?? "";
   const left = askedNow(season, students).filter(({ line }) => line.state === "todo" && (paymentsByHand || line.kind !== "payment"));
   const empty = (money?.todoOpen ?? 0) === 0 && left.length === 0 && health.length === 0;
@@ -70,7 +70,7 @@ export function HomeToDo({ money, season, students, health = [], paymentsByHand 
             meta={[who && <span className="when">{firstName(who) ?? who}</span>, line.dueOn && <RequirementDue key="due" line={line} today={today} />]}
             action={<LineAction line={line} who={who} />} />
         ))}
-        {health.map((s) => <ListRow key={s.studentId} href={`/family/health/${s.studentId}`} title={`Add ${s.call}'s health details`} meta="For trips" />)}
+        {health.map((s) => <ListRow key={s.studentId} href={`/family/health/${s.studentId}`} status={{ tone: "due", words: s.again ? "Please write these again" : "Not added yet" }} title={`Add ${s.call}'s health details`} meta="For trips" />)}
         {empty && <ListRow status={{ tone: "done" }} title={money?.figures ? "Nothing to do right now" : "Nothing to sign or do right now"} />}
       </List>
     </section>
