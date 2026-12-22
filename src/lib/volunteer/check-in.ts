@@ -1,9 +1,10 @@
 // Privacy: checking in at a volunteer shift (v1 spec §11.4, §12 invariant 8). A check-in code credits only the
-// signed-in family's own sign-up, and only inside its window. The family is the session's (ctx.familyId, the app's own
-// family record) and nothing else, only while that record is active (activeFamilyOf()): the code finds the shift,
-// and on that shift only the family's own live sign-ups are read. The code and
-// the sign-up id come from the browser and are untrusted; the window is checked again at the moment of writing. It
-// imports no staff-only module (tests/integration/page-guards.test.ts scans this file).
+// signed-in family's own sign-up, and only inside its window; and of that family's, only the signed-in guardian's own
+// place and the students' (mayCheckIn(), issue #267): another guardian checks in from their own sign-in. The family is
+// the session's (ctx.familyId, the app's own family record) and nothing else, only while that record is active
+// (activeFamilyOf()): the code finds the shift, and on that shift only the family's own live sign-ups are read. The
+// code and the sign-up id come from the browser and are untrusted; the window is checked again at the moment of
+// writing. It imports no staff-only module (tests/integration/page-guards.test.ts scans this file).
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -30,8 +31,11 @@ export const newCheckInCode = (): string => randomBytes(24).toString("base64url"
 /** The address a shift's code opens, as staff print it: the portal's address, then /volunteer/check-in/ and the code. */
 export const checkInAddress = (appUrl: string, code: string): string => `${appUrl.replace(/\/+$/, "")}/volunteer/check-in/${code}`;
 
-/** `corrected`: staff removed this place's check-in, so the guardian can't check it in again; only staff can. */
-export type CheckInPerson = { signupId: string; who: string; checkedIn: boolean; corrected: boolean };
+/**
+ * `corrected`: staff removed this place's check-in, so the guardian can't check it in again; only staff can.
+ * `anotherGuardian`: set on another guardian's own place, which only they check in, from their own sign-in.
+ */
+export type CheckInPerson = { signupId: string; who: string; checkedIn: boolean; corrected: boolean; anotherGuardian?: true };
 /** before / open / closed: the window (30 minutes before the start until the end); cancelled: the club cancelled the shift or its event. */
 export type CheckInState = "before" | "open" | "closed" | "cancelled";
 export type CheckInView = {
@@ -46,6 +50,9 @@ export type CheckInView = {
 };
 
 const whoOf = (ctx: Pick<ParentCtx, "parentId">, s: typeof volunteerSignup.$inferSelect) => (s.fillerKind === "guardian" && s.fillerParentId === ctx.parentId ? "You" : s.fillerName);
+
+/** Whether this guardian may check a place of their family's in: their own, or any student's, whichever guardian signed the student up. */
+const mayCheckIn = (ctx: Pick<ParentCtx, "parentId">, s: typeof volunteerSignup.$inferSelect) => s.fillerKind === "student" || s.fillerParentId === ctx.parentId;
 
 /** The family's own live sign-ups on a shift, whose student (if any) is still active and in the family. */
 async function ourSignups(familyId: AppFamilyId, shiftId: string, only: string | null, tx?: Tx) {
@@ -77,18 +84,21 @@ export async function loadCheckInForMe(ctx: Pick<ParentCtx, "familyId" | "parent
   return {
     event: event.name, role: shift.role, dateWords: dateWords(event.onDate), timeWords: shiftTimeWords(clockOf(shift.startsAt), clockOf(shift.endsAt)), location: event.location,
     state, opensWords: state === "before" ? instantWords(window.opensAt, zone) : null,
-    people: mine.map((s) => ({ signupId: s.id, who: whoOf(ctx, s), checkedIn: credited.has(s.id), corrected: !credited.has(s.id) && corrected.has(s.id) })),
+    people: mine.map((s) => ({ signupId: s.id, who: whoOf(ctx, s), checkedIn: credited.has(s.id), corrected: !credited.has(s.id) && corrected.has(s.id), ...(mayCheckIn(ctx, s) ? {} : { anotherGuardian: true as const }) })),
     contact: contactWords(event),
   };
 }
 
 const no = (...errors: string[]): Result => ({ ok: false, errors });
 const NOT_FROM_PAGE = "That didn't go through. Reload the page and try again.";
+const NOBODY_SIGNED_UP = "Nobody in your family is signed up for this shift, so there's no one to check in.";
+const ONLY_ANOTHER_GUARDIAN = "There's no one for you to check in here. Another guardian's place is theirs to check in, from their own sign-in.";
 const RATE_LIMITED = "That's a lot of check-ins in a few minutes. Please wait a little, then try again.";
 
 /**
- * Checks in one of the family's own sign-ups on the shift this code opens (`which` is its id), or all of them
- * (`which` is "all"). The sign-up must be live, on that shift, and the session family's own; the shift and its event
+ * Checks in one of the family's own sign-ups on the shift this code opens (`which` is its id), or all of them this
+ * guardian may (`which` is "all"): their own place and the students', never another guardian's (mayCheckIn()). The
+ * sign-up must be live, on that shift, and the session family's own; the shift and its event
  * must still be on; and it must be inside the window at this moment. Each sign-up is checked in at most once (a unique
  * index), so pressing twice gives one credit. The credit is the shift's length in minutes and one shift. Held beside
  * the roster lock, shared, so no change of company runs in between (it keeps every sign-up and credit since stage 4's
@@ -114,15 +124,18 @@ export async function checkIn(ctx: ParentCtx, code: unknown, which: unknown, now
     if (window.state === "closed") return no(`Check-in for this shift has closed: it's over. Nothing was recorded. If you helped and weren't checked in, please tell ${contactWords(event)}.`);
     // The session's family as its app record, read under the roster lock: no refresh moves anyone in between.
     const familyId = await activeFamilyOf(ctx.familyId, tx);
-    if (familyId === null) return which === "all" ? no("Nobody in your family is signed up for this shift, so there's no one to check in.") : no(NOT_FROM_PAGE);
-    const found = await ourSignups(familyId, shift.id, which === "all" ? null : which, tx);
-    if (found.length === 0) return which === "all" ? no("Nobody in your family is signed up for this shift, so there's no one to check in.") : no(NOT_FROM_PAGE);
+    if (familyId === null) return no(which === "all" ? NOBODY_SIGNED_UP : NOT_FROM_PAGE);
+    const listed = await ourSignups(familyId, shift.id, which === "all" ? null : which, tx);
+    const found = listed.filter((s) => mayCheckIn(ctx, s));
+    const othersToo = found.length < listed.length;
+    const nobody = () => no(which !== "all" ? NOT_FROM_PAGE : othersToo ? ONLY_ANOTHER_GUARDIAN : NOBODY_SIGNED_UP);
+    if (found.length === 0) return nobody();
     // One at a time against anyone else checking in the same places, or cancelling them, then once each at most
     // (volunteer_credit_signup_uq). The locking read is the check: a place cancelled meanwhile is not checked in.
     const locked = await tx.select({ id: volunteerSignup.id }).from(volunteerSignup)
       .where(and(inArray(volunteerSignup.id, found.map((s) => s.id)), eq(volunteerSignup.familyId, familyId), isNull(volunteerSignup.cancelledAt))).for("update");
     const live = found.filter((s) => locked.some((l) => l.id === s.id));
-    if (live.length === 0) return which === "all" ? no("Nobody in your family is signed up for this shift, so there's no one to check in.") : no(NOT_FROM_PAGE);
+    if (live.length === 0) return nobody();
     // A place whose check-in staff removed stays as the club left it.
     const credited = await creditedSignups(live.map((s) => s.id), tx);
     const corrected = await correctedSignups(live.map((s) => s.id), tx);
@@ -137,7 +150,7 @@ export async function checkIn(ctx: ParentCtx, code: unknown, which: unknown, now
       await writeAudit({ actor: parentActor({ id: ctx.parentId, email: ctx.email }), action: "volunteer.checkin.create", targetType: "volunteer_credit", targetId: c.id, ip: ctx.ip,
         after: { familyId: String(familyId), signupId: s.id, shiftId: shift.id, event: event.name, onDate: event.onDate, fillerName: s.fillerName, minutes } }, tx);
     }
-    if (made.length === 0) return { ok: true, message: ours.length === 1 ? "Already checked in. Thank you for helping!" : "Everyone here is checked in already. Thank you for helping!" };
+    if (made.length === 0) return { ok: true, message: ours.length === 1 ? "Already checked in. Thank you for helping!" : `Everyone ${othersToo ? "you can check in" : "here"} is checked in already. Thank you for helping!` };
     const names = made.map((c) => whoOf(ctx, ours.find((x) => x.id === c.signupId)!)).map((w) => (w === "You" ? "you" : w));
     return { ok: true, message: `Checked in: ${names.join(", ")}. Thank you for helping!` };
   });

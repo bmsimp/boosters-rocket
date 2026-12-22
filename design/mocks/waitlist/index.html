@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- A static mock for the volunteer waitlist (docs/superpowers/specs/2026-12-21-volunteer-waitlist-design.md), with the
+     real words. It draws with the portal's own stylesheet, src/app/booster.css, and the default club color (Launch
+     Indigo). The club and the people are made up. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Volunteer waitlist mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: captions and device frames. Everything else is booster.css. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-desk { max-width: 960px; margin: var(--s4) auto 0; }
+  .mock-phone .choices + .hint, .mock-phone fieldset + .hint { margin-top: var(--s3); }
+  .mock-desk .box > p + p { margin-top: var(--s3); }
+</style>
+</head>
+<body>
+<h1 class="visually-hidden">Volunteer waitlist mock</h1>
+<p class="mock-caption"><b>Screen 1. Volunteer, on a phone.</b> A full shift has a button where it had none, and a wait has its own row under Your sign-ups.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">JO</span></div></header><main class="wrap single volunteer-page"><div class="page-head"><div><h2 class="page-title">Volunteer</h2></div></div>
+<section class="box"><h2>Your sign-ups</h2><ul class="list">
+<li class="list-row has-sub"><span class="status-lead tone-neutral" aria-hidden="true"><svg class="status-icon tone-neutral" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2.4 2.3"/></svg></span><div class="list-main"><span class="list-title">Fall Festival, Concessions</span><span class="list-meta"><span class="list-status tone-neutral">On the waitlist</span><span aria-hidden="true"> · </span>Saturday, October 9, 2027, 5:00 pm to 8:00 pm · Main gym</span></div><div class="list-detail"><p class="help">You're 3rd in line. You don't have a place yet. We'll email you if you get one.</p><button class="btn btn-tonal btn-sm" type="button">Leave the waitlist</button></div></li>
+</ul></section>
+<section class="box"><h2>Fall Festival</h2><p class="card-lede">Saturday, October 9, 2027 · Main gym</p><p class="help">Questions? Contact Dana Lee (dana@example.org).</p><ul class="list">
+<li class="list-row"><div class="list-main"><span class="list-title">2:00 pm to 5:00 pm, Setup</span><span class="list-meta">3 of 6 places filled</span></div><div class="list-trail"><a class="btn btn-tonal btn-sm pay" href="#">Sign up</a></div></li>
+<li class="list-row has-sub"><span class="status-lead tone-neutral" aria-hidden="true"><svg class="status-icon tone-neutral" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2.4 2.3"/></svg></span><div class="list-main"><span class="list-title">5:00 pm to 8:00 pm, Concessions</span><span class="list-meta"><span class="list-status tone-neutral">Full</span><span aria-hidden="true"> · </span>5 of 5 places filled</span></div><div class="list-detail"><a class="btn btn-tonal btn-sm pay" href="#">Join the waitlist</a></div></li>
+</ul></section></main></div>
+<p class="mock-caption"><b>Screen 2. The full shift's page, while the next in line is given a place.</b></p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">JO</span></div></header><main class="wrap single volunteer-page"><div class="page-head"><div><p class="page-back"><a href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>Back to Volunteer</a></p><h2 class="page-title">Fall Festival</h2></div></div>
+<section class="box"><h2>Join the waitlist</h2><p>This shift is full. If a place opens by Wednesday, October 6, 5:00 pm, the next person in line gets it, and we'll email you if that's you.</p>
+  <fieldset class="setting" style="--cols: 1"><legend>Who is it for?</legend><div class="choices">
+  <label class="choice"><input type="radio" name="who138" checked><span><b>Me (Jordan Ortiz)</b><small>Counts as 1 shift toward Volunteer 2 shifts. Anyone in your family can do it. 0 of 2 shifts done.</small></span></label>
+  <label class="choice"><input type="radio" name="who138"><span><b>Maya Ortiz</b><small>Counts as 1 shift toward Volunteer 2 shifts. Anyone in your family can do it. 0 of 2 shifts done.</small></span></label></div></fieldset>
+  <p class="hint">Waiting doesn't count toward what the club asks until you get a place.</p>
+  <button class="btn volunteer-confirm" type="button">Put me on the waitlist</button></section></main></div>
+<p class="mock-caption"><b>Screen 3. The same page later than that.</b> Only the sentence changes.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">JO</span></div></header><main class="wrap single volunteer-page"><div class="page-head"><div><p class="page-back"><a href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>Back to Volunteer</a></p><h2 class="page-title">Fall Festival</h2></div></div>
+<section class="box"><h2>Join the waitlist</h2><p>This shift is full. If a place opens, we'll email everyone waiting, and the first to sign up gets it.</p>
+  <fieldset class="setting" style="--cols: 1"><legend>Who is it for?</legend><div class="choices">
+  <label class="choice"><input type="radio" name="who101" checked><span><b>Me (Jordan Ortiz)</b><small>Counts as 1 shift toward Volunteer 2 shifts. Anyone in your family can do it. 0 of 2 shifts done.</small></span></label>
+  <label class="choice"><input type="radio" name="who101"><span><b>Maya Ortiz</b><small>Counts as 1 shift toward Volunteer 2 shifts. Anyone in your family can do it. 0 of 2 shifts done.</small></span></label></div></fieldset>
+  <p class="hint">Waiting doesn't count toward what the club asks until you get a place.</p>
+  <button class="btn volunteer-confirm" type="button">Put me on the waitlist</button></section></main></div>
+<p class="mock-caption"><b>Screen 4. After the press.</b></p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">JO</span></div></header><main class="wrap single volunteer-page"><div class="page-head"><div><p class="page-back"><a href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>Back to Volunteer</a></p><h2 class="page-title">Fall Festival</h2></div></div><section class="box"><h2>Join the waitlist</h2><div class="notice notice-done"><svg class="status-icon tone-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.8 8.2l2.2 2.2 4.2-4.6" fill="none" stroke="var(--card)" stroke-width="1.8" stroke-linecap="round"/></svg><div class="notice-body"><p>You're on the waitlist, 3rd in line. You don't have a place yet: we'll email you if you get one.</p></div></div></section></main></div>
+<p class="mock-caption"><b>Screen 5. Staff, an event's page.</b> Each shift's box gains the number waiting and, under its sign-ups, who is waiting, in order. Nothing to press.</p>
+<div class="mock-desk"><section class="box"><h2>5:00 pm to 8:00 pm, Concessions</h2><p>5 of 5 places filled · 2 waiting · 3 hours</p>
+<table class="table"><caption>Waiting for a place, first in line first</caption><thead><tr><th scope="col">Who</th><th scope="col">Family</th><th scope="col">Joined</th></tr></thead><tbody>
+<tr><th scope="row">Jordan Ortiz</th><td>Ortiz family</td><td>Sep 21, 7:42 pm</td></tr>
+<tr><th scope="row">Sam Reed</th><td>Reed family, asked for by Alex Reed</td><td>Sep 24, 8:05 am</td></tr></tbody></table></section></div>
+<p class="mock-caption"><b>The three emails</b>, with their default words. Staff can change them on Settings, Emails, around the fixed parts.</p>
+<div class="mock-desk">
+<section class="box"><h3>You have a place: Fall Festival</h3><p>Good news! A place opened up, and it's yours. You're helping at Fall Festival (Concessions).</p><p>When: Saturday, October 9, 2027, 5:00 pm to 8:00 pm<br>Where: Main gym</p><p>Plans change? You can cancel on the portal until Thursday, October 7, 5:00 pm: portal.example.org/volunteer</p><p>Questions about the shift? Contact Dana Lee (dana@example.org).</p><p>The calendar file with this email adds the shift to your calendar.</p></section>
+<section class="box"><h3>A place has opened: Fall Festival</h3><p>A place has opened on a shift you're on the waitlist for. The first to sign up gets it.</p><p>When: Saturday, October 9, 2027, 5:00 pm to 8:00 pm<br>Where: Main gym</p><p>Sign up here: portal.example.org/volunteer/shifts/…</p></section>
+<section class="box"><h3>You're off the waitlist: Fall Festival</h3><p>The club changed when this shift is, so you're no longer on its waitlist.</p><p>It's now: Sunday, October 10, 2027, 5:00 pm to 8:00 pm, at Main gym.</p><p>If that works for you, you can sign up or join the waitlist again: portal.example.org/volunteer/shifts/…</p></section>
+</div>
+<footer class="wrap"><p class="mock-caption">Static mock, not part of the app.</p></footer>
+</body>
+</html>
