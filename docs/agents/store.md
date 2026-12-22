@@ -1,6 +1,6 @@
 # The club store
 
-What this covers: the club store's core and the portal's own store with pay at the booster table, slices C1 and C2 of `docs/superpowers/specs/2026-11-29-store-plugin-design.md`. The rules of `AGENTS.md` still apply.
+What this covers: the club store, every slice of `docs/superpowers/specs/2026-11-29-store-plugin-design.md`: its core, the portal's own store with pay at the booster table, Square, Stripe and QuickBooks. The rules of `AGENTS.md` still apply; its "New store provider" is the checklist for a fourth.
 
 ## Where the store is
 
