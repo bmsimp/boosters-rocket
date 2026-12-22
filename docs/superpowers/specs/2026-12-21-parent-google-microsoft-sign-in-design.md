@@ -1,6 +1,7 @@
 # Parents sign in with Google or Microsoft — design
 
-**Status:** a draft for the owner's review, 2026-12-21. Nothing here is built. The mock is
+**Status:** approved by the owner on 2026-12-21, with the recommended answer to each question of section 11. Nothing here
+is built. The mock is
 `design/mocks/sign-in-options/index.html` (open it from a checkout), screens 1 to 4.
 **Asked for by:** the owner, 2026-12-21 (#263; the research is #260). Texted codes were left out the same day. Apple
 isn't possible: it asks a web service for an app in its App Store first.
@@ -159,13 +160,13 @@ change with the slice that makes them untrue.
 
 - **One shared Google app through Boosters Rocket Connect,** so a club registers nothing. Every club's parent sign-ins
   would then pass through one service, which would learn who signs in and could stop them all by failing. Clubs that
-  don't register an app lose nothing they have today. This is the owner's to overrule (question 5).
+  don't register an app lose nothing they have today. The owner agreed (question 5).
 - **Asking Google whether a second step was used** (its `amr` claim). It must be switched on in Google's settings, and a
   club would have one more thing to get wrong. A factor of the portal's own is surer.
 
-## 11. Questions for the owner
+## 11. The owner's answers (2026-12-21: each as recommended)
 
-| # | Question | Recommended |
+| # | Question | Answer |
 | --- | --- | --- |
 | 1 | At Standard, does a parent with no factor also get an emailed code after Google on a new device? | No, as in section 1 |
 | 2 | May a Gmail address connect by itself at the first press (section 2, way 3)? | Yes, at Standard only. Without it, every parent connects from the set-up link or Sign-in settings |

@@ -1,6 +1,7 @@
 # Staff sign in with a passkey, or a password and an authenticator app — design
 
-**Status:** a draft for the owner's review, 2026-12-21. Nothing here is built. The mock is
+**Status:** approved by the owner on 2026-12-21, with the recommended answer to each question of section 11. Nothing here
+is built. The mock is
 `design/mocks/sign-in-options/index.html` (open it from a checkout), screens 5 to 13.
 **Asked for by:** the owner, 2026-12-21 (#272; the research is #260).
 **Overrides, as each slice ships:** the staff door in the v1 spec's section 5.1 and 5.3; steps "Staff sign-in" and
@@ -153,9 +154,9 @@ shows it first. The browser tests gain a real staff sign-in, which they can't ha
 - **An unused set-up link is email-only access** until it is used, as an invitation is today. Hence 3 days and one use.
 - **A club with one Admin.** Two are asked for, and the server's command is the last way back.
 
-## 11. Questions for the owner
+## 11. The owner's answers (2026-12-21: each as recommended)
 
-| # | Question | Recommended |
+| # | Question | Answer |
 | --- | --- | --- |
 | 1 | May someone who signs in with Microsoft or Google also keep a passkey here? | No. One kind each, so closing their Microsoft or Google account still shuts them out |
 | 2 | Should staff be able to stay remembered on a device? | No. A passkey is one tap, so only password users notice |
