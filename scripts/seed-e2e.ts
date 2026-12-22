@@ -13,6 +13,7 @@ import { hashPassword } from "better-auth/crypto";
 import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE } from "../tests/e2e/messages-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
+import { storeLent } from "../tests/e2e/lent-seed";
 import { storeStore } from "../tests/e2e/store-seed";
 import { appRecordsFillStatements } from "../tests/helpers/app-records-fill";
 
@@ -88,8 +89,8 @@ async function main() {
           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   // A QuickBooks club: QuickBooks is on (stage 5's plugins.on). The specs that turn it off put it back.
   await sql`INSERT INTO setting (key, value) VALUES ('plugins.on', ${sql.json(["quickbooks"])}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
-  // A club that uses forms and volunteering (issue 214: a new installation starts with both coming soon).
-  await sql`INSERT INTO setting (key, value) VALUES ('parts.in_use', ${sql.json({ forms: true, volunteering: true })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  // A club that uses forms and volunteering (issue 214: a new installation starts with both coming soon) and lends things.
+  await sql`INSERT INTO setting (key, value) VALUES ('parts.in_use', ${sql.json({ forms: true, volunteering: true, lending: true })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
 
   // An Admin with a live staff session, so the e2e run can open staff pages (tests/e2e/staff-session.ts makes the cookie).
   // resolveStaff finds the staff_user by auth_user_id and needs it active; the Admin role gives every permission.
@@ -425,6 +426,8 @@ async function main() {
     await storeMoney(tx, (customer) => recordOf("family", customer, "a family's stored figures"));
     // The club calendar (tests/e2e/calendar-seed.ts): its groups name the app's students.
     await storeCalendar(tx, staff!.id as string, stepIds["Wrap-up"]!, (customer) => recordOf("student", customer, "a calendar group"));
+    // What the club lends (tests/e2e/lent-seed.ts): its loans name the app's students.
+    await storeLent(tx, staff!.id as string, (customer) => recordOf("student", customer, "a loan"));
     // The club store (tests/e2e/store-seed.ts): the portal's own, open, with the Quetzalcoatl family's bag and orders.
     await storeStore(tx, { zeldaId: p!.id as string, anaId: ana!.id as string, staffId: staff!.id as string,
       familyOf: (customer) => recordOf("family", customer, "a store order"), studentOf: (customer) => recordOf("student", customer, "a store line") });

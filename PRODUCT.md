@@ -69,8 +69,9 @@ themselves.
   when the club uses it, balances and open invoices with pay links (or payments marked by hand), parent contact edits, seasonal commitment forms with
   signature tracking, admin-configured season steps holding requirements (forms, payments,
   volunteering, checklist items), volunteer sign-up with shifts, self check-in and paid buy-outs,
-  staff permissions, and an audit log. A full volunteer shift has a waitlist (since 2026-12-22).
-- Not v1: messaging, inventory, medical forms, student logins.
+  staff permissions, and an audit log. A full volunteer shift has a waitlist (since 2026-12-22). A
+  club that turns lending on keeps a list of the uniforms and instruments it lends (since 2026-12-22).
+- Not v1: messaging, medical forms, student logins.
 - Many clubs require volunteering per family or per student; requirements must be configurable,
   never hard-coded.
 - One family must never see another family's data; public pages show no family data at all.
@@ -78,7 +79,9 @@ themselves.
   when the club uses one), **student** (a child the portal keeps in a family, linked to their own
   sub-customer when the books keep one), **your books** (the club's accounting system, in general;
   a screen names the one that is on, such as "QuickBooks"),
-  **guardian** (a person who signs in for a family), **staff**, **season**, **form**.
+  **guardian** (a person who signs in for a family), **staff**, **season**, **form**,
+  **item** (a sort of thing the club lends, "Marching jacket"), **piece** (one of them, with its
+  number).
 - Theming: each club supplies its name, short name and color at runtime, without a code change or
   rebuild. A logo is to follow the same way; it isn't built yet.
 

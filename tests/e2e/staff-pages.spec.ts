@@ -4,6 +4,7 @@ import { staffSessionCookie } from "./staff-session";
 import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_LENT } from "./lent-seed";
 import { parentRoutes } from "./parent-routes";
 import { familyPages } from "./family-records";
 
@@ -39,6 +40,8 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/forms/requests/[id]": [{ from: "/staff/forms", links: ['a[href^="/staff/forms/requests/"]'] }],
   "/staff/calendar/[id]": [{ path: `/staff/calendar/${E2E_CALENDAR.game}` }, { path: `/staff/calendar/${E2E_CALENDAR.meeting}` }],
   "/staff/groups/[id]": [{ path: `/staff/groups/${E2E_CALENDAR.ownGroup}` }],
+  "/staff/lent/[itemId]": [{ path: `/staff/lent/${E2E_LENT.jacket}` }, { path: `/staff/lent/${E2E_LENT.plume}` }],
+  "/staff/lent/pieces/[pieceId]": [{ path: `/staff/lent/pieces/${E2E_LENT.late}` }, { path: `/staff/lent/pieces/${E2E_LENT.setAside}` }],
   "/staff/messages/[id]": [{ path: `/staff/messages/${E2E_MESSAGE.id}` }],
   "/staff/messages/[id]/edit": [{ path: `/staff/messages/${E2E_MESSAGE.id}/edit` }],
   "/staff/settings/emails/[key]": ["form_reminder", "signin_code"].map((key) => ({ path: `/staff/settings/emails/${key}` })),

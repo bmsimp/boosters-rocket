@@ -46,7 +46,7 @@ describe("the Overview's status cards", () => {
     const all = await cards();
     expect(all.map((c) => c.key)).toEqual(["club", "messages", "emails", "calendar", "parts", "staff", "roles", "parents", "integrations", "store", "audit", "health", "backups"]);
     expect(all.map((c) => `${c.button.words} ${c.button.href}`)).toEqual([
-      "Open Club /staff/settings/club", "Open Messages /staff/settings/messages", "Open the emails /staff/settings/emails", "Open Calendar links /staff/settings/calendar", "Open Forms and volunteering /staff/settings/parts", "Open Staff /staff/settings/staff", "Open Roles /staff/settings/roles",
+      "Open Club /staff/settings/club", "Open Messages /staff/settings/messages", "Open the emails /staff/settings/emails", "Open Calendar links /staff/settings/calendar", "Open Forms, volunteering and lending /staff/settings/parts", "Open Staff /staff/settings/staff", "Open Roles /staff/settings/roles",
       "Open Parent sign-ins /staff/settings/parents", "Open Integrations /staff/settings/integrations", "Open Store /staff/settings/store", "Open the audit log /staff/settings/audit",
       "Open Health /staff/settings/health", "Open Backups /staff/settings/backups",
     ]);

@@ -3,7 +3,7 @@ import { listRoles } from "@/lib/staff/roles";
 import { checklistView } from "@/lib/permissions/checklist";
 import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
 import { PERMISSION_AREAS, PERMISSION_WORDS, readTwinOf } from "@/lib/permissions/words";
-import { permissionsHiddenWhileOff } from "@/plugins";
+import { permissionsLeftOut } from "./left-out";
 import { DeleteRole, RoleForm } from "./role-form";
 
 import { SettingsHeader } from "../back-to-settings";
@@ -15,8 +15,8 @@ const people = (n: number) => (n === 0 ? "Nobody holds this role yet." : `${n} $
 export default async function RolesPage() {
   const ctx = await requireStaffPage("Admin.Roles.ReadWrite");
   const roles = await listRoles();
-  // A plugin's own permissions are left out while it is off; a role keeps any it holds (./actions.ts).
-  const hidden = await permissionsHiddenWhileOff();
+  // A plugin's own permissions are left out while it is off, and lending's while lending is; a role keeps any it holds (./actions.ts).
+  const hidden = await permissionsLeftOut();
   const shown = (p: Permission) => !hidden.has(p);
   const areas = PERMISSION_AREAS.map((a) => ({ area: a.area, permissions: a.permissions.filter(shown) })).filter((a) => a.permissions.length > 0);
   const view = (r: (typeof roles)[number]) => {

@@ -45,7 +45,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | The club store | 49 | 2 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **296** | **6** | **2** | **22** | **8** |
+| Lent items | 9 | 0 | 0 | 0 | 0 |
+| **All** | **305** | **6** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -590,6 +591,24 @@ Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
 | # | Requirement | State | Proof |
 |---|---|---|---|
 | N.1 | Home offers notifications right below To do on a device that doesn't have them on: one press that turns every kind on, or the Home Screen steps on an iPhone or iPad that needs them first; nothing where they are on, blocked or not possible, after "Not now" on that device, beside the passkey offer, or for a family the portal may not show | Built. Owner check 47: real phones | `src/lib/push/offer.ts`, `src/app/(parent)/notification-offer.tsx`; `notification-offer.test.ts`, `push-rules.test.ts` "Home offers the button where one press can turn them on…", `tests/e2e/notification-offer.spec.ts` |
+
+## Lent items
+
+`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slice L1, the list (issue #365), which overrides the v1 spec's
+section 2 ("uniform and instrument inventory" not in v1). Slices L2 to L6 have no rows here yet. Tests are in `tests/`,
+named by file; those of `lent-items.test.ts` unless another is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| L.1 | Three tables, additive; one open loan a piece, held by the database; kept at a change of company and by the clean-up (6) | Built | `drizzle/0086_lent_items.sql`; "have one open loan at most…"; `cleanup.test.ts` |
+| L.2 | A third part on Settings, Forms, volunteering and lending; off, no menu entry, no page and no write (7) | Built | `src/lib/settings/parts.ts`, `src/lib/lent/menu.ts`; "starts off, and off is not there…"; `staff-menu.test.ts` "shows Lent items after Volunteer credit…" |
+| L.3 | Turning lending off is refused while a piece is lent, with the count (7) | Built | `setPartInUse()`; "is turned on and off by an Admin on Settings…", "waits for a write under way…" |
+| L.4 | `Lent.Items.Read` and `Lent.Items.ReadWrite`, an area of their own, neither Admin only, the second bringing the first (7) | Built | `src/lib/permissions/`; "shows the list to someone who may see it, with no button…"; `permission-words.test.ts` |
+| L.5 | The list of items with their counts, and an item's pieces, all, lent, late or ready to lend (2) | Built | `src/app/staff/(app)/lent/`; "count each item's pieces by where they are…" |
+| L.6 | Add pieces: "101 to 180" in one press, 200 at the most, a serial number for one alone (2) | Built | `addPieces()`; "are added 80 in one press…", "are 200 at the most…"; `lent-rules.test.ts` |
+| L.7 | A number is never doubled within an item, case ignored, two presses at once included (6, 10) | Built | "never share a number within an item…", "never share a number when two add them at once…" |
+| L.8 | A piece is set aside, put back in use, retired; what was never lent can be removed, what was ever lent can't (2, 6) | Built | `movePiece()`, `removePiece()`, `removeItem()`; "are set aside, put back in use and retired…", the two "never lent…" tests |
+| L.9 | Each write's audit row in its transaction, the staff-only modules kept from parent code (7, 8) | Built | `src/lib/lent/items.ts`; the audit checks throughout; `page-guards.test.ts`, `parent-isolation.test.ts` |
 
 ## What is partly built or missing, and what it would take
 

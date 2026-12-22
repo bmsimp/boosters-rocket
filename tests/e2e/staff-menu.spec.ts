@@ -8,7 +8,7 @@ import { staffSessionCookie } from "./staff-session";
 // browser can show, so they are checked here and not in vitest (tests/integration/staff-menu.test.ts checks who sees what).
 const GROUPS: Record<string, string[]> = {
   Families: ["Roster", "Parents", "Groups", "Accounting links", "Messages"],
-  Season: ["Seasons", "Progress", "Signed forms", "Calendar", "Volunteering", "Volunteer credit"],
+  Season: ["Seasons", "Progress", "Signed forms", "Calendar", "Volunteering", "Volunteer credit", "Lent items"],
   Money: ["Balances", "Reconciliation", "Store orders", "Store items"],
 };
 const rail = (page: Page) => page.locator("nav.staff-rail");

@@ -8,6 +8,7 @@ import FamiliesHub from "@/app/staff/(app)/families/page";
 import SeasonHub from "@/app/staff/(app)/season/page";
 import MoneyHub from "@/app/staff/(app)/money/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { lending } from "../helpers/lent";
 import { setting } from "@/lib/db/schema";
 
 /** Each entry is shown only to someone who can open the page it leads to. */
@@ -258,6 +259,17 @@ describe("the phone's tab bar and the group hubs", () => {
   it("draws an Admin's tabs, each group opening its hub, and Settings", async () => {
     await asAdmin();
     expect(await tabBar()).toEqual(["Home /staff", "Families /staff/families", "Season /staff/season", "Money /staff/money", "Settings /staff/settings"]);
+  });
+
+  it("shows Lent items after Volunteer credit while lending is on, to someone who may see the list", async () => {
+    await staffWith("Lent.Items.Read");
+    expect(await entries()).toEqual(["Home"]);
+    await lending(true);
+    expect(await entries()).toEqual(["Home", "Season: Lent items"]);
+    await resetDb();
+    await lending(true);
+    await asAdmin();
+    expect((await entries()).find((e) => e.startsWith("Season"))).toBe("Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit, Lent items");
   });
 
   it("draws a group's tab only for someone with a page in it, straight to the page when there is one", async () => {

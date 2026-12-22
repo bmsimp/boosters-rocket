@@ -228,6 +228,9 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/catalog", names: "all", why: "the portal's own store's item form: photos still held by a staff member's form, and the items every family can buy (the store spec, slice C2)" },
   { module: "@/lib/store/table", names: "all", why: "orders paid at the booster table: every family's orders, their staff notes and the orders' CSV (the store spec, slice C2)" },
   { module: "@/lib/calendar/staff", names: "all", why: "the club's events with their notes for staff, and how many families each reaches, counted across every family" },
+  { module: "@/lib/lent/items", names: "all", why: "what the club lends: students of every family who have a piece, and staff notes" },
+  { module: "@/lib/lent/rules", names: "all", why: "the staff words and rules of the lent items pages" },
+  { module: "@/lib/lent/menu", names: "all", why: "the staff menu's entry for lent items" },
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
   { module: "@/lib/groups/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
   { module: "@/lib/calendar/mail", names: "all", why: "the mail about a cancelled or changed club event reads the sign-in address of every guardian in the families it is for" },
@@ -668,7 +671,7 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/calendar/feed.ts",
   "src/lib/calendar/ics.ts",
   "src/lib/settings/calendar.ts",
-  // Whether forms and volunteering are in use or coming soon (issue 214): read by the Forms, Volunteer and Display pages.
+  // Whether forms and volunteering are in use or coming soon (issue 214), and whether lending is on: read by the Forms, Volunteer and Display pages.
   "src/lib/settings/parts.ts",
 ];
 

@@ -113,6 +113,8 @@ export const KEPT_TABLES: Record<string, string> = {
   backup_file: "the backups on the server as the backup service last listed its folder: a mirror it rewrites at each look, never past its life",
   email_template_version: "email templates: every saved state of the club's words for an email, never changed, the newest the one sent",
   club_event: "the club's calendar events: a cancelled one stays, marked so, and nothing is deleted",
+  lent_item: "what the club lends: one that was ever lent is retired, never deleted", lent_piece: "each numbered piece of it: one that was ever lent is retired, never deleted",
+  lent_loan: "which student had each piece, and when: kept, a change of company included",
   club_group: "the groups of students staff keep, made inactive and never deleted",
   club_group_member: "which students are in each group",
   club_event_group: "which groups each calendar event is for",

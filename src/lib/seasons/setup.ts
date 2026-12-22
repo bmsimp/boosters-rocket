@@ -33,8 +33,8 @@ const GONE = "That isn't there any more. Reload the page.";
 /** Said when a payment requirement is asked for while the club doesn't track payments. */
 export const PAYMENTS_NOT_TRACKED = "The club doesn't track payments, so a payment can't be added. An Admin can change that under Settings, Integrations.";
 /** Said when a form or volunteering requirement is asked for while that part is coming soon (src/lib/settings/parts.ts). */
-export const FORMS_COMING_SOON = "Forms are set to coming soon, so a form can't be added. An Admin can change that under Settings, Forms and volunteering.";
-export const VOLUNTEERING_COMING_SOON = "Volunteering is set to coming soon, so a volunteering requirement can't be added. An Admin can change that under Settings, Forms and volunteering.";
+export const FORMS_COMING_SOON = "Forms are set to coming soon, so a form can't be added. An Admin can change that under Settings, Forms, volunteering and lending.";
+export const VOLUNTEERING_COMING_SOON = "Volunteering is set to coming soon, so a volunteering requirement can't be added. An Admin can change that under Settings, Forms, volunteering and lending.";
 
 /** Whether a kind of requirement belongs to a part the club has set to coming soon. */
 const comingSoonKind = (kind: RequirementKind, parts: PartsInUse) => (kind === "form" && !parts.forms) || (kind === "volunteer" && !parts.volunteering);
