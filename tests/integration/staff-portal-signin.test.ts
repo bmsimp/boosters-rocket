@@ -11,7 +11,7 @@ vi.mock("@/lib/staff/signin/release", () => ({ get PORTAL_SIGNIN_READY() { retur
 import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, authProvider, staffAuthAccount, staffAuthPasskey, staffAuthSession, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
+import { auditLog, authProvider, healthReader, staffAuthAccount, staffAuthPasskey, staffAuthSession, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { removeProvider } from "@/lib/auth/providers";
 import { hashStaffLink } from "@/lib/staff/signin/links";
 import { portalSigninOn } from "@/lib/staff/signin/state";
@@ -86,12 +86,16 @@ describe("turning it off", () => {
     const key = await seedStaffPasskey(pat.id);
     await db.insert(staffAuthSession).values({ id: "s", token: "t", userId: key.authUserId, expiresAt: new Date(Date.now() + 60_000) });
     await seedStaffLink(quinn.id);
+    await db.insert(healthReader).values([pat, admin].map((s) => ({ staffUserId: s.id, addedBy: admin.id })));
     asStaff(admin);
     expect(await turnOffPortalSigninAction()).toEqual({ ok: true, message: "Portal sign-in is off." });
     expect(await portalSigninOn()).toBe(false);
     for (const t of [staffAuthPasskey, staffAuthSession, staffSigninToken]) expect(await db.select().from(t)).toEqual([]);
     expect((await db.select().from(staffAuthUser)).map((u) => u.id)).toEqual(["u-gail"]);
     expect((await db.select().from(staffUser).where(eq(staffUser.id, pat.id)))[0]).toMatchObject({ authUserId: null, status: "invited" });
+    // No longer active staff, so no longer a reader of students' health details either.
+    expect((await db.select().from(healthReader)).map((r) => r.staffUserId)).toEqual([admin.id]);
+    expect((await audits("health.reader.remove")).map((r) => r.targetId)).toEqual([pat.id]);
     expect((await audits("staff.portal_signin.off")).map((r) => [r.before, r.after])).toEqual([[{ on: true, people: [pat.id] }, { on: false, linksRemoved: 1 }]]);
   });
 

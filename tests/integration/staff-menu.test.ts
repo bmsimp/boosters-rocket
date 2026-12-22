@@ -8,7 +8,9 @@ import FamiliesHub from "@/app/staff/(app)/families/page";
 import SeasonHub from "@/app/staff/(app)/season/page";
 import MoneyHub from "@/app/staff/(app)/money/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
-import { setting } from "@/lib/db/schema";
+import { setting, staffUser } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { healthSwitchedOn } from "../helpers/student-health";
 
 /** Each entry is shown only to someone who can open the page it leads to. */
 const SEASONS = 'href="/staff/seasons"', PROGRESS = 'href="/staff/seasons/progress"', HEALTH = 'href="/staff/settings/health"';
@@ -51,7 +53,7 @@ describe("the staff menu", () => {
     await asAdmin();
     expect(await entries()).toEqual([
       "Home",
-      "Families: Roster, Parents, Groups, Accounting links, Messages",
+      "Families: Roster, Parents, Groups, Accounting links, Requests, Messages, Files",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Money: Balances, Reconciliation",
       "Settings",
@@ -171,6 +173,38 @@ describe("the staff menu", () => {
     expect(await menu()).not.toContain('href="/staff/messages"');
   });
 
+  it("shows Requests only to someone who may answer one, not to everyone who may see the roster", async () => {
+    await staffWith("Roster.Read", "Parents.ReadWrite");
+    expect(await menu()).not.toContain('href="/staff/roster/requests"');
+    await resetDb();
+    await staffWith("Roster.Family.ReadWrite");
+    expect(await entries()).toEqual(["Home", "Families: Requests"]);
+  });
+
+  it("shows Students' health details only to a reader an Admin named, and to no Admin for being one", async () => {
+    await healthSwitchedOn();
+    await asAdmin();
+    expect(await menu()).not.toContain('href="/staff/student-health"');
+    expect(await renderPage(FamiliesHub)).not.toContain('href="/staff/student-health"');
+    await resetDb();
+    await staffWith("Season.Steps.Read");
+    const [helper] = await db.select().from(staffUser);
+    await healthSwitchedOn({ readers: [helper!] });
+    expect(await entries()).toEqual(["Home", "Families: Students&#x27; health details", "Season: Seasons"]);
+    expect(await renderPage(FamiliesHub)).toContain('href="/staff/student-health"');
+    await db.delete(setting).where(eq(setting.key, "student_health")); // off: no one's
+    expect(await entries()).toEqual(["Home", "Season: Seasons"]);
+  });
+
+  it("shows Files, in Families, only to someone who may keep the club files", async () => {
+    await staffWith("Files.Club.ReadWrite");
+    expect(await entries()).toEqual(["Home", "Families: Files"]);
+    expect(await renderPage(FamiliesHub)).toContain("The handbook and other papers every family can open.");
+    await resetDb();
+    await staffWith("Messages.Post.ReadWrite");
+    expect(await menu()).not.toContain('href="/staff/files"');
+  });
+
   it("shows Volunteer credit only to someone who may change credit, even without the events", async () => {
     await staffWith("Volunteer.Credit.ReadWrite");
     expect(await entries()).toEqual(["Home", "Season: Volunteer credit"]);
@@ -271,14 +305,14 @@ describe("the phone's tab bar and the group hubs", () => {
     expect(await tabBar()).toEqual(["Home /staff", "Families /staff/families", "Season /staff/season", "Settings /staff/settings"]);
     expect(await entries()).toEqual([
       "Home",
-      "Families: Roster, Parents, Groups, Messages",
+      "Families: Roster, Parents, Groups, Requests, Messages, Files",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Settings",
     ]);
     const nav = await menu();
     for (const entry of [LINKS, BALANCES, RECONCILIATION]) expect(nav).not.toContain(entry);
     const hub = await renderPage(FamiliesHub);
-    expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/roster", "/staff/parents", "/staff/groups", "/staff/messages"]);
+    expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/roster", "/staff/parents", "/staff/groups", "/staff/roster/requests", "/staff/messages", "/staff/files"]);
     expect(hub).not.toContain("customer in the books");
     // The Money hub is QuickBooks' page: not there at all, rather than refused.
     expect(await pageOutcome(MoneyHub)).toEqual({ notFound: true });

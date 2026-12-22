@@ -45,6 +45,8 @@ export const SETTINGS_ITEMS = [
     see: "Settings.Club.Read", change: "Settings.Calendar.ReadWrite", href: "/staff/settings/calendar", owns: ["/staff/settings/calendar"] },
   { key: "parts", kind: "page", group: "Club", title: "Forms and volunteering", keywords: ["coming soon", "in use", "forms", "volunteer", "volunteering", "shifts", "sign-ups"],
     see: "Settings.Club.Read", change: "Settings.Parts.ReadWrite", href: "/staff/settings/parts", owns: ["/staff/settings/parts"] },
+  { key: "student-health", kind: "page", group: "Club", title: "Student health details", keywords: ["health", "medical", "allergies", "medicines", "emergency contact", "trips", "chaperones"],
+    see: "Settings.StudentHealth.ReadWrite", change: "Settings.StudentHealth.ReadWrite", href: "/staff/settings/student-health", owns: ["/staff/settings/student-health"] },
   { key: "staff", kind: "page", group: "People and access", title: "Staff", keywords: ["people", "board", "directors", "invite", "add someone", "block"],
     see: "Staff.Users.Read", change: "Staff.Users.ReadWrite", href: "/staff/settings/staff", owns: ["/staff/settings/staff"] },
   { key: "roles", kind: "page", group: "People and access", title: "Roles", keywords: ["permissions", "access", "treasurer", "admin"],

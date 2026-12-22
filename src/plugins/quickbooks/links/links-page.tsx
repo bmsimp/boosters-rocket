@@ -13,6 +13,7 @@ import { recordNameWords } from "@/lib/families/words";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { Button, BulkResults, BulkSelect, Card, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column, type Tone } from "@/app/components/ui";
 import type { PageSearch } from "@/plugins/types";
+import { HealthNote } from "@/app/staff/(app)/roster/health-note";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { IntegrationLogo } from "@/app/staff/(app)/settings/integration-logo";
 import { confirmLinkAction, leaveUnlinkedAction, linkDetailsAction, linkGuardianAction, linkSuggestedManyAction, reviewLinkAction, sendAllAction, sendDifferenceAction, takeDifferenceAction, undoLeaveUnlinkedAction, unlinkAction, unlinkGuardianAction } from "@/app/staff/(app)/links/actions";
@@ -174,6 +175,7 @@ function DifferenceLine({ d, take, note, send, sendNote, kept, tag }: { d: Diffe
       {note !== undefined && <> {note}</>}
       {sendNote !== undefined && <> {sendNote}</>}
       {take !== undefined && <p>{take.words.join(" ")}</p>}
+      {take !== undefined && (take.field === "inactive" || take.field === "place") && <HealthNote of={take.kind === "family" ? "its students" : "this student"} />}
       {send !== undefined && <p>{send.words.join(" ")}</p>}
       {(take !== undefined || send !== undefined || kept?.giveUp === true) && <div className="row-actions">
         {take !== undefined && <TakePress take={take} tag={tag} />}

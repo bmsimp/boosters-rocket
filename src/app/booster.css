@@ -631,6 +631,9 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .list-trail { flex: none; align-self: center; display: flex; align-items: center; gap: var(--s3); }
 .list-amount { font: 600 1rem/1.5rem var(--font); font-variant-numeric: tabular-nums lining-nums; text-align: right; }
 .list-row > .empty { flex: 1 1 auto; }
+/* Club files: a page that is one list, held to the parent cards' width; and a file's date never breaks. */
+main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px; }
+.file-when { white-space: nowrap; }
 .list-meta .when.soon { color: var(--due); font-weight: 600; }
 .list-meta .when.late { color: var(--late); font-weight: 600; }
 .list-meta .state { display: flex; margin-top: 2px; }
@@ -1035,6 +1038,20 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
   .bar, .checkin-tools { display: none; }
   .checkin-sheet .box { border: 0; box-shadow: none; }
 }
+/* Students' health details: as typed, and a trip sheet that prints black on white, whatever the theme, a student never split. */
+.health-facts dd { white-space: pre-line; overflow-wrap: anywhere; }
+.sheet-ticks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.health-presses { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s4); }
+@media print {
+  .staff-frame:has(.health-sheet) :is(.staff-rail, .compact-rail, .hub-back, .page-back, .page-actions, footer), body:has(.health-sheet) :is(.bar, .staff-tabs) { display: none; }
+  /* The menu's column goes with the menu, so the sheet has the whole paper. */
+  .staff-frame:has(.health-sheet) { display: block; }
+  .staff-frame:has(.health-sheet) .staff-pane { margin: 0; padding: 0; border-radius: 0; background: none; }
+  :root:has(.health-sheet) { color-scheme: light; background: white; }
+  body:has(.health-sheet) { background: none; }
+  .health-sheet, .health-sheet *, .health-sheet dl.details dt { color: black; background: none; } /* the labels' own gray is more specific */
+  .health-sheet .box { border: 0; box-shadow: none; padding-inline: 0; break-inside: avoid; }
+}
 /* Paying instead of volunteering: the amount said once, large, then what happens when the guardian confirms. */
 .buyout-amount { font-size: var(--text-2xl); font-weight: 600; letter-spacing: -0.025em; margin-top: var(--s2); }
 .buyout-points { margin: var(--s2) 0 0 var(--s4); }
@@ -1066,6 +1083,18 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 /* While the keyboard is inside Documenso's page (it takes the focus once the guardian agrees), the frame wears the ring. */
 .sign-frame iframe:focus { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
 .signers { margin-top: var(--s4); }
+/* A form signed in the portal: its words in the page itself, never in a box that scrolls, then the name and the button. */
+.form-words { margin-top: var(--s3); scroll-margin-top: var(--s4); }
+.sign-here { display: grid; gap: var(--s3); margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--outline-variant); max-width: 520px; }
+.box > .details + .details { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--outline-variant); }
+/* The signed form on paper: the page's words alone. */
+@media print {
+  html:has(.record-page) :is(.tabs, .switch-family, footer, .no-print, .box-foot) { display: none; }
+  .record-page .box { border: 0; box-shadow: none; background: none; padding-inline: 0; }
+  /* Dark ink on paper, whatever the display mode. */
+  html:root:has(.record-page), html:root:has(.record-page) body { color-scheme: light; background: Canvas; }
+  .record-page * { color: CanvasText !important; } /* over every quieter ink of the dark scheme, the labels' too */
+}
 /* Staff signed forms: the matrix scrolls inside its box on a narrow screen, the names column staying put; hashes break anywhere. */
 .matrix-filter { display: grid; gap: var(--s3); margin-top: var(--s3); }
 @media (min-width: 840px) { .matrix-filter { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; } }
@@ -1123,10 +1152,10 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 @media (hover: hover) { .store-item:hover { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--card)); } }
 .store-item-name { font: var(--title-m); overflow-wrap: anywhere; }
 .store-item-price { font: var(--body-m); color: var(--on-surface-variant); }
-.store-photo { display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--shape-m); background: var(--secondary-container); color: var(--on-secondary-container); }
+.store-photo { position: relative; overflow: hidden; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--shape-m); background: var(--secondary-container); color: var(--on-secondary-container); }
 .store-photo svg { width: 40%; height: 40%; }
 .store-photo.is-big { max-width: 20rem; margin-top: var(--s4); }
-.store-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.store-photo img { position: absolute; inset: 0; /* out of the flow, so a tall photo never stretches its tile */ width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .store-photo.is-big img { object-fit: contain; }
 .store-item-cell { display: inline-flex; align-items: center; gap: var(--s3); }
 .store-thumb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--shape-s); object-fit: cover; background: var(--secondary-container); }
@@ -1158,9 +1187,11 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 /* The QuickBooks store's table, the widest there is: its row buttons stack in their one cell while there is a rail.
    Where that still leaves no room, its words wrap between words (never inside a figure) and its columns sit closer, so
    it never runs past its card (measured in tests/e2e/screenshots.spec.ts). */
+.store-row-stack > .badge { align-self: center; } /* a label keeps its height beside the buttons */
 @media (max-width: 839.98px), (min-width: 1600px) { .table .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
 @media (min-width: 840px) and (max-width: 1599.98px) {
   .table .t-quiet .store-row-stack { flex-direction: column; align-items: flex-end; }
+  .table .t-quiet .store-row-stack > .badge { align-self: flex-end; }
   .table:has(.store-row-stack) :is(.t-num, .badge) { white-space: normal; }
   .table:has(.store-row-stack) .badge { padding-block: var(--s1); }
   .table:has(.store-row-stack) :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s2); }
@@ -1189,6 +1220,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
     .t-label { display: block; font: var(--label-m); font-weight: 500; line-height: 1.4; color: var(--on-surface-variant); }
     tbody tr:has(.bulk-check input:checked) .t-label { color: inherit; }
     .t-quiet .store-row-stack { flex-flow: row wrap; align-items: center; justify-content: flex-start; }
+    .t-quiet .store-row-stack > .badge { align-self: center; }
     .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; min-width: 0; max-width: none; padding-block: 0; }
   }
 }
@@ -1371,6 +1403,14 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .table .backup-actions { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
   .table .backup-actions .confirm { justify-items: stretch; }
   .table .backup-actions .btn { width: 100%; }
+}
+/* Files: a row's presses keep their words on one line, and wrap side by side as whole buttons; from 1400px, where the
+   file's name still has room, all of them stand on one line. */
+.table .file-actions .btn:not(dialog *) { white-space: nowrap; max-width: none; }
+@media (min-width: 1400px) {
+  .table td.t-quiet:has(.file-actions) { width: 1%; }
+  .table .file-actions, .table .file-actions .row-actions { flex-wrap: nowrap; width: max-content; margin-left: auto; }
+  .table .file-actions > *, .table .file-actions .btn:not(dialog *) { flex: none; }
 }
 /* ---- End of Staff pages ---- */
 

@@ -4,7 +4,7 @@
 // PDF stay the old family's: a parent of the new family reads only "Signed" (signedWithin(), src/lib/forms/requests.ts).
 // A form not finished was made for the old family's guardians, so its document is withdrawn (after the transaction: the
 // worker does it from form_withdrawal) and the request goes back to not opened under the new family, with the old
-// family's consents taken away. Requests and evidence name the app's own family and student (stage 2 of the app-owned
+// family's consents taken away; one half signed in the portal has no document, and its signatures are kept, ended. Requests and evidence name the app's own family and student (stage 2 of the app-owned
 // families spec), and since stage 3's slice 9f the move comes by those records too (the portal saves it first), so it
 // runs the same for a student or family with no link to QuickBooks. Kept evidence changes only in the app family it
 // names: its own copies of the QuickBooks ids stay as they were stored. Imports no staff-only module
@@ -16,6 +16,7 @@ import { formWithdrawal, signatureConsent, signatureRequest, signedFormEvidence,
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { NO_DOCUMENT } from "./requests";
+import { endSignatures } from "./words";
 
 /** What becomes of one of the student's requests. */
 export type MovedPlan = { requestId: string; do: "move" | "reset"; withdraw: { envelopeId: string; anySigned: boolean } | null };
@@ -57,6 +58,7 @@ export async function formsForMovedStudent(tx: Tx, o: { studentId: AppStudentId;
       await tx.update(signedFormEvidence).set({ familyId }).where(and(eq(signedFormEvidence.requestId, row.id), isNotNull(signedFormEvidence.familyId)));
     } else {
       await tx.update(signatureRequest).set({ ...NO_DOCUMENT, familyId, preparingAt: null, evidenceOwed: false, updatedAt: now }).where(eq(signatureRequest.id, row.id));
+      await endSignatures(tx, row.id, now);
       await tx.delete(signatureConsent).where(eq(signatureConsent.requestId, row.id));
       if (plan.withdraw) await tx.insert(formWithdrawal).values(plan.withdraw).onConflictDoNothing();
     }

@@ -27,9 +27,9 @@ test("a parent sees this season's forms for the family and each student, with ea
   await expect(page.locator("main p[role=status]")).toContainText("Some forms aren't ready to sign yet. You can sign them here once they are.");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Your family", "Xochitl Quetzalcoatl", "Yaretzi Quetzalcoatl"]);
   const family = page.getByRole("region", { name: "Your family" });
-  await expect(family.locator(".list-row")).toHaveCount(1);
+  await expect(family.locator(".list-row")).toHaveCount(2); // and one signed in the portal (portal-forms.spec.ts)
   await expect(family).toContainText("Travel consent (optional)");
-  await expect(family.locator(".list-status")).toHaveText("Signed");
+  await expect(family.locator(".list-status")).toHaveText(["Signed", "Signed"]);
   for (const student of ["Xochitl Quetzalcoatl", "Yaretzi Quetzalcoatl"]) {
     const box = page.getByRole("region", { name: student });
     await expect(box).toContainText("Medical release (optional)");
@@ -41,7 +41,7 @@ test("a parent sees this season's forms for the family and each student, with ea
   await noSidewaysScroll(page);
 
   // The way to the signed form is big enough to tap, and its page says it is signed. No signing frame: it is finished.
-  const open = family.getByRole("link", { name: /Open/ });
+  const open = family.getByRole("link", { name: /^Open\s*: Travel consent/ });
   expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   await open.click();
   await expect(page).toHaveURL(new RegExp(`/forms/${OWN_FORM}$`));
@@ -87,7 +87,7 @@ test("an Admin finds Forms settings not set up, with the webhook address on the 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Documenso");
   // Not set up: the head says so, there is no Connection card to say it again, and Configure says what it means for parents.
   await expect(page.getByRole("region", { name: "Connection", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Configure", exact: true })).toContainText("Not connected yet, so parents read that forms aren't ready");
+  await expect(page.getByRole("region", { name: "Configure", exact: true })).toContainText("Not connected. Configure Documenso only if a form needs its own PDF.");
   // The steps are on their own page, opened from the plain view.
   await page.getByRole("region", { name: "Configure", exact: true }).getByRole("link", { name: "Configure" }).click();
   await expect(page).toHaveURL(/\/staff\/settings\/forms\/setup$/);
@@ -113,15 +113,15 @@ test("the webhook address answers a bare 404 to anyone without the secret", asyn
   expect(row!.state).toBe("complete");
 });
 
-test("a staff member sees the form part of a form requirement, and that forms must be set up before a template is attached", async ({ context, page }) => {
+test("a staff member sees the form part of a form requirement, to be written there while Documenso isn't connected", async ({ context, page }) => {
   await context.addCookies([staffSessionCookie()]);
   await page.goto("/staff/seasons");
   await page.getByRole("link", { name: "Fall 2026" }).click();
   await page.getByRole("link", { name: "Medical release", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Medical release");
   const box = page.getByRole("region", { name: "The form to sign" });
-  await expect(box).toContainText("No template is attached yet, so parents read that this form isn't ready.");
-  await expect(box).toContainText("Forms aren't set up yet.");
-  await expect(box.getByRole("link", { name: "Forms settings" })).toHaveAttribute("href", "/staff/settings/forms");
+  await expect(box.getByRole("textbox", { name: "The form's words" })).toBeVisible();
+  await expect(box).toContainText("Families can sign this form as soon as you save it.");
+  await expect(box.getByText("Signed in Documenso")).toHaveCount(0);
   await noSidewaysScroll(page);
 });

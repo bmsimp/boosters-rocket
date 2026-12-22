@@ -1,6 +1,6 @@
 /**
  * How each kind of requirement is met (v1 spec §10.2): one entry per kind, and the only place that knows. All four are
- * built: checklist items (a staff tick), forms (Documenso), payments (the books, or marks by hand) and volunteering
+ * built: checklist items (a staff tick), forms (signed in the portal or in Documenso), payments (the books, or marks by hand) and volunteering
  * (confirmed credit: check-ins and what staff credit, spent by allocateCredit() in src/lib/volunteer/allocation.ts).
  * A kind whose entry is null can't be created by staff.
  */
@@ -135,7 +135,7 @@ const volunteer: AppKindRule = {
 /** Each kind's rule, each asked by the app's own ids. */
 export const KIND_RULES: Record<RequirementKind, AppKindRule | null> = {
   checklist,
-  form: formRule,  // met when Documenso says the document is completed by the required guardians (§9; src/lib/forms/kind.ts)
+  form: formRule,  // met when the required guardians have signed, in the portal or in Documenso (§9; src/lib/forms/kind.ts)
   payment,
   volunteer,
 };

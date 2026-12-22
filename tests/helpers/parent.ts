@@ -16,8 +16,11 @@ import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
 import { seedTwoFamilyMessages, type FamilyMessages } from "./messages";
 import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
+import { seedClubFile } from "./club-files";
 import { askGroups } from "./groups";
 import { seedTwoFamilyStore, type FamilyStore } from "./store";
+import { seedTwoFamilyGuardianRequests, type FamilyGuardianRequests } from "./guardian-requests";
+import { detailsOf, healthSwitchedOn, seedHealth } from "./student-health";
 
 /** The password proveRecently() gives a person who has none: the door helper's (DOOR_PASSWORD, tests/helpers/parent-door.ts). */
 export const PROVEN_PASSWORD = "the parents' long test password";
@@ -62,12 +65,18 @@ export type SeededParent = {
   emailChange?: FamilyEmailChange;
   /** With seedTwoFamilies(): this family's volunteer requirement with a buy-out, A's invoiced and B's paid (tests/helpers/buyouts.ts). */
   buyout?: FamilyBuyout;
+  /** With seedTwoFamilies(): the club's one file, the same for both (tests/helpers/club-files.ts). */
+  clubFile?: { id: string; name: string };
   /** With seedTwoFamilies(): the club's one message, read by B's parent and not by A's (tests/helpers/messages.ts). */
   messages?: FamilyMessages & { messageId: string; staffId: string; title: string };
   /** With seedTwoFamilies(): the club calendar, an Everyone event and an event for a group only this family is in (tests/helpers/calendar.ts). */
   calendar?: FamilyCalendar & { everyoneId: string };
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
   store?: FamilyStore;
+  /** With seedTwoFamilies(): this parent's requests for another guardian, one waiting and one declined with a note for staff (tests/helpers/guardian-requests.ts). */
+  requests?: FamilyGuardianRequests;
+  /** With seedTwoFamilies(): the club keeps health details, and this family has added every student's: the first one's id and what its page shows, and every string of the family's, which no other page may show. */
+  health?: { studentId: string; page: string[]; words: string[] };
 };
 
 /**
@@ -266,6 +275,9 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const shared = { messageId: messages.messageId, staffId: messages.staffId, title: messages.title };
   a.messages = { ...shared, ...messages.a }; a.markers.push(...messages.a.markers);
   b.messages = { ...shared, ...messages.b }; b.markers.push(...messages.b.markers);
+  // One club file, the same for every family. Its poster is staff-only: no parent page names who added a file.
+  const name = "Kettledrum care guide";
+  a.clubFile = b.clubFile = { id: await seedClubFile({ name, addedBy: messages.staffId }), name };
   // The club calendar: an Everyone event for both, and an event for a group only each family's first student is in,
   // each with a note for staff that no parent page shows. Each group's name and its event's title are its family's.
   const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });
@@ -287,6 +299,19 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
   a.store = store.a; a.markers.push(...store.a.markers); a.season.staffOnly.push(...store.a.staffOnly);
   b.store = store.b; b.markers.push(...store.b.markers); b.season.staffOnly.push(...store.b.staffOnly);
+  // Each parent has asked the club to add another guardian: one ask waits, one was declined with a note for staff.
+  const requests = await seedTwoFamilyGuardianRequests(a.identity, b.identity, messages.staffId);
+  a.requests = requests.a; a.markers.push(...requests.a.markers); a.season.staffOnly.push(...requests.a.staffOnly);
+  b.requests = requests.b; b.markers.push(...requests.b.markers); b.season.staffOnly.push(...requests.b.staffOnly);
+  // Students' health details, on, with every student's added: each string is its student's alone.
+  await healthSwitchedOn();
+  for (const p of [a, b]) {
+    const added = await Promise.all(p.spec.students.map(async (s, i) => ({ word: `${p === a ? "Quandelberry" : "Thistlewick"}${i + 1}`, studentId: await recordOfCustomer(s.qboId, "student") })));
+    for (const s of added) await seedHealth({ familyId: p.identity.familyId, studentId: s.studentId, parentId: p.identity.parentId }, { ...detailsOf(s.word), contacts: [{ name: `${s.word} Contactperson`, relation: `${s.word} neighbor`, phone: `512-${s.word}` }] });
+    const of = (word: string) => [`${word}-cashews`, `${word}-inhaler`, `${word}-faints`, `${word} Contactperson`, `${word} neighbor`, `512-${word}`];
+    p.health = { studentId: String(added[0]!.studentId), page: of(added[0]!.word), words: added.flatMap((s) => of(s.word)) };
+    p.markers.push(...p.health.words);
+  }
   return { a, b };
 }
 

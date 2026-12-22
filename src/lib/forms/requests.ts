@@ -40,7 +40,7 @@ export async function asking<T>(call: () => Promise<T>, o: { missingIsFailure?: 
 
 /** The fields that describe a document, as they stand when there is none. */
 export const NO_DOCUMENT = {
-  state: "not_opened", envelopeId: null, envelopeStatus: null, templateId: null, templateUpdatedAt: null, signersMode: null, subjectName: null,
+  state: "not_opened", signedIn: null, envelopeId: null, envelopeStatus: null, templateId: null, templateUpdatedAt: null, signersMode: null, subjectName: null,
   signers: [] as RequestSigner[], documentCreatedAt: null, allSignedAt: null, sealAskedAt: null, completedAt: null, declinedAt: null,
 } as const;
 
@@ -71,7 +71,7 @@ export async function storeReading(row: RequestRow, reading: DocumentReading, o:
     }
     const next = reading.state === "gone" ? { ...NO_DOCUMENT, signers: [] as RequestSigner[], checkedAt: at, updatedAt: at } : {
       state: reading.state, envelopeStatus: reading.status, checkedAt: at, updatedAt: at,
-      signers: current.signers.map((s) => ({ ...s, signedAt: reading.signedAt.get(s.recipientId) ?? null })),
+      signers: current.signers.map((s) => ({ ...s, signedAt: (s.recipientId === null ? null : reading.signedAt.get(s.recipientId)) ?? null })),
       allSignedAt: reading.state === "signed" || reading.state === "complete" ? (current.allSignedAt ?? at) : null,
       completedAt: reading.state === "complete" ? (parsed(reading.completedAt) ?? at) : null,
       declinedAt: reading.state === "declined" ? at : null,
@@ -120,11 +120,11 @@ export async function readAndStore(row: RequestRow, config: DocumensoConfig, o: 
 
 /**
  * Takes the request for a moment, so two opens at once can't make two documents (Documenso's `use` has no
- * idempotency key). False when someone else holds it; a hold older than a minute was left by a crash and is taken over.
+ * idempotency key). False when someone else holds it, or a guardian signed it in the portal meanwhile; a hold older than a minute was left by a crash and is taken over.
  */
 export async function claim(requestId: string, at: Date = new Date()): Promise<boolean> {
   const rows = await db.execute<{ id: string }>(sql`UPDATE signature_request SET preparing_at = ${at.toISOString()}::timestamptz
-    WHERE id = ${requestId} AND (preparing_at IS NULL OR preparing_at < ${new Date(at.getTime() - CLAIM_MS).toISOString()}::timestamptz) RETURNING id`);
+    WHERE id = ${requestId} AND signed_in IS DISTINCT FROM 'portal' AND (preparing_at IS NULL OR preparing_at < ${new Date(at.getTime() - CLAIM_MS).toISOString()}::timestamptz) RETURNING id`);
   return Array.from(rows as ArrayLike<{ id: string }>).length > 0;
 }
 export const CLAIM_MS = 60_000;

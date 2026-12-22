@@ -23,7 +23,9 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, guardian, qboCustomerType, role, roleRule, roleAssignment, jobRun } from "@/lib/db/schema";
@@ -47,10 +49,12 @@ afterAll(() => stub.close());
 
 const worker = { startedBy: "worker", actor: { door: "system" as const, id: null, label: "worker" }, ip: null };
 const audits = async (action: string) => (await db.select().from(auditLog)).filter((r) => r.action === action);
+/** Drawn as the server draws it, a component that waits for a read (the line about health details) included. */
+const drawn = async (page: ReactNode) => (await new Response((await prerender(page)).prelude).text()).replaceAll("<!-- -->", "");
 const list = async (q?: string) => renderToStaticMarkup(await RosterPage({ searchParams: Promise.resolve(q ? { q } : {}) }));
 /** A family's page is addressed by its app family record: the one this customer's family link names. */
 const idOf = async (customer: string) => String(await recordOfCustomer(customer, "family"));
-const entry = async (customer: string) => renderToStaticMarkup(await RosterEntryPage({ params: Promise.resolve({ id: await idOf(customer) }) }));
+const entry = async (customer: string) => drawn(await RosterEntryPage({ params: Promise.resolve({ id: await idOf(customer) }) }));
 const thrown = async (p: Promise<unknown>) => (await p.catch((e: { url?: string; notFound?: boolean }) => e)) as { url?: string; notFound?: boolean };
 
 describe("the roster pages", () => {

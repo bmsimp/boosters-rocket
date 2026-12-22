@@ -11,6 +11,7 @@ import type { Tx } from "@/lib/db/client";
 import { accountingLink, family, qboCustomer, student } from "@/lib/db/schema";
 import { getShape } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
+import { deleteHealthOf, deleteHealthOfFamily, ROSTER_ACTOR } from "@/lib/student-health/delete";
 import { asAppFamilyId, asAppStudentId, QUICKBOOKS, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
 import { EMPTY_PLAN, planAppRecords, planForOneFamily, type PlanInput } from "./plan";
 import { noAppRecordChanges, type AppRecordChanges } from "@/lib/families/changes";
@@ -117,6 +118,7 @@ async function importInto(tx: Tx, one: OneFamily | undefined): Promise<OneFamily
     const next = want ?? { name: f.name, active: false };
     if (f.name === next.name && f.active === next.active) continue;
     await tx.update(family).set({ name: next.name, active: next.active, updatedAt: new Date() }).where(eq(family.id, f.id));
+    if (!next.active) await deleteHealthOfFamily(tx, f.id, { actor: ROSTER_ACTOR });
     changes.families.changed++;
   }
   const familyFor = (customerId: string | null | undefined) => (customerId ? familyIdOf.get(customerId) ?? null : null);
@@ -137,6 +139,7 @@ async function importInto(tx: Tx, one: OneFamily | undefined): Promise<OneFamily
     const next = want ? { name: want.name, active: want.active, familyId } : { name: s.name, active: false, familyId };
     if (s.name === next.name && s.active === next.active && s.familyId === next.familyId) continue;
     await tx.update(student).set({ ...next, updatedAt: new Date() }).where(eq(student.id, s.id));
+    if (!next.active || next.familyId !== s.familyId) await deleteHealthOf(tx, [s.id], { reason: next.active ? "moved" : "inactive", actor: ROSTER_ACTOR });
     changes.students.changed++;
   }
 

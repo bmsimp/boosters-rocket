@@ -230,7 +230,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
     await tabTo(page, bar(page, "Forms"));
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/forms$/);
-    await tabTo(page, page.getByRole("region", { name: "Your family" }).getByRole("link", { name: /^Open/ }));
+    await tabTo(page, page.getByRole("region", { name: "Your family" }).getByRole("link", { name: /^Open\s*: Travel consent/ }));
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/forms\/e2e00000-0000-4000-8000-000000000001$/);
     await expect(page).toHaveTitle(/^Travel consent · /);

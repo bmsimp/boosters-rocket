@@ -45,7 +45,7 @@ describe("the words for each state", () => {
   it("says each state in the words a parent reads", () => {
     expect(wordsFor("not_opened", [], null)).toBe("Not signed yet");
     expect(wordsFor("waiting", unsigned, null)).toBe("Not signed yet");
-    expect(wordsFor("waiting", half, null)).toBe("Waiting for the other guardian");
+    expect(wordsFor("waiting", half, null)).toBe("Waiting for another guardian");
     expect(wordsFor("signed", half, null)).toBe("Signed, being finished");
     expect(wordsFor("complete", half, null)).toBe("Signed");
     expect(wordsFor("declined", unsigned, null)).toBe("Declined");
@@ -53,8 +53,8 @@ describe("the words for each state", () => {
   });
   it("tells a guardian who still has to sign that it isn't signed yet, though another guardian has", () => {
     expect(wordsFor("waiting", half, "p2")).toBe("Not signed yet");
-    expect(wordsFor("waiting", half, "p1")).toBe("Waiting for the other guardian");
-    expect(wordsFor("waiting", half, "someone-else")).toBe("Waiting for the other guardian");
+    expect(wordsFor("waiting", half, "p1")).toBe("Waiting for another guardian");
+    expect(wordsFor("waiting", half, "someone-else")).toBe("Waiting for another guardian");
     expect(wordsFor("signed", half, "p2")).toBe("Signed, being finished");
   });
   it("meets the requirement only when complete, and keeps asking about the two states in between", () => {

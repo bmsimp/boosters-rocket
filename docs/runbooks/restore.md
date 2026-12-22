@@ -81,3 +81,8 @@ all of it has loaded.
 4. Take a backup now: **Back up now** on Settings, Backups, or `docker compose run --rm backup --now`. The restored database holds the backup time recorded
    before it was dumped, so until this backup is made, starting a newer version is stopped by the migrate step's
    backup check ([updates](updates.md#when-the-start-stops-for-a-backup)).
+5. If the club keeps students' health details: the portal deletes again those past the club's date, and those of
+   students who aren't active in their family in the restored database. Any a guardian deleted since the backup was
+   made come back with the rest of that day, and so do all of them if an Admin had turned health details off since.
+   On Settings, **Student health details**, check that they are on or off as they should be, and that the right
+   people can read them. Tell families who deleted theirs to look again.

@@ -3,12 +3,15 @@ import { notFound } from "next/navigation";
 import { parentLayoutCtx, requireParentPage } from "@/lib/guards";
 import { CONSENT_TEXT } from "@/lib/forms/consent";
 import { findMyForm } from "@/lib/forms/my-forms";
-import { mySignedDownloads } from "@/lib/forms/my-evidence";
+import { findMyRecord, mySignedDownloads } from "@/lib/forms/my-evidence";
 import { openMyForm, type FormView } from "@/lib/forms/signing";
+import { renderBody } from "@/lib/messages/body";
 import { STATE_WORDS } from "@/lib/forms/states";
 import { dueState } from "@/lib/due";
 import { CalendarDate } from "../../../components/calendar-date";
 import { StateWords } from "../../../components/state-words";
+import { LinkButton } from "../../../components/ui/button";
+import { FormChanges, FormWords, SignHere, SignedAnswer } from "./sign-here";
 import { AgreeButton, FinishingNote, SigningFrame, StartAgainButton } from "./signing";
 
 /**
@@ -43,7 +46,8 @@ function Signers({ signers }: { signers: FormView["signers"] }) {
  * family's season asks for, and anything else answers 404, the same as an id that doesn't exist.
  *
  * Before the guardian has agreed to sign electronically, the page shows the consent text and nothing has been made
- * or read in Documenso. After it, the page shows Documenso's signing frame: its address holds this guardian's own
+ * or read in Documenso. After it, a form signed in the portal is on the page itself, its words in full and a name to
+ * type (docs/superpowers/specs/2026-12-21-signing-design.md); for any other the page shows Documenso's signing frame: its address holds this guardian's own
  * signing token, read from Documenso as the page is drawn, never stored, and sent to nobody else.
  */
 export default async function FormPage({ params }: { params: Promise<{ id: string }> }) {
@@ -55,20 +59,24 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
   const { step } = view;
   // The signed copy the club kept, once it is kept: the download is the family's own, found by the same rule.
   const parts = step.kind === "complete" ? (await mySignedDownloads(ctx, [form.row.id])).get(form.row.id) ?? 0 : 0;
+  // The same for a form signed in the portal: its page to open and print.
+  const record = step.kind === "complete" && view.here && (await findMyRecord(ctx, form.row.id)) !== null;
   // A waiver is the club's word on the requirement; the form's own state is said beside it only when it was signed.
   const waived = form.line.state === "waived" && step.kind !== "complete";
   // The same words as the Forms list: "not ready" only for a form nothing has been made for yet.
   const stateWords = step.kind === "not_ready" && form.row.state === "not_opened" ? STATE_WORDS.notReady : view.words;
   const due = form.line.dueOn && step.kind !== "complete" && !waived ? dueState(form.line.dueOn, form.today) : null;
+  const signingFor = form.subject.who === "student" ? form.subject.name : `your family, ${form.subject.name}`;
   const others = view.signers.filter((s) => !s.signed && !s.you).map((s) => s.name);
   return (
     <main className="wrap single forms-page">
       <h1 className="page-title">{form.line.title}</h1>
       <p className="lede">{form.subject.who === "student" ? <>For {form.subject.name}</> : <>For your family, {form.subject.name}</>} · {form.stepName} · <Link href="/forms">Back to Forms</Link></p>
 
+      <FormChanges>
       <section className="box" aria-labelledby="form-h">
         {/* The state says "Signed" once, with its icon: the heading and the thanks don't say it again. */}
-        <h2 id="form-h">{step.kind === "consent" ? CONSENT_TEXT.heading : "This form"}</h2>
+        <h2 id="form-h">{step.kind === "consent" ? CONSENT_TEXT.heading : step.kind === "read" ? "Read and sign" : "This form"}</h2>
         {waived ? <StateWords state="waived" words={form.line.words} />
           : <StateWords state={step.kind === "complete" ? "done" : "todo"} words={stateWords} />}
         {due && <p className="help">{due.lead} <CalendarDate iso={form.line.dueOn!} />{due.tail}</p>}
@@ -82,12 +90,20 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
           </div>
         )}
 
+        {step.kind === "read" && (
+          <>
+            <FormWords>{renderBody(step.body, { fileHref: () => "" })}</FormWords>
+            <SignHere key={step.versionId} requestId={form.row.id} versionId={step.versionId} signingFor={signingFor} />
+          </>
+        )}
+
         {step.kind === "sign" && <SigningFrame requestId={form.row.id} frameUrl={step.frameUrl} origin={step.origin} title={form.line.title} />}
 
         {step.kind === "waiting" && (
-          <p className="help">{step.signedByYou ? "Thank you, you've signed. " : ""}{others.length > 0
-            ? <>It still needs {listed(others)} to sign. They can sign it from their own Forms page.</>
-            : <>It still needs another guardian to sign.</>}</p>
+          <SignedAnswer>{step.signedByYou ? "Thank you, you've signed. " : ""}{others.length > 0
+            ? view.here && step.signedByYou ? <>It still needs {listed(others)} to sign, and then we&apos;ll email you a copy.</>
+              : <>It still needs {listed(others)} to sign. They can sign it from their own Forms page.</>
+            : <>It still needs another guardian to sign.</>}</SignedAnswer>
         )}
 
         {step.kind === "sealing" && (
@@ -99,8 +115,10 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
 
         {step.kind === "complete" && (
           <>
-            <p className="help">Thank you! There&apos;s nothing more to do for this form.</p>
-            {parts > 0 ? (
+            <SignedAnswer>{record && step.signedByYou ? "Thank you! There's nothing more to do. We'll email you a copy." : "Thank you! There's nothing more to do for this form."}</SignedAnswer>
+            {record ? (
+              <div className="box-foot"><LinkButton variant="outlined" href={`/forms/${form.row.id}/record`}>Open the signed form</LinkButton></div>
+            ) : parts > 0 ? (
               <div className="box-foot">{Array.from({ length: parts }, (_, i) => (
                 <a key={i} className="btn btn-outlined" href={`/forms/${form.row.id}/signed${i === 0 ? "" : `?part=${i + 1}`}`} download="signed-form.pdf">
                   Download the signed form{parts > 1 ? ` (part ${i + 1})` : ""}
@@ -129,6 +147,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
 
         <Signers signers={view.signers} />
       </section>
+      </FormChanges>
     </main>
   );
 }

@@ -1,10 +1,10 @@
 "use client";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { ChoiceGroup } from "@/app/components/choice-group";
-import { Button, LinkButton } from "@/app/components/ui";
+import { Button, ConfirmDialog, LinkButton } from "@/app/components/ui";
 import { GroupTicks, reachOf, type GroupOffer } from "../group-ticks";
 
 // The forms of the season pages. No form `action` on a form with a field: React resets a form after one, and what was
@@ -82,6 +82,27 @@ export function NewSeasonForm({ lastName, create }: { lastName: string | null; c
       </div>
     </form>
   );
+}
+
+/** Delete this season, behind its dialog; once it is gone, on to Seasons, which says so. */
+export function DeleteSeason({ name, act }: { name: string; act: () => Promise<Done> }) {
+  const router = useRouter();
+  return (
+    <ConfirmDialog label="Delete this season" title={`Delete ${name}?`} cancelLabel="Keep it" busyLabel="Deleting…"
+      consequence="Its steps and requirements are deleted with it. This can't be undone."
+      act={async () => {
+        const r = await act();
+        if (r.ok) router.replace("/staff/seasons?deleted=1"); // so Back never opens the season that is gone
+        return r;
+      }} />
+  );
+}
+
+/** What Seasons says after a delete, taking the focus as any press's answer does. */
+export function SeasonDeleted() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  return <ActionOutcome state={{ ok: true, message: "The season is deleted." }} ref={ref} />;
 }
 
 /** A step's name and its optional dates. An empty date is no date. */

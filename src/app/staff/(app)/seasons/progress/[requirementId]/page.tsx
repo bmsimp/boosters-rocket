@@ -15,6 +15,7 @@ import { Notice } from "@/app/components/notice";
 import { BulkResults, BulkSelect, Drawer } from "@/app/components/ui";
 import { formatMoney } from "@/lib/cents";
 import { NOT_TRACKED_WORDS } from "@/lib/settings/payments";
+import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyProgressPage } from "@/app/staff/(app)/family-pages";
 import { OneButton, TextAction } from "../../forms";
 import { removeWaiverAction, setTicksAction, waiveAction } from "../../actions";
@@ -110,10 +111,11 @@ export default async function RequirementProgressPage({ params, searchParams }: 
             <button className="btn btn-outlined">Find</button>
           </form>
         )}
-        {canChange && ticked && shown.length > 0 && (
+        {shown.length > 0 && !untracked && (
           <div className="row-actions everyone-shown">
-            {anyUnticked && <OneButton label={`Tick everyone shown (${shown.length})`} pendingLabel="Ticking…" act={setTicksAction.bind(null, r.id, rosterTag, shownIds, true)} />}
-            {anyTicked && <OneButton label={`Untick everyone shown (${shown.length})`} pendingLabel="Unticking…" act={setTicksAction.bind(null, r.id, rosterTag, shownIds, false)} />}
+            {canChange && ticked && anyUnticked && <OneButton label={`Tick everyone shown (${shown.length})`} pendingLabel="Ticking…" act={setTicksAction.bind(null, r.id, rosterTag, shownIds, true)} />}
+            {canChange && ticked && anyTicked && <OneButton label={`Untick everyone shown (${shown.length})`} pendingLabel="Unticking…" act={setTicksAction.bind(null, r.id, rosterTag, shownIds, false)} />}
+            <DownloadListButton href={`/staff/seasons/progress/${r.id}/download`} find={typed} />
           </div>
         )}
         {counts.asked > 0 && shown.length === 0 && !untracked && <Notice tone="info">Nobody matches &quot;{typed}&quot;.</Notice>}

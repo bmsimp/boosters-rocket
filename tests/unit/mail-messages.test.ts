@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { changeCodeMessage, signinCodeMessage, welcomeMessage, emailChangeConfirmMessage, emailChangeNoticeMessage, staffEmailConfirmMessage, staffEmailNoticeMessage, testMessage, signedFormCopyMessage, formReminderMessage, volunteerSignupMessage,
-  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, signinResetMessage, clubMessageMail } from "@/lib/mail/messages";
+  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, signinResetMessage, clubMessageMail, guardianRequestAnsweredMessage } from "@/lib/mail/messages";
 
 const b = { clubName: "FZN <Band> Boosters", color: "#5b2a86" };
 /** A mail's own words: its text without the "Powered by" footer every mail ends with (tested on its own below). */
@@ -202,6 +202,17 @@ describe("mail messages", () => {
     for (const said of ["The club was asked to change the email you sign in to FZN <Band> Boosters with. Nothing changes until the new address is confirmed.",
       "If you didn't ask the club for this, please contact the club straight away."]) expect(notice.text).toContain(said);
     expect(notice.text).not.toMatch(/https?:\/\//);
+  });
+  it("tells a parent how their request for another guardian was answered, in the card's words, and never why or by whom (issue #275)", () => {
+    const link = "https://p.example.org/family";
+    const added = guardianRequestAnsweredMessage(b, "ana@example.com", { name: "Sam <Rivera>", added: true, link });
+    expect(added.subject).toBe("Your request was answered");
+    expect(ownText(added.text)).toContain("The club added Sam <Rivera>.");
+    expect(added.html).toContain("The club added Sam &lt;Rivera&gt;.");
+    const declined = guardianRequestAnsweredMessage(b, "ana@example.com", { name: "Sam Rivera", added: false, link });
+    expect(declined.subject).toBe(added.subject);
+    expect(ownText(declined.text)).toContain("The club didn't add Sam Rivera. Questions? Write to the club.");
+    for (const m of [added, declined]) { expect(m.text).toContain(link); expect(m.to).toBe("ana@example.com"); }
   });
   it("has a plain test message", () => {
     expect(testMessage(b, "admin@example.org").subject).toBe("Test email from FZN <Band> Boosters");

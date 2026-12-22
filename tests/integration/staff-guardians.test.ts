@@ -25,7 +25,9 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, formWithdrawal, guardian, parent, parentAuthSession, parentAuthUser, parentEmailChange, role, roleAssignment, roleRule, signinCode, student, type RequestSigner } from "@/lib/db/schema";
@@ -70,7 +72,9 @@ const rowsOf = async (parentId: string) => (await db.select({ g: guardian, custo
 /** The customer a guardian row's own link names, or null for a row with none. */
 const ownLinkOf = async (guardianId: string) => (await db.select({ customer: accountingLink.customerId }).from(accountingLink).where(eq(accountingLink.guardianId, guardianId)))[0]?.customer ?? null;
 const sessionsOf = async (authUserId: string) => db.select({ familyId: parentAuthSession.familyId }).from(parentAuthSession).where(eq(parentAuthSession.userId, authUserId));
-const familyPage = async (customer: string) => renderToStaticMarkup(await RosterEntryPage({ params: Promise.resolve({ id: String(await recordOfCustomer(customer, "family")) }) }));
+/** Drawn as the server draws it, a component that waits for a read (the line about health details) included. */
+const drawn = async (page: ReactNode) => (await new Response((await prerender(page)).prelude).text()).replaceAll("<!-- -->", "");
+const familyPage = async (customer: string) => drawn(await RosterEntryPage({ params: Promise.resolve({ id: String(await recordOfCustomer(customer, "family")) }) }));
 const personPage = async (id: string) => renderToStaticMarkup(await PersonPage({ params: Promise.resolve({ id }) }));
 /** The Portal sign-ins box alone, from its heading to the end of its section. */
 const signinsBox = (html: string) => html.slice(html.indexOf('id="entry-signins-h"'), html.indexOf("</section>", html.indexOf('id="entry-signins-h"')));
@@ -239,7 +243,7 @@ describe("staff manage a family's guardians", () => {
       const html = familiesBox(await personPage(hal.id));
       expect(html).toContain("Hand Family");
       expect(html).toContain(href);
-      expect(renderToStaticMarkup(await RosterEntryPage({ params: Promise.resolve({ id: String(hand!.id) }) }))).toContain("This family is inactive");
+      expect(await drawn(await RosterEntryPage({ params: Promise.resolve({ id: String(hand!.id) }) }))).toContain("This family is inactive");
     });
 
     it("reinstates the person's closed row in that family instead of making another, once staff say it is them, and says so", async () => {

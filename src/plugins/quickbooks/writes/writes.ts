@@ -14,6 +14,7 @@ import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
 import { accountingLink, family, familyMoney, guardian, jobRun, parent, qboCustomer, qboCustomerType, student, writeQueue, type QueuedWrite, type RosterRole, type RosterWrite } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { deleteHealthOf, deleteHealthOfFamily, ROSTER_ACTOR } from "@/lib/student-health/delete";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, NO_TOKEN, qboCreateCustomer, qboCustomerById, qboMoveCustomer, qboRenameCustomer, qboSetCustomerActive, qboUpdateCustomerContact,
   qboUpdateCustomerEmail } from "@/plugins/quickbooks/connection/client";
@@ -657,6 +658,7 @@ export async function changeOwnRecord(tx: Tx, w: RosterWrite, customerId: string
     const set = w.op === "rename" ? (f.name === w.name ? null : { name: w.name }) : f.active ? { active: false } : null;
     if (set === null) return null;
     await tx.update(family).set({ ...set, updatedAt: now }).where(eq(family.id, familyId));
+    if ("active" in set) await deleteHealthOfFamily(tx, familyId, { actor: ROSTER_ACTOR });
     return { kind: "family", familyId: String(familyId), set };
   }
   const studentId = o.studentId !== undefined ? o.studentId : await studentLinkedTo(w.qboId, tx);
@@ -672,6 +674,7 @@ export async function changeOwnRecord(tx: Tx, w: RosterWrite, customerId: string
   if (w.op === "move") return null;
   if (!s.active) return null;
   await tx.update(student).set({ active: false, updatedAt: now }).where(eq(student.id, studentId));
+  await deleteHealthOf(tx, [studentId], { reason: "inactive", actor: ROSTER_ACTOR });
   return { kind: "student", studentId: String(studentId), set: { active: false } };
 }
 
@@ -2457,6 +2460,7 @@ export async function changeInPortal(ask: PortalChange, rosterTag: string, o: Wr
       const now = new Date();
       if (under.length) await tx.update(student).set({ active: false, updatedAt: now }).where(inArray(student.id, under.map((s) => s.id)));
       await tx.update(family).set({ active: false, updatedAt: now }).where(eq(family.id, f.id));
+      await deleteHealthOfFamily(tx, f.id, { actor: o.actor, ip: o.ip });
       await audit("roster.record.made_inactive", "family", String(f.id), { active: true }, { kind: "family", familyId: String(f.id), students: under.map((s) => String(s.id)) });
       return { ok: true, message: under.length ? `Made ${familyName} inactive in the portal, with ${under.length === 1 ? "its student" : `its ${under.length} students`}.` : `Made ${familyName} inactive in the portal.` };
     }
@@ -2480,6 +2484,7 @@ export async function changeInPortal(ask: PortalChange, rosterTag: string, o: Wr
       return { ok: true, message: `Renamed ${name.name} in the portal.` };
     }
     await tx.update(student).set({ active: false, updatedAt: new Date() }).where(eq(student.id, s.id));
+    await deleteHealthOf(tx, [s.id], { reason: "inactive", actor: o.actor, ip: o.ip });
     await audit("roster.record.made_inactive", "student", String(s.id), { active: true }, { kind: "student", studentId: String(s.id), familyId: String(s.familyId) });
     return { ok: true, message: `Made ${recordNameWords(s.name, "student")} inactive in the portal.` };
   });
@@ -4534,6 +4539,7 @@ async function takeInactive(kind: "family" | "student", recordId: string, stamp:
     const now = new Date();
     if (under.length) await tx.update(student).set({ active: false, updatedAt: now }).where(inArray(student.id, under.map((s) => s.id)));
     await tx.update(family).set({ active: false, updatedAt: now }).where(eq(family.id, r.familyId));
+    await deleteHealthOfFamily(tx, r.familyId, { actor: o.actor, ip: o.ip });
     for (const s of under) {
       await audit("student", String(s.id), { kind: "student", studentId: String(s.id), familyId: String(r.familyId), customerQboId: s.customer, withFamily: true, replaced: replacedOf(s.customer) });
     }

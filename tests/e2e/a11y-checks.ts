@@ -154,7 +154,7 @@ export function layoutProblems(minTarget: number): LayoutProblem[] {
   const controls = document.querySelectorAll<HTMLElement>(
     "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=tab], [tabindex]:not([tabindex='-1'])");
   for (const control of controls) {
-    if (control.closest("[inert], [hidden]")) continue;
+    if (control.closest("[inert], [hidden], dialog:not([open])")) continue; // a closed dialog draws nothing to tap
     let target: HTMLElement = control;
     let r = control.getBoundingClientRect();
     if (control instanceof HTMLInputElement && r.width <= 1 && r.height <= 1) {
