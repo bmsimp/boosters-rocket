@@ -162,14 +162,17 @@ export function RequirementForm({ kinds, kind, initial, perStudent = true, add, 
   // A question's choices: typed one on each line for a new one, each with its own field once it is made.
   const [lines, setLines] = useState("");
   const [choices, setChoices] = useState<ChoiceRow[]>(() => (initial?.question?.choices ?? []).map((c, key) => ({ ...c, key })));
+  // The choices as the page showed them, sent back so a save never undoes what someone else changed meanwhile.
+  const [shown, setShown] = useState(() => (initial?.question?.choices ?? []).flatMap((c) => (c.id === null ? [] : [{ id: c.id, label: c.label }])));
   const [help, setHelp] = useState(initial?.question?.help ?? "");
   const volunteer = chosenKind === "volunteer", asks = chosenKind === "question";
   const [state, run, pending] = useActionState(async () => {
     const fields: RequirementFields = { title, required, amount: volunteer ? Number(amount) : null, amountUnit: volunteer ? unit : null, dueOn: dueOn || null,
-      question: asks ? { help: help || null, choices: add ? lines.split("\n").map((label) => ({ id: null, label })) : choices.map((c) => ({ id: c.id, label: c.label })) } : null };
+      question: asks ? { help: help || null, choices: add ? lines.split("\n").map((label) => ({ id: null, label })) : choices.map((c) => ({ id: c.id, label: c.label })), ...(add ? {} : { shown }) } : null };
     const r: Done & { choices?: { id: string; label: string }[] } = await safely(() => (add ? add(chosenKind, appliesTo, fields) : save!(fields)), failed);
     if (r.ok && add) { setTitle(""); setDueOn(""); setLines(""); setHelp(""); }
     // The choices as saved, each with its id: a new one is then changed, not added again, by the next save.
+    if (r.ok && r.choices) setShown(r.choices.map((c) => ({ id: c.id, label: c.label })));
     if (r.ok && r.choices) setChoices((old) => r.choices!.map((c, i) => ({ ...c, key: old.filter((x) => x.label.trim() !== "")[i]?.key ?? 1000 + i })));
     return r;
   }, null);

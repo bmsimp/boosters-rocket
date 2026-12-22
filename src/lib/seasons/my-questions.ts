@@ -137,8 +137,9 @@ export async function saveMyAnswers(ctx: ParentCtx, raw: unknown): Promise<SaveR
     for (const { item, r, student, subject } of found) {
       const name = student ? `${r.title}, for ${firstName(student.name) ?? student.name}` : r.title;
       const row = answers.get(pairKey(r.id, subject)), stands = row?.choiceId ?? null;
-      // Left as the page showed it, or answered the same by the other guardian meanwhile: nothing to write.
-      if (item.choiceId === item.seen) continue;
+      // Left as the page showed it: nothing to write, but when another answer stands by now the page says so.
+      if (item.choiceId === item.seen) { if (stands !== item.seen) refused.push(`${name}: ${ANSWERED_SINCE}`); continue; }
+      // Answered the same by the other guardian meanwhile.
       if (item.choiceId === stands) { saved.push({ key: answerKey(item), name }); continue; }
       if (isClosed(r.dueOn, today)) { refused.push(`${name}: ${row ? CLOSED_ANSWERED : CLOSED_UNANSWERED}`); continue; }
       if (stands !== item.seen) { refused.push(`${name}: ${ANSWERED_SINCE}`); continue; }

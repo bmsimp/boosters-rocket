@@ -68,7 +68,8 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   // A question's list is also filtered by its answer: one of its choices, or "none"; anything else is every choice.
   const choice = answers && typeof sp.choice === "string" && (sp.choice === "none" || answers.choices.some((c) => c.id === sp.choice)) ? sp.choice : "";
   const shown = rows.filter((row) => (!q || row.name.toLowerCase().includes(q) || row.familyName.toLowerCase().includes(q))
-    && (!choice || (row.answer?.choiceId ?? "none") === choice));
+    // Someone whose answer is being given stays in the list, so the form's own answer isn't lost with their row.
+    && (!choice || (row.answer?.choiceId ?? "none") === choice || String(row.id) === sp.answer));
   const many = r.appliesTo === "family" ? "Families" : "Students";
   /** Answering for one of them, or changing their answer, in a Drawer: after the due date too, when only staff can. */
   const answerDrawer = (id: string, name: string, answer: LeftRow["answer"]) => answers && (

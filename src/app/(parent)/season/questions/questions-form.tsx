@@ -46,9 +46,9 @@ export function QuestionsForm({ groups, today }: { groups: MyQuestions["groups"]
 
   const control = (q: MyQuestion) => {
     const k = keyOf(q), pick = pickOf(q);
-    const byClub = q.answer?.byClub && pick === q.answer.choiceId ? q.answer : null;
-    const hint = (q.help || q.dueOn || byClub)
-      ? <>{q.help && `${sentence(q.help)} `}{q.dueOn && <>Due <CalendarDate iso={q.dueOn} />. </>}{byClub && `${chose(byClub)}.`}</> : undefined;
+    // The answer that stands, in words, also while another is picked and not saved yet.
+    const hint = (q.help || q.dueOn || q.answer)
+      ? <>{q.help && `${sentence(q.help)} `}{q.dueOn && <>Due <CalendarDate iso={q.dueOn} />. </>}{q.answer && `${chose(q.answer)}.`}</> : undefined;
     const label = `${q.title}${q.required ? "" : " (optional)"}`;
     const set = (v: string) => setPicks((old) => ({ ...old, [k]: v }));
     return q.choices.length <= TILES_MAX

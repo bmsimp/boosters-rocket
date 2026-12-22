@@ -37,9 +37,10 @@ type RequirementFields = { title: string; required: boolean; amount: number | nu
 // A question's help and choices: a choice kept carries its id, a new one none. How many and how long, the library says in words.
 const questionFields = (v: unknown): v is QuestionInput => {
   if (typeof v !== "object" || v === null) return false;
-  const { help, choices } = v as Record<string, unknown>;
-  return (help === null || str(help, TEXT_MAX)) && Array.isArray(choices) && choices.length <= 500
-    && choices.every((c: unknown) => typeof c === "object" && c !== null && ((c as { id?: unknown }).id === null || uuid((c as { id?: unknown }).id)) && str((c as { label?: unknown }).label, TEXT_MAX));
+  const { help, choices, shown } = v as Record<string, unknown>;
+  const labelled = (c: unknown) => typeof c === "object" && c !== null && str((c as { label?: unknown }).label, TEXT_MAX);
+  return (shown === undefined || (Array.isArray(shown) && shown.length <= 500 && shown.every((c: unknown) => labelled(c) && uuid((c as { id?: unknown }).id)))) && (help === null || str(help, TEXT_MAX)) && Array.isArray(choices) && choices.length <= 500
+    && choices.every((c: unknown) => labelled(c) && ((c as { id?: unknown }).id === null || uuid((c as { id?: unknown }).id)));
 };
 const requirementFields = (v: unknown): v is RequirementFields => {
   if (typeof v !== "object" || v === null) return false;
@@ -50,7 +51,7 @@ const requirementFields = (v: unknown): v is RequirementFields => {
 };
 // Only the fields named here go on: an object from the browser can carry anything else.
 const fieldsOf = (f: RequirementFields): RequirementInput => ({ title: f.title, required: f.required, amount: f.amount, amountUnit: f.amountUnit, dueOn: f.dueOn,
-  question: f.question ? { help: f.question.help, choices: f.question.choices.map((c) => ({ id: c.id, label: c.label })) } : null });
+  question: f.question ? { help: f.question.help, choices: f.question.choices.map((c) => ({ id: c.id, label: c.label })), shown: f.question.shown?.map((c) => ({ id: c.id, label: c.label })) } : null });
 
 /* ---- Seasons ---- */
 

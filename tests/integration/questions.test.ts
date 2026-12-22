@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { asParent, asStaff, renderPage, revalidatedPaths, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, requirement, requirementAnswer, requirementCover, requirementProgress, season, student } from "@/lib/db/schema";
+import { auditLog, requirement, requirementAnswer, requirementCover, requirementProgress, season, setting as settingRow, student } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
+import { calendarDayIn } from "@/lib/settings/club";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import type { AnswerInput } from "@/lib/seasons/my-questions";
 import { saveAnswersAction } from "@/app/(parent)/season/questions/actions";
@@ -74,6 +75,8 @@ describe("a parent answers", () => {
     expect(revalidatedPaths()).toEqual(["/season/questions", "/season", "/calendar", "/"]);
     expect(await saveAnswersAction([pick(sizeId, aurelio, size("Adult M"), size("Adult M")), pick(sizeId, azalea, size("Youth M")), pick(rideId, null, ride("The bus"))]))
       .toEqual({ ok: true, message: "Saved.", saved: [`${sizeId}|${azalea}`, `${rideId}|family`] });
+    // Still open, each control says what stands.
+    expect(text(await renderPage(QuestionsPage))).toContain("Due 2099-08-06 . You chose Adult M.");
     const stored = await ours(now);
     expect(stored).toHaveLength(3);
     for (const row of stored) expect(row).toMatchObject({ answeredByParent: a.identity.parentId, answeredByStaff: null });
@@ -179,6 +182,43 @@ describe("a parent answers", () => {
     // The same answer from the other guardian is simply saved.
     expect(await saveAnswersAction([pick(sizeId, aurelio, size("Adult M"))])).toMatchObject({ ok: true });
     expect(await audits("season.answer.save")).toHaveLength(1);
+    // Left as this page showed it while staff changed it: said too, or "Saved." would stand beside the old answer.
+    asStaff(await staffWith("ticks@example.org", ["Season.Progress.Read", "Season.Progress.ReadWrite"]));
+    expect(await answerForAction(sizeId, await currentRosterTag(), aurelio, size("Adult S"), size("Adult M"))).toMatchObject({ ok: true });
+    asParent(a.identity);
+    expect(await saveAnswersAction([pick(sizeId, aurelio, size("Adult M"), size("Adult M"))])).toEqual({ ok: false, saved: [], errors: [`${SIZE}, for Aurelio: Someone answered this since you opened the page. Reload it to see.`] });
+    expect((await ours(now)).map((r) => r.choiceId)).toEqual([size("Adult S")]);
+  });
+
+  it("the due date is the club's own day, wherever the club is", async () => {
+    const { a, sizeId, size, pick } = await asking();
+    const [aurelio, azalea] = [await S(AURELIO!.qboId), await S(AZALEA!.qboId)];
+    asParent(a.identity);
+    // At any moment one of these two is on another date than UTC.
+    for (const [timeZone, who] of [["Etc/GMT+12", aurelio], ["Pacific/Kiritimati", azalea]] as const) {
+      await db.insert(settingRow).values({ key: "club", value: { timeZone } }).onConflictDoUpdate({ target: settingRow.key, set: { value: { timeZone } } });
+      const today = calendarDayIn(timeZone), yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
+      await due(sizeId, yesterday);
+      expect(await saveAnswersAction([pick(sizeId, who, size("Adult M"))]), timeZone).toMatchObject({ ok: false, saved: [] });
+      await due(sizeId, today);
+      expect(await saveAnswersAction([pick(sizeId, who, size("Adult M"))]), timeZone).toMatchObject({ ok: true });
+    }
+  });
+
+  it("a choice staff take out while the answer is on its way is not saved", async () => {
+    const { a, now, sizeId, size, pick } = await asking();
+    const aurelio = await S(AURELIO!.qboId), chosen = size("Adult M");
+    asParent(a.identity);
+    let save: ReturnType<typeof saveAnswersAction> | undefined, settled = false;
+    await db.transaction(async (tx) => {
+      const [r] = await tx.select().from(requirement).where(eq(requirement.id, sizeId)).for("update");
+      await tx.update(requirement).set({ question: { ...r!.question!, choices: r!.question!.choices.filter((c) => c.id !== chosen) } }).where(eq(requirement.id, sizeId));
+      save = saveAnswersAction([pick(sizeId, aurelio, chosen)]).finally(() => { settled = true; });
+      await new Promise((done) => setTimeout(done, 1000));
+      expect(settled).toBe(false); // it waits for the staff change
+    });
+    expect(await save).toEqual(BROWSER);
+    expect(await ours(now)).toEqual([]);
   });
 
   it("a student who moves family takes the answer along, and the old family no longer sees it", async () => {
@@ -263,6 +303,8 @@ describe("staff read the answers", () => {
     expect(none).toContain(AZALEA!.name);
     expect(none).not.toContain(AURELIO!.name);
     expect(text(await progress(sizeId, { choice: size("Youth M") }))).toContain("Nobody has that choice.");
+    // Whoever is being answered for stays while their form is open, though the filter no longer names them.
+    expect(text(await progress(sizeId, { choice: "none", answer: await S(AURELIO!.qboId) }))).toContain(AURELIO!.name);
     // Anything else in the address is every choice.
     expect(text(await progress(sizeId, { choice: "'; drop" }))).toContain(AZALEA!.name);
     // One family's page: the answer under where it stands.
@@ -321,12 +363,17 @@ describe("staff write a question", () => {
     const admin = await seedStaff({ email: "admin@example.org", admin: true });
     asStaff(admin);
     const had = (await setting(sizeId)).choices;
-    const save = (choices: { id: string | null; label: string }[]) => updateRequirementAction(sizeId, { ...FIELDS, question: { help: null, choices } });
+    const save = async (choices: { id: string | null; label: string }[], shown?: { id: string; label: string }[]) => updateRequirementAction(sizeId, { ...FIELDS, question: { help: null, choices, shown: shown ?? (await setting(sizeId)).choices } });
     expect(await save(had.filter((c) => c.label !== "Adult M"))).toEqual({ ok: false, errors: ["1 student chose Adult M. Change that answer first."] });
     // Reordered, one renamed, one nobody picked removed, one added: ids stand.
     const m = had.find((c) => c.label === "Adult M")!, youth = had.find((c) => c.label === "Youth M")!;
     const r = await save([{ id: m.id, label: "Adult Medium" }, youth, { id: null, label: "Adult XL" }]);
     expect(r).toMatchObject({ ok: true, choices: [{ id: m.id, label: "Adult Medium" }, youth, { label: "Adult XL" }] });
+    expect((await setting(sizeId)).choices.map((c) => c.label)).toEqual(["Adult Medium", "Youth M", "Adult XL"]);
+    // A page opened before that would take Adult XL out again and bring the old words back: refused, whatever it changes.
+    const since = { ok: false, errors: ["The choices have changed since this page was opened. Reload the page."] };
+    expect(await save([m, youth], had)).toEqual(since);
+    expect(await updateRequirementAction(sizeId, { ...FIELDS, question: { help: null, choices: [m, youth] } })).toEqual(since);
     expect((await setting(sizeId)).choices.map((c) => c.label)).toEqual(["Adult Medium", "Youth M", "Adult XL"]);
     expect(text(await progress(sizeId))).toContain(`Done Adult Medium`);
     await due(sizeId, PAST);
