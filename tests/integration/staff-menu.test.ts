@@ -51,11 +51,18 @@ describe("the staff menu", () => {
     await asAdmin();
     expect(await entries()).toEqual([
       "Home",
-      "Families: Roster, Parents, Accounting links, Messages",
+      "Families: Roster, Parents, Groups, Accounting links, Messages",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Money: Balances, Reconciliation",
       "Settings",
     ]);
+  });
+
+  it("draws every page's entry with its icon", async () => {
+    await asAdmin();
+    const links = [...(await menu()).matchAll(/<a\b[^>]*>.*?<\/a>/g)].map((m) => m[0]);
+    expect(links.length).toBeGreaterThan(10);
+    expect(links.filter((l) => !l.includes("<svg"))).toEqual([]);
   });
 
   it("draws each group with its name over its pages, always open, with nothing to open or close", async () => {
@@ -137,14 +144,14 @@ describe("the staff menu", () => {
   it("shows Reconciliation with the roster, to anyone who may read it, and nothing of the seasons", async () => {
     await staffWith("Roster.Read");
     const nav = await menu();
-    expect(await entries()).toEqual(["Home", "Families: Roster", "Money: Reconciliation"]);
+    expect(await entries()).toEqual(["Home", "Families: Roster, Groups", "Money: Reconciliation"]);
     for (const entry of [SEASONS, PROGRESS, HEALTH, BALANCES, VOLUNTEERING, CREDIT, SIGNED, SETTINGS]) expect(nav).not.toContain(entry);
     expect(nav).toContain(RECONCILIATION);
   });
 
   it("shows Accounting links only to someone who holds both the linking permission and Roster.Read, as the page asks", async () => {
     await staffWith("Accounting.Link.ReadWrite", "Roster.Read");
-    expect(await entries()).toEqual(["Home", "Families: Roster, Accounting links", "Money: Reconciliation"]);
+    expect(await entries()).toEqual(["Home", "Families: Roster, Groups, Accounting links", "Money: Reconciliation"]);
     await resetDb();
     await staffWith("Accounting.Link.ReadWrite");
     expect(await menu()).not.toContain(LINKS);
@@ -264,14 +271,14 @@ describe("the phone's tab bar and the group hubs", () => {
     expect(await tabBar()).toEqual(["Home /staff", "Families /staff/families", "Season /staff/season", "Settings /staff/settings"]);
     expect(await entries()).toEqual([
       "Home",
-      "Families: Roster, Parents, Messages",
+      "Families: Roster, Parents, Groups, Messages",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Settings",
     ]);
     const nav = await menu();
     for (const entry of [LINKS, BALANCES, RECONCILIATION]) expect(nav).not.toContain(entry);
     const hub = await renderPage(FamiliesHub);
-    expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/roster", "/staff/parents", "/staff/messages"]);
+    expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/roster", "/staff/parents", "/staff/groups", "/staff/messages"]);
     expect(hub).not.toContain("customer in the books");
     // The Money hub is QuickBooks' page: not there at all, rather than refused.
     expect(await pageOutcome(MoneyHub)).toEqual({ notFound: true });

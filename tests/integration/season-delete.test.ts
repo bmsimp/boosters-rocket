@@ -3,7 +3,7 @@ import { asStaff, pageOutcome, renderPage, revalidatedPaths } from "../helpers/s
 import { asc, eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import {
-  auditLog, buyout, requirement, requirementCover, requirementProgress, role, roleAssignment, roleRule, season, seasonStep, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile,
+  auditLog, buyout, clubGroup, clubGroupMember, requirement, requirementCover, requirementCoverGroup, requirementProgress, role, roleAssignment, roleRule, season, seasonStep, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile,
   volunteerCredit, volunteerShift, volunteerShiftRequirement, volunteerSignup,
 } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
@@ -18,6 +18,8 @@ import { seedSeason, type SeededSeason } from "../helpers/season";
 import { subjectColumns } from "../helpers/app-records";
 import { seedCheckIn, seedEvent, seedOutsideCredit, seedSignup } from "../helpers/volunteer";
 import { seedBuyout } from "../helpers/buyouts";
+import { seedClubGroup } from "../helpers/calendar";
+import { askGroups } from "../helpers/groups";
 import { formSetting, seedConsent, seedEvidence, seedRequest } from "../helpers/forms";
 
 /**
@@ -38,7 +40,7 @@ const withRole = async (email: string, patterns: string[]): Promise<Staff> => {
 /** Everything a delete could touch, to prove a refusal changed nothing. */
 const everything = async () => JSON.stringify([
   await db.select().from(season).orderBy(asc(season.id)), await db.select().from(seasonStep).orderBy(asc(seasonStep.id)), await db.select().from(requirement).orderBy(asc(requirement.id)),
-  await db.select().from(requirementCover), await db.select().from(requirementProgress), await db.select().from(signatureRequest).orderBy(asc(signatureRequest.id)), await db.select().from(signatureConsent),
+  await db.select().from(requirementCover), await db.select().from(requirementCoverGroup), await db.select().from(requirementProgress), await db.select().from(signatureRequest).orderBy(asc(signatureRequest.id)), await db.select().from(signatureConsent),
   await db.select().from(signedFormEvidence), await db.select({ id: signedFormFile.id }).from(signedFormFile), await db.select().from(volunteerShiftRequirement), await db.select().from(volunteerSignup),
   await db.select().from(volunteerCredit), await db.select().from(buyout), await db.select().from(auditLog)]);
 
@@ -78,6 +80,17 @@ describe("Delete this season", () => {
     expect((await audits("season.delete"))[0]).toMatchObject({ targetType: "season", targetId: s.seasonId, actorId: setter.id, permission: "Season.Steps.ReadWrite", before: { name: "Mistake", steps: [] }, after: null });
     expect(textOf(await renderPage(SeasonsPage, { searchParams: { deleted: "1" } }))).toContain("The season is deleted.");
     expect(textOf(await renderPage(SeasonsPage))).not.toContain("is deleted");
+  });
+
+  it("takes a requirement asked of groups with it, keeps the groups, and the audit row names them and not who is in them", async () => {
+    const s = await seedSpring(), brass = await seedClubGroup("Brass", ["12", "13"]);
+    await askGroups(s.fitting, [brass]);
+    expect(await deleteSeasonAction(s.seasonId)).toEqual({ ok: true, message: "Spring 2027 is deleted." });
+    expect(await db.select().from(requirementCoverGroup)).toEqual([]);
+    expect((await db.select().from(clubGroup)).map((g) => [g.id, g.active])).toEqual([[brass, true]]);
+    expect(await db.select().from(clubGroupMember)).toHaveLength(2);
+    const [row] = await audits("season.delete"), { steps } = row!.before as { steps: { requirements: { title: string; subjectIds: string[]; groupIds?: string[] }[] }[] };
+    expect(steps.flatMap((x) => x.requirements).map((r) => [r.title, r.subjectIds, r.groupIds])).toContainEqual(["Fitting", [], [brass]]);
   });
 
   it("takes its steps, requirements, chosen lists, shift links and unopened forms with it, and the audit row keeps them", async () => {
