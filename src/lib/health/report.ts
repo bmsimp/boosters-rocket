@@ -39,7 +39,7 @@ import { env } from "@/env";
 export type HealthState = "ok" | "attention" | "off";
 export type HealthLine = {
   key: "database" | "worker" | "cleanup" | "quickbooks" | "money" | "mail" | "forms" | "parents" | "due_reminders" | "backup" | "version"
-    | "buyout_check" | "volunteer_reminders" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "push" | "square" | "email_words";
+    | "buyout_check" | "volunteer_reminders" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "push" | "square" | "email_words" | "outside_calendars";
   title: string;
   /** "ok": working. "attention": something a person should look at. "off": not set up or switched off, which may be by choice. */
   state: HealthState;

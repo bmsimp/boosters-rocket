@@ -2448,3 +2448,61 @@ export const qboStoreInvoice = pgTable("qbo_store_invoice", {
   check("qbo_store_invoice_made", sql`${t.state} in ('being_invoiced', 'refused', 'stuck', 'ended', 'voided') or ${t.invoiceQboId} is not null`),
   check("qbo_store_invoice_pay_url", sql`${t.payUrl} is null or (${t.payUrl} like 'https://%' and char_length(${t.payUrl}) <= 2000)`),
 ]);
+
+/**
+ * A public calendar from outside the club, a school's or a district's (the outside calendars plugin's:
+ * docs/superpowers/specs/2026-12-21-outside-calendars-design.md, section 7). Its address is sealed, since a school's may
+ * carry a token; pages, Health and the audit log name its host alone. `shown_at` null: families see none of it.
+ * `failures` counts the reads failed in a row and `last_code` says why the last one did (src/plugins/outside-calendars/job.ts).
+ */
+export const outsideCalendar = pgTable("outside_calendar", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  addressCiphertext: text("address_ciphertext").notNull(),
+  addressKeyId: text("address_key_id").notNull(),
+  host: text("host").notNull(),
+  shownAt: timestamp("shown_at", { withTimezone: true }),
+  triedAt: timestamp("tried_at", { withTimezone: true }),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  failures: integer("failures").notNull().default(0),
+  lastCode: text("last_code"),
+  eventsFound: integer("events_found").notNull().default(0),
+  eventsLeftOff: integer("events_left_off").notNull().default(0),
+  addedBy: uuid("added_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  check("outside_calendar_name_length", sql`char_length(${t.name}) between 1 and 120`),
+  check("outside_calendar_counts", sql`${t.failures} >= 0 and ${t.eventsFound} >= 0 and ${t.eventsLeftOff} >= 0`),
+  check("outside_calendar_code_while_failing", sql`(${t.failures} = 0) = (${t.lastCode} is null)`),
+]);
+
+/**
+ * The portal's copy of an outside calendar's events, on the club's clock and in plain text: a cache, replaced whole at
+ * each read. `key` is a hash of the calendar, the event's id in the file and a repeat's original start, so an event
+ * keeps its page's address when it is renamed or moved. A timed event may have no end; a title may be empty.
+ */
+export const outsideCalendarEvent = pgTable("outside_calendar_event", {
+  key: text("key").primaryKey(),
+  calendarId: uuid("calendar_id").notNull().references(() => outsideCalendar.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  place: text("place").notNull(),
+  details: text("details").notNull(),
+  startsOn: date("starts_on", { mode: "string" }).notNull(),
+  endsOn: date("ends_on", { mode: "string" }).notNull(),
+  allDay: boolean("all_day").notNull(),
+  startsAt: time("starts_at"),
+  endsAt: time("ends_at"),
+  cancelled: boolean("cancelled").notNull(),
+}, (t) => [
+  index("outside_calendar_event_calendar_ix").on(t.calendarId, t.startsOn),
+  check("outside_calendar_event_days", sql`${t.endsOn} >= ${t.startsOn}`),
+  check("outside_calendar_event_times", sql`(${t.allDay} and ${t.startsAt} is null and ${t.endsAt} is null) or (not ${t.allDay} and ${t.startsAt} is not null and (${t.endsAt} is not null or ${t.endsOn} = ${t.startsOn}))`),
+]);
+
+/** A title staff leave out of an outside calendar: every event of that calendar with it is hidden from families (slice 2). */
+export const outsideCalendarLeftOut = pgTable("outside_calendar_left_out", {
+  calendarId: uuid("calendar_id").notNull().references(() => outsideCalendar.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  createdAt: created(),
+}, (t) => [primaryKey({ columns: [t.calendarId, t.title] })]);
