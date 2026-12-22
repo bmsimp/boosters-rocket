@@ -45,3 +45,18 @@ test("Payments answers not found and keeps the club bar and the tabs", async ({ 
   await expect(mainNav(page).getByRole("link")).toHaveText(navWords(page));
   await expect(page.getByRole("main")).not.toContainText("QZ-1041");
 });
+
+// A club that never had books has no membership shape stored; the seeded club keeps one, so it is taken away here.
+test("with no membership shape ever stored, Home and Family list the family's students", async ({ page }) => {
+  const [shape] = await sql`DELETE FROM setting WHERE key = 'membership.shape' RETURNING value`;
+  try {
+    for (const path of ["/", "/family"]) {
+      const res = await page.goto(path);
+      expect(res?.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
+      await expect(page.getByRole("region", { name: "Your students" })).toContainText("Xochitl Quetzalcoatl");
+    }
+  } finally {
+    await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape!.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
+  }
+});

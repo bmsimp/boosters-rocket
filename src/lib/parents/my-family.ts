@@ -16,7 +16,7 @@ import { sessionFamily } from "@/lib/families/session-family";
 import { recordNameWords } from "@/lib/families/words";
 import type { ContactValues } from "./contact-fields";
 import { fieldSignsIn } from "./email-field";
-import { recordLinks } from "@/plugins";
+import { accountingOn, recordLinks } from "@/plugins";
 import type { MembershipShape } from "@/plugins/types";
 
 /**
@@ -38,7 +38,10 @@ export type MyDetailsShown = MyContact & { email: string; edits: "own" | "family
 export type MyFamily = {
   /** The family's name as its record holds it, in words when the portal knows none (in a flat club, the member's own name). */
   name: string;
-  /** The family's active students, by name. Null when the membership shape lists no students: the page says nothing rather than guess. */
+  /**
+   * The family's active students, by name: the portal's own, whatever the club's books say. Null means the family has
+   * no active student and the club's books don't say it keeps any, so a page leaves its students section out.
+   */
   students: MyStudent[] | null;
   /**
    * The signed-in person's name and sign-in address with the phone the portal holds for them: their own, or, in books
@@ -93,10 +96,18 @@ export async function readMyDetails(ctx: ParentCtx, shape: MembershipShape | nul
 }
 
 /**
+ * Whether a family with no active student is told so. Yes with no accounting plugin on, whatever shape an earlier one
+ * left stored, and with books that name a student type. No while the books that are on name none, or have no shape yet.
+ */
+async function booksKeepStudents(shape: MembershipShape | null): Promise<boolean> {
+  return (await accountingOn()) === null || (shape?.kind === "layered" && shape.studentTypeId !== null);
+}
+
+/**
  * The signed-in parent's family, or null when its record is not active: the page says the club hasn't finished
  * setting the family up, whatever the reason. Its name and its active students are the app's own records, read by
- * ctx.familyId alone. Students are listed only while the membership shape says who is a student (a layered shape with
- * a student type); otherwise `students` is null.
+ * ctx.familyId alone. The membership shape never hides a student the portal keeps: it says only whether a family with
+ * none has an empty list or no list (booksKeepStudents()).
  *
  * `me` is the person's name and sign-in address with the phone the portal holds (the person's own, or the family's in
  * books with no parent type): the portal's own records alone, for every guardian the gate let in. Neither the roster
@@ -105,7 +116,7 @@ export async function readMyDetails(ctx: ParentCtx, shape: MembershipShape | nul
 export async function loadMyFamily(ctx: ParentCtx): Promise<MyFamily | null> {
   const [records, shape] = await Promise.all([sessionFamily(ctx.familyId), recordLinks().shape()]);
   if (records === null) return null;
-  const students = shape?.kind === "layered" && shape.studentTypeId !== null ? records.students.map((s) => ({ id: s.id, name: s.name })) : null;
+  const students = records.students.length > 0 || (await booksKeepStudents(shape)) ? records.students.map((s) => ({ id: s.id, name: s.name })) : null;
   const details = await readMyDetails(ctx, shape);
   const edits = whoseDetails(shape) === "family" ? "family" : "own";
   const me: MyDetailsShown = { name: details?.name ?? ctx.name, email: ctx.email, phone: details?.values.phone || null, edits };
