@@ -22,7 +22,7 @@ import { auditLog, parentAuthSession, parentAuthUser, pushSubscription, setting 
 import { env } from "@/env";
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import { loadMyFamily } from "@/lib/parents/my-family";
-import { PUSH_KEYS_KEY, pushPublicKey } from "@/lib/push/keys";
+import { PUSH_KEYS_KEY, preparePushKeys, pushPublicKey } from "@/lib/push/keys";
 import { OFFER_COOKIE } from "@/lib/push/offer";
 import { PARTS_SETTING } from "@/lib/settings/parts";
 import ParentHome from "@/app/(parent)/page";
@@ -55,7 +55,8 @@ async function home(identity: ParentIdentity) {
 const setVolunteering = (volunteering: boolean) => db.insert(setting).values({ key: PARTS_SETTING, value: { forms: true, volunteering } })
   .onConflictDoUpdate({ target: setting.key, set: { value: { forms: true, volunteering } } });
 
-beforeEach(async () => { await resetDb(); });
+// The keys as the worker leaves them at its first wake.
+beforeEach(async () => { await resetDb(); await preparePushKeys(); });
 
 describe("when Home offers notifications", () => {
   it("offers them below To do and above the rest, given only the public key and whether volunteering is in use", async () => {
@@ -107,12 +108,20 @@ describe("when Home offers notifications", () => {
 
   it("offers nothing when the push key can't be read, and Home still works", async () => {
     const { a } = await seedTwoFamilies();
-    await pushPublicKey();
     const [row] = await db.select().from(setting).where(eq(setting.key, PUSH_KEYS_KEY));
     await db.update(setting).set({ value: { ...(row!.value as object), privateKeyId: "gone" } }).where(eq(setting.key, PUSH_KEYS_KEY));
     const { html, given } = await home(a.identity);
     expect(given).toEqual(NOTHING);
     expect(html).toContain('id="todo-h"');
+  });
+
+  it("offers nothing before the worker has made the push key, and looking at Home makes none", async () => {
+    const { a } = await seedTwoFamilies();
+    await db.delete(setting).where(eq(setting.key, PUSH_KEYS_KEY));
+    const audited = (await db.select().from(auditLog)).length;
+    expect((await home(a.identity)).given).toEqual(NOTHING);
+    expect(await db.select().from(setting).where(eq(setting.key, PUSH_KEYS_KEY))).toEqual([]);
+    expect((await db.select().from(auditLog)).length).toBe(audited);
   });
 });
 

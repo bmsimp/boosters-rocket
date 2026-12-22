@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { env } from "@/env";
 import type { ParentCtx } from "@/lib/guards";
 import { partInUse } from "@/lib/settings/parts";
-import { pushPublicKey } from "./keys";
+import { keptPushPublicKey } from "./keys";
 import { myPush } from "./mine";
 
 /**
@@ -23,12 +23,13 @@ export type NotificationOfferProps = { publicKey: string | null; volunteering: b
 
 /**
  * No offer when it was put away on this device, when notifications are on for this session, or when the portal's push
- * key can't be read (the settings key it was sealed with is gone): Home works without it.
+ * key can't be read (the settings key it was sealed with is gone) or isn't made yet (the worker makes it by its first
+ * wake): Home works without it, and never makes it, since a parent's look at Home writes nothing.
  */
 export async function notificationOfferFor(ctx: Pick<ParentCtx, "sessionId" | "parentId">): Promise<NotificationOfferProps> {
   if ((await cookies()).get(OFFER_COOKIE)?.value === PUT_AWAY) return NO_OFFER;
   if ((await myPush(ctx)).on) return NO_OFFER;
-  const [publicKey, volunteering] = await Promise.all([pushPublicKey().catch(() => null), partInUse("volunteering")]);
+  const [publicKey, volunteering] = await Promise.all([keptPushPublicKey(), partInUse("volunteering")]);
   return publicKey ? { publicKey, volunteering } : NO_OFFER;
 }
 export const NO_OFFER: NotificationOfferProps = { publicKey: null, volunteering: false };
