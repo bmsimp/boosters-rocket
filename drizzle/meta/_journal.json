@@ -593,8 +593,22 @@
     {
       "idx": 84,
       "version": "7",
-      "when": 1797965277428,
-      "tag": "0084_store_item_photo_url",
+      "when": 1797964164765,
+      "tag": "0084_requirement_cover_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1797969329844,
+      "tag": "0085_volunteer_waitlist",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797973580582,
+      "tag": "0086_store_item_photo_url",
       "breakpoints": true
     }
   ]

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
@@ -13,6 +13,7 @@ import { shirtPng } from "./store-photo";
 import { E2E_STORE } from "./store-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
+import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
 import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin } from "./staff-signin-seed";
 
@@ -59,6 +60,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And staff portal sign-in (issue #312): the sign-in page, the set-up link's page, Settings, Staff and Staff sign-in.
  *
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
+ *
+ * And the portal's address on setup (before the code, and at a step), on Health, and with its mismatch warning (issue
+ * #315), at both widths, light and dark.
  *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  *
@@ -904,11 +908,11 @@ test("the calendar's Month and Home's Coming up, for the owner to look at", asyn
 // one row ticked so the floating toolbar shows), and "Who it's for" in the Add an event Drawer with Chosen groups
 // chosen and a group ticked, at each project's width. Nothing is saved: no press is ever selected.
 test("the calendar's groups, for the owner to look at", async ({ page }, info) => {
-  await page.goto("/staff/calendar/groups");
+  await page.goto("/staff/groups");
   await expect(page.getByRole("heading", { level: 1, name: "Groups" })).toBeVisible();
   await settle(page);
   await page.screenshot(shot("calendar-groups", info.project.name));
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.ownGroup}`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}`);
   await expect(page.getByRole("heading", { level: 1, name: "Drumline" })).toBeVisible();
   await page.getByRole("region", { name: "Add students" }).getByRole("checkbox").nth(1).check();
   await settle(page);
@@ -923,11 +927,56 @@ test("the calendar's groups, for the owner to look at", async ({ page }, info) =
   await page.screenshot({ path: `test-results/screenshots/calendar-who-its-for-${info.project.name}.png` });
 });
 
+// Requirements asked of groups (issue #309): the Groups page's Used by, a group's page with the requirement it is on,
+// Remove from the group asking first, Change who it is asked of with Chosen groups and a group ticked, and a season
+// whose requirement is asked of a group with nobody in it. The group and requirement made for the last are removed
+// again after; no press is ever selected.
+test("requirements asked of groups, for the owner to look at", async ({ page }, info) => {
+  const p = info.project.name, empty = crypto.randomUUID();
+  const open = async (dialog: Locator) => { await expect(dialog).toBeVisible(); await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); };
+  const [at] = await sql`SELECT st.season_id, r.step_id FROM requirement r JOIN season_step st ON st.id = r.step_id WHERE r.id = ${E2E_CALENDAR.ownRequirement}`;
+  const seasonId = at!.season_id as string, asked = crypto.randomUUID();
+  await sql`INSERT INTO club_group (id, name) VALUES (${empty}, ${`Color guard ${p}`})`;
+  try {
+    await sql`INSERT INTO requirement (id, step_id, kind, title, required, applies_to, covers, position) VALUES (${asked}, ${at!.step_id as string}, 'checklist', 'Flag pole checked out', false, 'student', 'groups', 300)`;
+    await sql`INSERT INTO requirement_cover_group (requirement_id, group_id) VALUES (${asked}, ${empty})`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/groups");
+      await expect(page.getByRole("columnheader", { name: "Used by" }).first()).toBeAttached();
+      await settle(page);
+      await page.screenshot(shot(`groups-used-by-${scheme}`, p));
+      await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}`);
+      await expect(page.getByRole("link", { name: E2E_CALENDAR.ownRequirementTitle })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`group-requirements-${scheme}`, p));
+      await page.getByRole("button", { name: /^Remove from the group/ }).first().click();
+      await open(page.getByRole("dialog", { name: /^Remove .* from Drumline\?$/ }));
+      await page.screenshot({ path: `test-results/screenshots/group-remove-ask-${scheme}-${p}.png` });
+      await page.goto(`/staff/seasons/${seasonId}/requirements/${E2E_CALENDAR.ownRequirement}?coverage=1`);
+      const drawer = page.getByRole("dialog", { name: "Change who it is asked of" });
+      await open(drawer);
+      await expect(drawer.getByRole("checkbox", { name: /Drumline/ })).toBeChecked();
+      await page.screenshot({ path: `test-results/screenshots/requirement-coverage-${scheme}-${p}.png` });
+      await page.goto(`/staff/seasons/${seasonId}`);
+      await expect(page.getByText("Asked of no one yet. Choose who it is asked of.").first()).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`season-asked-of-no-one-${scheme}`, p));
+    }
+    await page.goto("/staff/families");
+    await settle(page);
+    await page.screenshot(shot("families-hub-groups", p));
+  } finally {
+    await sql`DELETE FROM requirement WHERE id = ${asked}`;
+    await sql`DELETE FROM club_group WHERE id = ${empty}`;
+  }
+});
+
 // Groups made inactive and found by name: a group's Make this group inactive asking first (no press), its Add students
 // found by a name (`?q=`), and an inactive group's page (Jazz band, seeded inactive) with Make this group active again,
 // at each project's width. Nothing is saved: no press is ever selected but Find, which only reads.
 test("a group's Make inactive, its search and an inactive group, for the owner to look at", async ({ page }, info) => {
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.ownGroup}?q=wolf`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}?q=wolf`);
   await expect(page.getByRole("heading", { level: 1, name: "Drumline" })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: /Find a student/ })).toHaveValue("wolf");
   await settle(page);
@@ -938,7 +987,7 @@ test("a group's Make inactive, its search and an inactive group, for the owner t
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   await page.screenshot({ path: `test-results/screenshots/calendar-group-inactive-ask-${info.project.name}.png` });
   await dialog.getByRole("button", { name: "Keep it active" }).click();
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.oldGroup}`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.oldGroup}`);
   await expect(page.getByRole("heading", { level: 1, name: "Jazz band" })).toBeVisible();
   await settle(page);
   await page.screenshot(shot("calendar-group-inactive", info.project.name));
@@ -1344,6 +1393,72 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
     await sql`DELETE FROM qbo_store_invoice WHERE order_id IN (${waiting}, ${paid})`;
     await sql`DELETE FROM store_order_line WHERE order_id IN (${waiting}, ${paid})`;
     await sql`DELETE FROM store_order WHERE id IN (${waiting}, ${paid})`;
+  }
+});
+
+// Undo this payment on an order marked paid by hand (issue #339): Store orders with its button and its confirm open, light
+// and dark, at each project's width; then its press, the answer under the page's head, and the parent's order to pay
+// again. The order is stored here and taken away after, and its size put back as it was.
+test("undoing an order's payment by hand, for the owner to look at", async ({ page, context }, info) => {
+  const byHand = "57a0e000-0000-4000-8000-0000000000e4";
+  const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const [staff] = await sql<{ id: string }[]>`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const [size] = await sql<{ stock: number; held: number }[]>`SELECT stock, held FROM store_option WHERE id = ${E2E_STORE.shirtYouthM}`;
+  try {
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, paid_at, paid_by, paid_cents, paid_on, staff_note, created_at)
+      VALUES (${byHand}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'paid', 3600, now(), ${staff!.id}, 3600, current_date, 'Paid by check', now() - interval '9 days')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${byHand}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 2, 1800)`;
+    // The button's words stay within its shape, on two lines at most, and the page never scrolls sideways.
+    const fits = async () => {
+      const box = await page.getByRole("button", { name: /^Undo this payment/ }).evaluate((b) => {
+        const words = document.createRange();
+        words.selectNode(b.firstChild!);
+        const w = words.getBoundingClientRect(), r = b.getBoundingClientRect();
+        return { inside: w.top >= r.top && w.bottom <= r.bottom && w.left >= r.left && w.right <= r.right, lines: Math.round(w.height / parseFloat(getComputedStyle(b).lineHeight)),
+          sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+      });
+      expect(box).toMatchObject({ inside: true, sideways: false });
+      expect(box.lines).toBeLessThanOrEqual(2);
+    };
+    await page.goto("/staff/store/orders?show=all");
+    await settle(page);
+    await fits();
+    await page.screenshot(shot("store-undo-paid-all", info.project.name));
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/store/orders");
+      await settle(page);
+      await fits();
+      const undo = page.getByRole("button", { name: /^Undo this payment/ });
+      await expect(undo).toHaveCount(1);
+      await settle(page);
+      await page.screenshot(shot(`store-undo-paid-${scheme}`, info.project.name));
+      await undo.click();
+      const confirm = page.getByRole("dialog", { name: /^Undo the payment for .+\?$/ });
+      await expect(confirm).toContainText("Marching band T-shirt Youth M ×2, $36.00.");
+      await expect(confirm).toContainText("The family sees the order as not paid yet.");
+      await settle(page);
+      await page.screenshot({ path: `test-results/screenshots/store-undo-paid-confirm-${scheme}-${info.project.name}.png` });
+      await confirm.getByRole("button", { name: "Keep it paid" }).click();
+      await expect(confirm).toHaveCount(0);
+    }
+    await page.getByRole("button", { name: /^Undo this payment/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Undo this payment" }).click();
+    await expect(page.getByText("Payment undone. The order is waiting to be paid at the booster table again.")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("store-undo-paid-done", info.project.name));
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/store/orders/${byHand}`);
+    await expect(page.getByText("Pay at the booster table", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Paid by check")).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("store-undo-paid-parent", info.project.name));
+  } finally {
+    await sql`DELETE FROM store_order_line WHERE order_id = ${byHand}`;
+    await sql`DELETE FROM store_order WHERE id = ${byHand}`;
+    await sql`UPDATE store_option SET stock = ${size!.stock}, held = ${size!.held} WHERE id = ${E2E_STORE.shirtYouthM}`;
   }
 });
 
@@ -1912,6 +2027,45 @@ test("checking in beside another guardian, and the check-in sheet, for the owner
 });
 
 /**
+ * The waitlist (issue #258): a full shift on the Volunteer page and its own page before and after a press, a wait in Your
+ * sign-ups, the staff event page with two waiting, and a buy-out's page while still in line. At both widths, light and
+ * dark. The shift is this test's own and is taken away after.
+ */
+test("the volunteer waitlist, for the owner to look at", async ({ page, context }, info) => {
+  const { fullShift } = await import("./waitlist-seed");
+  const { E2E_BUYOUT } = await import("./buyout-seed");
+  const shift = await fullShift(sql, { requirementId: E2E_BUYOUT.invoiced });
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  try {
+    await shift.waitFromOther();
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/volunteer/shifts/${shift.id}`);
+    await expect(page.getByRole("heading", { name: "Join the waitlist" })).toBeVisible();
+    await both("waitlist-join");
+    await page.getByRole("button", { name: "Put me on the waitlist" }).click();
+    await expect(page.getByText("You're on the waitlist, 2nd in line.")).toBeVisible();
+    await both("waitlist-joined");
+    await page.goto("/volunteer");
+    await expect(page.getByText("You're 2nd in line.")).toBeVisible();
+    await both("waitlist-volunteer");
+    await page.goto(`/volunteer/pay-instead/${E2E_BUYOUT.invoiced}/family`);
+    await expect(page.getByText("You're still on the waitlist for Pancake breakfast.")).toBeVisible();
+    await both("waitlist-pay-instead");
+    await page.goto(`/staff/volunteer/${shift.eventId}`);
+    await expect(page.getByText("Waiting for a place, first in line first")).toBeVisible();
+    await both("waitlist-staff");
+  } finally {
+    await shift.remove();
+  }
+});
+
+/**
  * A change of a parent's sign-in email by staff (issue #192), on a person of its own: the card for someone who has never
  * set up their sign-in, for someone who has, and while a link waits; the link's page asking, refused and done. The press
  * that confirms is made once, on that person, who is removed after.
@@ -1952,5 +2106,41 @@ test("a staff change of a sign-in email, for the owner to look at", async ({ pag
   } finally {
     await visitor.close();
     await removeMover(sql);
+  }
+});
+
+// Issue #315: what a change of the portal's address does to passkeys, wherever the address is shown. The mismatch is the
+// same server reached by number instead of by name. Setup is reopened for the pictures and put back.
+test("the portal's address and its passkeys, on setup and Health, for the owner to look at", async ({ page }, info) => {
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const words = page.getByText("Choose it for good: passkeys work only at this address");
+  await page.goto("/staff/settings/health");
+  await expect(words).toBeVisible();
+  await both("address-health");
+
+  const [held] = await sql`SELECT value FROM setting WHERE key = 'setup.state'`;
+  try {
+    const out = execFileSync("node", ["scripts/setup-code.mjs", "--reopen"], { encoding: "utf8", env: process.env });
+    const code = /Setup code: (\S+)/.exec(out)![1]!;
+    await page.goto(`http://127.0.0.1:${e2ePort()}/setup`);
+    await expect(page.getByText("Any passkeys already made stop working when you do.")).toBeVisible();
+    await both("address-setup-mismatch");
+    await page.goto("/setup");
+    await expect(words).toBeVisible();
+    await both("address-setup-locked");
+    await page.getByLabel("Setup code").fill(code);
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: /^Step \d: / })).toBeVisible();
+    await expect(words).toBeVisible();
+    await both("address-setup-step");
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(held!.value as Record<string, unknown>)} WHERE key = 'setup.state'`;
+    await sql`DELETE FROM setting WHERE key = 'setup.code'`;
   }
 });

@@ -1,5 +1,5 @@
 {
-  "id": "82cdeff0-127f-4da3-911d-8af952b30bbf",
+  "id": "ef6f85ba-cdfc-4567-84e7-1580c2922d38",
   "prevId": "c3d153a5-55f3-491e-999b-27f7a4c3991c",
   "version": "7",
   "dialect": "postgresql",
@@ -7026,6 +7026,102 @@
       },
       "isRLSEnabled": false
     },
+    "public.requirement_cover_group": {
+      "name": "requirement_cover_group",
+      "schema": "",
+      "columns": {
+        "requirement_id": {
+          "name": "requirement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "requirement_cover_group_uq": {
+          "name": "requirement_cover_group_uq",
+          "columns": [
+            {
+              "expression": "requirement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "requirement_cover_group_group_ix": {
+          "name": "requirement_cover_group_group_ix",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "requirement_cover_group_requirement_id_requirement_id_fk": {
+          "name": "requirement_cover_group_requirement_id_requirement_id_fk",
+          "tableFrom": "requirement_cover_group",
+          "tableTo": "requirement",
+          "columnsFrom": [
+            "requirement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "requirement_cover_group_group_id_club_group_id_fk": {
+          "name": "requirement_cover_group_group_id_club_group_id_fk",
+          "tableFrom": "requirement_cover_group",
+          "tableTo": "club_group",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.requirement_progress": {
       "name": "requirement_progress",
       "schema": "",
@@ -9970,12 +10066,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "photo_url": {
-          "name": "photo_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "shown": {
           "name": "shown",
           "type": "boolean",
@@ -10126,10 +10216,6 @@
         "store_item_description_length": {
           "name": "store_item_description_length",
           "value": "char_length(\"store_item\".\"description\") <= 4000"
-        },
-        "store_item_photo_url_length": {
-          "name": "store_item_photo_url_length",
-          "value": "char_length(\"store_item\".\"photo_url\") <= 1000"
         }
       },
       "isRLSEnabled": false

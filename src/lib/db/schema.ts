@@ -987,8 +987,9 @@ export const seasonStep = pgTable("season_step", {
 
 /**
  * Something a step asks of each family or each student (v1 spec §10.1). `kind` and `applies_to` are fixed once it is
- * made. `amount` and `amount_unit` are for the volunteer kind only. `covers` says whether it is asked of everyone or of
- * the families or students listed in `requirement_cover`.
+ * made. `amount` and `amount_unit` are for the volunteer kind only. `covers` says whether it is asked of everyone, of
+ * the families or students listed in `requirement_cover` (`chosen`), or of the students in the groups named in
+ * `requirement_cover_group` (`groups`: src/lib/groups/rule.ts).
  */
 export const requirement = pgTable("requirement", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -1000,7 +1001,7 @@ export const requirement = pgTable("requirement", {
   amount: integer("amount"),
   amountUnit: text("amount_unit", { enum: ["shifts", "hours"] }),
   dueOn: date("due_on", { mode: "string" }),
-  covers: text("covers", { enum: ["everyone", "chosen"] }).notNull().default("everyone"),
+  covers: text("covers", { enum: ["everyone", "chosen", "groups"] }).notNull().default("everyone"),
   itemQboId: text("item_qbo_id"),                      // payment: the QuickBooks product or service it is met by (src/plugins/quickbooks/money/payment-rule.ts); volunteer: what a buy-out is billed with
   buyoutUnitCents: integer("buyout_unit_cents"),       // volunteer only: a buy-out's price per shift or hour still owed, in cents; null when no buy-out is offered (src/plugins/quickbooks/buyouts/)
   owedCents: integer("owed_cents"),                    // payment only, tracked by hand: what each family or student owes, in cents ("$150 owed"); null for no amount (src/lib/seasons/by-hand.ts)
@@ -1034,6 +1035,16 @@ export const requirementCover = pgTable("requirement_cover", {
   index("requirement_cover_student_ix").on(t.studentId),
   check("requirement_cover_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
 ]);
+
+/**
+ * The groups a requirement with `covers = 'groups'` is asked of (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md).
+ * Who that is is never stored: it is read from the groups as they are now, by src/lib/groups/rule.ts.
+ */
+export const requirementCoverGroup = pgTable("requirement_cover_group", {
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("requirement_cover_group_uq").on(t.requirementId, t.groupId), index("requirement_cover_group_group_ix").on(t.groupId)]);
 
 /**
  * What is recorded for one family or one student against one requirement: that it is met, a waiver, or both. A row
@@ -1170,6 +1181,44 @@ export const volunteerSignup = pgTable("volunteer_signup", {
   uniqueIndex("volunteer_signup_guardian_uq").on(t.shiftId, t.fillerParentId).where(sql`cancelled_at is null and filler_kind = 'guardian'`),
   uniqueIndex("volunteer_signup_student_id_uq").on(t.shiftId, t.studentId).where(sql`cancelled_at is null and filler_kind = 'student'`),
   check("volunteer_signup_filler_record", sql`(${t.fillerKind} = 'guardian' and ${t.fillerParentId} is not null and ${t.studentId} is null) or (${t.fillerKind} = 'student' and ${t.studentId} is not null and ${t.fillerParentId} is null)`),
+]);
+
+/**
+ * One person's place in line for one shift that is full (the waitlist spec, 2026-12-21, section 7): a guardian, or one
+ * of the family's students, with sign-up's own columns and check for who it is for. `asked_by` is the guardian who put
+ * them there and the only one told about it. The line is in the order of `created_at`, then the id. A wait that ended
+ * keeps its row: when, why, and the sign-up it became when the worker gave it a place. `tell` is the email owed about
+ * it, written in the change's own transaction: the place given, a place that opened after the turnover, or a shift
+ * the club changed or cancelled. `tried_at` with no `outcome` is a send under way; once `sent`, `tell` stays, saying
+ * what the asker was last told (so a place that opened is told once until the shift fills again). One person has one
+ * live wait on a shift at most.
+ */
+export const volunteerWaitlist = pgTable("volunteer_waitlist", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  shiftId: uuid("shift_id").notNull().references(() => volunteerShift.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  askedBy: uuid("asked_by").notNull(),                 // parent.id
+  fillerKind: text("filler_kind", { enum: ["guardian", "student"] }).notNull(),
+  fillerParentId: uuid("filler_parent_id"),            // parent.id, when a guardian waits
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(), // when a student waits
+  fillerName: text("filler_name").notNull(),
+  createdAt: created(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  endedWhy: text("ended_why", { enum: ["left", "given", "signed_up", "shift_changed", "cancelled", "moved", "started"] }),
+  signupId: uuid("signup_id").references(() => volunteerSignup.id, { onDelete: "restrict" }), // the place it was given
+  tell: text("tell", { enum: ["place", "opened", "changed", "cancelled"] }),
+  triedAt: timestamp("tried_at", { withTimezone: true }),
+  outcome: text("outcome", { enum: ["sent", "failed"] }),
+}, (t) => [
+  index("volunteer_waitlist_shift_ix").on(t.shiftId, t.createdAt, t.id),
+  index("volunteer_waitlist_family_id_ix").on(t.familyId),
+  index("volunteer_waitlist_student_id_ix").on(t.studentId),
+  index("volunteer_waitlist_tell_ix").on(t.tell).where(sql`tell is not null and outcome is distinct from 'sent'`),
+  uniqueIndex("volunteer_waitlist_guardian_uq").on(t.shiftId, t.fillerParentId).where(sql`ended_at is null and filler_kind = 'guardian'`),
+  uniqueIndex("volunteer_waitlist_student_id_uq").on(t.shiftId, t.studentId).where(sql`ended_at is null and filler_kind = 'student'`),
+  check("volunteer_waitlist_filler_record", sql`(${t.fillerKind} = 'guardian' and ${t.fillerParentId} is not null and ${t.studentId} is null) or (${t.fillerKind} = 'student' and ${t.studentId} is not null and ${t.fillerParentId} is null)`),
+  check("volunteer_waitlist_ended", sql`(${t.endedAt} is null) = (${t.endedWhy} is null)`),
+  check("volunteer_waitlist_given", sql`(${t.signupId} is not null) = (${t.endedWhy} is not distinct from 'given')`),
 ]);
 
 /**
@@ -1955,10 +2004,10 @@ export const clubEvent = pgTable("club_event", {
 
 /**
  * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event that is for some families
- * only (spec section 3). A parent sees a group's name on an event, never who else is in it. An inactive group is
- * offered for no new event and reaches nobody on an event still to come; an event whose last day was before
- * `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was. The pages that
- * keep groups are slice C4's.
+ * only and for a requirement asked of some students only. A parent sees a group's name on an event, never who else is
+ * in it. An inactive group is offered for nothing new and reaches nobody on an event still to come; an event whose last
+ * day was before `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was.
+ * A requirement it is already on still asks its students.
  */
 export const clubGroup = pgTable("club_group", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2031,7 +2080,7 @@ export const pushSubscription = pgTable("push_subscription", {
 export const pushSend = pgTable("push_send", {
   id: uuid("id").primaryKey().defaultRandom(),
   subscriptionId: uuid("subscription_id").notNull().references(() => pushSubscription.id, { onDelete: "cascade" }),
-  kind: text("kind", { enum: ["message", "message_update", "due", "shift"] }).notNull(),
+  kind: text("kind", { enum: ["message", "message_update", "due", "shift", "waitlist_place", "waitlist_opened"] }).notNull(),
   path: text("path").notNull(),
   messageId: uuid("message_id").references(() => clubMessage.id, { onDelete: "cascade" }),
   tries: integer("tries").notNull().default(0),

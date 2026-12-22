@@ -1,21 +1,17 @@
 // Staff and worker only: the season's reads for every family at once (STAFF_ONLY_IMPORTS in
-// tests/integration/page-guards.test.ts). Every chosen list's entries and every tick and waiver with its reason: never
+// tests/integration/page-guards.test.ts). Every chosen list's entries, every group's students and every tick and waiver with its reason: never
 // imported by parent code, whose reads (./recorded.ts, ./season-rows.ts) each take the families and students they are for.
 import "server-only";
 import { inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { requirementCover, requirementProgress } from "@/lib/db/schema";
+import { requirementProgress } from "@/lib/db/schema";
 import type { Recorded, Viewing } from "./kinds";
-import type { Facts, Requirement, SubjectId } from "./progress";
+import type { Facts, Requirement } from "./progress";
 import { factsFrom } from "./recorded";
-import { RECORDED_COLUMNS, coversFrom, recordedFrom } from "./season-rows";
+import { RECORDED_COLUMNS, coversFrom, recordedFrom, type CoverRow, type Covers } from "./season-rows";
 
-/** The whole chosen list of each of these requirements, by requirement id. */
-export async function everyCover(requirementIds: readonly string[], tx?: Tx): Promise<Map<string, SubjectId[]>> {
-  if (requirementIds.length === 0) return new Map();
-  return coversFrom(await (tx ?? db).select({ requirementId: requirementCover.requirementId, familyId: requirementCover.familyId, studentId: requirementCover.studentId })
-    .from(requirementCover).where(inArray(requirementCover.requirementId, [...requirementIds])));
-}
+/** Everyone on each requirement's chosen list or in its groups, by requirement id. */
+export const everyCover = (rows: readonly CoverRow[], tx?: Tx): Promise<Covers> => coversFrom(rows, null, tx);
 
 /** How these requirements stand for everyone they are asked of, with every tick and waiver (the reasons are staff's). */
 export async function everyonesFacts(requirements: readonly Requirement[], viewing: Viewing): Promise<{ facts: Facts; recorded: Recorded[] }> {

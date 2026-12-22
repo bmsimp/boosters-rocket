@@ -23,7 +23,7 @@ import { clockOf, dateWords, shiftInstants, shiftMinutes, shiftTimeWords } from 
 import { allocateFamilies, creditAmountWords } from "./credit";
 import { sendNotices, type Notice } from "./notices";
 import { amountWords } from "./rules";
-import { factsOf, signupsOn, type VolunteerOp } from "./setup";
+import { factsOf, shiftsGivingNext, signupsOn, type VolunteerOp } from "./setup";
 
 type Done<T = object> = ({ ok: true } & T) | { ok: false; errors: string[] };
 const refuse = (...errors: string[]): { ok: false; errors: string[] } => ({ ok: false, errors });
@@ -135,8 +135,7 @@ export async function addOutsideCredit(input: OutsideInput, rosterTag: string, o
     if (row.appliesTo === "student" ? !student : input.who !== "family") return refuse(row.appliesTo === "student" ? "Choose which of the family's students did it." : "Choose who did it.");
     const subject: SubjectId = student?.id ?? family.id;
     const asked: SubjectsAsked = student ? { families: [], students: [student.id] } : { families: [family.id], students: [] };
-    const covers = row.covers === "chosen" ? await loadCovers([row.id], asked, tx) : new Map<string, SubjectId[]>();
-    if (!isCovered(toRequirement(row, covers.get(row.id) ?? []), subject)) return refuse(`${row.title} isn't asked of ${student?.name ?? family.name}, so credit can't count toward it.`);
+    if (!isCovered(toRequirement(row, await loadCovers([row], asked, tx)), subject)) return refuse(`${row.title} isn't asked of ${student?.name ?? family.name}, so credit can't count toward it.`);
     const n = amountOf(input.amount);
     const unit = row.amountUnit ?? "shifts";
     if (unit === "shifts" ? n === null || !Number.isInteger(n) || n < 1 || n > SHIFTS_MAX : n === null || n <= 0 || n > HOURS_MAX) {
@@ -157,7 +156,7 @@ export async function addOutsideCredit(input: OutsideInput, rosterTag: string, o
  * calendar file that takes it out of their calendar), when the shift is still to end and they may still see the
  * family. A sign-up that is checked in is refused until its check-in is removed.
  */
-export async function removeSignup(signupId: string, o: VolunteerOp, now: Date = new Date()): Promise<Done<{ told: number; failed: number }>> {
+export async function removeSignup(signupId: string, o: VolunteerOp, now: Date = new Date()): Promise<Done<{ told: number; failed: number; toNext: boolean }>> {
   const zone = (await getClubSettings()).timeZone;
   const r = await db.transaction(async (tx) => {
     const [s] = await tx.select().from(volunteerSignup).where(and(eq(volunteerSignup.id, signupId), isNull(volunteerSignup.cancelledAt))).for("update");
@@ -173,12 +172,13 @@ export async function removeSignup(signupId: string, o: VolunteerOp, now: Date =
       before: { familyId: String(s.familyId), shiftId: s.shiftId, event: event.name, onDate: event.onDate, startsAt: clockOf(shift.startsAt), fillerName: s.fillerName, removed: false },
       after: { removed: true, guardianTold: told.length > 0 } }, tx);
     const notices: Notice[] = told.map((x) => ({ kind: "removed", signup: x, facts: factsOf(event, shift), why: "staff" }));
-    return { ok: true as const, notices, eventId: event.id };
+    return { ok: true as const, notices, eventId: event.id, shift: shift.cancelledAt || event.cancelledAt ? null : { id: shift.id, ...shiftInstants(event.onDate, shift.startsAt, shift.endsAt, zone) } };
   });
   if (!r.ok) return r;
-  if (r.notices.length === 0) return { ok: true, told: 0, failed: 0 };
+  const toNext = r.shift !== null && (await shiftsGivingNext([r.shift], zone, now)).size > 0;
+  if (r.notices.length === 0) return { ok: true, told: 0, failed: 0, toNext };
   const { sent, failed } = await sendNotices(r.notices, { zone, actor: o.actor, ip: o.ip, targetId: r.eventId });
-  return { ok: true, told: sent, failed };
+  return { ok: true, told: sent, failed, toNext };
 }
 
 /* ---- One family's credit, for staff ---- */
@@ -234,8 +234,8 @@ export async function familyCreditDetail(familyId: AppFamilyId, rosterTag: strin
   // The current season's volunteer requirements asked of the family or one of its students.
   const rows = await db.select({ r: requirement }).from(requirement).innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId))
     .where(and(eq(season.isCurrent, true), eq(requirement.kind, "volunteer"))).orderBy(asc(seasonStep.position), asc(requirement.position), asc(requirement.createdAt));
-  const covers = await loadCovers(rows.filter((x) => x.r.covers === "chosen").map((x) => x.r.id), asked);
-  const askedOf = rows.map((x) => toRequirement(x.r, covers.get(x.r.id) ?? []))
+  const covers = await loadCovers(rows.map((x) => x.r), asked);
+  const askedOf = rows.map((x) => toRequirement(x.r, covers))
     .map((r) => {
       const who: SubjectId[] = r.appliesTo === "family" ? [family.id] : family.students.map((s) => s.id);
       return { r, who: who.filter((s) => isCovered(r, s)) };

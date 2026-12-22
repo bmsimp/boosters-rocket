@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { ChoiceGroup } from "@/app/components/choice-group";
+import { Button, LinkButton } from "@/app/components/ui";
+import { GroupTicks, reachOf, type GroupOffer } from "../group-ticks";
 
 // The forms of the season pages. No form `action` on a form with a field: React resets a form after one, and what was
 // typed would vanish on a refusal. State is the source of truth; a type="button" calls the action inside
@@ -157,19 +159,35 @@ export function RequirementForm({ kinds, kind, initial, perStudent = true, add, 
   );
 }
 
-/** Who a requirement is asked of: everyone, or those ticked in a list from the roster, by the app's own ids. */
-export function CoverageForm({ covers, chosen, candidates, noun, save }: {
-  covers: "everyone" | "chosen"; chosen: string[]; candidates: { id: string; label: string }[]; noun: "families" | "students";
-  save: (covers: "everyone" | "chosen", subjectIds: string[]) => Promise<Done>;
+type Covers = "everyone" | "groups" | "chosen";
+/**
+ * Who a requirement is asked of: everyone, the students in the groups ticked (or their families), or those ticked in a
+ * list from the roster, by the app's own ids. `groups` are the ones on offer, `on` those it is on now, and `everyone`
+ * how many Everyone is; each choice says how many it asks. `mayAddGroup`: the person may keep groups, so with none yet
+ * the form offers the way to add one.
+ */
+export function CoverageForm({ covers, chosen, candidates, noun, everyone, groups, on, mayAddGroup, save }: {
+  covers: Covers; chosen: string[]; candidates: { id: string; label: string }[]; noun: "families" | "students";
+  everyone: number; groups: GroupOffer[]; on: string[]; mayAddGroup: boolean;
+  save: (covers: Covers, ids: string[]) => Promise<Done>;
 }) {
-  const [mode, setMode] = useState(covers);
+  const [mode, setMode] = useState<Covers>(covers);
   const [picked, setPicked] = useState(() => new Set(chosen));
-  const [state, run, pending] = useActionState(async () => safely(() => save(mode, mode === "chosen" ? [...picked] : []), failed), null);
+  const [ticked, setTicked] = useState(on);
+  const [state, run, pending] = useActionState(async () => safely(() => save(mode, mode === "chosen" ? [...picked] : mode === "groups" ? ticked : []), failed), null);
+  const students = noun === "students", asks = mode === "everyone" ? everyone : mode === "groups" ? reachOf(groups, ticked) : picked.size;
   const toggle = (id: string) => setPicked((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   return (
     <form onSubmit={noSubmit} className="stack">
-      <ChoiceGroup name="covers" legend="Asked of" value={mode} onChange={(v) => setMode(v === "chosen" ? "chosen" : "everyone")}
-        options={[{ value: "everyone", label: "Everyone" }, { value: "chosen", label: `Only the ${noun} I choose` }]} />
+      <ChoiceGroup name="covers" legend="Asked of" value={mode} cols={1} onChange={(v) => setMode(v === "chosen" || v === "groups" ? v : "everyone")}
+        options={[
+          { value: "everyone", label: "Everyone", hint: students ? "Every student in the club." : "Every family in the club." },
+          { value: "groups", label: "Chosen groups", disabled: groups.length === 0 && mode !== "groups", hint: groups.length === 0 ? "No groups yet."
+            : `${students ? "Students in a group you tick" : "Families with a student in a group you tick"}. It follows the group as students join and leave.` },
+          { value: "chosen", label: `Only the ${noun} I choose`, hint: "A list you tick by name." },
+        ]} />
+      {groups.length === 0 && mayAddGroup && <p><LinkButton variant="outlined" href="/staff/groups?add=group">Add a group</LinkButton></p>}
+      {mode === "groups" && groups.length > 0 && <GroupTicks id="cover" groups={groups} ticked={ticked} onChange={setTicked} />}
       {mode === "chosen" && (
         <fieldset className="field checks">
           <legend>Choose {noun} ({picked.size} chosen)</legend>
@@ -177,8 +195,9 @@ export function CoverageForm({ covers, chosen, candidates, noun, save }: {
             : candidates.map((c) => <label key={c.id}><input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} /> {c.label}</label>)}
         </fieldset>
       )}
+      <p className="hint" aria-live="polite">Asks {asks} {asks === 1 ? (students ? "student" : "family") : noun}.</p>
       <Outcome state={state} />
-      <button type="button" className="btn btn-outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving…" : "Save who it is asked of"}</button>
+      <p><Button size="lg" busy={pending} onClick={() => { if (!pending) startTransition(() => run()); }}>{pending ? "Saving…" : "Save who it is asked of"}</Button></p>
     </form>
   );
 }

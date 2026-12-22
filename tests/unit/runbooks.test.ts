@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { ADDRESS_FOR_GOOD } from "@/lib/health/address";
 
 /**
  * What a club volunteer follows at the keyboard (docs/runbooks/) against what the installation really does: the setup
@@ -34,6 +35,19 @@ describe("the first installation's setup section", () => {
     for (const n of numbers) expect(["staff", "mail"]).toContain(STEPS[n - 1]);
     expect(mail).toContain(`setup Step ${STEPS.indexOf("staff") + 1}`);
     expect(mail).toContain(`setup page's Step ${STEPS.indexOf("mail") + 1}`);
+  });
+});
+
+describe("choosing the portal's address", () => {
+  it("says, in the words setup and Health use, that changing it stops every passkey, where the address is typed and in its runbook", () => {
+    expect(ADDRESS_FOR_GOOD).toMatch(/\bpasskeys\b/);
+    expect(ADDRESS_FOR_GOOD).not.toMatch(/parent|staff/i);
+    const example = read("deploy/.env.example");
+    const comment = example.slice(example.indexOf("# The portal's own address"), example.indexOf("\nAPP_URL="));
+    expect(comment.replace(/\n# ?/g, " ")).toContain(ADDRESS_FOR_GOOD);
+    const settings = section(read("docs/runbooks/first-install.md"), "3. Fill in the settings");
+    const item = settings.slice(settings.indexOf("- `APP_URL`:"), settings.indexOf("- `CLUB_TIME_ZONE`:"));
+    expect(item.replace(/\s+/g, " ")).toContain(ADDRESS_FOR_GOOD);
   });
 });
 

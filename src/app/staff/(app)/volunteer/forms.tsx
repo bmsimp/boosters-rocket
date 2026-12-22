@@ -35,7 +35,7 @@ export function EventForm({ initial, save, label }: { initial?: EventFields; sav
       <label className="field"><span>What volunteers will do (optional)</span><textarea rows={3} maxLength={2000} value={f.description} onChange={set("description")} /></label>
       <label className="field"><span>Who to contact</span><input maxLength={100} value={f.contactName} onChange={set("contactName")} /></label>
       <label className="field"><span>Their email (optional)</span><input type="email" maxLength={254} value={f.contactEmail} onChange={set("contactEmail")} /></label>
-      {initial && <p className="hint">A new date or place is emailed to everyone signed up for the event&apos;s shifts.</p>}
+      {initial && <p className="hint">A new date or place is emailed to everyone signed up for the event&apos;s shifts. With a new date, anyone waiting is emailed too, and loses their place in line.</p>}
       <Outcome state={state} />
       <button type="button" className="btn btn-outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving…" : label}</button>
     </form>
@@ -69,7 +69,7 @@ export function ShiftForm({ initial, requirements, save, label }: { initial?: Sh
         {requirements.length === 0 ? <p>No season has a volunteering requirement yet. Add one to a season&apos;s step, and it can be chosen here.</p>
           : requirements.map((r) => <label key={r.id}><input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} /> {r.label}</label>)}
       </fieldset>
-      {initial && <p className="hint">A new start or end is emailed to everyone signed up for this shift.</p>}
+      {initial && <p className="hint">A new start or end is emailed to everyone signed up for this shift. Anyone waiting is emailed too, and loses their place in line.</p>}
       <Outcome state={state} />
       <button type="button" className="btn btn-outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving…" : label}</button>
     </form>
