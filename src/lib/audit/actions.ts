@@ -211,6 +211,8 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "roster.family.deactivate": "Staff asked to make a family and everyone under it inactive in QuickBooks: who was made inactive, and where it stopped",
   "roster.family.read": "A family's record opened",
   "roster.family.signin_released": "A family's guardians let sign in again by staff, after the family or one of its students was made active again from the books",
+  "roster.import.checked": "A spreadsheet of families checked by staff, which showed them people the portal already has: nothing was added",
+  "roster.import.saved": "Families added by staff from a spreadsheet, with their students and guardians: one row for each group of families saved",
   "roster.record.follows": "A staff change QuickBooks showed made already: nothing was sent, and the portal's own record was changed to match",
   "roster.record.made_inactive": "A family or student with no link made inactive by staff in the portal only: nothing was sent to QuickBooks",
   "roster.record.moved": "A student moved to another family by staff in the portal, with what follows a move: saved here first, then sent to QuickBooks for a linked student, kept when it can't be",

@@ -512,6 +512,7 @@ dialog.sheet[open]:not(:modal) { position: static; display: block; width: auto; 
    the count, the actions and Clear, springing in. On a phone its actions are one "N selected · Actions" button. --- */
 .table .t-check { width: 56px; }
 .bulk-check label { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); margin: -12px 0 -12px -12px; }
+.bulk > :is(.box, .notice) { margin-top: var(--s4); } /* a page whose cards share one selection */
 .bulk-bar { position: sticky; bottom: var(--s4); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3);
   width: fit-content; max-width: 100%; min-height: 64px; margin: var(--s4) auto 0; padding: var(--s1) var(--s2) var(--s1) var(--s5); border-radius: var(--shape-xl);
   background: var(--primary-container); color: var(--on-primary-container); box-shadow: var(--shadow-3);
