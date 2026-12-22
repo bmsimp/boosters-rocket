@@ -80,7 +80,7 @@ export const KEPT_TABLES: Record<string, string> = {
   parent_auth_passkey: "a guardian's own passkeys, kept until they remove one (SI-7b), a staff reset removes them (SI-9a) or an Admin removes those made at an earlier address of the portal (SI-9b), and gone with the person; the passkey library's challenges live in parent_auth_verification, deleted when expired",
   setting: "the portal's settings, replaced in place; only a retired feature's (RETIRED_SETTINGS) is deleted",
   club_logo: "the club's logo, one row, replaced in place or removed by staff",
-  auth_provider: "the staff sign-in set-up", provider_certificate: "the staff sign-in set-up, rotated by an Admin",
+  auth_provider: "the staff sign-in set-up, and the club's apps for parents' own accounts", provider_certificate: "the same apps' certificates, rotated by an Admin",
   staff_user: "staff accounts, removed by an Admin", role: "roles", role_rule: "roles", role_assignment: "roles",
   parent: "the people who sign in to the portal: the app's own records", guardian: "each person's membership of a family, open or closed: the app's own records",
   qbo_connection: "the one QuickBooks connection", qbo_relay: "the portal's one registration with Boosters Rocket Connect, its key and id, replaced only when an Admin makes a new key; not keyed by a QuickBooks id, so a change of company keeps it", qbo_customer_type: "the roster cache, replaced by each refresh", qbo_customer: "the roster cache, replaced by each refresh",

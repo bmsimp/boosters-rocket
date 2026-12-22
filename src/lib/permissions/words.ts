@@ -13,7 +13,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Settings.Club.ReadWrite": "Change club settings",
   "Audit.Log.Read": "See the audit log",
   "Admin.Health.Read": "See the Health page",
-  "Settings.SignIn.ReadWrite": "Change how staff sign in",
+  "Settings.SignIn.ReadWrite": "Change how staff sign in, and set up Google and Microsoft for parents",
   "Settings.Mail.ReadWrite": "Change outgoing mail",
   "Settings.QuickBooks.ReadWrite": "Connect QuickBooks, register the portal with Boosters Rocket, and choose the membership shape",
   "Settings.Integrations.ReadWrite": "See the Integrations page, turn an accounting system on, and choose how payments are kept track of while none is on",
