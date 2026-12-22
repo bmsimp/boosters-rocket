@@ -199,6 +199,25 @@ says how many have. If counting began this month, the month's figure starts then
 of calls when its server restarts, and it leaves out calls that got no answer, which Intuit may still have counted, so
 Intuit's own count decides. Changes sent to QuickBooks and calls to a sandbox company aren't included.
 
+## Outside calendars
+
+Shown only while the Outside calendars plugin is on. The worker reads each calendar every 6 hours and keeps a copy, and
+families see the copy. After a failure it tries again in 1 hour, then in 6, then once a day.
+
+- **"None yet"**: it is on, with no calendar added.
+- A note such as "School (calendar.example.org): its site answered with an error (bad_status)" is about the last read
+  alone. It clears by itself at the next read that works, and nothing needs doing on the first day.
+- **"Needs attention"**: a calendar families see hasn't been read for two days. They still see the last copy. The note's
+  code says why:
+  - `bad_status`, `no_such_name`, `not_calendar`, `too_many_redirects`, `bad_address`: the calendar has most likely moved.
+    Open the school's site, find its iCal or Subscribe link, and give the portal the new address.
+  - `unreachable`, `too_slow`, `cut_short`: the other site is having trouble, or this server can't reach the internet.
+  - `not_public`: the calendar's name leads to a private network. The portal never reads those.
+  - `too_big`, `too_many_events`, `parse_too_slow`, `parse_too_big`: the calendar is too large for the portal.
+  - `address_sealed`: `SETTINGS_ENCRYPTION_KEY` was changed without keeping the old one. Put the old key back as
+    `SETTINGS_ENCRYPTION_KEY_PREVIOUS`, or give the calendar's address again.
+  - `interrupted`, `unexpected`: `docker compose logs app`.
+
 ## Outgoing mail
 
 - **"Not set up"** or **"Not tested."** Parents can't sign in: they can't get password links or sign-in codes. **Settings**, **Outgoing mail**: save the
