@@ -74,10 +74,11 @@ row for each wait:
 
 > Fall Festival, Concessions
 > On the waitlist · Saturday, October 9, 2027, 5:00 pm to 8:00 pm · Main gym
-> You don't have a place yet. We'll email you if you get one.
+> You're 3rd in line. You don't have a place yet. We'll email you if you get one.
 > **Leave the waitlist** (for a student: **Take Maya off the waitlist**)
 
-After the turnover the sentence is: "You don't have a place yet. If one opens, we'll email you, and the first to sign
+For a student: "Maya is 3rd in line." After the turnover the line no longer decides, so the place in it isn't shown,
+and the sentence is: "You don't have a place yet. If one opens, we'll email you, and the first to sign
 up gets it."
 
 **A full shift's page.** "This shift is full." becomes a card, **Join the waitlist**:
@@ -88,7 +89,8 @@ up gets it."
 - "Who is it for?", with sign-up's own choices and what each would count toward.
 - "Waiting doesn't count toward what the club asks until you get a place."
 - The button: **Put me on the waitlist**, or **Put Maya on the waitlist**.
-- Then: "You're on the waitlist. You don't have a place yet: we'll email you if you get one." Leaving: "You're off the
+- Then: "You're on the waitlist, 3rd in line. You don't have a place yet: we'll email you if you get one." After the
+  turnover it leaves out "3rd in line". Leaving: "You're off the
   waitlist."
 
 **Staff, an event's page.** "5 of 5 places filled · 2 waiting · 3 hours", and under the sign-ups a table, "Waiting for
@@ -144,8 +146,10 @@ filled) is dropped. The push is queued once the email has gone.
 - The family is the session's (`ctx.familyId`). A shift, a student or a wait from the page is looked up within it, or
   refused in the words used for one that isn't there. Joining and leaving go through a parent module beside
   `my-volunteer.ts`, listed in `PARENT_CODE_ELSEWHERE`.
-- A parent is never told who else is waiting, nor how many (question 1). While a place is held back, the shift reads
-  "Full" a minute longer, which says that someone is waiting and no more.
+- A parent sees their own place in line (the owner's answer 1): one number, how many waits joined before theirs and
+  still stand, plus one. Never who they are, nor how many wait behind. Like the count of places filled, it is worked
+  out on the server, and only the number reaches the page. Someone not on the waitlist is given no count.
+- While a place is held back, the shift reads "Full" a minute longer, which says that someone is waiting and no more.
 - The staff list and the worker's step are in modules named in `STAFF_ONLY_IMPORTS` and in `AGENTS.md`'s list.
 - An email or push goes to the asker alone, about their own wait, while they aren't blocked and their guardian row
   counts. A push names no person and no event.
@@ -172,19 +176,18 @@ person on two shifts at once.
 They can go as one pull request. It is the owner's to merge: it adds a migration, and mail that reaches families.
 
 Tests written with it: two people and one place at the same moment; a newcomer against the line; each way a place
-opens; the turnover to the second, across a change of the clocks; someone passed over for each reason; a wake cut off
+opens; the turnover to the second, across a change of the clocks; someone passed over for each reason; the place in line as others leave; a wake cut off
 between the place and its email; paused; family A leaving family B's wait; and the journey at 390 and 1440 wide.
 
 The slice that ships it changes `docs/agents/volunteering.md`, `docs/agents/push.md`, `docs/agents/email-templates.md`,
 `docs/conformance.md` (row 11.2.5) and `PRODUCT.md`'s "Not v1" line.
 
-## 11. Questions for the owner
+## 11. The owner's answers (2026-12-21)
 
-1. **Does a parent see their place in line ("You're 3rd in line")?** Recommended: no. It counts other families' people,
-   and the page already says to expect nothing until told.
-2. **A family pays instead of volunteering while still waiting. Do they stay in line?** Recommended: yes. A shift may
-   count toward something else, and they can leave with one press. The pay-instead page would say "You're still on the
-   waitlist for Fall Festival."
-3. **Are the words in section 6 right?**
+1. **A parent sees their place in line** ("You're 3rd in line").
+2. **A family that pays instead of volunteering stays in line.** A shift may count toward something else, and they can
+   leave with one press. The pay-instead page, the accounting plugin's, says "You're still on the waitlist for Fall
+   Festival." with **Leave the waitlist**.
 
-Still open elsewhere: the starting cut-off of 48 hours (#184), which the turnover follows whatever it is.
+Still to answer: whether the words in section 6 are right. Open elsewhere: the starting cut-off of 48 hours (#184),
+which the turnover follows whatever it is.
