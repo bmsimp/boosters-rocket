@@ -58,6 +58,13 @@ describe("the staff menu", () => {
     ]);
   });
 
+  it("draws every page's entry with its icon", async () => {
+    await asAdmin();
+    const links = [...(await menu()).matchAll(/<a\b[^>]*>.*?<\/a>/g)].map((m) => m[0]);
+    expect(links.length).toBeGreaterThan(10);
+    expect(links.filter((l) => !l.includes("<svg"))).toEqual([]);
+  });
+
   it("draws each group with its name over its pages, always open, with nothing to open or close", async () => {
     await asAdmin();
     const nav = await menu();
