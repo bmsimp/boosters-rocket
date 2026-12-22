@@ -255,6 +255,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/square/catalog", names: "all", why: "the read of the club's whole Square catalog, for the worker and staff" },
   { module: "@/plugins/square/webhook", names: "all", why: "the check of Square's notices, for the store's webhook route" },
   { module: "@/lib/store/catalog", names: "all", why: "the portal's own store's item form: photos still held by a staff member's form, and the items every family can buy (the store spec, slice C2)" },
+  { module: "@/lib/store/staff-codes", names: "all", why: "the club's discount codes, with how many orders of any family used each (the discount codes spec, section 3)" },
   { module: "@/lib/store/table", names: "all", why: "orders paid at the booster table: every family's orders, their staff notes and the orders' CSV (the store spec, slice C2)" },
   { module: "@/lib/calendar/staff", names: "all", why: "the club's events with their notes for staff, and how many families each reaches, counted across every family" },
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
@@ -717,6 +718,9 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/store/bag.ts",
   "src/lib/store/where.ts",
   "src/lib/store/rules.ts",
+  // The discount code in the session family's own bag (the discount codes spec), and its words.
+  "src/lib/store/codes.ts",
+  "src/lib/store/code-words.ts",
   "src/lib/store/states.ts",
   "src/lib/store/apply.ts",
   "src/lib/calendar/audience.ts",

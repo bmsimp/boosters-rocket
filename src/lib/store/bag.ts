@@ -9,7 +9,7 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
-import { setting, storeBagLine, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { setting, storeBagCode, storeBagLine, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
 import { writeAudit } from "@/lib/audit/log";
 import { asAppStudentId, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
@@ -18,6 +18,9 @@ import { parentActor } from "@/lib/parents/sessions";
 import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney } from "@/lib/cents";
 import type { StoreAnswer, StoreCountsBefore } from "@/plugins/types";
+import { moveStock } from "./apply";
+import { codeInBag, codesOffered, codeTyped, discountFor, type Discount } from "./codes";
+import { NO_CODE } from "./code-words";
 import { forChoices, myBag } from "./my-store";
 import { bagStamp, leftOf, MAX_BAG_LINES, MAX_QUANTITY, STORE_WHERE_KEY } from "./rules";
 import { payWayOf, sourceOf, storeWhere, type PayWay } from "./where";
@@ -99,10 +102,48 @@ export async function setBagQuantity(who: Shopper, lineId: string, quantity: num
     if (!line) return { ok: false, errors: ["That isn't in your bag any more."] };
     if (quantity === 0) {
       await tx.delete(storeBagLine).where(eq(storeBagLine.id, line.id));
+      // The bag's code goes with its last line.
+      const [left] = await tx.select({ id: storeBagLine.id }).from(storeBagLine).where(eq(storeBagLine.familyId, who.familyId)).limit(1);
+      if (!left) await tx.delete(storeBagCode).where(eq(storeBagCode.familyId, who.familyId));
       return { ok: true, message: "Taken out of your bag." };
     }
     await tx.update(storeBagLine).set({ quantity, updatedAt: new Date() }).where(eq(storeBagLine.id, line.id));
     return { ok: true, message: "Your bag is up to date." };
+  });
+}
+
+/**
+ * Keeps the code a parent typed with the family's bag, in place of any it had, if it works for what is in it now
+ * (discountFor()). Any that doesn't gets the one answer, whatever the reason, and leaves the bag as it is. Limited per
+ * person before anything is read, right or wrong, so codes can't be found by trying them.
+ */
+export async function putCodeInBag(who: Shopper, typed: string): Promise<Done> {
+  const take = await takeRateLimit("store_code_parent", who.parentId);
+  if (take !== "taken") {
+    if (take === "first_refusal") await writeAudit({ actor: parentActor({ id: who.parentId, email: who.email }), action: "store.code.limited", ip: who.ip });
+    return { ok: false, errors: ["You've tried several codes in a short while. Try again in a few minutes."] };
+  }
+  return db.transaction(async (tx): Promise<Done> => {
+    if (!(await activeFamilyOf(who.familyId, tx))) return NOT_NOW;
+    const w = await storeWhere(tx);
+    if (!(await codesOffered(w, tx))) return NOT_NOW;
+    await lockBag(tx, who.familyId);
+    const codeId = await codeTyped(typed, tx);
+    const going = (await myBag(who.familyId, w, tx)).lines.filter((l) => l.problem === null);
+    const discount = codeId && await discountFor(who.familyId, codeId, going.map((l) => ({ itemId: l.itemId, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx });
+    if (!discount) return { ok: false, errors: [NO_CODE] };
+    const code = { codeId: discount.codeId, addedBy: who.parentId };
+    await tx.insert(storeBagCode).values({ familyId: who.familyId, ...code }).onConflictDoUpdate({ target: storeBagCode.familyId, set: { ...code, createdAt: new Date() } });
+    return { ok: true, message: `${discount.words} takes ${formatMoney(discount.cents)} off.` };
+  });
+}
+
+/** Takes the code out of the family's bag. */
+export async function takeCodeOut(who: Shopper): Promise<Done> {
+  return db.transaction(async (tx) => {
+    await lockBag(tx, who.familyId);
+    await tx.delete(storeBagCode).where(eq(storeBagCode.familyId, who.familyId));
+    return { ok: true as const, message: "Code removed." };
   });
 }
 
@@ -214,20 +255,30 @@ export async function checkoutBag(who: Shopper, seenStamp: string): Promise<Chec
       return { line: l, optionSourceId: r.o.sourceId, itemName: r.item.name, optionName: r.o.name, quantity: l.quantity, priceCents: r.o.priceCents,
         forName: choices.get(l.forStudentId === null ? "family" : String(l.forStudentId))! };
     });
-    const totalCents = out.reduce((n, l) => n + l.priceCents * l.quantity, 0);
-    const stamp = bagStamp(out.map((l) => ({ id: l.line.id, optionId: l.line.optionId, quantity: l.quantity, forKey: l.line.forStudentId === null ? "family" : String(l.line.forStudentId), priceCents: l.priceCents })));
+    // The bag's code, worked out again with its row locked, so its last use is taken once. One that stopped working is no
+    // discount, and the stamp then refuses the total the family was shown.
+    const kept = way.kind === "table" && (await codesOffered(w, tx)) ? await codeInBag(who.familyId, tx) : null;
+    const discount: Discount | null = kept && await discountFor(who.familyId, kept.codeId,
+      out.map((l) => ({ itemId: options.find((x) => x.o.id === l.line.optionId)!.item.id, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx, lock: true });
+    const totalCents = out.reduce((n, l) => n + l.priceCents * l.quantity, 0) - (discount?.cents ?? 0);
+    const stamp = bagStamp(out.map((l) => ({ id: l.line.id, optionId: l.line.optionId, quantity: l.quantity, forKey: l.line.forStudentId === null ? "family" : String(l.line.forStudentId), priceCents: l.priceCents })), discount);
     if (stamp !== seenStamp) return { ok: false, errors: [`Your bag changed since you opened it. The total is now ${formatMoney(totalCents)}. Check it, then check out again.`] };
+    // Nothing left to pay: paid as it is placed, by nobody's mark (the discount codes spec, section 6).
+    const free = discount !== null && totalCents === 0;
     const [order] = await tx.insert(storeOrder).values({
-      familyId: who.familyId, placedBy: who.parentId, source, state: way.kind === "table" ? "table" : "waiting", totalCents,
-      payPlugin: way.kind === "table" ? null : way.plugin.key,
+      familyId: who.familyId, placedBy: who.parentId, source, state: free ? "paid" : way.kind === "table" ? "table" : "waiting", totalCents,
+      payPlugin: way.kind === "table" ? null : way.plugin.key, ...(free ? { paidAt: new Date() } : {}),
+      ...(discount ? { codeId: discount.codeId, codeWords: discount.words, discountCents: discount.cents } : {}),
     }).returning({ id: storeOrder.id });
     await tx.insert(storeOrderLine).values(out.map((l) => ({
       orderId: order!.id, optionId: l.line.optionId, itemName: l.itemName, optionName: l.optionName, forStudentId: l.line.forStudentId, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents,
     })));
     for (const [optionId, wanted] of wantedOf) await tx.update(storeOption).set({ held: sql`${storeOption.held} + ${wanted}`, updatedAt: new Date() }).where(eq(storeOption.id, optionId));
+    if (free) await moveStock(tx, order!.id, true);
     await tx.delete(storeBagLine).where(eq(storeBagLine.familyId, who.familyId));
+    await tx.delete(storeBagCode).where(eq(storeBagCode.familyId, who.familyId));
     await writeAudit({ actor, action: "store.order.placed", targetType: "store_order", targetId: order!.id,
-      after: { family: String(who.familyId), source, pay: way.kind === "table" ? "table" : way.plugin.key, totalCents, lines: out.map((l) => ({ option: l.line.optionId, quantity: l.quantity, priceCents: l.priceCents })) }, ip: who.ip }, tx);
+      after: { family: String(who.familyId), source, pay: free ? "free" : way.kind === "table" ? "table" : way.plugin.key, totalCents, ...(discount ? { code: discount.codeId, codeWords: discount.words, discountCents: discount.cents } : {}), lines: out.map((l) => ({ option: l.line.optionId, quantity: l.quantity, priceCents: l.priceCents })) }, ip: who.ip }, tx);
     return { orderId: order!.id, way, lines: out.map((l) => ({ optionSourceId: l.optionSourceId, itemName: l.itemName, optionName: l.optionName, quantity: l.quantity, priceCents: l.priceCents, forName: l.forName })), totalCents };
   });
   if ("ok" in placed) return placed;

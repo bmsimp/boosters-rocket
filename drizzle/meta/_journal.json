@@ -659,6 +659,13 @@
       "when": 1797983191678,
       "tag": "0093_store_order_tax",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797983269204,
+      "tag": "0094_store_codes",
+      "breakpoints": true
     }
   ]
 }

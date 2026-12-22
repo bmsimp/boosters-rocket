@@ -46,14 +46,14 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 51 | 3 | 1 | 3 | 3 |
+| The club store | 56 | 3 | 1 | 3 | 3 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| **All** | **326** | **6** | **1** | **22** | **8** |
+| **All** | **331** | **6** | **1** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -606,6 +606,18 @@ unless a row says otherwise.
 | H.7 | Sealed for the student and family, and sealed again after a change of the server's key (6) | Built | `student-health-reseal.test.ts`; "are told when a student's can't be opened…" |
 | H.8 | Deleted on the club's date, when a student is made inactive or moves, and when a guardian asks; the screens say so for every student (6) | Built | "deleting"; `tests/unit/health-forgotten.test.ts`, which finds a write that forgets |
 | H.9 | In no mail, audit row, log, export, plugin or other page (7) | Built | "is in no email, audit row, log or table but the one sealed value…"; `parent-isolation.test.ts`; `health-forgotten.test.ts`, the closed list of importers |
+
+### Discount codes
+
+`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slice C1. Slices C2 to C4 have no rows yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.62 | Staff make, change and end codes, with their own permission; a used code changes only its end and its limit (3) | Built | `src/lib/store/staff-codes.ts`; `store-codes.test.ts` "are checked field by field", "change in every way until an order has one…", "need their own permission" |
+| S.63 | A family's code comes off its bag, its order and what staff take at the table; one left with nothing to pay is ready at once (2, 4, 6) | Built | `discountOf()`; `tests/unit/store-rules.test.ts`; `store-codes.test.ts` "takes its money off the bag…", "makes an order with nothing left to pay…" |
+| S.64 | Uses are counted from the orders: two families can't both take the last, and an order closed unpaid gives its use back (4) | Built | `discountFor()`; `store-codes.test.ts` "two families can't both take the last one…", "an order closed unpaid gives its use back…" |
+| S.65 | Nobody pays a total they weren't shown; one answer for every code that doesn't work, with tries limited; no family sees another's code (7) | Built | `store-codes.test.ts` "is refused at checkout when it ended…", "gives every code that doesn't work the one answer…", "limits a person's tries…", "is never seen by a family…"; `parent-isolation.test.ts` |
+| S.66 | A store paid another way shows no field and no Discount codes page (9) | Built | `codesOffered()`; `store-codes.test.ts` "has no Discount codes page or menu entry…" |
 
 ## Outside calendars
 

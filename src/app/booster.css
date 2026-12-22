@@ -681,7 +681,7 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
   .list-row:has(> .list-logo) > .list-logo { grid-row: 1 / span 2; align-self: start; }
   .list-row:has(> .list-logo) > .list-trail { grid-column: 2; grid-row: 2; justify-self: start; flex-direction: row; }
 }
-@media (min-width: 480px) { .list:has(+ .list-total) .list-trail { flex-direction: row-reverse; } }
+@media (min-width: 480px) { .list:has(+ .list-total, + .bag-code) .list-trail { flex-direction: row-reverse; } }
 
 /* --- Navigation. The parent bar's top links from 840px (D6): each a 48px link, the current one on M3's pill in the
    secondary container. The staff rail from 1200px (D5): M3's expanded navigation rail, always open, every group's pages
@@ -1181,6 +1181,10 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
+@media (max-width: 839.98px) { .table .t-quiet .code-row-buttons .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
+/* The field for a discount code parts the bag's list from its total, so the total under it is a tile of its own. */
+.bag-code { margin-block: var(--s4); }
+.bag-code + .list-total { border-radius: var(--shape-l-inc); }
 .move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
 .checks.move-locked input { cursor: not-allowed; }
 .checks.move-locked label:hover input:not(:focus-visible) { background: transparent; }

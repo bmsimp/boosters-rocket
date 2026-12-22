@@ -47,5 +47,11 @@ export function orderSummary(lines: readonly { itemName: string }[]): ReactNode 
   return items.length <= 1 ? (items[0] ?? "") : `${items[0]} and ${items.length - 1} more`;
 }
 
+/** A discount code's line, in the bag and on its order: "HOODIE5, on Band hoodie", its word alone when it is for everything. */
+export const codeWords = (d: { words: string; on: readonly string[] }) => (d.on.length ? `${d.words}, on ${d.on.join(", ")}` : d.words);
+
+/** What a code took off, as an amount: "−$5.00". */
+export const offWords = (cents: number) => `−${formatMoney(cents)}`;
+
 /** An amount, in the club's one way. */
 export const money = (cents: number) => formatMoney(cents);

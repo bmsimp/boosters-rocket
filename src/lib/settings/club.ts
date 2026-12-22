@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { normalizeHex } from "@/lib/theme/contrast";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -68,10 +68,15 @@ export async function getClubSettings(): Promise<ClubSettingsRead> {
 
 /**
  * Today's calendar date (YYYY-MM-DD) for the club: the date in the club's own time zone, whatever zone the server or
- * the viewer is in. The one place the portal decides which day it is for a step's date range or a due date.
+ * the viewer is in. The one place the portal decides which day it is for a step's date range or a due date. `tx`: read in
+ * the caller's transaction. One that holds a row others wait for must give it: each of them holds a connection of the
+ * pool, so asking the pool for another could wait on the very people waiting.
  */
-export async function clubToday(at: Date = new Date()): Promise<string> {
-  return calendarDayIn((await getClubSettings()).timeZone, at);
+export async function clubToday(at: Date = new Date(), tx?: Tx): Promise<string> {
+  if (!tx) return calendarDayIn((await getClubSettings()).timeZone, at);
+  const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, KEY));
+  const zone = (row?.value as Partial<ClubSettings> | undefined)?.timeZone;
+  return calendarDayIn(isTimeZone(zone) ? zone : DEFAULT_TIME_ZONE, at);
 }
 
 export async function saveClubSettings(raw: unknown, actor: Actor, ip: string | null):
