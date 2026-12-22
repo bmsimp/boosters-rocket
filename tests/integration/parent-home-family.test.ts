@@ -12,7 +12,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { createElement } from "react";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, family, guardian, parent, parentAuthSession, qboConnection, qboCustomer, setting } from "@/lib/db/schema";
+import { accountingLink, auditLog, family, guardian, parent, parentAuthSession, qboConnection, qboCustomer, setting, student } from "@/lib/db/schema";
 import { resolveParentSession } from "@/lib/auth/resolve";
 import { recordNameWords } from "@/lib/families/words";
 import type { ParentIdentity } from "@/lib/auth/resolve";
@@ -25,15 +25,21 @@ import FamilyPage from "@/app/(parent)/family/page";
 import ParentLayout from "@/app/(parent)/layout";
 import NotFound from "@/app/not-found";
 import ChooseFamily from "@/app/choose-family/page";
-import { resetDb, seedGuardian, seedParent, seedParentSession } from "../helpers/db";
+import { accountingOff, resetDb, seedGuardian, seedParent, seedParentSession } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, identityAfterChoosingAgain, identityNow, moneyMarkers, seedParentIn, seedSignedInParent, seedTwoFamilies } from "../helpers/parent";
-import { addToCache, fam, par, seedRosterRead, seedShape, stu } from "../helpers/roster-cache";
+import { addToCache, fam, par, seedRosterRead, seedShape, storeShape, stu } from "../helpers/roster-cache";
+import { seedFormRequirement } from "../helpers/forms";
+import { seedSeason } from "../helpers/season";
+import type { MembershipShape } from "@/plugins/types";
 import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 import { seedConnected, startQboStub, type QboStub } from "../helpers/qbo-stub";
 
 const REALM = "9130000000000001", OTHER_REALM = "9130000000000002";
 const ctxOf = (identity: ParentIdentity): ParentCtx => ({ ...identity, ip: null });
 const A_STUDENTS = FAMILY_A.students.map((s) => s.name), B_STUDENTS = FAMILY_B.students.map((s) => s.name);
+const NO_STUDENT_TYPE: MembershipShape = { kind: "layered", familyTypeId: "F", studentTypeId: null, parentTypeId: "P" };
+/** Every student of the session's family made inactive in the portal's own records alone. */
+const noActiveStudents = (identity: ParentIdentity) => db.update(student).set({ active: false }).where(eq(student.familyId, identity.familyId));
 const setTreasurer = (treasurerEmail: string) => db.insert(setting).values({ key: "club", value: { name: "Test Boosters", shortName: "TB", color: "#5b2a86", treasurerEmail } });
 const NOT_SET_UP = "set up here yet";
 /** What a family with no link to the club's books reads where its money would be (as React writes the apostrophe). */
@@ -106,14 +112,34 @@ describe("loadMyFamily: one family from the app's own records, for its own paren
     expect(JSON.stringify(got)).not.toMatch(/deleted|Algernon|Nestl|Nell|Lincoln/);
   });
 
-  it("gives no students list when QuickBooks has no student type, and an empty one when the family has no active student", async () => {
-    const a = await seedSignedInParent();
-    await seedShape({ kind: "layered", familyTypeId: "F", studentTypeId: null, parentTypeId: "P" });
+  it("lists the portal's students in books with no student type, and gives no list there to a family with none", async () => {
+    const { a } = await seedTwoFamilies();
+    await storeShape(NO_STUDENT_TYPE);
+    expect((await loadMyFamily(ctxOf(a.identity)))!.students!.map((s) => s.name)).toEqual(A_STUDENTS);
+    await noActiveStudents(a.identity);
     expect(await loadMyFamily(ctxOf(a.identity))).toMatchObject({ name: "Alderquist Family", students: null, me: { name: "Ansgar Alderquist" } });
-    await seedShape();
-    await db.update(qboCustomer).set({ active: false }).where(eq(qboCustomer.typeQboId, "S"));
-    await syncAppRecords();
+    // Books that name a student type: the family is told it has none.
+    await storeShape();
     expect(await loadMyFamily(ctxOf(a.identity))).toMatchObject({ students: [] });
+  });
+
+  it("lists the portal's students in flat books that are on, on Home and Family too", async () => {
+    const a = await seedSignedInParent();
+    await storeShape({ kind: "flat", memberTypeIds: ["M"] });
+    expect((await loadMyFamily(ctxOf(a.identity)))!.students!.map((s) => s.name)).toEqual(A_STUDENTS);
+    asParent(a.identity);
+    for (const page of [ParentHome, FamilyPage]) {
+      const html = await renderPage(page);
+      for (const name of A_STUDENTS) expect(html).toContain(`<span class="list-title">${name}</span>`);
+    }
+  });
+
+  it("with QuickBooks on and no shape chosen yet, lists a family's students, and gives no list to a family with none", async () => {
+    const a = await seedSignedInParent();
+    await db.delete(setting).where(eq(setting.key, "membership.shape"));
+    expect((await loadMyFamily(ctxOf(a.identity)))!.students!.map((s) => s.name)).toEqual(A_STUDENTS);
+    await noActiveStudents(a.identity);
+    expect((await loadMyFamily(ctxOf(a.identity)))!.students).toBeNull();
   });
 
   it("with no parent type, the details are the family's, shared by every guardian of it", async () => {
@@ -227,6 +253,7 @@ describe("loadMyFamily: one family from the app's own records, for its own paren
     await seedShape({ kind: "layered", familyTypeId: "F", studentTypeId: "GONE", parentTypeId: "P" });
     expect(await loadMyFamily(ctxOf(a.identity))).toMatchObject({ name: "Alderquist Family", me: { phone: FAMILY_A.parent.phone, edits: "own" } });
     expect((await loadRosterPage()).roster).toBeNull();
+    // seedShape() runs the import too, and flat books make these students inactive: hence no list from here on.
     await seedShape({ kind: "flat", memberTypeIds: ["F", "GONE"] });
     expect(await loadMyFamily(ctxOf(a.identity))).toMatchObject({ name: "Alderquist Family", students: null, me: { phone: "512-555-0177", edits: "family" } });
     await db.delete(setting).where(eq(setting.key, "membership.shape"));
@@ -363,15 +390,26 @@ describe("Home", () => {
     expect(await db.select().from(auditLog)).toEqual([]);
   });
 
-  it("layered with no student type: no students box, and no guess at who the students are", async () => {
-    const a = await seedSignedInParent();
-    await seedShape({ kind: "layered", familyTypeId: "F", studentTypeId: null, parentTypeId: "P" });
+  it("layered with no student type: the portal's students are listed, and a family with none has no students section", async () => {
+    const { a, b } = await seedTwoFamilies();
+    await storeShape(NO_STUDENT_TYPE);
     asParent(a.identity);
-    const html = await renderPage(ParentHome);
-    expect(html).toContain("Alderquist Family");
-    expect(html).toContain("Your details");
-    expect(html).not.toContain("Your students");
-    for (const name of A_STUDENTS) expect(html).not.toContain(name);
+    for (const page of [ParentHome, FamilyPage]) {
+      const html = await renderPage(page);
+      expect(html).toContain("Your students");
+      for (const name of A_STUDENTS) expect(html).toContain(`<span class="list-title">${name}</span>`);
+      for (const marker of [...B_STUDENTS, ...b.markers]) expect(html).not.toContain(marker);
+    }
+    await noActiveStudents(a.identity);
+    for (const page of [ParentHome, FamilyPage]) {
+      const html = await renderPage(page);
+      expect(html).toContain("Alderquist Family");
+      expect(html).toContain("Your details");
+      expect(html).not.toMatch(/Your students|no active students listed/);
+      for (const name of A_STUDENTS) expect(html).not.toContain(name);
+    }
+    // What the step asks of the family itself still shows.
+    expect(await renderPage(ParentHome)).toContain("Handbook read");
   });
 
   it("layered with no parent type: the family's details are shown, under the household's own name", async () => {
@@ -653,5 +691,59 @@ describe("what surrounds the parent pages", () => {
     expect(html).toContain("ask the person running the shift");
     expect(html).not.toMatch(/ready yet|still building/);
     expect(html).not.toMatch(/class="bar"|class="tabs"|Alderquist|Brackenmoor/);
+  });
+});
+
+// Students are the portal's own, with any books or none (issue 248): a club that never had books has no shape stored,
+// and one that turned QuickBooks off may have any.
+describe("with no books", () => {
+  const LEFT_BEHIND: [string, MembershipShape | null][] = [
+    ["no shape ever stored", null],
+    ["a flat shape left stored", { kind: "flat", memberTypeIds: ["M"] }],
+    ["a shape with no student type left stored", NO_STUDENT_TYPE],
+  ];
+  const turnOff = async (shape: MembershipShape | null) => {
+    if (shape) await storeShape(shape);
+    else await db.delete(setting).where(eq(setting.key, "membership.shape"));
+    await accountingOff();
+  };
+
+  it.each(LEFT_BEHIND)("%s: Home and Family list the family's active students, and no one else's", async (_, shape) => {
+    const { a, b } = await seedTwoFamilies();
+    await turnOff(shape);
+    await db.update(student).set({ active: false }).where(eq(student.name, A_STUDENTS[1]!));
+    asParent(a.identity);
+    for (const page of [ParentHome, FamilyPage]) {
+      const html = await renderPage(page);
+      expect(html).toContain("Your students");
+      expect(html).toContain(`<span class="list-title">${A_STUDENTS[0]}</span>`);
+      expect(html).not.toContain(A_STUDENTS[1]);
+      for (const marker of [...B_STUDENTS, ...b.markers]) expect(html).not.toContain(marker);
+    }
+  });
+
+  it.each(LEFT_BEHIND)("%s: a family with no active student is told so on both pages", async (_, shape) => {
+    const a = await seedSignedInParent();
+    await turnOff(shape);
+    await noActiveStudents(a.identity);
+    asParent(a.identity);
+    for (const page of [ParentHome, FamilyPage]) {
+      const html = await renderPage(page);
+      expect(html).toContain("Your students");
+      expect(html).toContain("The club has no active students listed for your family right now.");
+    }
+  });
+
+  it("a form the step asks of a student is in To do, which doesn't say there is nothing to sign", async () => {
+    const a = await seedSignedInParent();
+    const fall = await seedSeason({ name: "Fall", steps: [{ name: "Join" }] });
+    await seedFormRequirement({ stepId: fall.stepIds.Join!, title: "Medical release", appliesTo: "student", form: null, required: true });
+    await turnOff(null);
+    asParent(a.identity);
+    const html = await renderPage(ParentHome);
+    const todo = html.slice(html.indexOf(`<section class="home-todo"`), html.indexOf(`<section class="home-coming-up"`));
+    expect(todo.split("Medical release").length - 1).toBeGreaterThanOrEqual(A_STUDENTS.length);
+    expect(todo).toContain("Aurelio");
+    expect(html).not.toContain("Nothing to sign or do right now");
   });
 });

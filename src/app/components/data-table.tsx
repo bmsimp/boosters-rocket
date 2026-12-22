@@ -42,8 +42,10 @@ type Props<R> = {
    * Bulk select (inside BulkSelect, src/app/components/ui/bulk-select.tsx): a tick box first in every row, labelled
    * "Select" and these words (the row's name), and one in the header. The row's id is its rowKey. `when`: only the rows
    * a bulk action can take get a box (the rest an empty cell); BulkSelect's `pageIds` are then those rows alone.
+   * `word`: the column's own header ("Add") in place of the box that ticks every row, and the start of each box's
+   * label, for tables that share one BulkSelect, where that box would tick another table's rows unseen.
    */
-  select?: { label: (row: R) => string; when?: (row: R) => boolean };
+  select?: { label: (row: R) => string; when?: (row: R) => boolean; word?: string };
   /**
    * A row's expansion (the owner's one exception to "no fold-outs", 2026-11-27: two records compared side by side): a
    * second row under each, its one cell the table's full width, holding what a button in the row shows and hides
@@ -74,7 +76,7 @@ function Row<R>({ row, columns, check, current }: { row: R; columns: Column<R>[]
 }
 
 export function DataTable<R>({ caption, captionHidden = false, columns, rowKey, className, rows, groups, select, expand, current }: Props<R>) {
-  const check = (r: R) => (!select ? undefined : select.when && !select.when(r) ? <span /> : <RowCheck id={rowKey(r)} label={`Select ${select.label(r)}`} />);
+  const check = (r: R) => (!select ? undefined : select.when && !select.when(r) ? <span /> : <RowCheck id={rowKey(r)} label={`${select.word ?? "Select"} ${select.label(r)}`} />);
   const span = columns.length + (select ? 1 : 0);
   const one = (r: R) => (expand === undefined ? <Row key={rowKey(r)} row={r} columns={columns} check={check(r)} current={current} />
     : <Fragment key={rowKey(r)}><Row row={r} columns={columns} check={check(r)} current={current} /><tr role="row" className="t-more"><td role="cell" colSpan={span}>{expand(r)}</td></tr></Fragment>);
@@ -82,7 +84,7 @@ export function DataTable<R>({ caption, captionHidden = false, columns, rowKey, 
     <table role="table" className={["table", className].filter(Boolean).join(" ")}>
       <caption className={captionHidden ? "visually-hidden" : undefined}>{caption}</caption>
       <thead role="rowgroup">
-        <tr role="row">{select && <th role="columnheader" scope="col" className="t-check"><HeaderCheck /></th>}{columns.map((c) => (
+        <tr role="row">{select && (select.word ? <th role="columnheader" scope="col">{select.word}</th> : <th role="columnheader" scope="col" className="t-check"><HeaderCheck /></th>)}{columns.map((c) => (
           <th key={c.key} role="columnheader" scope="col" aria-sort={c.sorted} className={c.numeric ? "t-num" : undefined}>
             {c.quiet ? <span className="visually-hidden">{c.header}</span> : c.header}{c.headerNote && <>{" "}<span className="t-note">{c.headerNote}</span></>}
           </th>))}</tr>

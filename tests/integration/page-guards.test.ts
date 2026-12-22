@@ -259,6 +259,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/families/list", names: "all", why: "the Families pages with no books (stage 5's slice P2): listFamilies() reads every family, and moveTargetsHere() every active one" },
   { module: "@/lib/families/active-again", names: "all", why: "it makes any family or student active again, and names any family's guardians (issue #254)" },
   { module: "@/lib/families/by-hand", names: "all", why: "staff's changes to the records with no books (stage 5's slice P2): they add, rename, move and make inactive any family or student by its id" },
+  { module: "@/lib/families/import-file", names: "all", why: "the reader of staff's spreadsheet of families (issue #259)" },
+  { module: "@/lib/families/import-review", names: "all", why: "the spreadsheet's review names any person who holds an address in the file and their families, and its save makes families and gives addresses a sign-in (issue #259)" },
   { module: "@/lib/families/how-to-add", names: "all", why: "how staff add a family or a student (stage 5's slice P2): to any family, by its id, through the books or by hand" },
   { module: "@/plugins/quickbooks/books/no-family", names: "all", why: "the customers no family is linked to read every customer of the roster cache, and 'Create a family from this' makes a family of any of them" },
   { module: "@/lib/parents/guardians", names: "all", why: "staff add, remove and reinstate guardians: it gives any address a sign-in for any family" },
