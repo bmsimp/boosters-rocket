@@ -6,6 +6,8 @@ import type { Effective } from "@/lib/permissions/effective";
 import { SETTINGS_GROUPS, SETTINGS_ITEMS, integrationItems, railItems, settingsHome, settingsItems } from "@/app/staff/(app)/settings/sections";
 import { groupLinks, staffMenu, staffTabs, menuHrefs, type MenuEntry } from "@/app/staff/(app)/staff-menu";
 import { quickbooks } from "@/plugins/quickbooks/plugin";
+import { outsideCalendars } from "@/plugins/outside-calendars/plugin";
+import type { Plugin } from "@/plugins/types";
 
 /** The staff menu's entries with QuickBooks on, as every club had before stage 5; NONE with no plugin on (slice P3). */
 const QB = quickbooks.slots["staff.menu"];
@@ -20,7 +22,9 @@ const rail = (e: Effective) => railItems(e).map((s) => s.key);
 describe("the Settings items", () => {
   it("has one page for each settings permission, and each item leads to a page under /staff/settings that it owns", () => {
     const seen = new Set<Permission>(SETTINGS_ITEMS.flatMap((s) => [s.see, ...(s.change ? [s.change] : [])]));
-    for (const p of PERMISSIONS.filter((x) => x.startsWith("Settings."))) expect(seen, p).toContain(p);
+    // A plugin that brings no page yet says so in its manifest: outside calendars, until its slice 2 names its item.
+    const noPageYet = ([outsideCalendars] as Plugin[]).filter((p) => p.settings === null && p.pages.length === 0).flatMap((p) => p.permissions.map((x) => x.name));
+    for (const p of PERMISSIONS.filter((x) => x.startsWith("Settings.") && !noPageYet.includes(x))) expect(seen, p).toContain(p);
     for (const s of SETTINGS_ITEMS) {
       expect(s.href.startsWith("/staff/settings/"), s.key).toBe(true);
       expect(s.owns, s.key).toContain(s.href);

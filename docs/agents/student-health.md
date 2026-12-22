@@ -11,7 +11,7 @@ What this covers: the details a guardian writes for trips, the named readers, tr
 
 ## How it is kept
 
-- Tables (migration `0083_student_health`, none keyed by a QuickBooks id): `student_health` (one row a student: `family_id`, one sealed value, `checked_at`, `checked_by`, `version`), `health_reader`, `health_sheet` (who printed which trip for which students, and when its copies were destroyed; none of the details). The club's choice is the setting `student_health`.
+- Tables (migration `0084_student_health`, none keyed by a QuickBooks id): `student_health` (one row a student: `family_id`, one sealed value, `checked_at`, `checked_by`, `version`), `health_reader`, `health_sheet` (who printed which trip for which students, and when its copies were destroyed; none of the details). The club's choice is the setting `student_health`.
 - `seal.ts` seals the whole of `HealthDetails` with `secretBox()`, bound to the student and the family, so a row under another student or family can't be opened. "Nothing to tell" is sealed too. The form's rules (`checkHealth()`, `rules.ts`) are asked when something is saved, never when it is opened.
 
 ## The guardian

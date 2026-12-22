@@ -25,12 +25,14 @@ for _ in $(seq 1 30); do docker exec "$NET-db" pg_isready -h 127.0.0.1 -U b -d b
 [ "$ready" = 1 ] || fail "throwaway Postgres never became ready"
 
 DB="postgres://b:b@$NET-db:5432/b"
+STUB="$(cd "$(dirname "$0")" && pwd)/smoke-outside-calendar.mjs"
 # As deploy/compose.yml runs it: an empty database is a first installation, which the backup check never stops.
 docker run --rm --network "$NET" -e DATABASE_URL="$DB" "$IMAGE" node tools/scripts/migrate.mjs --backup-check | grep -q migrated || fail "migrations didn't run"
 
 docker run -d --name "$NET-app" --network "$NET" -e DATABASE_URL="$DB" \
   -e APP_URL=https://portal.example.org -e BETTER_AUTH_SECRET=smoke-secret-smoke-secret-smoke-secret-1 \
-  -e SETTINGS_ENCRYPTION_KEY=c21va2Uta2V5LXNtb2tlLWtleS1zbW9rZS1rZXktMTI= "$IMAGE" >/dev/null
+  -e SETTINGS_ENCRYPTION_KEY=c21va2Uta2V5LXNtb2tlLWtleS1zbW9rZS1rZXktMTI= \
+  -v "$STUB:/smoke-outside-calendar.mjs:ro" -e NODE_OPTIONS="--import /smoke-outside-calendar.mjs" "$IMAGE" >/dev/null
 
 status=starting
 for _ in $(seq 1 45); do
@@ -67,4 +69,16 @@ offline="$(in_app "fetch('http://127.0.0.1:3000/offline.html',{redirect:'manual'
 manifest="$(in_app "fetch('http://127.0.0.1:3000/manifest.webmanifest',{redirect:'manual'}).then(async r=>{const m=await r.json();process.stdout.write([r.status,r.headers.get('content-type'),m.name,m.start_url,m.display,m.icons.length].join(' '))})")"
 [ "$manifest" = "200 application/manifest+json Boosters Rocket / standalone 4" ] || fail "/manifest.webmanifest returned: $manifest"
 
-echo "ok: image runs as non-root, migrates, is healthy, answers on 127.0.0.1 and by name, and serves its app icon, service worker, offline page and manifest"
+# Outside calendars (docs/superpowers/specs/2026-12-21-outside-calendars-design.md, section 6): the worker's own wake reads
+# three calendars, their files given by the stub in place of the internet. The built image must read one in its separate
+# thread, end one that takes over 10 seconds while the app goes on answering, and end one that is out of memory.
+docker exec "$NET-app" node /smoke-outside-calendar.mjs seed | docker exec -i "$NET-db" psql -q -v ON_ERROR_STOP=1 -U b -d b >/dev/null || fail "the outside calendars couldn't be seeded"
+for name in good memory slow; do
+  said="$(docker exec "$NET-app" node /smoke-outside-calendar.mjs wake "$name" 2>&1 || true)"
+  echo "outside calendar, $name: $said"
+  case "$said" in *" fine") ;; *) docker logs "$NET-app" >&2; fail "the wake that read the $name outside calendar" ;; esac
+done
+calendars="$(docker exec "$NET-db" psql -U b -d b -Atc "select string_agg(concat_ws(' ', c.name, coalesce(c.last_code, 'read'), (select count(*) from outside_calendar_event e where e.calendar_id = c.id)), ', ' order by c.name) from outside_calendar c")"
+[ "$calendars" = "good read 3, memory parse_too_big 0, slow parse_too_slow 0" ] || { docker logs "$NET-app" >&2; fail "the outside calendars were left as: $calendars"; }
+
+echo "ok: image runs as non-root, migrates, is healthy, answers on 127.0.0.1 and by name, and serves its app icon, service worker, offline page and manifest, and reads outside calendars in a thread it can end"

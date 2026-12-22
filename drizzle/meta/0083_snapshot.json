@@ -1,5 +1,5 @@
 {
-  "id": "099a8656-d813-4d09-ac8a-e7fd247c2980",
+  "id": "c3d153a5-55f3-491e-999b-27f7a4c3991c",
   "prevId": "68c498d5-d279-40ab-9dc6-e98fea2627af",
   "version": "7",
   "dialect": "postgresql",
@@ -2926,170 +2926,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.health_reader": {
-      "name": "health_reader",
-      "schema": "",
-      "columns": {
-        "staff_user_id": {
-          "name": "staff_user_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "added_by": {
-          "name": "added_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_at": {
-          "name": "added_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "health_reader_staff_user_id_staff_user_id_fk": {
-          "name": "health_reader_staff_user_id_staff_user_id_fk",
-          "tableFrom": "health_reader",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "staff_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "health_reader_added_by_staff_user_id_fk": {
-          "name": "health_reader_added_by_staff_user_id_fk",
-          "tableFrom": "health_reader",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "added_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.health_sheet": {
-      "name": "health_sheet",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "trip_name": {
-          "name": "trip_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "trip_on": {
-          "name": "trip_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "trip_ends_on": {
-          "name": "trip_ends_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_ids": {
-          "name": "student_ids",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "printed_by": {
-          "name": "printed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "printed_at": {
-          "name": "printed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "destroyed_at": {
-          "name": "destroyed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "destroyed_by": {
-          "name": "destroyed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "health_sheet_printed_by_staff_user_id_fk": {
-          "name": "health_sheet_printed_by_staff_user_id_fk",
-          "tableFrom": "health_sheet",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "printed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "health_sheet_destroyed_by_staff_user_id_fk": {
-          "name": "health_sheet_destroyed_by_staff_user_id_fk",
-          "tableFrom": "health_sheet",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "destroyed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "health_sheet_days": {
-          "name": "health_sheet_days",
-          "value": "\"health_sheet\".\"trip_ends_on\" >= \"health_sheet\".\"trip_on\""
-        },
-        "health_sheet_destroyed": {
-          "name": "health_sheet_destroyed",
-          "value": "(\"health_sheet\".\"destroyed_at\" is null) = (\"health_sheet\".\"destroyed_by\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.job_run": {
       "name": "job_run",
       "schema": "",
@@ -3764,6 +3600,320 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.outside_calendar": {
+      "name": "outside_calendar",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address_ciphertext": {
+          "name": "address_ciphertext",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address_key_id": {
+          "name": "address_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "host": {
+          "name": "host",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shown_at": {
+          "name": "shown_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tried_at": {
+          "name": "tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failures": {
+          "name": "failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_code": {
+          "name": "last_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "events_found": {
+          "name": "events_found",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "events_left_off": {
+          "name": "events_left_off",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "outside_calendar_added_by_staff_user_id_fk": {
+          "name": "outside_calendar_added_by_staff_user_id_fk",
+          "tableFrom": "outside_calendar",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "outside_calendar_name_length": {
+          "name": "outside_calendar_name_length",
+          "value": "char_length(\"outside_calendar\".\"name\") between 1 and 120"
+        },
+        "outside_calendar_counts": {
+          "name": "outside_calendar_counts",
+          "value": "\"outside_calendar\".\"failures\" >= 0 and \"outside_calendar\".\"events_found\" >= 0 and \"outside_calendar\".\"events_left_off\" >= 0"
+        },
+        "outside_calendar_code_while_failing": {
+          "name": "outside_calendar_code_while_failing",
+          "value": "(\"outside_calendar\".\"failures\" = 0) = (\"outside_calendar\".\"last_code\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.outside_calendar_event": {
+      "name": "outside_calendar_event",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "place": {
+          "name": "place",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "details": {
+          "name": "details",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_on": {
+          "name": "starts_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_on": {
+          "name": "ends_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "all_day": {
+          "name": "all_day",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled": {
+          "name": "cancelled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "outside_calendar_event_calendar_ix": {
+          "name": "outside_calendar_event_calendar_ix",
+          "columns": [
+            {
+              "expression": "calendar_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "outside_calendar_event_calendar_id_outside_calendar_id_fk": {
+          "name": "outside_calendar_event_calendar_id_outside_calendar_id_fk",
+          "tableFrom": "outside_calendar_event",
+          "tableTo": "outside_calendar",
+          "columnsFrom": [
+            "calendar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "outside_calendar_event_days": {
+          "name": "outside_calendar_event_days",
+          "value": "\"outside_calendar_event\".\"ends_on\" >= \"outside_calendar_event\".\"starts_on\""
+        },
+        "outside_calendar_event_times": {
+          "name": "outside_calendar_event_times",
+          "value": "(\"outside_calendar_event\".\"all_day\" and \"outside_calendar_event\".\"starts_at\" is null and \"outside_calendar_event\".\"ends_at\" is null) or (not \"outside_calendar_event\".\"all_day\" and \"outside_calendar_event\".\"starts_at\" is not null and (\"outside_calendar_event\".\"ends_at\" is not null or \"outside_calendar_event\".\"ends_on\" = \"outside_calendar_event\".\"starts_on\"))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.outside_calendar_left_out": {
+      "name": "outside_calendar_left_out",
+      "schema": "",
+      "columns": {
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "outside_calendar_left_out_calendar_id_outside_calendar_id_fk": {
+          "name": "outside_calendar_left_out_calendar_id_outside_calendar_id_fk",
+          "tableFrom": "outside_calendar_left_out",
+          "tableTo": "outside_calendar",
+          "columnsFrom": [
+            "calendar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "outside_calendar_left_out_calendar_id_title_pk": {
+          "name": "outside_calendar_left_out_calendar_id_title_pk",
+          "columns": [
+            "calendar_id",
+            "title"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -10899,131 +11049,6 @@
           "value": "not \"student\".\"active\" or \"student\".\"family_id\" is not null"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.student_health": {
-      "name": "student_health",
-      "schema": "",
-      "columns": {
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "details_ciphertext": {
-          "name": "details_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "details_key_id": {
-          "name": "details_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "checked_at": {
-          "name": "checked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "checked_by": {
-          "name": "checked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "student_health_family_ix": {
-          "name": "student_health_family_ix",
-          "columns": [
-            {
-              "expression": "family_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "student_health_student_id_student_id_fk": {
-          "name": "student_health_student_id_student_id_fk",
-          "tableFrom": "student_health",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "student_health_family_id_family_id_fk": {
-          "name": "student_health_family_id_family_id_fk",
-          "tableFrom": "student_health",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "student_health_checked_by_parent_id_fk": {
-          "name": "student_health_checked_by_parent_id_fk",
-          "tableFrom": "student_health",
-          "tableTo": "parent",
-          "columnsFrom": [
-            "checked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.volunteer_credit": {
