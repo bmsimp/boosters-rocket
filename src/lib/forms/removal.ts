@@ -3,7 +3,7 @@
 import "server-only";
 import { and, count, eq, gt, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
-import { signatureRequest, signedFormEvidence } from "@/lib/db/schema";
+import { signatureConsent, signatureRequest, signedFormEvidence } from "@/lib/db/schema";
 import { CLAIM_MS } from "./requests";
 
 /** How many forms of these requirements have a document made, signed or not: history a removal would destroy. */
@@ -16,7 +16,8 @@ export async function formsHolding(requirementIds: readonly string[], tx: Tx): P
 
 /**
  * Whether a season with these requirements must be kept for its forms: a document was made for one, one is being made
- * right now (a parent's open holds the request, claim()), or a signed form's evidence names one of them.
+ * right now (a parent's open holds the request, claim()), a guardian agreed to sign one (a form started again has no
+ * document, and keeps who agreed), or a signed form's evidence names one of them.
  */
 export async function seasonFormsHeld(requirementIds: readonly string[], tx: Tx): Promise<boolean> {
   if (requirementIds.length === 0) return false;
@@ -25,6 +26,9 @@ export async function seasonFormsHeld(requirementIds: readonly string[], tx: Tx)
   const [making] = await tx.select({ id: signatureRequest.id }).from(signatureRequest)
     .where(and(inArray(signatureRequest.requirementId, ids), gt(signatureRequest.preparingAt, new Date(Date.now() - CLAIM_MS)))).limit(1);
   if (making) return true;
+  const [agreed] = await tx.select({ id: signatureConsent.id }).from(signatureConsent).innerJoin(signatureRequest, eq(signatureRequest.id, signatureConsent.requestId))
+    .where(inArray(signatureRequest.requirementId, ids)).limit(1);
+  if (agreed) return true;
   const [kept] = await tx.select({ id: signedFormEvidence.id }).from(signedFormEvidence).where(inArray(signedFormEvidence.requirementId, ids)).limit(1);
   return kept !== undefined;
 }

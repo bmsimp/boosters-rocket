@@ -91,7 +91,7 @@ export function DeleteSeason({ name, act }: { name: string; act: () => Promise<D
       consequence="Its steps and requirements are deleted with it. This can't be undone."
       act={async () => {
         const r = await act();
-        if (r.ok) router.push("/staff/seasons?deleted=1");
+        if (r.ok) router.replace("/staff/seasons?deleted=1"); // so Back never opens the season that is gone
         return r;
       }} />
   );

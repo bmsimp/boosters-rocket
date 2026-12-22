@@ -115,6 +115,8 @@ describe("Delete this season", () => {
       const id = await seedRequest({ requirementId: s.form, familyQboId: "10", subjectQboId: "12" });
       await db.update(signatureRequest).set({ preparingAt: new Date() }).where(eq(signatureRequest.id, id));
     }],
+    ["a form started again, which keeps who agreed to sign", "forms made for families to sign", async (s) =>
+      seedConsent(await seedRequest({ requirementId: s.form, familyQboId: "10", subjectQboId: "12" }), { parentId: PERSON, name: "Ana Rivera", email: "ana@example.com" })],
     ["a signed form and its evidence", "forms made for families to sign", async (s) => {
       const id = await seedRequest({ requirementId: s.form, familyQboId: "10", subjectQboId: "12", state: "complete" });
       await seedConsent(id, { parentId: PERSON, name: "Ana Rivera", email: "ana@example.com" }); await seedEvidence(id);
@@ -210,9 +212,9 @@ describe("removing a step or a requirement", () => {
   it("is refused for outside credit staff removed, whose record would go with it", async () => {
     const s = await seedSpring();
     await removeCredit((await seedOutsideCredit({ familyQboId: "10", requirementId: s.hours, shifts: 1 })).id);
-    const why = (name: string) => ({ ok: false, errors: [`${name} can't be removed: the record of volunteer credit staff removed is kept with it. Make it optional so it no longer holds the step open, or keep it.`] });
-    expect(await removeRequirementAction(s.hours)).toEqual(why("Concessions"));
-    expect(await removeStepAction(s.stepIds.Help!)).toEqual(why("Help"));
+    const kept = "can't be removed: the record of volunteer credit staff removed is kept with it.";
+    expect(await removeRequirementAction(s.hours)).toEqual({ ok: false, errors: [`Concessions ${kept} Make it optional so it no longer holds the step open, or keep it.`] });
+    expect(await removeStepAction(s.stepIds.Help!)).toEqual({ ok: false, errors: [`Help ${kept} Rename the step and keep it.`] });
     expect(await db.select().from(volunteerCredit)).toHaveLength(1);
   });
 });

@@ -356,7 +356,7 @@ export async function removeStep(stepId: string, o: SeasonOp): Promise<Done> {
     // A form that was made for a family to sign is history too (src/lib/forms/removal.ts); one nobody opened is not.
     const held = await formsHolding(rows.map((r) => r.id), tx);
     if (held > 0) return refuse(formsHoldingWords(s.name, held));
-    const places = await placesRefusal(s.name, rows.map((r) => r.id), tx);
+    const places = await placesRefusal("step", s.name, rows.map((r) => r.id), tx);
     if (places !== null) return refuse(places);
     const shifts = await linkedShifts(rows.map((r) => r.id), tx);
     await dropUnopenedForms(rows.map((r) => r.id), tx);
@@ -499,7 +499,7 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
       + `Clear them first on its progress page, or make it optional so it no longer holds the step open.`);
     const held = await formsHolding([r.id], tx);
     if (held > 0) return refuse(formsHoldingWords(r.title, held));
-    const places = await placesRefusal(r.title, [r.id], tx);
+    const places = await placesRefusal("requirement", r.title, [r.id], tx);
     if (places !== null) return refuse(places);
     const shifts = (await linkedShifts([r.id], tx)).get(r.id);
     await dropUnopenedForms([r.id], tx);

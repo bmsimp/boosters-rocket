@@ -39,11 +39,11 @@ export async function volunteerRecords(requirementIds: readonly string[], tx: Tx
  * nothing holds it. Outside credit staff removed holds it too: its row names the requirement and would be deleted with
  * it. A removed check-in's row names its sign-up, which stays.
  */
-export async function placesRefusal(name: string, requirementIds: readonly string[], tx: Tx): Promise<string | null> {
+export async function placesRefusal(what: "step" | "requirement", name: string, requirementIds: readonly string[], tx: Tx): Promise<string | null> {
   const r = await volunteerRecords(requirementIds, tx);
   const held = r.places + r.credits + r.buyouts;
   if (held > 0) return placesHoldingWords(name, held);
-  return r.removedOutside > 0 ? `${name} can't be removed: the record of volunteer credit staff removed is kept with it. Make it optional so it no longer holds the step open, or keep it.` : null;
+  return r.removedOutside > 0 ? `${name} can't be removed: the record of volunteer credit staff removed is kept with it. ${what === "step" ? "Rename the step and keep it." : "Make it optional so it no longer holds the step open, or keep it."}` : null;
 }
 
 /** The shifts linked to these requirements, by requirement id: kept in the removal's audit row, so the links can be made again. */
@@ -57,7 +57,7 @@ export async function linkedShifts(requirementIds: readonly string[], tx: Tx): P
 
 /**
  * Holds the shifts linked to these requirements until the transaction ends. Taken before the requirements' own rows, the
- * order in which staff's change of a shift takes them, so the two wait for each other and never deadlock.
+ * order in which staff's change of a shift takes them, so one waits for the other.
  */
 export async function lockLinkedShifts(requirementIds: readonly string[], tx: Tx): Promise<void> {
   const ids = [...new Set([...(await linkedShifts(requirementIds, tx)).values()].flat())];
