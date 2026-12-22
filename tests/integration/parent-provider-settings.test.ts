@@ -59,9 +59,10 @@ describe("who may set up the parents' apps", () => {
     await db.insert(roleAssignment).values({ roleId: r!.id, staffUserId: helper.id });
     asStaff(helper);
     for (const p of PAGES) expect(await pageOutcome(p)).toEqual({ redirect: "/refused" });
-    const presses = () => [saveParentProviderAction("parent-google", form({ clientId: G, secret: SECRET })), removeParentProviderAction("parent-google"),
-      startParentCertificateReplacementAction("parent-microsoft"), discardParentCertificateReplacementAction("parent-microsoft")];
-    for (const p of presses()) await expect(p).rejects.toBeInstanceOf(AccessDenied);
+    // Each press is made as it is looked at: one refused before anyone awaits it is an unhandled rejection.
+    const presses = [() => saveParentProviderAction("parent-google", form({ clientId: G, secret: SECRET })), () => removeParentProviderAction("parent-google"),
+      () => startParentCertificateReplacementAction("parent-microsoft"), () => discardParentCertificateReplacementAction("parent-microsoft")];
+    for (const press of presses) await expect(press()).rejects.toBeInstanceOf(AccessDenied);
     expect(asked).toEqual([]);
     expect(await db.select().from(authProvider)).toHaveLength(0);
   });
