@@ -9,6 +9,7 @@ import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { dropUnopenedForms, formsHolding, formsHoldingWords } from "@/lib/forms/removal";
 import { linkedShifts, placesHolding, placesHoldingWords } from "@/lib/volunteer/removal";
 import { paymentTracking } from "@/lib/settings/payments";
+import { clubToday } from "@/lib/settings/club";
 import { partsInUse, type PartsInUse } from "@/lib/settings/parts";
 import { toCents } from "@/lib/cents";
 import { KIND_LABELS, isAvailableKind } from "./kinds";
@@ -134,12 +135,14 @@ const cleanName = (raw: string, what: string, max: number): { ok: true; value: s
 /**
  * A new season: with no steps, with the template steps, or copied from the last season made. A copy takes the steps
  * and the requirements with their settings and chosen lists (a payment's product, a buy-out's price, a form's template
- * and reminder schedule among them), and leaves out every date, tick and waiver. A new season
+ * and reminder schedule among them), and leaves out every date, tick and waiver. A copied payment counts invoices from
+ * the day the copy is made, so last season's invoices for the same product don't make it read "Paid". A new season
  * is never the current one: staff say when parents should see it.
  */
 export async function createSeason(rawName: string, start: "empty" | "template" | "last", o: SeasonOp): Promise<Done<{ seasonId: string }>> {
   const name = cleanName(rawName, "The season", NAME_MAX);
   if (!name.ok) return name;
+  const today = await clubToday();
   return db.transaction(async (tx) => {
     const [last] = start === "last" ? await tx.select().from(season).orderBy(desc(season.createdAt), desc(season.id)).limit(1) : [];
     if (start === "last" && !last) return refuse("There is no season to copy yet.");
@@ -164,6 +167,7 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
         const [row] = await tx.insert(requirement).values({ stepId: target.id, kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo,
           amount: r.amount, amountUnit: r.amountUnit, dueOn: null, covers: r.covers, position,
           itemQboId: keptOf.get(r.id)?.itemQboId ?? null, buyoutUnitCents: keptOf.get(r.id)?.buyoutUnitCents ?? null, owedCents: keptOf.get(r.id)?.owedCents ?? null,
+          countInvoicesFrom: r.kind === "payment" ? today : null,
           form: keptOf.get(r.id)?.form ?? null, formReminders: keptOf.get(r.id)?.formReminders ?? null }).returning({ id: requirement.id });
         // The chosen list goes as it is: the same app records, whoever is on the roster now.
         const chosen = r.covers === "chosen" ? await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id)) : [];
@@ -269,7 +273,7 @@ const recordedFor = async (requirementIds: string[], tx: Tx): Promise<number> =>
   return n?.n ?? 0;
 };
 const requirementFacts = (r: RequirementRow) => ({ kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, covers: r.covers,
-  ...(r.owedCents !== null ? { owedCents: r.owedCents } : {}) });
+  ...(r.owedCents !== null ? { owedCents: r.owedCents } : {}), ...(r.countInvoicesFrom !== null ? { countInvoicesFrom: r.countInvoicesFrom } : {}) });
 
 /**
  * Removes a step with the requirements in it. Refused, with the reason, while any of them has a tick or a waiver
@@ -352,13 +356,15 @@ export async function addRequirement(stepId: string, input: NewRequirementInput,
   if (input.appliesTo !== "family" && input.appliesTo !== "student") return refuse("Say whether it is for each family or each student.");
   const checked = checkRequirement(input.kind, input);
   if (!checked.ok) return checked;
+  // A new payment counts invoices from the day it is made: an older one for the same product was for something else.
+  const countInvoicesFrom = input.kind === "payment" ? await clubToday() : null;
   return db.transaction(async (tx) => {
     const [s] = await tx.select().from(seasonStep).where(eq(seasonStep.id, stepId)).for("update");
     if (!s) return refuse(GONE);
     const rows = await tx.select({ position: requirement.position }).from(requirement).where(eq(requirement.stepId, s.id));
     if (rows.length >= REQUIREMENTS_MAX) return refuse(`A step can have ${REQUIREMENTS_MAX} requirements at most.`);
     const position = rows.reduce((max, r) => Math.max(max, r.position), -1) + 1;
-    const [made] = await tx.insert(requirement).values({ stepId: s.id, kind: input.kind, appliesTo: input.appliesTo, ...checked.value, position }).returning();
+    const [made] = await tx.insert(requirement).values({ stepId: s.id, kind: input.kind, appliesTo: input.appliesTo, ...checked.value, countInvoicesFrom, position }).returning();
     await writeAudit({ actor: o.actor, action: "season.requirement.add", permission: o.permission, targetType: "requirement", targetId: made!.id, ip: o.ip,
       after: { step: s.name, ...requirementFacts(made!) } }, tx);
     return { ok: true as const, requirementId: made!.id };
