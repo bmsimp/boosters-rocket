@@ -43,8 +43,9 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store | 46 | 3 | 2 | 3 | 3 |
+| Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **281** | **9** | **2** | **22** | **8** |
+| **All** | **291** | **9** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -215,7 +216,7 @@ For a linked family, making someone inactive (and a parent's changes) go to Quic
 | 10.1.4 | New installs start with a template season (Join, Forms, Volunteer, Season, Wrap-up) | Offered when there are none | Built | `seasons-staff.test.ts` "offers the template when there are none" |
 | 10.1.5 | Requirement kind: form, payment, volunteer, checklist | | Built | `tests/unit/season-kinds.test.ts` "lets staff create every kind" |
 | 10.1.6 | Required or optional; optional never holds a step open | | Built | `season-progress.test.ts` "never lets an optional item hold a step open, and still shows its progress" |
-| 10.1.7 | Applies to each family or each student | Fixed once made | Built | `season-progress.test.ts` "tracks a per-family requirement once for the family and a per-student one for each active student"; `seasons-staff.test.ts` "offers a club whose roster lists no students only requirements for each family" |
+| 10.1.7 | Applies to each family or each student | Fixed once made | Built | `season-progress.test.ts` "tracks a per-family requirement once for the family and a per-student one for each active student"; `seasons-staff.test.ts` "offers requirements for each student in every club but one with flat books on and no student in the portal"; `parent-home-family.test.ts` "a form the step asks of a student is in To do, which doesn't say there is nothing to sign" |
 | 10.1.8 | Amount: volunteer only, shifts or hours | | Built | `seasons-staff.test.ts` "refuses an amount on a checklist item" |
 | 10.1.9 | Due date: drives reminders and the "due soon" state | Reminders for forms (a schedule), volunteering (nudges), and since step 8 for payment and checklist items: 14 and 3 days before, one email per guardian, family and due date, a payment's amount only from fresh figures and nothing when the figures can't tell it is unpaid | Built | Due words: `seasons-parent.test.ts` "says a due date in words on the club's day". Reminders: `signed-forms-staff.test.ts`, `volunteer-reminders.test.ts` "the nudges before a due date", `src/lib/seasons/due-reminders.ts` and `due-reminder-rules.ts`; `tests/unit/due-reminder-rules.test.ts`, `tests/integration/due-reminders.test.ts` |
 | 10.1.10 | Who it covers: everyone, or a subset by a fixed filter (grade, section) | Everyone or a hand-picked list; a grade or section filter waits on the owner (QuickBooks holds no grade) | Partly built | `seasons-staff.test.ts` "covers everyone, or a list picked from the roster"; `season-progress.test.ts` "covers everyone, or only the chosen list". Roadmap, Waiting on the owner |
@@ -547,6 +548,24 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.3 | Which items move, are hidden or are listed (9.5), but for one whose product can't be sold (9.7) | Built | `store-books-move.test.ts` "keeps each tied item's row, orders…", "gives a product two items share…", "keeps an item whose product is…" |
 | S.4 | Staff confirm just what they were shown: any change since, and nothing moves (9.7) | Built | `movePlan()`, `items/move/page.tsx`, `items/move/move-confirm.tsx`; `tests/e2e/store-move.spec.ts`, `tests/e2e/store-move-tick.spec.ts`, `tests/integration/store-move-route.test.ts`; `store-books-move.test.ts` "shows staff just what the move would do…", "moves nothing when … after they were shown it" |
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
+
+## Outside calendars
+
+`docs/superpowers/specs/2026-12-21-outside-calendars-design.md`, its slice 1, the reading (issue #310). The staff screens
+(slice 2) and the parents' (slice 3) have no rows here yet. Tests are in `tests/`, named by file.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| O.1 | The plugin of kind `integration`, off unless turned on; off, no job and no request (2) | Built | `src/plugins/outside-calendars/plugin.ts`; `plugin-off.test.ts` "runs no job, asks nothing outside the portal…"; `plugin-manifest.test.ts` |
+| O.2 | What the server may reach: `https` on 443, public addresses only, the address checked the one connected to, at most 3 redirects each checked again (5) | Built | `address.ts`, `fetch.ts`; `outside-calendars-fetch.test.ts` "what it may reach" and "redirects", each refusal with no connection made |
+| O.3 | 2 MB and 15 seconds in all (5) | Built | `outside-calendars-fetch.test.ts` "how much, how long" |
+| O.4 | What goes out names no club, portal or family (5) | Built | `outside-calendars-fetch.test.ts` "is a plain GET that names nobody, byte for byte…" |
+| O.5 | One module makes every request, and node-ical fetches nothing (5, 6) | Built | `outside-calendars-only-fetch.test.ts` |
+| O.6 | The file is read in a separate thread, with a memory limit and a 10 second end, in the built image too (6) | Built | `parse.ts`; `outside-calendars-parse.test.ts` "ends a thread that takes too long…" and "gives the thread a memory of its own…"; `scripts/smoke-image.sh` |
+| O.7 | The limits on events and dates, the fields kept, text only, the club's clock (6) | Built | `parse-thread.ts`; `outside-calendars-parse.test.ts` |
+| O.8 | A copy is replaced whole, only by a file read to its end (6, 7) | Built | `job.ts`; `outside-calendars.test.ts` "leaves the last good copy at…" |
+| O.9 | Read every 6 hours; after a failure in 1 hour, then 6, then once a day (5) | Built | `job.ts`; `outside-calendars.test.ts` "how often" |
+| O.10 | The Health line, needing attention at 48 hours for a calendar families see (9) | Built | `health.ts`; `outside-calendars.test.ts` "the Health line" |
 
 ## Notifications on Home
 
