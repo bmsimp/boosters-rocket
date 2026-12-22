@@ -1,6 +1,6 @@
 # Billing families in QuickBooks from the portal — design
 
-**Status:** draft for the owner's review (2026-12-21). Nothing is built until he merges it. His questions are in section 9.
+**Status:** draft for the owner's review (2026-12-21). Nothing is built until he merges it. His answers are in section 9.
 **Issue:** [#265](https://github.com/bmsimp/boosters-rocket/issues/265). Research: [#249](https://github.com/bmsimp/boosters-rocket/issues/249).
 **Builds on:** the v1 spec's section 10.2 (a payment requirement is met by a QuickBooks product), and the write queue
 (`docs/agents/quickbooks-writes.md`).
@@ -111,7 +111,8 @@ invoice in the old company's books, as buy-outs do.
 - one line, the product at the amount confirmed;
 - the due date, which the portal has never sent;
 - the note "Boosters Rocket bill" with the bill's id;
-- an email address, because QuickBooks gives a Pay link only with one, and `EmailStatus` NotSet, so it sends nothing.
+- an email address, because QuickBooks gives a Pay link only with one: the customer's own in QuickBooks, else the
+  sign-in address of the family's first guardian. `EmailStatus` is NotSet, so QuickBooks sends nothing.
 
 The press writes the bills, their queued writes and their audit rows in one transaction. The family's figures are
 marked to be read again once the invoice is made.
@@ -160,7 +161,7 @@ What it must never do: change or void an invoice staff made in QuickBooks, add a
 | B3 | **Void this bill**, stuck bills on Reconciliation, the staff home line. | One with a payment is never voided |
 | B4 | **Bill this family**. | It shows on that family's Payments, and on no other's |
 
-B1 stands alone, and mends a fault that is there today. It can go first, whatever is decided about the rest.
+B1 stands alone, mends #283, and is built first (answer 1).
 
 **Sandbox first.** Before B2 merges, an Intuit sandbox shows that an invoice made with a due date keeps it, that its
 Pay link comes back, and that nothing is emailed. The sandbox check (`src/plugins/quickbooks/sandbox-check/`) gains
@@ -171,12 +172,11 @@ that step, and the tests' stub follows what was seen.
 **Not in this change:** payment plans, late fees, discounts, several products on one bill, changing an invoice made in
 QuickBooks, and billing with no accounting system. None of it is in the launch set (#204).
 
-## 9. Questions for the owner
+## 9. The owner's answers (2026-12-21)
 
-1. **Count invoices from a date?** Recommended: yes, and first. Without it a product used again reads "Paid" from last
-   year.
-2. **Whose email address goes on the invoice?** Recommended: the customer's own in QuickBooks, and if it has none, the
-   sign-in address of the family's first guardian. It is only there to get a Pay link.
-3. **Tell families when they are billed?** Recommended: no email at first. Staff can post a club message, and the
-   reminders go out before the due date.
-4. **Who may bill?** Recommended: Admins, and any role an Admin gives it to, such as a treasurer's.
+1. **Count invoices from a date:** yes, and built first. It mends #283.
+2. **The email address on the invoice:** the customer's own in QuickBooks, and if it has none, the sign-in address of
+   the family's first guardian.
+3. **Telling families when they are billed:** no email at first. Staff can post a club message, and the reminders go
+   out before the due date.
+4. **Who may bill:** Admins, and any role an Admin gives it to, such as a treasurer's.
