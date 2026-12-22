@@ -6,6 +6,15 @@
  * knows which address was really typed.
  */
 
+/**
+ * What a change of the address does to passkeys, for whoever is about to choose it (setup and Health, after the
+ * address). deploy/.env.example and docs/runbooks/first-install.md say it word for word (tests/unit/runbooks.test.ts).
+ * It says "passkeys" alone: staff passkeys (issue #312) end the same way as parents'.
+ */
+export const ADDRESS_FOR_GOOD = "Choose it for good: passkeys work only at this address, so changing it stops every one already made.";
+/** The same, at the end of the warning that tells someone to change the address. */
+export const ADDRESS_CHANGE_PASSKEYS = "Any passkeys already made stop working when you do.";
+
 /** An address as scheme, host and port ("https://portal.yourclub.org"), or null when it isn't an http or https address. */
 export function originOf(url: string): string | null {
   try {

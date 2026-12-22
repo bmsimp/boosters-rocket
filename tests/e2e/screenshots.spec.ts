@@ -12,6 +12,7 @@ import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_STORE } from "./store-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
+import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
 import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin } from "./staff-signin-seed";
 
@@ -60,6 +61,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  *
  * And Delete this season (issue #335): its button, its dialog, the words in its place, and Seasons after it.
+ *
+ * And the portal's address on setup (before the code, and at a step), on Health, and with its mismatch warning (issue
+ * #315), at both widths, light and dark.
  *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  *
@@ -1377,6 +1381,72 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
   }
 });
 
+// Undo this payment on an order marked paid by hand (issue #339): Store orders with its button and its confirm open, light
+// and dark, at each project's width; then its press, the answer under the page's head, and the parent's order to pay
+// again. The order is stored here and taken away after, and its size put back as it was.
+test("undoing an order's payment by hand, for the owner to look at", async ({ page, context }, info) => {
+  const byHand = "57a0e000-0000-4000-8000-0000000000e4";
+  const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const [staff] = await sql<{ id: string }[]>`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const [size] = await sql<{ stock: number; held: number }[]>`SELECT stock, held FROM store_option WHERE id = ${E2E_STORE.shirtYouthM}`;
+  try {
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, paid_at, paid_by, paid_cents, paid_on, staff_note, created_at)
+      VALUES (${byHand}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'paid', 3600, now(), ${staff!.id}, 3600, current_date, 'Paid by check', now() - interval '9 days')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${byHand}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 2, 1800)`;
+    // The button's words stay within its shape, on two lines at most, and the page never scrolls sideways.
+    const fits = async () => {
+      const box = await page.getByRole("button", { name: /^Undo this payment/ }).evaluate((b) => {
+        const words = document.createRange();
+        words.selectNode(b.firstChild!);
+        const w = words.getBoundingClientRect(), r = b.getBoundingClientRect();
+        return { inside: w.top >= r.top && w.bottom <= r.bottom && w.left >= r.left && w.right <= r.right, lines: Math.round(w.height / parseFloat(getComputedStyle(b).lineHeight)),
+          sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+      });
+      expect(box).toMatchObject({ inside: true, sideways: false });
+      expect(box.lines).toBeLessThanOrEqual(2);
+    };
+    await page.goto("/staff/store/orders?show=all");
+    await settle(page);
+    await fits();
+    await page.screenshot(shot("store-undo-paid-all", info.project.name));
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/store/orders");
+      await settle(page);
+      await fits();
+      const undo = page.getByRole("button", { name: /^Undo this payment/ });
+      await expect(undo).toHaveCount(1);
+      await settle(page);
+      await page.screenshot(shot(`store-undo-paid-${scheme}`, info.project.name));
+      await undo.click();
+      const confirm = page.getByRole("dialog", { name: /^Undo the payment for .+\?$/ });
+      await expect(confirm).toContainText("Marching band T-shirt Youth M ×2, $36.00.");
+      await expect(confirm).toContainText("The family sees the order as not paid yet.");
+      await settle(page);
+      await page.screenshot({ path: `test-results/screenshots/store-undo-paid-confirm-${scheme}-${info.project.name}.png` });
+      await confirm.getByRole("button", { name: "Keep it paid" }).click();
+      await expect(confirm).toHaveCount(0);
+    }
+    await page.getByRole("button", { name: /^Undo this payment/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Undo this payment" }).click();
+    await expect(page.getByText("Payment undone. The order is waiting to be paid at the booster table again.")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("store-undo-paid-done", info.project.name));
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/store/orders/${byHand}`);
+    await expect(page.getByText("Pay at the booster table", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Paid by check")).toHaveCount(0);
+    await settle(page);
+    await page.screenshot(shot("store-undo-paid-parent", info.project.name));
+  } finally {
+    await sql`DELETE FROM store_order_line WHERE order_id = ${byHand}`;
+    await sql`DELETE FROM store_order WHERE id = ${byHand}`;
+    await sql`UPDATE store_option SET stock = ${size!.stock}, held = ${size!.held} WHERE id = ${E2E_STORE.shirtYouthM}`;
+  }
+});
+
 // Cancel this order for an order QuickBooks holds no invoice for (issue #188): Store orders with such an order, and its
 // confirm open, at each project's width; then its press refused, the answer under the page's head. The order and its
 // invoice's row are stored here and taken away after; the press is made with no QuickBooks token held, so nothing is
@@ -1977,6 +2047,45 @@ test("checking in beside another guardian, and the check-in sheet, for the owner
 });
 
 /**
+ * The waitlist (issue #258): a full shift on the Volunteer page and its own page before and after a press, a wait in Your
+ * sign-ups, the staff event page with two waiting, and a buy-out's page while still in line. At both widths, light and
+ * dark. The shift is this test's own and is taken away after.
+ */
+test("the volunteer waitlist, for the owner to look at", async ({ page, context }, info) => {
+  const { fullShift } = await import("./waitlist-seed");
+  const { E2E_BUYOUT } = await import("./buyout-seed");
+  const shift = await fullShift(sql, { requirementId: E2E_BUYOUT.invoiced });
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  try {
+    await shift.waitFromOther();
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/volunteer/shifts/${shift.id}`);
+    await expect(page.getByRole("heading", { name: "Join the waitlist" })).toBeVisible();
+    await both("waitlist-join");
+    await page.getByRole("button", { name: "Put me on the waitlist" }).click();
+    await expect(page.getByText("You're on the waitlist, 2nd in line.")).toBeVisible();
+    await both("waitlist-joined");
+    await page.goto("/volunteer");
+    await expect(page.getByText("You're 2nd in line.")).toBeVisible();
+    await both("waitlist-volunteer");
+    await page.goto(`/volunteer/pay-instead/${E2E_BUYOUT.invoiced}/family`);
+    await expect(page.getByText("You're still on the waitlist for Pancake breakfast.")).toBeVisible();
+    await both("waitlist-pay-instead");
+    await page.goto(`/staff/volunteer/${shift.eventId}`);
+    await expect(page.getByText("Waiting for a place, first in line first")).toBeVisible();
+    await both("waitlist-staff");
+  } finally {
+    await shift.remove();
+  }
+});
+
+/**
  * A change of a parent's sign-in email by staff (issue #192), on a person of its own: the card for someone who has never
  * set up their sign-in, for someone who has, and while a link waits; the link's page asking, refused and done. The press
  * that confirms is made once, on that person, who is removed after.
@@ -2017,5 +2126,41 @@ test("a staff change of a sign-in email, for the owner to look at", async ({ pag
   } finally {
     await visitor.close();
     await removeMover(sql);
+  }
+});
+
+// Issue #315: what a change of the portal's address does to passkeys, wherever the address is shown. The mismatch is the
+// same server reached by number instead of by name. Setup is reopened for the pictures and put back.
+test("the portal's address and its passkeys, on setup and Health, for the owner to look at", async ({ page }, info) => {
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const words = page.getByText("Choose it for good: passkeys work only at this address");
+  await page.goto("/staff/settings/health");
+  await expect(words).toBeVisible();
+  await both("address-health");
+
+  const [held] = await sql`SELECT value FROM setting WHERE key = 'setup.state'`;
+  try {
+    const out = execFileSync("node", ["scripts/setup-code.mjs", "--reopen"], { encoding: "utf8", env: process.env });
+    const code = /Setup code: (\S+)/.exec(out)![1]!;
+    await page.goto(`http://127.0.0.1:${e2ePort()}/setup`);
+    await expect(page.getByText("Any passkeys already made stop working when you do.")).toBeVisible();
+    await both("address-setup-mismatch");
+    await page.goto("/setup");
+    await expect(words).toBeVisible();
+    await both("address-setup-locked");
+    await page.getByLabel("Setup code").fill(code);
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: /^Step \d: / })).toBeVisible();
+    await expect(words).toBeVisible();
+    await both("address-setup-step");
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(held!.value as Record<string, unknown>)} WHERE key = 'setup.state'`;
+    await sql`DELETE FROM setting WHERE key = 'setup.code'`;
   }
 });
