@@ -37,6 +37,7 @@ import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/pare
 import { whoseDetails } from "@/lib/parents/my-family";
 import { CONTACT_REPLACED_NOTE, type DetailsOf } from "@/plugins/quickbooks/parent/contact-queue";
 import { followMovedStudent } from "@/lib/families/moved";
+import { ACTIVE_AGAIN_COPY, makeFamilyActive, makeStudentActive, RETURNING_MAX } from "@/lib/families/active-again";
 import { buyoutsForMovedStudent } from "@/plugins/quickbooks/buyouts/moved";
 import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, shapeTypeIds, type MembershipShape } from "../books/shape";
 import { buildRoster, type Cust, type Roster } from "../books/model";
@@ -2352,6 +2353,9 @@ async function createAndLinkHolding(familyId: string, typeQboId: string | null, 
 export type { PortalChange };
 
 const INACTIVE_HERE = "That is inactive in the portal, so nothing was changed.";
+/** A linked record's way back (the owner's decision of 2026-12-08, issue #208): active in QuickBooks, then taken on Accounting links. */
+export const linkedActiveWords = (name: string) =>
+  `${name} is linked to QuickBooks, so nothing was changed. Make it active in QuickBooks, then press Take QuickBooks' into the app on Accounting links.`;
 
 /** Books with families but no student type: their students are added in the portal only, and never sent (slice P2). */
 export const booksKeepNoStudents = (shape: MembershipShape | null): boolean => shape?.kind === "layered" && shape.studentTypeId === null;
@@ -2366,6 +2370,11 @@ export const booksKeepNoStudents = (shape: MembershipShape | null): boolean => s
  * with its active students, none of which may be linked). In books that keep no students (a layered shape with no
  * student type), a student is added to any active family here, linked or not, and never sent: students are the portal's
  * own even when the books have none (the owner's decision of 2026-11-28, stage 5's slice P2).
+ *
+ * An inactive one is made active again here too (issue #254; the save is makeFamilyActive() or makeStudentActive(),
+ * src/lib/families/active-again.ts), only with no link of its own: a linked one is refused in words that point to
+ * Accounting links (takeActive()), and so is a family whose ticked students hold a linked one. A student with no link
+ * comes back in an active family, linked or not. `roster.record.made_active`; nothing is sent or queued.
  */
 export async function changeInPortal(ask: PortalChange, rosterTag: string, o: WriteOp): Promise<WriteResult> {
   return db.transaction(async (tx): Promise<WriteResult> => {
@@ -2375,6 +2384,37 @@ export async function changeInPortal(ask: PortalChange, rosterTag: string, o: Wr
     const noun = shape.kind === "flat" ? "member" : "family";
     const audit = (action: string, targetType: "family" | "student", targetId: string, before: Record<string, unknown> | null, after: Record<string, unknown>) =>
       writeAudit({ actor: o.actor, action, permission: o.permission, ip: o.ip, targetType, targetId, before, after: { ...after, quickbooks: "not_sent" } }, tx);
+
+    if (ask.op === "activate_family" || ask.op === "activate_student") {
+      const op = { actor: o.actor, ip: o.ip, permission: o.permission, books: { quickbooks: "not_sent" } };
+      const making = async (familyId: AppFamilyId) => {
+        const now = await familyCreateWaiting(tx, familyId);
+        return now === null ? null : now === "sending" ? FAMILY_SENDING : FAMILY_WAITING;
+      };
+      const linkedStudent = async (s: { id: AppStudentId; name: string }) =>
+        ((await customerOfStudent(s.id, tx)) !== null ? linkedActiveWords(s.name) : (await studentCreateWaiting(tx, s.id)) ? STUDENT_WAITING : null);
+      if (ask.op === "activate_student") {
+        if (!isUuid(ask.studentId)) return refuse(WRITE_COPY.gone);
+        const [s] = await tx.select().from(student).where(eq(student.id, asAppStudentId(ask.studentId.toLowerCase()))).for("update");
+        if (!s || s.familyId === null) return refuse(WRITE_COPY.gone);
+        const [f] = await tx.select().from(family).where(eq(family.id, s.familyId));
+        if (!f) return refuse(WRITE_COPY.gone);
+        const no = (await linkedStudent({ id: s.id, name: recordNameWords(s.name, "student") })) ?? (await making(f.id));
+        return no ? refuse(no) : makeStudentActive(tx, s, f, op);
+      }
+      if (!isUuid(ask.familyId)) return refuse(WRITE_COPY.gone);
+      if (ask.studentIds.length > RETURNING_MAX || !ask.studentIds.every(isUuid)) return refuse(ACTIVE_AGAIN_COPY.students);
+      const [f] = await tx.select().from(family).where(eq(family.id, asAppFamilyId(ask.familyId.toLowerCase()))).for("update");
+      if (!f) return refuse(WRITE_COPY.gone);
+      if ((await familyLinkState(f.id, tx)).state !== "none") return refuse(linkedActiveWords(recordNameWords(f.name, "family")));
+      const no = await making(f.id);
+      if (no) return refuse(no);
+      if (await familyMovePending(tx, f.id, null)) return refuse(MOVE_PENDING);
+      return makeFamilyActive(tx, f, ask, { ...op, refuseStudent: linkedStudent, taken: async (name) => {
+        const others = await portalFamilyNames(tx, f.id);
+        return nameIn(name, others) ? takenHere(name, freeName(name, others), noun) : null;
+      } });
+    }
 
     if (ask.op === "add_student" || ask.op === "rename_family" || ask.op === "deactivate_family") {
       if (!isUuid(ask.familyId)) return refuse(WRITE_COPY.gone);

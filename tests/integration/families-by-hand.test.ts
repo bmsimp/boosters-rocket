@@ -12,13 +12,14 @@ import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, jobRun, qboConnection, qboCustomerType, student, writeQueue } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { addFamily, changeInPortal, createInQuickBooksAndLink, FAMILY_SENDING, FAMILY_WAITING, linkStudentMadeAfterGivingUp, studentsBeingMade, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
+import { addFamily, changeInPortal, createInQuickBooksAndLink, FAMILY_SENDING, FAMILY_WAITING, linkedActiveWords, linkStudentMadeAfterGivingUp, studentsBeingMade, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
 import { ROSTER_LOCK, saveShape } from "@/plugins/quickbooks/books/shape";
 import { clearRosterOfOtherCompany, ROSTER_JOB } from "@/plugins/quickbooks/books/source";
 import { CUSTOMER_HAS_FAMILY, FAMILY_HAS_CUSTOMER, giveUp, giveUpIn, loadMadeAfterGivingUp, runWriteQueue, tryAgainNow, TRY_AGAIN_NEEDS_LINKING } from "@/plugins/quickbooks/writes/queue";
 import { currentRosterTag, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { customersWithNoFamily } from "@/plugins/quickbooks/books/no-family";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
+import { ACTIVE_AGAIN_COPY } from "@/lib/families/active-again";
 import { addGuardian } from "@/lib/parents/guardians";
 import { resetDb, untilALockIsAwaited } from "../helpers/db";
 import { FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
@@ -724,6 +725,70 @@ describe("an unlinked family's own changes are saved in the portal only, and aud
   });
 });
 
+// Issue #254: a record with no link is made active again in the portal; a linked one goes through QuickBooks and
+// Accounting links (the owner's decision of 2026-12-08, issue #208).
+describe("an unlinked record is made active again in the portal only", () => {
+  const back = (familyId: AppFamilyId, studentIds: AppStudentId[] = [], name: string | null = null) =>
+    changeInPortal({ op: "activate_family", familyId: String(familyId), studentIds: studentIds.map(String), name }, tag, op);
+  const studentBack = (id: AppStudentId) => changeInPortal({ op: "activate_student", studentId: String(id) }, tag, op);
+  const quiet = async () => { expect(stub.apiCalls()).toEqual([]); expect(await db.select().from(writeQueue)).toEqual([]); };
+
+  it("an unlinked family with only the ticked students, then a student alone; audited, nothing sent or queued", async () => {
+    const oak = await unlinkedFamily("Oak Family", ["Amy Oak", "Zed Oak"]);
+    const [amy, zed] = await studentsOf(oak);
+    await changeInPortal({ op: "deactivate_family", familyId: String(oak) }, tag, op);
+    expect(await studentBack(amy!.id)).toEqual({ ok: false, errors: [ACTIVE_AGAIN_COPY.familyFirst] });
+    expect(await back(oak, [amy!.id])).toEqual({ ok: true, message: "Made Oak Family active again, with Amy Oak. It has no guardian who can sign in." });
+    expect((await studentsOf(oak)).map((s) => [s.name, s.active])).toEqual([["Amy Oak", true], ["Zed Oak", false]]);
+    expect(await studentBack(zed!.id)).toEqual({ ok: true, message: "Made Zed Oak active again." });
+    expect(await studentBack(zed!.id)).toEqual({ ok: false, errors: [ACTIVE_AGAIN_COPY.already] });
+    expect(await back(oak)).toEqual({ ok: false, errors: [ACTIVE_AGAIN_COPY.already] });
+    expect((await auditsOf("roster.record.made_active")).map((a) => a.after)).toEqual(expect.arrayContaining([
+      { kind: "family", familyId: String(oak), students: [String(amy!.id)], signinsHeld: false, quickbooks: "not_sent" },
+      { kind: "student", studentId: String(zed!.id), familyId: String(oak), signinsHeld: false, quickbooks: "not_sent" }]));
+    await quiet();
+  });
+
+  it("refuses a linked family, a linked student and a family with a linked student ticked, pointing to Accounting links", async () => {
+    const rivera = (await familyNamed("Rivera Family"))!.id;
+    const [leo] = await studentsOf(rivera);
+    await db.update(student).set({ active: false }).where(eq(student.id, leo!.id));
+    expect(await studentBack(leo!.id)).toEqual({ ok: false, errors: [linkedActiveWords("Leo Rivera")] });
+    expect(linkedActiveWords("Leo Rivera")).toContain("on Accounting links");
+    await db.update(family).set({ active: false }).where(eq(family.id, rivera));
+    expect(await back(rivera)).toEqual({ ok: false, errors: [linkedActiveWords("Rivera Family")] });
+    // A linked student of an unlinked family never comes back along with it.
+    const oak = await unlinkedFamily("Oak Family", ["Amy Oak"]);
+    const [amy] = await studentsOf(oak);
+    await changeInPortal({ op: "deactivate_family", familyId: String(oak) }, tag, op);
+    await db.update(student).set({ familyId: oak }).where(eq(student.id, leo!.id));
+    expect(await back(oak, [amy!.id, leo!.id])).toEqual({ ok: false, errors: [linkedActiveWords("Leo Rivera")] });
+    expect((await studentsOf(oak)).every((s) => !s.active)).toBe(true);
+    expect(await back(oak, [amy!.id])).toMatchObject({ ok: true });
+    expect((await db.select().from(student).where(eq(student.id, leo!.id)))[0]!.active).toBe(false);
+    await quiet();
+  });
+
+  it("refuses a name an active family holds now, with a free one offered that brings it back", async () => {
+    const oak = await unlinkedFamily("Oak Family");
+    await changeInPortal({ op: "deactivate_family", familyId: String(oak) }, tag, op);
+    await unlinkedFamily("oak family");
+    expect(await back(oak)).toMatchObject({ ok: false, offer: "Oak Family (2)" });
+    expect(await back(oak, [], "Oak Family (2)")).toMatchObject({ ok: true, message: expect.stringContaining("Made Oak Family active again as Oak Family (2).") });
+    expect(await familyNamed("Oak Family (2)")).toMatchObject({ id: oak, active: true });
+    await quiet();
+  });
+
+  it("refuses a page whose roster has changed since, and QuickBooks connected to another company", async () => {
+    const oak = await unlinkedFamily("Oak Family");
+    await changeInPortal({ op: "deactivate_family", familyId: String(oak) }, tag, op);
+    expect(await changeInPortal({ op: "activate_family", familyId: String(oak), studentIds: [], name: null }, "none", op)).toEqual({ ok: false, errors: [ROSTER_MOVED] });
+    await db.update(qboConnection).set({ realmId: "9999" });
+    expect(await back(oak)).toEqual({ ok: false, errors: [WRITE_COPY.noRoster] });
+    expect((await familyNamed("Oak Family"))!.active).toBe(false);
+  });
+});
+
 // The owner's decision of 2026-11-28 (stage 5's slice P2): students are the portal's own even when the books keep none.
 // In books with no student type, a student is added to any active family in the portal only, linked or not, and
 // nothing about them is sent to QuickBooks.
@@ -750,6 +815,8 @@ describe("books with no student type: a student is added in the portal only", ()
     // Such a student is renamed and made inactive in the portal too.
     expect(await changeInPortal({ op: "rename_student", studentId: String(nova.id), name: "Nova R" }, tag, op)).toMatchObject({ ok: true });
     expect(await changeInPortal({ op: "deactivate_student", studentId: String(nova.id) }, tag, op)).toMatchObject({ ok: true });
+    // And comes back, though the family is linked (issue #254).
+    expect(await changeInPortal({ op: "activate_student", studentId: String(nova.id) }, tag, op)).toEqual({ ok: true, message: "Made Nova R active again." });
     expect(stub.apiCalls()).toEqual([]);
   });
 
