@@ -89,6 +89,13 @@ describe("a row to fix leaves its whole family out", () => {
     expect(names(r)).toEqual(["Chen Family"]);
   });
 
+  it("never for a no-break space, which is a space: one household stays one", () => {
+    const r = read(HEAD, "Smith Family,Ann Smith,,,,", "Smith\u00a0Family,Bo\u00a0Smith,,,,");
+    expect(problems(r)).toEqual([]);
+    expect(names(r)).toEqual(["Smith Family"]);
+    expect(r.ok && r.families[0]!.students).toEqual(["Ann Smith", "Bo Smith"]);
+  });
+
   it("for a row with no family name, with the family above it, which the row may belong to", () => {
     const r = read(HEAD, "Rivera Family,Maya,,,,", ",Leo,,,,", "Chen Family,Mei,,,,");
     expect(problems(r)).toEqual([[[3], null, FILE_COPY.noFamilyName("Rivera Family")]]);

@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { requireStaffActionAlso, staffAction, type StaffCtx } from "@/lib/guards";
 import { FILE_COPY, FILE_MAX, GROUP_MAX } from "@/lib/families/import-file";
+import { accountingOn } from "@/plugins";
 import { checkImport, saveImportGroup, type GroupAnswer, type Review } from "@/lib/families/import-review";
 
 // Add families from a spreadsheet (issue #259): the check, which saves nothing, and the save of one group of the ticked
@@ -27,6 +28,7 @@ export const saveFamiliesAction = staffAction(P, async (ctx, file: Blob, pressId
     return { ...NOT_FROM_PAGE, added: { families: 0, students: 0, guardians: 0 }, notAdded: [] };
   }
   const r = await saveImportGroup(new Uint8Array(await file.arrayBuffer()), { pressId, seal, ids }, op(ctx));
-  if (r.added.families > 0) revalidatePath("/", "layout");
+  // Books turned on part way: this page is Not found by now, and drawing it again would take the answer's place.
+  if (r.added.families > 0 && !(await accountingOn())) revalidatePath("/", "layout");
   return r;
 });

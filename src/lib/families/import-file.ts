@@ -149,7 +149,7 @@ export function readFamiliesFile(bytes: Uint8Array): FileRead {
   const families = new Map<string, Gathering>();
   let above: Gathering | null = null;
   for (const { row, cells } of rows) {
-    const get = (h: Heading) => { const i = at.get(h); return i === undefined ? "" : (cells[i] ?? "").trim(); };
+    const get = (h: Heading) => { const i = at.get(h); return i === undefined ? "" : (cells[i] ?? "").replace(/\p{Zs}+/gu, " ").trim(); }; // a no-break space, as a web page's cells hold, is a space
     const typed = get("Family");
     if (typed === "") {
       // Often a family named on its first row only: the family above isn't added without the student this row may hold.

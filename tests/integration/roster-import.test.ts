@@ -6,7 +6,18 @@ vi.mock("@/lib/auth/identity", () => ({
   getParentIdentity: async () => null, getParentState: async () => ({ status: "none" }), hasParentSession: async () => false,
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "cf-connecting-ip": "203.0.113.41" }), cookies: async () => ({ get: () => undefined }) }));
-vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
+const redrawn = vi.hoisted(() => ({ count: 0 }));
+vi.mock("next/cache", () => ({ revalidatePath: () => { redrawn.count++; } }));
+// What happens in the portal just after a family of the file is saved, before the next.
+const between = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>) }));
+vi.mock("@/lib/families/by-hand", async (original) => {
+  const real = await original<typeof import("@/lib/families/by-hand")>();
+  return { ...real, addImportedFamily: async (...a: Parameters<typeof real.addImportedFamily>) => {
+    const made = await real.addImportedFamily(...a);
+    await between.run?.();
+    return made;
+  } };
+});
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => { throw Object.assign(new Error("NEXT_REDIRECT"), { url }); },
   notFound: () => { throw Object.assign(new Error("NEXT_NOT_FOUND"), { notFound: true }); },
@@ -56,6 +67,8 @@ beforeEach(async () => {
   await accountingOff();
   const s = await seedStaff({ email: "registrar@club.org", name: "Reg Istrar", admin: true });
   who.staff = { door: "staff", staffUserId: s.id, name: s.name, email: s.email };
+  redrawn.count = 0;
+  between.run = null;
   fetched = vi.spyOn(globalThis, "fetch");
 });
 afterEach(async () => {
@@ -105,6 +118,17 @@ describe("the review", () => {
     const on = await check(f);
     expect(on.welcomesOn).toBe(true);
     expect(welcomes(on)).toEqual([["old@example.com", false], ["new@example.com", true], ["una@example.com", false]]); // a family with no student waits for one
+  });
+
+  it("says someone owed a welcome that was held back gets it by this family, and not one whose is on its way", async () => {
+    await seedParentSettings({ signin: true, welcome: true, requireActiveStudents: true });
+    await createAction("none", "family", "Bare Family");
+    await addGuardianAction(String((await familyNamed("Bare Family")).id), "Una Bare", "una@example.com");
+    expect(await parentAt("una@example.com")).toMatchObject({ welcomeOwed: true, welcomedAt: null });
+    const f = file("New Family,Ann,Una Bare,una@example.com,,");
+    expect((await check(f)).look[0]!.guardians[0]!.welcome).toBe(true);
+    await db.insert(student).values({ familyId: (await familyNamed("Bare Family")).id, name: "Bea Bare", active: true });
+    expect((await check(f)).look[0]!.guardians[0]!.welcome).toBe(false);
   });
 });
 
@@ -225,6 +249,15 @@ describe("the save refuses, adding nothing more,", () => {
     expect(await save(f, r, ids(r.ready))).toEqual({ ...changed, errors: [BY_HAND_COPY.booksOn] });
     await expect(ImportFamiliesPage()).rejects.toMatchObject({ notFound: true });
     expect(await activeNames()).toEqual([]);
+  });
+
+  it("part way, once books are turned on: what was added is said, and the page isn't drawn again under the answer", async () => {
+    const f = file(...RIVERA, BROOKS), r = await check(f);
+    between.run = booksOn;
+    const a = await save(f, r, ids(r.ready));
+    expect(a).toMatchObject({ ok: false, errors: [BY_HAND_COPY.booksOn], added: { families: 1, students: 2 } });
+    expect(await activeNames()).toEqual(["Rivera Family"]);
+    expect(redrawn.count).toBe(0);
   });
 
   it("for staff who may not change families, and for anything the page doesn't send", async () => {

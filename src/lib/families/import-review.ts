@@ -12,7 +12,7 @@ import { db } from "@/lib/db/client";
 import { auditLog, family, guardian, parent } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { importGuardian, type ImportGuardianResult, type Waits } from "@/lib/parents/guardians";
-import { studentsRuleApplies } from "@/lib/parents/sessions";
+import { hasRowThatCounts, studentsRuleApplies } from "@/lib/parents/sessions";
 import { getParentSettings } from "@/lib/parents/settings";
 import { accountingOn } from "@/plugins";
 import { addImportedFamily, BY_HAND_COPY, type ByHandOp } from "./by-hand";
@@ -122,6 +122,10 @@ async function workOut(bytes: Uint8Array, made: { families: Set<string>; people:
 
   const settings = await getParentSettings();
   const studentsRule = studentsRuleApplies(settings.requireActiveStudents);
+  // Owed a mail already, and with a family they can sign in to: the worker sends it whatever is ticked here.
+  const owed = holders.filter((p) => p.welcomeOwed).map((p) => p.id);
+  const onItsWay = owed.length === 0 ? new Set<string>() : new Set((await db.select({ id: parent.id }).from(parent)
+    .where(and(inArray(parent.id, owed), hasRowThatCounts(studentsRule)))).map((p) => p.id));
   const inFile = new Map<string, FileFamily[]>();
   for (const f of good) for (const g of f.guardians) inFile.set(g.email, [...(inFile.get(g.email) ?? []), f]);
   const shown = good.map((f): ReviewFamily => ({ id: f.id, name: f.name, students: f.students, twice: f.twice, guardians: f.guardians.map((g) => {
@@ -130,7 +134,8 @@ async function workOut(bytes: Uint8Array, made: { families: Set<string>; people:
       name: g.name, email: g.email, known: p ? { name: p.name, families: (placesOf.get(p.id) ?? []).map((x) => x.name) } : null,
       alsoIn: inFile.get(g.email)!.filter((x) => x.id !== f.id).map((x) => x.name),
       // The rule an add owes a welcome by, and that the worker sends one by: a family with no student waits for one while the club asks for one.
-      welcome: (!p || (p.welcomedAt === null && !p.welcomeOwed)) && (!studentsRule || f.students.length > 0),
+      // Someone owed one from before, held back because no family lets them in, gets it by this family.
+      welcome: (!p || (p.welcomeOwed ? !onItsWay.has(p.id) : p.welcomedAt === null)) && (!studentsRule || f.students.length > 0),
     };
   }) }));
   const planned = new Map(good.map((f) => [f.id, { ...f, people: f.guardians.map((g) => ({ ...g, person: holder.get(g.email)?.id ?? null })) }]));
