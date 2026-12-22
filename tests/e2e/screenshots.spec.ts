@@ -5,6 +5,7 @@ import { createHmac } from "node:crypto";
 import { createSecretBox } from "../../src/lib/crypto/secret-box";
 import { E2E_HEALTH } from "./health-seed";
 import { staffSessionCookie } from "./staff-session";
+import { E2E_PUSH, IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
 import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
@@ -43,6 +44,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And Web Push's opt-in (docs/agents/push.md): the Display page's Notifications card, off and then on (the browser's
  * permission granted, and a subscription row put in for the seeded session and taken away after), at both widths,
  * light and dark. Nothing is pressed.
+ *
+ * And Home's offer of notifications (issue #244): the button, an iPhone's steps, and the three answers, at both widths,
+ * light and dark. What a press keeps is taken away after.
  *
  * And the check of the portal's requests with a repeated request ID's result (Intuit's requestid, 2026-12-02), at both
  * widths, on a run put in and taken away after.
@@ -1060,6 +1064,38 @@ test("the Display page's notifications card, off and on, for the owner to look a
     }
   } finally {
     await sql`DELETE FROM push_subscription WHERE endpoint = ${"https://fcm.googleapis.com/fcm/send/e2e-screenshot"}`;
+  }
+});
+
+test("Home's offer of notifications, both forms and its three answers, for the owner to look at", async ({ browser }, info) => {
+  const pictures = [
+    { name: "turn-on", press: null }, { name: "steps", press: null, iphone: true },
+    { name: "turned-on", press: "Turn on notifications", says: "Notifications are on for this device." },
+    { name: "put-away", press: "Not now", says: "No problem." },
+    { name: "blocked", press: "Turn on notifications", says: "Notifications are blocked", answer: "denied" as const },
+  ];
+  try {
+    for (const p of pictures) {
+      for (const scheme of SCHEMES) {
+        const context = await browser.newContext({ viewport: info.project.use.viewport!, colorScheme: scheme, ...(p.iphone ? { userAgent: IPHONE_SAFARI } : {}) });
+        await (p.iphone ? cantNotify(context) : canNotify(context, p.answer ?? "granted"));
+        await context.addCookies([parentSessionCookie()]);
+        const page = await context.newPage();
+        await page.goto("/");
+        const offer = page.getByRole("region", { name: "Want notifications on this device?" });
+        await expect(offer).toBeVisible();
+        if (p.press) {
+          await offer.getByRole("button", { name: p.press }).click();
+          await expect(page.locator(".home-lists .notice").filter({ hasText: p.says })).toBeFocused();
+        }
+        await settle(page);
+        await page.screenshot(shot(`home-notifications-${p.name}-${scheme}`, info.project.name));
+        await context.close();
+        await sql`DELETE FROM push_subscription WHERE endpoint = ${E2E_PUSH.endpoint}`;
+      }
+    }
+  } finally {
+    await sql`DELETE FROM push_subscription WHERE endpoint = ${E2E_PUSH.endpoint}`;
   }
 });
 

@@ -5,17 +5,18 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { secretBox, SecretBoxError, type SecretBox } from "@/lib/crypto/secret-box";
 import { env } from "@/env";
 import { generateCertificate, type GeneratedCertificate } from "./certificate-crypto";
-import type { ProviderKey } from "./provider-fields";
+import type { AnyProviderKey } from "./provider-fields";
 
-export type CertificateProviderKey = "staff-microsoft";
-export const isCertificateProvider = (key: ProviderKey): key is CertificateProviderKey => key === "staff-microsoft";
+export type CertificateProviderKey = "staff-microsoft" | "parent-microsoft";
+export const isCertificateProvider = (key: AnyProviderKey): key is CertificateProviderKey => key === "staff-microsoft" || key === "parent-microsoft";
 export type CertificateRow = typeof providerCertificate.$inferSelect;
 export type CertificateView = { id: string; thumbprintSha1: string; thumbprintS256: string; notAfter: Date; createdAt: Date };
 export const toCertificateView = (r: CertificateRow): CertificateView =>
   ({ id: r.id, thumbprintSha1: r.thumbprintSha1, thumbprintS256: r.thumbprintS256, notAfter: r.notAfter, createdAt: r.createdAt });
 
-const FILES: Record<CertificateProviderKey, "booster-rocket-staff.cer"> = {
+const FILES: Record<CertificateProviderKey, string> = {
   "staff-microsoft": "booster-rocket-staff.cer",
+  "parent-microsoft": "booster-rocket-parents.cer",
 };
 export const certificateFileName = (key: CertificateProviderKey) => FILES[key];
 export function certificateKeyForFile(name: string): CertificateProviderKey | null {
@@ -32,8 +33,8 @@ export async function certificateRows(key: CertificateProviderKey, tx?: Tx) {
 
 type CertificateOpts = { actor: Actor; ip: string | null; createdBy: string | null; permission?: string };
 
-// Staff Microsoft is the only certificate provider, so the name doesn't depend on which one.
-const newCertificate = () => generateCertificate(`Booster Rocket staff (${new URL(env.APP_URL).hostname})`);
+const newCertificate = (key: CertificateProviderKey) =>
+  generateCertificate(`Booster Rocket ${key === "staff-microsoft" ? "staff" : "parents"} (${new URL(env.APP_URL).hostname})`);
 
 async function insertPending(tx: Tx, key: CertificateProviderKey, g: GeneratedCertificate, opts: CertificateOpts): Promise<CertificateRow> {
   const id = crypto.randomUUID();
@@ -53,7 +54,7 @@ export async function getOrCreatePendingCertificate(key: CertificateProviderKey,
   const existing = (await certificateRows(key)).pending;
   if (existing) return existing;
   // Key generation is slow, so it happens before taking the lock; a concurrent winner's row is returned instead.
-  const g = await newCertificate();
+  const g = await newCertificate(key);
   return db.transaction(async (tx) => {
     await tx.execute(LOCK);
     const raced = (await certificateRows(key, tx)).pending;
@@ -70,7 +71,7 @@ export async function startCertificateReplacement(key: CertificateProviderKey, o
   const readable = (r: CertificateRow | null): r is CertificateRow => r !== null && openCertificateKey(r) !== null;
   const existing = (await certificateRows(key)).pending;
   if (readable(existing)) return existing;
-  const g = await newCertificate();
+  const g = await newCertificate(key);
   return db.transaction(async (tx) => {
     await tx.execute(LOCK);
     const { pending } = await certificateRows(key, tx);

@@ -11,6 +11,8 @@ import { HomeStudents, HomeToDo } from "./home-parts";
 import { SeasonRuler, currentStep } from "./season-parts";
 import { passkeyOfferFor } from "@/lib/parents/passkey-offer";
 import { PasskeyOffer } from "./passkey-offer";
+import { NO_OFFER, notificationOfferFor } from "@/lib/push/offer";
+import { NotificationOffer } from "./notification-offer";
 import { PageHeader } from "../components/ui/page-header";
 import { myMessagesSummary } from "@/lib/messages/parent";
 import { HomeMessages } from "./messages/message-parts";
@@ -39,7 +41,9 @@ export const metadata = { title: "Home" };
  * one tap and holds none, at most once a month on a device and not after their third "Not now" (passkeyOfferFor(),
  * src/lib/parents/passkey-offer.ts). It is given only APP_URL's origin. Then the club's messages (club messages, spec
  * section 5): a card while this parent has new ones, a quiet line once all are read, nothing when there are none, and
- * nothing beside the not-set-up box, which stands alone.
+ * nothing beside the not-set-up box, which stands alone. Right below To do, never above it, the offer of notifications on
+ * this device (issue #244; notificationOfferFor(), src/lib/push/offer.ts), only on a load that offers no passkey: Home
+ * asks one thing at a time. It is mounted with no offer too, so its answer outlives the redraw the answer causes.
  */
 export default async function ParentHome() {
   const ctx = await requireParentPage();
@@ -72,6 +76,7 @@ export default async function ParentHome() {
       </main>
     );
   }
+  const notifications = offer.offered ? NO_OFFER : await notificationOfferFor(ctx);
   const meta = [
     season && (step ? `${season.name} · ${step.name}` : season.name),
     money?.lede,
@@ -86,6 +91,7 @@ export default async function ParentHome() {
         {messages && <HomeMessages summary={messages} />}
         <div className="home-lists">
           <HomeToDo money={money} season={season} students={family.students} health={health} paymentsByHand={(await paymentTracking()).kind === "byHand"} />
+          <NotificationOffer publicKey={notifications.publicKey} volunteering={notifications.volunteering} />
           {storeOpen && <HomeStoreCard familyId={ctx.familyId} />}
           <HomeComingUp items={coming} today={today} />
           <HomeStudents students={family.students} season={season} />

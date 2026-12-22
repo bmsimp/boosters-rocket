@@ -108,4 +108,18 @@ describe("certificate download", () => {
     expect(out[0]!.pendingCertificate!.thumbprintSha1).toBe(pending.thumbprintSha1);
     expect(await pendingOnlySummaries(["staff-microsoft"])).toHaveLength(0);
   });
+
+  it("gives the parents' certificate to an Admin from Settings, never to an open setup", async () => {
+    state.setup = true;
+    expect((await call("booster-rocket-parents.cer")).status).toBe(404);
+    expect(await db.select().from(providerCertificate)).toHaveLength(0);
+    state.setup = false; state.staff = { staffUserId: crypto.randomUUID(), email: "x@example.org" };
+    expect((await call("booster-rocket-parents.cer")).status).toBe(404);
+    state.perm = true;
+    const res = await call("booster-rocket-parents.cer");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(new X509Certificate(Buffer.from(await res.arrayBuffer())).subject).toMatch(/^CN=Booster Rocket parents/);
+    expect((await db.select().from(providerCertificate)).map((c) => [c.providerKey, c.status])).toEqual([["parent-microsoft", "pending"]]);
+  });
 });
