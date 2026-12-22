@@ -4,11 +4,11 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: as
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, backupRequest, calendarMail, clubEvent, clubMessage, family, familyMoney, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parentAuthenticator, parentAuthSession, parentBackupCode, parentAuthVerification, qboCallCount, parentDevice, parentEmailChange, parentSigninToken, rateLimitEvent, setting, signinCode, staffAuthSession, staffAuthUser, staffAuthVerification, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
+import { accountingLink, auditLog, backupRequest, calendarMail, clubEvent, clubMessage, family, familyMoney, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parentAuthenticator, parentAuthSession, parentBackupCode, parentAuthVerification, qboCallCount, parentDevice, parentEmailChange, parentSigninToken, staffSigninToken, rateLimitEvent, setting, signinCode, staffAuthSession, staffAuthUser, staffAuthVerification, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
 import * as schema from "@/lib/db/schema";
 import { getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
-import { CALL_COUNT_DAYS, cleanUp, runCleanup, describeCleanup, sweepExpiredChallenges, CHALLENGE_SWEEP_JOB, CLEANED_TABLES, KEPT_TABLES, CLEANUP_JOB, RETIRED_SETTINGS, FINISHED_WRITES_DAYS, HELD_MESSAGE_FILE_HOURS, HELD_STORE_PHOTO_HOURS, JOB_HISTORY_DAYS, MESSAGE_MAIL_DAYS, CALENDAR_MAIL_DAYS, BACKUP_REQUEST_DAYS, REMINDER_CLAIM_DAYS, type CleanupCounts } from "@/lib/jobs/cleanup";
+import { CALL_COUNT_DAYS, STAFF_LINK_DAYS, cleanUp, runCleanup, describeCleanup, sweepExpiredChallenges, CHALLENGE_SWEEP_JOB, CLEANED_TABLES, KEPT_TABLES, CLEANUP_JOB, RETIRED_SETTINGS, FINISHED_WRITES_DAYS, HELD_MESSAGE_FILE_HOURS, HELD_STORE_PHOTO_HOURS, JOB_HISTORY_DAYS, MESSAGE_MAIL_DAYS, CALENDAR_MAIL_DAYS, BACKUP_REQUEST_DAYS, REMINDER_CLAIM_DAYS, type CleanupCounts } from "@/lib/jobs/cleanup";
 import { CHALLENGE_SWEEP_MARK, markJob, readMark } from "@/lib/jobs/marks";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
@@ -28,7 +28,7 @@ const MONEY_COMPANY = "4620000000000001";
 const NOW = new Date("2026-11-15T12:00:00.000Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms);
 const SEC = 1000, DAY = 86_400_000;
-const NOTHING: CleanupCounts = { staffSessions: 0, parentSessions: 0, signinCodes: 0, signinLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 0, emailChanges: 0, familyMoney: 0, jobRuns: 0, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, backupRequests: 0, heldStorePhotos: 0, callCounts: 0 };
+const NOTHING: CleanupCounts = { staffSessions: 0, parentSessions: 0, signinCodes: 0, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 0, emailChanges: 0, familyMoney: 0, jobRuns: 0, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, backupRequests: 0, heldStorePhotos: 0, callCounts: 0 };
 const clean = (now = NOW) => db.transaction((tx) => cleanUp(tx, now));
 
 async function staffSession(id: string, expiresAt: Date) {
@@ -100,6 +100,18 @@ describe("the daily clean-up deletes only what is past use", () => {
     const left = await ids(db.select({ id: signinCode.id }).from(signinCode));
     expect(left).toEqual([expiresNow, secondLeft, spentJustNow, usedYoung, usedAtEdge, spentALifeAgo, spentThenExpired].sort());
     expect(left).not.toContain(expiredGone); expect(left).not.toContain(spentLongAgo);
+  });
+
+  it("staff set-up links: one goes 30 days past its expiry, used or not, and stays until then", async () => {
+    const link = async (n: string, expiresAt: Date, usedAt: Date | null = null) => {
+      const s = await seedStaff({ email: `${n}@example.org`, status: "invited" });
+      return String((await db.insert(staffSigninToken).values({ purpose: "setup", staffUserId: s.id, tokenHash: n, expiresAt, usedAt }).returning({ id: staffSigninToken.id }))[0]!.id);
+    };
+    await link("gone", at(-STAFF_LINK_DAYS * DAY - SEC));
+    await link("used-gone", at(-STAFF_LINK_DAYS * DAY - SEC), at(-32 * DAY));
+    const kept = [await link("edge", at(-STAFF_LINK_DAYS * DAY)), await link("expired", at(-SEC)), await link("used", at(DAY), at(-SEC)), await link("live", at(DAY))];
+    expect(await clean()).toEqual({ ...NOTHING, staffLinks: 2 });
+    expect(await ids(db.select({ id: staffSigninToken.id }).from(staffSigninToken))).toEqual(kept.sort());
   });
 
   it("set-up and reset links: one spent over a code's life ago goes, and an unused one that expired a second ago; one spent since (expired or not), or with a second left, stays", async () => {
@@ -481,7 +493,7 @@ describe("a run of the clean-up", () => {
   it("says what it removed in plain words", () => {
     expect(describeCleanup(NOTHING)).toBe("Nothing to remove.");
     expect(describeCleanup({ ...NOTHING, staffSessions: 1 })).toBe("Removed 1 expired staff session.");
-    expect(describeCleanup({ staffSessions: 2, parentSessions: 1, signinCodes: 3, signinLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 4, emailChanges: 1, familyMoney: 1, jobRuns: 5, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, backupRequests: 0, heldStorePhotos: 0, callCounts: 0 }))
+    expect(describeCleanup({ staffSessions: 2, parentSessions: 1, signinCodes: 3, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 4, emailChanges: 1, familyMoney: 1, jobRuns: 5, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, backupRequests: 0, heldStorePhotos: 0, callCounts: 0 }))
       .toBe("Removed 2 expired staff sessions, 1 expired parent session, 3 sign-in codes, 4 rate-limit records, 1 expired email change, 1 set of figures for a family no longer in the roster and 5 old job records.");
     expect(describeCleanup({ ...NOTHING, reminderClaims: 3 })).toBe("Removed 3 reminder records older than a year.");
   });
@@ -492,12 +504,12 @@ describe("the sweep of expired passkey challenges at every wake (slice SI-7a)", 
   const challenge = (id: string, expiresAt: Date) => ({ id, identifier: "passkey-challenge", value: "v", expiresAt });
   const left = () => ids(db.select({ id: parentAuthVerification.id }).from(parentAuthVerification));
 
-  it("removes a challenge that ran out a second ago and keeps one at its end and one with a second left, and nothing of the staff door's", async () => {
+  it("removes a challenge that ran out a second ago and keeps one at its end and one with a second left, at both doors", async () => {
     await db.insert(parentAuthVerification).values([challenge("gone", at(-SEC)), challenge("edge", NOW), challenge("kept", at(SEC))]);
-    await db.insert(staffAuthVerification).values({ id: "staff-gone", identifier: "state", value: "v", expiresAt: at(-SEC) });
-    expect(await sweepExpiredChallenges(NOW)).toBe(1);
+    await db.insert(staffAuthVerification).values([{ id: "staff-gone", identifier: "state", value: "v", expiresAt: at(-SEC) }, { ...challenge("staff-edge", NOW) }, { ...challenge("staff-kept", at(SEC)) }]);
+    expect(await sweepExpiredChallenges(NOW)).toBe(2);
     expect(await left()).toEqual(["edge", "kept"]);
-    expect(await ids(db.select({ id: staffAuthVerification.id }).from(staffAuthVerification))).toEqual(["staff-gone"]);
+    expect(await ids(db.select({ id: staffAuthVerification.id }).from(staffAuthVerification))).toEqual(["staff-edge", "staff-kept"]);
     expect(await sweepExpiredChallenges(NOW)).toBe(0);
   });
 

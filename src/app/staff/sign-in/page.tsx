@@ -5,6 +5,9 @@ import { loadProviders } from "@/lib/auth/providers";
 import { ClubBar } from "@/app/components/club-bar";
 import { SignInButton } from "./sign-in-button";
 import { Notice } from "@/app/components/notice";
+import { portalSigninOn } from "@/lib/staff/signin/state";
+import { env } from "@/env";
+import { PasskeyButton } from "./passkey-button";
 import { PoweredBy } from "@/app/components/powered-by";
 
 export const metadata = { title: "Staff sign in" };
@@ -20,18 +23,20 @@ export default async function StaffSignIn({ searchParams }: { searchParams: Prom
   const unfinished = (await searchParams).error !== undefined;
   if (unfinished && (await hasStaffSession())) redirect("/staff");
   const club = await getClubSettings();
-  const p = await loadProviders();
+  const [p, portal] = await Promise.all([loadProviders(), portalSigninOn()]);
   const ms = Boolean(p.staffMicrosoft), google = Boolean(p.staffGoogle);
   return (
     <>
       <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
         <h1 className="page-title">Staff sign in</h1>
-        <p className="lede">Sign in with the account the boosters added you with.</p>
+        <p className="lede">{portal ? "Sign in the way you set up with the boosters." : "Sign in with the account the boosters added you with."}</p>
         {unfinished && <Notice tone="problem">{UNFINISHED}</Notice>}
         {ms && <SignInButton provider="microsoft" label="Sign in with Microsoft" primary />}
         {google && <SignInButton provider="google" label="Sign in with Google" primary={!ms} />}
-        {!ms && !google && <Notice tone="info">No staff sign-in is set up yet.</Notice>}
+        {/* The portal's own origin (APP_URL's, no secret), where passkeys work. */}
+        {portal && <PasskeyButton primary={!ms && !google} portalOrigin={new URL(env.APP_URL).origin} />}
+        {!ms && !google && !portal && <Notice tone="info">No staff sign-in is set up yet.</Notice>}
       </main>
       <footer className="signin-foot"><PoweredBy variant="color" /></footer>
     </>

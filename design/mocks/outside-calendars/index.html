@@ -1,0 +1,149 @@
+<!doctype html>
+<!-- A static mock for outside calendars (docs/superpowers/specs/2026-12-21-outside-calendars-design.md), with the real
+     words and made-up names. It draws with the portal's own stylesheet, src/app/booster.css, and the default club
+     color, as design/mocks/calendar/index.html does, whose FullCalendar stand-ins (.fc-*) it repeats. Open it from a
+     checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Outside calendars mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: captions and device frames. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl);
+    overflow: hidden; background: var(--ground); position: relative; }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-phone .tabs { position: static; }
+  .mock-phone .top-nav { display: none; }
+  .mock-desk { max-width: 1440px; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-l); overflow: hidden; background: var(--ground); }
+  .mock-desk .tabs { display: none; }
+  .mock-desk .top-nav { display: flex; }
+  .mock-sheet { max-width: 480px; margin: var(--s4) auto 0; }
+  .mock-head-row { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; margin-top: var(--s3); }
+  .mock-lib { font: var(--label-m); color: var(--on-surface-variant); margin-top: var(--s2); }
+
+  /* FullCalendar 7, Monarch theme: its palette's custom properties set from our tokens (calendar.scss in the app). */
+  .fc { --fc-monarch-background: var(--card); --fc-monarch-primary: var(--primary); --fc-monarch-border: var(--outline-variant);
+    --fc-monarch-today: var(--secondary-container); background: var(--fc-monarch-background); border-radius: var(--shape-l-inc);
+    font: var(--body-l); color: var(--on-surface); overflow: hidden; }
+  .fc-toolbar { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4); }
+  .fc-toolbar-title { font: var(--title-l); margin-right: auto; }
+  .fc-list-day th { text-align: left; padding: var(--s3) var(--s4) var(--s2); background: var(--surface-container-high); font: var(--title-s); }
+  .fc-list-day .fc-today { color: var(--primary); }
+  .fc-list table, .fc-daygrid table { width: 100%; border-collapse: collapse; }
+  .fc-list-event td { padding: var(--s3) var(--s4); border-top: 1px solid var(--fc-monarch-border); vertical-align: top; }
+  .fc-list-event a { color: inherit; text-decoration: none; display: block; min-height: var(--target); }
+  .fc-list-event-time { width: 6.5rem; color: var(--on-surface-variant); font: var(--body-m); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fc-list-event-title b { display: block; font-weight: 600; }
+  .fc-list-event-title .list-meta { display: block; color: var(--on-surface-variant); font: var(--body-m); margin-top: 2px; }
+  .fc-list-event-title .badge { margin-top: var(--s2); }
+  .fc-is-cancelled b { text-decoration: line-through; text-decoration-thickness: 1px; }
+  .fc-daygrid th { font: var(--title-s); color: var(--on-surface-variant); padding: var(--s2); background: var(--surface-container-highest); text-align: left; }
+  .fc-daygrid td { border: 1px solid var(--fc-monarch-border); vertical-align: top; height: 120px; width: 14.28%; padding: var(--s1); }
+  .fc-day-number { display: inline-grid; place-items: center; min-width: 32px; height: 32px; border-radius: var(--shape-full); font: var(--label-l); }
+  .fc-day-today .fc-day-number { background: var(--primary); color: var(--on-primary); }
+  .fc-day-other .fc-day-number { color: var(--on-surface-variant); opacity: 0.7; }
+  .fc-daygrid-event { display: block; margin-top: 2px; padding: 2px var(--s2); border-radius: var(--shape-s); font-size: var(--text-xs); line-height: 1.35;
+    background: var(--secondary-container); color: var(--on-secondary-container); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fc-daygrid-event.fc-own { background: var(--primary-container); color: var(--on-primary-container); font-weight: 600; }
+  .fc-daygrid-event.fc-due { background: var(--due-container); color: var(--on-surface); }
+  .fc-daygrid-event.fc-is-cancelled { background: var(--neutral-container); color: var(--on-surface-variant); }
+  .fc-more { display: inline-block; margin-top: 2px; font-size: var(--text-xs); color: var(--primary); font-weight: 600; }
+  .mock-key { display: flex; flex-wrap: wrap; gap: var(--s3); padding: var(--s3) var(--s4); font: var(--body-m); color: var(--on-surface-variant); }
+  .mock-key span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; background: var(--k); }
+  .mock-link-box { font: var(--body-m); font-family: ui-monospace, monospace; padding: var(--s3); border-radius: var(--shape-m); background: var(--surface-container-high); overflow-wrap: anywhere; }
+  .mock-buttons { display: grid; gap: var(--s2); margin-top: var(--s3); }
+  /* An outside calendar's one look: the club's tertiary container, repeating what the words say. */
+  .fc-daygrid-event.fc-outside { background: var(--tertiary-container); color: var(--on-tertiary-container); }
+  .fc-daygrid table { table-layout: fixed; }
+  .fc-daygrid-event { white-space: normal; }
+  .mock-logo { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--shape-m); background: var(--surface-container-high); }
+  .mock-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s3); }
+  .table .when { display: block; }
+</style>
+</head>
+<body>
+
+<!-- Screen 1 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 1. The parent's Agenda, on a phone (390 wide).</b> Two outside calendars are shown. Each of their events says where it is from, first on its second line. Nothing else on the page changes.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">RB</span><span class="club">Riverside Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header><main class="wrap single"><div class="page-head"><div><h1 class="page-title">Calendar</h1><p class="lede">Dates for the Rivera family and the club's events, for the next eight weeks.</p></div></div>
+<div class="mock-head-row"><div class="connected"><div class="connected-options"><a class="connected-option" href="#" aria-current="page">Agenda</a><a class="connected-option" href="#screen-2">Month</a></div></div><a class="btn btn-tonal" href="#">Add to my calendar</a></div>
+<div class="fc fc-list" style="margin-top: var(--s4)"><table>
+<tr class="fc-list-day"><th colspan="2"><span class=fc-today>Today</span> · Monday, February 1</th></tr>
+<tr class="fc-list-event"><td class="fc-list-event-time">6:00 pm<br>to 8:00</td><td class="fc-list-event-title"><a href="#screen-3"><b>Drumline practice</b><span class="list-meta">Practice · Band room · Drumline</span></a></td></tr>
+<tr class="fc-list-day"><th colspan="2">Wednesday, February 3</th></tr>
+<tr class="fc-list-event mock-out"><td class="fc-list-event-time">All day</td><td class="fc-list-event-title"><a href="#screen-3"><b>Early release day</b><span class="list-meta">From Westfield Schools</span></a></td></tr>
+<tr class="fc-list-day"><th colspan="2">Friday, February 5</th></tr>
+<tr class="fc-list-event"><td class="fc-list-event-time">All day</td><td class="fc-list-event-title"><a href="#screen-3"><b>Band camp permission form due for Maya</b><span class="list-meta">Form</span><span class="badge badge-due"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg>To do</span></a></td></tr>
+<tr class="fc-list-event"><td class="fc-list-event-time">7:00 pm<br>to 9:30</td><td class="fc-list-event-title"><a href="#screen-3"><b>Home game vs. Central</b><span class="list-meta">Game · Panther Stadium · Everyone</span></a></td></tr>
+<tr class="fc-list-day"><th colspan="2">Tuesday, February 9</th></tr>
+<tr class="fc-list-event mock-out"><td class="fc-list-event-time">3:30 pm<br>to 5:00</td><td class="fc-list-event-title"><a href="#screen-3"><b>Sectionals: brass</b><span class="list-meta">From Mr. Ortiz's band calendar · Band room</span></a></td></tr>
+<tr class="fc-list-day"><th colspan="2">Monday, February 15</th></tr>
+<tr class="fc-list-event mock-out"><td class="fc-list-event-time">All day</td><td class="fc-list-event-title"><a href="#screen-3"><b>No school: Presidents' Day</b><span class="list-meta">From Westfield Schools</span></a></td></tr>
+</table></div></main>
+  <nav class="tabs" aria-label="Main">
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"></path></svg>Home</a>
+    <a href="#" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>Calendar</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"></path><path d="M9 13l2 2 4-4"></path></svg>Forms</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1-4 4-6 8-6s7 2 8 6"></path></svg>Volunteer</a>
+    <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12"></rect><path d="M3 10h18M7 15h3"></path></svg>Payments</a>
+  </nav>
+</div>
+
+<!-- Screen 2 -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-2"><b>Screen 2. The parent's Month, on a desktop (1440 wide).</b> An outside event ends with its calendar's name. Its fill only repeats that, and joins the key as Other calendars.</p>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">RB</span><span class="club">Riverside Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header><main class="wrap single" style="max-width: 1280px"><div class="page-head"><div><h1 class="page-title">Calendar</h1><p class="lede">Dates for the Rivera family and the club's events.</p></div><div class="page-actions"><a class="btn btn-lg" href="#">Add to my calendar</a></div></div>
+<div class="fc fc-daygrid" style="margin-top: var(--s4)"><div class="fc-toolbar"><h2 class="fc-toolbar-title">February 2027</h2><button class="btn btn-outlined btn-sm" type="button">Today</button><button class="btn btn-text btn-sm" type="button">Previous month</button><button class="btn btn-text btn-sm" type="button">Next month</button></div>
+<table><thead><tr><th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th></tr></thead><tbody><tr><td><span class="fc-day-number">31</span></td><td><span class="fc-day-number">1</span><a class="fc-daygrid-event " href="#">6:00 pm Drumline practice</a></td><td><span class="fc-day-number">2</span></td><td><span class="fc-day-number">3</span><a class="fc-daygrid-event fc-outside" href="#">All day: Early release day · Westfield Schools</a></td><td><span class="fc-day-number">4</span></td><td><span class="fc-day-number">5</span><a class="fc-daygrid-event fc-due" href="#">To do: Band camp permission form due for Maya</a><a class="fc-daygrid-event " href="#">7:00 pm Home game vs. Central</a></td><td><span class="fc-day-number">6</span></td></tr>
+<tr><td><span class="fc-day-number">7</span></td><td><span class="fc-day-number">8</span><a class="fc-daygrid-event " href="#">6:00 pm Drumline practice</a></td><td><span class="fc-day-number">9</span><a class="fc-daygrid-event fc-outside" href="#">3:30 pm Sectionals: brass · Mr. Ortiz's band calendar</a></td><td><span class="fc-day-number">10</span></td><td><span class="fc-day-number">11</span></td><td><span class="fc-day-number">12</span><a class="fc-daygrid-event fc-own" href="#">5:00 pm You're signed up: Concessions</a></td><td><span class="fc-day-number">13</span></td></tr>
+<tr><td><span class="fc-day-number">14</span></td><td><span class="fc-day-number">15</span><a class="fc-daygrid-event fc-outside" href="#">All day: No school: Presidents' Day · Westfield Schools</a></td><td><span class="fc-day-number">16</span><a class="fc-daygrid-event fc-outside" href="#">3:30 pm Sectionals: woodwinds · Mr. Ortiz's band calendar</a></td><td><span class="fc-day-number">17</span></td><td><span class="fc-day-number">18</span></td><td><span class="fc-day-number">19</span></td><td><span class="fc-day-number">20</span><a class="fc-daygrid-event " href="#">9:00 am Saturday rehearsal</a></td></tr></tbody></table>
+<div class="mock-key" aria-hidden="true"><span style="--k: var(--secondary-container)">Club event</span><span style="--k: var(--primary-container)">Your sign-up</span><span style="--k: var(--due-container)">Due date</span><span style="--k: var(--tertiary-container)">Other calendars</span><span style="--k: var(--neutral-container)">Cancelled or done</span></div></div></main></div>
+
+<!-- Screen 3 -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-3"><b>Screen 3. An outside event's page, on a phone.</b> The same for every family. Its words are text only; no link in them can be pressed.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">RB</span><span class="club">Riverside Band Boosters</span><span class="account" aria-hidden="true">JR</span></div></header><main class="wrap single"><div class="page-head"><div><p class="page-back"><a href="#">Back to Calendar</a></p><h1 class="page-title">Early release day</h1><p class="lede">From Westfield Schools</p></div></div><section class="box" aria-labelledby="w-h"><h2 id="w-h">When and where</h2><dl class="details"><dt>When</dt><dd>Wednesday, February 3, all day</dd><dt>Where</dt><dd>The calendar doesn't say.</dd></dl><p style="margin-top: var(--s4)">All schools dismiss two hours early. Buses run on the early schedule.</p><p class="hint" style="margin-top: var(--s4)">Last read from Westfield Schools' calendar on February 1 at 6:00 am.</p></section></main></div>
+
+<!-- Screen 4 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Staff: Settings, Integrations, before it is on.</b> A new kind, Calendars, with one row. Once on, the row opens the page in screen 5 and shows its status.</p>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">RB</span><span class="club">Riverside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single"><section class="integration-kind"><h2>Calendars</h2><p class="kind-lede">Public calendars families see beside the club's events.</p><ul class="list"><li class="list-row"><span class="list-logo"><span class="mock-logo"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></span></span><div class="list-main"><span class="list-title">Outside calendars</span><span class="list-meta">Shows a public Google or school calendar. You add one next.</span></div><div class="list-trail"><button class="btn btn-sm" type="button">Turn on outside calendars</button></div></li></ul></section></main></div>
+
+<!-- Screen 5 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Staff: Outside calendars, at 1440 wide.</b> A row opens the calendar's own page (screen 7).</p>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">RB</span><span class="club">Riverside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single" style="max-width: 1280px"><div class="page-head"><div><p class="page-back"><a href="#">Integrations</a></p><h1 class="page-title">Outside calendars</h1><p class="lede">Families see these beside the club's events. Each is read again every 6 hours.</p></div><div class="page-actions"><a class="btn btn-lg" href="#screen-6">Add a calendar</a></div></div><section class="box" style="margin-top: var(--s4)"><table class="table"><caption>Calendars</caption><thead><tr><th scope="col">Calendar</th><th scope="col">From</th><th scope="col">Last read</th><th scope="col">State</th></tr></thead><tbody><tr><th scope="row"><a href="#screen-7">Westfield Schools</a></th><td>www.westfield.example</td><td>Today, 6:00 am</td><td><span class="badge badge-done"><svg class="status-icon tone-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M5 8.2l2 2 4-4.2" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Shown to families</span></td></tr>
+<tr><th scope="row"><a href='#'>Mr. Ortiz's band calendar</a></th><td>calendar.google.com</td><td>Today, 6:00 am</td><td><span class="badge badge-done"><svg class="status-icon tone-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M5 8.2l2 2 4-4.2" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg>Shown to families</span></td></tr>
+<tr><th scope="row"><a href="#">City parks</a></th><td>parks.example</td><td>January 28, 6:00 pm</td><td><span class="badge badge-due"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg>Can't be read</span><span class="when">Families still see its events as of January 28.</span></td></tr>
+</tbody></table></section></main></div>
+
+<!-- Screen 6 -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-6"><b>Screen 6. Staff: Add a calendar, a Drawer.</b> Below it, the same Drawer when the address is Google's secret one: what was typed stays.</p>
+<div class="mock-sheet"><div class="box sheet-drawer" role="dialog" aria-labelledby="add1"><div class="sheet-head"><h2 id="add1">Add a calendar</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div><div class="sheet-body"><p class=sheet-desc>You see its events before any family does.</p><form class="stack"><div class="field"><label class="field-label" for="an">Name families will see</label><input type="text" id="an" value="Westfield Schools"></div><div class="field"><label class="field-label" for="aa">Address of the calendar</label><p class="field-hint">On a school's website, look for iCal or Subscribe. In Google Calendar, copy the public address in iCal format.</p><input type="text" inputmode="url" id="aa" value="https://www.westfield.example/calendar/ical.ics"></div></form></div><div class="sheet-foot"><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Find its events</button></div></div></div>
+<div class="mock-sheet"><div class="box sheet-drawer" role="dialog" aria-labelledby="add2"><div class="sheet-head"><h2 id="add2">Add a calendar</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div><div class="sheet-body"><p class=sheet-desc>You see its events before any family does.</p><div class="notice notice-late" role="alert"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path d="M8 4.5v4.2M8 11.2v.1" fill="none" stroke="var(--card)" stroke-width="1.9" stroke-linecap="round"></path></svg><div class="notice-body"><span class="notice-word">Not added.</span>This is the calendar's secret address. In Google Calendar, make the calendar public, then copy its public address in iCal format.</div></div><form class="stack"><div class="field"><label class="field-label" for="bn">Name families will see</label><input type="text" id="bn" value="Mr. Ortiz's band calendar"></div><div class="field"><label class="field-label" for="ba">Address of the calendar</label><p class="field-hint">On a school's website, look for iCal or Subscribe. In Google Calendar, copy the public address in iCal format.</p><input type="text" inputmode="url" id="ba" value="https://calendar.google.com/calendar/ical/…/private-…/basic.ics"></div></form></div><div class="sheet-foot"><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Find its events</button></div></div></div>
+
+<!-- Screen 7 -->
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-7"><b>Screen 7. Staff: a calendar before families see it.</b> Leave out hides every event with that title, now and later. Once shown, the main button gives way to Read it again, Change this calendar and Stop showing this calendar.</p>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">RB</span><span class="club">Riverside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single" style="max-width: 1280px"><div class="page-head"><div><p class="page-back"><a href="#">Outside calendars</a></p><h1 class="page-title">Westfield Schools</h1><p class="lede">148 events from www.westfield.example, read today at 9:12 am.</p></div></div><section class="box" style="margin-top: var(--s4)" aria-labelledby="p-h"><h2 id="p-h">Not shown to families yet</h2><p>Every family will see these events.</p><div class="mock-actions"><button class="btn btn-lg" type="button">Show to families</button><button class="btn btn-outlined" type="button">Change this calendar</button><button class="btn btn-danger" type="button">Remove this calendar</button></div></section><section class="box" style="margin-top: var(--s4)"><table class="table"><caption>Its next events, soonest first</caption><thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">Place</th><th scope="col">Change</th></tr></thead><tbody><tr><td>Wed, Feb 3<span class="when">All day</span></td><th scope="row">Early release day</th><td></td><td><button class="btn btn-outlined btn-sm" type="button">Leave out</button></td></tr>
+<tr><td>Tue, Feb 9<span class="when">7:00 to 9:00 pm</span></td><th scope="row">School board meeting<span class="when">Left out, with 11 more of the same title</span></th><td>District office</td><td><button class="btn btn-outlined btn-sm" type="button">Put back</button></td></tr>
+<tr><td>Mon, Feb 15<span class='when'>All day</span></td><th scope="row">No school: Presidents' Day</th><td></td><td><button class="btn btn-outlined btn-sm" type="button">Leave out</button></td></tr>
+<tr><td>Thu, Feb 25<span class="when">6:00 to 8:00 pm</span></td><th scope="row">Kindergarten open house</th><td>All elementary schools</td><td><button class="btn btn-outlined btn-sm" type="button">Leave out</button></td></tr>
+</tbody></table></section></main></div>
+
+<!-- Screen 8 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 8. Staff: the confirm dialogs.</b> Stop showing keeps the calendar and what was left out. Remove is offered only while families don't see it.</p>
+<div class="mock-sheet"><div class="box" role="dialog" aria-labelledby="d1"><div class="sheet-head"><h2 id="d1">Stop showing Westfield Schools?</h2></div><div class="sheet-body"><p>Its events leave every family's calendar now. You can show it again later.</p></div><div class="sheet-foot"><button class="btn btn-text" type="button">Keep showing it</button><button class="btn" type="button">Stop showing this calendar</button></div></div></div>
+<div class="mock-sheet"><div class="box" role="dialog" aria-labelledby="d2"><div class="sheet-head"><h2 id="d2">Remove Westfield Schools?</h2></div><div class="sheet-body"><p>You'd need its address to add it again.</p></div><div class="sheet-foot"><button class="btn btn-text" type="button">Keep this calendar</button><button class="btn btn-danger" type="button">Remove this calendar</button></div></div></div>
+<p class="mock-caption" style="padding-bottom: var(--s6)">End of the mock.</p>
+</body>
+</html>

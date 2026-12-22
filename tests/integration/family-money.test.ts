@@ -26,7 +26,7 @@ import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, familyMoney, qboConnection, qboCustomer, qboCustomerType, setting, type StoredInvoice } from "@/lib/db/schema";
 import { asAppFamilyId, type AppFamilyId } from "@/lib/families/ids";
 import { loadFamilyMoney, MAX_LIVE_READS, readFamilyForRun, RELINKED, RETRY_AFTER_FAILURE_MS } from "@/plugins/quickbooks/money/family-money";
-import { saveShape } from "@/plugins/quickbooks/books/shape";
+import { ROSTER_LOCK, saveShape } from "@/plugins/quickbooks/books/shape";
 import { linkFamilyToCustomer, unlinkFamily } from "@/plugins/quickbooks/links/link-writes";
 import { loadAccountingLinks } from "@/plugins/quickbooks/links/mapping";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
@@ -1055,6 +1055,34 @@ describe("an unlink and a relink never show a family another link's figures (sta
     };
     await loadFamilyMoney(a);
     expect(await unlinking).toMatchObject({ ok: true });
+    expect(await db.select().from(familyMoney).where(eq(familyMoney.familyId, a))).toEqual([]);
+    expect(await db.select().from(accountingLink).where(eq(accountingLink.familyId, a))).toEqual([]);
+  });
+
+  it("an unlink waiting for the run's read of its family doesn't hold the roster lock: the money lock comes first", async () => {
+    await twoFamilies();
+    await connectCompany(stub);
+    staff = await staffWith("linker@club.org", ["Roster.Read", "Accounting.Link.ReadWrite"]);
+    stub.invoices = [inv("1", "10")];
+    const a = (await familyRecordOf("10"))!;
+    const row = (await loadAccountingLinks()).rows.find((r) => String(r.familyId) === String(a))!;
+    const tag = await currentRosterTag();
+    let unlinking: Promise<unknown> | null = null;
+    let rosterLockFree: boolean | null = null;
+    // As the run asks QuickBooks, holding the family's money lock, the unlink starts and waits for that lock. Another
+    // session then tries the roster lock, as another press would take it: it must be free.
+    stub.onApiRequest = async () => {
+      if (unlinking) return;
+      unlinking = unlinkFamily({ familyId: String(a), linkId: row.unlink!.linkId, stamp: row.unlink!.stamp }, tag, op());
+      await untilALockIsAwaited();
+      rosterLockFree = await db.transaction(async (tx) => {
+        const [lock] = await tx.execute<{ locked: boolean }>(sql`select pg_try_advisory_xact_lock(${ROSTER_LOCK}) as locked`);
+        return lock!.locked;
+      });
+    };
+    expect(await readFamilyForRun(a, "10", { pace: async () => {} })).toEqual({ ok: true });
+    expect(await unlinking).toMatchObject({ ok: true });
+    expect(rosterLockFree).toBe(true);
     expect(await db.select().from(familyMoney).where(eq(familyMoney.familyId, a))).toEqual([]);
     expect(await db.select().from(accountingLink).where(eq(accountingLink.familyId, a))).toEqual([]);
   });
