@@ -60,6 +60,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
+ *
+ * And an iPhone's Home Screen steps on the sign-in page and on Display, with the Notifications card's iPhone notice
+ * (issue #331).
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -1063,6 +1066,27 @@ test("the Display page's notifications card, off and on, for the owner to look a
     }
   } finally {
     await sql`DELETE FROM push_subscription WHERE endpoint = ${"https://fcm.googleapis.com/fcm/send/e2e-screenshot"}`;
+  }
+});
+
+test("an iPhone's Home Screen steps on the sign-in page and on Display, for the owner to look at", async ({ browser }, info) => {
+  const context = await browser.newContext({ viewport: info.project.use.viewport!, userAgent: IPHONE_SAFARI });
+  try {
+    const page = await context.newPage();
+    const picture = async (name: string, address: string) => {
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(address);
+        await expect(page.getByRole("heading", { name: "Add the portal to your home screen" })).toBeVisible();
+        await settle(page);
+        await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+      }
+    };
+    await picture("iphone-steps-sign-in", "/sign-in");
+    await cantNotify(context); // signs the parent in too, so the sign-in page comes first
+    await picture("iphone-steps-display", "/display");
+  } finally {
+    await context.close();
   }
 });
 
