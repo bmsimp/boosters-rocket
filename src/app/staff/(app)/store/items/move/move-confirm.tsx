@@ -1,9 +1,9 @@
 "use client";
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
-import { ActionOutcome, Button, Checkbox, LinkButton, Notice } from "@/app/components/ui";
-import { MOVE_CONFIRM, MOVE_TOP, MOVE_UNKNOWN, type MoveAnswer } from "../move-words";
+import { ActionOutcome, Button, Checkbox, LinkButton, Notice, PageHeader } from "@/app/components/ui";
+import { MOVE_CONFIRM, MOVE_TOP, MOVE_UNKNOWN, readingAlready, type MoveAnswer } from "../move-words";
 
 /** The portal's own answer, or the one that says we can't tell: a proxy's page, or anything else, is never taken for one. */
 async function answerOf(sent: Promise<Response>): Promise<MoveAnswer> {
@@ -15,6 +15,11 @@ async function answerOf(sent: Promise<Response>): Promise<MoveAnswer> {
   return MOVE_UNKNOWN;
 }
 const noSubscribe = () => () => {};
+/** How long after a move that worked a click opens nothing: longer than any double click. */
+const SECOND_CLICK_MS = 1000;
+
+/** Whether an answer says that the store has moved, not that we can't tell or must wait. */
+const hasMoved = (a: MoveAnswer | null): boolean => a?.ok === true && !a.status;
 
 /**
  * The press of the page that moves the portal's store into the books (./page.tsx), under what the server drew of it
@@ -36,19 +41,27 @@ const noSubscribe = () => () => {};
  * the very list that was ticked. Nothing here makes it again. Where the page is put away, shown again or replaced by
  * another, its request is dropped, only to stop waiting for it: that is no way to stop a move. A page shown again after
  * that says we can't tell whether the store moved, with no tick and no press. The page is drawn again (Next.js's
- * refresh, which carries no press) only after an answer.
+ * refresh, which carries no press) only after an answer, and not after a move that worked: with the books turned off
+ * at that moment it would be Not found, and the answer lost.
+ *
+ * `moving`: the server says a confirmed press is under way, and draws no list. The page that made it says "Moving…";
+ * any other says that the store may be moving, unless its own answer has just said that the books are being read. The
+ * list going away and coming back for that alone is no change of it, but needs a new tick, as any list does.
  *
  * Ticking moves nothing, the focus neither. The press is below the box, never in its place, and its own place is kept
  * while it can't be seen: were the page to grow with the tick, the browser could scroll it then, for a change of its
  * layout that it had no room to follow before (scroll anchoring). An answer and the notice are drawn below the press, so
- * they don't push the box to where the press was. So no double click or held key on either reaches the other.
+ * they don't push the box to where the press was. So no double click or held key on either reaches the other. While the
+ * next press runs, the answer of the one before it is hidden with its place kept, so nothing moves. A move that worked
+ * makes the page shorter, which can bring a link to where the press was: clicks open nothing for a second after it.
  *
  * It stays drawn whatever the page becomes, so an answer isn't lost with it (but another page in its place takes both:
  * Not found, once QuickBooks is turned off, a refusal, the error page, or a whole page loaded). An answer takes the
- * focus once it is drawn, and stays until the next one. A move that worked leaves only its answer and the way to Store
+ * focus once it is drawn, and stays until the next press. It draws the page's head too, whose line on what will happen
+ * goes once it has. A move that worked leaves only its answer and the way to Store
  * items, a plain link, so no refresh of this page can hold it up.
  */
-export function MoveConfirm({ books, hides, seen, children }: { books: string; hides: number; seen: string | null; children: ReactNode }) {
+export function MoveConfirm({ books, hides, seen, moving, lede, children }: { books: string; hides: number; seen: string | null; moving: boolean; lede: string | undefined; children: ReactNode }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<MoveAnswer | null>(null);
@@ -56,8 +69,9 @@ export function MoveConfirm({ books, hides, seen, children }: { books: string; h
   const tick = useRef<string | null>(null);
   const setTick = useCallback((digest: string | null) => { tick.current = digest; setTicked(digest); }, []);
   const ready = seen !== null && ticked === seen;
-  const [list, setList] = useState({ seen, changed: false }); // for the notice alone
-  if (list.seen !== seen) setList({ seen, changed: true });
+  // For the notice alone: the list last drawn while no press was under way, and none before the first of those.
+  const [list, setList] = useState<{ seen: string | null | undefined; changed: boolean }>({ seen: moving ? undefined : seen, changed: false });
+  if (!moving && list.seen !== seen) setList({ seen, changed: list.changed || list.seen !== undefined });
   const works = useSyncExternalStore(noSubscribe, () => true, () => false);
   const running = useRef<AbortController | null>(null);
   const answer = useRef<HTMLDivElement>(null);
@@ -95,14 +109,28 @@ export function MoveConfirm({ books, hides, seen, children }: { books: string; h
       running.current = null;
       setPending(false);
       setState(a);
-      router.refresh();
+      if (!hasMoved(a)) router.refresh();
     });
   };
-  const moved = state?.ok === true && !state.status;
+  const moved = hasMoved(state);
+  useLayoutEffect(() => { // before the shorter page can be clicked
+    if (!moved) return;
+    const until = performance.now() + SECOND_CLICK_MS;
+    const second = (e: Event) => { if (e.timeStamp < until) { e.preventDefault(); e.stopImmediatePropagation(); } };
+    window.addEventListener("mousedown", second, true); // which would take the focus from the answer
+    window.addEventListener("click", second, true);
+    return () => { window.removeEventListener("mousedown", second, true); window.removeEventListener("click", second, true); };
+  }, [moved]);
+  const saysReading = state?.ok === true && state.message === readingAlready(books);
   const label = hides > 0 ? `Move this store and hide ${hides} ${hides === 1 ? "item" : "items"}` : `Move this store to ${books}`;
   return (
     <>
+      <div>{/* so the page head keeps no room of its own for the way back, a plain link above it */}
+        <p className="back-to-settings"><a href="/staff/store/items">Back to Store items</a></p>
+        <PageHeader title={`Move this store to ${books}`} lede={moved ? undefined : lede} />
+      </div>
       {!moved && children}
+      {!moved && moving && !pending && !saysReading && <Notice tone="info">This store may be moving right now. Reload the page in a minute to check, though it can take a few minutes.</Notice>}
       {!moved && seen !== null && <div className="stack">
         <p className="hint" id={`${box}-how`}>Tick the box to show the button that moves the store.</p>
         <Checkbox className={pending ? "move-locked" : undefined} key={works ? "works" : "server"} id={box} label="I've checked everything this move will change" autoComplete="off" aria-describedby={`${box}-how`}
@@ -112,7 +140,7 @@ export function MoveConfirm({ books, hides, seen, children }: { books: string; h
         <p className="hint">The move can&apos;t be undone, and once you press the button, the store may move even if you leave this page. To check, come back and reload the page.</p>
         <p><Button size="lg" className="store-move-press" busy={pending} onClick={press}>{pending ? "Moving…" : label}</Button></p>
       </div>}
-      {state && <ActionOutcome state={state} ref={answer} />}
+      {state && <ActionOutcome state={state} ref={answer} className={pending ? "place-kept" : undefined} />}
       {moved && <div className="box-foot"><LinkButton size="lg" plain href="/staff/store/items">Open Store items</LinkButton></div>}
       {!moved && seen !== null && list.changed && (
         <Notice tone="warning" title="This list has changed" titleId="move-changed-h">

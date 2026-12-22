@@ -41,8 +41,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store: its move into QuickBooks | 5 | 0 | 0 | 0 | 0 |
-| **All** | **239** | **6** | **0** | **19** | **4** |
+| The club store: its move into QuickBooks | 7 | 0 | 0 | 0 | 0 |
+| **All** | **241** | **6** | **0** | **19** | **4** |
 
 Nothing the v1 spec asks for is missing outright, nor any row of a later spec. The four owner checks of signing in are
 settled only on real devices, on a real host or by the owner's merge. The partly built rows, and what each lacks, are listed at the foot
@@ -447,11 +447,13 @@ the store spec has no rows here yet. Tests are in `tests/`, named by file.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
-| S.1 | The portal's store moves only when staff confirm it, for every club; no upgrade, worker's read, retry or Read items moves it (9.5) | Built | `items/move/confirm/route.ts`, `src/lib/store/books-move.ts`; `store-books-move.test.ts` "for 30 days with every item matched and nobody pressing…" and its neighbors; `store-move-press.test.ts` |
+| S.1 | The portal's store moves only when staff confirm it, for every club; no upgrade, worker's read, retry, Read items or turning QuickBooks on moves it (9.5) | Built | `items/move/confirm/route.ts`, `src/lib/store/books-move.ts`; `store-books-move.test.ts` "for 30 days with every item matched and nobody pressing…" and its neighbors; `store-move-press.test.ts` |
 | S.2 | A club where nobody confirms stays on the portal's store, with its checkout as it is (9.5) | Built | `store-quickbooks-portal.test.ts`; `store-books-move.test.ts` "the upgrade from main" and "for 30 days…" |
 | S.3 | Which items move, are hidden or are listed (9.5), but for one whose product can't be sold (9.7) | Built | `store-books-move.test.ts` "keeps each tied item's row, orders…", "gives a product two items share…", "keeps an item whose product is…" |
 | S.4 | Staff confirm just what they were shown: any change since, and nothing moves (9.7) | Built | `movePlan()`, `items/move/page.tsx`, `items/move/move-confirm.tsx`; `tests/e2e/store-move.spec.ts`, `tests/e2e/store-move-tick.spec.ts`, `tests/integration/store-move-route.test.ts`; `store-books-move.test.ts` "shows staff just what the move would do…", "moves nothing when … after they were shown it" |
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
+| S.6 | Offered to every club on the portal's store with QuickBooks on, whatever it chose or turned on before, a store that moved once and went back too; never with QuickBooks off (9.7) | Built | `booksToMoveInto()`; `store-books-move.test.ts` "the move is offered whatever the club did before", "with QuickBooks off the move isn't offered…", "Store settings, for the portal's store with QuickBooks on" |
+| S.7 | The move's page says when a confirmed press may be running, hides an old answer when a new press starts, and keeps the answer of a move that worked (9.7) | Built | `pressUnderWay()`, `items/move/move-confirm.tsx`; `tests/e2e/store-move-answers.spec.ts`; `store-books-move.test.ts` "says the store may be moving…", "goes by the claim alone…" |
 
 ## What is partly built or missing, and what it would take
 
