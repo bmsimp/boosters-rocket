@@ -53,7 +53,7 @@ test("the roster downloads as the list on the page, narrowed by its search", asy
 });
 
 test("a group downloads from its page", async ({ page }, info) => {
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.ownGroup}`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}`);
   await expect(page.getByRole("heading", { level: 1, name: "Drumline" })).toBeVisible();
   await pictures(page, "group", info.project.name);
   expect(await pressed(page, /^group-\d{4}-\d{2}-\d{2}\.csv$/)).toContain('"Student","Family"');

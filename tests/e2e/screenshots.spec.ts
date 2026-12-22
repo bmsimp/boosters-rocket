@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
@@ -34,7 +34,7 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And the Families pages with no books (stage 5's slice P2), and the staff menu and Integrations with no books (slice
  * P3), at both widths.
  *
- * And the parent's Home with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
+ * And the parent's Home and Family with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
  *
  * And email templates (docs/superpowers/specs/2026-11-28-email-templates-design.md): Settings › Emails, one email open
  * (Please sign) with its editor, preview and fields, its Insert field menu open, and a sign-in email (Reset your
@@ -288,17 +288,24 @@ test("Make active again on a family and a student, for the owner to look at", as
   }
 });
 
-/** The parent's Home with no books (stage 5's slice P4): QuickBooks turned off for the picture, and on again after. */
-test("the parent's Home and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
+/**
+ * The parent's Home and Family with no books (stage 5's slice P4, and issue 248): QuickBooks turned off and the stored
+ * membership shape taken away for the pictures, as in a club that never had books, and both put back after.
+ */
+test("the parent's Home, Family and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
   await context.addCookies([parentSessionCookie()]);
   await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  const [shape] = await sql`DELETE FROM setting WHERE key = 'membership.shape' RETURNING value`;
   try {
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
-    await settle(page);
-    await page.screenshot(shot("no-books-parent-home", info.project.name));
+    for (const [path, name] of [["/", "no-books-parent-home"], ["/family", "no-books-parent-family"]] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
+      await settle(page);
+      await page.screenshot(shot(name, info.project.name));
+    }
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    if (shape) await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
   }
 });
 
@@ -896,11 +903,11 @@ test("the calendar's Month and Home's Coming up, for the owner to look at", asyn
 // one row ticked so the floating toolbar shows), and "Who it's for" in the Add an event Drawer with Chosen groups
 // chosen and a group ticked, at each project's width. Nothing is saved: no press is ever selected.
 test("the calendar's groups, for the owner to look at", async ({ page }, info) => {
-  await page.goto("/staff/calendar/groups");
+  await page.goto("/staff/groups");
   await expect(page.getByRole("heading", { level: 1, name: "Groups" })).toBeVisible();
   await settle(page);
   await page.screenshot(shot("calendar-groups", info.project.name));
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.ownGroup}`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}`);
   await expect(page.getByRole("heading", { level: 1, name: "Drumline" })).toBeVisible();
   await page.getByRole("region", { name: "Add students" }).getByRole("checkbox").nth(1).check();
   await settle(page);
@@ -915,11 +922,56 @@ test("the calendar's groups, for the owner to look at", async ({ page }, info) =
   await page.screenshot({ path: `test-results/screenshots/calendar-who-its-for-${info.project.name}.png` });
 });
 
+// Requirements asked of groups (issue #309): the Groups page's Used by, a group's page with the requirement it is on,
+// Remove from the group asking first, Change who it is asked of with Chosen groups and a group ticked, and a season
+// whose requirement is asked of a group with nobody in it. The group and requirement made for the last are removed
+// again after; no press is ever selected.
+test("requirements asked of groups, for the owner to look at", async ({ page }, info) => {
+  const p = info.project.name, empty = crypto.randomUUID();
+  const open = async (dialog: Locator) => { await expect(dialog).toBeVisible(); await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); };
+  const [at] = await sql`SELECT st.season_id, r.step_id FROM requirement r JOIN season_step st ON st.id = r.step_id WHERE r.id = ${E2E_CALENDAR.ownRequirement}`;
+  const seasonId = at!.season_id as string, asked = crypto.randomUUID();
+  await sql`INSERT INTO club_group (id, name) VALUES (${empty}, ${`Color guard ${p}`})`;
+  try {
+    await sql`INSERT INTO requirement (id, step_id, kind, title, required, applies_to, covers, position) VALUES (${asked}, ${at!.step_id as string}, 'checklist', 'Flag pole checked out', false, 'student', 'groups', 300)`;
+    await sql`INSERT INTO requirement_cover_group (requirement_id, group_id) VALUES (${asked}, ${empty})`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/groups");
+      await expect(page.getByRole("columnheader", { name: "Used by" }).first()).toBeAttached();
+      await settle(page);
+      await page.screenshot(shot(`groups-used-by-${scheme}`, p));
+      await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}`);
+      await expect(page.getByRole("link", { name: E2E_CALENDAR.ownRequirementTitle })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`group-requirements-${scheme}`, p));
+      await page.getByRole("button", { name: /^Remove from the group/ }).first().click();
+      await open(page.getByRole("dialog", { name: /^Remove .* from Drumline\?$/ }));
+      await page.screenshot({ path: `test-results/screenshots/group-remove-ask-${scheme}-${p}.png` });
+      await page.goto(`/staff/seasons/${seasonId}/requirements/${E2E_CALENDAR.ownRequirement}?coverage=1`);
+      const drawer = page.getByRole("dialog", { name: "Change who it is asked of" });
+      await open(drawer);
+      await expect(drawer.getByRole("checkbox", { name: /Drumline/ })).toBeChecked();
+      await page.screenshot({ path: `test-results/screenshots/requirement-coverage-${scheme}-${p}.png` });
+      await page.goto(`/staff/seasons/${seasonId}`);
+      await expect(page.getByText("Asked of no one yet. Choose who it is asked of.").first()).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`season-asked-of-no-one-${scheme}`, p));
+    }
+    await page.goto("/staff/families");
+    await settle(page);
+    await page.screenshot(shot("families-hub-groups", p));
+  } finally {
+    await sql`DELETE FROM requirement WHERE id = ${asked}`;
+    await sql`DELETE FROM club_group WHERE id = ${empty}`;
+  }
+});
+
 // Groups made inactive and found by name: a group's Make this group inactive asking first (no press), its Add students
 // found by a name (`?q=`), and an inactive group's page (Jazz band, seeded inactive) with Make this group active again,
 // at each project's width. Nothing is saved: no press is ever selected but Find, which only reads.
 test("a group's Make inactive, its search and an inactive group, for the owner to look at", async ({ page }, info) => {
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.ownGroup}?q=wolf`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}?q=wolf`);
   await expect(page.getByRole("heading", { level: 1, name: "Drumline" })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: /Find a student/ })).toHaveValue("wolf");
   await settle(page);
@@ -930,7 +982,7 @@ test("a group's Make inactive, its search and an inactive group, for the owner t
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   await page.screenshot({ path: `test-results/screenshots/calendar-group-inactive-ask-${info.project.name}.png` });
   await dialog.getByRole("button", { name: "Keep it active" }).click();
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.oldGroup}`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.oldGroup}`);
   await expect(page.getByRole("heading", { level: 1, name: "Jazz band" })).toBeVisible();
   await settle(page);
   await page.screenshot(shot("calendar-group-inactive", info.project.name));
@@ -1525,13 +1577,21 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       await expect(page.getByRole("link", { name: "Review moving this store" })).toHaveAttribute("href", "/staff/store/items/move"); // its own page: store-move.spec.ts
     }
     await page.setViewportSize(size);
-    // QuickBooks turned off and on again since: the move isn't offered, and staff read why.
-    await sql`INSERT INTO setting (key, value) VALUES ('store.books_move', ${sql.json({ state: "left", why: "books_turned_on", at: new Date().toISOString() })})`;
+    // One of them tied to a product already in the store from QuickBooks: nothing can move, and Store settings sends no one back here.
+    await sql`UPDATE qbo_store_item SET item_qbo_id = '9201' WHERE item_id = ${E2E_STORE.hoodie}`;
     await page.goto("/staff/store/items");
-    await expect(page.getByText("This store's items can't be moved to QuickBooks")).toBeVisible();
+    await expect(page.getByText("A product chosen here is already in the store from QuickBooks, so these items can't move, but an Admin can choose QuickBooks in Store settings instead.")).toBeVisible();
     await settle(page);
-    await page.screenshot(shot("store-q1-stays", info.project.name));
-    await sql`DELETE FROM setting WHERE key = 'store.books_move'`;
+    await page.screenshot(shot("store-q1-already-there", info.project.name));
+    await page.goto("/staff/settings/store");
+    for (const [place, words] of [["QuickBooks Online", "Your current items leave the store, and none of them moves with it."], ["Square", "Your items won't move with the store,"]] as const) {
+      await page.getByRole("radio", { name: new RegExp(`^${place}`) }).check();
+      await expect(page.getByText(words)).toBeVisible();
+      await expect(page.locator("main").getByRole("link", { name: "Open Store items" })).toHaveCount(0);
+      await settle(page);
+      await page.screenshot(shot(`store-q1-settings-already-there-${place === "Square" ? "other" : "books"}`, info.project.name));
+    }
+    await sql`UPDATE qbo_store_item SET item_qbo_id = '9206' WHERE item_id = ${E2E_STORE.hoodie}`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "quickbooks" })} WHERE key = 'store.where'`;
 
     await page.goto("/staff/settings/store");
@@ -1544,8 +1604,8 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await expect(page.getByText("To bring items along, use Store items instead.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-move", info.project.name));
-    await page.getByRole("radio", { name: /^Square/ }).check(); // any other choice gives the move up too
-    await expect(page.getByText("Your items can't move to QuickBooks after this")).toBeVisible();
+    await page.getByRole("radio", { name: /^Square/ }).check(); // any other choice leaves the items too
+    await expect(page.getByText("Your items won't move with the store, and you can't choose the portal's store again while QuickBooks Online is on.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-other", info.project.name));
   } finally {
@@ -1553,7 +1613,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;
     await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205', '9206') AND realm_id = ${REALM}`;
     await sql`DELETE FROM qbo_store_item WHERE item_id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie})`;
-    await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks', 'quickbooks.items.read', 'store.books_move')`;
+    await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks', 'quickbooks.items.read')`;
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }

@@ -5,10 +5,10 @@ import { db } from "@/lib/db/client";
 import { auditLog, clubGroup, family, guardian, parent, requirement, role, roleAssignment, roleRule, student } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
 import { GET as rosterRoute } from "@/app/staff/(app)/roster/download/route";
-import { GET as groupRoute } from "@/app/staff/(app)/calendar/groups/[id]/download/route";
+import { GET as groupRoute } from "@/app/staff/(app)/groups/[id]/download/route";
 import { GET as progressRoute } from "@/app/staff/(app)/seasons/progress/[requirementId]/download/route";
 import RosterPage from "@/app/staff/(app)/roster/page";
-import CalendarGroupPage from "@/app/staff/(app)/calendar/groups/[id]/page";
+import GroupPage from "@/app/staff/(app)/groups/[id]/page";
 import RequirementProgressPage from "@/app/staff/(app)/seasons/progress/[requirementId]/page";
 import { recordOfCustomer } from "../helpers/app-records";
 import { accountingOff, resetDb, seedGuardian, seedParent, seedStaff } from "../helpers/db";
@@ -37,7 +37,7 @@ async function staffWith(email: string, ...patterns: string[]): Promise<Staff> {
 }
 
 const roster = (q = "") => rosterRoute(new Request(`http://localhost/staff/roster/download${q}`));
-const group = (id: string) => groupRoute(new Request(`http://localhost/staff/calendar/groups/${id}/download`), { params: Promise.resolve({ id }) });
+const group = (id: string) => groupRoute(new Request(`http://localhost/staff/groups/${id}/download`), { params: Promise.resolve({ id }) });
 const progress = (id: string, q = "") => progressRoute(new Request(`http://localhost/staff/seasons/progress/${id}/download${q}`), { params: Promise.resolve({ requirementId: id }) });
 
 /** A file's rows as cells, its header first. Every cell is quoted, and none here holds a line break. */
@@ -172,7 +172,7 @@ describe("a group's file", () => {
   it("has its active students alone, with their families and guardians, and its page has the button", async () => {
     const id = await groupOf(b);
     asStaff(reader);
-    expect(await renderPage(CalendarGroupPage, { params: { id } })).toContain(`href="/staff/calendar/groups/${id}/download"`);
+    expect(await renderPage(GroupPage, { params: { id } })).toContain(`href="/staff/groups/${id}/download"`);
     const res = await group(id.toUpperCase()); // the audit row names the record as it is stored, however the address was typed
     expect(res.headers.get("content-disposition")).toBe(`attachment; filename="group-${await clubToday()}.csv"`);
     expect(await rowsOf(res)).toEqual([["Student", "Family", "Guardian 1", "Guardian 1 email"], [B1, BF, BP.name, BP.email]]);
@@ -180,7 +180,7 @@ describe("a group's file", () => {
     expect(row).toMatchObject({ actorId: reader.id, permission: "Roster.Read", targetType: "club_group", targetId: id, after: { lines: 1, searched: false, guardians: true, phones: false } });
     await db.update(student).set({ active: false }).where(eq(student.id, await recordOfCustomer(FAMILY_B.students[0]!.qboId, "student")));
     expect(await rowsOf(await group(id))).toHaveLength(1);
-    expect(await renderPage(CalendarGroupPage, { params: { id } })).not.toContain("Download this list");
+    expect(await renderPage(GroupPage, { params: { id } })).not.toContain("Download this list");
   });
 });
 

@@ -65,7 +65,7 @@ async function owedReminders(scope: ReminderScope | null, requirementIds: string
   if (forms.length === 0) return { owed: [], forms: [] };
   const ids = forms.map((f) => f.row.id);
   const [covers, waivers, requests] = await Promise.all([
-    everyCover(ids),
+    everyCover(forms.map((f) => f.row)),
     everyRecorded(ids).then((rows) => rows.filter((w) => w.waivedAt !== null)),
     db.select().from(signatureRequest).where(inArray(signatureRequest.requirementId, ids)),
   ]);
@@ -78,7 +78,7 @@ async function owedReminders(scope: ReminderScope | null, requirementIds: string
   const waived = new Set(waivers.map((w) => `${w.requirementId}|${String(w.subjectId)}`));
   const owed = new Map<string, Owed>();
   for (const f of forms) {
-    const r = toRequirement(f.row, covers.get(f.row.id) ?? []);
+    const r = toRequirement(f.row, covers);
     for (const fam of inScope) {
       const subjects = r.appliesTo === "family" ? [{ id: fam.id, name: fam.name }] : fam.students;
       for (const subject of subjects) {

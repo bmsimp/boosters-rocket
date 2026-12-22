@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { asParent, asStaff, pageOutcome, renderPage, revalidatedPaths, signedOut } from "../helpers/signed-in";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, qboCustomer, requirement, requirementCover, requirementProgress, role, roleAssignment, roleRule, season, seasonStep } from "@/lib/db/schema";
+import { accountingLink, auditLog, qboCustomer, requirement, requirementCover, requirementProgress, role, roleAssignment, roleRule, season, seasonStep, setting, student } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
 import { ADMIN_ONLY, GRANTABLE } from "@/lib/permissions/registry";
 import { clearRosterOfOtherCompany, clearRosterOfOtherCompanyLocked, setRosterSource } from "@/plugins/quickbooks/books/source";
@@ -20,9 +20,9 @@ import {
   addRequirementAction, addStepAction, clearCurrentSeasonAction, createSeasonAction, moveRequirementAction, moveStepAction, removeRequirementAction, removeStepAction, removeWaiverAction,
   renameSeasonAction, setCoverageAction, setCurrentSeasonAction, setTicksAction, updateRequirementAction, updateStepAction, waiveAction,
 } from "@/app/staff/(app)/seasons/actions";
-import { resetDb, seedStaff } from "../helpers/db";
+import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { seedSignedInParent, FAMILY_A } from "../helpers/parent";
-import { addToCache, fam, par, seedShape, stu } from "../helpers/roster-cache";
+import { addToCache, fam, par, seedShape, storeShape, stu } from "../helpers/roster-cache";
 import { seedSeason } from "../helpers/season";
 import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 
@@ -194,7 +194,7 @@ describe("seasons", () => {
         { title: "Guard gloves", appliesTo: "student", required: false, chosen: ["13", "22"] }] },
       { name: "Wrap-up" },
     ] });
-    expect(await createSeasonAction("Fall 2027", "last")).toEqual({ ok: true, seasonId: expect.any(String), message: "Copied. Dates were left out, and chosen lists were copied as they were: check both before parents see it." });
+    expect(await createSeasonAction("Fall 2027", "last")).toEqual({ ok: true, seasonId: expect.any(String), message: "Copied, without dates or inactive groups. Check the dates and who each requirement is asked of before parents see it." });
     const copy = (await seasons()).find((s) => s.name === "Fall 2027")!;
     expect(copy.isCurrent).toBe(false);
     expect((await stepsOf(copy.id)).map((s) => [s.name, s.startsOn, s.endsOn])).toEqual([["Join", null, null], ["Wrap-up", null, null]]);
@@ -352,17 +352,25 @@ describe("requirements", () => {
     expect(some.html).not.toContain("See who");
   });
 
-  it("offers a club whose roster lists no students only requirements for each family", async () => {
+  it("offers requirements for each student in every club but one with flat books on and no student in the portal", async () => {
     const fall = await seedFall();
     // The "Asked of" choices of the forms for a new requirement (the chosen one carries `checked` before its value).
-    const offered = async () => [...(await renderPage(SeasonSetupPage, { params: { id: fall.seasonId } })).matchAll(/name="applies-to"(?: checked="")? value="(student|family)"/g)].map((m) => m[1]);
-    expect(await offered()).toEqual(expect.arrayContaining(["student", "family"]));
-    // Members who are their own families, and families with no student type: nobody is a student.
-    const shapes: MembershipShape[] = [{ kind: "flat", memberTypeIds: ["M"] }, { kind: "layered", familyTypeId: "F", studentTypeId: null, parentTypeId: "P" }];
-    for (const shape of shapes) {
-      await seedShape(shape);
-      expect(new Set(await offered())).toEqual(new Set(["family"]));
-    }
+    const offered = async () => new Set([...(await renderPage(SeasonSetupPage, { params: { id: fall.seasonId } })).matchAll(/name="applies-to"(?: checked="")? value="(student|family)"/g)].map((m) => m[1]));
+    const both = new Set(["student", "family"]);
+    const flat: MembershipShape = { kind: "flat", memberTypeIds: ["M"] }, noStudentType: MembershipShape = { kind: "layered", familyTypeId: "F", studentTypeId: null, parentTypeId: "P" };
+    expect(await offered()).toEqual(both);
+    // The portal keeps students, whatever the books call them.
+    for (const shape of [flat, noStudentType]) { await storeShape(shape); expect(await offered()).toEqual(both); }
+    // With none yet: families with no student type may still be set up first; members who are their own families may not.
+    await db.update(student).set({ active: false });
+    expect(await offered()).toEqual(both);
+    await storeShape(flat);
+    expect(await offered()).toEqual(new Set(["family"]));
+    // A shape left stored by books turned off says nothing, and nor does none at all.
+    await accountingOff();
+    expect(await offered()).toEqual(both);
+    await db.delete(setting).where(eq(setting.key, "membership.shape"));
+    expect(await offered()).toEqual(both);
   });
 
   it.each(["raffle", "", "Checklist"])("won't make a requirement of a kind the page never offers (%j)", async (kind) => {

@@ -7,7 +7,7 @@ import { familyHere, listFamilies, moveTargetsHere, type FamilyRow } from "@/lib
 import { returnWords } from "@/lib/families/active-again";
 import { familySignins } from "@/lib/parents/directory";
 import { PageAnswer } from "@/app/components/page-answer";
-import { Button, Card, DataTable, Drawer, EmptyState, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
+import { Button, Card, DataTable, Drawer, EmptyState, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { MakeFamilyActive, PortalChanges } from "./portal-changes";
@@ -56,7 +56,8 @@ export async function FamiliesByHand({ ctx, typed }: { ctx: StaffCtx; typed: str
               columns={columns} rows={rows} rowKey={(r) => String(r.id)} />}
       </Card>
       {mayAdd && (
-        <Card title="Add a family" titleId="create-h" description="Add its students and guardians from the family's page once it is saved.">
+        <Card title="Add a family" titleId="create-h" description="Add its students and guardians from the family's page once it is saved."
+          actions={<LinkButton href="/staff/roster/import" variant="outlined">Add families from a spreadsheet</LinkButton>}>
           <NameForm field="The family's name" label="Add the family" variant="filled" pendingLabel="Saving…" act={createAction.bind(null, NO_BOOKS, "family")} />
         </Card>
       )}

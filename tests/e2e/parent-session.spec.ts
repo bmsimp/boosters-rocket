@@ -55,7 +55,7 @@ const OTHER_FAMILIES = [
   // QuickBooks' own balance for the second family's student, which staff see under "Worth a look".
   "$362.47",
   // What the season asks of other families alone, and why one of them was let off.
-  "Tuba locker key", "Percussion truck crew", "Cast on his arm",
+  "Tuba locker key", "Percussion truck crew", "Zephyr mouthpiece", "Cast on his arm",
   // Forms: the one asked of the second family alone, and the second family's own request: its document and its other guardian.
   "Trailer towing", "envelope_e2esecond", "Wilhelmina", "wilhelmina@second.example",
   // The address Zelda asked to change to under her second family.
@@ -107,16 +107,18 @@ test("every invoice the seed gives another family is searched for", async () => 
 });
 
 test("every requirement and waiver the seed gives another family alone is searched for", async () => {
-  // As above, for the season: a requirement whose chosen list names nobody of the Quetzalcoatl family must be findable
+  // As above, for the season: a requirement whose chosen list, or groups, name nobody of the Quetzalcoatl family must be findable
   // by its title, and a waiver recorded for anyone outside that family by its reason. The season names the app's own
   // family and students (stage 2 of the app-owned families spec): the family's is the one its customer's link names.
   const family = sql`SELECT family_id FROM accounting_link WHERE customer_id = ${PARENT_SESSION_FAMILY} AND family_id IS NOT NULL`;
   const students = sql`SELECT id FROM student WHERE family_id IN (${family})`;
   const ours = (t: string) => sql`(coalesce(${sql(t)}.family_id IN (${family}), false) OR coalesce(${sql(t)}.student_id IN (${students}), false))`;
-  const titles = await sql`SELECT r.title FROM requirement r WHERE r.covers = 'chosen'
-    AND NOT EXISTS (SELECT 1 FROM requirement_cover c WHERE c.requirement_id = r.id AND ${ours("c")})`;
+  const titles = await sql`SELECT r.title FROM requirement r WHERE (r.covers = 'chosen'
+    AND NOT EXISTS (SELECT 1 FROM requirement_cover c WHERE c.requirement_id = r.id AND ${ours("c")}))
+    OR (r.covers = 'groups' AND NOT EXISTS (SELECT 1 FROM requirement_cover_group g JOIN club_group_member m ON m.group_id = g.group_id
+      WHERE g.requirement_id = r.id AND m.student_id IN (${students})))`;
   const reasons = await sql`SELECT p.waived_reason FROM requirement_progress p WHERE p.waived_reason IS NOT NULL AND NOT ${ours("p")}`;
-  expect(titles.length).toBeGreaterThanOrEqual(3);
+  expect(titles.length).toBeGreaterThanOrEqual(4);
   expect(reasons.length).toBeGreaterThanOrEqual(1);
   const unsearched = [...titles.map((r) => r.title as string), ...reasons.map((r) => r.waived_reason as string)].filter((v) => !OTHER_FAMILIES.some((s) => v.includes(s)));
   expect(unsearched, `scripts/seed-e2e.ts gives another family these in the season, and nothing in OTHER_FAMILIES (tests/e2e/parent-session.spec.ts) `

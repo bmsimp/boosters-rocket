@@ -7,7 +7,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { guardian, parent, family } from "@/lib/db/schema";
 import { csvLine } from "@/lib/audit/csv";
-import { groupStudents } from "@/lib/calendar/groups";
+import { groupStudents } from "@/lib/groups/groups";
 import { whoseDetails } from "@/lib/parents/my-family";
 import { can, type Effective } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
