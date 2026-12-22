@@ -405,7 +405,7 @@ export const volunteerCancel: EmailDef<CancelData> = {
   attachments: (o) => [calendarFile(o.calendar, "CANCEL")],
 };
 
-type RemovedData = { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved"; contact: string; link: string; calendar: string };
+type RemovedData = { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved" | "inactive"; contact: string; link: string | null; calendar: string };
 export const volunteerRemoved: EmailDef<RemovedData> = {
   key: "volunteer_removed", group: "Volunteering", title: "Place freed", sentWhen: "When staff take someone off a shift.",
   fields: VOLUNTEER_FIELDS, values: volunteerValues,
@@ -414,11 +414,13 @@ export const volunteerRemoved: EmailDef<RemovedData> = {
       const where = `a shift at ${o.shift.event}${o.shift.role ? ` (${o.shift.role})` : ""}`;
       return lines([o.why === "staff"
         ? `The club has taken ${o.who.self ? "your place" : `${o.who.name}'s place`} off ${where}, so ${o.who.self ? "you don't" : `${o.who.name} doesn't`} need to come.`
-        : `${o.who.self ? "Your" : `${o.who.name}'s`} place on ${where} has been freed, because ${o.who.self ? "you're" : `${o.who.name} is`} no longer listed with your family in the club's records.`]);
+        : `${o.who.self ? "Your" : `${o.who.name}'s`} place on ${where} has been freed, because ${o.why === "inactive"
+          ? `${o.who.self ? "your family" : o.who.name} is no longer active`
+          : `${o.who.self ? "you're" : `${o.who.name} is`} no longer listed with your family`} in the club's records.`]);
     } },
     { id: "shift", label: "the shift it was", render: (o) => lines([`The shift was: ${o.shift.when}, at ${o.shift.location}.`]) },
     calendarLine("If you added it to your calendar, opening the calendar file with this email takes it out again."),
-    { id: "link", label: "who to contact, and their other sign-ups", render: (o) => lines([`If this is a surprise, please contact ${o.contact}. Your other sign-ups are here: ${o.link}`]) },
+    { id: "link", label: "who to contact, and their other sign-ups", render: (o) => lines([`If this is a surprise, please contact ${o.contact}.${o.link === null ? "" : ` Your other sign-ups are here: ${o.link}`}`]) },
   ],
   links: true,
   subject: { default: "Your place has been freed: {Event}" },

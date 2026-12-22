@@ -66,8 +66,8 @@ export const signedFormCopyMessage = (b: Brand, to: string, o: { familyName?: st
 /** A reminder that a form still needs this guardian's signature. */
 export const formReminderMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forNames: string[]; due: string | null; pastDue?: boolean; link: string }): MailMessage =>
   renderEmail(T.formReminder, b, to, o);
-/** When the club gives up one place: staff removed the sign-up, or its student is no longer listed with the family. */
-export const volunteerRemovedMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved"; contact: string; link: string; calendar: string }): MailMessage =>
+/** When the club gives up one place: staff removed the sign-up, its student is no longer listed with the family, or either is inactive. No `link` for someone who can't sign in to the family. */
+export const volunteerRemovedMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved" | "inactive"; contact: string; link: string | null; calendar: string }): MailMessage =>
   renderEmail(T.volunteerRemoved, b, to, o);
 /** When the next person waiting gets a place that opened: a sign-up's own details, and its calendar file. */
 export const waitlistPlaceMessage = (b: Brand, to: string, o: Parameters<typeof volunteerSignupMessage>[2]): MailMessage => renderEmail(T.waitlistPlace, b, to, o);

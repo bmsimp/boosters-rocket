@@ -31,8 +31,8 @@ export function PortalChanges({ familyId, name, noun, unlinked, addStudents, stu
         <Drawer param="change-here" label={byHand ? `Rename or make ${name} inactive` : `Change the ${noun} ${name}`} description={only}>
           <NameForm field="New name" label="Rename" pendingLabel="Renaming…" initial={name} act={renameHereAction.bind(null, rosterTag, "family", familyId)} />
           <DeactivateForm answerOnPage label={`Make ${name} inactive`}
-            warning={byHand ? `Its students go inactive too, and its guardians can no longer sign in. Its season, forms and volunteering are kept.`
-              : `This makes ${name} inactive${noun === "family" ? ", with its students" : ""}, and its guardians can no longer sign in. Its season, forms and volunteering are kept. Nothing is sent to QuickBooks.`}
+            warning={byHand ? `Its students go inactive too, and its guardians can no longer sign in. Its season, forms and volunteer credit are kept. Its places on shifts that haven't started are freed.`
+              : `This makes ${name} inactive${noun === "family" ? ", with its students" : ""}, and its guardians can no longer sign in. Its season, forms and volunteer credit are kept. Its places on shifts that haven't started are freed. Nothing is sent to QuickBooks.`}
             act={deactivateHereAction.bind(null, rosterTag, "family", familyId)} />
         </Drawer>
       )}
@@ -44,8 +44,8 @@ export function PortalChanges({ familyId, name, noun, unlinked, addStudents, stu
       {students.map((s) => (
         <Drawer key={s.id} param="change-student-here" value={s.id} label={`Change the student ${s.name}`} description={only}>
           <NameForm field="New name" label="Rename" pendingLabel="Renaming…" initial={s.name} act={renameHereAction.bind(null, rosterTag, "student", s.id)} />
-          <DeactivateForm answerOnPage label={`Make ${s.name} inactive`} warning={byHand ? `${s.name} is no longer counted in the family's season.`
-            : `${s.name} is no longer counted in the family's season. Nothing is sent to QuickBooks: they aren't linked to a customer there.`}
+          <DeactivateForm answerOnPage label={`Make ${s.name} inactive`} warning={byHand ? `${s.name} is no longer counted in the family's season. Their places on volunteer shifts that haven't started are freed.`
+            : `${s.name} is no longer counted in the family's season. Their places on volunteer shifts that haven't started are freed. Nothing is sent to QuickBooks: they aren't linked to a customer there.`}
             act={deactivateHereAction.bind(null, rosterTag, "student", s.id)} />
         </Drawer>
       ))}
@@ -67,7 +67,7 @@ export function MakeFamilyActive({ familyId, name, noun, students, linked = [], 
   const label = `Make ${name} active again`;
   const left = linked.length === 0 ? null : `${listed(linked)} ${linked.length === 1 ? "is" : "are"} linked to QuickBooks, so not listed here.`;
   return (
-    <Card title={`This ${noun} is inactive`} titleId="make-active-h" description="Its season, forms and volunteering are kept.">
+    <Card title={`This ${noun} is inactive`} titleId="make-active-h" description="Its season, forms and volunteer credit are kept.">
       <Drawer param="make-active" label="Make active again" title={label} variant="filled">
         <ActivateFamilyForm label={label} students={students} signins={signins} note={left ?? undefined}
           act={activateFamilyAction.bind(null, rosterTag, familyId)} />
