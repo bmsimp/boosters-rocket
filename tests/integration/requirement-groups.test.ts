@@ -13,7 +13,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { asParent, asStaff, pageOutcome, renderPage } from "../helpers/signed-in";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, buyout, clubGroup, family, requirement, requirementCover, requirementCoverGroup, requirementProgress, season, seasonStep, signatureRequest, student, type RequirementKind } from "@/lib/db/schema";
+import { auditLog, buyout, clubGroup, family, requirement, requirementCover, requirementCoverGroup, requirementProgress, role, roleAssignment, roleRule, season, seasonStep, signatureRequest, student, type RequirementKind } from "@/lib/db/schema";
 import { loadCovers, loadFacts, toRequirement } from "@/lib/seasons/recorded";
 import { everyCover } from "@/lib/seasons/everyone";
 import { isCovered, type SubjectsAsked } from "@/lib/seasons/progress";
@@ -316,6 +316,7 @@ describe("leaving a group and coming back", () => {
     const own = await pageOutcome(PayInsteadPage, { params: { requirementId: onList, choice: key } });
     expect(own).toHaveProperty("html");
     expect((own as { html: string }).html).toContain("Not asked for now");
+    expect((own as { html: string }).html).toContain("The club isn&#x27;t asking you for this now, so there&#x27;s nothing to pay.");
     // Back in the group, the paid one counts again.
     await join(brass, AURELIO.qboId);
     expect(await shown()).toEqual([["Brass stand shifts", AURELIO.name, "paid", "nothing", false]]);
@@ -362,6 +363,7 @@ describe("a buy-out of someone who has left the group", () => {
       await leave(drums, pupil.qboId);
       const left = (await shown())!;
       expect([left.may, left.buyout?.state], appliesTo).toEqual(["switch_back", "invoiced"]);
+      expect(await renderPage(PayInsteadPage, { params: { requirementId: id, choice: left.key } }), appliesTo).toContain("The club isn&#x27;t asking you for this now. Until the invoice is paid, you can switch back");
       expect(await switchBackAction(id, left.key, left.subjectStamp), appliesTo).toEqual({ ok: true, message: BUYOUT_COPY.switched });
       expect(await shown(), appliesTo).toBeUndefined();
       await join(drums, pupil.qboId);
@@ -458,6 +460,16 @@ describe("changing who a requirement is asked of", () => {
     asStaff(admin);
     const page = await renderPage(() => SeasonSetupPage({ params: Promise.resolve({ id: made.seasonId }) }));
     expect(page.split("Asked of no one yet. Choose who it is asked of.").length - 1).toBe(1);
+    expect(page.replace(/<!-- -->/g, "")).toContain("Brass: 1 student");
+    // Someone who may only see the season isn't told to choose.
+    const reader = await seedStaff({ email: "reader@club.org" });
+    const [r] = await db.insert(role).values({ key: "reader", name: "Reader" }).returning();
+    await db.insert(roleRule).values({ roleId: r!.id, kind: "include", pattern: "Season.Steps.Read" });
+    await db.insert(roleAssignment).values({ roleId: r!.id, staffUserId: reader.id });
+    asStaff(reader);
+    const seen = await renderPage(() => SeasonSetupPage({ params: Promise.resolve({ id: made.seasonId }) }));
+    expect(seen).toContain("Asked of no one yet.");
+    expect(seen).not.toContain("Choose who it is asked of.");
   });
 
   it("is refused with nothing written when the roster is another company's now", async () => {

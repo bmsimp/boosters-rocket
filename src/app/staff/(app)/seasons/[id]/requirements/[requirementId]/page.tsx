@@ -7,7 +7,7 @@ import { describeRequirement, getRequirementSetup } from "@/lib/seasons/setup";
 import { candidatesFor, loadSeasonFamilies } from "@/lib/seasons/subjects";
 import { groupChoices } from "@/lib/groups/groups";
 import { groupsOfRequirements } from "@/lib/groups/requirements";
-import { NOBODY_WORDS, groupsWords } from "@/lib/groups/words";
+import { NOBODY_SEEN_WORDS, NOBODY_WORDS, groupsWords } from "@/lib/groups/words";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { CalendarDate } from "@/app/components/calendar-date";
 import { Drawer } from "@/app/components/ui";
@@ -98,7 +98,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
         <p>{r.covers === "everyone" ? `Everyone: every ${r.appliesTo === "family" ? "family" : "student"} on the roster.`
           : r.covers === "groups" ? (on.length ? `${groupsWords(on)}: ${askedNow.length} ${askedNow.length === 1 ? (r.appliesTo === "family" ? "family" : "student") : noun}.` : "No group.")
           : `A chosen list: ${askedNow.length} of the ${noun} on the roster.`}</p>
-        {r.covers !== "everyone" && families.length > 0 && askedNow.length === 0 && <Notice tone="warning" live="none">{NOBODY_WORDS}</Notice>}
+        {r.covers !== "everyone" && families.length > 0 && askedNow.length === 0 && <Notice tone="warning" live="none">{canChange ? NOBODY_WORDS : NOBODY_SEEN_WORDS}</Notice>}
         {r.covers === "chosen" && (
           <ul className="lines">{candidates.filter((c) => chosen.has(String(c.id))).map((c) => (
             <li key={String(c.id)}><div><span className="what">{c.name}</span>{r.appliesTo === "student" && <span className="when">{c.familyName}</span>}</div></li>))}</ul>

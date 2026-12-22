@@ -2,6 +2,8 @@
 
 /** Said where a requirement is asked of a list or of groups that hold nobody now. */
 export const NOBODY_WORDS = "Asked of no one yet. Choose who it is asked of.";
+/** The same, for someone who may see the season and not change it. */
+export const NOBODY_SEEN_WORDS = "Asked of no one yet.";
 
 /** Groups by name, an inactive one marked: "Brass", "Brass and Woodwinds", "Brass, Percussion and Woodwinds (inactive)". */
 export function groupsWords(groups: readonly { name: string; active: boolean }[]): string {

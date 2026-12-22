@@ -220,7 +220,7 @@ describe("a group a requirement is asked of", () => {
   const page = () => renderPage(GroupPage, { params: { id } });
 
   it("says what a student is now asked for on joining, and what they stop being asked for before they leave", async () => {
-    expect(await page()).toContain("The 2 requirements it is on are then asked of them.");
+    expect(await page()).toContain("2 requirements are then asked of each student, or of their family.");
     // One added, by name; the family's requirement counts once, and a brother or sister adds only their own.
     expect(await addGroupStudentsAction(id, [await recordId(AURELIO)])).toMatchObject({ ok: true, message: `1 added. 2 requirements are now asked of ${first(AURELIO.name)} and their family.` });
     expect(await page()).toContain(`${first(AURELIO.name)} and their family stop being asked for 2 requirements. Anything already signed or paid is kept.`);

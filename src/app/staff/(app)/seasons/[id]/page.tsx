@@ -11,7 +11,7 @@ import { stepsOutOfOrder } from "@/lib/seasons/progress";
 import { describeRequirementAlone, getSeasonSetup } from "@/lib/seasons/setup";
 import { coveredBy, loadSeasonFamilies, rosterListsNoStudents } from "@/lib/seasons/subjects";
 import { groupsOfRequirements } from "@/lib/groups/requirements";
-import { NOBODY_WORDS, groupsWords } from "@/lib/groups/words";
+import { NOBODY_SEEN_WORDS, NOBODY_WORDS, groupsWords } from "@/lib/groups/words";
 import { CalendarDate } from "@/app/components/calendar-date";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
@@ -58,8 +58,9 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   const asks = new Map(some.map((r) => [r.id, coveredBy(r, families).length]));
   const askedOf = (r: (typeof some)[number]) => {
     if (r.covers === "everyone") return "Everyone";
-    if (families.length > 0 && asks.get(r.id) === 0) return <StateWords state="todo" words={NOBODY_WORDS} />;
-    return r.covers === "chosen" ? `A chosen list of ${r.coveredIds.length}` : `${groupsWords(groupsOn.get(r.id) ?? []) || "No group"}: ${asks.get(r.id)}`;
+    if (families.length > 0 && asks.get(r.id) === 0) return <StateWords state="todo" words={canChange ? NOBODY_WORDS : NOBODY_SEEN_WORDS} />;
+    const n = asks.get(r.id) ?? 0, noun = r.appliesTo === "family" ? (n === 1 ? "family" : "families") : n === 1 ? "student" : "students";
+    return r.covers === "chosen" ? `A chosen list of ${r.coveredIds.length}` : `${groupsWords(groupsOn.get(r.id) ?? []) || "No group"}: ${n} ${noun}`;
   };
   return (
     <main className="wrap single">

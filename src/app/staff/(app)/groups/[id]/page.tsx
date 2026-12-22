@@ -61,7 +61,7 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
   const consequence = inactiveWords(g.upcoming, g.requirements.length);
   const seesRequirements = can(ctx.effective, "Season.Steps.Read");
   const on = g.requirements.length;
-  const then = on === 0 ? "" : ` The ${on === 1 ? "requirement it is on is" : `${requirementsWords(on)} it is on are`} then asked of them.`;
+  const then = on === 0 ? "" : ` The group's ${on === 1 ? "requirement is" : `${requirementsWords(on)} are`} then asked of each student, or of their family.`;
   const here = `/staff/groups/${g.id}`;
   return (
     <main className="wrap single"><BulkResults>

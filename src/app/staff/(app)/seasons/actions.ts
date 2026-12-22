@@ -50,7 +50,7 @@ export const createSeasonAction = staffAction(SETUP, async (ctx, name: string, s
   if (!r.ok) return r;
   refresh();
   // The form goes on to the new season's own page, where its steps are set up.
-  return { ok: true, seasonId: r.seasonId, message: start === "last" ? "Copied. Dates were left out, and who each requirement is asked of was copied, less any inactive group: check both before parents see it."
+  return { ok: true, seasonId: r.seasonId, message: start === "last" ? "Copied, without dates or inactive groups. Check the dates and who each requirement is asked of before parents see it."
     : "Started. Parents don't see it until you make it the current season." };
 });
 
