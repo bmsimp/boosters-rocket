@@ -21,7 +21,7 @@ export default async function ShopItemPage({ params }: { params: Promise<{ itemI
   const prices = item.options.map((o) => o.priceCents);
   const low = Math.min(...prices), high = Math.max(...prices);
   return (
-    <main className="wrap single">
+    <main className="wrap single shop">
       <PageHeader title={item.name} back={{ href: "/shop", label: "Back to the shop" }}
         lede={<span className="num">{low === high ? money(low) : `${money(low)} to ${money(high)}`}</span>} />
       <ItemPhoto photoId={item.photoId} from="/shop/photos" big />
@@ -30,7 +30,7 @@ export default async function ShopItemPage({ params }: { params: Promise<{ itemI
       {item.options.length > 1 && (
         <Card title="Sizes" titleId="sizes-h">
           <List label="Sizes">
-            {item.options.map((o) => <ListRow key={o.id} title={o.name} meta={o.soldOut ? "Sold out" : undefined} amount={money(o.priceCents)} />)}
+            {item.options.map((o) => <ListRow key={o.id} title={o.name} status={o.soldOut ? { tone: "neutral", words: "Sold out" } : undefined} amount={money(o.priceCents)} />)}
           </List>
         </Card>
       )}

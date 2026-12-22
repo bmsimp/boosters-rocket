@@ -188,9 +188,9 @@ main.wrap.single { display: block; padding-top: var(--s2); }
 main.wrap.single > .box { margin-top: var(--s4); }
 main.wrap.single > p[role="status"] { margin-top: var(--s5); }
 /* Staff pages use the whole content width, so a table or grid has room; prose keeps a readable measure. A parent page
-   (the one with the tab bar) keeps its cards to one 760px column. */
+   (the one with the tab bar) keeps its cards to one 760px column, and so does an item's page in the public shop. */
 main.wrap.single > p, .box > p, .box > .help, .notice-body { max-width: 70ch; }
-html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]) { max-width: 760px; }
+html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]), main.wrap.single.shop > .box { max-width: 760px; }
 .stack { display: grid; gap: var(--s4); margin-top: var(--s3); max-width: 520px; }
 .stack > .btn { justify-self: start; } /* a button in a stack is as wide as its words, not the column */
 ul.stack { list-style: none; padding: 0; } /* the family chooser lists families as buttons, not bullets */

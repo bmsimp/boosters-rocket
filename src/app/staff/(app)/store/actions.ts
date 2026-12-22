@@ -50,7 +50,7 @@ const publicOrNot = (publicShop: boolean) => staffAction(ITEMS, async (ctx, raw:
   const o = op(ctx, ITEMS);
   const r = await eachRow(ids, (id) => id, (id) => setItemPublic(id, publicShop, o), { stop: (errors) => errors.includes(NO_PUBLIC_SHOP) });
   if (r.rows.some((x) => x.outcome === "done")) refreshItems();
-  return { ok: true, message: bulkWords(r, publicShop ? "sold in the public shop" : "taken out of the public shop"), ...r };
+  return { ok: true, message: bulkWords(r, publicShop ? "added to the public shop" : "taken out of the public shop"), ...r };
 });
 
 /** Sells the items ticked in the public shop too. */

@@ -192,7 +192,14 @@ describe("which items are sold there", () => {
     await storeIsAt("stripe");
     await seedItems();
     const html = await renderPage(StoreItemsPage);
-    for (const words of ["Public shop", "Not sold there", "Once it&#x27;s shown"]) expect(html).toContain(words);
+    for (const words of ["Public shop", "Not sold there", "Once it&#x27;s shown", "The public shop isn&#x27;t open yet."]) expect(html).toContain(words);
+    // The tick is only for what a visitor can see now: never while the shop is closed, nor for a hidden item.
+    const ticks = (page: string) => [...page.matchAll(/<span class="([^"]*)"[^>]*>(?:(?!<\/?span).)*Sold there/g)].map((m) => /\b(?:tone-)?done\b/.test(m[1]!));
+    expect(ticks(html)).toEqual([false, false]);
+    await openPublicShop();
+    const open = await renderPage(StoreItemsPage);
+    expect(open).not.toContain("open yet.");
+    expect(ticks(open).sort()).toEqual([false, true]);
     await storeIsAt("portal");
     const cap = await seedStoreItem({ name: "Club cap", options: [{ name: "One size", priceCents: 500 }] });
     expect(await renderPage(StoreItemsPage)).not.toContain("Public shop");

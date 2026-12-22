@@ -91,7 +91,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Can&apos;t be sold now</StatusBadge>
       : <><StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>{wouldHide.has(i.id) && <span className="when">Would be hidden by the move</span>}</>) },
     ...(hasShop ? [{ key: "public", header: "Public shop", cell: (i: StaffItem) => (
-      <><StatusBadge tone={i.publicShop ? "done" : "neutral"}>{i.publicShop ? "Sold there" : "Not sold there"}</StatusBadge>{i.publicShop && !i.shown && <span className="when">Once it&apos;s shown</span>}</>
+      <><StatusBadge tone={i.publicShop && i.shown && shopOpen ? "done" : "neutral"}>{i.publicShop ? "Sold there" : "Not sold there"}</StatusBadge>{i.publicShop && !i.shown && <span className="when">Once it&apos;s shown</span>}</>
     ) }] : []),
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
@@ -151,7 +151,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
         </Notice>
       )}
       {w.kind !== "none" && (
-        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}`}>
+        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}${hasShop && !shopOpen ? " The public shop isn't open yet." : ""}`}>
           {adds && items.length > 0 && (
             <form method="get" action="/staff/store/items" role="search">
               <Toolbar label="Filter the items">

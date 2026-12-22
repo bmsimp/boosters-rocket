@@ -40,8 +40,8 @@ export function PublicShopBulk({ rows, open, sell, stop }: {
         label={() => "Sell in the public shop"} confirmLabel={(k) => `Sell ${n(k)} in the public shop`} busyLabel="Saving…" done="Sold there"
         description={open ? "Anyone with the shop's address can see them, with no sign-in." : "The public shop isn't open, so nobody sees them there yet."} act={sell} />
       <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: r.name }]))} variant="outlined" cap={PRESS_MAX}
-        label={() => "Stop selling there"} confirmLabel={(k) => `Stop selling ${n(k)} there`} busyLabel="Saving…" done="Not sold there"
-        description="They leave the public shop. Families still see them in the store." act={stop} />
+        label={() => "Stop selling there"} confirmLabel={(k) => `Stop selling ${n(k)} in the public shop`} busyLabel="Saving…" done="Not sold there"
+        description="They leave the public shop. Nothing changes for families." act={stop} />
     </>
   );
 }

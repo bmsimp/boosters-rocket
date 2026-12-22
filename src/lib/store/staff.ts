@@ -135,7 +135,7 @@ export async function setItemPublic(id: string, publicShop: boolean, op: StaffOp
     await tx.update(storeItem).set({ publicShop, updatedAt: new Date() }).where(eq(storeItem.id, id));
     await writeAudit({ actor: op.actor, action: "store.item.public_changed", permission: op.permission, targetType: "store_item", targetId: id,
       before: { publicShop: row.publicShop }, after: { publicShop }, ip: op.ip }, tx);
-    return { ok: true as const, message: publicShop ? "Sold in the public shop." : "Not sold in the public shop." };
+    return { ok: true as const, message: publicShop ? "Added to the public shop." : "Taken out of the public shop." };
   });
 }
 
