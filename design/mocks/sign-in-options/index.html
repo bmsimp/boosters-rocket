@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- A static mock for the two sign-in specs of 2026-12-21 (docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md
+     and 2026-12-21-staff-portal-sign-in-design.md), with the real words. It draws with the portal's own stylesheet,
+     src/app/booster.css, and the default club color. The club and people are made up. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sign-in options mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: captions and rules, and the space beside a company's logo. Everything else is booster.css. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .btn img { margin-right: var(--s2); }
+</style>
+</head>
+<body>
+<p class="mock-caption"><b>Parents: Google and Microsoft.</b> Screens 1 to 4.</p>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-1"><b>Screen 1. The parent sign-in page.</b> Google and Microsoft are new, drawn only when the club has turned them on. The final buttons follow each company&#x27;s own button rules.</p>
+
+<header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span></div></header><main class="wrap signin"><h1 class="page-title">Sign in</h1><div class="stack"><p class="lede">Sign in with your email and password. On a new device, we&#x27;ll ask for one more thing to be sure it&#x27;s you.</p><label class="field"><span>Email</span><input type="email" value=""></label><label class="field"><span>Password</span><input type="password" value=""></label><button type="button" class="btn ">Sign in</button></div>
+<div class="stack"><button type="button" class="btn btn-outlined"><img src="../../../public/integrations/google.svg" alt="" width="20" height="20">Sign in with Google</button><button type="button" class="btn btn-outlined"><img src="../../../public/integrations/microsoft.svg" alt="" width="20" height="20">Sign in with Microsoft</button></div>
+<div class="stack"><p class="help">A passkey signs you in with your face, fingerprint or PIN instead of a password.</p><button type="button" class="btn btn-outlined">Sign in with a passkey</button></div>
+<p><button type="button" class="btn btn-outlined">Set up or reset my password</button></p></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-2"><b>Screen 2. The one refusal.</b> The same words whatever the reason.</p>
+
+<header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span></div></header><main class="wrap signin"><h1 class="page-title">Sign in</h1><div class="notice notice-late"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div class="notice-body"><p>We couldn&#x27;t sign you in with that account. Sign in with your email and password, then connect it in Sign-in settings.</p></div></div><p><button type="button" class="btn btn-outlined">Set up or reset my password</button></p></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-3"><b>Screen 3. The welcome&#x27;s set-up link.</b> A new parent picks one. No password is needed with Google or Microsoft.</p>
+
+<header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span></div></header><main class="wrap signin"><h1 class="page-title">Set up your sign-in</h1><p class="lede">Use an account you already have, or choose a password.</p><div class="stack"><button type="button" class="btn btn-outlined"><img src="../../../public/integrations/google.svg" alt="" width="20" height="20">Continue with Google</button><button type="button" class="btn btn-outlined"><img src="../../../public/integrations/microsoft.svg" alt="" width="20" height="20">Continue with Microsoft</button></div>
+<div class="stack"><label class="field"><span>Password</span><span class="hint">At least 12 characters.</span><input type="password" value=""></label><label class="field"><span>Password again</span><input type="password" value=""></label><button type="button" class="btn ">Choose this password</button></div></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-4"><b>Screen 4. Sign-in settings.</b> A new card on the parent&#x27;s page, after the password.</p>
+
+<main class="wrap single"><div class="page-head"><div><h1 class="page-title">Sign-in settings</h1><p class="lede">How you sign in, and the devices we remember.</p></div></div><section class="box"><h2>Google and Microsoft</h2><p>Sign in with one of these instead of your password.</p><ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Google</span><span class="list-meta">Connected since December 21, 2026 (sam@example.com)</span></div><div class="list-trail"><button type="button" class="btn btn-outlined">Disconnect Google</button></div></li><li class="list-row"><div class="list-main"><span class="list-title">Microsoft</span><span class="list-meta">Not connected</span></div><div class="list-trail"><button type="button" class="btn btn-outlined">Connect Microsoft</button></div></li></ul></section></main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Staff: a passkey, or a password and an authenticator app.</b> Screens 5 to 9.</p>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-5"><b>Screen 5. Staff sign in.</b> A club that uses Google too. A club with portal sign-in alone starts at the passkey, as the main button.</p>
+
+<header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span></div></header><main class="wrap signin"><h1 class="page-title">Staff sign in</h1><p class="lede">Sign in the way you set up with the boosters.</p><button type="button" class="btn btn-outlined"><img src="../../../public/integrations/google.svg" alt="" width="20" height="20">Sign in with Google</button><button type="button" class="btn ">Sign in with a passkey</button>
+<div class="stack"><label class="field"><span>Email</span><input type="email" value=""></label><label class="field"><span>Password</span><input type="password" value=""></label><button type="button" class="btn btn-outlined">Sign in</button></div><p><button type="button" class="btn btn-text">Reset my password</button></p></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-6"><b>Screen 6. After the right password.</b> Always asked, on every device.</p>
+
+<header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span></div></header><main class="wrap signin"><h1 class="page-title">One more step</h1><div class="stack"><p class="lede">Enter the 6-digit code from your authenticator app, or one of your backup codes.</p><label class="field"><span>Code</span><input type="text" value=""></label><button type="button" class="btn ">Confirm</button><button type="button" class="btn btn-outlined">Start again</button></div></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-7"><b>Screen 7. The staff set-up link.</b> One clear path first.</p>
+
+<header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span></div></header><main class="wrap signin"><h1 class="page-title">Set up your staff sign-in</h1><p class="lede">A passkey signs you in with your face, fingerprint or PIN.</p><button type="button" class="btn ">Add a passkey</button><p class="help">No passkey on this device? You&#x27;ll need a password and an authenticator app on your phone.</p><button type="button" class="btn btn-outlined">Use a password instead</button></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-8"><b>Screen 8. Settings, Staff.</b> Someone who hasn&#x27;t set up yet, someone who has, and adding a person. Roles are left out of the mock: they don&#x27;t change.</p>
+
+<main class="wrap single"><div class="page-head"><div><h1 class="page-title">Staff</h1><p class="lede">Who signs in as staff, and the roles each holds.</p></div></div><div class="notice notice-due"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div class="notice-body"><p>Add a second Admin, so one of you can always let the other back in.</p></div></div><section class="box"><h2>People who sign in as staff</h2><ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Jo Rivera</span><span class="list-meta">jo@example.com. Hasn&#x27;t set up yet. Link emailed December 21.</span></div><div class="list-trail"><button type="button" class="btn btn-outlined">Email a new link</button></div></li><li class="list-row"><div class="list-main"><span class="list-title">Dana Lee</span><span class="list-meta">dana@example.com. Signs in with a passkey.</span></div><div class="list-trail"><button type="button" class="btn btn-outlined">Reset sign-in</button></div></li></ul></section><section class="box"><h2>Add someone</h2><div class="stack"><p>We&#x27;ll email them a link to set up their sign-in. It works for 3 days.</p><label class="field"><span>Name</span><input type="text" value=""></label><label class="field"><span>Email</span><input type="email" value=""></label><button type="button" class="btn ">Add and email a set-up link</button></div></section></main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="screen-9"><b>Screen 9. Setup, step 2.</b> A new club can go straight on, with no Microsoft or Google app.</p>
+
+<main class="wrap single"><div class="page-head"><div><h1 class="page-title">Staff sign-in</h1><p class="lede">How your board and directors will sign in.</p></div></div><section class="box"><h2>Portal sign-in</h2><p>Each person uses a passkey, or a password and an authenticator app. There&#x27;s nothing to set up here.</p><button type="button" class="btn ">Next: outgoing mail</button></section><section class="box"><h2>Microsoft or Google</h2><p>Add these if your board already uses them. You can do it later in Settings.</p><div class="row-actions"><button type="button" class="btn btn-outlined"><img src="../../../public/integrations/microsoft.svg" alt="" width="20" height="20">Set up Microsoft</button> <button type="button" class="btn btn-outlined"><img src="../../../public/integrations/google.svg" alt="" width="20" height="20">Set up Google</button></div></section></main>
+</body>
+</html>
