@@ -47,6 +47,13 @@ export async function checkStaffPasskey(raw: unknown, verify: VerifyAssertion, i
   return { ok: true, proof: { staffUserId: named.id, authUserId: named.authUserId, passkeyId: named.passkeyId, counter: verified.passkey.counter } };
 }
 
+/** The finish's refusal when the sign-in account has gone since its passkey was checked: its row, and false. */
+export async function refuseGoneAccount(proof: StaffProof, ip: string | null): Promise<false> {
+  const [p] = await db.select({ id: staffUser.id, email: staffUser.email }).from(staffUser).where(eq(staffUser.id, proof.staffUserId));
+  await refused("account_gone", p ?? null, ip);
+  return false;
+}
+
 /**
  * The last check of the one staff finish, once the session exists and before its cookie: portal sign-in is on, the
  * person is active and still bound to this sign-in account, the passkey is still theirs and the session still there. In the same

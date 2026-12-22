@@ -7,7 +7,8 @@ import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { addStaffPasskeyAction } from "../../actions";
 import { passkeysWork, readCeremony, toSetUpAction } from "../../ceremony";
 
-type Result = { ok: true; message: string } | { ok: false; errors: string[] };
+/** `unsure`: the answer was lost, so the passkey may be added. */
+type Result = { ok: true; message: string } | { ok: false; errors: string[]; unsure?: true };
 const no = (error: string): Result => ({ ok: false, errors: [error] });
 
 /**
@@ -29,7 +30,7 @@ export function StaffSetUp({ token, link }: { token: string; link: string | null
     if (busy) return;
     setBusy(true); setResult(null);
     try {
-      const act = (response: unknown) => safely<Result>(() => addStaffPasskeyAction(token, response), no(COPY.addFailed));
+      const act = (response: unknown) => safely<Result>(() => addStaffPasskeyAction(token, response), { ok: false, errors: [COPY.addUnsure], unsure: true });
       const r = readCeremony<Result>(await staffAuthClient.passkey.addPasskey({ context: link, fetchOptions: toSetUpAction(act) }));
       // A 404 for the options: the link stopped working since the page was opened.
       setResult(r.kind === "answer" ? r.body : no(r.kind === "cancelled" ? COPY.addCancelled
@@ -45,6 +46,7 @@ export function StaffSetUp({ token, link }: { token: string; link: string | null
         <>
           <ActionOutcome state={result} />
           <Button size="lg" busy={busy} onClick={add}>{busy ? COPY.adding : COPY.addPasskey}</Button>
+          {result?.ok === false && result.unsure && <p><LinkButton size="lg" variant="outlined" plain href="/staff/sign-in">{COPY.toSignIn}</LinkButton></p>}
         </>
       )}
     </>

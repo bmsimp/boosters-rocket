@@ -45,7 +45,7 @@ function stateFailuresToSignIn<A extends { handler: (req: Request) => Promise<Re
  * Better Auth's routes staff don't need, which answer 404: several write and none is audited, linking or unlinking an
  * account would give a person two kinds of sign-in or none, and the passkey library's own verifying, listing and
  * changing are the portal's to do (staff-passkey-plugin.ts, src/lib/staff/signin/). Left: /sign-in/social and its
- * return, /get-session, /sign-out, /ok, /error, the two passkey challenges and the portal's check of one.
+ * return, /get-session, /sign-out, /ok, /error, /reset-password/:token (a redirect that writes nothing; no such token is made), the two passkey challenges and the portal's check of one.
  */
 export const STAFF_DISABLED_PATHS = [
   "/sign-up/email", "/sign-in/email", "/reset-password", "/request-password-reset", "/verify-password",

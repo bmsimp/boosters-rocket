@@ -9,7 +9,7 @@ import type { GenericEndpointContext } from "better-auth";
 import { setSessionCookie } from "better-auth/cookies";
 import { db } from "@/lib/db/client";
 import { staffAuthPasskey } from "@/lib/db/schema";
-import { staffSigninStands, type StaffProof } from "@/lib/staff/signin/passkey-signin";
+import { refuseGoneAccount, staffSigninStands, type StaffProof } from "@/lib/staff/signin/passkey-signin";
 
 const finishing = new AsyncLocalStorage<true>();
 /** Whether the session being made or recorded now is this finish's own. */
@@ -38,8 +38,15 @@ export async function mayMakeStaffSession(userId: string, ctx: HookContext): Pro
  */
 export async function finishStaffSignin(ctx: GenericEndpointContext, proof: StaffProof, ip: string | null): Promise<boolean> {
   const user = await ctx.context.internalAdapter.findUserById(proof.authUserId);
-  if (!user) return false;
-  const session = await finishing.run(true, () => ctx.context.internalAdapter.createSession(user.id));
+  if (!user) return refuseGoneAccount(proof, ip);
+  let session;
+  try {
+    session = await finishing.run(true, () => ctx.context.internalAdapter.createSession(user.id));
+  } catch (e) {
+    // The account went between the two reads (portal sign-in was turned off): refused. Anything else is a failure.
+    if (await ctx.context.internalAdapter.findUserById(proof.authUserId)) throw e;
+    return refuseGoneAccount(proof, ip);
+  }
   let stands = false;
   try {
     stands = await staffSigninStands(proof, session.id, ip);

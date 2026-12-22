@@ -6,10 +6,11 @@ import { db } from "@/lib/db/client";
 import { auditLog, parentAuthPasskey, parentAuthSession, parentSigninToken, rateLimitEvent, staffAuthAccount, staffAuthPasskey, staffAuthSession, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { addStaffPasskeyAction } from "@/app/staff/sign-in/actions";
 import StaffSetUpPage from "@/app/staff/sign-in/set-up/[token]/page";
-import { GET as parentGET, POST as parentPOST } from "@/app/api/auth/parent/[...all]/route";
+import { GET as parentGET } from "@/app/api/auth/parent/[...all]/route";
 import { requireStaffPage } from "@/lib/guards";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { hashStaffLink, staffLinkVerdict, STAFF_LINK_LIFE_MS } from "@/lib/staff/signin/links";
+import { setUpStaffPasskey } from "@/lib/staff/signin/setup";
 import { staffSigninStands } from "@/lib/staff/signin/passkey-signin";
 import { hashLinkToken } from "@/lib/parents/signin-links";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
@@ -17,8 +18,8 @@ import { env } from "@/env";
 import { resetDb, seedGuardianInFamily, seedParent, seedProvider, seedStaff } from "../helpers/db";
 import { SIGNINS_ON, seedParentSettings } from "../helpers/roster-cache";
 import { mintLink, unknownToken } from "../helpers/signin-links";
-import { passkeyStep, seedPasskey } from "../helpers/passkey";
-import { makePasskeyKey, registrationFor, type PasskeyKey } from "../helpers/passkey-keys";
+import { passkeyOptions, passkeyStep, postPasskey, seedPasskey } from "../helpers/passkey";
+import { assertionFor, makePasskeyKey, registrationFor, type PasskeyKey } from "../helpers/passkey-keys";
 import { STAFF_IP, STAFF_ORIGIN, STAFF_RP_ID, getStaffDoor, postStaffAssertion, postStaffDoor, seedStaffLink, seedStaffPasskey, staffPasskeySignin, staffRegisterOptions, storePortalSignin } from "../helpers/staff-door";
 import { prerender } from "react-dom/static";
 
@@ -113,19 +114,23 @@ describe("setting up from the link", () => {
   it("two presses at once make one sign-in", async () => {
     const pat = await seedStaff({ email: "pat@example.org", status: "invited" });
     const token = await seedStaffLink(pat.id);
-    const make = async () => {
-      const options = await staffRegisterOptions(hashStaffLink(token));
-      return { cookie: options.cookie, answer: registrationFor(makePasskeyKey(), options.body!.challenge, { origin: STAFF_ORIGIN, rpId: STAFF_RP_ID }) };
+    // Both have passed the first look at the link, and wait here, before either writes.
+    let waiting = 0, go = () => undefined as void;
+    const both = new Promise<void>((r) => { go = r; });
+    const press = () => {
+      const key = makePasskeyKey();
+      return setUpStaffPasskey(token, registrationFor(key, "Yw", { origin: STAFF_ORIGIN, rpId: STAFF_RP_ID }), async () => {
+        if (++waiting === 2) go();
+        await both;
+        return { ok: true, passkey: { credentialId: key.id, publicKey: key.publicKey, counter: 0, deviceType: "multiDevice", backedUp: true, aaguid: null } };
+      }, { ip: null });
     };
-    const [a, b] = [await make(), await make()];
-    // One browser's cookie jar can't hold both, so each call is given its own just before it reads it.
-    fromBrowser(a.cookie); const one = addStaffPasskeyAction(token, a.answer);
-    await Promise.resolve();
-    const said = [await one];
-    fromBrowser(b.cookie); said.push(await addStaffPasskeyAction(token, b.answer));
+    const said = await Promise.all([press(), press()]);
     expect(said.filter((r) => r.ok)).toHaveLength(1);
+    expect(said.find((r) => !r.ok)).toEqual(NO_GOOD);
     expect(await db.select().from(staffAuthPasskey)).toHaveLength(1);
     expect(await db.select().from(staffAuthUser)).toHaveLength(1);
+    expect((await audits("staff.signin.set_up_refused")).map((r) => r.after)).toEqual([{ reason: "used" }]);
   });
 
   it("refuses an expired link, one for somebody turned off, one for somebody with a sign-in, any while off, with one answer", async () => {
@@ -269,6 +274,26 @@ describe("signing in with a passkey", () => {
     expect((await audits("signin.refused")).map((r) => (r.after as { reason: string }).reason)).toEqual(["session_ended", "passkey_gone", "not_active", "portal_signin_off"]);
   });
 
+  it("an account that goes while its sign-in is being finished is refused, with a row and no session", async () => {
+    const pat = await seedStaff({ email: "pat@example.org" });
+    const key = await seedStaffPasskey(pat.id);
+    const { finishStaffSignin } = await import("@/lib/auth/staff-signin-finish");
+    const { getStaffAuth } = await import("@/lib/auth/staff-auth");
+    const context = await (await getStaffAuth()).$context;
+    const proof = { staffUserId: pat.id, authUserId: key.authUserId, passkeyId: key.rowId, counter: 1 };
+    // Gone after the finish has read it, then gone before.
+    const real = context.internalAdapter.findUserById.bind(context.internalAdapter);
+    vi.spyOn(context.internalAdapter, "findUserById").mockImplementationOnce(async (id) => {
+      const user = await real(id);
+      await db.update(staffUser).set({ authUserId: null }).where(eq(staffUser.id, pat.id));
+      await db.delete(staffAuthUser).where(eq(staffAuthUser.id, id));
+      return user;
+    });
+    for (let i = 0; i < 2; i++) expect(await finishStaffSignin({ context } as never, proof, null)).toBe(false);
+    expect((await audits("signin.refused")).map((r) => [r.actorId, r.after])).toEqual(Array(2).fill([pat.id, { reason: "account_gone", factor: "passkey" }]));
+    expect(await sessions()).toEqual([]);
+  });
+
   it("is not there while portal sign-in is off: its three paths answer 404 and nothing is written", async () => {
     const pat = await seedStaff({ email: "pat@example.org", status: "invited" });
     const link = hashStaffLink(await seedStaffLink(pat.id));
@@ -377,6 +402,25 @@ describe("the two doors stay apart", () => {
     expect(await sessions()).toEqual([]);
   });
 
+  it("a challenge made at one door isn't good at the other, even signed by the other's own passkey", async () => {
+    const { key: anas } = await parentWithPasskey();
+    const pats = await seedStaffPasskey((await seedStaff({ email: "pat@example.org" })).id);
+    const at = { origin: STAFF_ORIGIN, rpId: STAFF_RP_ID };
+    const staffAsked = await getStaffDoor("/passkey/generate-authenticate-options");
+    const forStaff = ((await staffAsked.json()) as { challenge: string }).challenge;
+    const crossed = await postPasskey(assertionFor(anas, forStaff, at), { cookie: cookiesSetBy(staffAsked, "br_staff").replaceAll("br_staff.", "br_parent.") });
+    expect(crossed.body).toEqual(REJECTED);
+    const parents = await passkeyOptions();
+    expect(parents.challengeCookie).toContain("br_parent.");
+    const back = await postStaffAssertion(assertionFor(pats, parents.body.challenge, at), { cookie: parents.challengeCookie.replaceAll("br_parent.", "br_staff.") });
+    expect(back.body).toEqual(REJECTED);
+    expect((await audits("signin.refused")).filter((r) => r.door === "staff").map((r) => r.after)).toEqual([{ reason: "challenge_used", factor: "passkey" }]);
+    expect([...(await sessions()), ...(await db.select().from(parentAuthSession))]).toEqual([]);
+    // The same two passkeys, each at its own door, sign in.
+    expect((await passkeyStep(anas)).body).toMatchObject({ ok: true });
+    expect((await staffPasskeySignin(pats)).body).toEqual({ ok: true });
+  });
+
   it("a staff passkey, set-up link and session don't open the parents' side", async () => {
     await parentWithPasskey();
     const pat = await seedStaff({ email: "pat@example.org" }), quinn = await seedStaff({ email: "quinn@example.org", status: "invited" });
@@ -387,10 +431,6 @@ describe("the two doors stay apart", () => {
     const theirs = await staffPasskeySignin(key);
     const asParent = await parentGET(new Request(`${env.APP_URL}/api/auth/parent/get-session`, { headers: { cookie: theirs.session.replaceAll("br_staff.", "br_parent.") } }));
     expect(await asParent.json()).toBeNull();
-    // A challenge from one door isn't the other's: the answer to a staff challenge, posted to the parents' check.
-    const crossed = await parentPOST(new Request(`${env.APP_URL}/api/auth/parent/portal-passkey/check`, { method: "POST",
-      headers: { "content-type": "application/json", origin: STAFF_ORIGIN, cookie: theirs.cookie.replaceAll("br_staff.", "br_parent.") }, body: JSON.stringify({ response: theirs.assertion }) }));
-    expect(cookiesSetBy(crossed, "br_parent.session_token")).toBe("");
     expect(await db.select().from(parentAuthSession)).toEqual([]);
     expect(await db.select().from(parentAuthPasskey)).toHaveLength(1);
   });
