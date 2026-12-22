@@ -30,6 +30,20 @@ export async function moveStock(tx: Tx, orderId: string, paid: boolean): Promise
   }
 }
 
+/**
+ * The other way, for a payment marked by hand that staff undo (undoPaidAtTable(), src/lib/store/table.ts): the pieces go
+ * back to stock, where it is counted, and are held for the order again. In the sizes' id order, as moveStock().
+ */
+export async function holdAgain(tx: Tx, orderId: string): Promise<void> {
+  const lines = await tx.select({ optionId: storeOrderLine.optionId, quantity: storeOrderLine.quantity }).from(storeOrderLine)
+    .where(eq(storeOrderLine.orderId, orderId)).orderBy(asc(storeOrderLine.optionId));
+  for (const l of lines) {
+    // A size with no count has a null stock, and null plus the pieces stays null.
+    await tx.update(storeOption).set({ held: sql`${storeOption.held} + ${l.quantity}`, stock: sql`${storeOption.stock} + ${l.quantity}`, updatedAt: new Date() })
+      .where(eq(storeOption.id, l.optionId));
+  }
+}
+
 /** Writes what the plugin said of one order, if it moves the order forward. Answers whether anything changed. */
 export async function applyOne(orderId: string, said: StoreOrderStanding, now: Date): Promise<boolean> {
   return db.transaction(async (tx) => {
