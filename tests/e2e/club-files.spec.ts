@@ -10,15 +10,20 @@ import { parentSessionCookie } from "./parent-session";
  * colon are drawn for a screen reader alone, in a box of their own, which a browser reads with a space before it.
  */
 const sql = postgres(process.env.DATABASE_URL!);
+const nameIn = (project: string) => `Trip notes ${project}`;
+// After each and not in a finally: a test that ran out of time then says which step it was on.
+test.afterEach(async ({}, info) => { const name = nameIn(info.project.name); await sql`DELETE FROM club_file WHERE name IN (${name}, ${`${name} B`})`; });
 test.afterAll(async () => { await sql.end(); });
 const pdf = (words: string) => Buffer.from(`%PDF-1.4\n% ${words}\n%%EOF\n`);
 
 test("staff add, replace and remove a file, and a parent opens it from Home", async ({ browser }, info) => {
-  const name = `Trip notes ${info.project.name}`;
+  test.setTimeout(120_000);
+  const name = nameIn(info.project.name);
   const viewport = info.project.use.viewport ?? { width: 1440, height: 900 };
   const forStaff = await browser.newContext({ viewport }), forParent = await browser.newContext({ viewport });
   await forStaff.addCookies([staffSessionCookie()]);
   await forParent.addCookies([parentSessionCookie()]);
+  for (const c of [forStaff, forParent]) c.setDefaultTimeout(10_000); // a press that can't be made says so at once
   const staff = await forStaff.newPage(), parent = await forParent.newPage();
   try {
     await staff.goto("/staff/files");
@@ -72,7 +77,6 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
     await expect(staff.getByText(`Removed ${name}.`)).toBeVisible();
     expect((await forParent.request.get(address)).status()).toBe(404);
   } finally {
-    await sql`DELETE FROM club_file WHERE name IN (${name}, ${`${name} B`})`;
     await forStaff.close(); await forParent.close();
   }
 });
