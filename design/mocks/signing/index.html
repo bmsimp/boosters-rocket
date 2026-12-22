@@ -1,0 +1,234 @@
+<!doctype html>
+<!-- A static mock for signing in the portal (docs/superpowers/specs/2026-12-21-signing-design.md), with the real words.
+     It draws with the portal's own stylesheet, src/app/booster.css, and the default club color (Launch Indigo, the
+     same values design/system/gallery.html carries). Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Signing mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: captions, a phone's width, and a stand-in for the editor. Everything else is booster.css. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { max-width: 390px; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-rte { border: 1px solid var(--outline); border-radius: var(--shape-xs); background: var(--card); }
+  .mock-tools { display: flex; flex-wrap: wrap; gap: var(--s1); padding: var(--s1); border-bottom: 1px solid var(--outline-variant); }
+  .mock-tool { min-width: 48px; min-height: 48px; padding: 0 var(--s2); border: 0; background: transparent; color: var(--on-surface-variant); font: var(--label-l); }
+  .mock-doc { padding: var(--s3) var(--s4) var(--s4); }
+  .mock-words > * + * { margin-top: var(--s3); }
+  .mock-words ul { padding-left: 1.25em; }
+  .mock-words li + li { margin-top: var(--s1); }
+  .mock-words h3 { font: var(--title-m); }
+  .mock-form { display: grid; gap: var(--s4); margin-top: var(--s4); }
+  .mock-line { border-top: 1px solid var(--outline-variant); padding-top: var(--s4); }
+  @media (max-width: 599px) { .mock-services .list-row { flex-wrap: wrap; } .mock-services .list-main { flex-basis: 100%; } }
+</style>
+</head>
+<body>
+<p class="mock-caption"><b>Screen 1a. Staff write a form.</b> The first time. The card "The form to sign" on a form requirement's page. "Signed in Documenso" is there only while Documenso is on.</p>
+<main class="wrap single">
+  <div class="page-head"><div><h1 class="page-title">Travel consent</h1><p class="lede">Form · asked of each student · Spring 2027</p></div></div>
+  <section class="box" aria-labelledby="s1-h"><h2 id="s1-h">The form to sign</h2>
+    <div class="mock-form">
+      <fieldset class="setting" style="--cols: 2"><legend>How it's signed</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="how" checked><span><b>Signed in the portal</b><small>Families read it and type their name.</small></span></label>
+          <label class="choice"><input type="radio" name="how"><span><b>Signed in Documenso</b><small>Families sign a PDF you set up in Documenso.</small></span></label>
+        </div></fieldset>
+      <div class="field"><span class="field-label" id="words-l">The form's words</span>
+        <p class="field-hint">Don't ask for allergies, medicines or other health details: signed forms are kept for good.</p>
+        <div class="mock-rte" role="group" aria-labelledby="words-l">
+          <div class="mock-tools"><button type="button" class="mock-tool">Heading</button><button type="button" class="mock-tool"><b>B</b></button><button type="button" class="mock-tool"><i>I</i></button><button type="button" class="mock-tool"><u>U</u></button><button type="button" class="mock-tool">List</button><button type="button" class="mock-tool">Link</button></div>
+          <div class="mock-doc mock-words">
+            <p>My student may travel with the band to the events on this season's calendar.</p>
+            <h3>While traveling</h3>
+            <ul><li>Students ride the bus the club arranges, both ways.</li><li>Students follow the directions of the chaperones.</li></ul>
+          </div>
+        </div>
+        <p class="field-hint">Have the club's lawyer read the words before families sign them.</p></div>
+      <fieldset class="setting" style="--cols: 2"><legend>Who must sign</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="who" checked><span><b>Any one guardian</b></span></label>
+          <label class="choice"><input type="radio" name="who"><span><b>Every guardian who has a sign-in</b></span></label>
+        </div></fieldset>
+      <p class="hint">Families can sign this form as soon as you save it.</p>
+    </div>
+    <div class="box-foot"><button type="button" class="btn btn-lg">Save the form</button></div>
+  </section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 1b. The form, saved.</b> The answer after the press, then the card at rest. Staff who can't change it see it with no button and the line "Someone who can change seasons can change this form."</p>
+<main class="wrap single">
+  <section class="box" aria-labelledby="s1b-h"><h2 id="s1b-h">The form to sign</h2>
+    <div class="mock-form">
+      <div class="notice notice-done" role="status"><svg class="status-icon tone-done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 8.5l3 3 7-7"></path></svg><div class="notice-body"><p>Saved. Families can sign it now.</p></div></div>
+      <div class="mock-words">
+        <p>My student may travel with the band to the events on this season's calendar.</p>
+        <h3>While traveling</h3>
+        <ul><li>Students ride the bus the club arranges, both ways.</li><li>Students follow the directions of the chaperones.</li></ul>
+      </div>
+      <dl class="details"><dt>How it's signed</dt><dd>In the portal</dd><dt>Who must sign</dt><dd>Any one guardian</dd></dl>
+    </div>
+    <div class="box-foot"><button type="button" class="btn btn-tonal">Change the form</button></div>
+  </section>
+</main>
+<p class="mock-caption">Change the form opens Screen 1a again with the words in it. By <b>Save the form</b> it then says: "A form anyone has signed keeps its words. Everyone else signs the new ones."</p>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 1c. "Signed in Documenso" is chosen.</b> The editor gives way to today's template picker, with today's words.</p>
+<main class="wrap single">
+  <section class="box" aria-labelledby="s1c-h"><h2 id="s1c-h">The form to sign</h2>
+    <div class="mock-form">
+      <fieldset class="setting" style="--cols: 2"><legend>How it's signed</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="how2"><span><b>Signed in the portal</b><small>Families read it and type their name.</small></span></label>
+          <label class="choice"><input type="radio" name="how2" checked><span><b>Signed in Documenso</b><small>Families sign a PDF you set up in Documenso.</small></span></label>
+        </div></fieldset>
+      <p>No template is attached yet.</p>
+    </div>
+    <div class="box-foot"><button type="button" class="btn btn-lg">Attach a template</button></div>
+  </section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. A parent agrees, on a phone.</b> Today's first step, with today's words. Nothing here changes.</p>
+<div class="mock-phone"><main class="wrap single forms-page">
+  <h1 class="page-title">Travel consent</h1><p class="lede">For Maya Ortiz · Paperwork · <a href="#">Back to Forms</a></p>
+  <section class="box" aria-labelledby="s2-h"><h2 id="s2-h">Before you sign</h2>
+    <span class="state todo"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Not signed yet</span>
+    <div class="consent">
+      <p>You are about to sign this form on your screen. A signature you make here counts the same as one made with a pen on paper.</p>
+      <p>The signed form is kept as an electronic record by the club, and you can ask the club for a copy at any time.</p>
+      <p>You don't have to sign this way. If you would rather sign on paper, don't go on: ask the club for a paper copy.</p>
+      <p>To read and sign the form you need a phone or computer with a web browser and a connection to the internet, which you are using now.</p>
+      <div class="one-button"><button type="button" class="btn btn-lg">I agree to sign electronically</button></div>
+    </div>
+  </section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. The parent reads and signs, on a phone.</b> The words are in the page itself, then the name, which starts empty, and one button.</p>
+<div class="mock-phone"><main class="wrap single forms-page">
+  <h1 class="page-title">Travel consent</h1><p class="lede">For Maya Ortiz · Paperwork · <a href="#">Back to Forms</a></p>
+  <section class="box" aria-labelledby="s3-h"><h2 id="s3-h">Read and sign</h2>
+    <span class="state todo"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Not signed yet</span>
+    <div class="mock-form">
+      <div class="mock-words">
+        <p>My student may travel with the band to the events on this season's calendar.</p>
+        <h3>While traveling</h3>
+        <ul><li>Students ride the bus the club arranges, both ways.</li><li>Students follow the directions of the chaperones.</li></ul>
+      </div>
+      <div class="mock-line mock-form" style="margin-top:0">
+        <p><b>Signing for Maya Ortiz</b></p>
+        <label class="field"><span>Type your full name</span><input autocomplete="name"></label>
+      </div>
+    </div>
+    <div class="box-foot"><button type="button" class="btn btn-lg">Sign this form</button></div>
+  </section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4a. Signed by the last guardian.</b> The answer is drawn in place and takes the focus.</p>
+<div class="mock-phone"><main class="wrap single forms-page">
+  <h1 class="page-title">Travel consent</h1><p class="lede">For Maya Ortiz · Paperwork · <a href="#">Back to Forms</a></p>
+  <section class="box" aria-labelledby="s4-h"><h2 id="s4-h">This form</h2>
+    <span class="state done"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3 8.5l3 3 7-7"></path></svg>Signed</span>
+    <p class="help">Thank you! There's nothing more to do. We'll email you a copy.</p>
+    <div class="box-foot"><a class="btn btn-outlined" href="#">Open the signed form</a></div>
+  </section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4b. Signed, with another guardian to go.</b> Only on a form every guardian signs.</p>
+<div class="mock-phone"><main class="wrap single forms-page">
+  <h1 class="page-title">Travel consent</h1><p class="lede">For Maya Ortiz · Paperwork · <a href="#">Back to Forms</a></p>
+  <section class="box" aria-labelledby="s4b-h"><h2 id="s4b-h">This form</h2>
+    <span class="state todo"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Waiting for another guardian</span>
+    <p class="help">Thank you, you've signed. It still needs Sam Ortiz to sign, and then we'll email you a copy.</p>
+  </section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. The club changed the words while the parent was reading.</b> The notice takes the focus, above the new words. The name is empty again.</p>
+<div class="mock-phone"><main class="wrap single forms-page">
+  <h1 class="page-title">Travel consent</h1><p class="lede">For Maya Ortiz · Paperwork · <a href="#">Back to Forms</a></p>
+  <div class="notice notice-due" role="alert"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg><div class="notice-body"><p>You haven't signed yet. The club changed this form while you were reading, so please read it again and then sign.</p></div></div>
+  <section class="box" aria-labelledby="s5-h"><h2 id="s5-h">Read and sign</h2>
+    <span class="state todo"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Not signed yet</span>
+    <div class="mock-form">
+      <div class="mock-words">
+        <p>My student may travel with the band to the events on this season's calendar.</p>
+        <h3>While traveling</h3>
+        <ul><li>Students ride the bus the club arranges, both ways.</li><li>Students follow the directions of the chaperones.</li><li>Students stay with the group until the bus is back.</li></ul>
+      </div>
+      <div class="mock-line mock-form" style="margin-top:0"><p><b>Signing for Maya Ortiz</b></p>
+        <label class="field"><span>Type your full name</span><input autocomplete="name"></label></div>
+    </div>
+    <div class="box-foot"><button type="button" class="btn btn-lg">Sign this form</button></div>
+  </section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. The signed form, made for printing.</b> The parent's page. Staff see the same with its files and the record code.</p>
+<main class="wrap single">
+  <div class="page-head"><div><h1 class="page-title">Travel consent</h1><p class="lede">Signed for Maya Ortiz · Lakeside Band Boosters · Spring 2027 · <a href="#">Back to this form</a></p></div></div>
+  <section class="box" aria-labelledby="s6-h"><h2 id="s6-h">What was signed</h2>
+    <div class="mock-words" style="margin-top: var(--s3)">
+      <p>My student may travel with the band to the events on this season's calendar.</p>
+      <h3>While traveling</h3>
+      <ul><li>Students ride the bus the club arranges, both ways.</li><li>Students follow the directions of the chaperones.</li></ul>
+    </div></section>
+  <section class="box" aria-labelledby="s6b-h"><h2 id="s6b-h">Who signed</h2>
+    <dl class="details"><dt>Name on file</dt><dd>Jordan Ortiz</dd><dt>Name typed</dt><dd>Jordan Ortiz</dd><dt>Signed</dt><dd>January 14, 2027 at 7:42 PM</dd></dl>
+    <div class="box-foot"><button type="button" class="btn btn-outlined">Print the signed form</button></div></section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 7. Settings, Integrations: Signing.</b> With no service on, forms are signed here and nothing needs setting up.</p>
+<main class="wrap single">
+  <section class="box" aria-labelledby="s7-h"><h2 id="s7-h">Signing</h2>
+    <p>Families can sign forms in the portal with nothing to set up. If a form needs its own PDF, turn on one signing service.</p>
+    <ul class="list mock-services" aria-labelledby="s7-h">
+      <li class="list-row"><div class="list-main"><span class="list-title">Documenso</span><span class="list-meta">Free, but the club needs its own server to run it.</span></div><div class="list-trail"><button type="button" class="btn btn-tonal">Turn on Documenso</button></div></li>
+      <li class="list-row"><div class="list-main"><span class="list-title">DocuSeal</span><span class="list-meta">A paid service: a monthly price, plus a charge for each signed form.</span></div><div class="list-trail"><button type="button" class="btn btn-tonal">Turn on DocuSeal</button></div></li>
+    </ul></section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 8. Before connecting DocuSeal.</b> What it will be sent is said before the key is saved. A sentence on where to find the key is written once slice 8 has confirmed the place.</p>
+<main class="wrap single">
+  <section class="box" aria-labelledby="s8-h"><h2 id="s8-h">Connect DocuSeal</h2>
+    <div class="mock-form">
+      <div class="notice notice-info"><svg class="status-icon tone-info" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M8 7.4v3.9M8 4.8v.1" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg><div class="notice-body"><p>For every form signed there, DocuSeal gets the name of the student or family, and each signing guardian's name and email address.</p></div></div>
+      <label class="field"><span>DocuSeal API key</span><input autocomplete="off"></label>
+    </div>
+    <div class="box-foot"><button type="button" class="btn btn-lg">Connect DocuSeal</button></div></section>
+</main>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 9. A parent signs on DocuSeal, on a phone.</b> In place of the words, after agreeing to sign electronically.</p>
+<div class="mock-phone"><main class="wrap single forms-page">
+  <h1 class="page-title">Travel consent</h1><p class="lede">For Maya Ortiz · Paperwork · <a href="#">Back to Forms</a></p>
+  <section class="box" aria-labelledby="s9-h"><h2 id="s9-h">Read and sign</h2>
+    <span class="state todo"><svg class="status-icon tone-due" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M8 4.9V8l2.2 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>Not signed yet</span>
+    <p class="help">You'll sign on DocuSeal's website, then come back here.</p>
+    <div class="box-foot"><a class="btn btn-lg" href="#">Sign on DocuSeal</a></div>
+  </section>
+</main></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 10. Back from DocuSeal, before it has answered.</b> The page checks by itself, then shows Screen 4a or 4b. If nothing was signed, it shows Screen 9 again.</p>
+<div class="mock-phone"><main class="wrap single forms-page">
+  <h1 class="page-title">Travel consent</h1><p class="lede">For Maya Ortiz · Paperwork · <a href="#">Back to Forms</a></p>
+  <section class="box" aria-labelledby="s10-h"><h2 id="s10-h">This form</h2>
+    <div class="notice notice-info" role="status"><svg class="status-icon tone-info" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"></circle><path class="status-mark" d="M8 7.4v3.9M8 4.8v.1" fill="none" stroke-width="1.9" stroke-linecap="round"></path></svg><div class="notice-body"><p>We're checking with DocuSeal. If you signed, you don't need to sign again.</p></div></div>
+    <div class="box-foot"><button type="button" class="btn btn-outlined">Check again</button></div>
+  </section>
+</main></div>
+</body>
+</html>

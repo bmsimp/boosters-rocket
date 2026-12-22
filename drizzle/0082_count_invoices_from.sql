@@ -1,0 +1,2 @@
+ALTER TABLE "requirement" ADD COLUMN "count_invoices_from" date;--> statement-breakpoint
+ALTER TABLE "requirement" ADD CONSTRAINT "requirement_count_invoices_from" CHECK ("requirement"."count_invoices_from" is null or "requirement"."kind" = 'payment');
