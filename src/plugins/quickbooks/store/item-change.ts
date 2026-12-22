@@ -218,7 +218,7 @@ type Tried = { step: ItemStep; code?: string; now?: StoreItemFields; seen?: bool
  * Keeps an item as QuickBooks has just answered it, in QuickBooks' list and in the store, in the caller's transaction,
  * which holds the roster lock and the queue's row: then the catalog's lock, the sizes in id order, and the list's row,
  * the order a read takes them in. Its count and when that was read are left alone. Its own size, or a group's, takes the
- * price. Of sizes kept here, only one whose price staff left blank (`price_follows`) does, as after a read (syncCatalog()):
+ * price. Of sizes kept here, only one whose price staff left blank (`price_follows`) does, as after a read of the catalog:
  * a price of 0 or none is no price to follow, so it keeps its last. Whether families see any of it.
  */
 async function keep(tx: Tx, realmId: string, itemQboId: string, live: StoreItemFields): Promise<{ storeItemId: string | null; seen: boolean }> {
