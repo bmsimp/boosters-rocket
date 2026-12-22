@@ -1004,6 +1004,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .volunteer-about { white-space: pre-line; overflow-wrap: anywhere; margin-top: var(--s2); }
 .volunteer-page .box > p + p, .volunteer-page .box > dl + p { margin-top: var(--s2); }
 /* Who will fill the place: a choice group, then the one button that signs them up. */
+.volunteer-under { margin-top: var(--s3); }
 .volunteer-confirm { margin-top: var(--s4); width: 100%; }
 @media (min-width: 840px) { .volunteer-confirm { width: auto; } }
 .volunteer-done { margin-top: var(--s3); font-weight: 600; }

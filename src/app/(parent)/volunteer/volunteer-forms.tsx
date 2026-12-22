@@ -67,7 +67,7 @@ export function ShiftCard({ mode, about, choices, act }: { mode: keyof typeof MO
               hint: countsNothing ? undefined : c.countsToward.length === 0 ? COUNTS_NOTHING
                 : c.countsToward.map((t) => `Counts as ${t.counts} toward ${t.title}. ${t.whoMust}. ${t.standing}.`).join(" "),
             }))} />
-          {m.under && <p className="hint">{m.under}</p>}
+          {m.under && <p className="hint volunteer-under">{m.under}</p>}
           <Outcome state={state?.r ?? null} />
           {/* Busy is aria-disabled, not disabled: a disabled button drops the focus, and the keyboard's place with it. */}
           <Button type="submit" className="volunteer-confirm" busy={pending}>{pending ? m.busy : m.button(chosen)}</Button>
@@ -79,13 +79,14 @@ export function ShiftCard({ mode, about, choices, act }: { mode: keyof typeof MO
 
 /**
  * Takes one person off a waitlist, in one press with no question: it gives up no place, and joining again is easy. The
- * row leaves the list, and this with it, so the words that say so go to the box's Announcer, which stays.
+ * row leaves the list, and this with it, so the words that say so go to the box's Announcer, which stays: a refusal's
+ * too, whose row may be gone because the wait became a place.
  */
 export function LeaveWaitlist({ label, about, act }: { label: string; about: string; act: () => Promise<Result> }) {
   const say = useSay();
   const [state, run, pending] = useActionState(async () => {
     const r = await safely(() => act(), failed);
-    if (r.ok) say?.(r.message);
+    say?.(r.ok ? r.message : r.errors.join(" "));
     return r;
   }, null);
   if (state?.ok) return say ? null : <Outcome state={state} />;
@@ -94,7 +95,7 @@ export function LeaveWaitlist({ label, about, act }: { label: string; about: str
       <Button size="sm" variant="tonal" busy={pending} onClick={() => { if (!pending) startTransition(() => run()); }}>
         {pending ? "Leaving…" : <>{label}<span className="visually-hidden">: {about}</span></>}
       </Button>
-      <Outcome state={state} />
+      {!say && <Outcome state={state} />}
     </div>
   );
 }

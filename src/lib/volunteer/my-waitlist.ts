@@ -6,7 +6,7 @@
 import "server-only";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { volunteerEvent, volunteerShift, volunteerShiftRequirement, volunteerWaitlist } from "@/lib/db/schema";
+import { parent, volunteerEvent, volunteerShift, volunteerShiftRequirement, volunteerSignup, volunteerWaitlist } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { activeFamilyOf, sessionFamily, studentsStillIn } from "@/lib/families/session-family";
@@ -32,12 +32,12 @@ export type MyWait = {
   words: string;
 };
 
-/** Where one wait stands. `asked`: the guardian reading is the one who asked, so the one emailed. */
-function standingWords(o: { who: string; asked: boolean; place: number | null }): string {
-  const self = o.who === "You", mail = o.asked ? "we'll email you" : "we'll email whoever asked";
+/** Where one wait stands. `asker`: who is emailed about it, "you" for the guardian reading, "them" when the person waiting asked. */
+function standingWords(o: { who: string; asker: string; place: number | null }): string {
+  const self = o.who === "You", mail = `we'll email ${o.asker}`;
   const none = `${self ? "You don't" : `${o.who} doesn't`} have a place yet.`;
   if (o.place === null) return `${none} If one opens, ${mail}, and the first to sign up gets it.`;
-  return `${self ? "You're" : `${o.who} is`} ${ordinal(o.place)} in line. ${none} ${mail[0]!.toUpperCase()}${mail.slice(1)} if ${self ? "you" : "they"} get one.`;
+  return `${self ? "You're" : `${o.who} is`} ${ordinal(o.place)} in line. ${none} ${mail[0]!.toUpperCase()}${mail.slice(1)} if ${self ? "you get" : o.asker === "you" || o.asker === "them" ? "they get" : `${o.who} gets`} one.`;
 }
 
 /**
@@ -50,27 +50,28 @@ export async function loadMyWaits(ctx: Pick<ParentCtx, "familyId" | "parentId">,
   const [{ timeZone: zone }, { cutoffHours }] = await Promise.all([getClubSettings(), getVolunteerSettings()]);
   const toward = o.requirementId === undefined ? undefined
     : sql`exists (select 1 from ${volunteerShiftRequirement} where ${volunteerShiftRequirement.shiftId} = ${volunteerShift.id} and ${volunteerShiftRequirement.requirementId} = ${o.requirementId})`;
-  const rows = await db.select({ w: volunteerWaitlist, shift: volunteerShift, event: volunteerEvent }).from(volunteerWaitlist)
+  const rows = await db.select({ w: volunteerWaitlist, shift: volunteerShift, event: volunteerEvent, askerName: parent.name }).from(volunteerWaitlist)
     .innerJoin(volunteerShift, eq(volunteerShift.id, volunteerWaitlist.shiftId)).innerJoin(volunteerEvent, eq(volunteerEvent.id, volunteerShift.eventId))
+    .leftJoin(parent, eq(parent.id, volunteerWaitlist.askedBy)) // another guardian of this family, who asked
     .where(and(eq(volunteerWaitlist.familyId, familyId), isNull(volunteerWaitlist.endedAt), isNull(volunteerShift.cancelledAt), isNull(volunteerEvent.cancelledAt), toward))
     .orderBy(asc(volunteerEvent.onDate), asc(volunteerShift.startsAt), asc(volunteerWaitlist.createdAt), asc(volunteerWaitlist.id));
   const stillOurs = await studentsStillIn(familyId, rows.flatMap(({ w }) => (w.studentId ? [w.studentId] : [])));
   const places = await placesInLine(rows.map(({ w }) => w.id));
-  return rows.flatMap(({ w, shift, event }) => {
+  return rows.flatMap(({ w, shift, event, askerName }) => {
     const { start } = shiftInstants(event.onDate, shift.startsAt, shift.endsAt, zone);
     if (start.getTime() <= now.getTime() || (w.studentId !== null && !stillOurs.has(String(w.studentId)))) return [];
     const who = w.fillerKind === "guardian" && w.fillerParentId === ctx.parentId ? "You" : w.fillerName;
     return [{ id: w.id, shiftId: shift.id, eventName: event.name, role: shift.role, dateWords: dateWords(event.onDate), timeWords: shiftTimeWords(clockOf(shift.startsAt), clockOf(shift.endsAt)),
-      location: event.location, who, studentId: w.studentId === null ? null : String(w.studentId), words: standingWords({ who, asked: w.askedBy === ctx.parentId, place: beforeTurnover(start, cutoffHours, now) ? places.get(w.id) ?? null : null }) }];
+      location: event.location, who, studentId: w.studentId === null ? null : String(w.studentId), words: standingWords({ who, asker: w.askedBy === ctx.parentId ? "you" : w.askedBy === w.fillerParentId ? "them" : askerName ?? "whoever asked", place: beforeTurnover(start, cutoffHours, now) ? places.get(w.id) ?? null : null }) }];
   });
 }
 
 /**
  * Puts the signed-in guardian or one of the family's active students (`who`, as signUpForShift() takes it) in line for
  * a full shift, up to its start. The checks are sign-up's own, under the same locks. A shift that isn't full any more
- * is refused in words, `open` saying so, and the page offers Sign up. Waiting takes no place and counts for nothing.
+ * is refused in words, and the page offers Sign up. Waiting takes no place and counts for nothing.
  */
-export async function joinWaitlist(ctx: ParentCtx, shiftId: unknown, who: unknown, now: Date = new Date()): Promise<Result & { open?: true }> {
+export async function joinWaitlist(ctx: ParentCtx, shiftId: unknown, who: unknown, now: Date = new Date()): Promise<Result> {
   if (!isUuid(shiftId) || (who !== "me" && !isUuid(who))) return no(NOT_FROM_PAGE);
   if (!(await mayPressSignUp(ctx))) return no(RATE_LIMITED);
   const mineFamily = await sessionFamily(ctx.familyId);
@@ -79,7 +80,7 @@ export async function joinWaitlist(ctx: ParentCtx, shiftId: unknown, who: unknow
   if (who !== "me" && !student) return no(NOT_FROM_PAGE);
   const [{ timeZone: zone }, { cutoffHours }] = await Promise.all([getClubSettings(), getVolunteerSettings()]);
   const person = { fillerParentId: student ? null : ctx.parentId, studentId: student?.id ?? null };
-  const done = await takePlace(async (tx): Promise<Result & { open?: true }> => {
+  const done = await takePlace(async (tx): Promise<Result> => {
     await tx.execute(sql`set local lock_timeout = '10s'`);
     await tx.execute(sql`select pg_advisory_xact_lock_shared(${RECORDS_LOCK})`);
     const familyId = await activeFamilyOf(ctx.familyId, tx);
@@ -91,16 +92,18 @@ export async function joinWaitlist(ctx: ParentCtx, shiftId: unknown, who: unknow
     const when = shiftInstants(event.onDate, shift.startsAt, shift.endsAt, zone);
     if (when.start.getTime() <= now.getTime()) return no("That shift has started, so its waitlist is closed.");
     await lockPeople(tx, [person]);
-    if ((await busyDuring([person], when, zone, tx)).size > 0) {
-      return no(student ? `${student.name} is signed up for this shift, or another at that time, already.` : "You're signed up for this shift, or another at that time, already.");
-    }
+    const is = student ? `${student.name} is` : "You're";
+    const [already] = await tx.select({ id: volunteerSignup.id }).from(volunteerSignup).where(and(eq(volunteerSignup.shiftId, shift.id), isNull(volunteerSignup.cancelledAt),
+      student ? eq(volunteerSignup.studentId, student.id) : eq(volunteerSignup.fillerParentId, ctx.parentId)));
+    if (already) return no(`${is} signed up for this shift already.`);
+    if ((await busyDuring([person], when, zone, tx)).size > 0) return no(`${is} signed up for another shift at that time.`);
     const [waiting] = await tx.select().from(volunteerWaitlist).where(and(eq(volunteerWaitlist.shiftId, shift.id), isNull(volunteerWaitlist.endedAt),
       student ? eq(volunteerWaitlist.studentId, student.id) : eq(volunteerWaitlist.fillerParentId, ctx.parentId))).for("update");
     // A student's wait from the family they were in before is over, though the worker may not have ended it yet.
     const left = waiting && student && String(waiting.familyId) !== String(familyId);
     if (waiting && !left) return no(student ? `${student.name} is on the waitlist for this shift already.` : "You're on the waitlist for this shift already.");
     if (!(await fullForNewcomers(tx, shift, when, { zone, cutoffHours, now }))) {
-      return { ...no("A place has opened on this shift, so there's no waitlist for it right now. You can sign up."), open: true };
+      return no("A place has opened on this shift, so there's no waitlist for it right now. You can sign up.");
     }
     if (left) await endWaits(tx, [waiting], "moved", { actor: actorOf(ctx), now, ip: ctx.ip });
     const [made] = await tx.insert(volunteerWaitlist).values({
@@ -126,8 +129,14 @@ export async function leaveWaitlist(ctx: ParentCtx, waitId: unknown, now: Date =
   return db.transaction(async (tx) => {
     const familyId = await activeFamilyOf(ctx.familyId, tx);
     if (familyId === null) return no(GONE);
-    const [w] = await tx.select().from(volunteerWaitlist).where(and(eq(volunteerWaitlist.id, waitId), eq(volunteerWaitlist.familyId, familyId), isNull(volunteerWaitlist.endedAt))).for("update");
+    const [w] = await tx.select().from(volunteerWaitlist).where(and(eq(volunteerWaitlist.id, waitId), eq(volunteerWaitlist.familyId, familyId))).for("update");
     if (!w || (w.studentId !== null && !(await studentsStillIn(familyId, [w.studentId], tx)).has(String(w.studentId)))) return no(GONE);
+    if (w.endedAt) {
+      // The worker gave them the place while this page was open: "off the waitlist" would leave them holding it unknowing.
+      const [holds] = w.signupId ? await tx.select({ id: volunteerSignup.id }).from(volunteerSignup).where(and(eq(volunteerSignup.id, w.signupId), isNull(volunteerSignup.cancelledAt))) : [];
+      const self = w.fillerParentId === ctx.parentId;
+      return no(holds ? `${self ? "You have" : `${w.fillerName} has`} a place on this shift now. You can cancel it under Your sign-ups.` : GONE);
+    }
     const [row] = await tx.select({ shift: volunteerShift, event: volunteerEvent }).from(volunteerShift).innerJoin(volunteerEvent, eq(volunteerEvent.id, volunteerShift.eventId)).where(eq(volunteerShift.id, w.shiftId));
     const { shift, event } = row!;
     if (shiftInstants(event.onDate, shift.startsAt, shift.endsAt, zone).start.getTime() <= now.getTime()) return no(GONE);

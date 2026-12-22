@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { asParent, renderPage } from "../helpers/signed-in";
+import { asParent, renderPage, revalidatedPaths } from "../helpers/signed-in";
 
 type Msg = { to: string; subject: string; text: string; html: string; attachments?: { filename: string; content: string }[] };
 const mail = vi.hoisted(() => ({ outbox: [] as Msg[], failing: false }));
@@ -29,7 +29,7 @@ import { runWaitlist, WAITLIST_JOB, WAITLIST_RETRY_MS } from "@/lib/volunteer/wa
 import { turnoverAt } from "@/lib/volunteer/waitlist-line";
 import VolunteerPage from "@/app/(parent)/volunteer/page";
 import ShiftPage from "@/app/(parent)/volunteer/shifts/[id]/page";
-import { joinWaitlistAction, leaveWaitlistAction } from "@/app/(parent)/volunteer/actions";
+import { joinWaitlistAction, leaveWaitlistAction, signUpAction } from "@/app/(parent)/volunteer/actions";
 import { resetDb, seedWorkingMail } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { recordOfCustomer } from "../helpers/app-records";
@@ -92,7 +92,7 @@ describe("joining and leaving", () => {
     expect(mail.outbox).toEqual([]);
     // Twice, or while holding the place, is refused in words.
     expect(await joinWaitlist(s.B, s.shift.id, "me", BEFORE)).toEqual({ ok: false, errors: ["You're on the waitlist for this shift already."] });
-    expect(await joinWaitlist(s.A, s.shift.id, await studentId(AURELIO!), BEFORE)).toMatchObject({ ok: false });
+    expect(await joinWaitlist(s.A, s.shift.id, await studentId(AURELIO!), BEFORE)).toEqual({ ok: false, errors: [`${AURELIO!.name} is signed up for this shift already.`] });
   });
 
   it("leaves out the place in line after the turnover, and closes at the start", async () => {
@@ -106,7 +106,7 @@ describe("joining and leaving", () => {
 
   it("refuses a shift with a free place, a cancelled one, and anything a page doesn't send", async () => {
     const s = await full({ places: 2 });
-    expect(await joinWaitlist(s.B, s.shift.id, "me", BEFORE)).toMatchObject({ ok: false, open: true });
+    expect(await joinWaitlist(s.B, s.shift.id, "me", BEFORE)).toEqual({ ok: false, errors: ["A place has opened on this shift, so there's no waitlist for it right now. You can sign up."] });
     for (const bad of [null, 7, {}, "nope"]) expect(await joinWaitlist(s.B, bad, "me", BEFORE)).toMatchObject({ ok: false });
     expect(await joinWaitlist(s.B, NO_SUCH, "me", BEFORE)).toMatchObject({ ok: false });
     await db.update(volunteerShift).set({ cancelledAt: new Date() }).where(eq(volunteerShift.id, s.shift.id));
@@ -143,6 +143,27 @@ describe("joining and leaving", () => {
     const withTheirs = await shown();
     await db.delete(volunteerWaitlist);
     expect(await shown()).toEqual(withTheirs);
+  });
+});
+
+describe("a page left open", () => {
+  it("draws a refused sign-up again, so the full shift offers its waitlist", async () => {
+    const s = await full({ inDays: 30 });
+    asParent(s.b.identity);
+    const before = revalidatedPaths().length;
+    expect(await signUpAction(s.shift.id, "me")).toEqual(FULL);
+    expect(revalidatedPaths().length).toBeGreaterThan(before);
+  });
+
+  it("tells someone who leaves after they were given the place that they hold it, and names who is emailed", async () => {
+    const s = await full();
+    const mine = await waitB(s), student = await waitB(s, BARNABY);
+    await db.update(volunteerWaitlist).set({ askedBy: s.a.identity.parentId }).where(eq(volunteerWaitlist.id, student.id));
+    expect((await loadMyWaits(s.B, {}, BEFORE)).at(-1)!.words).toBe(`${BARNABY!.name} is 2nd in line. ${BARNABY!.name} doesn't have a place yet. We'll email ${FAMILY_A.parent.name} if ${BARNABY!.name} gets one.`);
+    await free(s.held.id);
+    await wake(BEFORE);
+    expect(await leaveWaitlist(s.B, mine.id, BEFORE)).toEqual({ ok: false, errors: ["You have a place on this shift now. You can cancel it under Your sign-ups."] });
+    expect(await leaveWaitlist(s.A, mine.id, BEFORE)).toEqual(await leaveWaitlist(s.A, NO_SUCH, BEFORE));
   });
 });
 
