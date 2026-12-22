@@ -1,0 +1,42 @@
+/* The mock's own rules: the default club color, and stand-ins for what the app draws elsewhere. Everything else is booster.css. */
+:root { --seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff; }
+.mock-rte { border: 1px solid var(--outline); border-radius: var(--shape-m); background: var(--card); }
+.mock-tools { display: flex; flex-wrap: wrap; gap: var(--s1); padding: var(--s1); border-bottom: 1px solid var(--outline-variant); }
+.mock-tools .sep { width: 1px; align-self: stretch; margin: var(--s2) var(--s1); background: var(--outline-variant); }
+.mock-tool { min-width: 44px; min-height: 44px; padding: 0 var(--s2); border: 0; border-radius: var(--shape-m); background: transparent;
+  color: var(--on-surface-variant); font: var(--label-l); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.mock-tool svg { width: 1.125rem; height: 1.125rem; }
+.mock-tool[data-state="open"] { background: var(--secondary-container); color: var(--primary); }
+.mock-doc { padding: var(--s3) var(--s4) var(--s4); font-size: var(--text-md); line-height: 1.6; color: var(--on-surface); overflow-wrap: anywhere; }
+.mock-doc > * + * { margin-top: var(--s3); }
+.mock-chip { display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--shape-s); background: var(--secondary-container);
+  color: var(--on-secondary-container); font-weight: 600; font-size: 0.9375rem; line-height: 1.6; white-space: nowrap; }
+.mock-fixed { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--s2); padding: var(--s2) var(--s3);
+  border-radius: var(--shape-m); background: var(--surface-container-high); color: var(--on-surface-variant); }
+.mock-fixed svg { width: 18px; height: 18px; grid-row: span 2; margin-top: 3px; }
+.mock-fixed b { font: var(--label-l); color: var(--on-surface); }
+.mock-menu { margin: 0 var(--s1) var(--s1); padding: var(--s1); border: 1px solid var(--outline-variant); border-radius: var(--shape-l);
+  background: var(--surface-container-high); box-shadow: var(--shadow-3); max-width: 22rem; list-style: none; }
+.mock-menu li { min-height: 44px; display: grid; align-content: center; padding: 0 var(--s3); border-radius: var(--shape-m); }
+.mock-menu li:first-child { background: var(--secondary-container); }
+.mock-menu li { grid-template-columns: auto 1fr; gap: var(--s3); align-items: baseline; }
+.mock-menu small { color: var(--on-surface-variant); font-size: var(--text-xs); }
+
+/* Stand-in for the preview: the mail's own HTML (frame() in src/lib/mail/messages.ts), drawn in a sandboxed frame in the app. */
+.mock-mail { border: 1px solid var(--outline-variant); border-radius: var(--shape-m); overflow: hidden; background: #ffffff; color: #1a1a1a;
+  font-family: Arial, Helvetica, sans-serif; }
+.mock-mail-head { padding: var(--s3) var(--s4); background: var(--surface-container-high); color: var(--on-surface); font-family: var(--font); }
+.mock-mail-head p { font-size: var(--text-sm); color: var(--on-surface-variant); }
+.mock-mail-head p b { color: var(--on-surface); font-weight: 600; }
+.mock-mail-bar { background: #1e1b4b; color: #ffffff; padding: 16px 24px; font-size: 1.125rem; font-weight: bold; }
+.mock-mail-body { padding: 24px; font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.mock-mail-body p { margin: 0 0 16px; }
+.mock-mail-body a { color: #1a4fbf; }
+.mock-mail-foot { margin: 24px 0 0 !important; padding-top: 16px; border-top: 1px solid #e3e4e8; font-size: 0.8125rem; color: #6b6b6b; }
+.mock-mail-foot span { color: #1e1b4b; font-weight: bold; }
+.mock-badge { font-size: var(--text-sm); color: var(--badge-ink); min-height: var(--target); display: flex; align-items: center; gap: 4px; }
+.mock-switch { display: flex; justify-content: flex-end; margin-bottom: var(--s4); }
+.mock-frame { border: 1px solid var(--outline-variant); border-radius: var(--shape-m); background: #ffffff; color: #1a1a1a; padding: 24px; display: grid; gap: 16px; }
+.mock-frame .mock-line { border-top: 1px solid #1a1a1a; margin-top: 48px; padding-top: 4px; max-width: 260px; }
+.mock-or { font-size: var(--text-sm); color: var(--on-surface-variant); margin-top: var(--s5); }
+.mock-mail { margin-top: var(--s3); }
