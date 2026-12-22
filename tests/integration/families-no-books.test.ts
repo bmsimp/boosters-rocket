@@ -192,9 +192,9 @@ describe("with no books, staff make a record active again (issue #254)", () => {
     await db.update(parent).set({ blocked: true }).where(eq(parent.name, "Ben Oak"));
     const [cy] = await db.select().from(parent).where(eq(parent.name, "Cy Oak"));
     await db.update(guardian).set({ status: "disabled", disabledReason: "removed" }).where(eq(guardian.parentId, cy!.id));
-    expect((await returnWords(f.id)).family).toEqual({ some: "Ana Oak will be able to sign in to it again.", none: "Ana Oak will be able to sign in to it again." });
+    expect((await returnWords(f.id)).family).toEqual({ some: "Ana Oak will be able to sign in to it again, while parent sign-ins are on.", none: "Ana Oak will be able to sign in to it again, while parent sign-ins are on." });
     const amy = await studentNamed("Amy Oak");
-    expect(await activateFamilyAction("none", String(f.id), [String(amy.id)], null)).toEqual({ ok: true, message: "Made Oak Family active again, with Amy Oak. Ana Oak can sign in to it again." });
+    expect(await activateFamilyAction("none", String(f.id), [String(amy.id)], null)).toEqual({ ok: true, message: "Made Oak Family active again, with Amy Oak. Ana Oak can sign in to it again, while parent sign-ins are on." });
     expect((await familyNamed("Oak Family")).active).toBe(true);
     expect(await activeOf(f.id)).toEqual({ "Amy Oak": true, "Bo Oak": false });
     const rows = await audits("roster.record.made_active");
@@ -246,13 +246,13 @@ describe("with no books, staff make a record active again (issue #254)", () => {
   it("read that nobody signs in with no active student while the students rule is in force, and that a student opens the family", async () => {
     await setRequireStudents(true, admin);
     const f = await goneFamily("Oak Family", ["Amy Oak", "Bo Oak"], ["Ana Oak"]);
-    expect((await returnWords(f.id)).family).toEqual({ some: "Ana Oak will be able to sign in to it again.",
-      none: "Nobody will be able to sign in to it until it has an active student. Then Ana Oak can." });
+    expect((await returnWords(f.id)).family).toEqual({ some: "Ana Oak will be able to sign in to it again, while parent sign-ins are on.",
+      none: "Nobody will be able to sign in to it until it has an active student. Then Ana Oak can, while parent sign-ins are on." });
     expect(await activateFamilyAction("none", String(f.id), [], null)).toEqual({ ok: true,
       message: "Made Oak Family active again. It has no active student, so its guardians can't sign in to it until it has one." });
-    expect((await returnWords(f.id)).student).toBe("Oak Family will have an active student again, so Ana Oak will be able to sign in to it.");
+    expect((await returnWords(f.id)).student).toBe("Oak Family will have an active student again, so Ana Oak will be able to sign in to it, while parent sign-ins are on.");
     expect(await activateStudentAction("none", String((await studentNamed("Amy Oak")).id))).toEqual({ ok: true,
-      message: "Made Amy Oak active again. Oak Family has an active student now, so Ana Oak can sign in to it." });
+      message: "Made Amy Oak active again. Oak Family has an active student now, so Ana Oak can sign in to it, while parent sign-ins are on." });
     expect((await returnWords(f.id)).student).toBeNull();
     expect(await activateStudentAction("none", String((await studentNamed("Bo Oak")).id))).toEqual({ ok: true, message: "Made Bo Oak active again." });
   });
@@ -285,7 +285,7 @@ describe("with no books, staff make a record active again (issue #254)", () => {
   it("are offered it on an inactive family's page, no box ticked, and on an inactive student's row, and nobody else is", async () => {
     const f = await goneFamily("Oak Family", ["Amy Oak"], ["Ana Oak"]);
     const gone = await entry(f.id);
-    for (const words of ["This family is inactive", "Make active again", "Make Oak Family active again", "Students to make active too", "Ana Oak will be able to sign in to it again."]) expect(gone).toContain(words);
+    for (const words of ["This family is inactive", "Make active again", "Make Oak Family active again", "Students to make active too", "Ana Oak will be able to sign in to it again, while parent sign-ins are on."]) expect(gone).toContain(words);
     expect(gone).not.toContain("checked=");
     expect(rowNamed(gone, "Amy Oak")).toEqual(["Amy Oak", "Inactive"]);
     expect(gone).not.toMatch(/QuickBooks|the books|customer/i);

@@ -222,7 +222,7 @@ test("Make active again on a family and a student, for the owner to look at", as
       await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       await page.screenshot({ path: `test-results/screenshots/active-again-drawer-${books}-${info.project.name}.png` });
       await page.goto(`/staff/roster/${here!.id as string}`);
-      const row = page.getByRole("button", { name: "Make active again: Eve Elmwood" });
+      const row = page.getByRole("button", { name: /^Make active again\s*: Eve Elmwood$/ });
       await expect(row).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`active-again-student-${books}`, info.project.name));
@@ -238,9 +238,9 @@ test("Make active again on a family and a student, for the owner to look at", as
     await page.emulateMedia({ colorScheme: "light" });
     await sql`UPDATE setting SET value = ${sql.json({ ...(settings!.value as Record<string, unknown>), requireActiveStudents: true } as never)} WHERE key = 'parents.settings'`;
     await page.goto(`/staff/roster/${here!.id as string}`);
-    await page.getByRole("button", { name: "Make active again: Eve Elmwood" }).click();
+    await page.getByRole("button", { name: /^Make active again\s*: Eve Elmwood$/ }).click();
     const dialog = page.getByRole("dialog", { name: "Make Eve Elmwood active again?" });
-    await expect(dialog).toContainText("Ana Oakhurst will be able to sign in to it.");
+    await expect(dialog).toContainText("Ana Oakhurst will be able to sign in to it, while parent sign-ins are on.");
     await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await page.screenshot({ path: `test-results/screenshots/active-again-dialog-${info.project.name}.png` });
   } finally {
