@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lt, notExists, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { backupRequest, calendarMail, familyMoney, formReminderClaim, formReminderRound, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
+import { backupRequest, calendarMail, familyMoney, formReminderClaim, formReminderRound, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { RATE_LIMITS, type RateLimitKind } from "@/lib/parents/rate-limit";
 import { CODE_TTL_MS, RESEND_AFTER_MS } from "@/lib/parents/signin-codes";
@@ -11,6 +11,8 @@ export const CLEANUP_JOB = "cleanup.daily";
 export const JOB_HISTORY_DAYS = 90;
 /** Reminder claims (who was reminded of which form on which day) are kept this long: long past the one-a-day rule they serve. */
 export const REMINDER_CLAIM_DAYS = 365;
+/** A staff set-up link is kept this long past its expiry, used or not: until then Settings, Staff says when it was emailed. */
+export const STAFF_LINK_DAYS = 30;
 /** A staff roster write that went through, or that staff gave up, is kept this long for the Reconciliation page's story. */
 export const FINISHED_WRITES_DAYS = 30;
 /** A picture or file uploaded for a message and never posted (still held by the staff member who uploaded it) is kept this long. */
@@ -36,7 +38,7 @@ const CLEANUP_ACTOR: Actor = { door: "system", id: null, label: "worker" };
 export const RETIRED_SETTINGS: readonly string[] = [];
 
 export type CleanupCounts = {
-  staffSessions: number; parentSessions: number; signinCodes: number; signinLinks: number; unfinishedAuthenticators: number; spentBackupCodes: number; rememberedDevices: number; rateLimitEvents: number;
+  staffSessions: number; parentSessions: number; signinCodes: number; signinLinks: number; staffLinks: number; unfinishedAuthenticators: number; spentBackupCodes: number; rememberedDevices: number; rateLimitEvents: number;
   emailChanges: number; familyMoney: number; jobRuns: number; reminderClaims: number; writeQueue: number; verifications: number; retiredSettings: number;
   heldMessageFiles: number; messageMail: number; calendarMail: number; backupRequests: number; heldStorePhotos: number; callCounts: number;
 };
@@ -44,6 +46,7 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   staffSessions: ["expired staff session", "expired staff sessions"], parentSessions: ["expired parent session", "expired parent sessions"],
   signinCodes: ["sign-in code", "sign-in codes"],
   signinLinks: ["used or expired password link", "used or expired password links"],
+  staffLinks: ["old staff set-up link", "old staff set-up links"],
   unfinishedAuthenticators: ["unfinished authenticator app set-up", "unfinished authenticator app set-ups"],
   spentBackupCodes: ["used backup code", "used backup codes"],
   rememberedDevices: ["expired remembered device", "expired remembered devices"],
@@ -67,11 +70,12 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
  * leaves alone, with why. A new table must join one list (tests/integration/cleanup.test.ts fails until it does); one
  * whose rows expire gets its delete below and a boundary test.
  */
-export const CLEANED_TABLES = ["staff_auth_session", "parent_auth_session", "signin_code", "parent_signin_token", "parent_authenticator", "parent_backup_code", "parent_device", "rate_limit_event", "parent_email_change", "family_money", "job_run",
+export const CLEANED_TABLES = ["staff_auth_session", "parent_auth_session", "signin_code", "parent_signin_token", "staff_signin_token", "parent_authenticator", "parent_backup_code", "parent_device", "rate_limit_event", "parent_email_change", "family_money", "job_run",
   "form_reminder_claim", "form_reminder_round", "requirement_reminder", "write_queue", "staff_auth_verification", "parent_auth_verification",
   "message_file", "message_mail", "calendar_mail", "backup_request", "store_photo", "qbo_call_count"] as const;
 export const KEPT_TABLES: Record<string, string> = {
   staff_auth_user: "Better Auth's staff accounts", staff_auth_account: "Better Auth's staff accounts",
+  staff_auth_passkey: "a staff member's passkeys, gone with their sign-in account when portal sign-in is turned off; the passkey library's challenges live in staff_auth_verification, deleted when expired",
   parent_auth_user: "Better Auth's parent accounts", parent_auth_account: "Better Auth's parent accounts",
   parent_auth_passkey: "a guardian's own passkeys, kept until they remove one (SI-7b), a staff reset removes them (SI-9a) or an Admin removes those made at an earlier address of the portal (SI-9b), and gone with the person; the passkey library's challenges live in parent_auth_verification, deleted when expired",
   setting: "the portal's settings, replaced in place; only a retired feature's (RETIRED_SETTINGS) is deleted",
@@ -170,6 +174,7 @@ export function describeCleanup(c: CleanupCounts): string {
  *   HELD_MESSAGE_FILE_HOURS: a post or an edit takes up only the files its form holds now. A posted file stays.
  * - A photo uploaded for a store item's form and never saved with an item, still held by whoever uploaded it, older than
  *   HELD_STORE_PHOTO_HOURS. A photo an item shows stays.
+ * - A staff set-up link STAFF_LINK_DAYS past its expiry.
  * - The mail rows of a message's version saved more than MESSAGE_MAIL_DAYS ago: staff read who a version was emailed
  *   to, and what failed, while it is news. The message and its versions stay.
  * - The mail rows of a cancelled or changed club event queued more than CALENDAR_MAIL_DAYS ago, sent or not: the event
@@ -216,6 +221,7 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
   const emailChanges = n(await tx.delete(parentEmailChange).where(requestGone).returning({ id: parentEmailChange.id }));
   const signinCodes = n(await tx.delete(signinCode).where(codeGone).returning({ id: signinCode.id }));
   const signinLinks = n(await tx.delete(parentSigninToken).where(linkGone).returning({ id: parentSigninToken.id }));
+  const staffLinks = n(await tx.delete(staffSigninToken).where(lt(staffSigninToken.expiresAt, new Date(now.getTime() - STAFF_LINK_DAYS * 86_400_000))).returning({ id: staffSigninToken.id }));
   const { unfinishedSetups: unfinishedAuthenticators, spentBackupCodes } = await cleanUpSecondSteps(tx, now, CODE_TTL_MS);
   const rememberedDevices = n(await tx.delete(parentDevice).where(deviceGone).returning({ id: parentDevice.id }));
   const parentSessions = n(await tx.delete(parentAuthSession).where(sessionGone).returning({ id: parentAuthSession.id }));
@@ -273,7 +279,7 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
     .returning({ id: backupRequest.id }));
 
   const callCounts = n(await tx.delete(qboCallCount).where(lt(qboCallCount.day, new Date(now.getTime() - CALL_COUNT_DAYS * 86_400_000).toISOString().slice(0, 10))).returning({ day: qboCallCount.day }));
-  return { staffSessions, parentSessions, signinCodes, signinLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, backupRequests, heldStorePhotos, callCounts };
+  return { staffSessions, parentSessions, signinCodes, signinLinks, staffLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, backupRequests, heldStorePhotos, callCounts };
 }
 
 /**
@@ -304,15 +310,16 @@ export async function runCleanup(now: Date = new Date()): Promise<{ ok: boolean;
 export const CHALLENGE_SWEEP_JOB = "parents.challenges_swept";
 
 /**
- * Better Auth's parent verification rows past their expiry, at every wake of the worker, beside the daily clean-up's
+ * Better Auth's verification rows of both doors past their expiry (the staff door's since staff may have passkeys), at every wake of the worker, beside the daily clean-up's
  * delete of the same rows (the sign-in release, slice SI-7a). The passkey library's challenge, which any visitor may ask
  * for (/passkey/generate-authenticate-options), writes one for each ask, living 300 seconds; with no client address
  * (CLIENT_IP_HEADER none) no cap per address can hold it, so this sweep is what bounds the table, to about five minutes
  * of requests and one wake. Strictly past expiry, as cleanUp() deletes them: a row whose time is now or later stays.
- * One delete, counted by the database and returning no row. The rows are the library's, not the club's: nothing of
+ * One delete for each, counted by the database and returning no row. The rows are the library's, not the club's: nothing of
  * them is audited (the daily clean-up's count of them still is). `now` is the real time outside a test.
  */
 export async function sweepExpiredChallenges(now: Date = new Date()): Promise<number> {
-  const r = await db.delete(parentAuthVerification).where(lt(parentAuthVerification.expiresAt, now));
-  return r.count;
+  const parents = await db.delete(parentAuthVerification).where(lt(parentAuthVerification.expiresAt, now));
+  const staff = await db.delete(staffAuthVerification).where(lt(staffAuthVerification.expiresAt, now));
+  return parents.count + staff.count;
 }

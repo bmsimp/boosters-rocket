@@ -26,7 +26,7 @@ What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration
 - An event's key is a hash of the calendar, the event's id and, for a repeat, its original start, so a rename or a move keeps it.
 - Known limits: an event that repeats within a day (by the hour, minute or second, or at several) is left off whole and counted once; a second rule on one event, a rule in a form the thread doesn't know, and the later dates of a change to "this and every one after" are counted as left off.
 
-## The tables (migration `0081_outside_calendars`)
+## The tables (migration `0082_outside_calendars`)
 
 - `outside_calendar`: the address is sealed (`secretBox()`, under `addressLabel(id)`), since a school's may carry a token; pages, Health and the audit log name the host alone. `failures` and `last_code` go together, by a check.
 - `outside_calendar_event`: a cache. A timed event may have no end, and a title may be empty.

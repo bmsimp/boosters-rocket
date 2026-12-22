@@ -4,7 +4,9 @@ What was checked by hand on the parent pages, the pages before sign-in and the p
 what was fixed. The automatic checks are `tests/e2e/parent-a11y.spec.ts` (every parent page, at 360 and 1440 wide,
 in every display mode and in forced colors, against axe-core's WCAG 2.0 to 2.2 A and AA rules and the portal's own
 checks for sideways scrolling, clipped or overlapping text and tap targets, and a Tab walk that fails a stop with
-no focus ring or one left under the phone's tab bar). Add a dated section when the journeys are walked again.
+no focus ring or one left under the phone's tab bar). On staff pages, `tests/e2e/staff-forced-colors.spec.ts` looks at a
+few named pages in forced colors, at 1440: tick boxes, radio marks, notices, the focus ring and Skip to the page. Add a
+dated section when the journeys are walked again.
 
 ## 2026-11-17, step 8: the journeys are a committed test
 

@@ -25,7 +25,7 @@ const serverActionModules = (): string[] =>
 
 const modules = serverActionModules();
 // A plugin's staff actions live in its folder (slice P7 of the accounting plugin spec): staff actions, held as those under src/app/staff are.
-const staffModules = modules.filter((f) => f.startsWith("src/app/staff/") || (f.startsWith("src/plugins/") && !f.includes("/parent/")));
+const staffModules = modules.filter((f) => (f.startsWith("src/app/staff/") && !f.startsWith("src/app/staff/sign-in/")) || (f.startsWith("src/plugins/") && !f.includes("/parent/")));
 const parentModules = modules.filter((f) => f.startsWith("src/app/(parent)/"));
 /** The plugin a server action module belongs to: it lives in the plugin's folder, or imports the plugin's own code. */
 const pluginOf = (file: string): string | null => {
@@ -36,8 +36,10 @@ const pluginOf = (file: string): string | null => {
 const pluginModules = modules.filter((f) => pluginOf(f) !== null);
 const setupModules = modules.filter((f) => f.startsWith("src/app/setup/"));
 const otherModules = modules.filter((f) => !staffModules.includes(f) && !parentModules.includes(f) && !setupModules.includes(f));
-/** The one file whose actions are taken before sign-in, with no session: the form of a set-up or reset link. */
+/** The parents' one file whose actions are taken before sign-in, with no session: the form of a set-up or reset link. */
 const BEFORE_SIGN_IN_FILE = "src/app/sign-in/password-actions.ts";
+/** The staff door's one such file: the passkey a staff set-up link adds (issue #312). */
+const STAFF_BEFORE_SIGN_IN_FILE = "src/app/staff/sign-in/actions.ts";
 /** The one file whose actions an enrolling session takes (Strict's /one-more-step, the sign-in release's slice SI-10a). */
 const ENROLMENT_FILE = "src/app/one-more-step/actions.ts";
 
@@ -103,9 +105,9 @@ describe("every server action is guarded (spec §7, §12)", () => {
       const g = guardOf(value);
       expect(g, `${file} → ${name} is guarded by neither staffAction nor parentAction`).toBeDefined();
       if (g?.door === "staff") expect(g.permission, `${file} → ${name} declares no permission`).toBeTruthy();
-      // An action with no session at all (beforeSignInAction, src/lib/guards.ts) is allowed in this one file: its guard
-      // is the link it is given. A new one is a decision, with the checklist in AGENTS.md ("Page or action before sign-in").
-      if (g?.door === "before-sign-in") expect(file, `${file} → ${name} uses beforeSignInAction outside ${BEFORE_SIGN_IN_FILE}`).toBe(BEFORE_SIGN_IN_FILE);
+      // An action with no session at all (beforeSignInAction, src/lib/guards.ts) is allowed in these two files, one a door:
+      // its guard is the link it is given. A new one is a decision, with the checklist in AGENTS.md ("Page or action before sign-in").
+      if (g?.door === "before-sign-in") expect(file, `${file} → ${name} uses beforeSignInAction outside ${BEFORE_SIGN_IN_FILE} and ${STAFF_BEFORE_SIGN_IN_FILE}`).toMatch(/^src\/app\/(sign-in\/password-actions|staff\/sign-in\/actions)\.ts$/);
       // An enrolling session's action (enrolmentAction, src/lib/guards.ts) is allowed in this one file: it reaches only
       // the setting up of a first second factor. A new one is a decision.
       if (g?.door === "enrolment") expect(file, `${file} → ${name} uses enrolmentAction outside ${ENROLMENT_FILE}`).toBe(ENROLMENT_FILE);
@@ -130,5 +132,7 @@ describe("every server action is guarded (spec §7, §12)", () => {
     // sign-in email staff asked for (issue #192).
     expect(exported.map(([name]) => name).sort()).toEqual(["askPasswordLinkAction", "choosePasswordAction", "confirmEmailLinkAction"]);
     for (const [, value] of exported) expect(guardOf(value)?.door).toBe("before-sign-in");
+    const staff = await exportedFunctions(STAFF_BEFORE_SIGN_IN_FILE);
+    expect(staff.map(([name, value]) => [name, guardOf(value)?.door])).toEqual([["addStaffPasskeyAction", "before-sign-in"]]);
   });
 });
