@@ -4,19 +4,26 @@ import { db, type Tx } from "@/lib/db/client";
 import { authProvider } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { secretBox, SecretBoxError, type SecretBox } from "@/lib/crypto/secret-box";
-import { PROVIDER_KEYS, PROVIDER_FIELDS, isProviderKey, type ProviderKey, type SaveOutcome } from "./provider-fields";
+import {
+  PROVIDER_KEYS, PROVIDER_FIELDS, PARENT_PROVIDER_KEYS, isProviderKey, isParentProviderKey,
+  type AnyProviderKey, type ParentProviderKey, type ProviderKey, type SaveOutcome,
+} from "./provider-fields";
 import type { AssertionKey } from "./client-assertion";
 import {
   certificateRows, activatePendingCertificate, retireCertificates, openCertificateKey, isCertificateProvider, toCertificateView,
   type CertificateView, type CertificateProviderKey, type CertificateRow,
 } from "./certificates";
 
-export { PROVIDER_KEYS, PROVIDER_FIELDS, isProviderKey, type ProviderKey, type SaveOutcome };
-const STAFF_KEYS: readonly ProviderKey[] = ["staff-microsoft", "staff-google"];
+export {
+  PROVIDER_KEYS, PROVIDER_FIELDS, PARENT_PROVIDER_KEYS, isProviderKey, isParentProviderKey,
+  type AnyProviderKey, type ParentProviderKey, type ProviderKey, type SaveOutcome,
+};
+/** The staff app of the same company: a parent app is never that one. */
+const STAFF_TWIN: Record<ParentProviderKey, ProviderKey> = { "parent-google": "staff-google", "parent-microsoft": "staff-microsoft" };
 
 export type MicrosoftConfig = { tenantId: string; clientId: string };
 export type GoogleConfig = { clientId: string };
-export type ConfigFor = { "staff-microsoft": MicrosoftConfig; "staff-google": GoogleConfig };
+export type ConfigFor = { "staff-microsoft": MicrosoftConfig; "staff-google": GoogleConfig; "parent-microsoft": MicrosoftConfig; "parent-google": GoogleConfig };
 
 export type LoadedCertificateProvider<K extends CertificateProviderKey> = { key: K; config: ConfigFor[K]; assertion: AssertionKey; expiresAt: Date };
 export type LoadedSecretProvider<K extends ProviderKey> = { key: K; config: ConfigFor[K]; secret: string; expiresAt: Date | null };
@@ -26,19 +33,19 @@ export type LoadedProviders = {
   staffGoogle: LoadedSecretProvider<"staff-google"> | null;
 };
 /** What reaches the browser: certificate views only, never key material or the sealed secret. */
-export type ProviderSummary = {
-  key: ProviderKey; config: Record<string, string>; credentialUpdatedAt: Date; expiresAt: Date | null; readable: boolean;
+export type ProviderSummary<K extends AnyProviderKey = ProviderKey> = {
+  key: K; config: Record<string, string>; credentialUpdatedAt: Date; expiresAt: Date | null; readable: boolean;
   certificate: CertificateView | null; pendingCertificate: CertificateView | null;
   /** Whether this server can decrypt the pending certificate's key (false when nothing is pending). */
   pendingReadable: boolean;
 };
 
 export type ProviderDraft =
-  | { key: "staff-google"; config: GoogleConfig; secret: string | null; secretExpiresAt: Date | null }
-  | { key: "staff-microsoft"; config: MicrosoftConfig };
+  | { key: "staff-google" | "parent-google"; config: GoogleConfig; secret: string | null; secretExpiresAt: Date | null }
+  | { key: CertificateProviderKey; config: MicrosoftConfig };
 export type CheckedDraft =
-  | { key: "staff-google"; config: GoogleConfig; secret: string }
-  | { key: "staff-microsoft"; config: MicrosoftConfig; assertion: AssertionKey };
+  | { key: "staff-google" | "parent-google"; config: GoogleConfig; secret: string }
+  | { key: CertificateProviderKey; config: MicrosoftConfig; assertion: AssertionKey };
 export type CheckResult = { ok: true } | { ok: false; message: string };
 export type CheckFn = (draft: CheckedDraft) => Promise<CheckResult>;
 
@@ -94,8 +101,8 @@ async function readProviders(v: number, box: SecretBox): Promise<LoadedProviders
       out.staffGoogle = { key: r.key, config: r.config as GoogleConfig, secret, expiresAt: r.secretExpiresAt };
       continue;
     }
-    // A parent-oidc row left from before the External ID door was removed (Task 2's migration deletes it).
-    if ((r.key as string) !== "staff-microsoft") continue;
+    // The parents' own apps are never a way for staff to sign in.
+    if (r.key !== "staff-microsoft") continue;
     const credential = await activeAssertion(r.key, box);
     if (credential === null) {
       console.error(`[sign-in] The certificate for ${r.key} is missing or can't be decrypted; treating it as not set up.`);
@@ -106,11 +113,16 @@ async function readProviders(v: number, box: SecretBox): Promise<LoadedProviders
   return out;
 }
 
-/** What the setup and Settings pages may show: never the secret or a certificate's key. */
-export async function providerSummaries(box: SecretBox = secretBox()): Promise<ProviderSummary[]> {
-  const out: ProviderSummary[] = [];
-  for (const r of await db.select().from(authProvider)) {
-    if (!isProviderKey(r.key)) continue;
+/** What the setup and Settings pages may show of staff sign-in: never the secret or a certificate's key. */
+export const providerSummaries = (box: SecretBox = secretBox()): Promise<ProviderSummary[]> => summariesOf(PROVIDER_KEYS, box);
+
+/** The same for the parents' own apps, apart, so nothing that asks whether staff can sign in ever counts one. */
+export const parentProviderSummaries = (box: SecretBox = secretBox()): Promise<ProviderSummary<ParentProviderKey>[]> => summariesOf(PARENT_PROVIDER_KEYS, box);
+
+async function summariesOf<K extends AnyProviderKey>(keys: readonly K[], box: SecretBox): Promise<ProviderSummary<K>[]> {
+  const wanted = (r: typeof authProvider.$inferSelect): r is typeof authProvider.$inferSelect & { key: K } => (keys as readonly string[]).includes(r.key);
+  const out: ProviderSummary<K>[] = [];
+  for (const r of (await db.select().from(authProvider)).filter(wanted)) {
     const base = { key: r.key, config: r.config as Record<string, string> };
     if (!isCertificateProvider(r.key)) {
       out.push({ ...base, credentialUpdatedAt: r.secretUpdatedAt, expiresAt: r.secretExpiresAt, readable: openRow(r, box) !== null,
@@ -132,9 +144,13 @@ export async function providerSummaries(box: SecretBox = secretBox()): Promise<P
  * Certificates downloaded before their sign-in was first saved have no provider row, so providerSummaries has nothing for them.
  * This is a display-only stand-in so the page can show the pending certificate's thumbprint. It is never "readable" or configured.
  */
-export async function pendingOnlySummaries(have: ProviderKey[], box: SecretBox = secretBox()): Promise<ProviderSummary[]> {
-  const out: ProviderSummary[] = [];
-  for (const key of PROVIDER_KEYS) {
+export const pendingOnlySummaries = (have: ProviderKey[], box: SecretBox = secretBox()): Promise<ProviderSummary[]> => pendingOnlyOf(PROVIDER_KEYS, have, box);
+export const pendingOnlyParentSummaries = (have: ParentProviderKey[], box: SecretBox = secretBox()): Promise<ProviderSummary<ParentProviderKey>[]> =>
+  pendingOnlyOf(PARENT_PROVIDER_KEYS, have, box);
+
+async function pendingOnlyOf<K extends AnyProviderKey>(keys: readonly K[], have: readonly K[], box: SecretBox): Promise<ProviderSummary<K>[]> {
+  const out: ProviderSummary<K>[] = [];
+  for (const key of keys) {
     if (!isCertificateProvider(key)) continue;
     if (have.includes(key)) continue;
     const { pending } = await certificateRows(key);
@@ -160,6 +176,10 @@ const tenantId = z.string().trim().transform((v, ctx) => {
   }
   return v.toLowerCase();
 });
+/** The parents' app takes any account, but it is still registered in one directory, which its check asks. */
+const homeTenantId = z.string().trim()
+  .regex(GUID, "Directory (tenant) ID must be a value like 0f8fad5b-d9cb-469f-a165-70867728950e. Copy it from the app's Overview page.")
+  .transform((v) => v.toLowerCase());
 const clientGuid = z.string().trim()
   .regex(GUID, "Client ID must be the Application (client) ID, a value like 0f8fad5b-d9cb-469f-a165-70867728950e.")
   .transform((v) => v.toLowerCase());
@@ -183,9 +203,11 @@ const expiry = z.string().trim().transform((v, ctx) => {
 const SCHEMAS = {
   "staff-microsoft": z.object({ tenantId, clientId: clientGuid }),
   "staff-google": z.object({ clientId: googleClientId }),
+  "parent-microsoft": z.object({ tenantId: homeTenantId, clientId: clientGuid }),
+  "parent-google": z.object({ clientId: googleClientId }),
 } as const;
 
-export function parseProviderForm(key: ProviderKey, fields: Record<string, string>):
+export function parseProviderForm(key: AnyProviderKey, fields: Record<string, string>):
   { ok: true; draft: ProviderDraft } | { ok: false; errors: string[] } {
   const config = SCHEMAS[key].safeParse(fields);
   // Microsoft sign-ins use the app's certificate, so any secret or expiry sent with them is ignored.
@@ -202,12 +224,24 @@ export function parseProviderForm(key: ProviderKey, fields: Record<string, strin
 
 // ---- saving and removing ----
 
+/** The staff door rebuilds itself when a staff provider changes; a parent app is no part of it. */
+const staffChanged = (key: AnyProviderKey) => { if (isProviderKey(key)) invalidateProviders(); };
+
+/** A parent app that is the club's staff one: that app admits only the club's own people, and the two are kept apart. */
+async function isStaffApp(draft: ProviderDraft, tx: Tx | typeof db): Promise<boolean> {
+  if (!isParentProviderKey(draft.key)) return false;
+  const [staff] = await tx.select().from(authProvider).where(eq(authProvider.key, STAFF_TWIN[draft.key]));
+  return (staff?.config as { clientId?: string } | undefined)?.clientId === draft.config.clientId;
+}
+const STAFF_APP: SaveOutcome = { ok: false, errors: ["That is the staff sign-in app. Make a separate app for parents, then enter its values here."] };
+
 export async function saveProvider(draft: ProviderDraft, opts: {
   actor: Actor; ip: string | null; permission?: string; updatedBy: string | null; check: CheckFn; box?: SecretBox;
 }): Promise<SaveOutcome> {
   const box = opts.box ?? secretBox();
   const existingRow = (tx: Tx | typeof db) => tx.select().from(authProvider).where(eq(authProvider.key, draft.key)).then((r) => r[0]);
-  if (draft.key !== "staff-google") return saveCertificateProvider(draft, opts, box, existingRow);
+  if (await isStaffApp(draft, db)) return STAFF_APP;
+  if (!("secret" in draft)) return saveCertificateProvider(draft, opts, box, existingRow);
   // The check talks to Microsoft, so it runs outside the transaction (and its lock). The row it used is re-read, under the
   // same lock removeProvider takes, when the save happens, so a concurrent save or removal can't be overwritten from stale data.
   let plain = draft.secret;
@@ -218,7 +252,14 @@ export async function saveProvider(draft: ProviderDraft, opts: {
     if (plain === null) return { ok: false, errors: ["The saved secret can't be read any more. Enter the client secret again."] };
   }
   const checked = await opts.check({ key: draft.key, config: draft.config, secret: plain });
-  if (!checked.ok) return { ok: false, errors: [checked.message] };
+  if (!checked.ok) {
+    // Google answers for the parents' app (checkParentGoogle), so its refusal is recorded, as Microsoft's is.
+    if (isParentProviderKey(draft.key)) {
+      await writeAudit({ actor: opts.actor, action: "setup.provider.save.refused", permission: opts.permission, targetType: "auth_provider",
+        targetId: draft.key, after: { reason: "check_failed" }, ip: opts.ip });
+    }
+    return { ok: false, errors: [checked.message] };
+  }
 
   const secretChanged = draft.secret !== null;
   const r = await db.transaction(async (tx): Promise<SaveOutcome> => {
@@ -240,7 +281,7 @@ export async function saveProvider(draft: ProviderDraft, opts: {
     }, tx);
     return { ok: true };
   });
-  if (r.ok) invalidateProviders();
+  if (r.ok) staffChanged(draft.key);
   return r;
 }
 type SaveOpts = { actor: Actor; ip: string | null; permission?: string; updatedBy: string | null; check: CheckFn };
@@ -291,11 +332,11 @@ async function saveCertificateProvider(
       ip: opts.ip }, tx);
     return replaced ? { ok: true, replaced: true } : { ok: true };
   });
-  if (r.ok) invalidateProviders();
+  if (r.ok) staffChanged(draft.key);
   return r;
 }
 
-export async function removeProvider(key: ProviderKey, opts: { actor: Actor; ip: string | null; permission?: string; box?: SecretBox }): Promise<SaveOutcome> {
+export async function removeProvider(key: AnyProviderKey, opts: { actor: Actor; ip: string | null; permission?: string; box?: SecretBox }): Promise<SaveOutcome> {
   const box = opts.box ?? secretBox();
   const r = await db.transaction(async (tx): Promise<SaveOutcome> => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.auth_provider'))`);
@@ -303,15 +344,15 @@ export async function removeProvider(key: ProviderKey, opts: { actor: Actor; ip:
     const existing = rows.find((x) => x.key === key);
     if (!existing) return { ok: true };
     // Only a row this server can decrypt counts as another way to sign in; an unreadable one is "not set up" (see readProviders).
-    // For Microsoft that means its active certificate's key decrypts.
+    // For Microsoft that means its active certificate's key decrypts. Removing a parents' app takes nothing from staff.
     const readable = async (x: typeof authProvider.$inferSelect) => {
       if (!isCertificateProvider(x.key)) return openRow(x, box) !== null;
       const { active } = await certificateRows(x.key, tx);
       return active !== null && openCertificateKey(active, box) !== null;
     };
     let another = false;
-    for (const x of rows) if (x.key !== key && STAFF_KEYS.includes(x.key) && (await readable(x))) another = true;
-    if (STAFF_KEYS.includes(key) && !another) {
+    for (const x of rows) if (x.key !== key && isProviderKey(x.key) && (await readable(x))) another = true;
+    if (isProviderKey(key) && !another) {
       await writeAudit({ actor: opts.actor, action: "setup.provider.remove.refused", permission: opts.permission, targetType: "auth_provider",
         targetId: key, after: { reason: "last_staff_sign_in" }, ip: opts.ip }, tx);
       return { ok: false, errors: ["This would leave no way for staff to sign in."] };
@@ -322,6 +363,6 @@ export async function removeProvider(key: ProviderKey, opts: { actor: Actor; ip:
       targetId: key, before: existing.config, ip: opts.ip }, tx);
     return { ok: true };
   });
-  if (r.ok) invalidateProviders();
+  if (r.ok) staffChanged(key);
   return r;
 }

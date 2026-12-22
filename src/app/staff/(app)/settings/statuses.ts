@@ -3,7 +3,7 @@ import { getClubSettings } from "@/lib/settings/club";
 import { clubSaved } from "@/lib/setup/club-step";
 import { listRoles, listStaff } from "@/lib/staff/roles";
 import { readStoredSettings } from "@/lib/parents/settings";
-import { providerSummaries, type ProviderSummary } from "@/lib/auth/providers";
+import { parentProviderSummaries, providerSummaries, type ParentProviderKey, type ProviderSummary } from "@/lib/auth/providers";
 import { mailAttention, mailSummary } from "@/lib/mail/settings";
 import { installedPlugin } from "@/plugins";
 import { apiFailing, formsSummary } from "@/lib/forms/settings";
@@ -45,7 +45,7 @@ export function ago(at: Date, now = new Date()): string {
 }
 
 /** The rows of the Integrations page, by the systems they are for. */
-export type IntegrationRowKey = "quickbooks" | "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "square" | "connect";
+export type IntegrationRowKey = "quickbooks" | "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "parent-google" | "parent-microsoft" | "square" | "connect";
 export type IntegrationRow = {
   key: IntegrationRowKey; item: IntegrationKey; name: string; does: string; status: Status;
   /** A second label beside the name ("Sandbox"), or null. */
@@ -128,6 +128,28 @@ export const signInRows = cache(async (): Promise<IntegrationRow[]> => {
 });
 
 /**
+ * The parents' own Google and Microsoft apps. Neither is needed, so one not set up is gray; one saved is Off, since no
+ * parent can use it until the portal has their buttons (the owner's answer of 2026-12-22). A saved value that expires or
+ * can't be read needs attention as a staff one does, in its page's words and its row's.
+ */
+export const parentProviderRow = cache(async (key: ParentProviderKey): Promise<IntegrationRow> => {
+  const s = (await parentProviderSummaries()).find((x) => x.key === key);
+  const google = key === "parent-google";
+  const what = google ? "Secret" : "Certificate";
+  const standing = s ? credentialStanding(s) : null;
+  const status: Status = standing === null ? { tone: "neutral", words: "Not set up" }
+    : standing === "unreadable" ? { tone: "due", words: "Can't be read" }
+    : standing === "expired" ? { tone: "due", words: "Expired" }
+    : standing === "expiring" ? { tone: "due", words: `${what} expires soon` }
+    : { tone: "neutral", words: "Off" };
+  return {
+    key, item: key, name: google ? "Google for parents" : "Microsoft for parents", status, badge: null, href: `/staff/settings/${key}`,
+    does: google ? "Parents sign in with their own Google account." : "Parents sign in with their own Microsoft account.",
+    expires: s?.expiresAt && (standing === "expiring" || standing === "expired") ? { what: `${what} ${standing === "expired" ? "expired" : "expires"}`, iso: s.expiresAt.toISOString() } : null,
+  };
+});
+
+/**
  * A store plugin's row (the store spec's slice P1: Square), its status its plugin's (slot `settings.status`), as
  * QuickBooks' is. Its Settings item's key is the plugin's key, and its page is its integration page.
  */
@@ -154,12 +176,13 @@ export const connectRow = cache(async (): Promise<IntegrationRow> => {
 /** The rows of the integrations a person may see, in the page's order. */
 export async function integrationRows(items: readonly SettingsItem[]): Promise<IntegrationRow[]> {
   const keys = new Set(items.map((i) => i.key));
-  const [qb, doc, mail, signin, sq, brc] = await Promise.all([
+  const [qb, doc, mail, signin, pg, pm, sq, brc] = await Promise.all([
     keys.has("quickbooks") ? quickbooksRow() : null, keys.has("forms") ? documensoRow() : null,
-    keys.has("mail") ? mailRows() : [], keys.has("sign-in") ? signInRows() : [], keys.has("square") ? storeRow("square") : null,
+    keys.has("mail") ? mailRows() : [], keys.has("sign-in") ? signInRows() : [],
+    keys.has("parent-google") ? parentProviderRow("parent-google") : null, keys.has("parent-microsoft") ? parentProviderRow("parent-microsoft") : null, keys.has("square") ? storeRow("square") : null,
     keys.has("connect") ? connectRow() : null,
   ]);
-  return [...(qb ? [qb] : []), ...(doc ? [doc] : []), ...mail, ...signin, ...(sq ? [sq] : []), ...(brc ? [brc] : [])];
+  return [...(qb ? [qb] : []), ...(doc ? [doc] : []), ...mail, ...signin, ...(pg ? [pg] : []), ...(pm ? [pm] : []), ...(sq ? [sq] : []), ...(brc ? [brc] : [])];
 }
 
 /**
@@ -176,8 +199,10 @@ export function systemStatus(rows: IntegrationRow[]): Status {
 /** The systems a person may see, each with its status, for the rail's Integrations line and the Overview. */
 export async function systemStatuses(items: readonly SettingsItem[]): Promise<{ item: IntegrationKey; status: Status }[]> {
   // Boosters Rocket Connect not registered isn't something left to set up: a club on its own apps never needs it, so it
-  // counts only once it is (or waits for its id), and its row on Integrations says the rest.
-  const rows = (await integrationRows(items)).filter((r) => !(r.item === "connect" && r.status.tone === "neutral"));
+  // counts only once it is (or waits for its id), and its row on Integrations says the rest. The same for the parents'
+  // Google and Microsoft: a club may want neither.
+  const optional: readonly IntegrationKey[] = ["connect", "parent-google", "parent-microsoft"];
+  const rows = (await integrationRows(items)).filter((r) => !(optional.includes(r.item) && r.status.tone === "neutral"));
   const items4 = [...new Set(rows.map((r) => r.item))];
   return items4.map((item) => ({ item, status: systemStatus(rows.filter((r) => r.item === item)) }));
 }

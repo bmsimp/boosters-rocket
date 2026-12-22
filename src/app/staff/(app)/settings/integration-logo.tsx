@@ -19,6 +19,8 @@ const MARKS: Record<IntegrationRowKey, Mark> = {
   "mail-smtp": { mail: true },
   "staff-microsoft": { src: "/integrations/microsoft.svg" },
   "staff-google": { src: "/integrations/google.svg" },
+  "parent-google": { src: "/integrations/google.svg" },
+  "parent-microsoft": { src: "/integrations/microsoft.svg" },
   // No vendor file of Square's is kept here yet: its name, in the page's ink, until one is added from Square's own kit.
   square: { text: "Sq" },
   // The kit's mark, its files unaltered (brand/logos/), one for a light page and one for a dark one.
