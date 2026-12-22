@@ -1,6 +1,6 @@
 # The portal renews its own Microsoft sign-in certificate — design
 
-**Status:** draft for the owner's review, 2026-12-22. Nothing here is built. The mock is
+**Status:** for the owner's review, 2026-12-22, with the owner's three answers of that day in it (section 9). Nothing here is built. The mock is
 `design/mocks/certificate-renewal/index.html` (open it from a checkout), screens 1 to 7.
 **Asked for by:** the owner, 2026-12-22 (#338; the research is #316).
 **Overrides, as each slice ships:** "Automatic certificate rotation" and "removing old certificates from Entra
@@ -35,7 +35,7 @@ ID, and an app with no permissions can't be counted on to look its Object ID up.
 
 **When.** The worker renews when either is true:
 - the portal has never renewed this app's certificate by itself. So the first renewal comes minutes after the Object ID
-  is saved, and proves the whole way works two years before it matters;
+  is saved, and proves the whole way works while the first certificate still has most of its two years;
 - the certificate has 60 days or less left.
 
 **How.** Each step can be stopped and picked up again:
@@ -47,8 +47,9 @@ ID, and an app with no permissions can't be counted on to look its Object ID up.
 
 **If it fails,** it tries again the next day. Not being accepted 24 hours after adding is a failure too.
 
-**How long a new one lasts.** Two years, as now. Some organizations limit it, and Microsoft recommends 180 days. If
-Microsoft refuses the two-year one, the same try makes a 180-day one and offers that (question 2).
+**How long a new one lasts.** 180 days, the longest Microsoft recommends (the owner's answer 2). So the portal renews
+about every 120 days, three times a year. One made by hand still lasts two years, since a person has to replace it. If
+Microsoft refuses a waiting two-year one for its length, the same try makes a 180-day one and offers that.
 
 **Afterwards.** Once an old certificate the portal added has **expired**, the portal removes it at Microsoft. It doesn't
 remove one sooner: a restored backup may still need it. It never removes one a person added, because it can't know its
@@ -65,7 +66,7 @@ stays "Working" while the certificate in use works.
 | No Object ID | "Add the app's Object ID, and nobody has to replace this certificate by hand." | **Add the Object ID** |
 | Wrong Object ID | **The certificate wasn't renewed.** "Microsoft didn't recognize the Object ID. Copy it from the app under App registrations, not Enterprise applications." | **Change the Object ID** |
 | Microsoft can't be reached | **The certificate wasn't renewed.** "The portal couldn't reach Microsoft. It tries again tomorrow." | none |
-| Microsoft refuses both lengths, or doesn't accept the new one within a day | **The certificate wasn't renewed.** "A new certificate is ready. Add it to the app at Microsoft, then check it here." | **Add the new certificate** |
+| Microsoft refuses the new one, or doesn't accept the new one within a day | **The certificate wasn't renewed.** "A new certificate is ready. Add it to the app at Microsoft, then check it here." | **Add the new certificate** |
 | Expired, or can't be read | As today | As today |
 
 - In the last 30 days a failure's notice ends with "This one expires <date>.", in place of today's separate notice.
@@ -88,7 +89,7 @@ Enterprise applications. It lets the portal renew its certificate."
 
 **The staff home** keeps today's warning, its states and its button, **Open sign-in settings**.
 
-**An email to every Admin** 30 and 7 days before expiry, only while no renewal has worked (question 1):
+**An email to every Admin** 30 and 7 days before expiry, only while no renewal has worked (the owner's answer 1):
 
 > **Subject:** Staff can't sign in with Microsoft after November 9
 >
@@ -163,7 +164,9 @@ the owner's to merge.
 ## 8. Risks
 
 - **It runs unattended on the way in.** Hence rule 1, the hour's wait, the first renewal at once, and by hand kept.
-- **A portal switched off for months** can wake with an expired certificate, which can't renew itself. By hand, as today.
+- **A portal switched off for more than about two months** can wake with an expired certificate, which can't renew itself.
+  By hand, as today. A backup more than two months old can hold one too: `docs/agents/operations.md` and the restore
+  runbook say so in R2.
 - **A second copy of the portal's database,** such as a test restore on another machine, renews on its own and adds a
   certificate the real portal doesn't use. It is harmless: neither removes one that still works.
 - **Microsoft may change the call.** The first sign is a failed renewal with 60 days left.
@@ -171,10 +174,10 @@ the owner's to merge.
 **Not in this change:** certificates from a club's own authority, renewing Google's secret, Microsoft's clouds for
 governments and China, and Documenso's signing certificate.
 
-## 9. Questions for the owner
+## 9. The owner's answers, 2026-12-22
 
-| # | Question | Recommended |
+| # | Question | Answer |
 | --- | --- | --- |
-| 1 | Should Admins be emailed when a certificate is about to expire and renewing hasn't worked? | Yes, 30 and 7 days before. In summer nobody may open the staff home |
-| 2 | How long should a renewed certificate last? | Two years, and 180 days only where Microsoft refuses two years |
-| 3 | Should the first renewal happen as soon as the Object ID is saved? | Yes. Otherwise a mistake stays hidden for two years |
+| 1 | Should Admins be emailed when a certificate is about to expire and renewing hasn't worked? | Yes, 30 and 7 days before |
+| 2 | How long should a certificate the portal renews last? | Always 180 days (two years was recommended) |
+| 3 | When is the first renewal? | As soon as the Object ID is saved |
