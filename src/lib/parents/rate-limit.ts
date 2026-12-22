@@ -6,7 +6,8 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "volunteer_checkin_parent" | "volunteer_signup_parent" | "email_request_parent" | "email_confirm_parent" | "staff_email_person" | "email_link_ip" | "email_link_token" | "buyout_parent"
   | "password_link_ip" | "password_link_token" | "password_ask_email" | "password_ask_ip" | "password_try_email" | "password_try_device"
   | "password_try_ip" | "password_reask_parent" | "password_change_parent" | "signin_settings_parent" | "second_step_parent"
-  | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "store_check_parent" | "store_checkout_parent";
+  | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "store_check_parent" | "store_checkout_parent"
+  | "staff_passkey_ip" | "staff_link_ip" | "staff_link_token" | "staff_link_person";
 const WINDOW_MS = 15 * 60 * 1000;
 /**
  * Guessing is stopped per code (5 tries, 10 minutes: signin-codes.ts) and per address (3 codes in 15 minutes). The two
@@ -128,6 +129,13 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   // 10 an hour, far more than a family checking out a bag or two needs.
   store_check_parent: { max: 30, windowMs: WINDOW_MS },
   store_checkout_parent: { max: 10, windowMs: 60 * 60 * 1000 },
+  // Staff portal sign-in (src/lib/staff/signin/). A passkey can't be guessed, nor a link's 32 random bytes: the two
+  // limits per IP address are flood stops, at the parents' numbers, not applied with no address; a link's own (counted
+  // under its keyed hash) bounds the tries at adding a passkey from it; and an Admin emails one person at most five links an hour.
+  staff_passkey_ip: { max: 180, windowMs: WINDOW_MS },
+  staff_link_ip: { max: 60, windowMs: WINDOW_MS },
+  staff_link_token: { max: 10, windowMs: WINDOW_MS },
+  staff_link_person: { max: 5, windowMs: 60 * 60 * 1000 },
 };
 
 /**

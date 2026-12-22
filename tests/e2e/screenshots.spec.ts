@@ -10,6 +10,8 @@ import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_STORE } from "./store-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
+import { NO_SUCH_LINK } from "./signin-links";
+import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin } from "./staff-signin-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -47,6 +49,8 @@ import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
  *
  * And a change of a parent's sign-in email by staff (issue #192): the card in each of its states, and the link's page
  * asking, done and refused, at both widths, light and dark.
+ *
+ * And staff portal sign-in (issue #312): the sign-in page, the set-up link's page, Settings, Staff and Staff sign-in.
  *
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  */
@@ -1446,6 +1450,52 @@ test("the staff sign-in page after a sign-in that didn't finish, for the owner t
     await settle(page);
     await page.screenshot(shot(`staff-sign-in-unfinished-${scheme}`, info.project.name));
   }
+});
+
+test("staff portal sign-in, for the owner to look at", async ({ page, browser, baseURL }, info) => {
+  // Issue #312, at both widths, light and dark, with portal sign-in on: the sign-in page's passkey button; a set-up
+  // link's page, live, done and refused; Settings, Staff's people and Add someone; Staff sign-in's card.
+  test.setTimeout(120_000);
+  await removeStaffSignin(sql);
+  await portalSigninOn(sql);
+  try {
+    await holderOfAPasskey(sql, new URL(baseURL!).origin);
+    const token = await newcomerWithLink(sql);
+    const visitor = await browser.newContext({ baseURL, viewport: info.project.use.viewport });
+    const out = await visitor.newPage();
+    for (const scheme of SCHEMES) {
+      await out.emulateMedia({ colorScheme: scheme });
+      await page.emulateMedia({ colorScheme: scheme });
+      const look = async (on: typeof page, name: string) => { await settle(on); await on.screenshot(shot(`staff-portal-${name}-${scheme}`, info.project.name)); };
+      await out.goto("/staff/sign-in");
+      await expect(out.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+      await look(out, "sign-in");
+      await out.goto(`/staff/sign-in/set-up/${token}`);
+      await expect(out.getByRole("button", { name: "Add a passkey" })).toBeVisible();
+      await look(out, "set-up");
+      await out.goto(`/staff/sign-in/set-up/${NO_SUCH_LINK}`);
+      await expect(out.locator("main")).toContainText("This link doesn't work any more.");
+      await look(out, "set-up-refused");
+      await page.goto("/staff/settings/staff");
+      await expect(page.getByRole("button", { name: /^Email a new link/ })).toBeVisible();
+      await look(page, "people");
+      await page.goto("/staff/settings/sign-in");
+      await expect(page.locator("#staff-portal")).toContainText("On. 1 person uses a passkey.");
+      await look(page, "settings");
+      // The seed has no Microsoft or Google set up, so the card says to set one up first and has no button to turn it off.
+      await expect(page.locator("#staff-portal")).toContainText("Set up Microsoft or Google before turning this off.");
+      await page.goto("/staff/settings/integrations");
+      await expect(page.locator("main")).toContainText("Portal sign-in");
+      await look(page, "integrations");
+    }
+    await visitor.credentials.install();
+    await out.goto(`/staff/sign-in/set-up/${token}`);
+    await out.getByRole("button", { name: "Add a passkey" }).click();
+    await expect(out.locator("main")).toContainText("Your passkey is added.");
+    await settle(out);
+    await out.screenshot(shot("staff-portal-set-up-done", info.project.name));
+    await visitor.close();
+  } finally { await removeStaffSignin(sql); }
 });
 
 /**
