@@ -801,15 +801,16 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
 1. **Connect it.** Choose **Square** and **Use Square**. Under **Change how Square connects**, choose **Square's
    sandbox** and **Save how Square connects**, then **Connect Square** and sign in to a sandbox seller. Through Boosters
    Rocket, the portal must be registered first (**Register this portal**); with the club's own Square app, its keys must
-   be saved first, and that page shows the two addresses to give the app.
+   be saved first, and that page shows the two addresses to give the app. Set a sales tax in Square on one item.
    **Pass:** Square brings you back, and Store settings names the account and location and says "Sandbox: no money
    moves". Within 15 minutes Store items lists the location's items with their sizes, prices and stock, all hidden.
    An item whose first photo in Square is a JPEG or PNG of 5 MB or less shows it there too, the right way up.
    **If not:** note the words shown, and Health's Square line.
-2. **Pay for an order.** Show an item with two sizes. As a test guardian, put both sizes in the bag, one for a student
-   and one for the family, press **Pay** … **on Square**, and pay on Square's page.
-   **Pass:** Square's page shows both lines and the same total, plus any sales tax set in Square; it brings you back to
-   the order, which reads **Paid** within a few minutes (15 at most); Store orders has it under **Ready to pick up**; and
+2. **Pay for an order.** Show the taxed item, with two sizes. As a test guardian, put both sizes in the bag, one for a
+   student and one for the family, press **Pay on Square**, and pay on Square's page.
+   **Pass:** Square's page shows both lines and the same total, plus the sales tax set in Square; it brings you back to
+   the order, which reads **Paid** within a few minutes (15 at most) with the same tax and total as Square's page; an
+   order of an untaxed item says nothing of tax; Store orders has it under **Ready to pick up**; and
    the other family's Store page doesn't show it. In Square, the order names the student by first name only, and no
    family name or email the portal sent. **If not:** press **Check again** on the order, and note what it says.
 3. **Refund one, and leave one unpaid.** Refund the paid order in Square. Make another order and don't pay it.

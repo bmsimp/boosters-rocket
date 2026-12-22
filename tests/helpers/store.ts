@@ -36,13 +36,13 @@ export async function seedBagLine(o: { familyId: AppFamilyId; optionId: string; 
 
 /** An order of a family, with its lines, in the state given (paid unless said). */
 export async function seedStoreOrder(o: {
-  familyId: AppFamilyId; placedBy: string; state?: "waiting" | "table" | "paid" | "expired"; source?: string; payPlugin?: string | null; providerRef?: string | null; staffNote?: string | null;
+  familyId: AppFamilyId; placedBy: string; state?: "waiting" | "table" | "paid" | "expired"; source?: string; payPlugin?: string | null; providerRef?: string | null; takenCents?: number | null; taxCents?: number | null; staffNote?: string | null;
   lines: { optionId: string; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string; forStudentId?: AppStudentId | null }[];
 }): Promise<string> {
   const state = o.state ?? "paid";
   const total = o.lines.reduce((n, l) => n + l.quantity * l.priceCents, 0);
   const [order] = await db.insert(storeOrder).values({ familyId: o.familyId, placedBy: o.placedBy, source: o.source ?? "portal", state, totalCents: total,
-    payPlugin: o.payPlugin ?? null, providerRef: o.providerRef ?? null, staffNote: o.staffNote ?? null, paidAt: state === "paid" ? new Date() : null, closedAt: state === "expired" ? new Date() : null })
+    payPlugin: o.payPlugin ?? null, providerRef: o.providerRef ?? null, takenCents: o.takenCents ?? null, taxCents: o.taxCents ?? null, staffNote: o.staffNote ?? null, paidAt: state === "paid" ? new Date() : null, closedAt: state === "expired" ? new Date() : null })
     .returning({ id: storeOrder.id });
   await db.insert(storeOrderLine).values(o.lines.map((l) => ({ orderId: order!.id, optionId: l.optionId, itemName: l.itemName, optionName: l.optionName,
     forStudentId: l.forStudentId ?? null, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents })));
@@ -55,7 +55,8 @@ export type FamilyStore = { itemId: string; orderId: string; markers: string[]; 
 /**
  * The club store for family A and family B (tests/helpers/parent.ts): the portal's own store, open, with two items the
  * same for both (a scarf at $10.11 and a cap at $12.07). Each family has a paid order and a bag of its own, whose totals
- * are its markers: A ordered 3 scarves ($30.33) and has 2 caps in its bag ($24.14); B ordered 4 caps ($48.28) and has 5
+ * are its markers: A ordered 3 scarves ($30.33, $32.72 with its sales tax, paid on Square) and has 2 caps in its bag
+ * ($24.14); B ordered 4 caps ($48.28, $52.09 with its tax) and has 5
  * scarves in its bag ($50.55). Each order carries a note for staff (`staffOnly`), which no parent page may show, not even
  * to its own family (tests/integration/parent-isolation.test.ts). Each family's item param is the item it ordered: the catalog is shared, so its page is
  * the same for both, and shows neither family's order.
@@ -68,13 +69,13 @@ export async function seedTwoFamilyStore(a: { familyId: AppFamilyId; parentId: s
   const capLine = (n: number) => ({ optionId: cap.optionIds[0]!, itemName: "Club cap", optionName: "Adjustable", quantity: n, priceCents: 1207, forName: "The family" });
   const aNote = "Store note for staff: paid A in quarters";
   const bNote = "Store note for staff: paid B by grandparent";
-  const aOrder = await seedStoreOrder({ familyId: a.familyId, placedBy: a.parentId, lines: [scarfLine(3)], staffNote: aNote });
-  const bOrder = await seedStoreOrder({ familyId: b.familyId, placedBy: b.parentId, lines: [capLine(4)], staffNote: bNote });
+  const aOrder = await seedStoreOrder({ familyId: a.familyId, placedBy: a.parentId, payPlugin: "square", providerRef: "SQTWOFAMA", takenCents: 3272, taxCents: 239, lines: [scarfLine(3)], staffNote: aNote });
+  const bOrder = await seedStoreOrder({ familyId: b.familyId, placedBy: b.parentId, payPlugin: "square", providerRef: "SQTWOFAMB", takenCents: 5209, taxCents: 381, lines: [capLine(4)], staffNote: bNote });
   await seedBagLine({ familyId: a.familyId, optionId: cap.optionIds[0]!, quantity: 2, addedBy: a.parentId });
   await seedBagLine({ familyId: b.familyId, optionId: scarf.optionIds[0]!, quantity: 5, addedBy: b.parentId });
   return {
-    a: { itemId: scarf.itemId, orderId: aOrder, markers: ["$30.33", "$24.14", aOrder], staffOnly: [aNote] },
-    b: { itemId: cap.itemId, orderId: bOrder, markers: ["$48.28", "$50.55", bOrder], staffOnly: [bNote] },
+    a: { itemId: scarf.itemId, orderId: aOrder, markers: ["$30.33", "$32.72", "$24.14", aOrder], staffOnly: [aNote] },
+    b: { itemId: cap.itemId, orderId: bOrder, markers: ["$48.28", "$52.09", "$50.55", bOrder], staffOnly: [bNote] },
   };
 }
 

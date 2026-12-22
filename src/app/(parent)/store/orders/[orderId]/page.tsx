@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
 import { myOrder } from "@/lib/store/my-store";
 import { activeFamilyOf } from "@/lib/families/session-family";
-import { checkerName, payWayOf, possessive, storeWhere } from "@/lib/store/where";
+import { checkerName, mayAddTax, payWayOf, possessive, storeWhere } from "@/lib/store/where";
 import { installedPlugin } from "@/plugins/index";
 import { Card, LinkButton, List, ListRow, ListTotal, LocalTime, Notice, PageHeader } from "../../../../components/ui";
 import { OrderBadge, forWords, money } from "../../store-parts";
@@ -30,6 +30,11 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
   // Paid through the books (QuickBooks' invoice, slice P3): its Pay online page doesn't bring the family back, so this page is the step.
   const byInvoice = payPlugin?.kind === "accounting";
   const books = payPlugin?.nouns?.books ?? checker;
+  const settled = order.state === "paid" || order.state === "refunded";
+  const tax = settled ? order.tax : null;
+  const beforeTax = order.state === "waiting" && (await mayAddTax(payPlugin));
+  // The service didn't say what tax it took (or, for the books' invoice, the page to pay on has it): never on an order closed unpaid.
+  const taxNotKnown = order.payPluginKey !== null && !tax && !beforeTax && order.state !== "expired" && order.state !== "cancelled";
   return (
     <main className="wrap single">
       <PageHeader title="Your order" back={{ href: "/store", label: "Back to the store" }}
@@ -68,9 +73,11 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
           {order.lines.map((l, i) => (
             <ListRow key={i} title={`${l.itemName}, ${l.optionName}`} meta={[forWords(l.forName), `${l.quantity} at ${money(l.priceCents)}`]} amount={money(l.priceCents * l.quantity)} />
           ))}
+          {tax?.added && <ListRow title="Sales tax" amount={money(tax.taxCents)} />}
         </List>
-        <ListTotal label={order.state === "paid" || order.state === "refunded" ? "Total paid" : "Total"} amount={money(order.totalCents)} />
-        {order.payPluginKey && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
+        <ListTotal label={settled ? "Total paid" : beforeTax ? "Total before tax" : "Total"} amount={money(tax ? tax.takenCents : order.totalCents)} />
+        {tax && !tax.added && tax.taxCents > 0 && <p className="hint">Includes {money(tax.taxCents)} sales tax.</p>}
+        {taxNotKnown && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
       </Card>
     </main>
   );

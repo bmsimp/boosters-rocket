@@ -33,6 +33,7 @@ export async function SquareStep({ canChange, onSquarePage = false }: { canChang
           { key: "status", label: "Status", value: <StatusDot tone={failing ? "due" : "done"} words={failing ? `Needs attention. ${line!.says}` : "Working"} /> },
           { key: "items", label: "In the store", value: items && items.all > 0 ? `${items.shown} of ${items.all} items shown` : "No items read from Square yet" },
         ]} />
+        <p className="hint">Square adds the sales tax set on each item there.</p>
         {canChange && (waiting > 0
           ? <p className="hint">You can disconnect once the {waiting === 1 ? "order" : `${waiting} orders`} waiting for payment on Square {waiting === 1 ? "is" : "are"} paid or closed.</p>
           : <DisconnectSquare disconnect={disconnectSquareAction} />)}
