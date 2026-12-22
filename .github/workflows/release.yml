@@ -1,7 +1,18 @@
 # Publishes the portal's image when a release is published on GitHub: builds it from the release's commit, runs the
 # same checks as CI's image job (scripts/smoke-image.sh, scripts/check-image-secrets.sh), then pushes it to the GitHub
 # Container Registry as ghcr.io/<owner>/<repository>, tagged with the release's version, the commit it was built from
-# (the Health page shows the same twelve characters) and, unless the release is a pre-release, stable.
+# (the Health page shows the same twelve characters) and, for the newest full release, stable.
+#
+# stable moves only to a full release whose version is higher than every other full release's
+# (scripts/stable-release.mjs): 1.0.1 published after 1.1.0 gets its version and commit tags, stable stays on 1.1.0, and
+# the log says why. A pre-release never moves it. Changing a pre-release to a full release moves stable, under the same
+# rule, to the image already published for that version, with no second build; when that image can't be pulled, or was
+# built from another commit, it is built and checked as any release's is.
+#
+# GitHub sends `published` for every release published, a pre-release from a draft included, and `released` for a full
+# release published or a pre-release changed to a full one. So a pre-release is built on `published`, a full release is
+# handled on `released`, and the `published` that comes with a full release skips both jobs. GitHub runs this file as it
+# is at the release's own commit: a release whose commit is older than a change here still follows the old rules.
 #
 # Nothing is built until CI (.github/workflows/ci.yml: lint, typecheck, every test, the browser suite, the client
 # bundle and image checks) has finished green on the release's own commit: the first job asks GitHub for that run and
@@ -15,7 +26,7 @@
 name: release
 on:
   release:
-    types: [published]
+    types: [published, released]
 
 permissions:
   contents: read
@@ -23,9 +34,12 @@ permissions:
 concurrency:
   group: release
   cancel-in-progress: false
+  # Runs wait their turn. By default a new run cancels the one waiting, and a full release sends two.
+  queue: max
 
 jobs:
   ci-passed:
+    if: github.event.action == 'released' || github.event.release.prerelease
     runs-on: ${{ (github.actor == 'dependabot[bot]' || github.event.pull_request.user.login == 'dependabot[bot]') && fromJSON('["ubuntu-latest"]') || fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 5
     permissions:
@@ -53,7 +67,6 @@ jobs:
     env:
       REGISTRY: ghcr.io
       TAG_NAME: ${{ github.event.release.tag_name }}
-      PRERELEASE: ${{ github.event.release.prerelease }}
       LOCAL_IMAGE: booster-rocket-app:release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,7 +100,35 @@ jobs:
             echo "commit=${GITHUB_SHA:0:12}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Look for the image already published for this version
+        id: existing
+        if: github.event.action == 'released'
+        env:
+          IMAGE: ${{ steps.names.outputs.image }}
+          VERSION: ${{ steps.names.outputs.version }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REGISTRY_TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+          reuse=false
+          # The registry answers "denied" for a package that doesn't exist yet, so any failure here means a build.
+          if docker pull "$IMAGE:$VERSION"; then
+            revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE:$VERSION")"
+            if [ "$revision" = "$GITHUB_SHA" ]; then
+              reuse=true
+              docker tag "$IMAGE:$VERSION" "$LOCAL_IMAGE"
+              echo "$IMAGE:$VERSION was already built and checked from ${GITHUB_SHA:0:12}: no second build."
+            else
+              echo "$IMAGE:$VERSION was built from ${revision:0:12}, not this release's commit ${GITHUB_SHA:0:12}: building it again."
+            fi
+          else
+            echo "No image could be pulled for $VERSION: building it."
+          fi
+          docker logout "$REGISTRY"
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+
       - name: Build the production image
+        if: steps.existing.outputs.reuse != 'true'
         env:
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
           VERSION: ${{ steps.names.outputs.version }}
@@ -100,23 +141,44 @@ jobs:
             -t "$LOCAL_IMAGE" .
 
       - name: Smoke-test the image
+        if: steps.existing.outputs.reuse != 'true'
         run: bash scripts/smoke-image.sh "$LOCAL_IMAGE"
 
       - name: No env-file secrets in the image
+        if: steps.existing.outputs.reuse != 'true'
         run: bash scripts/check-image-secrets.sh
+
+      - name: Decide whether stable moves
+        id: stable
+        if: github.event.action == 'released'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          full="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')"
+          moves="$(node scripts/stable-release.mjs "$TAG_NAME" <<< "$full")"
+          echo "moves=$moves" >> "$GITHUB_OUTPUT"
 
       - name: Push to the GitHub Container Registry
         env:
           IMAGE: ${{ steps.names.outputs.image }}
           VERSION: ${{ steps.names.outputs.version }}
           COMMIT: ${{ steps.names.outputs.commit }}
+          REUSE: ${{ steps.existing.outputs.reuse }}
+          STABLE_MOVES: ${{ steps.stable.outputs.moves }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          tags=()
+          # The version goes last: an image found under its version has its commit's tag too.
+          if [ "$REUSE" != "true" ]; then tags+=("$COMMIT" "$VERSION"); fi
+          # A pre-release leaves STABLE_MOVES empty: stable moves to full releases alone.
+          if [ "$STABLE_MOVES" = "true" ]; then tags+=(stable); fi
+          if [ "${#tags[@]}" -eq 0 ]; then
+            echo "Nothing to push: $IMAGE already has $VERSION and $COMMIT, and stable stays."
+            exit 0
+          fi
           printf '%s' "$REGISTRY_TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
-          tags=("$VERSION" "$COMMIT")
-          # A pre-release is published under its own version only: stable moves to full releases alone.
-          if [ "$PRERELEASE" != "true" ]; then tags+=(stable); fi
           for tag in "${tags[@]}"; do
             docker tag "$LOCAL_IMAGE" "$IMAGE:$tag"
             docker push "$IMAGE:$tag"
