@@ -245,6 +245,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/signed-forms/rules", names: "all", why: "the staff words and rules of the signed forms pages; parents read src/lib/forms/states.ts" },
   { module: "@/lib/volunteer/staff-credit", names: "all", why: "it reads staff notes and removal reasons, and loads every family for the credit pages" },
   { module: "@/lib/volunteer/reminders", names: "all", why: "the worker's reminders read every family's sign-ups and standings" },
+  { module: "@/lib/volunteer/waitlist", names: "all", why: "the worker's step gives places to, and emails, people of every family" },
   { module: "@/lib/seasons/due-reminders", names: "all", why: "the worker's due-date reminders read every family's standings, figures and guardians" },
   { module: "@/lib/volunteer/moved-student", names: "all", why: "it is a roster write's, and reads the sign-up list of staff" },
   { module: "@/plugins/quickbooks/writes/writes", names: "all", why: "staff changes to the roster in QuickBooks: it reads every family, and sends writes" },
@@ -572,6 +573,9 @@ const PARENT_CODE_ELSEWHERE = [
   // What outside sources say of volunteer requirements (a plugin's credit sources, slice P5), by the app's own records.
   "src/lib/volunteer/bought.ts",
   "src/lib/volunteer/my-volunteer.ts",
+  "src/lib/volunteer/my-waitlist.ts",
+  // The line for a full shift: parent code takes numbers from it, never another family's row.
+  "src/lib/volunteer/waitlist-line.ts",
   "src/lib/volunteer/signed-up.ts",
   "src/lib/volunteer/rules.ts",
   "src/lib/volunteer/clock.ts",

@@ -4,7 +4,7 @@ import "server-only";
 import { env } from "@/env";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { sendMail, currentBrand } from "@/lib/mail/send";
-import { volunteerCancelMessage, volunteerChangeMessage, volunteerRemovedMessage, volunteerSignupMessage, type VolunteerShiftWords, type VolunteerWho } from "@/lib/mail/messages";
+import { volunteerCancelMessage, volunteerChangeMessage, volunteerRemovedMessage, volunteerSignupMessage, waitlistPlaceMessage, type VolunteerShiftWords, type VolunteerWho } from "@/lib/mail/messages";
 import type { MailMessage } from "@/lib/mail/types";
 import { calendarFile } from "./calendar";
 import { beforeCutoff, dateWords, instantWords, shiftInstants, shiftTimeWords } from "./clock";
@@ -35,11 +35,17 @@ export function calendarFor(signupId: string, f: ShiftFacts, zone: string, now: 
     description: [f.event.description, `Questions? Contact ${contactWords(f.event)}.`].filter(Boolean).join("\n\n") });
 }
 
-/** The confirmation of a new sign-up, with the calendar file, and the time until which it can be cancelled on the portal. */
-export async function signupConfirmation(s: SignupFacts, f: ShiftFacts, o: { zone: string; cutoffHours: number; now: Date }): Promise<MailMessage> {
+/** One shift's own page on the portal, where a parent signs up for it or joins its waitlist. */
+export const shiftLink = (shiftId: string) => `${volunteerLink()}/shifts/${shiftId}`;
+
+/**
+ * The confirmation of a new sign-up, with the calendar file, and the time until which it can be cancelled on the
+ * portal. `fromWaitlist`: the worker took the place for the next person waiting, and this is how they learn of it.
+ */
+export async function signupConfirmation(s: SignupFacts, f: ShiftFacts, o: { zone: string; cutoffHours: number; now: Date; fromWaitlist?: boolean }): Promise<MailMessage> {
   const { start } = shiftInstants(f.event.onDate, f.shift.startsAt, f.shift.endsAt, o.zone);
   const cutoff = new Date(start.getTime() - o.cutoffHours * 3_600_000);
-  return volunteerSignupMessage(await currentBrand(), s.to, { who: s.who, shift: shiftWords(f), contact: contactWords(f.event),
+  return (o.fromWaitlist ? waitlistPlaceMessage : volunteerSignupMessage)(await currentBrand(), s.to, { who: s.who, shift: shiftWords(f), contact: contactWords(f.event),
     cancelUntil: beforeCutoff(start, o.cutoffHours, o.now) ? instantWords(cutoff, o.zone) : null, link: volunteerLink(), calendar: calendarFor(s.signupId, f, o.zone, o.now) });
 }
 
