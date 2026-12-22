@@ -589,19 +589,21 @@ export async function cancelStoreInvoice(ref: string): Promise<boolean> {
  * of an order that can't close itself (./close.ts) asks before it cancels anything. An invoice is the order's by its id
  * (the row's, or the one a try kept on its queue item) or by the order's id in its note. `gone`: none, or only voided
  * ones. `stands`: one that isn't voided; when the portal never kept it (its create was given up after it had gone), or
- * it took the place of one that is gone (a copy with the order's note), it is kept now, so the order carries on by it. `unreadable`: QuickBooks couldn't be asked, is another
- * company's, or answered an invoice of this order the portal can't read. It never sees one moved to another customer.
+ * it took the place of one that is gone (a copy with the order's note), it is kept now, so the order carries on by it. `unconnected`: nothing can be asked until
+ * an Admin reconnects the order's company. `unreadable`: QuickBooks didn't answer, or answered an invoice of this order
+ * the portal can't read. It never sees one moved to another customer.
  */
-export async function lookForStoreInvoice(orderId: string, actor: Actor): Promise<"gone" | "stands" | "unreadable"> {
+export async function lookForStoreInvoice(orderId: string, actor: Actor): Promise<"gone" | "stands" | "unreadable" | "unconnected"> {
   const [r] = await db.select().from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, orderId));
-  if (!r || !isQboId(r.customerQboId) || (await writableCompany()) !== r.realmId) return "unreadable";
+  if (!r || !isQboId(r.customerQboId)) return "unreadable";
+  if ((await writableCompany()) !== r.realmId) return "unconnected";
   const items = await db.select().from(writeQueue).where(and(sql`${writeQueue.request}->>'op' = 'store_invoice_create'`, sql`${writeQueue.request}->>'orderId' = ${orderId}`));
   const known = new Set([r.invoiceQboId, ...items.map((i) => i.resultQboId)].filter((id): id is string => id !== null));
   let raw: Record<string, unknown>[];
   try {
     raw = await qboInvoices([r.customerQboId], { reason: "store_orders", realmId: r.realmId, retry: true, failFast: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2) });
   } catch (e) {
-    if (e instanceof QboError) return "unreadable";
+    if (e instanceof QboError) return answerFromQuickBooks(e.code) ? "unreadable" : "unconnected";
     throw e;
   }
   const ours = raw.filter((i) => known.has(String(i.Id)) || (typeof i.PrivateNote === "string" && i.PrivateNote.includes(`${INVOICE_WRITES.storeNotePrefix}${orderId}`))).map(invoiceOf);

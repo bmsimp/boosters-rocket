@@ -24,6 +24,7 @@ export const CLOSE_ORDER_COPY = {
   changed: "This order has changed since the page was shown, so nothing was cancelled. Reload the page to see where it stands now.",
   stands: "QuickBooks has an invoice for this order, so nothing was cancelled. The order closes once that invoice is paid or voided in QuickBooks.",
   unreadable: "QuickBooks couldn't be checked for this order's invoice just now, so nothing was cancelled. Try again in a minute.",
+  unconnected: "QuickBooks isn't connected, so this order's invoice couldn't be checked and nothing was cancelled. Ask an Admin to reconnect it.",
   tooSoon: "This order's invoice was given up only a few minutes ago and may still be on its way, so nothing was cancelled. Try again in five minutes.",
 } as const;
 const no = (error: string): Done => ({ ok: false, errors: [error] });

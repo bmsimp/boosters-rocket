@@ -129,7 +129,7 @@ describe("an order whose invoice is gone from QuickBooks", () => {
     expect((await orderOf(id)).state).toBe("cancelled");
     asParent(a.identity);
     const page = await renderPage(StoreOrderPage, { params: { orderId: id } });
-    expect(page).toContain("This order was cancelled. Its items went back to the store.");
+    expect(page).toContain("This order was cancelled, and its items went back to the store.");
     expect(page).not.toContain("nothing was charged");
   });
 
@@ -212,7 +212,7 @@ describe("an order whose invoice is gone from QuickBooks", () => {
     await expectKept(id, CLOSE_ORDER_COPY.unreadable);
     stub.invoices = [];
     await db.update(qboConnection).set({ lastError: "The connection to QuickBooks needs an Admin (invalid_grant)" });
-    await expectKept(id, CLOSE_ORDER_COPY.unreadable);
+    await expectKept(id, CLOSE_ORDER_COPY.unconnected);
   });
 });
 
@@ -279,7 +279,6 @@ describe("who and what the press is for", () => {
     asStaff(keeper);
     const html = await renderPage(StoreOrdersPage, { searchParams: { show: "waiting" } });
     expect(html).toContain("Cancel this order");
-    expect(html).toContain("No invoice");
     asStaff(await staffWith("reader2@club.example", "Store.Orders.Read"));
     expect(await renderPage(StoreOrdersPage, { searchParams: { show: "waiting" } })).not.toContain("Cancel this order");
   });

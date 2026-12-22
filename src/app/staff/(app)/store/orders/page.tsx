@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { pluginsOn } from "@/plugins/index";
+import { PageAnswer } from "@/app/components/page-answer";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { ORDERS_SHOWN_MAX, storeOrdersForStaff, type OrdersShown } from "@/lib/store/staff";
@@ -68,8 +69,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
         { key: "items", header: "Items", cell: (o) => o.items },
         { key: "total", header: "Total", numeric: true, cell: (o) => formatMoney(o.totalCents) },
         { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
-        ...(atTable ? [{ key: "pay", header: "At the table", quiet: true, cell: (o: (typeof orders)[number]) => (o.state === "table" ? <TablePresses order={o} today={today} /> : null) }] : []),
-        ...(stuck.size ? [{ key: "stuck", header: "No invoice", quiet: true, cell: (o: (typeof orders)[number]) => stuck.get(o.id) ?? null }] : []),
+        ...(atTable || stuck.size ? [{ key: "pay", header: "Actions", quiet: true, cell: (o: (typeof orders)[number]) => (o.state === "table" ? <TablePresses order={o} today={today} /> : stuck.get(o.id) ?? null) }] : []),
         ...(mayChange && (show.key === "picked" || show.key === "all") ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
           ? <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
               consequence="The family sees the order as ready to pick up again." act={undoPickedUpAction.bind(null, o.id)} />
@@ -77,9 +77,8 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
       ]} />
   );
   return (
-    <main className="wrap single"><BulkResults>
-      <PageHeader title="Store orders" lede={show.key === "ready" ? `${orders.length} ${orders.length === 1 ? "order" : "orders"} to hand out.` : undefined}
-        actions={orders.length > 0 ? <LinkButton variant="outlined" plain href={show.key === "ready" ? "/staff/store/orders/download" : `/staff/store/orders/download?show=${show.key}`}>Download orders</LinkButton> : undefined} />
+    <main className="wrap single"><BulkResults><PageAnswer head={<PageHeader title="Store orders" lede={show.key === "ready" ? `${orders.length} ${orders.length === 1 ? "order" : "orders"} to hand out.` : undefined}
+        actions={orders.length > 0 ? <LinkButton variant="outlined" plain href={show.key === "ready" ? "/staff/store/orders/download" : `/staff/store/orders/download?show=${show.key}`}>Download orders</LinkButton> : undefined} />}>
       {!mayChange && <Notice tone="info" live="none">Only staff who may change store orders can mark them paid or picked up.</Notice>}
       {orders.length >= ORDERS_SHOWN_MAX && <Notice tone="info" live="none">Showing the first {ORDERS_SHOWN_MAX} orders here.</Notice>}
       <ShowChoice show={show.key} />
@@ -91,7 +90,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
           </BulkSelect>
         ) : table}
       </Card>
-    </BulkResults></main>
+    </PageAnswer></BulkResults></main>
   );
 }
 

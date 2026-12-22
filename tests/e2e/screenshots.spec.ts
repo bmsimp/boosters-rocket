@@ -1140,8 +1140,9 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
 });
 
 // Cancel this order for an order QuickBooks holds no invoice for (issue #188): Store orders with such an order, and its
-// confirm open, at each project's width. The order and its invoice's row are stored here and taken away after; the
-// confirm is closed again, so nothing is cancelled and nothing reaches Intuit.
+// confirm open, at each project's width; then its press refused, the answer under the page's head. The order and its
+// invoice's row are stored here and taken away after; the press is made with no QuickBooks token held, so nothing is
+// cancelled and nothing reaches Intuit.
 test("an order QuickBooks has no invoice for, for the owner to look at", async ({ page }, info) => {
   const stuck = "57a0e000-0000-4000-8000-0000000000e3";
   const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
@@ -1170,7 +1171,14 @@ test("an order QuickBooks has no invoice for, for the owner to look at", async (
     await expect(words).toBeVisible();
     await settle(page);
     await page.screenshot({ path: `test-results/screenshots/store-no-invoice-confirm-${info.project.name}.png` });
-    await page.getByRole("button", { name: "Keep the order" }).click();
+    await withoutQuickBooksTokens(sql, async () => {
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel this order" }).click();
+      await expect(page.getByText("QuickBooks isn't connected, so this order's invoice couldn't be checked and nothing was cancelled.")).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await settle(page);
+      await page.screenshot(shot("store-no-invoice-refused", info.project.name));
+    });
+    expect((await sql`SELECT state FROM store_order WHERE id = ${stuck}`)[0]!.state).toBe("waiting");
   } finally {
     await sql`DELETE FROM qbo_store_invoice WHERE order_id = ${stuck}`;
     await sql`DELETE FROM store_order_line WHERE order_id = ${stuck}`;
