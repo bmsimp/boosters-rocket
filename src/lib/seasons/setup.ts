@@ -289,7 +289,8 @@ export async function removeStep(stepId: string, o: SeasonOp): Promise<Done> {
   return db.transaction(async (tx) => {
     const [s] = await tx.select().from(seasonStep).where(eq(seasonStep.id, stepId)).for("update");
     if (!s) return refuse(GONE);
-    const rows = await tx.select().from(requirement).where(eq(requirement.stepId, s.id)).orderBy(asc(requirement.position)).for("update");
+    // In the order a parent's save of their answers locks them (./my-questions.ts), so neither waits on the other forever.
+    const rows = (await tx.select().from(requirement).where(eq(requirement.stepId, s.id)).orderBy(asc(requirement.id)).for("update")).sort((a, b) => a.position - b.position);
     const recorded = await recordedFor(rows.map((r) => r.id), tx);
     if (recorded > 0) return refuse(`${s.name} can't be removed: ${recorded === 1 ? "a tick or waiver is" : `${recorded} ticks and waivers are`} recorded on its requirements. `
       + `Clear them first on each requirement's progress page, or rename the step and keep it.`);
@@ -343,6 +344,7 @@ export async function moveRequirement(requirementId: string, direction: "earlier
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId));
     if (!r) return refuse(GONE);
     await tx.select({ id: seasonStep.id }).from(seasonStep).where(eq(seasonStep.id, r.stepId)).for("update"); // one reorder of a step at a time
+    await tx.select({ id: requirement.id }).from(requirement).where(eq(requirement.stepId, r.stepId)).orderBy(asc(requirement.id)).for("update"); // locked as removeStep() does
     const rows = await requirementsOf([r.stepId], tx);
     const from = rows.findIndex((x) => x.id === r.id), to = direction === "earlier" ? from - 1 : from + 1;
     if (from < 0) return refuse(GONE);
