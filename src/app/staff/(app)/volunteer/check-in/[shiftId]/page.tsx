@@ -30,7 +30,7 @@ export default async function CheckInSheetPage({ params }: { params: Promise<{ s
         <p className="lede">{sheet.dateWords}, {sheet.timeWords}{sheet.role ? `, ${sheet.role}` : ""} · {sheet.location}</p>
         {sheet.cancelled && <p className="state">This shift is cancelled, so nobody can check in with this code.</p>}
         <QrCode text={address} label={`Check-in code for ${sheet.event}, ${sheet.timeWords}`} />
-        <p>Each guardian scans for themselves and for their students: use your phone&apos;s camera, then sign in. It opens in your browser, so sign in there even if you use the app.</p>
+        <p>Each guardian scans for themselves and for their students: use your phone&apos;s camera, sign in, then check in. It opens in your browser, so sign in there even if you use the app.</p>
         <p className="checkin-address">Or open: {address}</p>
         <p>If your phone can&apos;t scan the code, tell the person running the shift: they can record your check-in for you.</p>
         <p className="hint">Check-in opens half an hour before the shift starts and closes when it ends.</p>

@@ -146,7 +146,7 @@ describe("a shift's check-in sheet", () => {
     // The address is long and random, so the sheet also says what to do when a phone can't scan.
     expect(textOf(html)).toContain("If your phone can't scan the code, tell the person running the shift: they can record your check-in for you.");
     // Each guardian checks in from their own sign-in, so the sheet asks each of them to scan (issue #267).
-    expect(textOf(html)).toContain("Each guardian scans for themselves and for their students: use your phone's camera, then sign in.");
+    expect(textOf(html)).toContain("Each guardian scans for themselves and for their students: use your phone's camera, sign in, then check in.");
     expect(textOf(html)).toContain("Marching band car wash");
     expect(textOf(html)).toContain("9:00 am to noon");
     expect(html).toMatch(/<svg class="checkin-qr"[^>]*viewBox="0 0 \d+ \d+"[^>]*>/);
