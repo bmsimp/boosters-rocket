@@ -76,7 +76,7 @@ export function InstallHint({ permanent = false }: { permanent?: boolean }) {
           </ol>
           {view === "ios" && (
             // Safari can have it left out of the list, and a link opened from some apps looks exactly like Safari to this page and has none.
-            <p className="hint install-first">No Add to Home Screen in the list? Scroll to the bottom, tap <b>Edit Actions</b> and add it. If it isn&apos;t there either, this page is open inside another app: tap the compass icon to open it in Safari, then try again.</p>
+            <p className="hint install-first">No Add to Home Screen in the list? Tap <b>Edit Actions</b> at the bottom to add it, or if it isn&apos;t there, tap the compass icon to open this page in Safari and try again.</p>
           )}
           {!permanent && (
             <div className="row-actions install-actions">

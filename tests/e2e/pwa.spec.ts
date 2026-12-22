@@ -275,8 +275,8 @@ test.describe("the install hint on the Display page", () => {
     await expect(steps.nth(1)).toContainText("Add to Home Screen");
     await expect(steps.nth(2)).toHaveText("If you see Open as Web App, turn it on. Then tap Add.");
     await expect(page.locator(".install-hint")).not.toContainText("First open this page in Safari");
-    await expect(page.locator(".install-hint")).toContainText("No Add to Home Screen in the list? Scroll to the bottom, tap Edit Actions and add it.");
-    await expect(page.locator(".install-hint")).toContainText("this page is open inside another app"); // some apps' browsers look just like Safari
+    await expect(page.locator(".install-hint")).toContainText("No Add to Home Screen in the list? Tap Edit Actions at the bottom to add it,");
+    await expect(page.locator(".install-hint")).toContainText("tap the compass icon to open this page in Safari"); // some apps' browsers look just like Safari
     await expect(page.locator(".install-hint").getByRole("button")).toHaveCount(0); // a permanent box: nothing to dismiss, no button Apple won't honor
     await context.close();
   });
