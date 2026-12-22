@@ -82,6 +82,8 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And club files (issue #342): the staff page with its Drawers and Remove asking, the parent's page and Home's card.
  * And the Parents list and a person's page with QuickBooks on and with no books (issue #355), light and dark.
  *
+ * And what making a family or a student inactive says before the press (issue #332), with no books and with QuickBooks on.
+ *
  * And an iPhone's Home Screen steps on the sign-in page and on Display, with the Notifications card's iPhone notice
  * (issue #331).
  */
@@ -306,6 +308,38 @@ test("Make active again on a family and a student, for the owner to look at", as
     await sql`DELETE FROM parent WHERE id = ${ana!.id}`;
     await sql`DELETE FROM student WHERE family_id IN (${gone!.id}, ${here!.id})`;
     await sql`DELETE FROM family WHERE id IN (${gone!.id}, ${here!.id})`;
+  }
+});
+
+/**
+ * What making a family or a student inactive says before the press that does it (issue #332): with no books and, for a
+ * family QuickBooks doesn't have, with it on; then a linked family's and a linked student's. Nothing is made inactive.
+ */
+test("what making a family or a student inactive says, for the owner to look at", async ({ page }, info) => {
+  const [oak] = await sql`INSERT INTO family (name, active) VALUES ('Oakhurst Family', true) RETURNING id`;
+  const [amy] = await sql`INSERT INTO student (name, active, family_id) VALUES ('Amy Oakhurst', true, ${oak!.id}) RETURNING id`;
+  const [linked] = await sql`SELECT family_id FROM accounting_link WHERE customer_id = 'E2E-FAMILY' AND family_id IS NOT NULL`;
+  const ask = async (path: string, name: string, says: string, file: string) => {
+    await page.goto(path);
+    const drawer = page.getByRole("dialog");
+    await drawer.getByRole("button", { name: `Make ${name} inactive`, exact: true }).click();
+    await expect(drawer).toContainText(says);
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/make-inactive-${file}-${info.project.name}.png` });
+  };
+  const ITS = "Its places on shifts that haven't started are freed.", THEIRS = "Their places on volunteer shifts that haven't started are freed.";
+  try {
+    for (const books of ["no-books", "quickbooks"] as const) {
+      await sql`UPDATE setting SET value = ${sql.json(books === "no-books" ? [] : ["quickbooks"])} WHERE key = 'plugins.on'`;
+      await ask(`/staff/roster/${oak!.id as string}?change-here=1`, "Oakhurst Family", `Its season, forms and volunteer credit are kept. ${ITS}`, `family-${books}`);
+      await ask(`/staff/roster/${oak!.id as string}?change-student-here=${amy!.id as string}`, "Amy Oakhurst", THEIRS, `student-${books}`);
+    }
+    await ask(`/staff/roster/${linked!.family_id as string}?change=E2E-FAMILY`, "Quetzalcoatl Family", ITS, "family-linked");
+    await ask(`/staff/roster/${linked!.family_id as string}?change=E2E-S1`, "Xochitl Quetzalcoatl", THEIRS, "student-linked");
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`DELETE FROM student WHERE id = ${amy!.id}`;
+    await sql`DELETE FROM family WHERE id = ${oak!.id}`;
   }
 });
 

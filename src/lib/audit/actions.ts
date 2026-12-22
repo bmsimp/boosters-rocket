@@ -410,6 +410,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "volunteer.credit.remove": "Staff removed volunteer credit",
   "volunteer.reminders.sent": "Volunteer reminders emailed",
   "volunteer.shift.code.renew": "A volunteer shift's check-in code replaced",
+  "volunteer.signup.inactive": "An inactive student's or family's volunteer places freed",
   "volunteer.signup.moved": "A moved student's volunteer sign-ups cancelled",
   "volunteer.signup.remove": "Staff removed a volunteer sign-up",
   "volunteer.event.cancel": "Volunteer event cancelled",

@@ -8,6 +8,7 @@ import { CHALLENGE_SWEEP_JOB, CLEANUP_JOB, removedInAll, runCleanup, sweepExpire
 import { CHALLENGE_SWEEP_MARK, failedLast, markJob, readMark, REMINDERS_MARK, WAITLIST_MARK } from "./marks";
 import { FORMS_JOB, checkOpenForms } from "@/lib/forms/job";
 import { runSignedFormsJobs } from "@/lib/signed-forms/worker";
+import { INACTIVE_PLACES_JOB, freeInactivePlaces } from "@/lib/volunteer/inactive";
 import { REMINDERS_JOB, sendVolunteerReminders } from "@/lib/volunteer/reminders";
 import { WAITLIST_JOB, runWaitlist } from "@/lib/volunteer/waitlist";
 import { DUE_REMINDERS_JOB, sendDueReminders } from "@/lib/seasons/due-reminders";
@@ -86,6 +87,15 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
   } catch {
     await markJob(REMINDERS_MARK, "threw");
     ran.push({ job: REMINDERS_JOB, ok: false });
+  }
+  // The volunteer places of students and families made inactive (src/lib/volunteer/inactive.ts), freed on shifts that
+  // haven't started, before the waitlist's step, which gives each to the next in line. With books or none, and while
+  // volunteering is coming soon. Guarded the same way; in this wake's answer only when it freed some.
+  try {
+    const f = await freeInactivePlaces(() => new Date(now.getTime() + Date.now() - began));
+    if (f.freed > 0) ran.push({ job: INACTIVE_PLACES_JOB, ok: f.failed === 0 });
+  } catch {
+    ran.push({ job: INACTIVE_PLACES_JOB, ok: false });
   }
   // The waitlist for full volunteer shifts (src/lib/volunteer/waitlist.ts): places that opened given to the next in line,
   // and the emails about them, at any hour. Guarded the same way; in this wake's answer only when it did something.

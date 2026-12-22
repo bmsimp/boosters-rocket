@@ -65,6 +65,17 @@ describe("email templates' defaults", () => {
     expect(call(now)).toEqual(call(before));
   });
 
+  it("say why an inactive student's or family's place was freed, and leave the link out for someone who can't sign in (issue #332)", () => {
+    const o = { shift, why: "inactive" as const, contact: "Dana", calendar: "ICS" };
+    const forKid = now.volunteerRemovedMessage(B, "a@x.org", { ...o, who: kid, link: "https://p/v" }).text;
+    expect(forKid).toMatch(/'s place on a shift at .+ has been freed, because .+ is no longer active in the club's records\./);
+    expect(forKid).toContain("If this is a surprise, please contact Dana. Your other sign-ups are here: https://p/v");
+    const own = now.volunteerRemovedMessage(B, "a@x.org", { ...o, who: me, link: null }).text;
+    expect(own).toMatch(/Your place on a shift at .+ has been freed, because your family is no longer active in the club's records\./);
+    expect(own).toContain("If this is a surprise, please contact Dana.");
+    expect(own).not.toContain("Your other sign-ups");
+  });
+
   it("are thirty-two emails, each with a unique key, and every default passes its own check", () => {
     expect(EMAILS).toHaveLength(32);
     expect(new Set(EMAILS.map((e) => e.key)).size).toBe(32);
