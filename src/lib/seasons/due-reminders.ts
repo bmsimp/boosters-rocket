@@ -110,8 +110,8 @@ async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[], 
   if (rows.length === 0) return [];
   const families = await loadSeasonFamilies();
   if (families.length === 0) return [];
-  const covers = await everyCover(rows.filter((x) => x.r.covers === "chosen").map((x) => x.r.id));
-  const requirements = rows.filter((x) => x.r.kind !== "payment" || tracking !== "none").map((x) => toRequirement(x.r, covers.get(x.r.id) ?? []));
+  const covers = await everyCover(rows.map((x) => x.r));
+  const requirements = rows.filter((x) => x.r.kind !== "payment" || tracking !== "none").map((x) => toRequirement(x.r, covers));
   const payments = tracking === "books" && requirements.some((r) => r.kind === "payment");
   // As a parent's page sees it: a payment's amount only from figures read within freshSeconds. A payment with no figures
   // that may be shown has no standing of its own, and reads as "No invoice yet", which sends nothing (paymentVerdict).

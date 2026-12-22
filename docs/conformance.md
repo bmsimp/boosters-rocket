@@ -33,7 +33,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | §6 Roster management | 11 | 0 | 0 | 10 | 0 |
 | §8 Money | 29 | 0 | 0 | 0 | 0 |
 | §9 Forms | 23 | 0 | 0 | 2 | 0 |
-| §10 Seasons | 17 | 1 | 0 | 0 | 0 |
+| §10 Seasons | 18 | 0 | 0 | 0 | 0 |
 | §11 Volunteering | 26 | 0 | 0 | 0 | 0 |
 | §12 Privacy invariants | 9 | 0 | 0 | 0 | 0 |
 | §13 Audit log | 11 | 0 | 0 | 0 | 0 |
@@ -45,7 +45,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | The club store | 48 | 3 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **293** | **9** | **2** | **22** | **8** |
+| **All** | **294** | **8** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -219,7 +219,7 @@ For a linked family, making someone inactive (and a parent's changes) go to Quic
 | 10.1.7 | Applies to each family or each student | Fixed once made | Built | `season-progress.test.ts` "tracks a per-family requirement once for the family and a per-student one for each active student"; `seasons-staff.test.ts` "offers requirements for each student in every club but one with flat books on and no student in the portal"; `parent-home-family.test.ts` "a form the step asks of a student is in To do, which doesn't say there is nothing to sign" |
 | 10.1.8 | Amount: volunteer only, shifts or hours | | Built | `seasons-staff.test.ts` "refuses an amount on a checklist item" |
 | 10.1.9 | Due date: drives reminders and the "due soon" state | Reminders for forms (a schedule), volunteering (nudges), and since step 8 for payment and checklist items: 14 and 3 days before, one email per guardian, family and due date, a payment's amount only from fresh figures and nothing when the figures can't tell it is unpaid | Built | Due words: `seasons-parent.test.ts` "says a due date in words on the club's day". Reminders: `signed-forms-staff.test.ts`, `volunteer-reminders.test.ts` "the nudges before a due date", `src/lib/seasons/due-reminders.ts` and `due-reminder-rules.ts`; `tests/unit/due-reminder-rules.test.ts`, `tests/integration/due-reminders.test.ts` |
-| 10.1.10 | Who it covers: everyone, or a subset by a fixed filter (grade, section) | Everyone or a hand-picked list; a grade or section filter waits on the owner (QuickBooks holds no grade) | Partly built | `seasons-staff.test.ts` "covers everyone, or a list picked from the roster"; `season-progress.test.ts` "covers everyone, or only the chosen list". Roadmap, Waiting on the owner |
+| 10.1.10 | Who it covers: everyone, or a subset by a fixed filter (grade, section) | Everyone, chosen groups of students, or a hand-picked list. Groups staff keep (Drumline, Class of 2030) take the place of the grade or section filter, by the owner's decision of 2026-12-21 (`docs/superpowers/specs/2026-12-21-groups-everywhere-design.md`) | Built | `src/lib/groups/rule.ts`; `requirement-groups.test.ts` "asks each active student in one of its groups, once, and each active family with one, once" and "ask exactly the same people as before, for everyone and for a hand-picked list, with groups beside them"; `seasons-staff.test.ts` "covers everyone, or a list picked from the roster"; `season-progress.test.ts` "covers everyone, or only the chosen list" |
 | 10.2.1 | Form met when its document is completed by the required guardians | | Built | `src/lib/forms/kind.ts`; `season-kinds.test.ts` "meets a form only by its signed document"; `forms-pages.test.ts` "shows on Home and on Season the same words as the Forms page, and done only when the document is complete" |
 | 10.2.2 | Payment met when invoices carrying its item exist and none is open | An invoice dated before the payment's Count invoices from doesn't count (billing spec, section 4, slice B1) | Built | `src/plugins/quickbooks/money/payment-rule.ts`; `tests/unit/money-payment-rule.test.ts`; `tests/integration/payment-requirements.test.ts`. Owner check: the item on real invoice lines |
 | 10.2.3 | Volunteer met by confirmed credit reaching the amount, or a paid buy-out | A staff tick no longer counts (step 5) | Built | `src/lib/volunteer/rules.ts`; `tests/unit/volunteer-rules.test.ts`; `buyouts.test.ts` "reads 'Buy-out invoiced' until the stored figures say its invoice is paid, then 'Paid instead'" |
@@ -595,7 +595,6 @@ Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
 
 | Row | What is missing | Rough size | It would touch |
 |---|---|---|---|
-| 10.1.10 | Coverage by grade or section | Days, and an owner decision first: QuickBooks holds no grade | A data source for grade, `requirement_cover`, the coverage rules and pages |
 | 14.1, 14.4 | A release that publishes its image, and Dependabot's security updates switched on | Owner check | GitHub (the owner's runbook, part 1 items 10 and 11) |
 | 14.6 | Both databases of a full installation restored once (one backup has been restored into a scratch database) | An hour of the owner's | The owner's runbook, part 4 item 18, and its Results table |
 | I.11 | A warning from setup (or a test that holds the runbook's) that a change of `APP_URL` stops every passkey | An hour for a test of the runbook's sentence; more for a warning in setup | `tests/unit/runbooks.test.ts`, or `src/app/setup/` |

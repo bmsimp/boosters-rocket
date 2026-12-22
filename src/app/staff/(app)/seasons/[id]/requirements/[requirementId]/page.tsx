@@ -5,6 +5,9 @@ import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { describeRequirement, getRequirementSetup } from "@/lib/seasons/setup";
 import { candidatesFor, loadSeasonFamilies } from "@/lib/seasons/subjects";
+import { groupChoices } from "@/lib/groups/groups";
+import { groupsOfRequirements } from "@/lib/groups/requirements";
+import { NOBODY_SEEN_WORDS, NOBODY_WORDS, groupsWords } from "@/lib/groups/words";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { CalendarDate } from "@/app/components/calendar-date";
 import { Drawer } from "@/app/components/ui";
@@ -39,6 +42,10 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   const chosen = new Set(r.coveredIds.map(String));
   const onRoster = new Set(candidates.map((c) => String(c.id)));
   const noun = r.appliesTo === "family" ? "families" : "students";
+  // Of a group, only its name and counts: who is in one is for staff who may see the roster, on the group's own page.
+  const [on, offered] = await Promise.all([groupsOfRequirements([r.id]).then((of) => of.get(r.id) ?? []), canChange ? groupChoices({ reach: r.appliesTo, alsoOn: r.id }) : []]);
+  const askedNow = [...chosen].filter((id) => onRoster.has(id));
+  const mayKeepGroups = can(ctx.effective, "Calendar.Groups.ReadWrite") && can(ctx.effective, "Roster.Read");
   // How payments are met now (stage 5's slices P5 and P5b): the books' product or service while an accounting system is
   // on, an amount owed while they are tracked by hand, or nothing while they aren't tracked. A buy-out is billed in the
   // books, so it is offered only while one is on.
@@ -89,14 +96,17 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
 
       <section className="box" aria-labelledby="cover-h"><h2 id="cover-h">Who it is asked of</h2>
         <p>{r.covers === "everyone" ? `Everyone: every ${r.appliesTo === "family" ? "family" : "student"} on the roster.`
-          : `A chosen list: ${[...chosen].filter((id) => onRoster.has(id)).length} of the ${noun} on the roster.`}</p>
+          : r.covers === "groups" ? (on.length ? `${groupsWords(on)}: ${askedNow.length} ${askedNow.length === 1 ? (r.appliesTo === "family" ? "family" : "student") : noun}.` : "No group.")
+          : `A chosen list: ${askedNow.length} of the ${noun} on the roster.`}</p>
+        {r.covers !== "everyone" && families.length > 0 && askedNow.length === 0 && <Notice tone="warning" live="none">{canChange ? NOBODY_WORDS : NOBODY_SEEN_WORDS}</Notice>}
         {r.covers === "chosen" && (
           <ul className="lines">{candidates.filter((c) => chosen.has(String(c.id))).map((c) => (
             <li key={String(c.id)}><div><span className="what">{c.name}</span>{r.appliesTo === "student" && <span className="when">{c.familyName}</span>}</div></li>))}</ul>
         )}
         {canChange && (
           <div className="row-actions"><Drawer param="coverage" label="Change who it is asked of">
-            <CoverageForm covers={r.covers} chosen={[...chosen].filter((id) => onRoster.has(id))} noun={noun}
+            <CoverageForm covers={r.covers} chosen={r.covers === "chosen" ? askedNow : []} noun={noun} everyone={candidates.length}
+              groups={offered} on={on.map((g) => g.id)} mayAddGroup={mayKeepGroups}
               candidates={candidates.map((c) => ({ id: String(c.id), label: r.appliesTo === "student" ? `${c.name} (${c.familyName})` : c.name }))}
               save={setCoverageAction.bind(null, r.id, rosterTag)} />
           </Drawer></div>)}
