@@ -49,7 +49,7 @@ export function PaymentItemForm({ items, chosen, countFrom, save }: {
         </select></label>
       <TextInput ref={date} id="count-from" type="date" label="Count invoices from" value={from} onChange={(e) => setFrom(e.target.value)}
         hint="Older invoices are left out, so last season's don't count as paid. With no date, every invoice counts." error={partDay ? "Enter the whole date, or clear it." : undefined} />
-      <Outcome state={state} />
+      {!partDay && <Outcome state={state} />}
       <button type="button" className="btn btn-outlined" disabled={pending} onClick={press}>{pending ? "Saving…" : "Save product and date"}</button>
     </form>
   );

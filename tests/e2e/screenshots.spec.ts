@@ -620,6 +620,7 @@ test("a payment's Count invoices from, for the owner to look at", async ({ page 
     await page.keyboard.press("Backspace");
     await page.getByRole("button", { name: "Save product and date" }).click();
     await expect(page.getByText("Enter the whole date, or clear it.")).toBeVisible();
+    await expect(page.getByText("Saved.")).toHaveCount(0); // the last save's answer doesn't stand beside it
     await settle(page);
     await page.screenshot(shot("payment-count-from-part", info.project.name));
     const [kept] = await sql`SELECT count_invoices_from::text AS day FROM requirement WHERE id = ${feeId}`;
