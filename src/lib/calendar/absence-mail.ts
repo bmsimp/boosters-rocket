@@ -31,16 +31,16 @@ const ACTOR: Actor = { door: "system", id: null, label: "club calendar mail" };
 
 /**
  * What a new day clears: how many families said, for the day the event is on now, that a student it is for can't make it;
- * how many of those an email reaches (whoever said it isn't blocked and still counts as a guardian of the family); and how
- * many students staff have marked.
+ * the names of those no email reaches (whoever said it is blocked, or no longer counts as a guardian of the family); and
+ * how many students staff have marked.
  */
-export async function clearedByNewDay(tx: Tx, eventId: string): Promise<{ families: number; reached: number; marks: number }> {
-  const [r] = await tx.select({ families: sql<number>`count(distinct ${student.familyId})::int`, reached: sql<number>`count(distinct ${guardian.familyId}) filter (where not ${parent.blocked})::int` }).from(eventAbsence)
+export async function clearedByNewDay(tx: Tx, eventId: string): Promise<{ families: number; unreached: string[]; marks: number }> {
+  const rows = await tx.select({ name: family.name, reached: sql<boolean>`coalesce(bool_or(${guardian.id} is not null and not ${parent.blocked}), false)` }).from(eventAbsence)
     .innerJoin(clubEvent, eq(clubEvent.id, eventAbsence.eventId)).innerJoin(student, eq(student.id, eventAbsence.studentId)).innerJoin(family, eq(family.id, student.familyId))
     .innerJoin(parent, eq(parent.id, eventAbsence.saidBy))
     .leftJoin(guardian, and(eq(guardian.parentId, eventAbsence.saidBy), eq(guardian.familyId, student.familyId), guardianRowCounts(await studentsRuleInForce())))
-    .where(and(eq(eventAbsence.eventId, eventId), isNull(eventAbsence.dayMovedAt), isForStudent()));
-  return { ...r!, marks: await tx.$count(eventAttendance, eq(eventAttendance.eventId, eventId)) };
+    .where(and(eq(eventAbsence.eventId, eventId), isNull(eventAbsence.dayMovedAt), isForStudent())).groupBy(family.id).orderBy(asc(family.name));
+  return { families: rows.length, unreached: rows.filter((r) => !r.reached).map((r) => recordNameWords(r.name, "family")), marks: await tx.$count(eventAttendance, eq(eventAttendance.eventId, eventId)) };
 }
 
 /**

@@ -34,7 +34,7 @@ export function WhoCameForm({ students, save }: { students: Student[]; save: (ro
           {students.map((s) => (
             <label key={s.id} htmlFor={`came-${s.id}`}>
               <input type="checkbox" id={`came-${s.id}`} checked={ticked(s)} onChange={(e) => { const came = e.target.checked; setEdits((now) => ({ ...now, [s.id]: came })); }} />
-              {s.name}{s.out && " (said they can't make it)"}
+              <span>{s.name}{s.out && <span className="who-came-note"> (said they can&apos;t make it)</span>}</span>
             </label>
           ))}
         </fieldset>

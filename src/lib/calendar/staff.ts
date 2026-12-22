@@ -161,6 +161,9 @@ export async function createClubEvent(input: EventInput, o: CalendarOp): Promise
   });
 }
 
+/** A new day that would clear what was said or marked, asked about before it is saved: how many families, who can't be emailed, and how many marks. */
+export type NewDayAsks = { ok: false; errors: string[]; families: number; marks: number; cantEmail: number; cantEmailNames: string[] };
+
 /**
  * Changes one event: never a past one or a cancelled one, and only as it was when the form was opened (`seen`, its
  * `updated_at`). A change of anything a calendar shows of it (shownChanged(): not the note for staff) raises its
@@ -170,10 +173,10 @@ export async function createClubEvent(input: EventInput, o: CalendarOp): Promise
  *
  * A new first day clears what families said of the old one (docs/superpowers/specs/2026-12-22-cant-make-it-design.md,
  * section 3), and each guardian who said it is emailed to be asked again, whatever `email` and the club's switch say.
- * With any to ask, or marks of who came to clear, the change is refused with the count of families (`families`, and `marks`)
+ * With any to ask, or marks of who came to clear, the change is refused with the count of families (`families`, `marks`, and those no email reaches, by name for staff who may see the list: `names`)
  * until that count comes back as `clearing`: what the dialog said is what happens.
  */
-export async function updateClubEvent(id: string, seen: string, input: EventInput, o: CalendarOp & { email?: boolean; clearing?: number }): Promise<Done | { ok: false; errors: string[]; families: number; marks: number }> {
+export async function updateClubEvent(id: string, seen: string, input: EventInput, o: CalendarOp & { email?: boolean; clearing?: number; names?: boolean }): Promise<Done | NewDayAsks> {
   const today = await clubToday();
   const [stored] = await db.select({ startsOn: clubEvent.startsOn }).from(clubEvent).where(eq(clubEvent.id, id));
   const checked = checkEvent(input, today, { repeats: false, startedOn: stored?.startsOn });
@@ -193,10 +196,10 @@ export async function updateClubEvent(id: string, seen: string, input: EventInpu
     const had = (await groupsOf([e.id], tx)).get(e.id) ?? [];
     const moved = whenOrWhereChanged(factsOf(e), checked.value);
     const newDay = e.startsOn !== checked.value.startsOn;
-    const clears = newDay ? await clearedByNewDay(tx, e.id) : { families: 0, reached: 0, marks: 0 };
-    const families = checked.asks.asksAbsence ? clears.families : 0, { marks } = clears;
+    const clears = newDay ? await clearedByNewDay(tx, e.id) : { families: 0, unreached: [], marks: 0 };
+    const families = checked.asks.asksAbsence ? clears.families : 0, unreached = families > 0 ? clears.unreached : [], { marks } = clears;
     if ((families > 0 || marks > 0) && o.clearing !== families) {
-      return { ok: false as const, families, marks, errors: ["Moving the day clears what the club was told about it. Press Save the event again to see it."] };
+      return { ok: false as const, families, marks, cantEmail: unreached.length, cantEmailNames: o.names ? unreached : [], errors: ["Moving the day clears what the club was told about it. Press Save the event again to see it."] };
     }
     const shown = shownChanged({ ...factsOf(e), audience: e.audience, groupIds: had }, { ...checked.value, ...a });
     const [after] = await tx.update(clubEvent).set({ ...checked.value, ...checked.asks, audience: a.audience, revision: shown ? e.revision + 1 : e.revision, updatedAt: new Date() })
@@ -208,9 +211,8 @@ export async function updateClubEvent(id: string, seen: string, input: EventInpu
     const addresses = emailed ? await queueChangeMail(tx, e, after!) : 0;
     await writeAudit({ actor: o.actor, action: "calendar.event.update", permission: o.permission, targetType: "club_event", targetId: e.id, ip: o.ip,
       before: audited(e, had), after: { ...audited(after!, a.groupIds), emailed, addresses, ...(cleared ?? {}) } }, tx);
-    const reached = families > 0 ? clears.reached : 0, missed = families - reached;
-    const asked = (reached > 0 ? ` We're emailing the ${reached === 1 ? "family" : `${reached} families`} who told you, to ask again.` : "")
-      + (missed > 0 ? ` We can't email ${missed === 1 ? "1 family" : `${missed} families`} who told you, so please ask them another way.` : "");
+    const reached = families - unreached.length;
+    const asked = reached > 0 ? ` We're emailing the ${reached === 1 ? "family" : `${reached} families`} who told you, to ask again.` : "";
     return { ok: true as const, message: (emailed ? `Saved. Families see the change on their calendar now, and ${mailedWords(addresses)}.` : "Saved. Families see the change on their calendar now.") + asked };
   });
 }

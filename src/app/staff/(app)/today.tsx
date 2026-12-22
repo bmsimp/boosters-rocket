@@ -32,7 +32,7 @@ export async function TodayBox({ plugin, forms, shifts, events }: { plugin: Home
     detail: "Families see how many places are left; nobody is told who signed up.", href: "/staff/volunteer", link: "Open Volunteering" });
 
   // Today's events that ask, with who can't make them as a count (docs/superpowers/specs/2026-12-22-cant-make-it-design.md).
-  for (const e of out) items.push({ key: `absent-${e.id}`, words: `${e.title} today: ${e.out} can't make it`, detail: "Families told you on the event.", href: `/staff/calendar/${e.id}`, link: "Open the event", tone: "info" });
+  for (const e of out) items.push({ key: `absent-${e.id}`, words: `${e.title} today: ${e.out} can't make it`, detail: "See who on the event's page.", href: `/staff/calendar/${e.id}`, link: "Open the event", tone: "info" });
 
   return (
     <Card title="Today" titleId="today-h">

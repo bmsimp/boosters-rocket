@@ -1,9 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
+import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { saveAttendance, type Mark } from "@/lib/calendar/attendance";
-import { cancelClubEvent, createClubEvent, updateClubEvent } from "@/lib/calendar/staff";
+import { cancelClubEvent, createClubEvent, updateClubEvent, type NewDayAsks } from "@/lib/calendar/staff";
 import { CANCEL_WORDS_MAX, DETAILS_MAX, GROUPS_MAX, type EventInput } from "@/lib/calendar/rules";
 
 // Adding, changing and cancelling the club's events needs the one permission; seeing them needs Calendar.Event.Read.
@@ -48,10 +49,10 @@ export const createClubEventAction = staffAction(WRITE, async (ctx, fields: unkn
  * families to be emailed about a new day, time or place; the write reads the club's switch again. `clearing` is how many
  * families' answers the dialog said a new day clears: the write refuses, with the count, until it is the count now.
  */
-export const updateClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, seen: unknown, fields: unknown, email?: unknown, clearing?: unknown): Promise<Done | { ok: false; errors: string[]; families: number; marks: number }> => {
+export const updateClubEventAction = staffAction(WRITE, async (ctx, eventId: unknown, seen: unknown, fields: unknown, email?: unknown, clearing?: unknown): Promise<Done | NewDayAsks> => {
   const input = eventOf(fields);
   if (!isUuid(eventId) || !str(seen, 40) || !input || (email !== undefined && typeof email !== "boolean") || (clearing !== undefined && !Number.isSafeInteger(clearing))) return NOT_FROM_PAGE;
-  const r = await updateClubEvent(eventId, seen, input, { ...op(ctx), email: email === true, clearing: clearing as number | undefined });
+  const r = await updateClubEvent(eventId, seen, input, { ...op(ctx), email: email === true, clearing: clearing as number | undefined, names: can(ctx.effective, "Calendar.Attendance.Read") });
   if (!r.ok) return r;
   refresh();
   return r;

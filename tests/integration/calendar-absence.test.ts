@@ -271,14 +271,19 @@ describe("a moved day", () => {
     expect(JSON.stringify(mail.outbox)).not.toContain(REASON);
   });
 
-  it("says so when nobody who told the club can be emailed any more", async () => {
+  it("says before the move when a family can't be emailed any more, by name only to staff who may see who is out", async () => {
     asStaff(dana);
     const id = ((await createClubEventAction(form())) as { eventId: string }).eventId;
     await say(id); await say(id, barnaby, b);
     await db.update(parent).set({ blocked: true }).where(eq(parent.id, a.identity.parentId));
     asStaff(dana);
-    const r = await updateClubEventAction(id, await seenOf(id), form({ startsOn: daysAfter(today, 5) }), false, 2);
-    expect(r).toMatchObject({ ok: true, message: expect.stringContaining("We're emailing the family who told you, to ask again. We can't email 1 family who told you, so please ask them another way.") });
+    const moved = form({ startsOn: daysAfter(today, 5) });
+    expect(await updateClubEventAction(id, await seenOf(id), moved)).toMatchObject({ ok: false, families: 2, cantEmail: 1, cantEmailNames: [FAMILY_A.family.name] });
+    // Someone who may change events but not see who is out is told how many, never which.
+    asStaff(await staffWith("eve@club.example", "Eve Events", ["Calendar.Event.ReadWrite", "Calendar.Event.Read"]));
+    expect(await updateClubEventAction(id, await seenOf(id), moved)).toMatchObject({ ok: false, cantEmail: 1, cantEmailNames: [] });
+    asStaff(dana);
+    expect(await updateClubEventAction(id, await seenOf(id), moved, false, 2)).toMatchObject({ ok: true, message: expect.stringMatching(/We're emailing the family who told you, to ask again\.$/) });
     expect(await sendAbsenceMail()).toMatchObject({ sent: 1 });
     expect(mail.outbox.map((m) => m.to)).toEqual([FAMILY_B.parent.email]);
   });
@@ -354,7 +359,7 @@ describe("who came", () => {
     await db.insert(eventAbsence).values({ eventId: id, studentId: aurelio as never, saidBy: a.identity.parentId });
     expect(await staffPage(id)).toContain("Mark who came");
     const page = await renderPage(WhoCamePage, { params: { id } });
-    expect(page).toContain(`${AURELIO} (said they can&#x27;t make it)`);
+    expect(page).toContain(`${AURELIO}<span class="who-came-note"> (said they can&#x27;t make it)</span>`);
     expect(page.match(/type="checkbox"[^>]*checked=""/g)).toHaveLength(3);
     const all = (await db.select({ id: student.id }).from(student)).map((s) => String(s.id));
     expect(await saveAttendanceAction(id, all.map((s) => row(s, s !== aurelio, s !== aurelio)))).toEqual({ ok: true, message: "Saved. 3 of 4 came." });
