@@ -17,6 +17,7 @@ import { seedDevice, seedPassword } from "./signin-links";
 import { seedTwoFamilyMessages, type FamilyMessages } from "./messages";
 import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
 import { seedTwoFamilyStore, type FamilyStore } from "./store";
+import { seedTwoFamilyGuardianRequests, type FamilyGuardianRequests } from "./guardian-requests";
 
 /** The password proveRecently() gives a person who has none: the door helper's (DOOR_PASSWORD, tests/helpers/parent-door.ts). */
 export const PROVEN_PASSWORD = "the parents' long test password";
@@ -67,6 +68,8 @@ export type SeededParent = {
   calendar?: FamilyCalendar & { everyoneId: string };
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
   store?: FamilyStore;
+  /** With seedTwoFamilies(): this parent's requests for another guardian, one waiting and one declined with a note for staff (tests/helpers/guardian-requests.ts). */
+  requests?: FamilyGuardianRequests;
 };
 
 /**
@@ -279,6 +282,10 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
   a.store = store.a; a.markers.push(...store.a.markers); a.season.staffOnly.push(...store.a.staffOnly);
   b.store = store.b; b.markers.push(...store.b.markers); b.season.staffOnly.push(...store.b.staffOnly);
+  // Each parent has asked the club to add another guardian: one ask waits, one was declined with a note for staff.
+  const requests = await seedTwoFamilyGuardianRequests(a.identity, b.identity, messages.staffId);
+  a.requests = requests.a; a.markers.push(...requests.a.markers); a.season.staffOnly.push(...requests.a.staffOnly);
+  b.requests = requests.b; b.markers.push(...requests.b.markers); b.season.staffOnly.push(...requests.b.staffOnly);
   return { a, b };
 }
 

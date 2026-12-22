@@ -3,11 +3,13 @@ import { canChangeMyEmail } from "@/lib/parents/email-change";
 import { hasAuthenticator } from "@/lib/parents/authenticator";
 import { hasPasskey } from "@/lib/parents/passkeys";
 import { howYouSignIn } from "@/lib/parents/signin-settings-copy";
+import { myGuardianRequests } from "@/lib/parents/guardian-requests";
 import { getParentSettings } from "@/lib/parents/settings";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { myFamilyNames } from "@/lib/parents/my-family-names";
 import { getClubSettings } from "@/lib/settings/club";
 import { Card, KeyValue, LinkButton, PageHeader } from "../../components/ui";
+import { GuardianAsks } from "./guardian-asks";
 import { DetailsBox, NotSetUpBox, StudentsBox } from "../family-boxes";
 
 export const metadata = { title: "Family" };
@@ -15,7 +17,7 @@ export const metadata = { title: "Family" };
 const AND = new Intl.ListFormat("en-US", { style: "long", type: "conjunction" });
 
 /**
- * Family: the family's name, its students (a List), the parent's own details, the families they can switch between
+ * Family: the family's name, its students (a List), the parent's own details, asking for another guardian, the families they can switch between
  * (each named, choice 10 of the runbook's choices to confirm, decided 2026-12-08), and their account with the way to
  * their sign-in settings. Each region is a Card; nothing is a card inside a card.
  */
@@ -24,8 +26,8 @@ export default async function FamilyPage() {
   const many = ctx.families.length > 1;
   // The person's own families come from the session (their open guardian rows), never from the page, and each is named
   // from the app's own record through the person's own row (myFamilyNames()), the way the chooser names them.
-  const [family, club, ownEmail, app, passkey, settings, names] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
-    hasPasskey(ctx.parentId), getParentSettings(), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null]);
+  const [family, club, ownEmail, app, passkey, settings, asks, names] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
+    hasPasskey(ctx.parentId), getParentSettings(), myGuardianRequests({ familyId: ctx.familyId, parentId: ctx.parentId }), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null]);
   const others = names ? ctx.families.filter((f) => f.guardianId !== ctx.guardianId).map((f) => names.get(f.guardianId)).filter((n): n is string => !!n) : [];
   return (
     <main className="wrap single family-page">
@@ -34,6 +36,11 @@ export default async function FamilyPage() {
         <>
           {family.students && <StudentsBox students={family.students} />}
           <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} ownEmail={ownEmail && "below"} showEmail={false} />
+          {/* This person's own asks alone: never the family's other guardians, nor that another of them asked. */}
+          <Card className="guardian-asks" title="Add another guardian" titleId="ask-h" description="Another parent or guardian can have their own sign-in. The club checks each request first.">
+            <GuardianAsks familyName={family.name} clubEmail={club.treasurerEmail}
+              asks={asks.map((a) => ({ id: a.id, name: a.name, state: a.state, askedAt: a.askedAt.toISOString() }))} />
+          </Card>
         </>
       ) : <NotSetUpBox treasurerEmail={club.treasurerEmail} />}
       {names && (

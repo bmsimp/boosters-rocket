@@ -2419,3 +2419,38 @@ export const qboStoreInvoice = pgTable("qbo_store_invoice", {
   check("qbo_store_invoice_made", sql`${t.state} in ('being_invoiced', 'refused', 'stuck', 'ended', 'voided') or ${t.invoiceQboId} is not null`),
   check("qbo_store_invoice_pay_url", sql`${t.payUrl} is null or (${t.payUrl} like 'https://%' and char_length(${t.payUrl}) <= 2000)`),
 ]);
+
+/** Where a parent's ask for another guardian stands (src/lib/parents/guardian-requests.ts). */
+export const GUARDIAN_REQUEST_STATES = ["waiting", "added", "declined", "taken_back"] as const;
+export type GuardianRequestState = (typeof GUARDIAN_REQUEST_STATES)[number];
+
+/**
+ * A parent's ask for another guardian of their family (docs/superpowers/specs/2026-12-21-guardian-requests-design.md):
+ * the family and who asked, both the session's, and the name and address they typed. It gives nobody anything: staff
+ * add the person (addGuardian()) or decline, or the parent takes it back. `note` is staff's, about a decline, and is
+ * never sent to a parent. The clean-up deletes one 90 days after it was answered or taken back; a waiting one stays.
+ * Nothing here is keyed by a QuickBooks id: a change of company clears nothing.
+ */
+export const guardianRequest = pgTable("guardian_request", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  askedBy: uuid("asked_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  email: text("email").notNull(), // as normalizeEmail() leaves it
+  state: text("state", { enum: GUARDIAN_REQUEST_STATES }).notNull().default("waiting"),
+  note: text("note"),
+  answeredBy: uuid("answered_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  answeredAt: timestamp("answered_at", { withTimezone: true }), // when it stopped waiting, taken back included
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("guardian_request_waiting_uq").on(t.familyId, t.askedBy, t.email).where(sql`${t.state} = 'waiting'`),
+  index("guardian_request_asked_ix").on(t.familyId, t.askedBy, t.createdAt),
+  index("guardian_request_state_ix").on(t.state, t.createdAt),
+  check("guardian_request_state", sql`${t.state} in ('waiting', 'added', 'declined', 'taken_back')`),
+  check("guardian_request_name_length", sql`char_length(${t.name}) between 1 and 100`),
+  check("guardian_request_email_length", sql`char_length(${t.email}) between 3 and 320`),
+  check("guardian_request_answered_at", sql`(${t.state} = 'waiting') = (${t.answeredAt} is null)`),
+  check("guardian_request_answered_by", sql`(${t.state} in ('added', 'declined')) = (${t.answeredBy} is not null)`),
+  check("guardian_request_note", sql`${t.note} is null or ${t.state} = 'declined'`),
+  check("guardian_request_note_length", sql`${t.note} is null or char_length(${t.note}) between 1 and 500`),
+]);

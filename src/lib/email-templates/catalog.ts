@@ -1,6 +1,7 @@
 import { bigCode, esc, lineHtml, lines, mailHtml, mailText, PARAGRAPH, type Block, type Brand, type Line } from "./frame";
 import { checkTemplate, doc, field, fixedPart, para, renderBody, renderSubject, type TemplateDoc, type TemplateRules } from "./body";
 import type { MailAttachment, MailMessage } from "@/lib/mail/types";
+import { QUESTIONS, requestAddedWords, requestDeclinedWords, WRITE_TO_THE_CLUB } from "@/lib/parents/guardian-request-words";
 
 /*
  * Every email the portal sends to a family, as a template (docs/superpowers/specs/2026-11-28-email-templates-design.md):
@@ -302,6 +303,22 @@ export const staffEmailNotice: EmailDef<Record<string, never>> = {
   sample: () => ({}),
 };
 
+type RequestAnswerData = { name: string; added: boolean; link: string };
+export const guardianRequestAnswered: EmailDef<RequestAnswerData> = {
+  key: "guardian_request_answered", group: "Sign-in", title: "Your request was answered", sentWhen: "When staff add or decline another guardian a parent asked for.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    // The words of the parent's own card on Family.
+    { id: "answer", label: "the club's answer", render: (o) => lines([o.added ? requestAddedWords(o.name) : `${requestDeclinedWords(o.name)} ${QUESTIONS} ${WRITE_TO_THE_CLUB}.`]) },
+    { id: "link", label: "the way to their Family page", render: (o) => lines(["Your Family page shows it too:", { link: o.link }]) },
+  ],
+  links: false,
+  subject: { default: "Your request was answered" },
+  body: doc(fixedPart("answer"), fixedPart("link")),
+  sample: (b) => ({ name: "Sam Rivera", added: true, link: sampleLink(b, "/family") }),
+};
+
 /**
  * The name of the family an email is about, as its record holds it: offered only by the four emails about one family
  * (Signed copy, Please sign, Volunteering due, Something's due). Null when the record has no name, so a paragraph that
@@ -570,7 +587,7 @@ export const calendarEventChanged: EmailDef<EventChangedData> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
-  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, staffSetup,
+  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, staffSetup,
   formReminder, formCopy,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged,

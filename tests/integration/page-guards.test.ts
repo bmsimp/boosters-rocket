@@ -256,6 +256,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/books/no-family", names: "all", why: "the customers no family is linked to read every customer of the roster cache, and 'Create a family from this' makes a family of any of them" },
   { module: "@/lib/parents/guardians", names: "all", why: "staff add, remove and reinstate guardians: it gives any address a sign-in for any family" },
   { module: "@/lib/families/guardian-events", names: "all", why: "a guardian's save's event (records.events, slice P6): its handler queues writes to the books for any guardian row of any family" },
+  { module: "@/lib/parents/guardian-request-answers", names: "all", why: "staff answer a parent's request for another guardian: it reads every family's requests, whoever has the address asked for and the staff note, and its add gives an address a family's sign-in" },
   { module: "@/lib/parents/people", names: "all", why: "staff block and rename people: a rename starts sends to QuickBooks for each membership's Parent customer (stage 3's slice 9h)" },
   ...["links", "setup", "passkey-signin", "state", "switch", "ways-in", "last-admin", "list", "release", "copy", "webauthn-input"].map((m) => (
     { module: `@/lib/staff/signin/${m}`, names: "all" as const, why: "staff portal sign-in: the staff door's own, never the parents' (issue #312)" })),
@@ -521,6 +522,9 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/push/keys.ts",
   "src/lib/push/rules.ts",
   "src/lib/parents/my-family.ts",
+  // A parent's own requests for another guardian of the session's family, and the words of an answered one (issue #275).
+  "src/lib/parents/guardian-requests.ts",
+  "src/lib/parents/guardian-request-words.ts",
   "src/lib/parents/contact-edits.ts",
   // A club message's body, checked and drawn: the staff form and pages and the parent pages (club messages, slice 3) read it.
   "src/lib/messages/body.ts",
