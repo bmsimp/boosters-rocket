@@ -17,7 +17,7 @@ async function PaidByBox({ requirementId, appliesTo, rosterTag, canChange }: Req
   return (
     <section className="box" aria-labelledby="item-h"><h2 id="item-h">Paid by</h2>
       <p>{item
-        ? <>Met for {appliesTo === "family" ? "a family when its invoices" : "a student when the invoices raised on that student"} carrying <b>{item.name ?? `the QuickBooks product or service numbered ${item.qboId}`}</b> are all paid. Parents read &ldquo;Paid&rdquo;, &ldquo;Not paid yet&rdquo; with what is left to pay, or &ldquo;No invoice yet&rdquo;.{countFrom && <> Invoices dated before <CalendarDate iso={countFrom} /> don&apos;t count.</>}</>
+        ? <>Met for {appliesTo === "family" ? "a family when its invoices" : "a student when the invoices raised on that student"} carrying <b>{item.name ?? `the QuickBooks product or service numbered ${item.qboId}`}</b>{countFrom && <>, dated <CalendarDate iso={countFrom} /> or later,</>} are all paid. Parents read &ldquo;Paid&rdquo;, &ldquo;Not paid yet&rdquo; with what is left to pay, or &ldquo;No invoice yet&rdquo;.</>
         : <>No product or service is chosen yet, so it reads &ldquo;No invoice yet&rdquo; for everyone.</>}</p>
       {item && !item.active && <p className="hint">It isn&apos;t an active product or service in the list last read from QuickBooks.</p>}
       {canChange && (

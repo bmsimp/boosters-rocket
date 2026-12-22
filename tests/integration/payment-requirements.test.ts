@@ -342,7 +342,7 @@ describe("staff choose the product or service from QuickBooks", () => {
     for (const bad of [undefined, null, BAND_FEE, []]) expect(await chooseItemAction(band, tag, bad as never)).toEqual(BROWSER);
     expect(await fromOf()).toBe("2027-05-01");
     const page = async () => renderPage(RequirementPage, { params: { id: fall.seasonId, requirementId: band } });
-    expect(textOf(await page())).toContain("Invoices dated before 2027-05-01 don't count.");
+    expect(textOf(await page())).toMatch(/when its invoices carrying .*, dated 2027-05-01 or later, are all paid\./);
     // Each part is saved alone: a page drawn before the other changed never puts it back.
     await readItemsAction();
     expect(await chooseItemAction(band, tag, { itemQboId: UNIFORM })).toEqual({ ok: true, message: "Saved." });
@@ -353,7 +353,7 @@ describe("staff choose the product or service from QuickBooks", () => {
     expect(await chooseItemAction(band, tag, { countFrom: null })).toEqual({ ok: true, message: "Saved." });
     expect(await itemOf(band)).toBe(UNIFORM);
     expect(await fromOf()).toBeNull();
-    expect(textOf(await page())).not.toContain("Invoices dated before");
+    expect(textOf(await page())).not.toContain("or later, are all paid");
   });
 
   it("a payment staff add counts from today by the club's calendar; another kind has no such day", async () => {

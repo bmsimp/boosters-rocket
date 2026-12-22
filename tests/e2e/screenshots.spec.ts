@@ -611,10 +611,19 @@ test("a payment's Count invoices from, for the owner to look at", async ({ page 
       await box.getByLabel("Count invoices from").fill("2027-05-01");
       await box.getByRole("button", { name: "Save product and date" }).click();
       await expect(box.getByText("Saved.")).toBeVisible();
-      await expect(box.getByText(/^Met for a family .* Invoices dated before .* don't count\.$/)).toBeVisible();
+      await expect(box.getByText(/^Met for a family .* dated .* or later, are all paid\./)).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`payment-count-from-${scheme}`, info.project.name));
     }
+    // A day only partly typed is refused beside its field, and nothing is saved.
+    await page.getByLabel("Count invoices from").focus();
+    await page.keyboard.press("Backspace");
+    await page.getByRole("button", { name: "Save product and date" }).click();
+    await expect(page.getByText("Enter the whole date, or clear it.")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("payment-count-from-part", info.project.name));
+    const [kept] = await sql`SELECT count_invoices_from::text AS day FROM requirement WHERE id = ${feeId}`;
+    expect(kept!.day).toBe("2027-05-01");
     await sql`UPDATE requirement SET count_invoices_from = NULL WHERE id = ${feeId}`;
     await page.reload();
     await expect(page.getByLabel("Count invoices from")).toHaveValue("");
