@@ -1,7 +1,7 @@
 # Parents can read the portal in Spanish — design
 
-**Status:** the owner answered its nine first questions on 2026-12-22 (section 1). Section 16 holds three more, each with a
-recommendation. Building waits until every family has been welcomed (the launch map, #204).
+**Status:** the owner answered its nine first questions on 2026-12-22 (section 1), and three
+more the same day (section 16), with the words in section 15. Building waits until every family has been welcomed (the launch map, #204).
 **Issue:** #347.
 **Mock:** `design/mocks/spanish/index.html` (sign-in, Display, Home, Payments and a form's page in both languages; the staff
 mark on a guardian; an email's Spanish words), at 390 and 1440 wide, with the real words.
@@ -76,7 +76,7 @@ The rules for the build:
 At `finishParentSignin()`, in its transaction and under the person's lock, for someone with no choice of their own saved:
 
 - a language pressed on this device is saved as their own choice;
-- otherwise, with no staff mark and a Spanish browser, Spanish is saved as `browser`, so their emails follow (question 1).
+- otherwise, with no staff mark and a Spanish browser, Spanish is saved as `browser`, so their emails follow (section 16, answer 1).
 
 It sets no cookie, never refuses a sign-in and never changes the answer. Parents who stay signed in for weeks get the same
 save after the daily renewal in `getParentState()`, as a statement of its own once the renewal has finished, because the
@@ -92,6 +92,9 @@ Two guardians who share a device can carry one's press into the other's first si
 - A guardian's page (`/staff/parents/[id]`) gains a **Language** card: one tick, **They read Spanish**, and **Save the
   language**. Permission `Parents.ReadWrite`, the page's own.
 - Adding a guardian has the same tick (`Roster.Family.ReadWrite`), so the welcome is Spanish from the first.
+- The Parents list gains ticks (`DataTable`'s selection) to mark many guardians at once, with the same permission. The server
+  checks every id again, leaves out anyone who chose for themself and says how many it left out, and writes one audit row for
+  each guardian marked. Its mock and words go to the owner before L8 is built.
 - Once the parent has chosen for themself the card is a line of words, and the server refuses a change.
 - Where the portal noted a Spanish browser (section 4) the tick is on, with a line saying why. Staff can still change it.
 - Taking the tick off clears the language. A Spanish browser is noted again at the next sign-in.
@@ -229,7 +232,7 @@ Building starts once #204 is finished. Each slice is the owner's to merge.
 | **L5** | Calendar and messages | L1 |
 | **L6** | Payments, buy-outs, the store and its plugins | L3; the QuickBooks and Square answers |
 | **L7** | Emails, pushes, the calendar feed, staff's Spanish words for an email, the second migration | L2 to L6, whose words the emails share |
-| **L8** | The staff mark, the welcome line, the offline and error pages, and opening it to parents | All of them; every care word read by the fluent person; the owner's walk through in Spanish |
+| **L8** | The staff mark, on one guardian and on many at once, the welcome line, the offline and error pages, and opening it to parents | All of them; every care word read by the fluent person; the owner's walk through in Spanish; his yes to the mock of the Parents list's ticks |
 
 The fluent person can read each slice's list as it merges, or all of it before L8. By a rough count there are 1,150 pieces
 of text to move, before shared modules and plugins.
@@ -411,10 +414,10 @@ comes with its slice, listed the same way.
 | The offline page | The portal needs a connection to load. Check your Wi-Fi or mobile data, then try again. | El portal necesita conexión para abrirse. Revise su wifi o sus datos móviles e inténtelo de nuevo. |  |
 | The offline page | Try again | Intentar de nuevo |  |
 
-## 16. Questions for the owner
+## 16. The owner's later answers
 
-| # | Question | Recommendation |
+| # | Question | His answer (2026-12-22) |
 | --- | --- | --- |
-| 1 | When a parent never chose a language but their browser is Spanish, should their emails be Spanish too? | **Yes.** The pages already are, and a mail in the other language would be odd. They can change it on Display |
-| 2 | Should staff be able to mark many guardians at once, by ticks on the Parents list? | **Not at first.** By the time this is built every family has been welcomed, and the browser and the switch cover most. Add it if staff ask |
-| 3 | May the Spanish welcome carry one English line, as the English one carries a Spanish line? | **Yes.** Staff can mark the wrong person, and that line is the way back |
+| 1 | When a parent never chose a language but their browser is Spanish, should their emails be Spanish too? | **Yes.** They can change it on Display |
+| 2 | Should staff be able to mark many guardians at once, by ticks on the Parents list? | **Yes, include it**, in L8, with a mock for him first |
+| 3 | May the Spanish welcome carry one English line, as the English one carries a Spanish line? | **Yes** |
