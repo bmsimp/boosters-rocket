@@ -34,7 +34,7 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And the Families pages with no books (stage 5's slice P2), and the staff menu and Integrations with no books (slice
  * P3), at both widths.
  *
- * And the parent's Home with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
+ * And the parent's Home and Family with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
  *
  * And email templates (docs/superpowers/specs/2026-11-28-email-templates-design.md): Settings › Emails, one email open
  * (Please sign) with its editor, preview and fields, its Insert field menu open, and a sign-in email (Reset your
@@ -60,6 +60,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
+ *
+ * And an iPhone's Home Screen steps on the sign-in page and on Display, with the Notifications card's iPhone notice
+ * (issue #331).
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -285,17 +288,24 @@ test("Make active again on a family and a student, for the owner to look at", as
   }
 });
 
-/** The parent's Home with no books (stage 5's slice P4): QuickBooks turned off for the picture, and on again after. */
-test("the parent's Home and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
+/**
+ * The parent's Home and Family with no books (stage 5's slice P4, and issue 248): QuickBooks turned off and the stored
+ * membership shape taken away for the pictures, as in a club that never had books, and both put back after.
+ */
+test("the parent's Home, Family and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
   await context.addCookies([parentSessionCookie()]);
   await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  const [shape] = await sql`DELETE FROM setting WHERE key = 'membership.shape' RETURNING value`;
   try {
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
-    await settle(page);
-    await page.screenshot(shot("no-books-parent-home", info.project.name));
+    for (const [path, name] of [["/", "no-books-parent-home"], ["/family", "no-books-parent-family"]] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
+      await settle(page);
+      await page.screenshot(shot(name, info.project.name));
+    }
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    if (shape) await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
   }
 });
 
@@ -1108,6 +1118,27 @@ test("the Display page's notifications card, off and on, for the owner to look a
     }
   } finally {
     await sql`DELETE FROM push_subscription WHERE endpoint = ${"https://fcm.googleapis.com/fcm/send/e2e-screenshot"}`;
+  }
+});
+
+test("an iPhone's Home Screen steps on the sign-in page and on Display, for the owner to look at", async ({ browser }, info) => {
+  const context = await browser.newContext({ viewport: info.project.use.viewport!, userAgent: IPHONE_SAFARI });
+  try {
+    const page = await context.newPage();
+    const picture = async (name: string, address: string) => {
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(address);
+        await expect(page.getByRole("heading", { name: "Add the portal to your home screen" })).toBeVisible();
+        await settle(page);
+        await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+      }
+    };
+    await picture("iphone-steps-sign-in", "/sign-in");
+    await cantNotify(context); // signs the parent in too, so the sign-in page comes first
+    await picture("iphone-steps-display", "/display");
+  } finally {
+    await context.close();
   }
 });
 

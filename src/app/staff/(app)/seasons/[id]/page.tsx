@@ -9,7 +9,7 @@ import { partsInUse } from "@/lib/settings/parts";
 import { formatMoney } from "@/lib/cents";
 import { stepsOutOfOrder } from "@/lib/seasons/progress";
 import { describeRequirementAlone, getSeasonSetup } from "@/lib/seasons/setup";
-import { coveredBy, loadSeasonFamilies, rosterListsNoStudents } from "@/lib/seasons/subjects";
+import { coveredBy, loadSeasonFamilies, noStudentsToAsk } from "@/lib/seasons/subjects";
 import { groupsOfRequirements } from "@/lib/groups/requirements";
 import { NOBODY_SEEN_WORDS, NOBODY_WORDS, groupsWords } from "@/lib/groups/words";
 import { CalendarDate } from "@/app/components/calendar-date";
@@ -50,8 +50,8 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   const dated = season.steps.some((s) => s.startsOn !== null || s.endsOn !== null);
   // The current step follows the order of the steps, so one dated out of turn is passed over: staff are told which.
   const outOfOrder = stepsOutOfOrder(season.steps).map((i) => season.steps[i]!.name);
-  // A club whose roster lists no students is offered only requirements for each family: one for each student would be asked of nobody.
-  const perStudent = canChange ? !(await rosterListsNoStudents()) : true;
+  // A club whose members are their own families, with no student in the portal, is offered only requirements for each family: one for each student would be asked of nobody.
+  const perStudent = canChange ? !(await noStudentsToAsk()) : true;
   // One asked of a list or of groups may be asked of nobody now: its row says so. With no family at all, every one is.
   const some = season.steps.flatMap((s) => s.requirements).filter((r) => r.covers !== "everyone");
   const [groupsOn, families] = await Promise.all([groupsOfRequirements(some.map((r) => r.id)), some.length ? loadSeasonFamilies() : []]);
