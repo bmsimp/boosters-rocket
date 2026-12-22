@@ -1,6 +1,6 @@
 # A waitlist for a full volunteer shift — design
 
-**Status:** approved by the owner on 2026-12-21, with his answers in section 11. Nothing is built. The mock is `design/mocks/waitlist/index.html` (open it
+**Status:** approved by the owner on 2026-12-21, with his answers in section 11. Built 2026-12-22 (issue #258), both slices of section 10. The mock is `design/mocks/waitlist/index.html` (open it
 from a checkout).
 **Asked for by:** the owner, 2026-12-21: include it now, spec first (issue #258; the research is #256).
 **Overrides:** the v1 spec, section 11.2, "A full shift is full. There is no waitlist in v1."
