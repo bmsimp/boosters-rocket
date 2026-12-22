@@ -6,7 +6,7 @@ import { family, student } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
 import { isCovered, type Requirement } from "./progress";
-import { recordLinks } from "@/plugins";
+import { accountingOn, recordLinks } from "@/plugins";
 
 /**
  * A family as the season keeps it: the app's own record of the family and its students (stage 3 of the app-owned
@@ -103,11 +103,13 @@ export function coveredBy(requirement: Requirement, families: readonly SeasonFam
 }
 
 /**
- * True when the club's membership shape is set and lists no students (members who are their own families, or families
- * with no student type): a requirement asked of each student would then be asked of nobody. False while there is no
- * shape yet, so a season can be set up before the roster is.
+ * True when a requirement asked of each student could be asked of nobody: an accounting plugin is on, its books are
+ * flat (members are their own families), and the portal has no active student. False everywhere else, before any
+ * student is added too, so a season can be set up first. A shape left stored by books turned off says nothing here.
  */
-export async function rosterListsNoStudents(): Promise<boolean> {
-  const shape = await recordLinks().shape();
-  return shape !== null && (shape.kind === "flat" || shape.studentTypeId === null);
+export async function noStudentsToAsk(): Promise<boolean> {
+  const [books, shape] = await Promise.all([accountingOn(), recordLinks().shape()]);
+  if (books === null || shape?.kind !== "flat") return false;
+  const [any] = await db.select({ id: student.id }).from(student).where(eq(student.active, true)).limit(1);
+  return any === undefined;
 }

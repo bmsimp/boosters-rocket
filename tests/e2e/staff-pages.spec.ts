@@ -38,7 +38,7 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/forms/evidence/[id]": [{ from: "/staff/forms", links: ['a[href^="/staff/forms/evidence/"]'] }],
   "/staff/forms/requests/[id]": [{ from: "/staff/forms", links: ['a[href^="/staff/forms/requests/"]'] }],
   "/staff/calendar/[id]": [{ path: `/staff/calendar/${E2E_CALENDAR.game}` }, { path: `/staff/calendar/${E2E_CALENDAR.meeting}` }],
-  "/staff/calendar/groups/[id]": [{ path: `/staff/calendar/groups/${E2E_CALENDAR.ownGroup}` }],
+  "/staff/groups/[id]": [{ path: `/staff/groups/${E2E_CALENDAR.ownGroup}` }],
   "/staff/messages/[id]": [{ path: `/staff/messages/${E2E_MESSAGE.id}` }],
   "/staff/messages/[id]/edit": [{ path: `/staff/messages/${E2E_MESSAGE.id}/edit` }],
   "/staff/settings/emails/[key]": ["form_reminder", "signin_code"].map((key) => ({ path: `/staff/settings/emails/${key}` })),
@@ -69,11 +69,11 @@ async function withStore<T>(key: string | undefined, measure: () => Promise<T>):
 }
 
 /**
- * A plugin's page that is Not found in the seed, where the plugin is off: Square settings, there only while the club's
- * store is in Square. tests/e2e/screenshots.spec.ts opens it with the store turned to Square, at 390 and 1440, and
- * checks there that it doesn't scroll sideways.
+ * Pages that are Not found in the seed: Square settings, there only while the club's store is in Square (opened by
+ * tests/e2e/screenshots.spec.ts with the store turned to Square, which checks there that it doesn't scroll sideways), and
+ * Add families from a spreadsheet, there only with no books (tests/e2e/roster-import.spec.ts, which checks the same).
  */
-const OFF_IN_SEED = ["/staff/settings/square"];
+const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import"];
 
 const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`)).filter((r) => !OFF_IN_SEED.includes(r));
 const visitsOf = (route: string): Visit[] => VISITS[route] ?? (route.includes("[") ? [] : [{ path: route }]);

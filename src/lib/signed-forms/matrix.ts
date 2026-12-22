@@ -74,7 +74,7 @@ export async function loadMatrix(filter: MatrixFilter): Promise<Matrix | null> {
   const formRows = await seasonForms(s.id);
   const ids = formRows.map((f) => f.row.id);
   const [subjects, covers, waivers, requests] = await Promise.all([
-    loadSeasonFamilies(), everyCover(ids),
+    loadSeasonFamilies(), everyCover(formRows.map((f) => f.row)),
     everyRecorded(ids).then((rows) => rows.filter((w) => w.waivedAt !== null)),
     ids.length ? db.select({ id: signatureRequest.id, requirementId: signatureRequest.requirementId, familyId: signatureRequest.familyId, studentId: signatureRequest.studentId,
       state: signatureRequest.state, signers: signatureRequest.signers }).from(signatureRequest).where(inArray(signatureRequest.requirementId, ids)) : Promise.resolve([]),
@@ -84,7 +84,7 @@ export async function loadMatrix(filter: MatrixFilter): Promise<Matrix | null> {
   const evidence = complete.length ? await db.select({ id: signedFormEvidence.id, requestId: signedFormEvidence.requestId }).from(signedFormEvidence)
     .where(and(inArray(signedFormEvidence.requestId, complete), currentEvidence())) : [];
   const waived = new Set(waivers.map((w) => `${w.requirementId}|${String(w.subjectId)}`));
-  const requirements = formRows.map((f) => toRequirement(f.row, covers.get(f.row.id) ?? []));
+  const requirements = formRows.map((f) => toRequirement(f.row, covers));
 
   const cellFor = (formIndex: number, subject: SubjectId, familyId: AppFamilyId, kind: "family" | "student"): MatrixCell => {
     const r = requirements[formIndex]!;
