@@ -214,5 +214,9 @@ describe("what the roster pages load", () => {
     await db.insert(student).values({ name: "Hal Handmade", active: true, familyId: hand!.id });
     expect((await shown())[1]).toEqual(["Handmade Family", true, null, [["Hal Handmade", null]], []]);
     expect(await familyEntry(page, hand!.id)).toMatchObject({ kind: "family", family: { name: "Handmade Family", customer: null }, signIns: [] });
+    // Made inactive, with its student, it stays listed: staff make it active again on its page (issue #254).
+    await db.update(student).set({ active: false }).where(eq(student.familyId, hand!.id));
+    await db.update(family).set({ active: false }).where(eq(family.id, hand!.id));
+    expect((await shown())[1]).toEqual(["Handmade Family", false, null, [["Hal Handmade", null]], []]);
   });
 });
