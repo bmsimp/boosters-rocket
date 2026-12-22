@@ -24,6 +24,7 @@ export const WAKE_KEY = "worker.last_wake";
 
 /** One wake of the worker: records it, then runs whichever jobs are due. `now` is only for deciding what is due. */
 export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: string; ok: boolean }[] }> {
+  const began = Date.now();
   const wake = { at: new Date().toISOString() };
   await db.insert(setting).values({ key: WAKE_KEY, value: wake }).onConflictDoUpdate({ target: setting.key, set: { value: wake, updatedAt: new Date() } });
   const ran: { job: string; ok: boolean }[] = [];
@@ -87,7 +88,7 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
   // The waitlist for full volunteer shifts (src/lib/volunteer/waitlist.ts): places that opened given to the next in line,
   // and the emails about them, at any hour. Guarded the same way; in this wake's answer only when it did something.
   try {
-    const w = await runWaitlist(now);
+    const w = await runWaitlist(() => new Date(now.getTime() + Date.now() - began));
     await markJob(WAITLIST_MARK, { counts: { given: w.given, sent: w.sent }, failed: w.failed }); // for the Health page
     if (w.given + w.sent + w.failed > 0) ran.push({ job: WAITLIST_JOB, ok: w.failed === 0 });
   } catch {

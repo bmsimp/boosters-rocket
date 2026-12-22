@@ -112,8 +112,8 @@ export async function joinWaitlist(ctx: ParentCtx, shiftId: unknown, who: unknow
       after: { familyId: String(familyId), shiftId: shift.id, event: event.name, onDate: event.onDate, startsAt: clockOf(shift.startsAt),
         filler: student ? { studentId: String(student.id), name: student.name } : { parentId: ctx.parentId, name: ctx.name } } }, tx);
     const place = beforeTurnover(when.start, cutoffHours, now) ? `, ${ordinal((await placesInLine([made!.id], tx)).get(made!.id)!)} in line` : "";
-    return { ok: true, message: student ? `${student.name} is on the waitlist${place}. ${student.name} doesn't have a place yet: we'll email you if ${place ? "they get one" : "one opens"}.`
-      : `You're on the waitlist${place}. You don't have a place yet: we'll email you if ${place ? "you get one" : "one opens"}.` };
+    return { ok: true, message: student ? `${student.name} is on the waitlist${place}. ${student.name} doesn't have a place yet: we'll email you if they get one.`
+      : `You're on the waitlist${place}. You don't have a place yet: we'll email you if you get one.` };
   });
   return done === "busy" ? no(ROSTER_BUSY) : done;
 }

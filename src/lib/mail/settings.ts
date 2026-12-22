@@ -55,8 +55,9 @@ export async function patchMailStatus(patch: Partial<MailStatus>, tx?: Tx): Prom
     .onConflictDoUpdate({ target: setting.key, set: { value: sql`${setting.value} || ${JSON.stringify(patch)}::jsonb`, updatedAt: new Date() } });
 }
 
-export async function mailWorking(): Promise<boolean> {
-  const [c, s] = await Promise.all([getStoredMailConfig(), getMailStatus()]);
+/** Whether outgoing mail is set up and tested as it stands, read in `tx` when given. */
+export async function mailWorking(tx?: Tx): Promise<boolean> {
+  const [c, s] = await Promise.all([getStoredMailConfig(tx), getMailStatus(tx)]);
   return c !== null && s.verifiedHash === mailConfigHash(c);
 }
 

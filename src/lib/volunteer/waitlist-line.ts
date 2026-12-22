@@ -4,7 +4,7 @@
 // line) and never a row of another family (my-volunteer.ts, my-waitlist.ts, which hold to that; PARENT_CODE_ELSEWHERE in
 // tests/integration/page-guards.test.ts). Giving a place and telling people are the worker's (./waitlist.ts).
 import "server-only";
-import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { family, guardian, parent, student, volunteerEvent, volunteerShift, volunteerSignup, volunteerWaitlist } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -13,6 +13,9 @@ import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { getParentSettings } from "@/lib/parents/settings";
 import { partInUse } from "@/lib/settings/parts";
 import { beforeCutoff, shiftInstants } from "./clock";
+
+// Whatever a transaction here reads, it reads in itself (`tx`), the settings too: it holds a shift's row that others wait
+// for, each with a connection of the pool, so asking the pool for another could wait on the very people waiting for it.
 
 export type WaitRow = typeof volunteerWaitlist.$inferSelect;
 export type ShiftWhen = { id: string; start: Date; end: Date };
@@ -25,8 +28,8 @@ export const turnoverAt = (start: Date, cutoffHours: number): Date => new Date(s
 export const beforeTurnover = (start: Date, cutoffHours: number, now: Date): boolean => beforeCutoff(start, cutoffHours + TURNOVER_HOURS, now);
 
 /** While this holds no place is given and none is held back: nobody is signed up without being told. */
-export async function waitlistPaused(): Promise<boolean> {
-  return !(await partInUse("volunteering")) || !(await getParentSettings()).signin || !(await mailWorking());
+export async function waitlistPaused(tx?: Tx): Promise<boolean> {
+  return !(await partInUse("volunteering", tx)) || !(await getParentSettings(tx)).signin || !(await mailWorking(tx));
 }
 
 const personOf = (p: Person): string => String(p.fillerParentId ?? p.studentId);
@@ -65,7 +68,7 @@ export async function linesFor(shifts: readonly ShiftWhen[], zone: string, q: Tx
   const out = new Map<string, Waiting[]>(shifts.map((s) => [s.id, []]));
   if (shifts.length === 0) return out;
   const reachable = exists(db.select({ one: sql`1` }).from(guardian).innerJoin(parent, eq(parent.id, guardian.parentId))
-    .where(and(eq(guardian.parentId, volunteerWaitlist.askedBy), eq(guardian.familyId, volunteerWaitlist.familyId), eq(parent.blocked, false), guardianRowCounts(await studentsRuleInForce()))));
+    .where(and(eq(guardian.parentId, volunteerWaitlist.askedBy), eq(guardian.familyId, volunteerWaitlist.familyId), eq(parent.blocked, false), guardianRowCounts(await studentsRuleInForce(q === db ? undefined : q as Tx)))));
   const query = q.select({ wait: volunteerWaitlist, familyActive: family.active, studentActive: student.active, studentFamily: student.familyId, reachable: sql<boolean>`${reachable}` })
     .from(volunteerWaitlist).innerJoin(family, eq(family.id, volunteerWaitlist.familyId)).leftJoin(student, eq(student.id, volunteerWaitlist.studentId))
     .where(and(inArray(volunteerWaitlist.shiftId, shifts.map((s) => s.id)), isNull(volunteerWaitlist.endedAt)))
@@ -105,6 +108,13 @@ export async function placesInLine(waitIds: readonly string[], q: Tx | typeof db
   return new Map(rows.map((r) => [r.id, r.n]));
 }
 
+const samePerson = (p: Person) => (p.studentId ? eq(volunteerWaitlist.studentId, p.studentId) : eq(volunteerWaitlist.fillerParentId, p.fillerParentId!));
+
+/** Holds every live wait of these people at once, in the one order all take them (by id), for a caller about to end some for each in turn. */
+export async function holdWaitsOf(tx: Tx, people: readonly Person[]): Promise<void> {
+  if (people.length > 0) await tx.select({ id: volunteerWaitlist.id }).from(volunteerWaitlist).where(and(isNull(volunteerWaitlist.endedAt), or(...people.map(samePerson)))).orderBy(asc(volunteerWaitlist.id)).for("update");
+}
+
 /** Ends these waits in the caller's transaction, each with its audit row. `tell`: the email owed for it, sent by the worker. */
 export async function endWaits(tx: Tx, waits: readonly WaitRow[], why: Exclude<WaitRow["endedWhy"], null | "given" | "left">, o: { actor: Actor; now: Date; ip?: string | null; permission?: string; tell?: "changed" | "cancelled" }): Promise<void> {
   for (const w of waits) {
@@ -119,6 +129,11 @@ export async function endShiftWaits(tx: Tx, shiftIds: readonly string[], why: "s
   if (shiftIds.length === 0) return;
   const waits = await tx.select().from(volunteerWaitlist).where(and(inArray(volunteerWaitlist.shiftId, [...shiftIds]), isNull(volunteerWaitlist.endedAt)))
     .orderBy(asc(volunteerWaitlist.id)).for("update"); // by id, as endWaitsDuring() takes them, so the two never wait on each other
+  // Someone who had joined again since an earlier change is told once, of how the shift is now: not of both.
+  for (const w of waits) {
+    await tx.update(volunteerWaitlist).set({ tell: null, triedAt: null, outcome: null }).where(and(eq(volunteerWaitlist.shiftId, w.shiftId), isNotNull(volunteerWaitlist.endedAt), samePerson(w),
+      inArray(volunteerWaitlist.tell, ["changed", "cancelled"]), or(isNull(volunteerWaitlist.triedAt), eq(volunteerWaitlist.outcome, "failed"))));
+  }
   await endWaits(tx, waits, why, { ...o, tell: why === "cancelled" ? "cancelled" : "changed" });
 }
 
@@ -126,7 +141,7 @@ export async function endShiftWaits(tx: Tx, shiftIds: readonly string[], why: "s
 export async function endWaitsDuring(tx: Tx, person: Person, when: { start: Date; end: Date }, zone: string, o: { actor: Actor; now: Date; ip?: string | null }): Promise<void> {
   const rows = await tx.select({ wait: volunteerWaitlist, onDate: volunteerEvent.onDate, startsAt: volunteerShift.startsAt, endsAt: volunteerShift.endsAt }).from(volunteerWaitlist)
     .innerJoin(volunteerShift, eq(volunteerShift.id, volunteerWaitlist.shiftId)).innerJoin(volunteerEvent, eq(volunteerEvent.id, volunteerShift.eventId))
-    .where(and(isNull(volunteerWaitlist.endedAt), person.studentId ? eq(volunteerWaitlist.studentId, person.studentId) : eq(volunteerWaitlist.fillerParentId, person.fillerParentId!)))
+    .where(and(isNull(volunteerWaitlist.endedAt), samePerson(person)))
     .orderBy(asc(volunteerWaitlist.id)).for("update", { of: volunteerWaitlist });
   await endWaits(tx, rows.filter((r) => overlap(shiftInstants(r.onDate, r.startsAt, r.endsAt, zone), when)).map((r) => r.wait), "signed_up", o);
 }

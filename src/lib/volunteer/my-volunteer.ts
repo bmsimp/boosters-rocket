@@ -223,7 +223,7 @@ export async function fullForNewcomers(tx: Tx, shift: Pick<ShiftRow, "id" | "pla
   if (free <= 0) return true;
   if (!beforeTurnover(when.start, o.cutoffHours, o.now)) return false;
   const line = (await linesFor([{ id: shift.id, ...when }], o.zone, tx)).get(shift.id)!;
-  if (line.length === 0 || (await waitlistPaused())) return false;
+  if (line.length === 0 || (await waitlistPaused(tx))) return false;
   const own = person ? line.findIndex(({ wait: w }) => String(w.familyId) === person.familyId && w.fillerParentId === person.fillerParentId && String(w.studentId) === String(person.studentId)) : -1;
   return (own === -1 ? line : line.slice(0, own)).filter((w) => w.standing === "ok").length >= free;
 }

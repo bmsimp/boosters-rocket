@@ -14,6 +14,8 @@ import { auditLog, guardian, parent, requirement, setting, volunteerEvent, volun
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import type { ParentCtx } from "@/lib/guards";
 import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
+import { patchMailStatus } from "@/lib/mail/settings";
+import { setPartInUse } from "@/lib/settings/parts";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { cancelMySignup, loadMyVolunteering, loadShiftForMe, signUpForShift } from "@/lib/volunteer/my-volunteer";
 import { joinWaitlist, leaveWaitlist, loadMyWaits } from "@/lib/volunteer/my-waitlist";
@@ -51,6 +53,8 @@ const studentId = async (s: { qboId: string }) => String(await recordOfCustomer(
 const STAFF = { actor: { door: "staff" as const, id: "00000000-0000-4000-8000-00000000c0de", label: "staff@club.example" }, ip: null, permission: "Volunteer.Event.ReadWrite" };
 const FULL = { ok: false, errors: ["Sorry, that shift is full now."] };
 const later = (from: Date, ms: number) => new Date(from.getTime() + ms);
+/** One wake's waitlist step at a fixed time. */
+const wake = (now: Date = new Date()) => runWaitlist(() => now);
 const wait = async (id: string) => (await db.select().from(volunteerWaitlist).where(eq(volunteerWaitlist.id, id)))[0]!;
 const holders = async (shiftId: string) => (await db.select().from(volunteerSignup).where(and(eq(volunteerSignup.shiftId, shiftId), isNull(volunteerSignup.cancelledAt))).orderBy(asc(volunteerSignup.createdAt))).map((s) => s.fillerName);
 const waitsOn = async (shiftId: string) => db.select().from(volunteerWaitlist).where(eq(volunteerWaitlist.shiftId, shiftId)).orderBy(asc(volunteerWaitlist.createdAt));
@@ -93,7 +97,7 @@ describe("joining and leaving", () => {
 
   it("leaves out the place in line after the turnover, and closes at the start", async () => {
     const s = await full();
-    expect(await joinWaitlist(s.B, s.shift.id, "me", AFTER)).toEqual({ ok: true, message: "You're on the waitlist. You don't have a place yet: we'll email you if one opens." });
+    expect(await joinWaitlist(s.B, s.shift.id, "me", AFTER)).toEqual({ ok: true, message: "You're on the waitlist. You don't have a place yet: we'll email you if you get one." });
     expect((await loadMyWaits(s.B, {}, AFTER))[0]!.words).toBe("You don't have a place yet. If one opens, we'll email you, and the first to sign up gets it.");
     expect(await joinWaitlist(s.A, s.shift.id, "me", at("2027-03-10T18:00:00Z"))).toMatchObject({ ok: false });
     const [w] = await waitsOn(s.shift.id);
@@ -135,8 +139,10 @@ describe("joining and leaving", () => {
     expect(await waitsOn(s.shift.id)).toHaveLength(1);
     // Of B's wait A learns nothing: not that anyone waits, only their own place once they join.
     expect(await loadMyWaits(s.A, {}, BEFORE)).toEqual([]);
-    expect(JSON.stringify(await loadShiftForMe(s.A, s.shift.id, BEFORE))).not.toMatch(/inLine|waitCount/);
-    expect((await loadShiftForMe(s.A, s.shift.id, BEFORE))!.choices.map((c) => c.waiting)).toEqual([false, false, false].slice(0, 1 + FAMILY_A.students.length));
+    const shown = async () => [await loadShiftForMe(s.A, s.shift.id, BEFORE), await loadMyVolunteering(s.A, BEFORE)];
+    const withTheirs = await shown();
+    await db.delete(volunteerWaitlist);
+    expect(await shown()).toEqual(withTheirs);
   });
 });
 
@@ -145,7 +151,7 @@ describe("a place that opens before the turnover", () => {
     const s = await full();
     const first = await waitB(s), second = await waitA(s, AZALEA);
     expect(await cancelMySignup(s.A, s.held.id, BEFORE)).toMatchObject({ ok: true });
-    expect(await runWaitlist(BEFORE)).toEqual({ given: 1, sent: 1, failed: 0 });
+    expect(await wake(BEFORE)).toEqual({ given: 1, sent: 1, failed: 0 });
     expect(await holders(s.shift.id)).toEqual([FAMILY_B.parent.name]);
     const given = await wait(first.id);
     expect(given).toMatchObject({ endedWhy: "given", tell: "place", outcome: "sent" });
@@ -157,7 +163,7 @@ describe("a place that opens before the turnover", () => {
     expect(m!.text).toContain("You can cancel on the portal until Monday, March 8, 6:00 pm");
     expect(m!.attachments).toHaveLength(1);
     expect((await audits("volunteer.waitlist.given")).map((r) => r.targetId)).toEqual([first.id]);
-    expect(await runWaitlist(later(BEFORE, 60_000))).toEqual({ given: 0, sent: 0, failed: 0 });
+    expect(await wake(later(BEFORE, 60_000))).toEqual({ given: 0, sent: 0, failed: 0 });
     expect(mail.outbox).toHaveLength(1);
   });
 
@@ -165,14 +171,14 @@ describe("a place that opens before the turnover", () => {
     const s = await full();
     await waitB(s); await waitB(s, BARNABY); await waitB(s, BEATRIX);
     expect(await removeSignup(s.held.id, STAFF, BEFORE)).toMatchObject({ ok: true, toNext: true });
-    expect((await runWaitlist(BEFORE)).given).toBe(1);
+    expect((await wake(BEFORE)).given).toBe(1);
     expect(await updateShift(s.shift.id, { startsAt: "18:00", endsAt: "21:00", places: 2, role: "Concessions", requirementIds: [] }, STAFF)).toMatchObject({ ok: true });
-    expect((await runWaitlist(BEFORE)).given).toBe(1);
+    expect((await wake(BEFORE)).given).toBe(1);
     expect(await holders(s.shift.id)).toEqual([FAMILY_B.parent.name, BARNABY!.name]);
     const [studentMoved, fromFamilyId, toFamilyId] = [await recordOfCustomer(BARNABY!.qboId, "student"), await recordOfCustomer(FAMILY_B.family.qboId, "family"), await recordOfCustomer(FAMILY_A.family.qboId, "family")];
     await moveInCache([BARNABY!.qboId], FAMILY_A.family.qboId);
     expect((await db.transaction((tx) => volunteerForMovedStudent(tx, { studentId: studentMoved, fromFamilyId, toFamilyId }, { now: BEFORE }))).cancelled).toBe(1);
-    expect((await runWaitlist(BEFORE)).given).toBe(1);
+    expect((await wake(BEFORE)).given).toBe(1);
     expect(await holders(s.shift.id)).toEqual([FAMILY_B.parent.name, BEATRIX!.name]);
     expect(mailTo(s.b).at(-1)!.text).toContain(`Good news! A place opened up, and ${BEATRIX!.name} has the place.`);
   });
@@ -196,7 +202,7 @@ describe("a place that opens before the turnover", () => {
     const s = await full();
     await waitB(s);
     await free(s.held.id);
-    const [, r] = await Promise.all([runWaitlist(BEFORE), signUpForShift(s.A, s.shift.id, "me", BEFORE), runWaitlist(BEFORE)]);
+    const [, r] = await Promise.all([wake(BEFORE), signUpForShift(s.A, s.shift.id, "me", BEFORE), wake(BEFORE)]);
     expect(r).toEqual(FULL);
     expect(await holders(s.shift.id)).toEqual([FAMILY_B.parent.name]);
   });
@@ -209,7 +215,7 @@ describe("a place that opens before the turnover", () => {
       await db.delete(volunteerWaitlist); await db.delete(volunteerSignup).where(eq(volunteerSignup.shiftId, other.id));
       await db.delete(volunteerSignup).where(eq(volunteerSignup.shiftId, s.shift.id));
       await db.insert(volunteerWaitlist).values(w);
-      await Promise.all([runWaitlist(BEFORE), signUpForShift(s.B, other.id, "me", BEFORE)]);
+      await Promise.all([wake(BEFORE), signUpForShift(s.B, other.id, "me", BEFORE)]);
       expect([...(await holders(s.shift.id)), ...(await holders(other.id))]).toEqual([FAMILY_B.parent.name]);
     }
   });
@@ -225,7 +231,7 @@ describe("a place that opens before the turnover", () => {
     await free(s.held.id);
     for (const [off, on] of reasons) {
       await off();
-      expect((await runWaitlist(BEFORE)).given).toBe(1);
+      expect((await wake(BEFORE)).given).toBe(1);
       expect(await holders(s.shift.id)).toEqual([AZALEA!.name]);
       expect((await wait(first.id)).endedAt).toBeNull();
       await on();
@@ -239,7 +245,7 @@ describe("a place that opens before the turnover", () => {
     const w = await waitB(s, BARNABY);
     await moveInCache([BARNABY!.qboId], FAMILY_A.family.qboId);
     await free(s.held.id);
-    expect((await runWaitlist(BEFORE)).given).toBe(0);
+    expect((await wake(BEFORE)).given).toBe(0);
     expect(await wait(w.id)).toMatchObject({ endedWhy: "moved", tell: null });
     expect(mail.outbox).toEqual([]);
   });
@@ -249,34 +255,73 @@ describe("a place that opens before the turnover", () => {
     const w = await waitB(s);
     await free(s.held.id);
     mail.failing = true;
-    expect(await runWaitlist(BEFORE)).toEqual({ given: 1, sent: 0, failed: 1 });
+    expect(await wake(BEFORE)).toEqual({ given: 1, sent: 0, failed: 1 });
     mail.failing = false;
-    expect(await runWaitlist(later(BEFORE, 60_000))).toEqual({ given: 0, sent: 0, failed: 0 });
-    expect((await runWaitlist(later(BEFORE, WAITLIST_RETRY_MS + 1))).sent).toBe(1);
+    expect(await wake(later(BEFORE, 60_000))).toEqual({ given: 0, sent: 0, failed: 0 });
+    expect((await wake(later(BEFORE, WAITLIST_RETRY_MS + 1))).sent).toBe(1);
     // As a wake cut off right after the place was given leaves it: owed, never tried.
     await db.update(volunteerWaitlist).set({ triedAt: null, outcome: null }).where(eq(volunteerWaitlist.id, w.id));
-    expect((await runWaitlist(later(BEFORE, WAITLIST_RETRY_MS + 2))).sent).toBe(1);
+    expect((await wake(later(BEFORE, WAITLIST_RETRY_MS + 2))).sent).toBe(1);
     // A place given up before its email went is never announced.
     await db.update(volunteerWaitlist).set({ triedAt: null, outcome: null }).where(eq(volunteerWaitlist.id, w.id));
     await free((await wait(w.id)).signupId!);
-    expect(await runWaitlist(later(BEFORE, WAITLIST_RETRY_MS + 3))).toEqual({ given: 0, sent: 0, failed: 0 });
+    expect(await wake(later(BEFORE, WAITLIST_RETRY_MS + 3))).toEqual({ given: 0, sent: 0, failed: 0 });
+  });
+});
+
+describe("many at once", () => {
+  it("answers more presses at one moment than the pool has connections, without waiting for a lock to time out", async () => {
+    const s = await full({ places: 3 });
+    await waitB(s);
+    const began = Date.now(); // the pool is 10; one place is open to a newcomer and one is held for the wait
+    const all = await Promise.all(Array.from({ length: 14 }, (_, i) => (i % 2 ? signUpForShift(s.A, s.shift.id, "me", BEFORE) : signUpForShift(s.B, s.shift.id, "me", BEFORE))));
+    expect(Date.now() - began).toBeLessThan(9_000);
+    expect(all.filter((r) => r.ok)).toHaveLength(2);
+    expect(JSON.stringify(all)).not.toContain("updating its list of families");
+  });
+
+  it("gives places to people who wait for another shift too while staff cancel it, and neither fails", async () => {
+    const s = await full({ places: 2, inDays: 30 });
+    const other = await seedShift(s.event.id, { startsAt: "19:00", endsAt: "20:00", places: 1 });
+    await db.delete(volunteerSignup).where(eq(volunteerSignup.shiftId, s.shift.id));
+    // On the other shift they joined in the opposite order.
+    await waitB(s, BARNABY); await waitB(s, BEATRIX);
+    for (const student of [BEATRIX!, BARNABY!]) await seedWait({ shiftId: other.id, familyQboId: FAMILY_B.family.qboId, askedBy: s.b.identity.parentId, student });
+    const [r, c] = await Promise.all([wake(), cancelShift(other.id, STAFF)]);
+    expect(r.given).toBe(2);
+    expect(c).toMatchObject({ ok: true });
+    expect((await waitsOn(other.id)).every((w) => w.endedAt !== null)).toBe(true);
   });
 });
 
 describe("the turnover", () => {
+  it("is read when the shift is reached, not when the wake began", async () => {
+    const s = await full();
+    await waitB(s);
+    await free(s.held.id);
+    let asked = 0;
+    await runWaitlist(() => (asked++ === 0 ? TURNOVER : later(TURNOVER, 1000)));
+    expect(await holders(s.shift.id)).toEqual([]);
+    const spy = vi.spyOn(Date, "now");
+    const real = Date.now();
+    spy.mockReturnValueOnce(real).mockReturnValue(real + 120_000); // the wake's other jobs took two minutes
+    try { await runDueJobs(later(TURNOVER, -60_000)); } finally { spy.mockRestore(); }
+    expect(await holders(s.shift.id)).toEqual([]);
+  });
+
   it("is to the second: a second before, the next in line gets the place; at it, everyone is told and nobody is signed up", async () => {
     const s = await full();
     const first = await waitB(s), second = await waitA(s);
     await free(s.held.id);
-    expect(await runWaitlist(TURNOVER)).toEqual({ given: 0, sent: 2, failed: 0 });
+    expect(await wake(TURNOVER)).toEqual({ given: 0, sent: 2, failed: 0 });
     expect(await holders(s.shift.id)).toEqual([]);
     expect(mailTo(s.b)[0]).toMatchObject({ subject: "A place has opened: Fall Festival" });
     expect(mailTo(s.b)[0]!.text).toContain("A place has opened on a shift you're on the waitlist for. The first to sign up gets it.");
     expect(mailTo(s.b)[0]!.text).toContain(`/volunteer/shifts/${s.shift.id}`);
     // Told once for one opening.
-    expect((await runWaitlist(later(TURNOVER, 60_000))).sent).toBe(0);
+    expect((await wake(later(TURNOVER, 60_000))).sent).toBe(0);
     await db.update(volunteerWaitlist).set({ tell: null, triedAt: null, outcome: null });
-    expect(await runWaitlist(later(TURNOVER, -1000))).toEqual({ given: 1, sent: 1, failed: 0 });
+    expect(await wake(later(TURNOVER, -1000))).toEqual({ given: 1, sent: 1, failed: 0 });
     expect(await wait(first.id)).toMatchObject({ endedWhy: "given" });
     expect((await wait(second.id)).endedAt).toBeNull();
   });
@@ -291,7 +336,7 @@ describe("the turnover", () => {
     const w = await waitB(s);
     await free(s.held.id);
     await db.insert(setting).values({ key: VOLUNTEER_SETTINGS_KEY, value: { cutoffHours: 72 } }).onConflictDoUpdate({ target: setting.key, set: { value: { cutoffHours: 72 } } });
-    expect((await runWaitlist(at("2027-03-13T21:59:59Z"))).given).toBe(0);
+    expect((await wake(at("2027-03-13T21:59:59Z"))).given).toBe(0);
     expect((await wait(w.id)).endedAt).toBeNull();
   });
 
@@ -299,38 +344,42 @@ describe("the turnover", () => {
     const s = await full();
     await waitB(s); await waitA(s);
     await free(s.held.id);
-    expect((await runWaitlist(AFTER)).sent).toBe(2);
+    expect((await wake(AFTER)).sent).toBe(2);
     // Any newcomer may take it, first press first: nothing is held back now.
     const results = await Promise.all([signUpForShift(s.A, s.shift.id, await studentId(AZALEA!), AFTER), signUpForShift(s.B, s.shift.id, "me", AFTER)]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.filter((r) => !r.ok)).toEqual([FULL]);
     const [holder] = await db.select().from(volunteerSignup).where(and(eq(volunteerSignup.shiftId, s.shift.id), isNull(volunteerSignup.cancelledAt)));
     mail.outbox.length = 0;
-    expect((await runWaitlist(later(AFTER, 60_000))).sent).toBe(0);
+    expect((await wake(later(AFTER, 60_000))).sent).toBe(0);
     await free(holder!.id);
     const stillWaiting = (await waitsOn(s.shift.id)).filter((w) => w.endedAt === null).length;
     expect(stillWaiting).toBeGreaterThan(0);
-    expect((await runWaitlist(later(AFTER, 120_000))).sent).toBe(stillWaiting);
+    expect((await wake(later(AFTER, 120_000))).sent).toBe(stillWaiting);
   });
 
   it("ends the waits at the start, with no email", async () => {
     const s = await full();
     const w = await waitB(s);
     await free(s.held.id);
-    expect(await runWaitlist(at("2027-03-10T18:00:00Z"))).toEqual({ given: 0, sent: 0, failed: 0 });
+    expect(await wake(at("2027-03-10T18:00:00Z"))).toEqual({ given: 0, sent: 0, failed: 0 });
     expect(await wait(w.id)).toMatchObject({ endedWhy: "started", tell: null });
   });
 });
 
 describe("paused", () => {
-  it("gives no place and holds none back while parent sign-ins are off, or mail isn't working", async () => {
+  const causes: Record<string, () => Promise<unknown>> = {
+    "parent sign-ins are off": async () => { const settings = await getParentSettings(); await db.transaction((tx) => putParentSettings(tx, { ...settings, signin: false })); },
+    "mail isn't working": () => patchMailStatus({ verifiedHash: null }),
+    "volunteering is coming soon": () => setPartInUse("volunteering", false, { actor: STAFF.actor, ip: null }),
+  };
+  it.each(Object.keys(causes))("gives no place and holds none back while %s", async (cause) => {
     const s = await full();
     const w = await waitB(s);
     await free(s.held.id);
-    const settings = await getParentSettings();
-    await db.transaction((tx) => putParentSettings(tx, { ...settings, signin: false }));
-    expect(await runWaitlist(BEFORE)).toEqual({ given: 0, sent: 0, failed: 0 });
-    expect(await runWaitlist(AFTER)).toEqual({ given: 0, sent: 0, failed: 0 });
+    await causes[cause]!();
+    expect(await wake(BEFORE)).toEqual({ given: 0, sent: 0, failed: 0 });
+    expect(await wake(AFTER)).toEqual({ given: 0, sent: 0, failed: 0 });
     expect(await wait(w.id)).toMatchObject({ endedAt: null, tell: null });
     expect((await loadShiftForMe(s.A, s.shift.id, BEFORE))!.shift.state).toBe("open");
     expect(await signUpForShift(s.A, s.shift.id, "me", BEFORE)).toMatchObject({ ok: true });
@@ -347,7 +396,7 @@ describe("staff change the shift", () => {
     expect(await updateShift(s.shift.id, { startsAt: "17:00", endsAt: "20:00", places: 1, role: "Concessions", requirementIds: [] }, STAFF)).toMatchObject({ ok: true });
     expect(await wait(w.id)).toMatchObject({ endedWhy: "shift_changed", tell: "changed", outcome: null });
     mail.outbox.length = 0;
-    expect((await runWaitlist()).sent).toBe(1);
+    expect((await wake()).sent).toBe(1);
     const [m] = mailTo(s.b);
     expect(m!.subject).toBe("You're off the waitlist: Fall Festival");
     expect(m!.text).toContain("The club changed when this shift is, so you're no longer on its waitlist.");
@@ -357,8 +406,15 @@ describe("staff change the shift", () => {
     const next = new Date(Date.parse(`${s.event.onDate}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     expect(await updateEvent(s.event.id, { ...e, onDate: next }, STAFF)).toMatchObject({ ok: true });
     expect(await wait(again.id)).toMatchObject({ endedWhy: "shift_changed" });
-    await waitB(s);
-    expect((await runWaitlist()).sent).toBe(0);
+    const third = await waitB(s);
+    expect((await wake()).sent).toBe(0);
+    // Changed again before that went, then off for good: one email for the two, about how the shift is now.
+    await db.update(volunteerWaitlist).set({ tell: "changed", triedAt: null, outcome: null }).where(eq(volunteerWaitlist.id, again.id));
+    mail.outbox.length = 0;
+    expect(await updateEvent(s.event.id, e, STAFF)).toMatchObject({ ok: true });
+    expect((await wait(third.id)).tell).toBe("changed");
+    mail.outbox.length = 0;
+    expect((await wake()).sent).toBe(1);
   });
 
   it("ends them on a cancelled shift or event, with its email, and copies no wait", async () => {
@@ -372,7 +428,7 @@ describe("staff change the shift", () => {
     expect(await cancelEvent(copy.eventId, STAFF)).toMatchObject({ ok: true });
     for (const id of [one.id, two.id]) expect(await wait(id)).toMatchObject({ endedWhy: "cancelled", tell: "cancelled" });
     mail.outbox.length = 0;
-    expect((await runWaitlist()).sent).toBe(2);
+    expect((await wake()).sent).toBe(2);
     for (const m of mail.outbox) expect(m.text).toContain("The club cancelled this shift, so its waitlist is closed. There's nothing you need to do.");
     expect((await db.select().from(volunteerEvent)).length).toBeGreaterThan(1);
   });

@@ -20,7 +20,7 @@ import { takePlace } from "./my-volunteer";
 import { contactWords, shiftLink, shiftWords, signupConfirmation } from "./notices";
 import { getVolunteerSettings } from "./settings";
 import { factsOf } from "./setup";
-import { beforeTurnover, closeOpening, endWaits, endWaitsDuring, linesFor, lockPeople, waitlistPaused, type WaitRow } from "./waitlist-line";
+import { beforeTurnover, closeOpening, endWaits, endWaitsDuring, holdWaitsOf, linesFor, lockPeople, waitlistPaused, type WaitRow } from "./waitlist-line";
 
 export const WAITLIST_JOB = "volunteer.waitlist";
 /** How many waitlist emails go in one wake. */
@@ -32,21 +32,25 @@ const ACTOR: Actor = { door: "system", id: null, label: "volunteer waitlist" };
 const filledOf = async (shiftId: string, q: Tx | typeof db): Promise<number> =>
   (await q.select({ n: count() }).from(volunteerSignup).where(and(eq(volunteerSignup.shiftId, shiftId), isNull(volunteerSignup.cancelledAt))))[0]!.n;
 
+/** One wake's settings, and its clock: the time it is now, whenever asked. */
+type Wake = { zone: string; cutoffHours: number; paused: boolean; clock: () => Date };
+
 /**
  * One shift's line, under the shift's row and the records lock: ends the waits that are over, then gives the free
  * places in turn (before the turnover) or marks who is to be told of them (after it). The email a change calls for is
- * written with it (`tell`), so a wake that stops here has lost nothing: the next one sends it.
+ * written with it (`tell`), so a wake that stops here has lost nothing: the next one sends it. The time that decides is
+ * the time once the locks are held: a wake may reach this shift minutes after it began, past the turnover.
  */
-async function settleLine(tx: Tx, shiftId: string, o: { zone: string; cutoffHours: number; paused: boolean; now: Date }): Promise<number> {
+async function settleLine(tx: Tx, shiftId: string, { clock, ...rest }: Wake): Promise<number> {
   await tx.execute(sql`set local lock_timeout = '10s'`);
   await tx.execute(sql`select pg_advisory_xact_lock_shared(${RECORDS_LOCK})`);
   const [shift] = await tx.select().from(volunteerShift).where(eq(volunteerShift.id, shiftId)).for("update");
   const [event] = await tx.select().from(volunteerEvent).where(eq(volunteerEvent.id, shift!.eventId));
-  const when = shiftInstants(event!.onDate, shift!.startsAt, shift!.endsAt, o.zone), at = { id: shiftId, ...when };
+  const when = shiftInstants(event!.onDate, shift!.startsAt, shift!.endsAt, rest.zone), at = { id: shiftId, ...when };
   // Everyone in line first, then their rows: a sign-up elsewhere holds a person and then wants their waits.
-  await lockPeople(tx, (await linesFor([at], o.zone, tx)).get(shiftId)!.map((w) => w.wait));
-  const line = (await linesFor([at], o.zone, tx, { lock: true })).get(shiftId)!;
-  const by = { actor: ACTOR, now: o.now };
+  await lockPeople(tx, (await linesFor([at], rest.zone, tx)).get(shiftId)!.map((w) => w.wait));
+  const line = (await linesFor([at], rest.zone, tx, { lock: true })).get(shiftId)!;
+  const o = { ...rest, now: clock() }, by = { actor: ACTOR, now: o.now };
   if (when.start.getTime() <= o.now.getTime() || shift!.cancelledAt || event!.cancelledAt) {
     await endWaits(tx, line.map((w) => w.wait), "started", by);
     return 0;
@@ -62,6 +66,7 @@ async function settleLine(tx: Tx, shiftId: string, o: { zone: string; cutoffHour
   }
   await closeOpening(tx, shiftId); // the cut-off was shortened: places are given in turn again
   const next = able.slice(0, Math.max(0, free));
+  await holdWaitsOf(tx, next);
   for (const w of next) {
     const [made] = await tx.insert(volunteerSignup).values({ shiftId, familyId: w.familyId, signedUpBy: w.askedBy, fillerKind: w.fillerKind, fillerParentId: w.fillerParentId, studentId: w.studentId, fillerName: w.fillerName }).returning({ id: volunteerSignup.id });
     await tx.update(volunteerWaitlist).set({ endedAt: o.now, endedWhy: "given", signupId: made!.id, tell: "place", triedAt: null, outcome: null }).where(eq(volunteerWaitlist.id, w.id));
@@ -77,9 +82,9 @@ type Tell = NonNullable<WaitRow["tell"]>;
 const ORDER: Record<Tell, number> = { place: 0, changed: 1, cancelled: 1, opened: 2 };
 
 /** Sends a batch of the emails owed, each claimed first and to a guardian who may still see the family. */
-async function tellThem(o: { zone: string; cutoffHours: number; paused: boolean; now: Date }): Promise<{ sent: number; failed: number }> {
+async function tellThem({ clock, ...rest }: Wake): Promise<{ sent: number; failed: number }> {
   if (!(await mailWorking())) return { sent: 0, failed: 0 };
-  const stale = new Date(o.now.getTime() - WAITLIST_RETRY_MS);
+  const stale = new Date(clock().getTime() - WAITLIST_RETRY_MS);
   const due = or(isNull(volunteerWaitlist.triedAt), and(lt(volunteerWaitlist.triedAt, stale), sql`${volunteerWaitlist.outcome} is distinct from 'sent'`));
   const rows = await db.select({ w: volunteerWaitlist, shift: volunteerShift, event: volunteerEvent, email: parent.email, signupCancelled: volunteerSignup.cancelledAt }).from(volunteerWaitlist)
     .innerJoin(volunteerShift, eq(volunteerShift.id, volunteerWaitlist.shiftId)).innerJoin(volunteerEvent, eq(volunteerEvent.id, volunteerShift.eventId))
@@ -93,7 +98,7 @@ async function tellThem(o: { zone: string; cutoffHours: number; paused: boolean;
   let sent = 0, failed = 0;
   for (const { w, shift, event, email, signupCancelled } of rows) {
     if (sent + failed >= WAITLIST_BATCH) break;
-    const tell = w.tell!;
+    const tell = w.tell!, o = { ...rest, now: clock() };
     if (tell === "opened" && o.paused) continue;
     const { start } = shiftInstants(event.onDate, shift.startsAt, shift.endsAt, o.zone);
     const off = shift.cancelledAt !== null || event.cancelledAt !== null;
@@ -128,11 +133,11 @@ async function backOn(w: WaitRow): Promise<boolean> {
   return Boolean(waits ?? holds);
 }
 
-/** One wake's work on the waitlist. A shift that can't be settled doesn't stop the others, nor the emails owed; the error is thrown once they are done. */
-export async function runWaitlist(now: Date = new Date()): Promise<{ given: number; sent: number; failed: number }> {
+/** One wake's work on the waitlist, `clock` giving the time as it goes. A shift that can't be settled doesn't stop the others, nor the emails owed; the error is thrown once they are done. */
+export async function runWaitlist(clock: () => Date = () => new Date()): Promise<{ given: number; sent: number; failed: number }> {
   const waiting = await db.selectDistinct({ id: volunteerWaitlist.shiftId }).from(volunteerWaitlist).where(isNull(volunteerWaitlist.endedAt));
   const [{ timeZone: zone }, { cutoffHours }, paused] = await Promise.all([getClubSettings(), getVolunteerSettings(), waitlistPaused()]);
-  const o = { zone, cutoffHours, paused, now };
+  const o = { zone, cutoffHours, paused, clock };
   let given = 0, broke: unknown = null;
   for (const { id } of waiting) {
     try {
