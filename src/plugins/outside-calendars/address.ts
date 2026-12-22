@@ -36,6 +36,13 @@ export function isPublicAddress(ip: string): boolean {
 
 const bareHost = (host: string) => host.toLowerCase().replace(/\.$/, "");
 
+/**
+ * A whole name: labels that aren't empty, two at least, the last with a letter in it. "127.0.0.1..", which the URL parser
+ * takes for a name, has an empty one: with a dot taken off and parsed again it would be the plain IP address, which is
+ * never looked up, so never checked.
+ */
+const WHOLE_NAME = /^(?:[a-z0-9_-]{1,63}\.)+(?=[a-z0-9-]*[a-z])[a-z0-9-]{2,63}$/;
+
 /** Google's private address of a calendar: whoever holds it reads the whole calendar, so it is refused (section 8). */
 const isGoogleSecret = (url: URL) => /(^|\.)google\.com$/.test(bareHost(url.hostname)) && /\/private-/i.test(decodedPath(url));
 function decodedPath(url: URL): string {
@@ -55,10 +62,12 @@ export function checkAddress(typed: string, own: string): { ok: true; url: URL }
   // The URL parser has already turned 0x7f.1, 2130706433 and the like into the plain IP address they stand for.
   const host = bareHost(url.hostname);
   if (url.protocol !== "https:" || url.port !== "" || url.username !== "" || url.password !== "") return { ok: false, code: "bad_address" };
-  if (isIP(host) !== 0 || host.startsWith("[") || !host.includes(".")) return { ok: false, code: "bad_address" };
+  if (isIP(host) !== 0 || !WHOLE_NAME.test(host)) return { ok: false, code: "bad_address" };
   if (host === bareHost(new URL(own).hostname)) return { ok: false, code: "own_address" };
   if (isGoogleSecret(url)) return { ok: false, code: "secret_address" };
   url.hash = "";
   url.hostname = host;
+  // What is handed on is what was checked, whatever the parser made of it the second time.
+  if (url.hostname !== host) return { ok: false, code: "bad_address" };
   return { ok: true, url };
 }

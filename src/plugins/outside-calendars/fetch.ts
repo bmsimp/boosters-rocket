@@ -6,7 +6,7 @@ import "server-only";
 import { lookup as resolveName } from "node:dns/promises";
 import type { IncomingMessage } from "node:http";
 import { request } from "node:https";
-import type { LookupFunction } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
 import type { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { env } from "@/env";
@@ -43,10 +43,15 @@ const publicOnly: LookupFunction = (hostname, options, callback) => {
 /** One request, never following a redirect by itself. A new connection each time (`agent: false`), so nothing is kept from one read to the next. */
 function ask(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
+    // Node looks up names only: an IP address here would be connected to unchecked. checkAddress() refuses them first.
+    if (isIP(url.hostname.replace(/^\[|\]$/g, "")) !== 0) { reject(new Refused("bad_address")); return; }
     const req = request({ protocol: "https:", hostname: url.hostname, port: 443, path: `${url.pathname}${url.search}`, method: "GET",
       headers: HEADERS, agent: false, lookup: publicOnly, rejectUnauthorized: true, signal });
     req.once("response", resolve);
+    // "101 Switching Protocols" is no answer to this request, and Node hands its connection over without a word.
+    req.once("upgrade", (_res, socket) => { socket.destroy(); reject(new Refused("bad_status")); });
     req.on("error", reject);
+    req.once("close", () => reject(new Refused("unreachable")));
     req.end();
   });
 }
@@ -77,9 +82,17 @@ async function readBody(res: IncomingMessage): Promise<string> {
 
 export type FetchAnswer = { ok: true; text: string } | { ok: false; code: FetchFailure };
 
-/** Reads the file at an address, or says in a code why not. It never throws, and never says what came back instead. */
+/**
+ * Reads the file at an address, or says in a code why not. It never throws, and never says what came back instead. The
+ * time is held here too, not only by the connection it ends: the worker waits for this answer before its other jobs.
+ */
 export async function fetchCalendar(address: string): Promise<FetchAnswer> {
   const signal = AbortSignal.timeout(MAX_MS);
+  const over = new Promise<FetchAnswer>((resolve) => { signal.addEventListener("abort", () => resolve({ ok: false, code: "too_slow" }), { once: true }); });
+  return Promise.race([readFrom(address, signal), over]);
+}
+
+async function readFrom(address: string, signal: AbortSignal): Promise<FetchAnswer> {
   let next = address;
   try {
     for (let followed = 0; ; followed += 1) {

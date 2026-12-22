@@ -32,6 +32,8 @@ vi.mock("node:https", async (original) => {
   } };
 });
 
+vi.mock("@/env", () => ({ env: { APP_URL: "https://portal.example.com" } }));
+
 import { fetchCalendar, MAX_BYTES, MAX_MS } from "@/plugins/outside-calendars/fetch";
 import { checkAddress, isPublicAddress } from "@/plugins/outside-calendars/address";
 
@@ -99,6 +101,8 @@ describe("what it may reach", () => {
     ["plain http", `http://${HOST}/a.ics`], ["a file", "file:///etc/passwd"], ["no address", "school calendar"], ["nothing", ""], ["too long", `https://${HOST}/${"a".repeat(2000)}`],
     ["an IP address", `https://${PUBLIC}/a.ics`], ["an IPv6 address", "https://[2606:4700::1111]/a.ics"], ["a mapped address", "https://[::ffff:10.0.0.5]/"],
     ["an IP address in hex", "https://0x7f.1/"], ["an IP address as one number", "https://2130706433/"], ["an IP address in octal", "https://0177.0.0.1/"], ["an IP address with a last dot", "https://127.0.0.1./"],
+    ["an IP address with two last dots", "https://127.0.0.1../"], ["one in hex with two", "https://0x7f.1../"], ["one as a number with two", "https://2130706433../"], ["one with its dots escaped", "https://10.0.0.5%2e%2e/"],
+    ["one with wide dots", "https://169.254.169.254\u3002\u3002/x"], ["a name with an empty part", `https://${HOST}../`], ["a one-word name with two last dots", "https://db../"],
     ["a name of the server's own network", "https://db/"], ["localhost", "https://localhost/"], ["webcal with a port", `webcal://${HOST}:5432/`],
   ])("refuses %s, with nothing looked up or connected to", async (_what, address) => {
     expect(await fetchCalendar(address)).toEqual({ ok: false, code: "bad_address" });
@@ -107,7 +111,7 @@ describe("what it may reach", () => {
   });
 
   it("refuses the portal's own name, however it is written, and Google's secret address", () => {
-    for (const a of ["https://portal.example.com/", "https://PORTAL.example.com./x", "webcal://portal.example.com/x"]) expect(checkAddress(a, "https://portal.example.com"), a).toEqual({ ok: false, code: "own_address" });
+    for (const a of ["https://portal.example.com/", "https://portal.example.com./", "https://PORTAL.example.com./x", "webcal://portal.example.com/x"]) expect(checkAddress(a, "https://portal.example.com"), a).toEqual({ ok: false, code: "own_address" });
     for (const a of ["https://calendar.google.com/calendar/ical/x%40group.calendar.google.com/private-0a1b2c/basic.ics", "https://www.google.com/calendar/ical/x/%70rivate-0a/basic.ics"]) {
       expect(checkAddress(a, "https://portal.example.com"), a).toEqual({ ok: false, code: "secret_address" });
     }
@@ -130,7 +134,7 @@ describe("redirects", () => {
 
   it.each([
     ["a private address by name", "https://inside.example.org/", "not_public"], ["an IP address", "https://169.254.169.254/latest/meta-data/", "bad_address"],
-    ["plain http", `http://${HOST}/`, "bad_address"], ["another port", `https://${HOST}:5432/`, "bad_address"], ["the portal", "https://localhost/", "bad_address"], ["nowhere", "https://", "bad_address"],
+    ["plain http", `http://${HOST}/`, "bad_address"], ["another port", `https://${HOST}:5432/`, "bad_address"], ["an IP address with two last dots", "https://127.0.0.1../in", "bad_address"], ["the portal", "https://portal.example.com/", "own_address"], ["nowhere", "https://", "bad_address"],
   ])("refuses one to %s, with no second connection", async (_what, location, code) => {
     net.names.set("inside.example.org", () => [{ address: "10.0.0.5", family: 4 }]);
     to(location);
@@ -146,6 +150,13 @@ describe("redirects", () => {
     left = 4; connections = 0;
     expect(await at()).toEqual({ ok: false, code: "too_many_redirects" });
     expect(connections).toBe(4);
+  });
+
+  it("refuses a change of protocol at once, and closes its connection", async () => {
+    let closed = false;
+    answer = (req) => { req.socket.on("close", () => { closed = true; }); req.socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n"); };
+    expect(await at()).toEqual({ ok: false, code: "bad_status" });
+    await vi.waitFor(() => expect(closed).toBe(true));
   });
 
   it("refuses any answer but the file", async () => {
