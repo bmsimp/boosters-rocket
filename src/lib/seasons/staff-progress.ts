@@ -59,7 +59,7 @@ export type RequirementProgress = RequirementSetup & {
   /** A payment requirement: how the club tracks payments now (src/lib/settings/payments.ts); null for the other kinds. */
   payments: PaymentTracking["kind"] | null;
   /** A question: each choice in its order with how many of those asked now chose it, and how many have no answer; null for the other kinds. */
-  answers: { choices: { id: string; label: string; count: number }[]; none: number } | null;
+  answers: { choices: { id: string; label: string; count: number }[]; none: number; waived: number } | null;
   /** The club's date, for a mark's date to start at. */
   today: string;
 };
@@ -127,7 +127,9 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
   });
   const answers = setup.requirement.question && {
     choices: setup.requirement.question.choices.map((c) => ({ ...c, count: rows.filter((r) => r.answer?.choiceId === c.id).length })),
-    none: rows.filter((r) => r.answer === null).length,
+    // Someone waived without an answer is excused, not waited for.
+    none: rows.filter((r) => r.answer === null && r.waivedAt === null).length,
+    waived: rows.filter((r) => r.answer === null && r.waivedAt !== null).length,
   };
   return { ...setup, ticked: KIND_RULES[setup.requirement.kind]?.ticked ?? false, rows, left, counts: countsOf(rows), rosterTag, payments, today, answers };
 }

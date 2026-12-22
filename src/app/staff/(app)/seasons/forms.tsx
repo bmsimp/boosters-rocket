@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useActionState, useId, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
@@ -112,6 +112,11 @@ type ChoiceRow = { key: number; id: string | null; label: string };
 function ChoicesEditor({ rows, onChange }: { rows: ChoiceRow[]; onChange: (rows: ChoiceRow[]) => void }) {
   const id = useId();
   const next = useRef(rows.length);
+  // Taking a choice out takes the pressed button with it, so the focus goes to the choice in its place, else to Add; a new choice's field takes it too.
+  const goTo = useRef<string | null>(null);
+  useEffect(() => { if (goTo.current) document.getElementById(goTo.current)?.focus(); goTo.current = null; }, [rows]);
+  const remove = (i: number) => { const near = rows[i + 1] ?? rows[i - 1]; goTo.current = near ? `${id}-${near.key}` : `${id}-add`; onChange(rows.filter((_, x) => x !== i)); };
+  const addOne = () => { const key = ++next.current; goTo.current = `${id}-${key}`; onChange([...rows, { key, id: null, label: "" }]); };
   const move = (i: number, by: -1 | 1) => { const to = [...rows]; [to[i], to[i + by]] = [to[i + by]!, to[i]!]; onChange(to); };
   return (
     <fieldset className="setting">
@@ -126,12 +131,12 @@ function ChoicesEditor({ rows, onChange }: { rows: ChoiceRow[]; onChange: (rows:
               <div className="row-actions">
                 <Button size="sm" variant="text" aria-disabled={i === 0} onClick={() => { if (i > 0) move(i, -1); }}>Move up{named}</Button>
                 <Button size="sm" variant="text" aria-disabled={i === rows.length - 1} onClick={() => { if (i < rows.length - 1) move(i, 1); }}>Move down{named}</Button>
-                <Button size="sm" variant="text" onClick={() => onChange(rows.filter((x) => x.key !== c.key))}>Remove{named}</Button>
+                <Button size="sm" variant="text" onClick={() => remove(i)}>Remove{named}</Button>
               </div>
             </div>
           );
         })}
-        {rows.length < CHOICES_MAX && <Button variant="outlined" onClick={() => onChange([...rows, { key: ++next.current, id: null, label: "" }])}>Add a choice</Button>}
+        {rows.length < CHOICES_MAX && <Button id={`${id}-add`} variant="outlined" onClick={addOne}>Add a choice</Button>}
       </div>
     </fieldset>
   );
@@ -259,7 +264,7 @@ function AnswerFields({ choices, seen: given, save }: AnswerFor) {
         {choices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
       </Select>
       <Outcome state={state} />
-      <Button busy={pending} onClick={() => { if (!pending) startTransition(() => run()); }}>{pending ? "Saving…" : "Save this answer"}</Button>
+      <Button size="lg" busy={pending} onClick={() => { if (!pending) startTransition(() => run()); }}>{pending ? "Saving…" : "Save this answer"}</Button>
     </form>
   );
 }

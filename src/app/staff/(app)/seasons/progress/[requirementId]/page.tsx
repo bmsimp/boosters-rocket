@@ -69,7 +69,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   const choice = answers && typeof sp.choice === "string" && (sp.choice === "none" || answers.choices.some((c) => c.id === sp.choice)) ? sp.choice : "";
   const shown = rows.filter((row) => (!q || row.name.toLowerCase().includes(q) || row.familyName.toLowerCase().includes(q))
     // Someone whose answer is being given stays in the list, so the form's own answer isn't lost with their row.
-    && (!choice || (row.answer?.choiceId ?? "none") === choice || String(row.id) === sp.answer));
+    && (!choice || (row.answer?.choiceId ?? (row.waivedAt ? "waived" : "none")) === choice || String(row.id) === sp.answer));
   const many = r.appliesTo === "family" ? "Families" : "Students";
   /** Answering for one of them, or changing their answer, in a Drawer: after the due date too, when only staff can. */
   const answerDrawer = (id: string, name: string, answer: LeftRow["answer"]) => answers && (
@@ -120,7 +120,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
 
       {answers && counts.asked > 0 && (
         <Card title="Answers" titleId="answers-h">
-          <DataTable caption="How many chose each" captionHidden rows={[...answers.choices, { id: "none", label: "Not answered", count: answers.none }]} rowKey={(c) => c.id} columns={[
+          <DataTable caption="How many chose each" captionHidden rows={[...answers.choices, { id: "none", label: "Not answered", count: answers.none }, ...(answers.waived > 0 ? [{ id: "waived", label: "Waived", count: answers.waived }] : [])]} rowKey={(c) => c.id} columns={[
             { key: "choice", header: "Choice", rowHeader: true, cell: (c) => c.label },
             { key: "count", header: many, numeric: true, cell: (c) => c.count },
           ]} />

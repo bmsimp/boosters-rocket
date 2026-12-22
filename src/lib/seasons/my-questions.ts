@@ -80,8 +80,8 @@ export async function loadMyQuestions(ctx: Pick<ParentCtx, "familyId" | "parentI
 
 /** One answer as the page sends it: `seen` is the choice the page showed when it was opened, null for none. */
 export type AnswerInput = { requirementId: string; studentId: string | null; choiceId: string; seen: string | null };
-/** `saved`: the questions whose answer now stands as sent, by answerKey(), also when others were refused. */
-export type SaveResult = ({ ok: true; message: string } | { ok: false; errors: string[] }) & { saved: string[] };
+/** `saved`: the questions whose answer now stands as sent, by answerKey(), also when others were refused; `savedToo` then says so in words. */
+export type SaveResult = ({ ok: true; message: string } | { ok: false; errors: string[]; savedToo?: string }) & { saved: string[] };
 /** The most answers one save may send: far more than a season asks one family. */
 const ANSWERS_MAX = 500;
 const NOT_FROM_PAGE = "That didn't go through. Reload the page and try again.";
@@ -155,7 +155,7 @@ export async function saveMyAnswers(ctx: ParentCtx, raw: unknown): Promise<SaveR
   if (done === "busy") return refuse(ROSTER_BUSY);
   if (!done) return refuse(NOT_FROM_PAGE);
   const saved = done.saved.map((s) => s.key);
-  if (done.refused.length > 0) return { ok: false, saved, errors: [...done.refused, ...(done.saved.length > 0 ? [`Saved: ${done.saved.map((s) => s.name).join("; ")}.`] : [])] };
+  if (done.refused.length > 0) return { ok: false, saved, errors: done.refused, ...(done.saved.length > 0 ? { savedToo: `Saved: ${done.saved.map((s) => s.name).join("; ")}.` } : {}) };
   const left = (await loadMyQuestions(ctx))?.groups.flatMap((g) => g.questions).filter((q) => q.state === "open" && !q.answer).length ?? 0;
   return { ok: true, saved, message: left === 0 ? "Saved." : `Saved. You have ${left} ${left === 1 ? "question" : "questions"} left.` };
 }

@@ -70,6 +70,7 @@ describe("a parent answers", () => {
     expect(h).toContain('href="/season/questions"');
     expect(text(h)).toContain(`Answer : ${SIZE}, ${AURELIO!.name}`);
     expect(text(h)).toContain("Not answered yet");
+    expect(text(await renderPage(SeasonPage))).toContain("Answer the club's questions");
 
     expect(await saveAnswersAction([pick(sizeId, aurelio, size("Adult M"))])).toEqual({ ok: true, message: "Saved. You have 2 questions left.", saved: [`${sizeId}|${aurelio}`] });
     expect(revalidatedPaths()).toEqual(["/season/questions", "/season", "/calendar", "/"]);
@@ -86,6 +87,7 @@ describe("a parent answers", () => {
     expect(log[0]).toMatchObject({ door: "parent", actorId: a.identity.parentId, targetType: "requirement_answer", targetId: `${sizeId}:${aurelio}`, before: { choiceId: null }, after: { choiceId: size("Adult M"), familyId: String(a.identity.familyId), studentId: aurelio } });
 
     expect(text(await renderPage(SeasonPage))).toContain(`${SIZE} Done`);
+    expect(text(await renderPage(SeasonPage))).toContain("See your answers to the club's questions"); // nothing left to answer
     // Changed again, by either guardian, while it is open.
     expect(await saveAnswersAction([pick(sizeId, aurelio, size("Adult S"), size("Adult M"))])).toMatchObject({ ok: true });
     expect((await ours(now)).find((r) => String(r.studentId) === aurelio)!.choiceId).toBe(size("Adult S"));
@@ -153,10 +155,9 @@ describe("a parent answers", () => {
     await saveAnswersAction([pick(sizeId, aurelio, size("Adult M"))]);
     // The page was opened before the date passed.
     await due(sizeId, PAST);
-    expect(await saveAnswersAction([pick(sizeId, aurelio, size("Adult S"), size("Adult M")), pick(sizeId, azalea, size("Youth M")), pick(rideId, null, ride("The bus"))])).toEqual({ ok: false, saved: [`${rideId}|family`], errors: [
+    expect(await saveAnswersAction([pick(sizeId, aurelio, size("Adult S"), size("Adult M")), pick(sizeId, azalea, size("Youth M")), pick(rideId, null, ride("The bus"))])).toEqual({ ok: false, saved: [`${rideId}|family`], savedToo: `Saved: ${RIDE}.`, errors: [
       `${SIZE}, for Aurelio: The due date has passed. Ask the club if this needs to change.`,
       `${SIZE}, for Azalea: The due date has passed. Ask the club to answer this for you.`,
-      `Saved: ${RIDE}.`,
     ] });
     expect((await ours(now)).map((r) => r.choiceId).sort()).toEqual([size("Adult M"), ride("The bus")].sort());
     const page = text(await renderPage(QuestionsPage));
@@ -305,6 +306,10 @@ describe("staff read the answers", () => {
     expect(text(await progress(sizeId, { choice: size("Youth M") }))).toContain("Nobody has that choice.");
     // Whoever is being answered for stays while their form is open, though the filter no longer names them.
     expect(text(await progress(sizeId, { choice: "none", answer: await S(AURELIO!.qboId) }))).toContain(AURELIO!.name);
+    // Someone waived is excused: counted apart, and not in the list of who hasn't answered.
+    await db.insert(requirementProgress).values({ requirementId: sizeId, studentId: await recordOfCustomer(AZALEA!.qboId, "student") as never, waivedAt: new Date(), waivedReason: "Not marching" });
+    expect(text(await progress(sizeId))).toContain(`Not answered ${asked - 2} Waived 1`);
+    expect(text(await progress(sizeId, { choice: "none" }))).not.toContain(AZALEA!.name);
     // Anything else in the address is every choice.
     expect(text(await progress(sizeId, { choice: "'; drop" }))).toContain(AZALEA!.name);
     // One family's page: the answer under where it stands.

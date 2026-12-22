@@ -1,7 +1,7 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, CalendarDate, Card, ChoiceGroup, List, ListRow, Select } from "@/app/components/ui";
+import { ActionOutcome, Button, CalendarDate, Card, ChoiceGroup, List, ListRow, Notice, Select } from "@/app/components/ui";
 import type { MyQuestion, MyQuestions, SaveResult } from "@/lib/seasons/my-questions";
 import { CLOSED_ANSWERED, CLOSED_UNANSWERED, TILES_MAX } from "@/lib/seasons/question";
 import { dueState } from "@/lib/due";
@@ -10,13 +10,14 @@ import { saveAnswersAction } from "./actions";
 const keyOf = (q: Pick<MyQuestion, "requirementId" | "studentId">) => `${q.requirementId}|${q.studentId ?? "family"}`;
 /** A line as a sentence of its own, before the due date's. */
 const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
+const titleOf = (q: MyQuestion) => `${q.title}${q.required ? "" : " (optional)"}`;
 const chose = (a: NonNullable<MyQuestion["answer"]>) => (a.byClub ? `The club chose ${a.label} for you` : `You chose ${a.label}`);
 
 /** A question the parent can no longer answer: closed by its due date, or waived. */
 function ShutRow({ q, today }: { q: MyQuestion; today: string }) {
-  if (q.state === "waived") return <ListRow status={{ tone: "done", words: "Waived" }} title={q.title} />;
-  if (q.answer) return <ListRow status={{ tone: "done", words: "Done" }} title={q.title} meta={chose(q.answer)} detail={<p className="hint">{CLOSED_ANSWERED}</p>} />;
-  return <ListRow status={{ tone: "due", words: "Not answered" }} title={q.title} meta={q.dueOn && <>{dueState(q.dueOn, today).lead} <CalendarDate iso={q.dueOn} /></>}
+  if (q.state === "waived") return <ListRow status={{ tone: "done", words: "Waived" }} title={titleOf(q)} />;
+  if (q.answer) return <ListRow status={{ tone: "done", words: "Done" }} title={titleOf(q)} meta={chose(q.answer)} detail={<p className="hint">{CLOSED_ANSWERED}</p>} />;
+  return <ListRow status={{ tone: "due", words: "Not answered" }} title={titleOf(q)} meta={q.dueOn && <>{dueState(q.dueOn, today).lead} <CalendarDate iso={q.dueOn} /></>}
     detail={<p className="hint">{CLOSED_UNANSWERED}</p>} />;
 }
 
@@ -49,7 +50,7 @@ export function QuestionsForm({ groups, today }: { groups: MyQuestions["groups"]
     // The answer that stands, in words, also while another is picked and not saved yet.
     const hint = (q.help || q.dueOn || q.answer)
       ? <>{q.help && `${sentence(q.help)} `}{q.dueOn && <>Due <CalendarDate iso={q.dueOn} />. </>}{q.answer && `${chose(q.answer)}.`}</> : undefined;
-    const label = `${q.title}${q.required ? "" : " (optional)"}`;
+    const label = titleOf(q);
     const set = (v: string) => setPicks((old) => ({ ...old, [k]: v }));
     return q.choices.length <= TILES_MAX
       ? <ChoiceGroup key={k} name={k} legend={label} hint={hint} cols={1} value={pick} onChange={set} options={q.choices.map((c) => ({ value: c.id, label: c.label }))} />
@@ -71,6 +72,7 @@ export function QuestionsForm({ groups, today }: { groups: MyQuestions["groups"]
           </Card>
         );
       })}
+      {state && !state.result.ok && state.result.savedToo && <Notice tone="done">{state.result.savedToo}</Notice>}
       {state && <ActionOutcome key={round} state={state.result} ref={outcome} />}
       {open.length > 0 && <p><Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : "Save answers"}</Button></p>}
     </form>
