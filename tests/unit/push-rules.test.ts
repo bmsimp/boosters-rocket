@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { checkKinds, checkSubscription, pushHostAllowed, pushWords, PUSH_PATH, type PushKind } from "@/lib/push/rules";
-import { keyBytes, notificationView } from "@/app/(parent)/display/notification-view";
+import { keyBytes, notificationView, offerForm, type NotificationFacts } from "@/app/(parent)/display/notification-view";
 
 const KEY65 = Buffer.alloc(65, 1).toString("base64url");
 const KEY16 = Buffer.alloc(16, 2).toString("base64url");
@@ -54,6 +54,16 @@ describe("the notifications card's state", () => {
     expect(notificationView(base)).toBe("off");
     expect(notificationView({ ...base, on: true })).toBe("off"); // kept on the server, but this browser hasn't said yes
     expect(notificationView({ ...base, on: true, permission: "granted" })).toBe("on");
+  });
+  it("Home offers the button where one press can turn them on, the steps on an iPhone that needs them, and nothing else", () => {
+    const form = (f: Partial<NotificationFacts>) => offerForm(notificationView({ ...base, ...f }));
+    expect(form({})).toBe("turn-on");
+    expect(form({ permission: "granted" })).toBe("turn-on"); // allowed before, on another sign-in: still one press
+    expect(form({ supported: false, iosNotInstalled: true })).toBe("steps");
+    expect(form({ on: true, permission: "granted" })).toBeNull();
+    expect(form({ permission: "denied" })).toBeNull();
+    expect(form({ supported: false })).toBeNull();
+    expect(offerForm(notificationView(null))).toBeNull();
   });
   it("turns the public key into the bytes subscribe takes", () => {
     expect([...keyBytes(KEY65)]).toEqual([...Buffer.alloc(65, 1)]);

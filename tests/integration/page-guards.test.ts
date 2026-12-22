@@ -521,6 +521,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/push/mine.ts",
   "src/lib/push/keys.ts",
   "src/lib/push/rules.ts",
+  // Home's offer of notifications (issue #244): the session's own device, the public key and the device's "Not now" cookie.
+  "src/lib/push/offer.ts",
   "src/lib/parents/my-family.ts",
   "src/lib/parents/contact-edits.ts",
   // A club message's body, checked and drawn: the staff form and pages and the parent pages (club messages, slice 3) read it.

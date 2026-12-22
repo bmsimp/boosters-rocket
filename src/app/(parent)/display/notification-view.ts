@@ -30,6 +30,14 @@ export function notificationView(f: NotificationFacts | null): NotificationView 
   return "off";
 }
 
+/**
+ * What Home's offer (../notification-offer.tsx) draws for that state: the button where one press can turn them on, the
+ * Home Screen steps on an iPhone or iPad that needs them first, and nothing for every other.
+ */
+export function offerForm(view: NotificationView): "turn-on" | "steps" | null {
+  return view === "off" ? "turn-on" : view === "ios-install" ? "steps" : null;
+}
+
 /** The VAPID public key, base64url, as the browser's subscribe takes it. */
 export function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   const b64 = (base64url + "=".repeat((4 - (base64url.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");

@@ -1,6 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import { installDevice, installHintView, type InstallDevice } from "./install-platform";
+import { IosInstallSteps } from "./ios-install-steps";
 import { installOffer, installedThisVisit, openInstallPrompt, subscribeInstallOffer, watchInstallOffer } from "./install-offer";
 
 watchInstallOffer();
@@ -28,12 +29,6 @@ function readDevice(): InstallDevice {
     displayStandalone: window.matchMedia("(display-mode: standalone)").matches,
   });
 }
-
-const ShareIcon = () => (
-  <svg className="install-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-    <path d="M12 15V3M8 7l4-4 4 4M5 11v9h14v-9" />
-  </svg>
-);
 
 /**
  * How to put the portal on the home screen. Chromium: an Install button, when the browser has offered a prompt.
@@ -65,19 +60,7 @@ export function InstallHint({ permanent = false }: { permanent?: boolean }) {
       )}
       {(view === "ios" || view === "ios-in-app") && (
         <>
-          {view === "ios-in-app" && (
-            <p className="install-first">You&apos;re inside another app&apos;s browser, which can&apos;t do this. First open this page in Safari: look for
-              a compass icon or a menu with &ldquo;Open in Safari&rdquo; or &ldquo;Open in browser&rdquo;. Then, in Safari:</p>
-          )}
-          <ol className="steps-list install-steps">
-            <li>Tap Share <ShareIcon /> (the square with an arrow pointing up). If you don&apos;t see it, tap the button with three dots first.</li>
-            <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
-            <li>Tap <b>Add</b>.</li>
-          </ol>
-          {view === "ios" && (
-            // A link opened from some apps looks exactly like Safari to this page, and has no Add to Home Screen.
-            <p className="hint install-first">No Add to Home Screen in the list? This page is open inside another app. Tap the compass icon to open it in Safari, then try again.</p>
-          )}
+          <IosInstallSteps device={view} />
           {!permanent && (
             <div className="row-actions install-actions">
               <button type="button" className="btn btn-outlined" onClick={dismiss}>Not now</button>
