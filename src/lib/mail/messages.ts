@@ -2,7 +2,7 @@ import { frame, lineHtml, mailText, type Brand } from "@/lib/email-templates/fra
 import * as T from "@/lib/email-templates/catalog";
 import {
   renderEmail,
-  type ClubEventWords, type ClubMessageBody, type EarlierLinkWords, type RequirementDueWords, type SetupLinkWords, type VolunteerDueWords, type VolunteerShiftWords, type VolunteerWho,
+  type ClubEventWords, type ClubMessageBody, type EarlierLinkWords, type RequirementDueWords, type SetupLinkWords, type SignerWords, type VolunteerDueWords, type VolunteerShiftWords, type VolunteerWho,
 } from "@/lib/email-templates/catalog";
 import type { MailMessage } from "./types";
 
@@ -47,6 +47,9 @@ export const staffSetupMessage = (b: Brand, to: string, o: { link: string; life:
 /** The mail of an Admin's reset of a parent's sign-in. It names no family, student, other person or Admin. */
 export const signinResetMessage = (b: Brand, to: string, o: { link: string; life: string; contact: string | null; strict: boolean }): MailMessage =>
   renderEmail(T.signinReset, b, to, o);
+/** The club's answer to a parent who asked for another guardian: the name they typed, never why, nor who has the address. */
+export const guardianRequestAnsweredMessage = (b: Brand, to: string, o: { name: string; added: boolean; link: string }): MailMessage =>
+  renderEmail(T.guardianRequestAnswered, b, to, o);
 /** The notice after a parent changed their password in sign-in settings. No link that acts. */
 export const passwordChangedMessage = (b: Brand, to: string, o: { passwordPage: string; contact: string | null }): MailMessage =>
   renderEmail(T.passwordChanged, b, to, o);
@@ -63,6 +66,9 @@ export const volunteerCancelMessage = (b: Brand, to: string, o: { who: Volunteer
 /** A signed form's copy, to a guardian who signed it, with the sealed PDF when it is small enough, else the download link. */
 export const signedFormCopyMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forName: string; pdf: Buffer | null; link: string; parts?: number }): MailMessage =>
   renderEmail(T.formCopy, b, to, o);
+/** The copy of a form signed in the portal, to a guardian who signed it: its words in full, who signed and when, and the record's code. */
+export const signedFormWordsMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forName: string; words: ClubMessageBody; signers: SignerWords[]; code: string; link: string | null }): MailMessage =>
+  renderEmail(T.formCopyWords, b, to, o);
 /** A reminder that a form still needs this guardian's signature. */
 export const formReminderMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forNames: string[]; due: string | null; pastDue?: boolean; link: string }): MailMessage =>
   renderEmail(T.formReminder, b, to, o);
@@ -100,3 +106,22 @@ export function testMessage(b: Brand, to: string): MailMessage {
   const line = `This is a test from the ${b.clubName} portal. Outgoing mail works.`;
   return { to, subject: `Test email from ${b.clubName}`, text: mailText([{ text: line, html: "" }]), html: frame(b, lineHtml(line)) };
 }
+
+/** Lines as a mail with fixed words, for Admins alone. */
+const plain = (b: Brand, to: string, subject: string, said: string[]): MailMessage =>
+  ({ to, subject, text: mailText(said.map((text) => ({ text, html: "" }))), html: frame(b, said.map(lineHtml).join("")) });
+const NAMES = new Intl.ListFormat("en-US", { style: "long", type: "conjunction" });
+
+/** To every other Admin, when one names a reader of students' health details. It names staff, never a student. */
+export const healthReaderMessage = (b: Brand, to: string, o: { readers: string[]; by: string }): MailMessage =>
+  plain(b, to, "Who can read students' health details", [
+    `${NAMES.format(o.readers)} can now read students' health details in the ${b.clubName} portal. ${o.by} added them.`,
+    "If that isn't right, change it in Settings, Student health details.",
+  ]);
+
+/** To every Admin, on the club's date. `on`: that day, YYYY-MM-DD. */
+export const healthDeletedMessage = (b: Brand, to: string, o: { on: string; onAgain: boolean }): MailMessage =>
+  plain(b, to, "Students' health details were deleted", [
+    `The ${b.clubName} portal deleted every student's health details, as the club chose for ${new Date(`${o.on}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })}. ${o.onAgain ? "An Admin has turned them on again since." : "They are off now."}`,
+    ...(o.onAgain ? [] : ["To use them again, pick a new date in Settings, Student health details."]),
+  ]);

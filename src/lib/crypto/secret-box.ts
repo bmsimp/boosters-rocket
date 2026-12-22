@@ -4,6 +4,8 @@ import { env } from "@/env";
 export type SealedSecret = { ciphertext: string; keyId: string };
 export type SecretBox = {
   currentKeyId: string;
+  /** Whether the box holds the key with this id, so a value sealed under it can be opened. */
+  hasKey(keyId: string): boolean;
   seal(plaintext: string, aad: string): SealedSecret;
   open(sealed: SealedSecret, aad: string): string;
 };
@@ -32,6 +34,7 @@ export function createSecretBox(keys: { current: string; previous?: string }): S
   }
   return {
     currentKeyId: keyIdOf(current),
+    hasKey: (keyId) => byId.has(keyId),
     seal(plaintext, aad) {
       const nonce = randomBytes(NONCE);
       const cipher = createCipheriv("aes-256-gcm", current, nonce);

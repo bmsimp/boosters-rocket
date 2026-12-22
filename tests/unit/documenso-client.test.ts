@@ -140,12 +140,14 @@ describe("the Documenso client's source", () => {
       expect(text, file).not.toMatch(/console\.|process\.stdout|process\.stderr/);
     }
   });
-  it("is never imported by a client component, and neither is the forms folder", () => {
+  it("is never imported by a client component, and neither is the forms folder but for its two pure modules", () => {
     const client = readdirSync("src/app", { recursive: true }).map((f) => `src/app/${String(f).replaceAll("\\", "/")}`).filter((f) => /\.tsx?$/.test(f))
       .filter((f) => /^\s*["']use client["']/.test(readFileSync(f, "utf8")));
     expect(client.length).toBeGreaterThan(10);
     // A type-only import carries no code to the browser; anything else from these folders would.
-    const reaching = client.filter((f) => /^import (?!type\b)[^;]*from\s*["']@\/lib\/(documenso|forms)\//m.test(readFileSync(f, "utf8")));
+    // The checks of what is typed run in the browser first: they import nothing that isn't as pure.
+    for (const pure of ["typed-name", "words-check"]) expect(readFileSync(`src/lib/forms/${pure}.ts`, "utf8").match(/from "([^"]+)"/g) ?? [], pure).toEqual(pure === "typed-name" ? [] : ['from "@/lib/messages/body"']);
+    const reaching = client.filter((f) => /^import (?!type\b)[^;]*from\s*["']@\/lib\/(documenso|forms)\/(?!(?:typed-name|words-check)")/m.test(readFileSync(f, "utf8")));
     expect(reaching).toEqual([]);
   });
 });

@@ -3,14 +3,15 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { listSeasons, TEMPLATE_STEPS } from "@/lib/seasons/setup";
 import { DataTable } from "@/app/components/data-table";
-import { NewSeasonForm } from "./forms";
+import { NewSeasonForm, SeasonDeleted } from "./forms";
 import { createSeasonAction } from "./actions";
 
 export const metadata = { title: "Seasons" };
 export const dynamic = "force-dynamic";
 
-export default async function SeasonsPage() {
+export default async function SeasonsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireStaffPage("Season.Steps.Read");
+  const deleted = (await searchParams)?.deleted === "1"; // back from Delete this season
   const seasons = await listSeasons();
   const canChange = can(ctx.effective, "Season.Steps.ReadWrite");
   return (
@@ -18,6 +19,7 @@ export default async function SeasonsPage() {
       <h1 className="page-title">Seasons</h1>
       <p className="lede">A season is a list of steps, each holding what the club asks of families or students. Parents see the current one on Home.</p>
       {can(ctx.effective, "Season.Progress.Read") && <p className="lede"><Link className="link-line" href="/staff/seasons/progress">See who has done what</Link></p>}
+      {deleted && <div className="stack"><SeasonDeleted /></div>}
 
       <section className="box" aria-labelledby="seasons-h"><h2 id="seasons-h">Seasons</h2>
         {seasons.length === 0 ? <p>There are no seasons yet.</p> : (

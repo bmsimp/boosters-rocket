@@ -26,21 +26,26 @@ function atLocation(o: unknown, locationId: string): boolean {
 const overrideAt = (variationData: unknown, locationId: string): unknown =>
   list(field(variationData, "location_overrides")).find((x) => field(x, "location_id") === locationId);
 
-/** Only a photo on Square's own https hosts is handed on: the portal copies it (slice C2), never draws a link to it. */
+/** The hosts Square serves item photos from: the only ones the portal fetches a Square item's photo from. */
+export const isSquarePhotoHost = (host: string): boolean =>
+  host.endsWith(".squarecdn.com") || host.endsWith(".squareup.com") || host.endsWith(".squareupsandbox.com")
+  || /^items-images-(production|sandbox)\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(host);
+
+/** Only a photo on Square's own https hosts is handed on: the portal copies it (src/lib/store/photo-copy.ts), never draws a link to it. */
 export function squarePhotoUrl(url: unknown): string | null {
   if (typeof url !== "string" || url.length > 1000) return null;
   try {
     const u = new URL(url);
-    const host = u.hostname;
-    const squares = host.endsWith(".squarecdn.com") || host.endsWith(".squareup.com") || host.endsWith(".squareupsandbox.com")
-      || /^items-images-(production|sandbox)\.s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(host);
-    return u.protocol === "https:" && squares && u.username === "" && u.password === "" ? u.toString() : null;
+    return u.protocol === "https:" && isSquarePhotoHost(u.hostname) && u.username === "" && u.password === "" ? u.toString() : null;
   } catch {
     return null;
   }
 }
 
-/** Every page of the catalog's items and images. Throws when a page can't be read, so a half read is never kept. */
+/**
+ * Every page of the catalog's items and images: the address of each image the portal can copy. Throws when a page can't
+ * be read, so a half read is never kept.
+ */
 async function catalogObjects(s: Session): Promise<{ items: unknown[]; images: Map<string, string> }> {
   const items: unknown[] = [], images = new Map<string, string>();
   let cursor: string | null = null;
@@ -89,7 +94,8 @@ async function stockOf(s: Session, ids: readonly string[]): Promise<Map<string, 
  * Square's items as the core takes them. An item counts when it is sold at the connected location and not archived; a
  * variation when it has a fixed price in US dollars there (a variable price is set at the register, so it can't be sold
  * online). Its stock: what Inventory says, for a variation Square tracks there; none counted otherwise; nothing left when
- * it is marked sold out there.
+ * it is marked sold out there. Its photo: null when it names none, and
+ * left out when it names one this read gave no address for that the portal can copy.
  */
 export function itemsFrom(items: readonly unknown[], images: ReadonlyMap<string, string>, stock: ReadonlyMap<string, number>, locationId: string): StoreCatalogItem[] {
   const out: StoreCatalogItem[] = [];
@@ -113,7 +119,7 @@ export function itemsFrom(items: readonly unknown[], images: ReadonlyMap<string,
     const description = field(data, "description_plaintext") ?? field(data, "description");
     const imageId = list(field(data, "image_ids")).map(squareId).find((x): x is string => x !== null);
     out.push({ sourceId: id, name: typeof field(data, "name") === "string" ? (field(data, "name") as string) : "", description: typeof description === "string" ? description : "",
-      options, photoUrl: imageId ? images.get(imageId) ?? null : null });
+      options, photoUrl: imageId ? images.get(imageId) : null });
   }
   return out;
 }

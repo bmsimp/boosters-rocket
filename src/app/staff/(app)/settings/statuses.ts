@@ -11,6 +11,8 @@ import { apiFailing, formsSummary } from "@/lib/forms/settings";
 import { healthReport } from "@/lib/health/report";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
+import { readerChoices } from "@/lib/student-health/readers";
+import { healthOn } from "@/lib/student-health/state";
 import { partsInUse } from "@/lib/settings/parts";
 import { storeWhere } from "@/lib/store/where";
 import { emailStandings } from "@/lib/mail/template-store";
@@ -234,6 +236,10 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
   },
   async calendar() {
     return (await calendarFeedsAllowed()) ? { tone: "done", words: "Links on" } : { tone: "neutral", words: "Links off" };
+  },
+  async "student-health"() {
+    if (!(await healthOn())) return { tone: "neutral", words: "Off" };
+    return (await readerChoices()).some((p) => p.reader) ? { tone: "done", words: "On" } : { tone: "due", words: "Nobody can read" };
   },
   async parts() {
     // Coming soon and off may be by choice, so none is gray, never amber.

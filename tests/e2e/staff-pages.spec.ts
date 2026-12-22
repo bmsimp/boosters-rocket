@@ -5,6 +5,8 @@ import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_LENT } from "./lent-seed";
+import { E2E_REQUEST } from "./guardian-request-seed";
+import { E2E_HEALTH } from "./health-seed";
 import { parentRoutes } from "./parent-routes";
 import { familyPages } from "./family-records";
 
@@ -28,6 +30,7 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/roster/[id]": [{ family: familyPages.roster, customer: "E2E-10" }, { family: familyPages.roster, customer: "E2E-FAMILY" }],
   "/staff/parents/[id]": [{ from: "/staff/parents", links: ['main a[href^="/staff/parents/"]'] }],
   "/staff/roster/[id]/buyouts": [{ family: familyPages.buyouts, customer: "E2E-10" }],
+  "/staff/roster/requests/[id]": [{ path: `/staff/roster/requests/${E2E_REQUEST.id}` }],
   "/staff/balances/[familyId]": [{ family: familyPages.balance, customer: "E2E-FAMILY" }],
   "/staff/seasons/[id]": [{ from: "/staff/seasons", links: [SEASON] }],
   "/staff/seasons/[id]/requirements/[requirementId]": [{ from: "/staff/seasons", links: [SEASON, 'main a[href*="/requirements/"]'] }],
@@ -45,6 +48,8 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/messages/[id]": [{ path: `/staff/messages/${E2E_MESSAGE.id}` }],
   "/staff/messages/[id]/edit": [{ path: `/staff/messages/${E2E_MESSAGE.id}/edit` }],
   "/staff/settings/emails/[key]": ["form_reminder", "signin_code"].map((key) => ({ path: `/staff/settings/emails/${key}` })),
+  "/staff/student-health/[studentId]": [{ path: `/staff/student-health/${E2E_HEALTH.own}` }],
+  "/staff/student-health/sheets/[sheetId]": [{ path: `/staff/student-health/sheets/${E2E_HEALTH.sheet}` }],
   // A set-up page shows one step at a time: each step is a page of its own.
   "/staff/settings/parents/setup": ["signins", "welcome", "level"].map((step) => ({ path: `/staff/settings/parents/setup?step=${step}` })),
   // A store plugin's page, Not found unless it is the club's store: opened with the store moved to it, and moved back.

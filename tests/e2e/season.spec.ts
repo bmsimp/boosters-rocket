@@ -177,8 +177,8 @@ test("staff see the season's set-up: its steps, what each asks, and every kind o
   const listed = page.getByRole("region", { name: "Seasons", exact: true }).locator("tbody tr");
   await expect(listed).toHaveCount(1);
   await expect(listed.getByRole("rowheader")).toHaveText("Fall 2026");
-  // 10 requirements, the three volunteer ones with a buy-out (tests/e2e/buyout-seed.ts) and two asked of groups (calendar-seed.ts).
-  await expect(listed.locator(".t-value")).toHaveText(["Yes, the current season", "4", "15"]);
+  // 11 requirements, one of them a form signed in the portal, the three volunteer ones with a buy-out (tests/e2e/buyout-seed.ts) and two asked of groups (calendar-seed.ts).
+  await expect(listed.locator(".t-value")).toHaveText(["Yes, the current season", "4", "16"]);
   await page.getByRole("link", { name: "Fall 2026" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fall 2026");
   await expect(page.getByRole("heading", { level: 2, name: /^\d\. / })).toHaveText(["1. Join", "2. Uniforms", "3. Season", "4. Wrap-up"]);
@@ -197,4 +197,30 @@ test("staff see the season's set-up: its steps, what each asks, and every kind o
   // The Club page's change form offers the time zone that decides which day it is for a step's dates.
   await page.goto("/staff/settings/club/edit");
   await expect(page.getByLabel(/^Time zone/)).toHaveValue("UTC");
+});
+
+test("staff delete a season nothing is recorded in, and land on Seasons, which says so", async ({ page }, info) => {
+  const name = `Made by mistake ${info.project.name}`;
+  await sql`DELETE FROM season WHERE name = ${name}`;
+  const [made] = await sql`INSERT INTO season (name) VALUES (${name}) RETURNING id`;
+  await sql`INSERT INTO season_step (season_id, name, position) VALUES (${made!.id}, 'Join', 0)`;
+  try {
+    await page.goto(`/staff/seasons/${made!.id}`);
+    await page.getByRole("button", { name: "Delete this season" }).click();
+    const dialog = page.getByRole("dialog", { name: `Delete ${name}?` });
+    await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();
+    await dialog.getByRole("button", { name: "Delete this season" }).click();
+    await expect(page).toHaveURL(/\/staff\/seasons\?deleted=1$/);
+    const answer = page.getByRole("status").filter({ hasText: "The season is deleted." });
+    await expect(answer).toBeFocused();
+    await expect(page.getByRole("link", { name })).toHaveCount(0);
+    expect(await sql`SELECT 1 FROM season WHERE id = ${made!.id}`).toHaveLength(0);
+    // The current season has history: its page says why it stays, and offers no button.
+    await page.getByRole("link", { name: "Fall 2026" }).click();
+    await expect(page.getByRole("region", { name: "Delete", exact: true })).toContainText("Fall 2026 can't be deleted because it has");
+    await expect(page.getByRole("button", { name: "Delete this season" })).toHaveCount(0);
+    await noSidewaysScroll(page);
+  } finally {
+    await sql`DELETE FROM season WHERE name = ${name}`;
+  }
 });

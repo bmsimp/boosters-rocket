@@ -41,7 +41,7 @@ describe("loadMySeason: the current season for the session's family alone", () =
     expect(forA.steps[0]!.family.map((l) => [l.title, l.words])).toEqual([["Handbook read", "Done"], ["Carpool pledge QA71", "Not done yet"], ["Travel consent", "Not signed yet"], ["Bus waiver QA74", "Not ready yet"]]);
     expect(forA.steps[1]!.students.map((s) => [s.name, s.done, s.lines.map((l) => [l.title, l.words])])).toEqual([
       [AURELIO!.name, true, [["Uniform fitting attended", "Done"], ["Uniform agreement", "Signed, being finished"], ["Photo release", "Declined"]]],
-      [AZALEA!.name, false, [["Uniform fitting attended", "Not done yet"], ["Piccolo loan agreement QA72", "Waived"], ["Uniform agreement", "Signed"], ["Photo release", "Waiting for the other guardian"]]],
+      [AZALEA!.name, false, [["Uniform fitting attended", "Not done yet"], ["Piccolo loan agreement QA72", "Waived"], ["Uniform agreement", "Signed"], ["Photo release", "Waiting for another guardian"]]],
     ]);
 
     expect(forB.steps.map((s) => [s.name, s.done])).toEqual([["Sign-up", true], ["Uniforms", false], ["Wrap-up", true]]);
@@ -49,7 +49,7 @@ describe("loadMySeason: the current season for the session's family alone", () =
     expect(forB.steps[0]!.family.map((l) => [l.title, l.words])).toEqual([["Handbook read", "Done"], ["Trailer key returned QB82", "Waived"], ["Travel consent", "Not signed yet"], ["Field trip waiver QB85", "Not ready yet"]]);
     expect(forB.steps[1]!.students.map((s) => [s.name, s.done, s.lines.map((l) => [l.title, l.words])])).toEqual([
       [BARNABY!.name, false, [["Uniform fitting attended", "Not done yet"], ["Sousaphone harness check QB83", "Done"], ["Uniform agreement", "Signed, being finished"], ["Photo release", "Declined"]]],
-      [BRISEIS!.name, true, [["Uniform fitting attended", "Done"], ["Uniform agreement", "Signed"], ["Photo release", "Waiting for the other guardian"]]],
+      [BRISEIS!.name, true, [["Uniform fitting attended", "Done"], ["Uniform agreement", "Signed"], ["Photo release", "Waiting for another guardian"]]],
     ]);
   });
 
@@ -295,8 +295,8 @@ describe("the Season page", () => {
     const text = textOf(await renderPage(SeasonPage));
     expect(text).toContain(`${TWO_FAMILY_SEASON} Every step of the season for ${FAMILY_B.family.name}, and what's done so far.`);
     expect(text).toContain("1. Sign-up Done Your family Handbook read Done Trailer key returned QB82 Waived Travel consent (optional) Not signed yet Field trip waiver QB85 (optional) Not ready yet");
-    expect(text).toContain(`2. Uniforms The current step 1 thing left to do ${BARNABY!.name} Uniform fitting attended Not done yet Sousaphone harness check QB83 Done `
-      + `Uniform agreement (optional) Signed, being finished Photo release (optional) Declined ${BRISEIS!.name} Uniform fitting attended Done Uniform agreement (optional) Signed Photo release (optional) Waiting for the other guardian`);
+    expect(text).toContain(`2. Uniforms The current step 1 thing left to do Your family Band room rules (optional) Signed ${BARNABY!.name} Uniform fitting attended Not done yet Sousaphone harness check QB83 Done `
+      + `Uniform agreement (optional) Signed, being finished Photo release (optional) Declined ${BRISEIS!.name} Uniform fitting attended Done Uniform agreement (optional) Signed Photo release (optional) Waiting for another guardian`);
     // The trip deposit is optional, so the step is done while it is still to pay (tests/helpers/season.ts).
     expect(text).toContain("3. Wrap-up Done Your family Trip deposit (optional) Not paid yet ($8,242.08 left to pay)");
   });

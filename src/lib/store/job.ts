@@ -8,10 +8,12 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storeOrder } from "@/lib/db/schema";
+import type { Plugin } from "@/plugins/types";
 import { failedLast, markJob, readMark, type JobMark } from "@/lib/jobs/marks";
 import { readCatalogWhenDue } from "./pace";
 import { syncCatalog } from "./sync";
 import { booksToMoveInto } from "./books-move";
+import { copyPhotos } from "./photo-copy";
 import { readBackOrders } from "./read-back";
 import { storeWhere } from "./where";
 
@@ -41,6 +43,7 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
   if (w.kind === "none" && !(await anyWaiting())) return null;
   try {
     let failed = 0;
+    let photosOf: Plugin | null = null;
     const counts: Record<string, number> = {};
     // The portal's store that staff may move into the books (./books-move.ts): their items are read, at their pace, for
     // staff to look at. No read of this job moves it.
@@ -48,8 +51,10 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
     const paced = w.kind === "provider" && w.plugin.slots["store.catalog"]?.pace ? w.plugin : into;
     if (w.kind === "provider" && !paced && (await w.plugin.slots["store.connect"]?.status())?.connected !== false) {
       const read = await syncCatalog(w.plugin);
-      if (read.ok) Object.assign(counts, { items: read.items, added: read.added, gone: read.gone });
-      else if (read.why !== "no_catalog") failed += 1;
+      if (read.ok) {
+        Object.assign(counts, { items: read.items, added: read.added, gone: read.gone });
+        photosOf = w.plugin;
+      } else if (read.why !== "no_catalog") failed += 1;
     }
     const back = await readBackOrders(now);
     counts.ordersChanged = back.changed;
@@ -64,6 +69,8 @@ export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
       return { ok: failed === 0 && read?.ok !== false };
     }
     await markJob(STORE_MARK, { counts, failed }, now);
+    // Last, so a slow photo holds up neither the items nor an order; one that fails is tried again later and fails nothing.
+    if (photosOf) await copyPhotos(photosOf, now).catch(() => undefined);
     return { ok: failed === 0 };
   } catch {
     await markJob(STORE_MARK, "threw", now);

@@ -39,9 +39,11 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Calendar.Event.Read": "See the club's calendar events, with their notes for staff",
   "Calendar.Event.ReadWrite": "Add, change and cancel the club's calendar events",
   "Settings.Calendar.ReadWrite": "Turn families' calendar links off, or on again",
+  "Settings.StudentHealth.ReadWrite": "Turn students' health details on or off, and name who can read them",
   "Settings.Parts.ReadWrite": "Choose whether forms and volunteering are in use or coming soon, and turn lending on or off",
   "Calendar.Groups.ReadWrite": "Keep the groups of students: make and rename them, and add or remove students",
   "Messages.Post.ReadWrite": "Post messages to every family, edit your own, and see every message with who it was emailed to",
+  "Files.Club.ReadWrite": "Add, replace, rename, reorder and remove the files every family can open",
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
   "Settings.Messages.ReadWrite": "Allow messages to be emailed to families, or stop it",
   "Settings.Emails.ReadWrite": "Change the words of the emails the portal sends to families, and send yourself a test",
@@ -64,6 +66,7 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
   { area: "Money", permissions: ["Finance.Balance.Read"] },
   { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite"] },
+  { area: "Files", permissions: ["Files.Club.ReadWrite"] },
   { area: "Staff and club", permissions: ["Staff.Users.Read", "Settings.Club.Read", "Settings.Club.ReadWrite", "Settings.Emails.ReadWrite"] },
 ];
 

@@ -1,16 +1,17 @@
-// A guardian opens a form, agrees to sign electronically, and signs it in Documenso's frame (v1 spec §9.2; the calls
-// are the recipe in docs/superpowers/specs/2026-11-15-documenso-verification.md, section 6).
+// A guardian opens a form, agrees to sign electronically, and signs it: on the page itself, when it is signed in the
+// portal (./sign-here.ts takes the signature), or in Documenso's frame (v1 spec §9.2; the calls are the recipe in
+// docs/superpowers/specs/2026-11-15-documenso-verification.md, section 6).
 //
 // Privacy: every function here takes the session's ParentCtx and a form found by findMyForm(ctx, id), which looks the
 // id up within the session's family. The signing token is read from Documenso each time, never stored, and handed
 // only to the signed-in guardian whose recipient it is, after their consent (v1 spec §12, invariant 5). It imports no
 // staff-only module: tests/integration/page-guards.test.ts scans this folder.
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
-import { db, type Tx } from "@/lib/db/client";
-import { formWithdrawal, guardian, parent, signatureRequest, type FormSetting, type RequestSigner } from "@/lib/db/schema";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { formWithdrawal, parent, signatureRequest, type DocumensoFormSetting, type RequestSigner } from "@/lib/db/schema";
 import type { ParentCtx } from "@/lib/guards";
-import type { AppFamilyId } from "@/lib/families/ids";
+import type { MessageBody } from "@/lib/messages/body";
 import { writeAudit } from "@/lib/audit/log";
 import { parentActor } from "@/lib/parents/sessions";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
@@ -20,11 +21,14 @@ import {
   type DocumensoConfig, type Envelope, type EnvelopeRecipient,
 } from "@/lib/documenso/client";
 import { hasConsent, recordConsent } from "./consent";
+import { familyGuardians, goneSigners } from "./guardians";
+import { canBeSigned, signedHere, templateOf } from "./how";
 import { findMyForm, type MyForm } from "./my-forms";
 import { NO_DOCUMENT, asking, claim, holdsSignature, isHeld, readAndStore, release, requestRecords, signedWithin, whenReleased, type RequestRow } from "./requests";
 import { getFormsConfig } from "./settings";
 import { readDocument, signersFor, stillRight, wordsFor, type SignerIdentity } from "./states";
 import { checkTemplate, type TemplatePlan } from "./template";
+import { readable, versionToSign, wordsOf } from "./words";
 
 const PAGE = { timeoutMs: PAGE_TIMEOUT_MS };
 export const DATE_FORMAT = "MM/dd/yyyy";
@@ -36,13 +40,15 @@ export type FormStep =
   | { kind: "not_ready" }
   /** This guardian hasn't agreed to sign electronically yet. Nothing has been made or read for them. */
   | { kind: "consent" }
+  /** Their turn, on a form signed in the portal: the words to read and sign, and which version of them these are. */
+  | { kind: "read"; versionId: string; body: MessageBody }
   /** Their turn: Documenso's signing frame, at an address that holds this guardian's own token. `origin` is where its messages come from. */
   | { kind: "sign"; frameUrl: string; origin: string }
   /** Someone else's signature is still needed: this guardian has signed, or the form wasn't made for them. */
   | { kind: "waiting"; signedByYou: boolean }
   /** Everyone has signed; Documenso is still making the sealed copy. */
   | { kind: "sealing" }
-  | { kind: "complete" }
+  | { kind: "complete"; signedByYou: boolean }
   /** A guardian declined it. `canRestart`: forms are set up, so it can be started again. */
   | { kind: "declined"; canRestart: boolean }
   /** Documenso can't be asked right now, the form is being made by another open, or it was opened too often. The same words whatever the cause. */
@@ -50,6 +56,8 @@ export type FormStep =
 
 export type FormView = {
   step: FormStep;
+  /** Signed, or to be signed, in the portal itself: no copy is ever being finished or filed. */
+  here: boolean;
   /** The state in words, as the Forms list and Home show it. */
   words: string;
   /** Who the document was made for: the family's own guardians, by name. Empty until there is a document. */
@@ -57,35 +65,9 @@ export type FormView = {
 };
 
 const viewOf = (ctx: ParentCtx, row: RequestRow, step: FormStep): FormView => ({
-  step, words: wordsFor(row.state, row.signers, ctx.parentId),
+  step, here: row.signedIn === "portal" || step.kind === "read", words: wordsFor(row.state, row.signers, ctx.parentId),
   signers: row.signers.map((s) => ({ name: s.name, signed: s.signedAt !== null, you: s.parentId === ctx.parentId })),
 });
-
-/**
- * The guardians with a sign-in for an app family, the primary first: people whose membership of the family
- * (guardian.family_id) isn't closed and who aren't blocked. Names and addresses are the portal's own records of them.
- */
-async function familyGuardians(familyId: AppFamilyId): Promise<SignerIdentity[]> {
-  return db.select({ parentId: parent.id, name: parent.name, email: parent.email }).from(guardian).innerJoin(parent, eq(guardian.parentId, parent.id))
-    .where(and(eq(guardian.familyId, familyId), ne(guardian.status, "disabled"), eq(parent.blocked, false)))
-    .orderBy(desc(guardian.isPrimary), asc(guardian.createdAt), asc(guardian.id));
-}
-
-/**
- * Which of these people can no longer sign for the family at this moment: not an open guardian of it, or blocked. Read
- * FOR SHARE, each person's row first and then their guardian row in the family, the order in which a remove
- * (removeGuardian(), closeMembership()) takes them FOR UPDATE and a block (blockPerson()) takes the person's: so either
- * the close or block waits for this transaction and then finds the document it stored (formsForGoneSigner() starts it
- * again), or this read waits for the close or block and sees it. Empty when every one can still sign.
- */
-async function goneSigners(tx: Tx, familyId: AppFamilyId, parentIds: readonly string[]): Promise<string[]> {
-  const ids = [...new Set(parentIds)].sort();
-  if (ids.length === 0) return [];
-  const people = await tx.select({ id: parent.id, blocked: parent.blocked }).from(parent).where(inArray(parent.id, ids)).orderBy(asc(parent.id)).for("share");
-  const open = await tx.select({ parentId: guardian.parentId }).from(guardian)
-    .where(and(eq(guardian.familyId, familyId), inArray(guardian.parentId, ids), ne(guardian.status, "disabled"))).orderBy(asc(guardian.id)).for("share");
-  return ids.filter((id) => !people.some((p) => p.id === id && !p.blocked) || !open.some((g) => g.parentId === id));
-}
 
 type Made = { ok: true } | { ok: false; reason: "template" | "documenso" };
 
@@ -96,7 +78,7 @@ type Made = { ok: true } | { ok: false; reason: "template" | "documenso" };
  * The caller holds the request (claim()). The envelope's id is stored as soon as Documenso gives it; if a later call
  * fails, the half-made document is deleted again.
  */
-async function makeDocument(ctx: ParentCtx, config: DocumensoConfig, form: MyForm, setting: FormSetting, signers: SignerIdentity[]): Promise<Made> {
+async function makeDocument(ctx: ParentCtx, config: DocumensoConfig, form: MyForm, setting: DocumensoFormSetting, signers: SignerIdentity[]): Promise<Made> {
   const { row } = form;
   // The template as it is now: staff may have changed it in Documenso since they attached it, and a name field that
   // is no longer read-only would let a signer change a name.
@@ -141,13 +123,16 @@ async function makeDocument(ctx: ParentCtx, config: DocumensoConfig, form: MyFor
   if (!used.ok) return { ok: false, reason: "documenso" };
   const envelopeId = used.value.id;
   // Stored at once: from here on the document can be found again, whatever happens next.
-  await db.update(signatureRequest).set({ envelopeId, envelopeStatus: "DRAFT", updatedAt: new Date() }).where(eq(signatureRequest.id, row.id));
+  // Only while this open still holds the request, though: one that stalled may find the form signed in the portal since.
+  const [held] = await db.update(signatureRequest).set({ signedIn: "documenso", envelopeId, envelopeStatus: "DRAFT", updatedAt: new Date() })
+    .where(and(eq(signatureRequest.id, row.id), isNotNull(signatureRequest.preparingAt), sql`${signatureRequest.signedIn} is distinct from 'portal'`)).returning({ id: signatureRequest.id });
 
   const undo = async (): Promise<Made> => {
     await asking(() => deleteEnvelope(config, envelopeId, PAGE));
     await db.update(signatureRequest).set({ ...NO_DOCUMENT, updatedAt: new Date() }).where(and(eq(signatureRequest.id, row.id), eq(signatureRequest.envelopeId, envelopeId)));
     return { ok: false, reason: "documenso" };
   };
+  if (!held) return undo();
   const ours = matchRecipients(used.value.recipients, chosen);
   if (!ours) return undo();
   // A signer of the template that was left out is still a recipient until it is deleted (verification, 1a point 1),
@@ -168,7 +153,7 @@ async function makeDocument(ctx: ParentCtx, config: DocumensoConfig, form: MyFor
     // (deleted in Documenso, nobody having signed it) as any failed open is.
     if ((await goneSigners(tx, form.familyId, made.map((s) => s.parentId))).length > 0) return false;
     // The document's id is written again, and only while this open still holds the request: a request is never left waiting with no document.
-    const [kept] = await tx.update(signatureRequest).set({ state: "waiting", envelopeId, envelopeStatus: "PENDING", templateId: plan.templateId, templateUpdatedAt: new Date(plan.updatedAt), signersMode: setting.signers,
+    const [kept] = await tx.update(signatureRequest).set({ state: "waiting", signedIn: "documenso", envelopeId, envelopeStatus: "PENDING", templateId: plan.templateId, templateUpdatedAt: new Date(plan.updatedAt), signersMode: setting.signers,
       subjectName: form.subject.name, signers: made, documentCreatedAt: now, checkedAt: now, allSignedAt: null, sealAskedAt: null, completedAt: null, declinedAt: null, updatedAt: now })
       .where(and(eq(signatureRequest.id, row.id), isNotNull(signatureRequest.preparingAt))).returning({ id: signatureRequest.id });
     if (!kept) return false;
@@ -204,7 +189,7 @@ async function takeUp(ctx: ParentCtx, form: MyForm, envelope: Envelope): Promise
         before: { state: row.state, envelopeId: envelope.id }, after: { state: "not_opened", parentIds: gone, ...requestRecords(row), reason: "gone_before_taken_up", withdraw: "cancel" } }, tx);
       return { ok: false, reason: "documenso" } as const;
     }
-    const [kept] = await tx.update(signatureRequest).set({ ...NO_DOCUMENT, state: "waiting", envelopeId: envelope.id, envelopeStatus: envelope.status, subjectName: form.subject.name, signers,
+    const [kept] = await tx.update(signatureRequest).set({ ...NO_DOCUMENT, state: "waiting", signedIn: "documenso", envelopeId: envelope.id, envelopeStatus: envelope.status, subjectName: form.subject.name, signers,
       documentCreatedAt: now, checkedAt: null, updatedAt: now })
       .where(and(eq(signatureRequest.id, row.id), isNull(signatureRequest.envelopeId), isNotNull(signatureRequest.preparingAt))).returning({ id: signatureRequest.id });
     if (!kept) return { ok: false, reason: "documenso" } as const;
@@ -227,9 +212,9 @@ function matchRecipients(recipients: readonly EnvelopeRecipient[], chosen: reado
 
 /**
  * Each open of a form, and each check of one, asks Documenso once, and Documenso counts every call the portal makes
- * against one limit: so they are counted per person (RATE_LIMITS). The first refusal of a full window is audited.
+ * against one limit: so they are counted per person (RATE_LIMITS), and with them each press of Sign this form. The first refusal of a full window is audited.
  */
-async function mayAsk(ctx: ParentCtx, row: RequestRow): Promise<boolean> {
+export async function mayAsk(ctx: ParentCtx, row: RequestRow): Promise<boolean> {
   const take = await takeRateLimit("form_open_parent", ctx.parentId);
   if (take === "first_refusal") await writeAudit({ actor: parentActor({ id: ctx.parentId, email: ctx.email }), action: "form.open.refused", targetType: "signature_request", targetId: row.id, after: { code: "rate_limited" }, ip: ctx.ip });
   return take === "taken";
@@ -249,7 +234,7 @@ async function withdraw(ctx: ParentCtx, config: DocumensoConfig, row: RequestRow
 
 /** The step for a request as it stands after a reading, for this guardian. The token comes from `envelope`, read just now. */
 function stepFor(ctx: ParentCtx, config: DocumensoConfig, row: RequestRow, envelope: Envelope | null): FormStep {
-  if (row.state === "complete") return { kind: "complete" };
+  if (row.state === "complete") return { kind: "complete", signedByYou: signedBy(ctx, row) };
   if (row.state === "declined") return { kind: "declined", canRestart: true };
   if (row.state === "signed") return { kind: "sealing" };
   if (row.state !== "waiting" || !envelope) return { kind: "unavailable" };
@@ -292,11 +277,21 @@ async function open(ctx: ParentCtx, form: MyForm, mayWait: boolean): Promise<For
   // A form signed by another family's guardians before its student moved here says only that it is signed: who signed
   // it is that family's (signedWithin()).
   if (row.state === "complete") {
-    const view = viewOf(ctx, row, { kind: "complete" });
+    const view = viewOf(ctx, row, { kind: "complete", signedByYou: signedBy(ctx, row) });
     return (await signedWithin(form.familyId, row.signers)) ? view : { ...view, signers: [] };
   }
   const config = await getFormsConfig();
-  if (row.state === "declined") return viewOf(ctx, row, { kind: "declined", canRestart: config !== null && form.setting !== null });
+  if (row.state === "declined") return viewOf(ctx, row, { kind: "declined", canRestart: canBeSigned(form.setting, config !== null) });
+  if (row.signedIn === "portal") return openHere(ctx, form, row);
+  if (signedHere(form.setting)) {
+    if (row.envelopeId === null) return isHeld(row) ? afterTheHold(ctx, form, row, mayWait) : openHere(ctx, form, row);
+    // Staff chose the portal for a form whose document in Documenso is still out: signed there by anyone, it is
+    // finished there; signed by nobody, it is withdrawn, and signed here.
+    const settled = await leaveDocumenso(ctx, row, config);
+    if (settled === null) return viewOf(ctx, row, { kind: "unavailable" });
+    if (settled.envelopeId === null) return openHere(ctx, form, settled);
+    row = settled;
+  }
   if (!config || !form.setting) return viewOf(ctx, row, { kind: "not_ready" });
   if (!(await hasConsent(row.id, ctx.parentId))) {
     // Nothing is asked of a guardian a signed form doesn't wait for: everyone has signed, or someone has and it isn't
@@ -306,7 +301,8 @@ async function open(ctx: ParentCtx, form: MyForm, mayWait: boolean): Promise<For
     if (row.state === "waiting" && holdsSignature(row) && (!mine || mine.signedAt !== null)) return viewOf(ctx, row, { kind: "waiting", signedByYou: mine !== undefined });
     return viewOf(ctx, row, { kind: "consent" });
   }
-  const setting = form.setting;
+  // Null only for a form staff moved to the portal after someone signed its document, which is read and never made again.
+  const setting = templateOf(form.setting);
   const actor = { actor: parentActor({ id: ctx.parentId, email: ctx.email }), ip: ctx.ip };
   if (!(await mayAsk(ctx, row))) return viewOf(ctx, row, { kind: "unavailable" });
 
@@ -323,11 +319,13 @@ async function open(ctx: ParentCtx, form: MyForm, mayWait: boolean): Promise<For
     row = read.row; envelope = read.envelope;
     // Once anyone has signed, the document is left alone, whoever is on it and whatever has changed since.
     if (row.envelopeId !== null && (read.reading?.anySigned || row.state !== "waiting")) return shown(ctx, row, stepFor(ctx, config, row, envelope));
-    const right = row.envelopeId !== null && stillRight(
+    const right = row.envelopeId !== null && setting !== null && stillRight(
       { templateId: row.templateId, templateUpdatedAt: row.templateUpdatedAt?.getTime() ?? null, mode: row.signersMode, subjectName: row.subjectName, signers: row.signers },
       { templateId: setting.templateId, templateUpdatedAt: new Date(setting.templateUpdatedAt).getTime(), mode: setting.signers, roles: setting.signerRoles, subjectName: form.subject.name, viewer, guardians });
     if (right) return shown(ctx, row, stepFor(ctx, config, row, envelope));
   }
+
+  if (setting === null) return viewOf(ctx, row, { kind: "unavailable" });
 
   // No document, or one nobody has signed that is no longer the right one: withdraw it and make it again.
   if (!(await claim(row.id))) return afterTheHold(ctx, form, row, mayWait);
@@ -349,6 +347,60 @@ async function open(ctx: ParentCtx, form: MyForm, mayWait: boolean): Promise<For
   return shown(ctx, read.row, stepFor(ctx, config, read.row, read.envelope));
 }
 
+const signedBy = (ctx: ParentCtx, row: RequestRow): boolean => row.signers.some((s) => s.parentId === ctx.parentId && s.signedAt !== null);
+
+/**
+ * A form signed in the portal, for this guardian: the consent first, then the words, unless they have signed or it
+ * waits for someone else. Nothing is written, and no service is asked.
+ */
+async function openHere(ctx: ParentCtx, form: MyForm, row: RequestRow): Promise<FormView> {
+  const mine = row.signers.find((s) => s.parentId === ctx.parentId);
+  if (row.state === "waiting" && (!mine || mine.signedAt !== null)) return viewOf(ctx, row, { kind: "waiting", signedByYou: mine !== undefined });
+  if (!(await hasConsent(row.id, ctx.parentId))) return viewOf(ctx, row, { kind: "consent" });
+  if (!(await familyGuardians(form.familyId)).some((g) => g.parentId === ctx.parentId)) return viewOf(ctx, row, { kind: "unavailable" });
+  const version = await versionToSign(row);
+  return viewOf(ctx, row, version && readable(version.body) ? { kind: "read", versionId: version.id, body: wordsOf(version.body) } : { kind: "not_ready" });
+}
+
+/** Documenso unheard from for this long is taken as gone for a form that moved to the portal. */
+const UNHEARD_MS = 24 * 60 * 60_000;
+const lost = (row: RequestRow): boolean => Date.now() - (row.checkedAt ?? row.documentCreatedAt ?? row.updatedAt).getTime() > UNHEARD_MS;
+
+/**
+ * The document in Documenso of a form staff now have signed in the portal: read as it stands, and withdrawn when nobody
+ * has signed it. The request as it is afterwards, with no document once it is withdrawn; null when that couldn't be
+ * told or done just now. With Documenso no longer connected, or unheard from for a day (the worker asks every few
+ * minutes), a document the portal knows no signature of is left for the worker to withdraw
+ * (form_withdrawal) should it answer again, so the form isn't stuck behind it.
+ */
+async function leaveDocumenso(ctx: ParentCtx, row: RequestRow, config: DocumensoConfig | null): Promise<RequestRow | null> {
+  if (holdsSignature(row)) return row;
+  const actor = parentActor({ id: ctx.parentId, email: ctx.email });
+  if (config && !(await mayAsk(ctx, row))) return null;
+  const read = config && await readAndStore(row, config, { actor, ip: ctx.ip, ...PAGE });
+  if (config && read && (read.ok || !lost(row))) {
+    if (!read.ok) return null;
+    if (read.row.envelopeId === null || read.reading?.anySigned || read.row.state !== "waiting") return read.row;
+    if (!(await claim(row.id))) return null;
+    try {
+      if (!(await withdraw(ctx, config, read.row, "The club now has this form signed in the portal"))) return null;
+    } finally {
+      await release(row.id);
+    }
+  } else {
+    await db.transaction(async (tx) => {
+      const [left] = await tx.update(signatureRequest).set({ ...NO_DOCUMENT, preparingAt: null, updatedAt: new Date() })
+        .where(and(eq(signatureRequest.id, row.id), eq(signatureRequest.envelopeId, row.envelopeId!), inArray(signatureRequest.state, ["not_opened", "waiting"]))).returning({ id: signatureRequest.id });
+      if (!left) return;
+      await tx.insert(formWithdrawal).values({ envelopeId: row.envelopeId!, anySigned: false }).onConflictDoNothing();
+      await writeAudit({ actor, action: "form.document.withdraw", targetType: "signature_request", targetId: row.id, ip: ctx.ip,
+        before: { envelopeId: row.envelopeId }, after: { reason: "The club now has this form signed in the portal", later: true } }, tx);
+    });
+  }
+  const [fresh] = await db.select().from(signatureRequest).where(eq(signatureRequest.id, row.id));
+  return fresh ?? null;
+}
+
 /**
  * Another open is making this document right now (the page drawn twice, or the other guardian at the same moment).
  * When it has finished, this open reads what it made; it never makes a second one.
@@ -358,7 +410,7 @@ async function afterTheHold(ctx: ParentCtx, form: MyForm, row: RequestRow, mayWa
   return settled ? open(ctx, { ...form, row: settled }, false) : viewOf(ctx, row, { kind: "unavailable" });
 }
 
-export type FormActionResult ={ ok: true; message: string } | { ok: false; errors: string[] };
+export type FormActionResult = { ok: true; message: string } | { ok: false; errors: string[] };
 /** One refusal for an id that isn't the family's own form, whatever the reason: it never says another family's form exists. */
 export const NOT_YOUR_FORM: FormActionResult = { ok: false, errors: ["That form isn't here. Go back to Forms and open it again."] };
 const CANT_ASK = "We couldn't check this form just now. Please try again in a few minutes.";
@@ -371,7 +423,7 @@ export async function agreeToSign(ctx: ParentCtx, requestId: unknown, userAgent:
   const form = await findMyForm(ctx, requestId);
   if (!form) return NOT_YOUR_FORM;
   if (form.row.state === "complete") return { ok: true, message: "This form is already signed." };
-  if (!form.setting || !(await getFormsConfig())) return { ok: false, errors: ["This form isn't ready to sign yet. Nothing is needed from you right now."] };
+  if (form.row.signedIn !== "portal" && !canBeSigned(form.setting, (await getFormsConfig()) !== null)) return { ok: false, errors: ["This form isn't ready to sign yet. Nothing is needed from you right now."] };
   await db.transaction(async (tx) => {
     const made = await recordConsent(tx, { requestId: form.row.id, parentId: ctx.parentId, name: ctx.name, email: ctx.email, ip: ctx.ip, userAgent });
     if (made) await writeAudit({ actor: parentActor({ id: ctx.parentId, email: ctx.email }), action: "form.consent.agree", targetType: "signature_request", targetId: form.row.id, ip: ctx.ip,

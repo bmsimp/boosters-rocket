@@ -96,6 +96,13 @@ const literals = (argument: string): string[] | null => {
   return out.every((a) => a !== undefined) ? (out as string[]) : null;
 };
 
+/** The pages only a named reader opens (docs/agents/student-health.md), each with its guard: the list alone stays while a printed sheet waits. Adding one is a decision named in a brief. */
+const HEALTH_READER_PAGES: Record<string, string> = {
+  "src/app/staff/(app)/student-health/page.tsx": "requireHealthReaderPage({ sheets: true })",
+  "src/app/staff/(app)/student-health/[studentId]/page.tsx": "requireHealthReaderPage()",
+  "src/app/staff/(app)/student-health/sheets/[sheetId]/page.tsx": "requireHealthReaderPage()",
+};
+
 /** A plugin's page: requirePluginPage(key, permission) itself, with the manifest's key and permission written out. */
 function pluginPageProblem(file: string, source: string, plugin: { key: string; permission: string | null }): string | null {
   const shared = booksPageOf(file), guard = shared ? "requireBooksPage" : "requirePluginPage";
@@ -122,6 +129,11 @@ function staffPageProblem(file: string, source = read(file)): string | null {
   if (plugin) return pluginPageProblem(file, source, plugin);
   if (/\brequire(?:Plugin|Books)Page\(/.test(pageBody(source))) {
     return `${file}: requirePluginPage() and requireBooksPage() guard a plugin's own pages, the ones its manifest names (src/plugins/<key>/plugin.ts). Add this page to the manifest's \`pages\`, or guard it with requireStaffPage(...).`;
+  }
+  // Students' health details: for the readers an Admin named, whatever permission anyone holds.
+  if (HEALTH_READER_PAGES[file]) {
+    return importsFromGuards(source, "requireHealthReaderPage") && pageBody(source).includes(`const ctx = await ${HEALTH_READER_PAGES[file]};`) ? null
+      : `${file}: a page of students' health details must make \`const ctx = await ${HEALTH_READER_PAGES[file]};\` the first line of its default export: a permission, an Admin's included, isn't enough.`;
   }
   const call = /\brequireStaffPage\(\s*([^)]*?)\s*\)/.exec(pageBody(source));
   if (!importsFromGuards(source, "requireStaffPage") || !call) {
@@ -185,6 +197,12 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/staff/(app)/store/items/move/confirm/route.ts": "The confirmed move of the portal's store into the books (POST alone), the only way to it (tests/unit/store-move-press.test.ts): a 404 with no books to move into; refused while setup is open; then the portal's own Origin, and Sec-Fetch-Site same-origin where it is sent, and JSON alone, with no CORS headers; then staffAction() itself with Store.Items.ReadWrite, as a server action has it; then at most 256 bytes, counted as they arrive, that are one digest, worked out again under the locks. Every refusal answers the same words, none redirects, and every answer is JSON, no-store (tests/integration/store-move-route.test.ts).",
   "src/app/staff/(app)/store/photos/[id]/route.ts": "A staff session with Store.Items.ReadWrite, checked in the handler before anything is read; anyone else is redirected with no bytes. A photo an item shows, to anyone who may change items; a held one to the staff member whose form holds it alone; anything else the same 404. No-store, nosniff, the type read from the bytes and a fixed file name (tests/integration/store-portal.test.ts).",
   "src/app/staff/(app)/store/orders/download/route.ts": "A staff session with Store.Orders.Read, checked in the handler before anything is read; anyone else is redirected with no rows. Each download is audited (store.orders.downloaded) before a line is sent; cells that a spreadsheet would run are made text (csvLine()); no-store, with a fixed file name (tests/integration/store-portal.test.ts).",
+  "src/app/staff/(app)/roster/download/route.ts": "A staff session with Roster.Read, checked first in the handler (staffForList()); anyone else is redirected with no rows. Each download is audited (roster.list.downloaded) before a line is sent, with counts and no name; every cell through csvLine(); no-store, with a fixed file name (tests/integration/list-downloads.test.ts).",
+  "src/app/staff/(app)/groups/[id]/download/route.ts": "A staff session with Roster.Read, checked first in the handler (staffForList()); anyone else is redirected with no rows. An unknown id is a 404 with no download audited. Each download is audited (calendar.group.downloaded) before a line is sent, with counts and no name; every cell through csvLine(); no-store, with a fixed file name (tests/integration/list-downloads.test.ts).",
+  "src/app/staff/(app)/seasons/progress/[requirementId]/download/route.ts": "A staff session with Season.Progress.Read, checked first in the handler (staffForList()); anyone else is redirected with no rows. An unknown id is a 404 with no download audited. Guardians are in it only with Roster.Read too, phones only with Parents.ReadWrite. Each download is audited (season.progress.downloaded) before a line is sent, with counts and no name; every cell through csvLine(); no-store, with a fixed file name (tests/integration/list-downloads.test.ts).",
+  "src/app/(parent)/files/[id]/route.ts": "A club file for a parent: the parent session (a family chosen), checked first in the handler by parentLayoutCtx(), then that the session's family is active, then the file; without a session, a staff one among them, for an inactive family and an unknown id, the same 404 with no bytes. No-store, a fixed file name, not audited (tests/integration/club-files.test.ts).",
+  "src/app/staff/(app)/files/upload/route.ts": "A club file staff add, or a new copy of one (POST): a staff session with Files.Club.ReadWrite, checked in the handler before the body is read, anyone else refused in the same words; then the portal's own Origin; a Content-Length of at most 10 MB, the bytes counted as they arrive; saved with its audit row in one transaction (tests/integration/club-files.test.ts).",
+  "src/app/staff/(app)/files/[id]/route.ts": "A staff session with Files.Club.ReadWrite, checked in the handler before anything is read; anyone else is redirected with no bytes. A club file, the same for every family; an unknown id the same 404. No-store, a fixed file name, not audited (tests/integration/club-files.test.ts).",
   "src/app/(parent)/messages/files/[id]/route.ts": "A club message's picture or file for a parent: the parent session (a family chosen), checked first in the handler by parentLayoutCtx(); without one, a staff session among them, the same 404 as for anything else, with no bytes. Only a file a version of a message that isn't deleted lists (parentFile()); a held file, a deleted message's, an unknown id: that 404. No-store, nosniff, the type read from the bytes and a fixed file name (tests/integration/messages-parent.test.ts).",
   "src/app/staff/(app)/messages/files/route.ts": "A message form's upload (POST): a staff session with Messages.Post.ReadWrite, checked in the handler before the body is read, anyone else refused in the same words; then the portal's own Origin; a Content-Length of at most 10 MB, the bytes counted as they arrive and dropped past it; then uploadFile()'s checks (the type by its bytes, the size, ten files), held by the uploader, audited. JSON, no-store (tests/integration/messages-staff.test.ts).",
   "src/app/staff/(app)/messages/files/[id]/route.ts": "A staff session with Messages.Post.ReadWrite, checked in the handler before anything is read; anyone else is redirected with no bytes. A posted file of a message that isn't deleted, to anyone who may see messages; a held one to the staff member whose form holds it alone; anything else the same 404. No-store, nosniff, the type read from the bytes and a fixed file name (tests/integration/messages-staff.test.ts).",
@@ -204,6 +222,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/calls-line", names: "all", why: "the estimate of the whole club's calls to QuickBooks is for Admins, on the Health page" },
   { module: "@/plugins/quickbooks/books/queries", names: "all", why: "loadRosterPage(), rosterFamilies() and rosterEntry() load every family in the club" },
   { module: "@/lib/parents/directory", names: ["listPeople", "getPerson", "familySignins"], why: "they return other families' names, a family's guardians, or a block reason (see the note at the top of the module)" },
+  { module: "@/lib/families/download", names: "all", why: "Download this list (issue #341): every family's students with their guardians' names, sign-in addresses and phones" },
   { module: "@/lib/seasons/setup", names: "all", why: "a requirement's chosen list names other families and students" },
   { module: "@/lib/seasons/subjects", names: "all", why: "loadSeasonFamilies() loads every family in the club" },
   { module: "@/lib/seasons/staff-progress", names: "all", why: "it reads every family's ticks and waivers, with the reasons" },
@@ -214,6 +233,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/volunteer/setup", names: "all", why: "a shift's sign-up list names people of every family" },
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
+  { module: "@/lib/store/photo-copy", names: "all", why: "the copy of a store plugin's item photos, hidden items' too, for the worker (issue #334)" },
   { module: "@/lib/store/read-back", names: "all", why: "the read-back of every family's orders from the plugins they were paid through, for the webhook and the worker" },
   { module: "@/lib/store/books-move", names: "all", why: "the move of the portal's store into the books, for the worker and staff (section 9.5)" },
   { module: "@/lib/store/pace", names: "all", why: "when a store plugin's catalog is read, for the worker and staff (section 9.8)" },
@@ -221,6 +241,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/store/catalog", names: "all", why: "the read of the club's whole QuickBooks item list and its accounts, for the worker and staff (slice Q1)" },
   { module: "@/plugins/quickbooks/store/close", names: "all", why: "staff cancel any family's store order that QuickBooks holds no invoice for (issue #188)" },
   { module: "@/plugins/quickbooks/store/item-create", names: "all", why: "Create an item in QuickBooks: a write to the books, through the queue (slice Q1)" },
+  { module: "@/plugins/quickbooks/store/item-change", names: "all", why: "Change in QuickBooks: a write to the books, through the queue (the item changes spec's slice I1)" },
   { module: "@/plugins/stripe/connection", names: "all", why: "the Stripe store's connection opens the club's sealed Stripe key and its webhook secret (the store spec's slice P2)" },
   { module: "@/plugins/stripe/stock", names: "all", why: "staff set the stock of the Stripe store's sizes" },
   { module: "@/lib/store/job", names: "all", why: "the worker's store job: the catalog read and every family's waiting orders read back" },
@@ -242,6 +263,12 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
   { module: "@/lib/groups/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
   { module: "@/lib/calendar/mail", names: "all", why: "the mail about a cancelled or changed club event reads the sign-in address of every guardian in the families it is for" },
+  { module: "@/lib/student-health/staff", names: "all", why: "it opens any student's health details, for the readers an Admin named" },
+  { module: "@/lib/student-health/sheets", names: "all", why: "trip sheets: the health details of students of every family" },
+  { module: "@/lib/student-health/readers", names: "all", why: "which staff may read students' health details" },
+  { module: "@/lib/student-health/setting", names: "all", why: "the club's switch for health details: turning it off deletes every family's" },
+  { module: "@/lib/student-health/admin-mail", names: "all", why: "it reads every Admin's address" },
+  { module: "@/lib/student-health/job", names: "all", why: "the worker deletes and seals again every family's health details" },
   { module: "@/lib/signed-forms/matrix", names: "all", why: "the matrix lists every family's forms and who has signed them" },
   { module: "@/lib/signed-forms/evidence", names: "all", why: "it opens any family's signed form, its evidence and the earlier company's archive" },
   { module: "@/lib/signed-forms/evidence-job", names: "all", why: "the worker fetches every family's completed forms" },
@@ -275,6 +302,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/books/no-family", names: "all", why: "the customers no family is linked to read every customer of the roster cache, and 'Create a family from this' makes a family of any of them" },
   { module: "@/lib/parents/guardians", names: "all", why: "staff add, remove and reinstate guardians: it gives any address a sign-in for any family" },
   { module: "@/lib/families/guardian-events", names: "all", why: "a guardian's save's event (records.events, slice P6): its handler queues writes to the books for any guardian row of any family" },
+  { module: "@/lib/parents/guardian-request-answers", names: "all", why: "staff answer a parent's request for another guardian: it reads every family's requests, whoever has the address asked for and the staff note, and its add gives an address a family's sign-in" },
   { module: "@/lib/parents/people", names: "all", why: "staff block and rename people: a rename starts sends to QuickBooks for each membership's Parent customer (stage 3's slice 9h)" },
   ...["links", "setup", "passkey-signin", "state", "switch", "ways-in", "last-admin", "list", "release", "copy", "webauthn-input"].map((m) => (
     { module: `@/lib/staff/signin/${m}`, names: "all" as const, why: "staff portal sign-in: the staff door's own, never the parents' (issue #312)" })),
@@ -303,6 +331,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/settings/turn-off", names: "all", why: "the turn-off marks paid every family the books last showed as paid, reading every family's figures (stage 5's slice P9)" },
   { module: "@/plugins/quickbooks/switch/switch", names: "all", why: "the switch page counts what a change of company ends and keeps: every family's links, records, requests and buy-outs (stage 4's slice M8)" },
   { module: "@/plugins/quickbooks/books/contact-take-in", names: "all", why: "the take-in of contact details reads every person, guardian row, family and cached customer at once (stage 3's slice 11a)" },
+  { module: "@/lib/files/club-staff", names: "all", why: "staff add, replace, rename, move and remove the club files every family can open (issue #342)" },
   { module: "@/lib/messages/staff", names: "all", why: "club messages for staff: every message, staff members' held files, posts, edits and an Admin's delete (club messages, slices 2 and 4)" },
   { module: "@/lib/messages/mail", names: "all", why: "club messages' mail: it reads every parent's sign-in address to queue a message's email, and its results list other families' failed addresses (club messages, slice 4)" },
   { module: "@/lib/backups/download", names: "all", why: "a prepared backup holds every family's records, staff-only notes, the audit log and sealed secrets" },
@@ -553,7 +582,14 @@ const PARENT_CODE_ELSEWHERE = [
   // Home's offer of notifications (issue #244): the session's own device, the public key and the device's "Not now" cookie.
   "src/lib/push/offer.ts",
   "src/lib/parents/my-family.ts",
+  // A parent's own requests for another guardian of the session's family, and the words of an answered one (issue #275).
+  "src/lib/parents/guardian-requests.ts",
+  "src/lib/parents/guardian-request-words.ts",
   "src/lib/parents/contact-edits.ts",
+  // Club files (issue #342): the session family's read of them, a file's answer, and the pure rules both doors share.
+  "src/lib/files/club-parent.ts",
+  "src/lib/files/answer.ts",
+  "src/lib/files/types.ts",
   // A club message's body, checked and drawn: the staff form and pages and the parent pages (club messages, slice 3) read it.
   "src/lib/messages/body.ts",
   // The club's messages for a parent, each read for the session's own parent: the list, one message, a profile, a file.
@@ -685,6 +721,13 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/calendar/audience.ts",
   // Who a requirement asked of groups asks: loadCovers() passes the session's family and students, and only their own places come back.
   "src/lib/groups/rule.ts",
+  // Students' health details (docs/agents/student-health.md): the session family's own, read, saved and deleted; the
+  // rules, the seal, whether the club keeps them, and the delete of the students it is given.
+  "src/lib/student-health/my-health.ts",
+  "src/lib/student-health/rules.ts",
+  "src/lib/student-health/seal.ts",
+  "src/lib/student-health/state.ts",
+  "src/lib/student-health/delete.ts",
   "src/lib/calendar/rules.ts",
   "src/lib/calendar/kinds.ts",
   // A family's private calendar link (slice C3): its tokens, its answer and its file, for the one family and guardian

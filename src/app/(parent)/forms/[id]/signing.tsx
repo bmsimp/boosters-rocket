@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { focusNext, useFocusWhenNext } from "./focus-next";
 import { agreeToSignAction, checkFormAction, startFormAgainAction } from "../actions";
 
 // The parts of a form's page that act (v1 spec §9.2). Each is given only what it shows or sends: the id of the
@@ -14,12 +15,6 @@ function Outcome({ result }: { result: Result | null }) {
   if (!result) return null;
   return result.ok ? <p role="status">{result.message}</p> : <ul role="alert" className="errors">{result.errors.map((e) => <li key={e}>{e}</li>)}</ul>;
 }
-
-/**
- * Set when the guardian has just agreed, so the signing frame that replaces the button takes the focus the button had,
- * and a screen reader says where they are ("Sign: Medical release, frame"). A frame drawn on opening the page doesn't.
- */
-let frameIsNext = false;
 
 /**
  * One button that runs an action for this form; the page then comes back drawn with what the server now says. While
@@ -45,11 +40,12 @@ function ActButton({ label, pendingLabel, act, primary = true }: { label: string
 
 /** "I agree to sign electronically": the consent is recorded, and the page comes back with the form. */
 export function AgreeButton({ requestId, label }: { requestId: string; label: string }) {
-  // Set before the action, which brings the page back with the frame as it answers; put back if it didn't work.
+  // Set before the action, which brings the page back with the form as it answers (the signing frame, or its words); put
+  // back if it didn't work.
   const agree = async () => {
-    frameIsNext = true;
+    focusNext("words");
     const r = await safely(() => agreeToSignAction(requestId), failed);
-    if (!r.ok) frameIsNext = false;
+    if (!r.ok) focusNext(null);
     return r;
   };
   return <ActButton label={label} pendingLabel="One moment…" act={agree} />;
@@ -112,13 +108,7 @@ export function SigningFrame({ requestId, frameUrl, origin, title }: { requestId
     setResult(r);
     setChecking(false);
   }, [requestId]);
-  useEffect(() => {
-    if (!frameIsNext) return;
-    frameIsNext = false;
-    frame.current?.focus();
-    // All of it in view, clear of the tab bar (its scroll-padding): a browser's own scroll to the focus may stop short.
-    frame.current?.scrollIntoView({ block: "nearest" });
-  }, []);
+  useFocusWhenNext("words", frame);
   useEffect(() => {
     const heard = (event: MessageEvent) => {
       // Only Documenso's own frame, at Documenso's own address, is listened to.

@@ -18,6 +18,7 @@ import { loadMySeason, type MySeason } from "@/lib/seasons/my-season";
 import { isUuid } from "@/lib/seasons/ids";
 import type { Line, SubjectId } from "@/lib/seasons/progress";
 import { requestOfFamily, subjectOfRequest, type RequestRow } from "./requests";
+import { signedHere } from "./how";
 import { getFormsConfig } from "./settings";
 
 /** One form as it stands for the family or one student. `requestId` is null only for a form another family opened for this student before they moved. */
@@ -52,8 +53,11 @@ export async function loadMyForms(ctx: ParentCtx, family: MyFamily): Promise<MyF
   const familyId = await activeFamilyOf(ctx.familyId);
   if (familyId === null) return null;
   const asked = formsAsked(season, family, familyId);
-  const ready = (await getFormsConfig()) !== null;
-  if (asked.length === 0) return { seasonName: season.name, today: season.today, ready, groups: [] };
+  if (asked.length === 0) return { seasonName: season.name, today: season.today, ready: true, groups: [] };
+  // Every form still to do can be signed: Documenso is connected, or each of them is signed in the portal.
+  const todo = [...new Set(asked.filter((a) => a.line.state === "todo").map((a) => a.line.requirementId))];
+  const ready = (await getFormsConfig()) !== null || todo.length === 0
+    || (await db.select({ form: requirement.form }).from(requirement).where(inArray(requirement.id, todo))).every((r) => signedHere(r.form));
 
   const forFamily = asked.filter((a) => a.studentId === null).map((a) => ({ requirementId: a.line.requirementId, familyId }));
   const forStudents = asked.flatMap((a) => (a.studentId === null ? [] : [{ requirementId: a.line.requirementId, familyId, studentId: a.studentId }]));
@@ -83,7 +87,7 @@ export type MyForm = {
   line: Line; stepName: string; today: string;
   subject: { id: SubjectId; name: string; who: "family" | "student" };
   appliesTo: "family" | "student";
-  /** The template staff attached and who must sign; null until they have. */
+  /** How it is signed and who must sign; null until staff have written it or attached a template. */
   setting: FormSetting | null;
 };
 

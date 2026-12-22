@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { pluginAction } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { askItemCreate } from "@/plugins/quickbooks/store/item-create";
+import { askItemChange, type ChangeDone, type ItemForm } from "@/plugins/quickbooks/store/item-change";
 
 // Create an item in QuickBooks (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9.4), for staff who
 // manage store items (Store.Items.ReadWrite, the owner's words), refused while QuickBooks is off. Every field comes
@@ -24,5 +25,23 @@ export const createStoreItemAction = pluginAction("quickbooks", P, async (ctx, f
   const r = await askItemCreate({ name: s.name, price: s.price, description: s.description, incomeAccount: s.incomeAccount, tax: s.tax, kind: s.kind, onHand: s.onHand,
     fromItemId: fromItemId as string | null }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P, staffUserId: ctx.staffUserId });
   if (r.ok) revalidatePath("/staff/store/items");
+  return r;
+});
+
+const FORM_LIMITS: Record<keyof ItemForm, number> = { name: 400, price: 20, description: 8000, tax: 10 };
+/** The Drawer's four fields as they came from the browser, each a string of a size it could be; null for anything else. */
+function itemForm(v: unknown): ItemForm | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const f = v as Record<string, unknown>, keys = Object.keys(FORM_LIMITS) as (keyof ItemForm)[];
+  if (Object.keys(f).length !== keys.length || !keys.every((k) => typeof f[k] === "string" && (f[k] as string).length <= FORM_LIMITS[k])) return null;
+  return { name: f.name as string, price: f.price as string, description: f.description as string, tax: f.tax as string };
+}
+
+/** Changes a QuickBooks item the store sells (the item changes spec, slice I1): `was` is what the Drawer's fields started from. */
+export const changeStoreItemAction = pluginAction("quickbooks", P, async (ctx, itemQboId: unknown, input: unknown, was: unknown): Promise<ChangeDone> => {
+  const typed = itemForm(input), before = itemForm(was);
+  if (typeof itemQboId !== "string" || itemQboId.length > 32 || !typed || !before || !/^(\d{1,9}\.\d{2})?$/.test(before.price) || !["", "taxable", "exempt"].includes(before.tax)) return NOT_FROM_PAGE;
+  const r = await askItemChange(itemQboId, typed, before, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P, staffUserId: ctx.staffUserId });
+  if (r.ok || r.now) revalidatePath("/staff/store/items");
   return r;
 });

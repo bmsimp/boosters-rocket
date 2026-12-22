@@ -1,5 +1,5 @@
 {
-  "id": "cb2fc3a4-dbf6-4a89-92cf-e47d3156591f",
+  "id": "564c9b41-a1ba-4e12-bc37-9e496c7ebfed",
   "prevId": "732a29ba-3bec-4c4d-8652-637d012b7f3a",
   "version": "7",
   "dialect": "postgresql",
@@ -2730,6 +2730,260 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.form_signature": {
+      "name": "form_signature",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_id": {
+          "name": "version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form_title": {
+          "name": "form_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "typed_name": {
+          "name": "typed_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signed_at": {
+          "name": "signed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip": {
+          "name": "ip",
+          "type": "inet",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "form_signature_open_uq": {
+          "name": "form_signature_open_uq",
+          "columns": [
+            {
+              "expression": "request_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "ended_at is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "form_signature_version_ix": {
+          "name": "form_signature_version_ix",
+          "columns": [
+            {
+              "expression": "version_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "form_signature_request_id_signature_request_id_fk": {
+          "name": "form_signature_request_id_signature_request_id_fk",
+          "tableFrom": "form_signature",
+          "tableTo": "signature_request",
+          "columnsFrom": [
+            "request_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "form_signature_version_id_form_version_id_fk": {
+          "name": "form_signature_version_id_form_version_id_fk",
+          "tableFrom": "form_signature",
+          "tableTo": "form_version",
+          "columnsFrom": [
+            "version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "form_signature_typed_name": {
+          "name": "form_signature_typed_name",
+          "value": "char_length(\"form_signature\".\"typed_name\") between 1 and 200"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.form_version": {
+      "name": "form_version",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "requirement_id": {
+          "name": "requirement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "n": {
+          "name": "n",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saved_by": {
+          "name": "saved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "form_version_n_uq": {
+          "name": "form_version_n_uq",
+          "columns": [
+            {
+              "expression": "requirement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "n",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "form_version_requirement_id_requirement_id_fk": {
+          "name": "form_version_requirement_id_requirement_id_fk",
+          "tableFrom": "form_version",
+          "tableTo": "requirement",
+          "columnsFrom": [
+            "requirement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "form_version_n_positive": {
+          "name": "form_version_n_positive",
+          "value": "\"form_version\".\"n\" >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.form_withdrawal": {
       "name": "form_withdrawal",
       "schema": "",
@@ -3002,412 +3256,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.lent_item": {
-      "name": "lent_item",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sort": {
-          "name": "sort",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "belongs_to": {
-          "name": "belongs_to",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "replacement_cents": {
-          "name": "replacement_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "lent_item_active_name_uq": {
-          "name": "lent_item_active_name_uq",
-          "columns": [
-            {
-              "expression": "lower(\"name\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"lent_item\".\"active\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "lent_item_name_length": {
-          "name": "lent_item_name_length",
-          "value": "char_length(\"lent_item\".\"name\") between 1 and 60"
-        },
-        "lent_item_sort": {
-          "name": "lent_item_sort",
-          "value": "\"lent_item\".\"sort\" in ('uniform', 'instrument', 'other')"
-        },
-        "lent_item_belongs_to": {
-          "name": "lent_item_belongs_to",
-          "value": "\"lent_item\".\"belongs_to\" in ('club', 'school')"
-        },
-        "lent_item_replacement_cents": {
-          "name": "lent_item_replacement_cents",
-          "value": "\"lent_item\".\"replacement_cents\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.lent_loan": {
-      "name": "lent_loan",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "piece_id": {
-          "name": "piece_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lent_on": {
-          "name": "lent_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "back_by": {
-          "name": "back_by",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lent_by": {
-          "name": "lent_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ended_on": {
-          "name": "ended_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_how": {
-          "name": "ended_how",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_by": {
-          "name": "ended_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "lent_loan_open_piece_uq": {
-          "name": "lent_loan_open_piece_uq",
-          "columns": [
-            {
-              "expression": "piece_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"lent_loan\".\"ended_on\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "lent_loan_piece_ix": {
-          "name": "lent_loan_piece_ix",
-          "columns": [
-            {
-              "expression": "piece_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "lent_loan_student_ix": {
-          "name": "lent_loan_student_ix",
-          "columns": [
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "lent_loan_piece_id_lent_piece_id_fk": {
-          "name": "lent_loan_piece_id_lent_piece_id_fk",
-          "tableFrom": "lent_loan",
-          "tableTo": "lent_piece",
-          "columnsFrom": [
-            "piece_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "lent_loan_student_id_student_id_fk": {
-          "name": "lent_loan_student_id_student_id_fk",
-          "tableFrom": "lent_loan",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "lent_loan_lent_by_staff_user_id_fk": {
-          "name": "lent_loan_lent_by_staff_user_id_fk",
-          "tableFrom": "lent_loan",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "lent_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "lent_loan_ended_by_staff_user_id_fk": {
-          "name": "lent_loan_ended_by_staff_user_id_fk",
-          "tableFrom": "lent_loan",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "ended_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "lent_loan_ended_together": {
-          "name": "lent_loan_ended_together",
-          "value": "(\"lent_loan\".\"ended_on\" is null) = (\"lent_loan\".\"ended_how\" is null) and (\"lent_loan\".\"ended_on\" is null) = (\"lent_loan\".\"ended_by\" is null)"
-        },
-        "lent_loan_ended_how": {
-          "name": "lent_loan_ended_how",
-          "value": "\"lent_loan\".\"ended_how\" in ('returned', 'lost', 'undone')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.lent_piece": {
-      "name": "lent_piece",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "item_id": {
-          "name": "item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "size": {
-          "name": "size",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "serial_number": {
-          "name": "serial_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "staff_note": {
-          "name": "staff_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'ready'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "lent_piece_item_number_uq": {
-          "name": "lent_piece_item_number_uq",
-          "columns": [
-            {
-              "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lower(\"number\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "lent_piece_item_id_lent_item_id_fk": {
-          "name": "lent_piece_item_id_lent_item_id_fk",
-          "tableFrom": "lent_piece",
-          "tableTo": "lent_item",
-          "columnsFrom": [
-            "item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "lent_piece_number_length": {
-          "name": "lent_piece_number_length",
-          "value": "char_length(\"lent_piece\".\"number\") between 1 and 20"
-        },
-        "lent_piece_state": {
-          "name": "lent_piece_state",
-          "value": "\"lent_piece\".\"state\" in ('ready', 'set_aside', 'lost', 'retired')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.message_file": {
@@ -8460,6 +8308,12 @@
           "notNull": true,
           "default": "'not_opened'"
         },
+        "signed_in": {
+          "name": "signed_in",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "envelope_id": {
           "name": "envelope_id",
           "type": "text",
@@ -8743,7 +8597,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "signature_request_portal": {
+          "name": "signature_request_portal",
+          "value": "\"signature_request\".\"signed_in\" is distinct from 'portal' or (\"signature_request\".\"envelope_id\" is null and \"signature_request\".\"state\" in ('waiting', 'complete'))"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.signed_form_copy": {
@@ -8929,11 +8788,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "signed_in": {
+          "name": "signed_in",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'documenso'"
+        },
         "envelope_id": {
           "name": "envelope_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "template_id": {
           "name": "template_id",
@@ -9101,6 +8967,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "signed_form_evidence_document": {
+          "name": "signed_form_evidence_document",
+          "value": "(\"signed_form_evidence\".\"signed_in\" = 'portal') = (\"signed_form_evidence\".\"envelope_id\" is null)"
+        },
         "signed_form_evidence_app_records": {
           "name": "signed_form_evidence_app_records",
           "value": "(\"signed_form_evidence\".\"earlier_company_at\" is not null and \"signed_form_evidence\".\"family_id\" is null and \"signed_form_evidence\".\"student_id\" is null) or (\"signed_form_evidence\".\"earlier_company_at\" is null and \"signed_form_evidence\".\"family_id\" is not null and (\"signed_form_evidence\".\"student_id\" is null) = (\"signed_form_evidence\".\"subject_kind\" = 'family'))"

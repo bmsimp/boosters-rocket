@@ -72,6 +72,9 @@ themselves.
   staff permissions, and an audit log. A full volunteer shift has a waitlist (since 2026-12-22). A
   club that turns lending on keeps a list of the uniforms and instruments it lends (since 2026-12-22).
 - Not v1: messaging, medical forms, student logins.
+- Since v1: a few **health details** a guardian writes for trips, off until a lawyer has answered the
+  club's questions. A **reader** is someone an Admin named to see them; a **trip sheet** is the page a
+  chaperone carries. They are not a medical record, and nothing says "HIPAA".
 - Many clubs require volunteering per family or per student; requirements must be configurable,
   never hard-coded.
 - One family must never see another family's data; public pages show no family data at all.

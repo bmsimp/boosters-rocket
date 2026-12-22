@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useActionState, useId, useState } from "react";
+import { startTransition, useActionState, useId, useState, type ReactNode } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { Notice } from "@/app/components/notice";
 import { Button } from "@/app/components/ui/button";
@@ -113,7 +113,7 @@ export function CreateAndLinkForm({ types, act }: { types: { qboId: string; name
 }
 
 /** Another family for a student, chosen from the portal's own active families: the form sends the family's app id (stage 3's slice 9f). */
-export function MoveForm({ families, act }: { families: { id: string; name: string }[]; act: (toFamilyId: string) => Promise<WriteResult> }) {
+export function MoveForm({ families, note, act }: { families: { id: string; name: string }[]; note?: ReactNode; act: (toFamilyId: string) => Promise<WriteResult> }) {
   const id = useId();
   const [to, setTo] = useState("");
   const [state, run, pending] = useActionState(async () => safely(() => act(to), failed), null);
@@ -123,6 +123,7 @@ export function MoveForm({ families, act }: { families: { id: string; name: stri
         <option value="">Choose a family</option>
         {families.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
       </Select>
+      {note}
       <Outcome state={state} pending={pending} />
       <Button variant="outlined" disabled={pending || to === ""} onClick={() => startTransition(() => run())}>{pending ? "Moving them in the portal…" : "Move"}</Button>
     </form>
@@ -135,7 +136,7 @@ export function MoveForm({ families, act }: { families: { id: string; name: stri
  * holds whoever is still active, so pressing again carries on. The second press is the pair a removal takes: a danger
  * button and a quiet way back.
  */
-export function FamilyInactiveForm({ familyName, names, act }: { familyName: string; names: string[]; act: () => Promise<WriteResult> }) {
+export function FamilyInactiveForm({ familyName, names, note, act }: { familyName: string; names: string[]; note?: ReactNode; act: () => Promise<WriteResult> }) {
   const [sure, setSure] = useState(false);
   const [state, run, pending] = useActionState(async () => safely(() => act(), failed), null);
   const label = `Make ${familyName} inactive`;
@@ -150,6 +151,7 @@ export function FamilyInactiveForm({ familyName, names, act }: { familyName: str
             </>
           ) : <p>Nobody under {familyName} is active in QuickBooks, so this makes {familyName} alone inactive.</p>}
           <p>Its parents lose access at once. The portal first asks QuickBooks what each of them owes. If anyone has a balance, owed or a credit, or it can&apos;t be read, nobody is made inactive until it&apos;s settled.</p>
+          {note}
           <Outcome state={state} pending={pending} />
           <div className="row-actions">
             <Button variant="danger" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? "Making them inactive…" : names.length ? "Yes, make them all inactive" : "Yes, make it inactive"}</Button>
@@ -226,7 +228,7 @@ export function ActivateStudentButton({ name, opens, act }: { name: string; open
  * `answerOnPage`: the form goes once it has worked (a record of the portal's own, whose page then offers Make active
  * again), so the answer is the page's, in place of any earlier one.
  */
-export function DeactivateForm({ label, warning, act, answerOnPage = false }: { label: string; warning: string; act: () => Promise<WriteResult>; answerOnPage?: boolean }) {
+export function DeactivateForm({ label, warning, note, act, answerOnPage = false }: { label: string; warning: string; note?: ReactNode; act: () => Promise<WriteResult>; answerOnPage?: boolean }) {
   const say = usePageAnswer();
   const [sure, setSure] = useState(false);
   const [state, run, pending] = useActionState(async () => {
@@ -239,6 +241,7 @@ export function DeactivateForm({ label, warning, act, answerOnPage = false }: { 
       {!sure ? <Button variant="outlined" onClick={() => setSure(true)}>{label}</Button> : (
         <>
           <p>{warning}</p>
+          {note}
           <Outcome state={state} pending={pending} />
           <div className="row-actions">
             <Button variant="danger" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? "Making it inactive…" : "Yes, make it inactive"}</Button>

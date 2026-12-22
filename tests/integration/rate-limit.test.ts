@@ -63,7 +63,9 @@ describe("database rate limits", () => {
     // registration night (spec §1 Rate limits). All in 15 minutes.
     const window = { windowMs: 15 * 60 * 1000 };
     const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, staff_email_person, email_link_ip, email_link_token, buyout_parent,
-      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, store_check_parent, store_checkout_parent, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, ...signIn } = RATE_LIMITS;
+      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, store_check_parent, store_checkout_parent, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, guardian_ask_parent, ...signIn } = RATE_LIMITS;
+    // A parent asking for another guardian: five a day per person, never per family.
+    expect(guardian_ask_parent).toEqual({ max: 5, windowMs: 24 * 60 * 60 * 1000 });
     expect(signIn).toEqual({ code_send_email: { max: 3, ...window }, code_send_ip: { max: 60, ...window }, code_check_ip: { max: 180, ...window },
       // Choosing a password from a set-up or reset link (src/lib/parents/password-set.ts): a flood per IP address, as
       // the code request's, and the tries one link may take (a token can't be guessed).

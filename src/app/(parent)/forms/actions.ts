@@ -2,6 +2,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { parentAction } from "@/lib/guards";
+import { signMyForm, type SignResult } from "@/lib/forms/sign-here";
 import { NOT_YOUR_FORM, agreeToSign, checkMyForm, startMyFormAgain, type FormActionResult } from "@/lib/forms/signing";
 
 /**
@@ -26,6 +27,19 @@ export const agreeToSignAction = parentAction(async (ctx, requestId: string): Pr
   if (!id) return NOT_YOUR_FORM;
   const result = await agreeToSign(ctx, id, (await headers()).get("user-agent"));
   if (result.ok) shown();
+  return result;
+});
+
+/**
+ * Signs a form in the portal: which version of the words was on the screen, and the name typed. All three come from
+ * the browser and are checked by signMyForm(), which finds the form within the session's family and signs it for the
+ * session's guardian alone. `changed`: nothing was signed, and the page is drawn again with what there is to sign now.
+ */
+export const signFormAction = parentAction(async (ctx, requestId: string, versionId: string, typedName: string): Promise<SignResult> => {
+  const id = idFrom(requestId), version = idFrom(versionId);
+  if (!id || !version || typeof typedName !== "string" || typedName.length > 2_000) return NOT_YOUR_FORM;
+  const result = await signMyForm(ctx, id, version, typedName, (await headers()).get("user-agent"));
+  if (result.ok || result.changed) shown();
   return result;
 });
 

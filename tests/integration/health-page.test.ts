@@ -38,6 +38,8 @@ import { readRelayMark, RELAY_MARK } from "@/plugins/quickbooks/connection/relay
 import { removeOldAddressPasskeys } from "@/lib/parents/signin-reset";
 import { seedPasskey } from "../helpers/passkey";
 import { seedAuthenticator } from "../helpers/authenticator";
+import { HEALTH_MARK } from "@/lib/student-health/job";
+import { healthSwitchedOn } from "../helpers/student-health";
 import { resetDb, seedGuardianInFamily, seedParent, seedStaff, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
 import { connectForms } from "../helpers/forms";
 import { seedBuyout, seedBuyoutRequirement } from "../helpers/buyouts";
@@ -661,5 +663,27 @@ describe("the line for the club's email words set aside", () => {
     expect(html).toContain("Needs a look");
     expect(html).toContain("/staff/settings/emails");
     expect(html).toContain("Open emails");
+  });
+});
+
+describe("the line for students' health details", () => {
+  beforeEach(resetDb);
+
+  it("is there while the club keeps them or the worker's last look failed, with counts and no student", async () => {
+    await admin();
+    const says = async () => { const l = (await healthReport(NOW)).find((x) => x.key === "student_health"); return l && { state: l.state, says: l.says }; };
+    expect(await says()).toBeUndefined();
+    await healthSwitchedOn();
+    expect(await says()).toEqual({ state: "off", says: "The worker hasn't looked at them yet." });
+    await markJob(HEALTH_MARK, { counts: { looked: 1, deleted: 0, resealed: 0 }, failed: 0 });
+    expect(await says()).toEqual({ state: "ok", says: "The worker deletes everyone's on the club's date." });
+    await markJob(HEALTH_MARK, { counts: { looked: 1, deleted: 0, resealed: 0 }, failed: 2 });
+    expect(await says()).toEqual({ state: "attention", says: "2 students' health details can't be opened with this server's encryption key." });
+    await runDueJobs(NOW); // none is there to be unreadable any more
+    expect((await says())!.state).toBe("ok");
+    await db.delete(setting).where(eq(setting.key, "student_health"));
+    await markJob(HEALTH_MARK, "threw");
+    expect((await says())!.state).toBe("attention");
+    expect(await renderPage(HealthPage)).toContain("/staff/settings/student-health");
   });
 });

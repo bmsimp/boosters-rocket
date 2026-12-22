@@ -12,7 +12,7 @@ It is the core's, not a plugin: it asks no outside service for anything and stan
 
 ## Items, pieces and loans
 
-- Tables (migration `0086_lent_items`): `lent_item`, `lent_piece`, `lent_loan`. Every foreign key is `restrict`, all three are in `KEPT_TABLES`, and none is keyed by a QuickBooks id, so a change of company clears nothing.
+- Tables (migration `0092_lent_items`): `lent_item`, `lent_piece`, `lent_loan`. Every foreign key is `restrict`, all three are in `KEPT_TABLES`, and none is keyed by a QuickBooks id, so a change of company clears nothing.
 - **Whether a piece is lent is read from its open loan** (`ended_on` null; one at most, `lent_loan_open_piece_uq`), never from `lent_piece.state`, which says only whether it may be lent: `ready`, `set_aside`, `lost`, `retired`. Late is an open loan whose `back_by` is before the club's today.
 - One active item of a name and one piece of a number within its item, case ignored, by unique indexes (`lent_item_active_name_uq`, `lent_piece_item_number_uq`). A retired item's name is free; a retired piece's number is not.
 - **Locks, in one order: the setting, the item, the piece.** Whatever lends or takes back a piece takes the same. Two presses adding the same numbers wait on the item, and the second is told which are taken; it adds none.

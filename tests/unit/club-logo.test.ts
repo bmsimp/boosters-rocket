@@ -93,7 +93,8 @@ describe("a PNG's header", () => {
 
 describe("the signing frame taking the focus", () => {
   it("is scrolled all into view, clear of the tab bar, right after it takes the focus", () => {
-    const source = readFileSync("src/app/(parent)/forms/[id]/signing.tsx", "utf8");
-    expect(source).toMatch(/frame\.current\?\.focus\(\);[^]{0,200}?frame\.current\?\.scrollIntoView\(\{ block: "nearest" \}\);/);
+    const source = readFileSync("src/app/(parent)/forms/[id]/focus-next.ts", "utf8");
+    expect(source).toMatch(/el\.current\?\.focus\(\);[^]{0,200}?el\.current\?\.scrollIntoView\(\{ block: [^}]*"IFRAME" \? "start" : "nearest" \}\);/);
+    expect(readFileSync("src/app/(parent)/forms/[id]/signing.tsx", "utf8")).toContain('useFocusWhenNext("words", frame);');
   });
 });

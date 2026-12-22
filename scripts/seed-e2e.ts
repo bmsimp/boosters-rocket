@@ -7,14 +7,18 @@ import { assertE2eDatabase, e2eMailPort } from "../tests/e2e/run-config";
 import { E2E_VOLUNTEER } from "../tests/e2e/volunteer-seed";
 import { E2E_BUYOUT } from "../tests/e2e/buyout-seed";
 import { E2E_SIGNED_PDF } from "../tests/e2e/signed-forms-seed";
+import { E2E_PORTAL_FORM, storePortalSigned, storeWords, wordsJson } from "../tests/e2e/portal-form-seed";
 import { E2E_EMAIL, emailTokenHash } from "../tests/e2e/email-seed";
 import { E2E_SIGNIN, deviceTokenHash } from "../tests/e2e/signin-seed";
 import { hashPassword } from "better-auth/crypto";
 import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE } from "../tests/e2e/messages-seed";
+import { storeClubFiles } from "../tests/e2e/club-files-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
 import { storeLent } from "../tests/e2e/lent-seed";
+import { fixStudentIds, storeHealth } from "../tests/e2e/health-seed";
 import { storeStore } from "../tests/e2e/store-seed";
+import { E2E_REQUEST } from "../tests/e2e/guardian-request-seed";
 import { appRecordsFillStatements } from "../tests/helpers/app-records-fill";
 
 /**
@@ -110,6 +114,9 @@ async function main() {
   await sql`INSERT INTO message (id, posted_by) VALUES (${E2E_MESSAGE.id}, ${staff!.id})`;
   await sql`INSERT INTO message_version (message_id, n, title, body) VALUES (${E2E_MESSAGE.id}, 1, ${E2E_MESSAGE.title},
           ${sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Practice is on Tuesdays and Thursdays at 4." }] }] })})`;
+
+  // The club's files (issue #342), the same for every family: no family's data.
+  await storeClubFiles(sql, String(staff!.id));
 
   // QuickBooks as if an Admin had connected a sandbox company. The tokens are made up and never used: nothing in the e2e run reaches Intuit.
   const box = createSecretBox({ current: process.env.SETTINGS_ENCRYPTION_KEY! });
@@ -303,6 +310,8 @@ async function main() {
     { title: "Travel consent", appliesTo: "family", form: template, chosen: null },
     { title: "Medical release", appliesTo: "student", form: null, chosen: null },
     { title: "Trailer towing agreement", appliesTo: "family", form: template, chosen: ["E2E-FAMILY-2"] },
+    // Signed in the portal itself, by both of Zelda's families (tests/e2e/portal-form-seed.ts).
+    { title: E2E_PORTAL_FORM.title, appliesTo: "family", form: { signedIn: "portal", signers: "any" }, chosen: ["E2E-FAMILY", "E2E-FAMILY-2"] },
   ];
   const formIds: Record<string, string> = {};
   for (const [at, f] of forms.entries()) {
@@ -345,6 +354,12 @@ async function main() {
                 document_created_at, checked_at)
               VALUES ('e2e00000-0000-4000-8000-000000000002', ${formIds["Travel consent"]!}, ${second}, 'waiting', 'envelope_e2esecondfamily', 'PENDING', ${template.templateId}, ${template.templateUpdatedAt},
                 'any', 'Second Family', ${tx.json(secondWaiting)}, now(), now())`;
+    const portal = { requirementId: formIds[E2E_PORTAL_FORM.title]!, title: E2E_PORTAL_FORM.title, body: wordsJson(E2E_PORTAL_FORM.words) };
+    const versionId = await storeWords(tx, portal.requirementId, portal.body);
+    await storePortalSigned(tx, { ...portal, versionId, id: E2E_PORTAL_FORM.own, familyId: quetzalcoatl, familyName: "Quetzalcoatl Family", typedName: "Zelda Quetzalcoatl",
+      guardian: { parentId: p!.id as string, name: "Zelda Quetzalcoatl", email: "zelda@example.com" } });
+    await storePortalSigned(tx, { ...portal, versionId, id: E2E_PORTAL_FORM.other, familyId: second, familyName: "Second Family", typedName: E2E_PORTAL_FORM.otherTyped,
+      guardian: { parentId: secondWaiting[0]!.parentId, name: "Wilhelmina Secondborn", email: "wilhelmina@second.example" } });
   };
   await sql`DELETE FROM write_queue`;
   await sql`DELETE FROM job_run`;
@@ -354,7 +369,10 @@ async function main() {
   // the import makes (importRecordsFromRoster(); no roster read makes or changes one since stage 3's slice 9c). One
   // connection: its scratch tables are the session's.
   const fill = appRecordsFillStatements();
-  await sql.begin(async (tx) => { for (const statement of fill) await tx.unsafe(statement); });
+  await sql.begin(async (tx) => {
+    for (const statement of fill) await tx.unsafe(statement);
+    await fixStudentIds(tx); // before anything else names a student (tests/e2e/health-seed.ts)
+  });
   // The family record the fill made of a family customer: each guardian row stands on its family's record and its own
   // link, as staff make one (src/lib/parents/guardians.ts), never on a QuickBooks id of its own.
   const familyRecordOf = async (customer: string): Promise<string> => {
@@ -390,6 +408,9 @@ async function main() {
   // session made in the last 10 minutes, and the specs that stamp this one as proved just now open Home too.
   await sql`INSERT INTO parent_auth_session (id, token, user_id, family_id, device_id, expires_at, created_at)
           VALUES ('e2e-parent-session', 'e2e-parent-session-token', ${zelda!.id}, ${(await zeldaIn("E2E-FAMILY")).familyId}, ${zeldaDevice!.id}, now() + interval '7 days', now() - interval '1 day')`;
+  // A request for another guardian, waiting for staff (issue #275): Ana's, for the Rivera family.
+  await sql`INSERT INTO guardian_request (id, family_id, asked_by, name, email, created_at)
+          VALUES (${E2E_REQUEST.id}, ${await familyRecordOf("E2E-10")}, ${ana!.id}, ${E2E_REQUEST.name}, ${E2E_REQUEST.email}, now() - interval '1 day')`;
   // A change of sign-in address Zelda asked for and hasn't confirmed, under her link to the Quetzalcoatl family, and a
   // used one under her link to the second family (tests/e2e/email-seed.ts: fixed tokens, so the specs can open them).
   for (const [key, family, used] of [["own", "E2E-FAMILY", false], ["other", "E2E-FAMILY-2", true]] as const) {
@@ -431,6 +452,9 @@ async function main() {
     // The club store (tests/e2e/store-seed.ts): the portal's own, open, with the Quetzalcoatl family's bag and orders.
     await storeStore(tx, { zeldaId: p!.id as string, anaId: ana!.id as string, staffId: staff!.id as string,
       familyOf: (customer) => recordOf("family", customer, "a store order"), studentOf: (customer) => recordOf("student", customer, "a store line") });
+    // Students' health details (tests/e2e/health-seed.ts): on, with the seeded Admin as the reader.
+    await storeHealth(tx, box, { staffId: staff!.id as string, zeldaId: p!.id as string, familyOf: (customer) => recordOf("family", customer, "health details"),
+      studentOf: (customer) => recordOf("student", customer, "health details") });
     // Staff roster changes waiting to reach QuickBooks, for the Reconciliation page (tests/e2e/roster-writes.spec.ts):
     // one waiting, one stuck, each filed under its family's record, as migration 0034 files them (a parent's change
     // names no student). The worker never runs in this run, and their ids are not numbers, so nothing is ever sent.

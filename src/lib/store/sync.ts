@@ -6,17 +6,19 @@
 // "Read the items again"; it reads no family.
 //
 // What the store adds to a source's items (the store spec's section 9.3, QuickBooks'): an item whose sizes are kept in
-// the portal (`own_sizes`) keeps them as they are, its words still the source's; and a size grouped from one of the
+// the portal (`own_sizes`) keeps them as they are, its words still the source's, but for a size whose price staff left
+// blank (`price_follows`), which takes the source's new price while that is above 0; and a size grouped from one of the
 // source's single items (Group as sizes: its group's `source_id` starts `group-`, each size's is the item's own) takes
 // that item's price and count, its name staff's, the item itself never shown alone again while it is in a group.
 import "server-only";
-import { and, asc, eq, isNotNull, isNull, like, notInArray, notLike, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, like, ne, notInArray, notLike, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { setting, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { Plugin, StoreCatalogItem } from "@/plugins/types";
 import { lockForMove, MOVE_LOCK_TIMEOUT, moveIntoBooks, type MovePress, type MoveRefused } from "./books-move";
-import { sourceText } from "./rules";
+import { noteAddresses, photoAddress } from "./photo-copy";
+import { sourcePriceOf, sourceText } from "./rules";
 
 /** What a group's `source_id` starts with: an item the store made of several of the source's (Group as sizes). */
 export const GROUP_PREFIX = "group-";
@@ -30,9 +32,10 @@ const MAX_PRICE = 10_000_000;
 type CleanOption = { sourceId: string; name: string; priceCents: number; stock: number | null | undefined };
 /**
  * An item kept from a read. `whole`: every size the source gave was kept, so a size not among them is no longer sold;
- * when some were cut or couldn't be read, sizes not among them are left as they were.
+ * when some were cut or couldn't be read, sizes not among them are left as they were. `photoUrl` undefined: the source
+ * says nothing of its photo, so the photo it has stays.
  */
-type CleanItem = { sourceId: string; name: string; description: string; options: CleanOption[]; whole: boolean };
+type CleanItem = { sourceId: string; name: string; description: string; options: CleanOption[]; whole: boolean; photoUrl?: string | null };
 
 /** One item as the source gave it, checked: null when it can't be kept (no id, no name, no size with a price). */
 export function cleanItem(i: StoreCatalogItem): CleanItem | null {
@@ -47,7 +50,7 @@ export function cleanItem(i: StoreCatalogItem): CleanItem | null {
     seen.add(id);
     return [{ sourceId: id, name: oname, priceCents: price, stock: stock === null || stock === undefined ? stock : Math.min(stock, 1_000_000) }];
   });
-  return options.length ? { sourceId, name, description: sourceText(i.description, 4000), options, whole: options.length === i.options.length } : null;
+  return options.length ? { sourceId, name, description: sourceText(i.description, 4000), options, whole: options.length === i.options.length, photoUrl: photoAddress(i.photoUrl) } : null;
 }
 
 /** The source's id of an item that couldn't be kept this read, so it isn't taken for one the source stopped selling. */
@@ -131,6 +134,17 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       if (before) await tx.insert(setting).values({ key: `store.catalog.saved.${source}`, value: { at: before.at } })
         .onConflictDoUpdate({ target: setting.key, set: { value: { at: before.at }, updatedAt: new Date() } });
     }
+    // An item staff changed at the source while this read was being made: what the source answered to that stands.
+    if (before && catalog.changedSince) {
+      const changed = await catalog.changedSince(tx, scope ?? "", before.at);
+      items.forEach((i, at) => {
+        const c = changed.get(i.sourceId);
+        if (c) items[at] = { ...i, name: sourceText(c.name, 200, { oneLine: true }) || i.name, description: sourceText(c.description, 4000),
+          options: i.options.map((op) => ({ ...op, priceCents: c.priceCents !== null && c.priceCents > 0 ? c.priceCents : op.priceCents })) };
+      });
+      // One the read left out as it had no price then, which staff have priced since, is still sold.
+      for (const [id, c] of changed) if (c.priceCents !== null && c.priceCents > 0) given.add(id);
+    }
     const now = new Date();
     // What to keep as the stock of a size its source counts: what is left to promise, and what the size's own open
     // orders hold of it. A number that isn't sure is kept only for a new size; any other keeps the one it had.
@@ -158,6 +172,8 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     let added = 0;
     const [{ top } = { top: 0 }] = await tx.select({ top: sql<number>`coalesce(max(${storeItem.place}), 0)::int` }).from(storeItem).where(eq(storeItem.source, source));
     let place = top;
+    // Each item's photo at the source now, for the store job to copy (./photo-copy.ts).
+    const photos = new Map<string, string | null>();
     for (const i of items) {
       const member = memberOf.get(i.sourceId);
       if (member && i.options.length === 1) {
@@ -168,9 +184,14 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       }
       const [had] = await tx.select({ id: storeItem.id, ownSizes: storeItem.ownSizes }).from(storeItem).where(and(eq(storeItem.source, source), eq(storeItem.sourceId, i.sourceId)));
       let itemId = had?.id;
+      if (had && i.photoUrl !== undefined) photos.set(had.id, i.photoUrl);
       if (had?.ownSizes) {
-        // Its sizes are the portal's: only its words are the source's.
-        await tx.update(storeItem).set({ name: i.name, description: i.description, goneAt: null, updatedAt: now }).where(eq(storeItem.id, had.id));
+        // Its sizes are the portal's: only its words are the source's, and the price of each size that follows it. A
+        // price of 0 or none there is no price to follow, so such a size keeps its last one.
+        const priceCents = sourcePriceOf(i.options[0]!.priceCents);
+        await tx.update(storeItem).set({ name: i.name, description: i.description, sourcePriceCents: priceCents, goneAt: null, updatedAt: now }).where(eq(storeItem.id, had.id));
+        if (priceCents !== null) await tx.update(storeOption).set({ priceCents, updatedAt: now })
+          .where(and(eq(storeOption.itemId, had.id), eq(storeOption.priceFollows, true), isNull(storeOption.goneAt), ne(storeOption.priceCents, priceCents)));
         continue;
       }
       if (itemId) {
@@ -180,6 +201,7 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
         const [row] = await tx.insert(storeItem).values({ source, sourceId: i.sourceId, name: i.name, description: i.description, shown: false, place }).returning({ id: storeItem.id });
         itemId = row!.id;
         added += 1;
+        if (i.photoUrl !== undefined) photos.set(itemId, i.photoUrl);
       }
       let at = 0;
       for (const o of i.options) {
@@ -203,7 +225,8 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       .returning({ id: storeItem.id });
     const goneMembers = [...memberOf].filter(([sourceId]) => !given.has(sourceId)).map(([, id]) => id);
     if (!cut) for (const id of goneMembers) await tx.update(storeOption).set({ goneAt: now, updatedAt: now }).where(and(eq(storeOption.id, id), isNull(storeOption.goneAt)));
-    await writeAudit({ actor, action: "store.catalog.read", after: { source, items: items.length, added, gone: gone.length, skipped } }, tx);
+    const photosRemoved = await noteAddresses(tx, source, photos);
+    await writeAudit({ actor, action: "store.catalog.read", after: { source, items: items.length, added, gone: gone.length, skipped, ...(photosRemoved > 0 ? { photosRemoved } : {}) } }, tx);
     return { ok: true as const, items: items.length, added, gone: gone.length, skipped, ...(o.press ? { moved: true as const } : {}) };
   }).catch((e: unknown): SyncResult => {
     if (catalog.pace && lockTimedOut(e)) return { ok: false, why: "busy" };

@@ -9,7 +9,8 @@ import { GROUP_HUBS, staffMenu, staffTabs } from "./staff-menu";
 import { HubBack } from "./hub-back";
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
-  const [ctx, club, plugin] = await Promise.all([requireStaffPage(), getClubSettings(), staffEntries()]);
+  const [ctx, club] = await Promise.all([requireStaffPage(), getClubSettings()]);
+  const plugin = await staffEntries(ctx.staffUserId);
   const menu = staffMenu(ctx.effective, plugin);
   // On a phone, a group's pages lead back to its hub, for a group with one (two pages or more for this person).
   const hubs = menu.flatMap((m) => (m.kind === "group" && m.links.length > 1 ? [{ hub: GROUP_HUBS[m.label]!, label: m.label, pages: m.links.map((l) => l.href) }] : []));
