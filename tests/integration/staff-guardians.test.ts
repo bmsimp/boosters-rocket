@@ -229,7 +229,7 @@ describe("staff manage a family's guardians", () => {
       expect(reinstated).toEqual([expect.objectContaining({ after: expect.objectContaining({ familyId: String(hand!.id), familyQboId: "40" }) })]);
     });
 
-    it("a person's page links a family with no link while its record is active, and not once it is made inactive in the portal: its page is gone", async () => {
+    it("a person's page links a family with no link, active or made inactive in the portal: it is made active again on its page (issue #254)", async () => {
       const [hand] = await db.insert(family).values({ name: "Hand Family", active: true }).returning({ id: family.id });
       expect(await addGuardianAction(String(hand!.id), "Hal Hand", "hal@example.com")).toMatchObject({ ok: true });
       const hal = (await personOf("hal@example.com"))!;
@@ -238,8 +238,8 @@ describe("staff manage a family's guardians", () => {
       await db.update(family).set({ active: false }).where(eq(family.id, hand!.id));
       const html = familiesBox(await personPage(hal.id));
       expect(html).toContain("Hand Family");
-      expect(html).not.toContain(href);
-      await expect(RosterEntryPage({ params: Promise.resolve({ id: String(hand!.id) }) })).rejects.toMatchObject({ notFound: true });
+      expect(html).toContain(href);
+      expect(renderToStaticMarkup(await RosterEntryPage({ params: Promise.resolve({ id: String(hand!.id) }) }))).toContain("This family is inactive");
     });
 
     it("reinstates the person's closed row in that family instead of making another, once staff say it is them, and says so", async () => {
