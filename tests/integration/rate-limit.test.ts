@@ -63,7 +63,7 @@ describe("database rate limits", () => {
     // registration night (spec §1 Rate limits). All in 15 minutes.
     const window = { windowMs: 15 * 60 * 1000 };
     const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, staff_email_person, email_link_ip, email_link_token, buyout_parent,
-      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, store_check_parent, store_checkout_parent, ...signIn } = RATE_LIMITS;
+      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, store_check_parent, store_checkout_parent, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, ...signIn } = RATE_LIMITS;
     expect(signIn).toEqual({ code_send_email: { max: 3, ...window }, code_send_ip: { max: 60, ...window }, code_check_ip: { max: 180, ...window },
       // Choosing a password from a set-up or reset link (src/lib/parents/password-set.ts): a flood per IP address, as
       // the code request's, and the tries one link may take (a token can't be guessed).
@@ -80,6 +80,10 @@ describe("database rate limits", () => {
       // sign-in release, slice SI-6a): 5 wrong tries per person, the one a pending step or a stamp names, as the emailed
       // code's 5 tries (a right code gives its place back); the per-IP flood stop is the code check's.
       second_step_parent: { max: 5, ...window } });
+    // Staff portal sign-in (src/lib/staff/signin/, issue #312): a passkey's sign-ins and a set-up link's presses per IP
+    // address, a flood stop each; the tries one link may take; and the links one person may be mailed in an hour.
+    expect({ staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person }).toEqual({ staff_passkey_ip: { max: 180, ...window }, staff_link_ip: { max: 60, ...window },
+      staff_link_token: { max: 10, ...window }, staff_link_person: { max: 5, windowMs: 60 * 60 * 1000 } });
     // A parent's own phone and address (src/lib/parents/contact-edits.ts), counted per person: a handful of saves an
     // hour. Opening the edit page takes no count.
     expect(contact_save_parent).toEqual({ max: 6, windowMs: 60 * 60 * 1000 });

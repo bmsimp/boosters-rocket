@@ -68,6 +68,9 @@ export async function deleteRole(id: string, actor: Actor, ip: string | null) {
   return { ok: true };
 }
 
+/** The lock every change of who is an Admin takes, first of all its locks but `booster.auth_provider`. */
+export const lockAdmins = (tx: Tx) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.admins'))`);
+
 /** True when this person holds the Admin role and is counted by adminCount (status active). */
 async function isCountedAdmin(tx: Tx, staffUserId: string): Promise<boolean> {
   const rows = await tx.execute(sql`SELECT 1 FROM role_assignment ra JOIN role r ON r.id = ra.role_id
@@ -77,7 +80,7 @@ async function isCountedAdmin(tx: Tx, staffUserId: string): Promise<boolean> {
 }
 
 /** True when this person holds the Admin role, whatever their status. */
-async function holdsAdminRole(tx: Tx, staffUserId: string): Promise<boolean> {
+export async function holdsAdminRole(tx: Tx, staffUserId: string): Promise<boolean> {
   const rows = await tx.execute(sql`SELECT 1 FROM role_assignment ra JOIN role r ON r.id = ra.role_id
     WHERE r.key='admin' AND ra.staff_user_id=${staffUserId}`);
   return Array.from(rows as ArrayLike<unknown>).length > 0;

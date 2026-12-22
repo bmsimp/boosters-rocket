@@ -6,6 +6,10 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { secretBox, SecretBoxError, type SecretBox } from "@/lib/crypto/secret-box";
 import { PROVIDER_KEYS, PROVIDER_FIELDS, isProviderKey, type ProviderKey, type SaveOutcome } from "./provider-fields";
 import type { AssertionKey } from "./client-assertion";
+import { adminCount } from "./bootstrap";
+import { lockAdmins } from "@/lib/staff/roles";
+import { holdSwitch } from "@/lib/staff/signin/state";
+import { anAdminCouldGetIn, type OutsideAccount } from "@/lib/staff/signin/ways-in";
 import {
   certificateRows, activatePendingCertificate, retireCertificates, openCertificateKey, isCertificateProvider, toCertificateView,
   type CertificateView, type CertificateProviderKey, type CertificateRow,
@@ -295,6 +299,30 @@ async function saveCertificateProvider(
   return r;
 }
 
+const OUTSIDE_ACCOUNT: Record<ProviderKey, OutsideAccount> = { "staff-microsoft": "microsoft", "staff-google": "google" };
+
+/**
+ * The outside accounts staff can sign in with now, in the caller's transaction. Only a row this server can decrypt
+ * counts; an unreadable one is "not set up" (see readProviders). For Microsoft that means its active certificate's key
+ * decrypts.
+ */
+export async function workingStaffProviders(tx: Tx, box: SecretBox = secretBox()): Promise<OutsideAccount[]> {
+  const out: OutsideAccount[] = [];
+  for (const x of await tx.select().from(authProvider)) {
+    if (!STAFF_KEYS.includes(x.key)) continue;
+    const active = isCertificateProvider(x.key) ? (await certificateRows(x.key, tx)).active : null;
+    const works = isCertificateProvider(x.key) ? active !== null && openCertificateKey(active, box) !== null : openRow(x, box) !== null;
+    if (works) out.push(OUTSIDE_ACCOUNT[x.key as ProviderKey]);
+  }
+  return out;
+}
+
+/** The outside accounts staff can sign in with, for a page to name. */
+export async function workingWays(): Promise<OutsideAccount[]> {
+  const p = await loadProviders();
+  return [...(p.staffMicrosoft ? ["microsoft" as const] : []), ...(p.staffGoogle ? ["google" as const] : [])];
+}
+
 export async function removeProvider(key: ProviderKey, opts: { actor: Actor; ip: string | null; permission?: string; box?: SecretBox }): Promise<SaveOutcome> {
   const box = opts.box ?? secretBox();
   const r = await db.transaction(async (tx): Promise<SaveOutcome> => {
@@ -302,19 +330,20 @@ export async function removeProvider(key: ProviderKey, opts: { actor: Actor; ip:
     const rows = await tx.select().from(authProvider);
     const existing = rows.find((x) => x.key === key);
     if (!existing) return { ok: true };
-    // Only a row this server can decrypt counts as another way to sign in; an unreadable one is "not set up" (see readProviders).
-    // For Microsoft that means its active certificate's key decrypts.
-    const readable = async (x: typeof authProvider.$inferSelect) => {
-      if (!isCertificateProvider(x.key)) return openRow(x, box) !== null;
-      const { active } = await certificateRows(x.key, tx);
-      return active !== null && openCertificateKey(active, box) !== null;
-    };
-    let another = false;
-    for (const x of rows) if (x.key !== key && STAFF_KEYS.includes(x.key) && (await readable(x))) another = true;
-    if (STAFF_KEYS.includes(key) && !another) {
-      await writeAudit({ actor: opts.actor, action: "setup.provider.remove.refused", permission: opts.permission, targetType: "auth_provider",
-        targetId: key, after: { reason: "last_staff_sign_in" }, ip: opts.ip }, tx);
-      return { ok: false, errors: ["This would leave no way for staff to sign in."] };
+    // What would be left: the other providers this server can read, and portal sign-in while it is on. With no Admin yet
+    // (a first setup) one of them is enough; after that an active Admin must have used or set up one of them.
+    if (STAFF_KEYS.includes(key)) {
+      await lockAdmins(tx);
+      const portal = await holdSwitch(tx, "share");
+      const providers = (await workingStaffProviders(tx, box)).filter((x) => x !== OUTSIDE_ACCOUNT[key]);
+      const reason = providers.length === 0 && !portal ? "last_staff_sign_in"
+        : (await adminCount(tx)) > 0 && !(await anAdminCouldGetIn(tx, { providers, portal })) ? "no_admin_could_sign_in" : null;
+      if (reason) {
+        await writeAudit({ actor: opts.actor, action: "setup.provider.remove.refused", permission: opts.permission, targetType: "auth_provider",
+          targetId: key, after: { reason }, ip: opts.ip }, tx);
+        return { ok: false, errors: [reason === "last_staff_sign_in" ? "This would leave no way for staff to sign in."
+          : "No Admin could sign in after this. An Admin who signs in another way has to be added, and sign in once, first."] };
+      }
     }
     if (isCertificateProvider(key)) await retireCertificates(tx, key, { actor: opts.actor, ip: opts.ip, permission: opts.permission });
     await tx.delete(authProvider).where(eq(authProvider.key, key));

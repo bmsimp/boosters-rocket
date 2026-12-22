@@ -42,6 +42,8 @@ export const staffEmailNoticeMessage = (b: Brand, to: string): MailMessage => re
 export const passwordSetupMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.passwordSetup, b, to, o);
 /** A reset link from "Set up or reset my password": the person has a password, and chooses a new one with it. */
 export const passwordResetMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.passwordReset, b, to, o);
+/** The link an Admin emails someone added to the staff, to set up their portal sign-in. It names nobody. */
+export const staffSetupMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.staffSetup, b, to, o);
 /** The mail of an Admin's reset of a parent's sign-in. It names no family, student, other person or Admin. */
 export const signinResetMessage = (b: Brand, to: string, o: { link: string; life: string; contact: string | null; strict: boolean }): MailMessage =>
   renderEmail(T.signinReset, b, to, o);

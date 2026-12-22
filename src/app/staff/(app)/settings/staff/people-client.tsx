@@ -1,24 +1,35 @@
 "use client";
 import { ActionOutcome, Notice } from "@/app/components/notice";
 import { startTransition, useActionState, useTransition, useState } from "react";
-import { inviteStaffAction, setStaffStatusAction, setStaffRolesAction, renameStaffAction, renameMyselfAction } from "./actions";
+import { emailSetupLinkAction, inviteStaffAction, setStaffStatusAction, setStaffRolesAction, renameStaffAction, renameMyselfAction } from "./actions";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { ChoiceGroup, LocalTime } from "@/app/components/ui";
 import { RoleChecklist, type RoleOption } from "./role-checklist";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 
-export function InviteForm({ roles }: { roles: RoleOption[] }) {
+type Ways = { portal: boolean; outside: ("microsoft" | "google")[] };
+const outsideWords = (o: Ways["outside"]) => (o.length === 2 ? "With Microsoft or Google" : o[0] === "microsoft" ? "With Microsoft" : "With Google");
+
+/** Adding someone. A club with both kinds of sign-in is asked which they will use; one with a single kind isn't. */
+export function InviteForm({ roles, ways }: { roles: RoleOption[]; ways: Ways }) {
+  const asked = ways.portal && ways.outside.length > 0;
+  const [way, setWay] = useState(ways.outside.length > 0 ? "outside" : "portal");
+  const byLink = ways.portal && (!asked || way === "portal");
   const [state, action, pending] = useActionState(async (_: unknown, f: FormData) =>
     safely(() => inviteStaffAction(f), { ok: false as const, errors: [ACTION_FAILED] }), null);
   return (
     <form action={action} className="stack">
       <label className="field"><span>Name</span><input name="name" required maxLength={100} autoComplete="off" /></label>
       <label className="field"><span>Email</span><input name="email" type="email" required autoComplete="off" /></label>
+      {asked && <ChoiceGroup name="way" legend="How will they sign in?" value={way} onChange={setWay} cols={2}
+        options={[{ value: "outside", label: outsideWords(ways.outside) }, { value: "portal", label: "With a passkey" }]} />}
       <RoleChecklist key={state?.ok ? `done-${state.id}` : "new"} roles={roles} initial={[]} legend="Roles" idPrefix="invite" />
       {state && !state.ok && <ActionOutcome state={state} />}
-      {state?.ok && <Notice tone="done">Added. They can sign in now.</Notice>}
-      <button className="btn" disabled={pending}>Add to staff</button>
+      {state?.ok && <Notice tone="done">{state.message}</Notice>}
+      {byLink && <p>We&apos;ll email them a link to set up their sign-in. It works for 3 days.</p>}
+      <button className="btn" disabled={pending}>{byLink ? "Add and email a set-up link" : "Add to staff"}</button>
     </form>
   );
 }
@@ -59,6 +70,14 @@ export function NameEdit({ id, name }: { id?: string; name: string }) {
   );
 }
 
+type Signin = { passkey: boolean; noSignIn: boolean; linkSentAt: string | null };
+
+/** Their sign-in in words. `signin` is null while portal sign-in is off. */
+function Standing({ status, signin }: { status: string; signin: Signin | null }) {
+  if (signin?.noSignIn && signin.linkSentAt && status !== "disabled") return <span>Hasn&apos;t set up yet. Link emailed <LocalTime iso={signin.linkSentAt} dateOnly />.</span>;
+  return <span>{STATUS_WORDS[status] ?? status}{signin?.passkey && status === "active" && ". Signs in with a passkey."}</span>;
+}
+
 type Person = { id: string; name: string; email: string; status: string; roles: { id: string; name: string }[] };
 
 /**
@@ -66,7 +85,7 @@ type Person = { id: string; name: string; email: string; status: string; roles: 
  * than Save. Without Staff.Users.ReadWrite the row shows their roles in words, and a person's own row can still change
  * their own name.
  */
-export function PersonRow({ person, roles, canEdit, self }: { person: Person; roles: RoleOption[]; canEdit: boolean; self: boolean }) {
+export function PersonRow({ person, roles, signin, canEdit, self }: { person: Person; roles: RoleOption[]; signin: Signin | null; canEdit: boolean; self: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -82,7 +101,7 @@ export function PersonRow({ person, roles, canEdit, self }: { person: Person; ro
       <div className="who">
         <b>{person.name}</b>{self && <span>That&apos;s you</span>}
         <span>{person.email}</span>
-        <span>{STATUS_WORDS[person.status] ?? person.status}</span>
+        <Standing status={person.status} signin={signin} />
         {(canEdit || self) && <NameEdit key={person.name} id={self ? undefined : person.id} name={person.name} />}
       </div>
       {canEdit
@@ -92,6 +111,12 @@ export function PersonRow({ person, roles, canEdit, self }: { person: Person; ro
           </form>
         : <p>{person.roles.map((r) => r.name).join(", ") || "No roles"}</p>}
       {canEdit && <div>
+        {signin?.noSignIn && !disabled && <button type="button" className="btn btn-outlined" disabled={pending}
+          onClick={() => run(async () => {
+            const r = await emailSetupLinkAction(person.id);
+            return r.ok ? { ok: true } : { ok: false, error: r.errors.join(" ") };
+          }, "Set-up link emailed.")}>
+          {signin.linkSentAt ? "Email a new link" : "Email a set-up link"}<span className="visually-hidden"> to {person.name}</span></button>}
         <button type="button" className="btn btn-text" disabled={pending}
           onClick={() => run(() => setStaffStatusAction(person.id, disabled ? "active" : "disabled"), disabled ? "Sign-in turned back on." : "Sign-in turned off.")}>
           {disabled ? "Turn sign-in back on" : "Turn off sign-in"}<span className="visually-hidden"> for {person.name}</span></button>

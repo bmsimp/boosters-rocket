@@ -11,7 +11,7 @@ import type { IntegrationRowKey } from "./statuses";
  * stylesheet showing one, at 32px, the smallest the full-trail mark is drawn, with half its disc's height clear on
  * every side (`logo-connect`). The name beside the tile says what it is, so the tile is hidden from a screen reader.
  */
-type Mark = { src: string; size?: number } | { text: string } | { mail: true } | { light: string; dark: string } | { ink: "documenso" };
+type Mark = { src: string; size?: number } | { text: string } | { mail: true } | { key: true } | { light: string; dark: string } | { ink: "documenso" };
 const MARKS: Record<IntegrationRowKey, Mark> = {
   quickbooks: { src: "/integrations/quickbooks/qb-ball.svg", size: 26 },
   documenso: { ink: "documenso" },
@@ -19,6 +19,7 @@ const MARKS: Record<IntegrationRowKey, Mark> = {
   "mail-smtp": { mail: true },
   "staff-microsoft": { src: "/integrations/microsoft.svg" },
   "staff-google": { src: "/integrations/google.svg" },
+  "staff-portal": { key: true },
   // No vendor file of Square's is kept here yet: its name, in the page's ink, until one is added from Square's own kit.
   square: { text: "Sq" },
   // The kit's mark, its files unaltered (brand/logos/), one for a light page and one for a dark one.
@@ -43,6 +44,7 @@ export function IntegrationLogo({ of, size = "row" }: { of: IntegrationRowKey; s
             <img className="mark-on-dark" src={m.dark} alt="" width={32} height={32} />
           </>
         )
+        : "key" in m ? <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="6.5" cy="10" r="3.5" /><path d="M10 10h7.5M14.5 10v3M17.5 10v2" /></svg>
         : <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><rect x="2.5" y="4.5" width="15" height="11" rx="1.5" /><path d="M3 5.5l7 5.5 7-5.5" /></svg>)}
     </span>
   );

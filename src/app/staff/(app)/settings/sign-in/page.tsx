@@ -6,6 +6,8 @@ import { CalendarDate, Card, KeyValue, LinkButton, LocalTime, Notice, StateWords
 import { MailWarning } from "../../mail-warning";
 import { seesMailWarning } from "../../mail-warning-rule";
 import { IntegrationHead } from "../integration-head";
+import { portalSigninView } from "@/lib/staff/signin/switch";
+import { PortalSwitch } from "./portal-card";
 import { signInRows, systemStatus } from "../statuses";
 
 export const metadata = { title: "Sign-in settings" };
@@ -28,13 +30,13 @@ function state(key: string, s: ProviderSummary | undefined): { state: "done" | "
  */
 export default async function SignInSettingsPage() {
   const ctx = await requireStaffPage("Settings.SignIn.ReadWrite");
-  const [saved, rows] = await Promise.all([providerSummaries(), signInRows()]);
+  const [saved, rows, portal] = await Promise.all([providerSummaries(), signInRows(), portalSigninView()]);
   const summaries = [...saved, ...(await pendingOnlySummaries(saved.map((x) => x.key)))];
-  const working = saved.some((s) => s.readable);
+  const working = portal.on || saved.some((s) => s.readable);
   return (
     <main className="wrap single">
       <IntegrationHead title="Staff sign-in" status={systemStatus(rows)}
-        lede="How board members and directors sign in: with Microsoft, Google, or both. Only Admins can change this." />
+        lede={`How board members and directors sign in: with Microsoft, Google, ${portal.on ? "or a passkey" : "or both"}. Only Admins can change this.`} />
       {seesMailWarning(ctx.effective) && <MailWarning canFix={can(ctx.effective, "Settings.Mail.ReadWrite")} />}
       <div className="settings-columns">
       {PROVIDER_KEYS.map((key) => {
@@ -58,6 +60,14 @@ export default async function SignInSettingsPage() {
           </Card>
         );
       })}
+      {/* Not shown at all in a release that can't turn it on (src/lib/staff/signin/release.ts). */}
+      {(portal.on || portal.ready) && (
+        <Card id="staff-portal" title="Portal sign-in" titleId="staff-portal-h">
+          <StateWords state={portal.on ? "done" : "todo"} words={!portal.on ? "Off" : portal.people === 0 ? "On. Nobody uses a passkey yet."
+            : `On. ${portal.people === 1 ? "1 person uses" : `${portal.people} people use`} a passkey.`} />
+          <PortalSwitch on={portal.on} people={portal.people} />
+        </Card>
+      )}
       </div>
       {!working && <Notice tone="warning">Nobody can sign in as staff until one of these works.</Notice>}
     </main>
