@@ -68,7 +68,7 @@ export default async function StoreSettingsPage() {
       )}
       {shipping && (
         <Card title="Shipping" titleId="store-shipping-h">
-          <ShippingForm on={shipping.on} flatCents={shipping.flatCents} heavyCents={shipping.heavyCents} save={saveShippingAction} />
+          <ShippingForm key={current} on={shipping.on} flatCents={shipping.flatCents} heavyCents={shipping.heavyCents} save={saveShippingAction} />
         </Card>
       )}
     </main>
