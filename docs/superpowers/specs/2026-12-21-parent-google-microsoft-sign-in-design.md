@@ -23,6 +23,9 @@ has recorded that it belongs to a person. A **factor** is a passkey or an authen
 Why no emailed code: Google and Microsoft do their own checks on a new device, which is how staff sign in today. For a
 parent whose address is a Gmail one, the code would go to the same Google account that just signed them in.
 
+At Strict that one press leads to adding a factor, exactly as a password alone does today (the owner's Strict choices of
+2026-11-21). It is the one place it does: see "It never opens the 10-minute window" in section 5.
+
 It never makes a person, a guardian or a family. Only staff add guardians.
 
 ## 2. How an account is connected
@@ -54,13 +57,18 @@ do this, tell the club." It joins the Sign-in group of the email templates.
 - **The sign-in page.** Under the form, "Sign in with Google" and "Sign in with Microsoft", then the passkey button.
   Only what the club has turned on is drawn. Each company's own logo and button rules are followed.
 - **One refusal,** whatever the reason (not connected, blocked, no family, sign-ins off, the account is another
-  person's): "We couldn't sign you in with that account. Sign in with your email and password, then connect it in
-  Sign-in settings." Under it, the existing **Set up or reset my password** button. The reason goes only in the audit
-  row. Pressing Cancel at Google or Microsoft says "You're not signed in yet. You can try again."
-- **The set-up page.** "Continue with Google", "Continue with Microsoft", or a password.
+  person's): "We couldn't sign you in with that account. Use your email and password, or set up a password below." It
+  stands above the whole sign-in form, with the existing **Set up or reset my password** button. The reason goes only in
+  the audit row. Pressing Cancel at Google or Microsoft says "You're not signed in yet. You can try again."
+- **The page's first line,** when either is on: "Sign in with your email and password, or an account you've connected. On
+  a new device, we may ask for one more thing to be sure it's you."
+- **The set-up page.** "Continue with Google" and "Continue with Microsoft", then "Or choose a password" as a heading of
+  its own.
 - **Sign-in settings.** A card "Google and Microsoft" with a line for each: **Connect Google**, or "Connected since
   December 21, 2026 (sam@example.com)" with **Disconnect Google**. The address shown is what the account said when it was
-  connected, as a label only.
+  connected, as a label only. The buttons are drawn only in the 10 minutes after proving it's them; before that the card
+  asks for that, as the passkeys' card does. A parent with no password sees **Email me a link to choose a password**
+  in their place, as today.
 - **Disconnecting** a person's only way in is refused: "Choose a password first, so you can still sign in."
 
 ## 4. What staff see
@@ -70,7 +78,8 @@ do this, tell the club." It joins the Sign-in group of the email templates.
 - **They are apps of their own, never the staff ones.** The staff Microsoft app admits only the club's own directory,
   and a staff Google app may be limited to the club's own Workspace. Parents need apps that take anyone.
 - **What the club needs:** a free Google Cloud project, or a Microsoft directory to register the app in. Google asks a
-  published app for a home page and a privacy policy address; the portal has no privacy page, so the club gives its own.
+  published app for a home page and a privacy policy address; the portal has no privacy page, so the club gives its own. A
+  club with none leaves Google off (question 5).
 - **A parent's page** says whether a Google or Microsoft account is connected, never its address.
 
 ## 5. What ends it
@@ -81,8 +90,13 @@ do this, tell the club." It joins the Sign-in group of the email templates.
 | A block | Nothing gets in; the connection stays for an unblock |
 | The sign-in email changes (by the parent or staff) | Disconnected, and the email about the change says so: the old address may no longer be theirs |
 | An Admin's reset of the sign-in | Disconnected |
-| The club turns the provider off | It signs nobody in; connections and sessions stay. The confirm says how many people have no other way in: "4 parents use only this. They'll need to set up a password." |
+| The club turns the provider off | It signs nobody in; connections and sessions stay. The confirm says how many people have no other way in: "4 parents use only this. They'll need to set up a password." At Strict it adds "Send each of them a new welcome email." |
 | The club switches to Strict | Kept; people with no factor are signed out, as today |
+
+**Nobody is left with no way in.** A parent whose only way in was the account, and has lost it by one of these, has no
+password, so a set-up link works for them. At Standard they ask for it themselves with **Set up or reset my password**.
+At Strict the club sends it with **Resend welcome email**, as for any parent who hasn't set up, and the parent's page
+lists them as "Hasn't chosen a password yet".
 
 **It never opens the 10-minute window** in which sign-in settings can be changed. A phone left unlocked can pass through
 Google with one tap, so that press proves too little to add a passkey. A parent with no password is offered the link to
@@ -122,7 +136,8 @@ let a connection skip a factor; or give the browser a token.
 3. **Sign in.** The buttons, the finish's new proof, the factor step, Strict.
 4. **First-time ways.** The set-up page's buttons and the Google match by address.
 
-Each slice has its tests; slices 2 to 4 get a security review. A stand-in provider answers in tests, as
+Slice 1 brings a mock of the two settings pages before its code. Each slice lists its changed words, old and new. Each
+has its tests; slices 2 to 4 get a security review. A stand-in provider answers in tests, as
 `staff-signin-state.test.ts` has for staff. `docs/agents/sign-in.md`, `docs/conformance.md`, `PRODUCT.md` and the runbooks
 change with the slice that makes them untrue.
 
@@ -143,7 +158,8 @@ change with the slice that makes them untrue.
 ## 10. Considered and left out
 
 - **One shared Google app through Boosters Rocket Connect,** so a club registers nothing. Every club's parent sign-ins
-  would then pass through one service, which would learn who signs in and could stop them all by failing.
+  would then pass through one service, which would learn who signs in and could stop them all by failing. Clubs that
+  don't register an app lose nothing they have today. This is the owner's to overrule (question 5).
 - **Asking Google whether a second step was used** (its `amr` claim). It must be switched on in Google's settings, and a
   club would have one more thing to get wrong. A factor of the portal's own is surer.
 
@@ -155,3 +171,4 @@ change with the slice that makes them untrue.
 | 2 | May a Gmail address connect by itself at the first press (section 2, way 3)? | Yes, at Standard only. Without it, every parent connects from the set-up link or Sign-in settings |
 | 3 | Does a change of sign-in email disconnect the account? | Yes |
 | 4 | Google and Microsoft in one release, or Google first? | Together: most of the work is shared |
+| 5 | Does each club register its own app, or do they share one through Boosters Rocket Connect? | Its own. Sharing is less work for a club, but one service would see every sign-in and could stop them all |

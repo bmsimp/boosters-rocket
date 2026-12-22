@@ -1,7 +1,7 @@
 # Staff sign in with a passkey, or a password and an authenticator app — design
 
 **Status:** a draft for the owner's review, 2026-12-21. Nothing here is built. The mock is
-`design/mocks/sign-in-options/index.html` (open it from a checkout), screens 5 to 9.
+`design/mocks/sign-in-options/index.html` (open it from a checkout), screens 5 to 13.
 **Asked for by:** the owner, 2026-12-21 (#272; the research is #260).
 **Overrides, as each slice ships:** the staff door in the v1 spec's section 5.1 and 5.3; steps "Staff sign-in" and
 "First Admin" in `2026-11-08-first-run-setup-design.md`; and in `2026-11-18-app-owned-families-design.md`, "What stays:
@@ -26,10 +26,12 @@ Microsoft and Google stay exactly as they are for clubs that use them.
 
 ## 2. Adding a staff member
 
-- **Add someone** in Settings, Staff: name, email and roles, as today. With portal sign-in on, the button is
-  **Add and email a set-up link**, and the person gets "Set up your staff sign-in" with a link.
-- **The link** works once, for 3 days, and only while the person has no sign-in. Signing in with Microsoft or Google
-  ends it. **Email a new link** is on their row until they have set up.
+- **Add someone** in Settings, Staff: name, email and roles, as today. A club with both kinds is asked **How will they
+  sign in?**: "With Google" (or Microsoft, or either, as the club has), or "With a passkey or a password". The first adds
+  them as today. The second's button is **Add and email a set-up link**, and the person gets "Set up your staff sign-in".
+  A club with one kind isn't asked.
+- **The link** works once, for 3 days, and only while the person has no sign-in. Signing in with Microsoft or Google,
+  which a person not yet set up may still do, ends it. **Email a new link** is on their row until they have set up.
 - **The link's page** has one clear choice first: **Add a passkey**. Under it, **Use a password instead**, which takes
   the password and then sets up the authenticator app. Nothing is saved until both are done.
 - **Backup codes** are shown once at the end of either way, and the person ticks that they saved them, as at Strict.
@@ -37,20 +39,25 @@ Microsoft and Google stay exactly as they are for clubs that use them.
 
 ## 3. Signing in
 
-- **Staff sign in** shows Microsoft and Google when the club has them, then **Sign in with a passkey**, then the email
-  and password. A club with portal sign-in alone sees the passkey first.
+- **Staff sign in** shows Microsoft and Google when the club has them, the first of them as the main button, as today; then
+  **Sign in with a passkey**, then the email and password. In a club with portal sign-in alone the passkey is the main
+  button.
 - After the right password, the next step asks for the app's code or a backup code. Only then is anyone signed in.
 - **One refusal** for every reason at each step, with the password step's words the same whether or not the address is
   staff. Tries are limited as at the parents' door: 5 wrong ones in 15 minutes for an address and for a second step, and
   a high count per IP address.
+- **The words.** A password: "That email and password didn't work. Check both and try again." A code: "That code didn't
+  work. Try the newest one, or a backup code." A passkey: "That passkey didn't work here. Try another way to sign in."
+- **Always there,** under the form and on the code step: "Lost your phone or passkey? Ask an Admin to reset your sign-in."
 - **Reset my password** mails a reset link, with one answer for every address. It changes the password only: signing in
-  still needs the app, so a mailbox alone never opens a staff account.
+  still needs the app, so a mailbox alone never opens a staff account. Someone with a passkey and no password gets no
+  link; the page tells everyone "If you use a passkey, ask an Admin to reset your sign-in."
 
 ## 4. Your account
 
 Every staff member's own page, `/staff/account`, gets **How you sign in**:
 - with an outside account: "You sign in with Google." and nothing to change;
-- with portal sign-in: their passkeys (each with a name, added and last used, **Remove**), **Add a passkey**, **Change my
+- with portal sign-in: their passkeys (each with a name, added and last used, **Remove this passkey**), **Add a passkey**, **Change my
   password**, the authenticator app, **Make new backup codes**, and **Sign out everywhere**.
 
 A change needs a sign-in in the last 10 minutes, or the passkey or both steps again. The last way in can't be removed.
@@ -73,18 +80,21 @@ Today a new club must register an app with Microsoft or Google before anyone can
 1. **Step 2, staff sign-in** starts with portal sign-in on and **Next: outgoing mail** ready to press. Microsoft and
    Google are below it: "Add these if your board already uses them. You can do it later in Settings."
 2. **Step 3, outgoing mail** is unchanged. Sending through Microsoft 365 still needs the Microsoft app; SMTP doesn't.
-3. **Step 5, first Admin** takes the name and email, then **Email the set-up link**. The link's page makes the Admin's
-   sign-in and finishes setup. Signing in with Microsoft or Google there works as before.
+3. **Step 5, first Admin** takes the name and email, then **Set up my sign-in**, on that page: the setup code already
+   proves they control the server, so there is no email to wait for or mistype. It adds the passkey, or the password and
+   app, shows the backup codes and finishes setup. The email can be corrected until then. Signing in with Microsoft or
+   Google there works as before.
 
 ## 7. The club's switch
 
-Settings, Integrations, Staff sign-in gets a third card, **Portal sign-in**, with **Turn on** or **Turn off**
-(`Settings.SignIn.ReadWrite`, Admin only).
+Settings, Integrations, Staff sign-in gets a third card, **Portal sign-in**, with **Turn on
+portal sign-in** or **Turn off portal sign-in** (`Settings.SignIn.ReadWrite`, Admin only).
 
 - **A club that exists already starts with it off.** A new way in to everything never appears by itself. A new club
   starts with it on.
-- **Turning it off** says who it affects first: "3 people sign in this way. They'll be signed out and will need a
-  Microsoft or Google account." It keeps what they set up, for turning it on again.
+- **Turning it off** says who it affects first: "3 people sign in this way. They'll be signed out, and will
+  need a Microsoft or Google account with the same email." It removes what they set up, so each can sign in with Microsoft
+  or Google at once, with no reset. Turning it on again means sending new set-up links.
 - **Refused** when no active Admin could still get in: turning this off, or removing Microsoft or Google. Today's check
   that another provider is saved grows into that.
 
@@ -130,7 +140,9 @@ staff page; tell a visitor whether an address is staff; or leave the club with n
 6. **Finish.** Health, the runbooks, the counts after a change of address, `docs/conformance.md`, `PRODUCT.md`.
 
 The switch can't be turned on in a released version until slice 4 is in: before that, a lost phone has no way back.
-Every slice gets a security review. The browser tests gain a real staff sign-in, which they can't have today.
+Every slice gets a security review and lists its changed words, old and new. Screens not in the mock (backup codes, the
+password and app set-up, **Get an Admin back in**) are the parents' screens with staff words; the slice that builds one
+shows it first. The browser tests gain a real staff sign-in, which they can't have today.
 
 ## 10. Risks
 
