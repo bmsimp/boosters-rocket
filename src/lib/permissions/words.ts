@@ -41,6 +41,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Settings.Parts.ReadWrite": "Choose whether forms and volunteering are in use or coming soon",
   "Calendar.Groups.ReadWrite": "Keep the groups of students: make and rename them, and add or remove students",
   "Messages.Post.ReadWrite": "Post messages to every family, edit your own, and see every message with who it was emailed to",
+  "Files.Club.ReadWrite": "Add, replace, rename, reorder and remove the files every family can open",
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
   "Settings.Messages.ReadWrite": "Allow messages to be emailed to families, or stop it",
   "Settings.Emails.ReadWrite": "Change the words of the emails the portal sends to families, and send yourself a test",
@@ -62,6 +63,7 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
   { area: "Money", permissions: ["Finance.Balance.Read"] },
   { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite"] },
+  { area: "Files", permissions: ["Files.Club.ReadWrite"] },
   { area: "Staff and club", permissions: ["Staff.Users.Read", "Settings.Club.Read", "Settings.Club.ReadWrite", "Settings.Emails.ReadWrite"] },
 ];
 

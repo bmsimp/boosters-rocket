@@ -113,6 +113,7 @@ export const KEPT_TABLES: Record<string, string> = {
   audit_log: "append-only",
   message: "club messages: what staff posted, kept, a deleted one's row too (its content erased) so the staff list says who deleted it",
   message_version: "club messages: every saved state of a message, never changed; an Admin's delete erases them",
+  club_file: "the club files every family can open: kept until staff replace or remove one",
   message_version_file: "club messages: which files each version has",
   message_read: "club messages: which messages each parent has read, gone with the person",
   backup_file: "the backups on the server as the backup service last listed its folder: a mirror it rewrites at each look, never past its life",

@@ -24,6 +24,8 @@ import { HomeComingUp } from "./calendar/coming-up";
 import { myHealthRows } from "@/lib/student-health/my-health";
 import { storeWhere } from "@/lib/store/where";
 import { HomeStoreCard } from "./store/home-card";
+import { myClubFiles, newestOf } from "@/lib/files/club-parent";
+import { HomeClubFiles } from "./files/file-parts";
 
 export const metadata = { title: "Home" };
 
@@ -31,7 +33,7 @@ export const metadata = { title: "Home" };
  * Home. The season ruler for the club's current season, then the family's name with one quiet line (the season's step
  * and, while the club keeps its books in the portal, when the money figures are from), then, in the order a phone shows
  * them: To do (the open invoices with their Pay, and what the current step still asks), Coming up (the family's next three dates and the way to Calendar), the students with where each
- * stands, the total owed once, and the parent's own details. The money is the accounting plugin's, its slot
+ * stands, the club's files (their newest, and the way to them; nothing with none), the total owed once, and the parent's own details. The money is the accounting plugin's, its slot
  * `parent.homeCards` (stage 5's slice P4): with none on there is no money box, no invoice and no "as of" line. At 760px and wider the styles for `.home` put the lists on the left and the total and details
  * on the right. A family the portal may not show gets the greeting and the not-set-up box alone.
  *
@@ -64,6 +66,7 @@ export default async function ParentHome() {
   const storeOpen = family ? (await storeWhere()).kind !== "none" : false;
   // Which students still have no health details, while the club keeps them: never what any hold.
   const health = family ? ((await myHealthRows(ctx.familyId)) ?? []).filter((r) => r.checkedOn === null) : [];
+  const newestFile = family ? newestOf((await myClubFiles(ctx.familyId)) ?? []) : null;
   const coming = family ? comingUp(await myCalendar({ familyId: ctx.familyId, parentId: ctx.parentId }, today, daysAfter(today, 7 * 8 - 1)), today, clockIn(club.timeZone)) : [];
   if (!family) {
     const first = firstName(ctx.name);
@@ -95,6 +98,7 @@ export default async function ParentHome() {
           {storeOpen && <HomeStoreCard familyId={ctx.familyId} />}
           <HomeComingUp items={coming} today={today} />
           <HomeStudents students={family.students} season={season} />
+          {newestFile && <HomeClubFiles newest={newestFile} />}
         </div>
         <div className="home-side">
           {money?.side}

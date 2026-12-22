@@ -61,27 +61,29 @@ test("Home is headed with the family's name and shows what is to do, its student
   // No placeholder, nothing that has no data yet, and nothing of her second family.
   await expect(page.getByRole("main")).not.toContainText(/will show here|grade|Wolfgang|Second Family/i);
 
-  // On a phone the sections stack in one column: To do, the club store's card, Coming up, the students, the total, the
-  // details. At 840px and wider the lists fill the left column and the total and the details the right, so no column
+  // On a phone the sections stack in one column: To do, the club store's card, Coming up, the students, the club's files, the
+  // total, the details. At 840px and wider the lists fill the left column and the total and the details the right, so no column
   // stands empty.
   const head = (await page.locator(".home-head").boundingBox())!;
   const boxes = await sections.evaluateAll((all) => all.map((s) => { const r = s.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; }));
-  expect(boxes).toHaveLength(6);
+  expect(boxes).toHaveLength(7);
   expect(Math.min(...boxes.map((b) => b.left))).toBeCloseTo(head.x, 0);
   expect(Math.max(...boxes.map((b) => b.right))).toBeCloseTo(head.x + head.width, 0);
-  const [todoBox, storeBox, comingBox, studentsBox, moneyBox, detailsBox] = boxes as [typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0]];
+  const [todoBox, storeBox, comingBox, studentsBox, filesBox, moneyBox, detailsBox] = boxes as [typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0], typeof boxes[0]];
   if (isPhone(page)) {
     for (const box of boxes) { expect(box.left).toBeCloseTo(head.x, 0); expect(box.right).toBeCloseTo(head.x + head.width, 0); }
     expect(storeBox.top).toBeGreaterThan(todoBox.top);
     expect(comingBox.top).toBeGreaterThan(storeBox.top);
     expect(studentsBox.top).toBeGreaterThan(comingBox.top);
-    expect(moneyBox.top).toBeGreaterThan(studentsBox.top);
+    expect(filesBox.top).toBeGreaterThan(studentsBox.top);
+    expect(moneyBox.top).toBeGreaterThan(filesBox.top);
   } else {
     expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(2);
     expect(todoBox.left).toBeCloseTo(head.x, 0);
     expect(comingBox.left).toBeCloseTo(todoBox.left, 0);
     expect(storeBox.left).toBeCloseTo(todoBox.left, 0);
     expect(studentsBox.left).toBeCloseTo(todoBox.left, 0);
+    expect(filesBox.left).toBeCloseTo(todoBox.left, 0);
     expect(moneyBox.left).toBeGreaterThan(todoBox.right);
     expect(moneyBox.top).toBeCloseTo(todoBox.top, 0);
     expect(detailsBox.left).toBeCloseTo(moneyBox.left, 0);

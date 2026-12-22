@@ -7,7 +7,7 @@ import { staffSessionCookie } from "./staff-session";
 // collapse. Below 1200px the staff tab bar and the group hubs are the menu. Layout and the keyboard are things only a
 // browser can show, so they are checked here and not in vitest (tests/integration/staff-menu.test.ts checks who sees what).
 const GROUPS: Record<string, string[]> = {
-  Families: ["Roster", "Parents", "Students' health details", "Groups", "Accounting links", "Requests", "Messages"],
+  Families: ["Roster", "Parents", "Students' health details", "Groups", "Accounting links", "Requests", "Messages", "Files"],
   Season: ["Seasons", "Progress", "Signed forms", "Calendar", "Volunteering", "Volunteer credit"],
   Money: ["Balances", "Reconciliation", "Store orders", "Store items"],
 };

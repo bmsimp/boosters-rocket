@@ -53,7 +53,7 @@ describe("the staff menu", () => {
     await asAdmin();
     expect(await entries()).toEqual([
       "Home",
-      "Families: Roster, Parents, Groups, Accounting links, Requests, Messages",
+      "Families: Roster, Parents, Groups, Accounting links, Requests, Messages, Files",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Money: Balances, Reconciliation",
       "Settings",
@@ -196,6 +196,15 @@ describe("the staff menu", () => {
     expect(await entries()).toEqual(["Home", "Season: Seasons"]);
   });
 
+  it("shows Files, in Families, only to someone who may keep the club files", async () => {
+    await staffWith("Files.Club.ReadWrite");
+    expect(await entries()).toEqual(["Home", "Families: Files"]);
+    expect(await renderPage(FamiliesHub)).toContain("The handbook and other papers every family can open.");
+    await resetDb();
+    await staffWith("Messages.Post.ReadWrite");
+    expect(await menu()).not.toContain('href="/staff/files"');
+  });
+
   it("shows Volunteer credit only to someone who may change credit, even without the events", async () => {
     await staffWith("Volunteer.Credit.ReadWrite");
     expect(await entries()).toEqual(["Home", "Season: Volunteer credit"]);
@@ -296,14 +305,14 @@ describe("the phone's tab bar and the group hubs", () => {
     expect(await tabBar()).toEqual(["Home /staff", "Families /staff/families", "Season /staff/season", "Settings /staff/settings"]);
     expect(await entries()).toEqual([
       "Home",
-      "Families: Roster, Parents, Groups, Requests, Messages",
+      "Families: Roster, Parents, Groups, Requests, Messages, Files",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Settings",
     ]);
     const nav = await menu();
     for (const entry of [LINKS, BALANCES, RECONCILIATION]) expect(nav).not.toContain(entry);
     const hub = await renderPage(FamiliesHub);
-    expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/roster", "/staff/parents", "/staff/groups", "/staff/roster/requests", "/staff/messages"]);
+    expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/roster", "/staff/parents", "/staff/groups", "/staff/roster/requests", "/staff/messages", "/staff/files"]);
     expect(hub).not.toContain("customer in the books");
     // The Money hub is QuickBooks' page: not there at all, rather than refused.
     expect(await pageOutcome(MoneyHub)).toEqual({ notFound: true });

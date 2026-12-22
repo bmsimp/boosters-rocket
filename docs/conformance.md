@@ -51,7 +51,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
-| **All** | **319** | **6** | **1** | **22** | **8** |
+| Club files | 5 | 0 | 0 | 0 | 0 |
+| **All** | **324** | **6** | **1** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -622,6 +623,19 @@ plugins and DocuSeal, aren't built and have no rows yet. Tests are in `tests/`, 
 | F.8 | Each guardian who signed is emailed the words, who signed and the record's code; a page to open and print (section 3, answer 2) | Built | `copies.ts`, `src/app/(parent)/forms/[id]/record/page.tsx`; `forms-portal.test.ts` "goes once to each guardian who signed"; `parent-isolation.test.ts` |
 | F.9 | Staff see the evidence, remind and start again with no service, and Health says nothing is wrong (sections 1 and 3) | Built | `forms-portal.test.ts` "shows the evidence with the words", "reminds with no Documenso", "starts a waiting form again for changed words, and never a signed one" |
 | F.10 | Another family's form is refused, whatever is sent (section 7) | Built | `forms-portal.test.ts` "refuses family A every form of family B" |
+
+## Club files
+
+`docs/superpowers/specs/2026-12-22-club-files-design.md`, its slice F1 (issue #342). Slice F2, files for groups, has no
+rows here yet. Tests are in `tests/`, named by file.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| C.1 | Parents open the files from Home's card and Club files, in staff's order; no card with no files; the not-set-up box for a family the portal may not show (2) | Built. Owner check 48: a PDF in the installed iPhone app | `src/app/(parent)/files/`; `club-files.test.ts` "what parents see"; `tests/e2e/club-files.spec.ts` |
+| C.2 | Staff add, replace, rename, move and remove files, behind `Files.Club.ReadWrite` (3) | Built | `src/app/staff/(app)/files/`; `club-files.test.ts` "changing the list", "the staff page" |
+| C.3 | The kinds of file, 10 MB each, 30 files, 100 MB in all, two staff at once counted one after the other (4) | Built | `src/lib/files/`; `club-files.test.ts` "adding a file"; `message-files.test.ts` |
+| C.4 | A replace or rename from a page that is out of date is refused; a replace keeps the address and deletes the old copy (3, 4) | Built | `club-files.test.ts` "replaces a file in place…" |
+| C.5 | One 404 for anyone who may not open a file, fixed names, never cached; staff presses audited, a parent opening one not (6) | Built | `club-files.test.ts` "answers nobody, staff, a parent of an inactive family and an unknown id with one 404 and no bytes" |
 
 ## Notifications on Home
 

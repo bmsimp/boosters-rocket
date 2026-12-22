@@ -13,6 +13,7 @@ import { E2E_CALENDAR } from "./calendar-seed";
 import { shirtPng } from "./store-photo";
 import { E2E_STORE } from "./store-seed";
 import { clearRequests, E2E_REQUEST } from "./guardian-request-seed";
+import { E2E_FILES } from "./club-files-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { e2ePort } from "./run-config";
@@ -72,6 +73,8 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * 2560 too.
  *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
+ *
+ * And club files (issue #342): the staff page with its Drawers and Remove asking, the parent's page and Home's card.
  *
  * And an iPhone's Home Screen steps on the sign-in page and on Display, with the Notifications card's iPhone notice
  * (issue #331).
@@ -2339,5 +2342,45 @@ test("students' health details, for the owner to look at", async ({ page, browse
     await sql`INSERT INTO setting (key, value) VALUES ('student_health', ${sql.json(was!.value)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
     await sql`INSERT INTO student_health ${sql(kept)} ON CONFLICT (student_id) DO NOTHING`;
     await parent.close();
+  }
+});
+
+/** Club files (issue #342), at both widths, light and dark: nothing is saved, and no file is chosen. */
+test("club files, for the owner to look at", async ({ page, browser }, info) => {
+  const both = async (p: import("@playwright/test").Page, name: string, fullPage = true) => {
+    for (const scheme of SCHEMES) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await settle(p);
+      await p.screenshot({ ...shot(`${name}-${scheme}`, info.project.name), fullPage });
+    }
+  };
+  const [handbook] = E2E_FILES;
+  await page.goto("/staff/files");
+  await expect(page.getByRole("link", { name: handbook!.name, exact: true })).toBeVisible();
+  await both(page, "club-files-staff");
+  await page.getByRole("link", { name: "Add a file" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a file" }).getByLabel("Name families will see")).toBeVisible();
+  await both(page, "club-files-add", false);
+  for (const [param, title] of [["replace", `Replace ${handbook!.name}`], ["rename", `Change the name of ${handbook!.name}`]] as const) {
+    await page.goto(`/staff/files?${param}=${handbook!.id}`);
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+    await both(page, `club-files-${param}`, false);
+  }
+  await page.goto("/staff/files");
+  await page.getByRole("button", { name: `Remove this file : ${handbook!.name}` }).click();
+  await expect(page.getByRole("dialog", { name: `Remove ${handbook!.name}?` })).toBeVisible();
+  await both(page, "club-files-remove", false);
+  const context = await browser.newContext({ viewport: page.viewportSize()! });
+  try {
+    await context.addCookies([parentSessionCookie()]);
+    const parent = await context.newPage();
+    await parent.goto("/files");
+    await expect(parent.getByRole("link", { name: `Download ${handbook!.name}` })).toBeVisible();
+    await both(parent, "club-files-parent");
+    await parent.goto("/");
+    await expect(parent.getByRole("link", { name: "See club files" })).toBeVisible();
+    await both(parent, "club-files-home");
+  } finally {
+    await context.close();
   }
 });

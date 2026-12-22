@@ -21,6 +21,7 @@ const groups: { label: StaffMenuGroup; links: Rule[] }[] = [
     { href: "/staff/groups", label: "Groups", when: holds("Roster.Read") },
     { href: "/staff/roster/requests", label: "Requests", when: holds("Roster.Family.ReadWrite") },
     { href: "/staff/messages", label: "Messages", when: holds("Messages.Post.ReadWrite") },
+    { href: "/staff/files", label: "Files", when: holds("Files.Club.ReadWrite") },
   ] },
   { label: "Season", links: [
     // Two entries: someone who only ticks names off (Season.Progress.*) can't open the set-up pages.

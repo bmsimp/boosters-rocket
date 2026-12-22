@@ -11,6 +11,7 @@ const ABOUT: Record<string, string> = {
   "/staff/groups": "Groups of students, for events and requirements.",
   "/staff/roster/requests": "Parents asking the club to add another guardian.",
   "/staff/messages": "News posted to every family, read in the portal.",
+  "/staff/files": "The handbook and other papers every family can open.",
   "/staff/seasons": "The season's steps and what each asks of families.",
   "/staff/seasons/progress": "Where each family stands, and the ticks staff make.",
   "/staff/forms": "Who has signed each form, and the evidence.",

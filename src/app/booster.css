@@ -631,6 +631,9 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .list-trail { flex: none; align-self: center; display: flex; align-items: center; gap: var(--s3); }
 .list-amount { font: 600 1rem/1.5rem var(--font); font-variant-numeric: tabular-nums lining-nums; text-align: right; }
 .list-row > .empty { flex: 1 1 auto; }
+/* Club files: a page that is one list, held to the parent cards' width; and a file's date never breaks. */
+main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px; }
+.file-when { white-space: nowrap; }
 .list-meta .when.soon { color: var(--due); font-weight: 600; }
 .list-meta .when.late { color: var(--late); font-weight: 600; }
 .list-meta .state { display: flex; margin-top: 2px; }
@@ -1397,6 +1400,14 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .table .backup-actions { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
   .table .backup-actions .confirm { justify-items: stretch; }
   .table .backup-actions .btn { width: 100%; }
+}
+/* Files: a row's presses keep their words on one line, and wrap side by side as whole buttons; from 1400px, where the
+   file's name still has room, all of them stand on one line. */
+.table .file-actions .btn:not(dialog *) { white-space: nowrap; max-width: none; }
+@media (min-width: 1400px) {
+  .table td.t-quiet:has(.file-actions) { width: 1%; }
+  .table .file-actions, .table .file-actions .row-actions { flex-wrap: nowrap; width: max-content; margin-left: auto; }
+  .table .file-actions > *, .table .file-actions .btn:not(dialog *) { flex: none; }
 }
 /* ---- End of Staff pages ---- */
 
