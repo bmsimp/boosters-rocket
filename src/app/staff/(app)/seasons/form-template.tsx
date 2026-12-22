@@ -62,11 +62,13 @@ export async function FormTemplateBox({ requirementId, appliesTo, canChange }: {
         template={(
           <>
             {details || <p>No template is attached yet.</p>}
+            <p className="hint">Have the club&apos;s lawyer read the form&apos;s words before families sign it. The portal checks the template&apos;s fields, not what it says, and gives no legal advice.</p>
+            {/* The owner's exact words (issue #273), beside the button and not in its Drawer, so they are read before it opens. */}
+            {connected && <p className="hint">Don&apos;t ask for allergies, medicines or other health details: signed forms are kept for good.</p>}
             {connected && (
               // In a Drawer: drawn again after a template is attached, it stays open, with what the action said on the screen.
               <Drawer param="template" variant={template ? "outlined" : "filled"} label={template ? "Change the template or signers" : "Attach a template"}
                 description={template ? "Signed forms stay as they are; unsigned ones use the new template next time a guardian opens them." : undefined}>
-                <p className="hint">Have the club&apos;s lawyer read the form&apos;s words before families sign it. The portal checks the template&apos;s fields, not what it says, and gives no legal advice.</p>
                 <p className="hint">In Documenso, give the template one or two signers and a signature field for each. Give the first signer
                   read-only text fields labelled {appliesTo === "student" ? <><b>{SUBJECT_LABEL.student}</b> and </> : <><b>{SUBJECT_LABEL.family}</b> (if the family is named on it) and </>}
                   <b>{guardianLabel(1)}</b>, and a second signer one labelled <b>{guardianLabel(2)}</b>.</p>

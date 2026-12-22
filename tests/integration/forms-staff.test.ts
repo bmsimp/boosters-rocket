@@ -42,6 +42,8 @@ const withRole = async (email: string, patterns: string[]): Promise<Staff> => {
   return s;
 };
 const storedForms = async () => (await db.select().from(setting).where(eq(setting.key, FORMS_KEY)))[0]?.value as Record<string, string | null> | undefined;
+/** The owner's exact words (issue #273). */
+const NO_HEALTH_DETAILS = "Don't ask for allergies, medicines or other health details: signed forms are kept for good.";
 const BROWSER = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
 const SYSTEM = { actor: { door: "system" as const, id: null, label: "test" }, ip: null };
 
@@ -204,6 +206,7 @@ describe("attaching a template to a form requirement", () => {
     expect(textOf(read)).toContain("The form to sign This form isn't written yet, so families can't sign it. Someone who can change seasons can change this form.");
     expect(read).not.toContain("Attach a template");
     expect(stub.calls).toEqual([]);
+    expect(textOf(read)).not.toContain(NO_HEALTH_DETAILS); // for whoever attaches the template
     expect(await page(fall.requirementIds["Uniform fitting attended"]!)).not.toContain("The form to sign");
 
     asStaff(setter);
@@ -213,6 +216,8 @@ describe("attaching a template to a form requirement", () => {
     expect(change).toMatch(/<option value="envelope_[a-f0-9]+"[^>]*>Medical release 2027<\/option>/);
     expect(textOf(change)).toContain("Give the first signer read-only text fields labelled Student name and Guardian 1 name , and a second signer one labelled Guardian 2 name");
     expect(change).toContain(">Attach a template</a>"); // the Drawer's button; its form is drawn inside the dialog
+    // On the page itself, before the Drawer's button: read without opening anything.
+    expect(textOf(change.slice(0, change.indexOf(">Attach a template</a>")))).toContain(NO_HEALTH_DETAILS);
     expect(stub.apiCalls().map((c) => c.path)).toEqual(["/api/v2/envelope"]);
     // Documenso unreachable: the address is pasted instead.
     stub.drop = true;
@@ -243,6 +248,7 @@ describe("attaching a template to a form requirement", () => {
     const text = textOf(await page());
     expect(text).toContain("How it's signed In Documenso Template Medical release 2027 Who must sign Every guardian who has a sign-in, up to two");
     expect(text).toContain("Change the template or signers");
+    expect(text.slice(0, text.indexOf("Change the template or signers"))).toContain(NO_HEALTH_DETAILS);
     expect(text).toContain("Signed forms stay as they are; unsigned ones use the new template next time a guardian opens them.");
 
     // Attached again with one signer: the audit row holds what it was before.
