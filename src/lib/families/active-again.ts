@@ -16,8 +16,11 @@ import { recordNameWords } from "./words";
 // and is said. A student's forms, season ticks and volunteer places stay as they were while inactive, so they carry on.
 // Staff-only: any family's guardians by name (tests/integration/page-guards.test.ts, STAFF_ONLY_IMPORTS).
 
-/** Who makes the change, and what its audit row says of the books (`books: "none"`, or `quickbooks: "not_sent"`). */
-export type ActiveAgainOp = { actor: Actor; ip: string | null; permission: string; books: Record<string, string> };
+/**
+ * Who makes the change, and what its audit row says of the books (`books: "none"`, or `quickbooks: "not_sent"`).
+ * `heldNext`: where the family's page ends a hold on its sign-ins, said after the hold is (LET_THEM_IN, where it has that card).
+ */
+export type ActiveAgainOp = { actor: Actor; ip: string | null; permission: string; books: Record<string, string>; heldNext?: string };
 type FamilyRow = typeof family.$inferSelect;
 type StudentRow = typeof student.$inferSelect;
 
@@ -31,6 +34,9 @@ export const RETURNING_MAX = 100;
 
 const listed = (names: readonly string[]) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 const refuse = (error: string): AddResult => ({ ok: false, errors: [error] });
+/** Said after a hold where the family's page has the Sign-ins held card: the page with QuickBooks on. */
+export const LET_THEM_IN = "Let them in under Sign-ins held on this page.";
+const withNext = (held: string, next: string | undefined) => (next ? `${held} ${next}` : held);
 const HELD = "Its sign-ins are still held, so its guardians can't sign in to it yet.";
 /** The door is open only while the club's parent sign-ins are on (src/lib/parents/settings.ts), so whoever can sign in is said with it. */
 const WHILE_ON = "while parent sign-ins are on";
@@ -51,7 +57,7 @@ const anyActiveStudent = async (tx: Tx, familyId: AppFamilyId) =>
  * would open it to its guardians, and null when it would let nobody in who can't already.
  */
 export type ReturnWords = { family: { none: string; some: string }; student: string | null };
-export async function returnWords(familyId: AppFamilyId): Promise<ReturnWords> {
+export async function returnWords(familyId: AppFamilyId, heldNext?: string): Promise<ReturnWords> {
   const [[f], people, rule, withStudent] = await Promise.all([
     db.select({ name: family.name, held: family.signinHeldAt }).from(family).where(eq(family.id, familyId)),
     db.select({ name: parent.name }).from(guardian).innerJoin(parent, eq(parent.id, guardian.parentId))
@@ -60,12 +66,12 @@ export async function returnWords(familyId: AppFamilyId): Promise<ReturnWords> {
     db.select({ id: student.id }).from(student).where(and(eq(student.familyId, familyId), eq(student.active, true))).limit(1),
   ]);
   if (!f) return { family: { none: NOBODY, some: NOBODY }, student: null };
-  if (f.held !== null) return { family: { none: HELD, some: HELD }, student: null };
+  if (f.held !== null) { const held = withNext(HELD, heldNext); return { family: { none: held, some: held }, student: null }; }
   if (people.length === 0) return { family: { none: NOBODY, some: NOBODY }, student: null };
   const who = listed(people.map((p) => p.name));
   const some = `${who} will be able to sign in to it again, ${WHILE_ON}.`;
   return {
-    family: { some, none: rule ? `Nobody will be able to sign in to it until it has an active student. Then ${who} can, ${WHILE_ON}.` : some },
+    family: { some, none: rule ? "Nobody can sign in to it until it has an active student." : some },
     student: rule && withStudent.length === 0 ? `${recordNameWords(f.name, "family")} will have an active student again, so ${who} will be able to sign in to it, ${WHILE_ON}.` : null,
   };
 }
@@ -109,7 +115,7 @@ export async function makeFamilyActive(tx: Tx, f: FamilyRow, ask: { studentIds: 
 
   const rule = await studentsRuleInForce(tx);
   const people = await signingIn(tx, f.id, rule);
-  const signins = f.signinHeldAt !== null ? HELD : people.length ? `${listed(people)} can sign in to it again, ${WHILE_ON}.`
+  const signins = f.signinHeldAt !== null ? withNext(HELD, o.heldNext) : people.length ? `${listed(people)} can sign in to it again, ${WHILE_ON}.`
     : rule && !(await anyActiveStudent(tx, f.id)) ? "It has no active student, so its guardians can't sign in to it until it has one." : NOBODY;
   const familyWords = recordNameWords(f.name, "family");
   return { ok: true, message: `Made ${familyWords} active again${name !== f.name ? ` as ${name}` : ""}${rows.length ? `, with ${listed(rows.map((s) => recordNameWords(s.name, "student")))}` : ""}. ${signins}` };
@@ -130,7 +136,7 @@ export async function makeStudentActive(tx: Tx, s: StudentRow, f: FamilyRow, o: 
     after: { kind: "student", studentId: String(s.id), familyId: String(f.id), signinsHeld: f.signinHeldAt !== null, ...o.books } }, tx);
   const familyWords = recordNameWords(f.name, "family");
   const people = opens && f.signinHeldAt === null ? await signingIn(tx, f.id, rule) : [];
-  const signins = f.signinHeldAt !== null ? ` ${familyWords}'s sign-ins are still held, so its guardians can't sign in to it yet.`
+  const signins = f.signinHeldAt !== null ? ` ${withNext(`${familyWords}'s sign-ins are still held, so its guardians can't sign in to it yet.`, o.heldNext)}`
     : !opens ? "" : people.length ? ` ${familyWords} has an active student now, so ${listed(people)} can sign in to it, ${WHILE_ON}.` : ` ${familyWords} has no guardian who can sign in.`;
   return { ok: true, message: `Made ${recordNameWords(s.name, "student")} active again.${signins}` };
 }

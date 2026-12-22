@@ -19,7 +19,7 @@ import { CUSTOMER_HAS_FAMILY, FAMILY_HAS_CUSTOMER, giveUp, giveUpIn, loadMadeAft
 import { currentRosterTag, ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { customersWithNoFamily } from "@/plugins/quickbooks/books/no-family";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
-import { ACTIVE_AGAIN_COPY } from "@/lib/families/active-again";
+import { ACTIVE_AGAIN_COPY, LET_THEM_IN } from "@/lib/families/active-again";
 import { addGuardian } from "@/lib/parents/guardians";
 import { resetDb, untilALockIsAwaited } from "../helpers/db";
 import { FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
@@ -773,6 +773,17 @@ describe("an unlinked record is made active again in the portal only", () => {
     expect((await studentsOf(oak)).every((s) => !s.active)).toBe(true);
     expect(await back(oak, [amy!.id])).toMatchObject({ ok: true });
     expect((await db.select().from(student).where(eq(student.id, leo!.id)))[0]!.active).toBe(false);
+    await quiet();
+  });
+
+  it("keeps a hold on the family's sign-ins, and says where on its page it is ended", async () => {
+    const oak = await unlinkedFamily("Oak Family", ["Amy Oak"]);
+    const [amy] = await studentsOf(oak);
+    await changeInPortal({ op: "deactivate_family", familyId: String(oak) }, tag, op);
+    await db.update(family).set({ signinHeldAt: new Date() }).where(eq(family.id, oak));
+    expect(await back(oak)).toEqual({ ok: true, message: `Made Oak Family active again. Its sign-ins are still held, so its guardians can't sign in to it yet. ${LET_THEM_IN}` });
+    expect(await studentBack(amy!.id)).toEqual({ ok: true, message: `Made Amy Oak active again. Oak Family's sign-ins are still held, so its guardians can't sign in to it yet. ${LET_THEM_IN}` });
+    expect((await db.select().from(family).where(eq(family.id, oak)))[0]!.signinHeldAt).not.toBeNull();
     await quiet();
   });
 

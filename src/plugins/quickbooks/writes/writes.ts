@@ -37,7 +37,7 @@ import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/pare
 import { whoseDetails } from "@/lib/parents/my-family";
 import { CONTACT_REPLACED_NOTE, type DetailsOf } from "@/plugins/quickbooks/parent/contact-queue";
 import { followMovedStudent } from "@/lib/families/moved";
-import { ACTIVE_AGAIN_COPY, makeFamilyActive, makeStudentActive, RETURNING_MAX } from "@/lib/families/active-again";
+import { ACTIVE_AGAIN_COPY, LET_THEM_IN, makeFamilyActive, makeStudentActive, RETURNING_MAX } from "@/lib/families/active-again";
 import { buyoutsForMovedStudent } from "@/plugins/quickbooks/buyouts/moved";
 import { getShape, missingTypes, ROSTER_LOCK, shapeHolds, shapeTypeIds, type MembershipShape } from "../books/shape";
 import { buildRoster, type Cust, type Roster } from "../books/model";
@@ -2386,7 +2386,7 @@ export async function changeInPortal(ask: PortalChange, rosterTag: string, o: Wr
       writeAudit({ actor: o.actor, action, permission: o.permission, ip: o.ip, targetType, targetId, before, after: { ...after, quickbooks: "not_sent" } }, tx);
 
     if (ask.op === "activate_family" || ask.op === "activate_student") {
-      const op = { actor: o.actor, ip: o.ip, permission: o.permission, books: { quickbooks: "not_sent" } };
+      const op = { actor: o.actor, ip: o.ip, permission: o.permission, books: { quickbooks: "not_sent" }, heldNext: LET_THEM_IN };
       const making = async (familyId: AppFamilyId) => {
         const now = await familyCreateWaiting(tx, familyId);
         return now === null ? null : now === "sending" ? FAMILY_SENDING : FAMILY_WAITING;

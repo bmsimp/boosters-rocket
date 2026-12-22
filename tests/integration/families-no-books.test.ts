@@ -247,7 +247,7 @@ describe("with no books, staff make a record active again (issue #254)", () => {
     await setRequireStudents(true, admin);
     const f = await goneFamily("Oak Family", ["Amy Oak", "Bo Oak"], ["Ana Oak"]);
     expect((await returnWords(f.id)).family).toEqual({ some: "Ana Oak will be able to sign in to it again, while parent sign-ins are on.",
-      none: "Nobody will be able to sign in to it until it has an active student. Then Ana Oak can, while parent sign-ins are on." });
+      none: "Nobody can sign in to it until it has an active student." });
     expect(await activateFamilyAction("none", String(f.id), [], null)).toEqual({ ok: true,
       message: "Made Oak Family active again. It has no active student, so its guardians can't sign in to it until it has one." });
     expect((await returnWords(f.id)).student).toBe("Oak Family will have an active student again, so Ana Oak will be able to sign in to it, while parent sign-ins are on.");

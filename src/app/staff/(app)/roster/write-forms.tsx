@@ -18,7 +18,8 @@ export type WriteResult =
 const failed: WriteResult = { ok: false, errors: [ACTION_FAILED] };
 const noSubmit = (e: { preventDefault: () => void }) => e.preventDefault();
 
-function Outcome({ state, onOffer, pending }: { state: WriteResult | null; onOffer?: (name: string) => void; pending: boolean }) {
+/** `offerLabel`: what pressing the free name offered does, where it does more than use the name. */
+function Outcome({ state, onOffer, offerLabel = "Use", pending }: { state: WriteResult | null; onOffer?: (name: string) => void; offerLabel?: string; pending: boolean }) {
   if (!state) return null;
   // `unlinked`: saved in the portal, but not (or not yet) in QuickBooks: the words say why, and what to do next.
   // `status`, a change saved first: "Done" only when the portal and QuickBooks both hold it (ActionOutcome()'s rule).
@@ -33,7 +34,7 @@ function Outcome({ state, onOffer, pending }: { state: WriteResult | null; onOff
         <p>Now in QuickBooks: {state.current.name}{state.current.familyName ? `, in ${state.current.familyName}` : ""}{state.current.active ? "" : ", inactive"}.</p>
       )}
       {state.offer && onOffer && (
-        <p><Button disabled={pending} onClick={() => onOffer(state.offer!)}>Use “{state.offer}”</Button></p>
+        <p><Button disabled={pending} onClick={() => onOffer(state.offer!)}>{offerLabel} “{state.offer}”</Button></p>
       )}
     </Notice>
   );
@@ -190,8 +191,8 @@ export function ActivateFamilyForm({ label, students, signins, note, act }: { la
       )}
       <p aria-live="polite">{ticked.length ? signins.some : signins.none}</p>
       {note && <p>{note}</p>}
-      <Outcome state={state} pending={pending} onOffer={send} />
-      <Button variant="filled" disabled={pending} onClick={() => send(null)}>{pending ? "Making it active…" : label}</Button>
+      <Outcome state={state} pending={pending} onOffer={send} offerLabel="Make active as" />
+      <Button variant={state && !state.ok && state.offer ? "outlined" : "filled"} disabled={pending} onClick={() => send(null)}>{pending ? "Making it active…" : label}</Button>
     </form>
   );
 }

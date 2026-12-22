@@ -607,10 +607,10 @@ describe("a family with no link on the pages", () => {
     const html = await renderPage(RosterEntryPage, { params: { id: String(hand!.id) } });
     expect(html).toContain("A family that is inactive in the portal, not linked to QuickBooks.");
     const card = sectionOf(html, "make-active-h");
-    for (const words of ["This family is inactive", "Make Handmade Family active again", "Hal Handmade", "Leo Rivera is linked to QuickBooks, so not listed here. Nothing is sent to QuickBooks."]) expect(card).toContain(words);
+    for (const words of ["This family is inactive", "Make Handmade Family active again", "Hal Handmade", "Leo Rivera is linked to QuickBooks, so not listed here."]) expect(card).toContain(words);
     expect(card.match(/type="checkbox"/g)).toHaveLength(1);
     expect(html).not.toContain('id="portal-changes-h"');
-    expect(rowNamed(html, "Hal Handmade")).toEqual(["Hal Handmade", "Inactive in the portal"]); // the family first
+    expect(rowNamed(html, "Hal Handmade")).toEqual(["Hal Handmade", expect.stringMatching(/^No customer\s*Inactive in the portal$/)]); // the family first
     asStaff(await staffWith("reader@club.org", ["Roster.Read"]));
     expect(await renderPage(RosterEntryPage, { params: { id: String(hand!.id) } })).not.toContain("Make active again");
   });
@@ -621,7 +621,7 @@ describe("a family with no link on the pages", () => {
     await db.update(student).set({ active: false }).where(eq(student.id, leo));
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
     const html = await renderPage(RosterEntryPage, { params: { id: String(rivera) } });
-    expect(rowNamed(html, "Nova Rivera")![1]).toBe("Inactive in the portal");
+    expect(rowNamed(html, "Nova Rivera")![1]).toMatch(/^No customer\s*Inactive in the portal$/);
     expect(rowNamed(html, "Nova Rivera")![2]).toMatch(/^Make active again/);
     expect(rowNamed(html, "Leo Rivera")![2]).toBe("");
     expect(html).not.toContain('id="make-active-h"');

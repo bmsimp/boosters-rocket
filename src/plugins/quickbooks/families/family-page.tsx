@@ -11,7 +11,7 @@ import { familyCover, guardianCustomers, guardianStandings, heldCustomerOffered,
 import { endedLinksHeld, type EndedHeld } from "@/plugins/quickbooks/links/ended-links";
 import { comparableContacts, loadOpenWrites } from "@/plugins/quickbooks/writes/queue";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { returnWords } from "@/lib/families/active-again";
+import { LET_THEM_IN, returnWords } from "@/lib/families/active-again";
 import { familyContact, familySignins } from "@/lib/parents/directory";
 import { PageAnswer } from "@/app/components/page-answer";
 import { whoseDetails } from "@/lib/parents/my-family";
@@ -43,11 +43,11 @@ const standing = (c: Cust | null) => (c === null ? "No customer" : c.active ? "A
  * links screen says it in too (placeWords(), src/plugins/quickbooks/books/place.ts): under another family, under no customer, under
  * one that is no family here, no longer a student customer, or gone. QuickBooks text, as text. A record with no link
  * whose customer from before an unlink is still in the books (`held`, endedLinksHeld(): stage 4's slice M3b2) says so.
- * An inactive record with no link is the portal's alone, and says only that.
+ * An inactive record with no link has no customer, and says under it that it is inactive in the portal.
  */
 const studentStanding = (s: RecordStudent, held: ReadonlyMap<AppStudentId, EndedHeld>): Standing => (s.customer ? { tone: standingTone(s.customer), words: standing(s.customer) }
   : s.place ? { tone: "due", words: placeWords(s.place) }
-  : s.linked ? { tone: "due", words: "Not under a family in QuickBooks" } : !s.active ? { tone: "neutral", words: "Inactive in the portal" } : held.has(s.id) ? { tone: "due", words: "Not linked: their customer from before an unlink is still in the books" }
+  : s.linked ? { tone: "due", words: "Not under a family in QuickBooks" } : !s.active ? { tone: "neutral", words: "No customer", detail: "Inactive in the portal" } : held.has(s.id) ? { tone: "due", words: "Not linked: their customer from before an unlink is still in the books" }
   : { tone: "neutral", words: "No customer" });
 /** A customer's standing as a badge's tone: active, or inactive or none. */
 const standingTone = (c: Cust | null): Tone => (c !== null && c.active ? "done" : "neutral");
@@ -183,7 +183,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
   const mayReturn = changesGuardians && page.shape !== null && rosterTag !== "none" && !making;
   const familyReturns = mayReturn && !fam.active && !fam.linked;
   const gone = fam.students.filter((s) => !s.active && !s.linked);
-  const returning = familyReturns || (mayReturn && fam.active && gone.length > 0) ? await returnWords(familyId) : null;
+  const returning = familyReturns || (mayReturn && fam.active && gone.length > 0) ? await returnWords(familyId, LET_THEM_IN) : null;
   // A student whose own create is waiting or stuck on the queue is changed nowhere meanwhile, and not made again.
   const beingMade = await studentsBeingMade(fam.students.filter((s) => s.active).map((s) => s.id));
   const hereStudents = fam.students.filter((s) => s.active && !s.linked && !beingMade.has(String(s.id)));

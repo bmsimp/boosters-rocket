@@ -97,7 +97,7 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} lede={fam.active ? undefined : <Standing active={false} />} />}>
-      {returning && !fam.active && <MakeFamilyActive byHand familyId={String(familyId)} name={fam.name} noun="family" students={fam.students.map((s) => ({ id: String(s.id), name: s.name }))}
+      {returning && !fam.active && <MakeFamilyActive familyId={String(familyId)} name={fam.name} noun="family" students={fam.students.map((s) => ({ id: String(s.id), name: s.name }))}
         signins={returning.family} rosterTag={NO_BOOKS} />}
       <Card title="Students" titleId="entry-students-h">
         {fam.students.length === 0 ? <EmptyState title="No students yet." />
