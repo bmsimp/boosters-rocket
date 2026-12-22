@@ -9,12 +9,13 @@ import { setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import type { Permission } from "@/lib/permissions/registry";
 import { PLUGINS_ON_KEY, type ConnectHolds, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
+import { outsideCalendars } from "./outside-calendars/plugin";
 import { quickbooks } from "./quickbooks/plugin";
 import { square } from "./square/plugin";
 import { stripe } from "./stripe/plugin";
 
 /** Every plugin in this release, one line each. */
-export const INSTALLED: readonly Plugin[] = [quickbooks, square, stripe];
+export const INSTALLED: readonly Plugin[] = [quickbooks, square, stripe, outsideCalendars];
 
 export { PLUGINS_ON_KEY };
 
@@ -90,11 +91,12 @@ export async function pluginCalendarItems(ask: { familyId: AppFamilyId; from: st
 /**
  * The Settings items of the plugins installed but off (slice P3): Settings leaves them out, in the rail, Find a setting,
  * the Overview and the Integrations page, as their pages answer Not found. A store plugin whose item is Store settings
- * (Stripe's), the core's page where the club chooses its store and so turns that plugin on, never leaves it out.
+ * (Stripe's), the core's page where the club chooses its store and so turns that plugin on, never leaves it out,
+ * and one with no page yet (`settings` null) has none to leave out.
  */
 export async function settingsOff(tx?: Tx): Promise<string[]> {
   const on = await pluginsOn(tx);
-  return INSTALLED.filter((p) => !on.includes(p) && p.settings !== "store").map((p) => p.settings);
+  return INSTALLED.flatMap((p) => (on.includes(p) || p.settings === null || p.settings === "store" ? [] : [p.settings]));
 }
 
 /**

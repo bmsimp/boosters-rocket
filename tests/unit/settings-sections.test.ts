@@ -6,6 +6,8 @@ import type { Effective } from "@/lib/permissions/effective";
 import { SETTINGS_GROUPS, SETTINGS_ITEMS, integrationItems, railItems, settingsHome, settingsItems } from "@/app/staff/(app)/settings/sections";
 import { groupLinks, staffMenu, staffTabs, menuHrefs, type MenuEntry } from "@/app/staff/(app)/staff-menu";
 import { quickbooks } from "@/plugins/quickbooks/plugin";
+import { outsideCalendars } from "@/plugins/outside-calendars/plugin";
+import type { Plugin } from "@/plugins/types";
 
 /** The staff menu's entries with QuickBooks on, as every club had before stage 5; NONE with no plugin on (slice P3). */
 const QB = quickbooks.slots["staff.menu"];
@@ -20,7 +22,9 @@ const rail = (e: Effective) => railItems(e).map((s) => s.key);
 describe("the Settings items", () => {
   it("has one page for each settings permission, and each item leads to a page under /staff/settings that it owns", () => {
     const seen = new Set<Permission>(SETTINGS_ITEMS.flatMap((s) => [s.see, ...(s.change ? [s.change] : [])]));
-    for (const p of PERMISSIONS.filter((x) => x.startsWith("Settings."))) expect(seen, p).toContain(p);
+    // A plugin that brings no page yet says so in its manifest: outside calendars, until its slice 2 names its item.
+    const noPageYet = ([outsideCalendars] as Plugin[]).filter((p) => p.settings === null && p.pages.length === 0).flatMap((p) => p.permissions.map((x) => x.name));
+    for (const p of PERMISSIONS.filter((x) => x.startsWith("Settings.") && !noPageYet.includes(x))) expect(seen, p).toContain(p);
     for (const s of SETTINGS_ITEMS) {
       expect(s.href.startsWith("/staff/settings/"), s.key).toBe(true);
       expect(s.owns, s.key).toContain(s.href);
@@ -36,14 +40,14 @@ describe("the Settings items", () => {
     const order = railItems(ADMIN).map((s) => SETTINGS_GROUPS.indexOf(s.group));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(rail(ADMIN)).toEqual(["club", "messages", "emails", "calendar", "parts", "staff", "roles", "parents", "integrations", "store", "audit", "health", "backups", "design-system"]);
-    expect(integrationItems(ADMIN, []).map((s) => s.key)).toEqual(["quickbooks", "forms", "mail", "sign-in", "square", "connect"]);
+    expect(integrationItems(ADMIN, []).map((s) => s.key)).toEqual(["quickbooks", "forms", "mail", "sign-in", "parent-google", "parent-microsoft", "square", "connect"]);
   });
 
   it("leaves out a plugin's item while the plugin is off, and nothing else", () => {
     // Boosters Rocket Connect is the core's: there with no plugin on, so a club with Square and no QuickBooks registers.
-    expect(integrationItems(ADMIN, ["quickbooks"]).map((s) => s.key)).toEqual(["forms", "mail", "sign-in", "square", "connect"]);
+    expect(integrationItems(ADMIN, ["quickbooks"]).map((s) => s.key)).toEqual(["forms", "mail", "sign-in", "parent-google", "parent-microsoft", "square", "connect"]);
     // Square's item, while the club's store is anywhere else (slice P1 of the store spec).
-    expect(integrationItems(ADMIN, ["quickbooks", "square"]).map((s) => s.key)).toEqual(["forms", "mail", "sign-in", "connect"]);
+    expect(integrationItems(ADMIN, ["quickbooks", "square"]).map((s) => s.key)).toEqual(["forms", "mail", "sign-in", "parent-google", "parent-microsoft", "connect"]);
     expect(settingsItems(ADMIN, ["quickbooks"]).map((s) => s.key)).toEqual(SETTINGS_ITEMS.map((s) => s.key).filter((k) => k !== "quickbooks"));
   });
 

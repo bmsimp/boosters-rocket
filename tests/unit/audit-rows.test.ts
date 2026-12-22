@@ -34,6 +34,10 @@ const NOT_AUDITED: Record<string, string> = {
   "src/lib/jobs/marks.ts#markJob": "a cache: when the volunteer reminders, the buy-out check, the welcome emails and the sweep of expired passkey challenges last ran, and their counts, for the Health page; what they send or change is audited",
   // The library's own rows past their life.
   "src/lib/jobs/cleanup.ts#sweepExpiredChallenges": "Better Auth's parent verification rows past their expiry (the passkey library's challenges, slice SI-7a), swept at every wake so a flood of challenges can't outlive five minutes; the library's rows, not the club's, counted in the worker's mark, and the daily clean-up's delete of the same rows is audited (cleanup.run)",
+  // The outside calendars plugin's reads (its spec, section 9: not audited, Health holds them).
+  "src/plugins/outside-calendars/job.ts#begin": "a claim: a read of an outside calendar begun, counted as failed until it works; what staff do to a calendar is audited (outside_calendar.*)",
+  "src/plugins/outside-calendars/job.ts#noteFailure": "a cache: the code of a calendar's last failed read, for the Health page",
+  "src/plugins/outside-calendars/job.ts#replaceCopy": "a cache: the copy of a public calendar's events replaced by the worker, with when it was read; nobody decides it and it names no family",
   // The Square store plugin's (the store spec's slice P1).
   "src/plugins/square/connection.ts#markSquareFailure": "a cache: the code of Square's last failed call, for the Health page and Square's row on Integrations; cleared by the next connect or token renewal",
   "src/plugins/square/connection.ts#lockedRow": "the Square connection's one row made with its defaults, empty, the first time anything reads it to write: what is then written into it is audited (square.connect_way.saved, square.app.saved, store.connected, store.disconnected)",

@@ -13,7 +13,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Settings.Club.ReadWrite": "Change club settings",
   "Audit.Log.Read": "See the audit log",
   "Admin.Health.Read": "See the Health page",
-  "Settings.SignIn.ReadWrite": "Change how staff sign in",
+  "Settings.SignIn.ReadWrite": "Change how staff sign in, and set up Google and Microsoft for parents",
   "Settings.Mail.ReadWrite": "Change outgoing mail",
   "Settings.QuickBooks.ReadWrite": "Connect QuickBooks, register the portal with Boosters Rocket, and choose the membership shape",
   "Settings.Integrations.ReadWrite": "See the Integrations page, turn an accounting system on, and choose how payments are kept track of while none is on",
@@ -46,6 +46,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Store.Items.ReadWrite": "Add and change store items, and choose which ones families see",
   "Store.Orders.Read": "See every family's store orders",
   "Store.Orders.ReadWrite": "Mark store orders paid at the booster table or picked up, and cancel them",
+  "Settings.OutsideCalendars.ReadWrite": "Add public calendars, such as a school's, and choose which of their events families see",
   "Settings.Store.ReadWrite": "Say where the club's store is, and connect it",
   "Admin.Backups.ReadWrite": "See backups, make one, download one, restore one, and set up off-site copies",
 };
