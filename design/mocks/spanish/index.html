@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- A static mock for the portal in Spanish (docs/superpowers/specs/2026-12-22-parent-spanish-design.md), with the real words.
+     Each screen is a page of its own in screens/, drawn with the portal's stylesheet (src/app/booster.css) and shown here at
+     390 and 1440 wide. The club and every name are made up. Open it from a checkout. Not part of the app. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>The portal in Spanish: a mock</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 24px; font: 400 1rem/1.5 system-ui, sans-serif; }
+  section { margin-top: 48px; }
+  p { max-width: 720px; }
+  .row { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 16px; }
+  figure { margin: 0; max-width: 100%; overflow-x: auto; }
+  figcaption { font-size: 0.875rem; margin-bottom: 8px; }
+  iframe { border: 1px solid #8a8d94; border-radius: 12px; display: block; }
+</style>
+</head>
+<body>
+<h1>The portal in Spanish</h1>
+<p>Every new word on these screens is listed for approval in the spec, section 15. The Spanish is a draft: a fluent person reads the words about money, signing and sign-in before any parent sees them.</p>
+<section aria-labelledby="s1">
+<h2 id="s1">1. The sign-in page, with the switch</h2>
+<p>The switch is the first thing under the club's name, on this page and every page before sign-in. It keeps the choice on the device. The staff link leads to a page in English.</p>
+<div class="row"><figure style="width:390px"><figcaption>English, 390 wide</figcaption><iframe src="screens/sign-in-en.html" title="The sign-in page, with the switch, 390 wide" width="390" height="900" loading="lazy"></iframe></figure>
+<figure style="width:390px"><figcaption>Español, 390 wide</figcaption><iframe src="screens/sign-in-es.html" title="The sign-in page, with the switch, 390 wide" width="390" height="920" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>English, 1440 wide</figcaption><iframe src="screens/sign-in-en.html" title="The sign-in page, with the switch, 1440 wide" width="1440" height="904" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>Español, 1440 wide</figcaption><iframe src="screens/sign-in-es.html" title="The sign-in page, with the switch, 1440 wide" width="1440" height="924" loading="lazy"></iframe></figure></div>
+</section>
+<section aria-labelledby="s2">
+<h2 id="s2">2. Display, with the language choice</h2>
+<p>The choice is the person's, so it has its own card and its own button. The choices under it stay on the device, as today. The Notifications and home screen cards are left out of the mock.</p>
+<div class="row"><figure style="width:390px"><figcaption>English, 390 wide</figcaption><iframe src="screens/display-en.html" title="Display, with the language choice, 390 wide" width="390" height="2238" loading="lazy"></iframe></figure>
+<figure style="width:390px"><figcaption>Español, 390 wide</figcaption><iframe src="screens/display-es.html" title="Display, with the language choice, 390 wide" width="390" height="2256" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>English, 1440 wide</figcaption><iframe src="screens/display-en.html" title="Display, with the language choice, 1440 wide" width="1440" height="1449" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>Español, 1440 wide</figcaption><iframe src="screens/display-es.html" title="Display, with the language choice, 1440 wide" width="1440" height="1517" loading="lazy"></iframe></figure></div>
+</section>
+<section aria-labelledby="s3">
+<h2 id="s3">3. Home</h2>
+<p>What the club wrote (the season, its steps, the form, the events) stays in its own words. Dates are written with the month's name.</p>
+<div class="row"><figure style="width:390px"><figcaption>English, 390 wide</figcaption><iframe src="screens/home-en.html" title="Home, 390 wide" width="390" height="2133" loading="lazy"></iframe></figure>
+<figure style="width:390px"><figcaption>Español, 390 wide</figcaption><iframe src="screens/home-es.html" title="Home, 390 wide" width="390" height="2173" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>English, 1440 wide</figcaption><iframe src="screens/home-en.html" title="Home, 1440 wide" width="1440" height="1202" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>Español, 1440 wide</figcaption><iframe src="screens/home-es.html" title="Home, 1440 wide" width="1440" height="1202" loading="lazy"></iframe></figure></div>
+</section>
+<section aria-labelledby="s4">
+<h2 id="s4">4. Payments</h2>
+<p>Amounts look the same in both languages. The Spanish says that QuickBooks' own page may be in English.</p>
+<div class="row"><figure style="width:390px"><figcaption>English, 390 wide</figcaption><iframe src="screens/payments-en.html" title="Payments, 390 wide" width="390" height="1174" loading="lazy"></iframe></figure>
+<figure style="width:390px"><figcaption>Español, 390 wide</figcaption><iframe src="screens/payments-es.html" title="Payments, 390 wide" width="390" height="1214" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>English, 1440 wide</figcaption><iframe src="screens/payments-en.html" title="Payments, 1440 wide" width="1440" height="900" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>Español, 1440 wide</figcaption><iframe src="screens/payments-es.html" title="Payments, 1440 wide" width="1440" height="900" loading="lazy"></iframe></figure></div>
+</section>
+<section aria-labelledby="s5">
+<h2 id="s5">5. A form's page</h2>
+<p>One more line in Spanish, before the form. The form is drawn as a stand-in, and stays as the club wrote it.</p>
+<div class="row"><figure style="width:390px"><figcaption>English, 390 wide</figcaption><iframe src="screens/form-en.html" title="A form's page, 390 wide" width="390" height="997" loading="lazy"></iframe></figure>
+<figure style="width:390px"><figcaption>Español, 390 wide</figcaption><iframe src="screens/form-es.html" title="A form's page, 390 wide" width="390" height="1085" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>English, 1440 wide</figcaption><iframe src="screens/form-en.html" title="A form's page, 1440 wide" width="1440" height="900" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>Español, 1440 wide</figcaption><iframe src="screens/form-es.html" title="A form's page, 1440 wide" width="1440" height="900" loading="lazy"></iframe></figure></div>
+</section>
+<section aria-labelledby="s6">
+<h2 id="s6">6. Staff: a guardian who reads Spanish</h2>
+<p>A card on the person's page, after Sign-in. The page's other cards are left out of the mock. Both of its states are shown.</p>
+<div class="row"><figure style="width:390px"><figcaption>English, 390 wide</figcaption><iframe src="screens/staff-mark.html" title="Staff: a guardian who reads Spanish, 390 wide" width="390" height="973" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>English, 1440 wide</figcaption><iframe src="screens/staff-mark.html" title="Staff: a guardian who reads Spanish, 1440 wide" width="1440" height="933" loading="lazy"></iframe></figure></div>
+</section>
+<section aria-labelledby="s7">
+<h2 id="s7">7. Staff: an email's Spanish words</h2>
+<p>Here the club has added a sentence to the English. The editor opens on the portal's own Spanish. Earlier versions and Fields are left out of the mock.</p>
+<div class="row"><figure style="width:390px"><figcaption>English, 390 wide</figcaption><iframe src="screens/staff-email.html" title="Staff: an email's Spanish words, 390 wide" width="390" height="2912" loading="lazy"></iframe></figure></div>
+<div class="row"><figure style="width:1440px"><figcaption>English, 1440 wide</figcaption><iframe src="screens/staff-email.html" title="Staff: an email's Spanish words, 1440 wide" width="1440" height="1859" loading="lazy"></iframe></figure></div>
+</section>
+</body>
+</html>
