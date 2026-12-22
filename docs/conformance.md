@@ -45,7 +45,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | The club store | 46 | 3 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **291** | **9** | **2** | **22** | **8** |
+| Lists staff download | 3 | 0 | 0 | 0 | 0 |
+| **All** | **294** | **9** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -575,6 +576,16 @@ Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
 | # | Requirement | State | Proof |
 |---|---|---|---|
 | N.1 | Home offers notifications right below To do on a device that doesn't have them on: one press that turns every kind on, or the Home Screen steps on an iPhone or iPad that needs them first; nothing where they are on, blocked or not possible, after "Not now" on that device, beside the passkey offer, or for a family the portal may not show | Built. Owner check 47: real phones | `src/lib/push/offer.ts`, `src/app/(parent)/notification-offer.tsx`; `notification-offer.test.ts`, `push-rules.test.ts` "Home offers the button where one press can turn them on…", `tests/e2e/notification-offer.spec.ts` |
+
+## Lists staff download
+
+Issue #341, the owner's decision of 2026-12-22. No spec.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| D.1 | The roster and a group's page as a file: each active student, their family, and each guardian's name and sign-in email; phones only for `Parents.ReadWrite`; no one whose sign-in for the family has ended | Built | `src/lib/families/download.ts`, `src/app/staff/(app)/roster/download/route.ts`, `calendar/groups/[id]/download/route.ts`; `list-downloads.test.ts` "has a line for each active student…", "leaves out a guardian…", "gives phones only…", "has its active students alone…" |
+| D.2 | A requirement's progress as a file: who is done, who isn't and who is waived, with no amount; guardians only for `Roster.Read` | Built | `seasons/progress/[requirementId]/download/route.ts`; `list-downloads.test.ts` "says who is done…", "holds no amount for a payment…" |
+| D.3 | Each download checks its page's permission first, is audited with counts and no name, and never holds a staff note, a waiver's reason or a mailing address | Built | `src/app/staff/(app)/list-download.ts`; `list-downloads.test.ts` "checks the session and the page's own permission first…", "answers Not found…", "holds no staff note…" |
 
 ## What is partly built or missing, and what it would take
 

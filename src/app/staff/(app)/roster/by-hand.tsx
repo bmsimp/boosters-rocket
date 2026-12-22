@@ -8,6 +8,7 @@ import { returnWords } from "@/lib/families/active-again";
 import { familySignins } from "@/lib/parents/directory";
 import { PageAnswer } from "@/app/components/page-answer";
 import { Button, Card, DataTable, Drawer, EmptyState, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
+import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { MakeFamilyActive, PortalChanges } from "./portal-changes";
 import { ActivateStudentButton, DeactivateForm, MoveForm, NameForm } from "./write-forms";
@@ -38,7 +39,8 @@ export async function FamiliesByHand({ ctx, typed }: { ctx: StaffCtx; typed: str
   const active = families.filter((f) => f.active).length;
   return (
     <main className="wrap single">
-      <PageHeader title="Roster" lede="The club's families, with their students and guardians." />
+      <PageHeader title="Roster" lede="The club's families, with their students and guardians."
+        actions={rows.some((r) => r.active) ? <DownloadListButton href="/staff/roster/download" find={typed} /> : undefined} />
       <Card title="Families" titleId="roster-list-h" description={families.length ? `${active} active ${active === 1 ? "family" : "families"}, ${families.length - active} inactive` : undefined}>
         {families.length > 0 && (
           <form method="get" role="search">

@@ -11,7 +11,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/lib/db/client";
 import { clubEvent, clubEventGroup, clubGroup, clubGroupMember, family, student } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
-import { asAppStudentId } from "@/lib/families/ids";
+import { asAppStudentId, type AppFamilyId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
 import { isUuid } from "@/lib/seasons/ids";
 import { clubToday } from "@/lib/settings/club";
@@ -149,6 +149,20 @@ export async function staffGroup(id: unknown, o: { find?: string } = {}): Promis
     members: members.map(studentWords).sort(byName), others: kept, othersInAll: all.length,
     upcoming: await upcomingOf(g.id, await clubToday()),
   };
+}
+
+/**
+ * A group's active students with the family record each is in, as staffGroup() lists them, for Download this list
+ * (src/lib/families/download.ts); null for any other id. The family's id never goes to a page.
+ */
+export async function groupStudents(id: unknown): Promise<(GroupStudent & { familyId: AppFamilyId | null })[] | null> {
+  if (!isUuid(id)) return null;
+  const [g] = await db.select({ id: clubGroup.id }).from(clubGroup).where(eq(clubGroup.id, id));
+  if (!g) return null;
+  const rows = await db.select({ id: student.id, name: student.name, familyName: family.name, familyId: student.familyId }).from(clubGroupMember)
+    .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true)))
+    .leftJoin(family, eq(family.id, student.familyId)).where(eq(clubGroupMember.groupId, g.id));
+  return rows.map((r) => ({ ...studentWords(r), familyId: r.familyId })).sort(byName);
 }
 
 const audited = (g: typeof clubGroup.$inferSelect) => ({ name: g.name, active: g.active, ...(g.inactiveSince ? { inactiveSince: g.inactiveSince } : {}) });

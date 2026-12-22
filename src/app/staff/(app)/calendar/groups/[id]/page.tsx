@@ -3,6 +3,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { FIND_MAX, staffGroup, type GroupUpcoming } from "@/lib/calendar/groups";
 import { BulkResults, BulkSelect, CalendarDate, Card, ConfirmDialog, DataTable, Drawer, EmptyState, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
+import { DownloadListButton } from "../../../download-list-button";
 import { addGroupStudentsAction, makeGroupActiveAction, makeGroupInactiveAction, removeGroupStudentAction, renameGroupAction } from "../actions";
 import { AddStudentsBulk, FindStudents, FindWhileTicking, GroupNameForm, PressAnswers, RemoveStudent } from "../group-forms";
 
@@ -54,7 +55,8 @@ export default async function CalendarGroupPage({ params, searchParams }: { para
   const here = `/staff/calendar/groups/${g.id}`;
   return (
     <main className="wrap single"><BulkResults>
-      <PageHeader title={g.name} back={{ href: "/staff/calendar/groups", label: "Back to Groups" }} lede={lede} actions={rename} />
+      <PageHeader title={g.name} back={{ href: "/staff/calendar/groups", label: "Back to Groups" }} lede={lede}
+        actions={n > 0 || rename ? <>{n > 0 && <DownloadListButton href={`${here}/download`} />}{rename}</> : undefined} />
       {!mayChange && <Notice tone="info" live="none">Only staff who may keep groups can change them.</Notice>}
       <Card title="In this group" titleId="members-h">
         <PressAnswers>
