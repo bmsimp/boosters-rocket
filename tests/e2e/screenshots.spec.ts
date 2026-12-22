@@ -218,8 +218,8 @@ test("the parent's Home, Family and tabs with no books, for the owner to look at
       await page.screenshot(shot(name, info.project.name));
     }
   } finally {
-    await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape!.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    if (shape) await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
   }
 });
 

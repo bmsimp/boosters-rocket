@@ -123,6 +123,17 @@ describe("loadMyFamily: one family from the app's own records, for its own paren
     expect(await loadMyFamily(ctxOf(a.identity))).toMatchObject({ students: [] });
   });
 
+  it("lists the portal's students in flat books that are on, on Home and Family too", async () => {
+    const a = await seedSignedInParent();
+    await storeShape({ kind: "flat", memberTypeIds: ["M"] });
+    expect((await loadMyFamily(ctxOf(a.identity)))!.students!.map((s) => s.name)).toEqual(A_STUDENTS);
+    asParent(a.identity);
+    for (const page of [ParentHome, FamilyPage]) {
+      const html = await renderPage(page);
+      for (const name of A_STUDENTS) expect(html).toContain(`<span class="list-title">${name}</span>`);
+    }
+  });
+
   it("with QuickBooks on and no shape chosen yet, lists a family's students, and gives no list to a family with none", async () => {
     const a = await seedSignedInParent();
     await db.delete(setting).where(eq(setting.key, "membership.shape"));
@@ -242,6 +253,7 @@ describe("loadMyFamily: one family from the app's own records, for its own paren
     await seedShape({ kind: "layered", familyTypeId: "F", studentTypeId: "GONE", parentTypeId: "P" });
     expect(await loadMyFamily(ctxOf(a.identity))).toMatchObject({ name: "Alderquist Family", me: { phone: FAMILY_A.parent.phone, edits: "own" } });
     expect((await loadRosterPage()).roster).toBeNull();
+    // seedShape() runs the import too, and flat books make these students inactive: hence no list from here on.
     await seedShape({ kind: "flat", memberTypeIds: ["F", "GONE"] });
     expect(await loadMyFamily(ctxOf(a.identity))).toMatchObject({ name: "Alderquist Family", students: null, me: { phone: "512-555-0177", edits: "family" } });
     await db.delete(setting).where(eq(setting.key, "membership.shape"));

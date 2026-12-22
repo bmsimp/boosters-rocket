@@ -57,6 +57,6 @@ test("with no membership shape ever stored, Home and Family list the family's st
       await expect(page.getByRole("region", { name: "Your students" })).toContainText("Xochitl Quetzalcoatl");
     }
   } finally {
-    await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape!.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
+    if (shape) await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
   }
 });
