@@ -392,6 +392,7 @@ describe("Home", () => {
 
   it("layered with no student type: the portal's students are listed, and a family with none has no students section", async () => {
     const { a, b } = await seedTwoFamilies();
+    await db.delete(setting).where(eq(setting.key, "student_health")); // the plain list: with health details on, Family gives each student a card
     await storeShape(NO_STUDENT_TYPE);
     asParent(a.identity);
     for (const page of [ParentHome, FamilyPage]) {
@@ -715,6 +716,7 @@ describe("with no books", () => {
 
   it.each(LEFT_BEHIND)("%s: Home and Family list the family's active students, and no one else's", async (_, shape) => {
     const { a, b } = await seedTwoFamilies();
+    await db.delete(setting).where(eq(setting.key, "student_health")); // the plain list: with health details on, Family gives each student a card
     await turnOff(shape);
     await db.update(student).set({ active: false }).where(eq(student.name, A_STUDENTS[1]!));
     asParent(a.identity);
