@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { ONLY_THIS_PORTAL } from "./only-this-portal";
-import { confirm, done, hold, limited, LIST, movable, MOVE, on, openMove, pictures, presses, refresh, rename, sql, start, TOO_SOON } from "./store-move-page";
+import { aSecondLater, confirm, done, hold, limited, LIST, movable, MOVE, on, openMove, pictures, presses, refresh, rename, sql, start, TOO_SOON } from "./store-move-page";
 
 /**
  * The page that moves the portal's store into QuickBooks (the store spec, section 9.5), at both widths: a press confirms
@@ -119,6 +119,7 @@ test("once the store is in QuickBooks, its answer stays with the way to Store it
     await pictures(page, "done", info.project.name);
     await refresh(page); // drawn again, it stays
     await expect(m.answer).toContainText("The store is in QuickBooks now.");
+    await aSecondLater(page);
     await open.click();
     await expect(page.getByRole("heading", { name: "Items from QuickBooks" })).toBeVisible();
     await page.goto(MOVE);

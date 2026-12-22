@@ -1,5 +1,5 @@
 import { requireStaffPage } from "@/lib/guards";
-import { booksToMoveInto } from "@/lib/store/books-move";
+import { booksToMoveInto, movePlan } from "@/lib/store/books-move";
 import { booksCatalog, payWayOf, storedWhere, storeWhere } from "@/lib/store/where";
 import { storePlugins } from "@/lib/store/staff";
 import { Card, LinkButton } from "@/app/components/ui";
@@ -35,11 +35,14 @@ export default async function StoreSettingsPage() {
   // Leaving the portal's own store while books with a catalog are on is one way: said before the press.
   const noWayBack = books && current === "portal" ? `You can't choose the portal's store again while ${books.name} is on.` : undefined;
   const into = await booksToMoveInto(); // staff may move the store, with its items, on Store items
+  // But not while a product chosen there is already in the store: then no one is sent there to bring the items along.
+  const plan = into && (await into.slots["store.catalog"]!.pace!.scope()) !== null ? await movePlan(into) : null;
+  const canBring = into !== null && plan?.blocked !== "already_there";
   const offered = options.map((o) => ({ ...o, warn: o.value === "portal" || !noWayBack ? undefined
-    : o.value === books!.key ? (into ? "Your items won't move, families stop seeing them, and this can't be undone. To bring items along, use Store items instead."
+    : o.value === books!.key ? (canBring ? "Your items won't move, families stop seeing them, and this can't be undone. To bring items along, use Store items instead."
       : `Your current items leave the store, and none of them moves with it. ${noWayBack}`)
-    : into ? `Your items can't move to ${into.nouns?.books ?? into.name} after this, and you can't choose the portal's store again while ${books!.name} is on.` : noWayBack,
-    warnLink: into && o.value !== "portal" ? { href: "/staff/store/items", label: "Open Store items" } : undefined }));
+    : into ? `Your items won't move with the store, and you can't choose the portal's store again while ${books!.name} is on.` : noWayBack,
+    warnLink: canBring && o.value !== "portal" ? { href: "/staff/store/items", label: "Open Store items" } : undefined }));
   const known = options.some((o) => o.value === current) ? current : "none";
   const step = w.kind === "provider" ? await w.plugin.slots["store.connect"]?.step({ canChange: true }) : null;
   return (

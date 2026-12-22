@@ -35,7 +35,7 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And the Families pages with no books (stage 5's slice P2), and the staff menu and Integrations with no books (slice
  * P3), at both widths.
  *
- * And the parent's Home with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
+ * And the parent's Home and Family with no books (stage 5's slice P4): no Payments tab and no money box, at both widths.
  *
  * And email templates (docs/superpowers/specs/2026-11-28-email-templates-design.md): Settings › Emails, one email open
  * (Please sign) with its editor, preview and fields, its Insert field menu open, and a sign-in email (Reset your
@@ -61,6 +61,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
+ *
+ * And an iPhone's Home Screen steps on the sign-in page and on Display, with the Notifications card's iPhone notice
+ * (issue #331).
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -286,17 +289,24 @@ test("Make active again on a family and a student, for the owner to look at", as
   }
 });
 
-/** The parent's Home with no books (stage 5's slice P4): QuickBooks turned off for the picture, and on again after. */
-test("the parent's Home and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
+/**
+ * The parent's Home and Family with no books (stage 5's slice P4, and issue 248): QuickBooks turned off and the stored
+ * membership shape taken away for the pictures, as in a club that never had books, and both put back after.
+ */
+test("the parent's Home, Family and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
   await context.addCookies([parentSessionCookie()]);
   await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  const [shape] = await sql`DELETE FROM setting WHERE key = 'membership.shape' RETURNING value`;
   try {
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
-    await settle(page);
-    await page.screenshot(shot("no-books-parent-home", info.project.name));
+    for (const [path, name] of [["/", "no-books-parent-home"], ["/family", "no-books-parent-family"]] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
+      await settle(page);
+      await page.screenshot(shot(name, info.project.name));
+    }
   } finally {
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    if (shape) await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
   }
 });
 
@@ -1067,6 +1077,27 @@ test("the Display page's notifications card, off and on, for the owner to look a
   }
 });
 
+test("an iPhone's Home Screen steps on the sign-in page and on Display, for the owner to look at", async ({ browser }, info) => {
+  const context = await browser.newContext({ viewport: info.project.use.viewport!, userAgent: IPHONE_SAFARI });
+  try {
+    const page = await context.newPage();
+    const picture = async (name: string, address: string) => {
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(address);
+        await expect(page.getByRole("heading", { name: "Add the portal to your home screen" })).toBeVisible();
+        await settle(page);
+        await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+      }
+    };
+    await picture("iphone-steps-sign-in", "/sign-in");
+    await cantNotify(context); // signs the parent in too, so the sign-in page comes first
+    await picture("iphone-steps-display", "/display");
+  } finally {
+    await context.close();
+  }
+});
+
 test("Home's offer of notifications, both forms and its three answers, for the owner to look at", async ({ browser }, info) => {
   const pictures = [
     { name: "turn-on", press: null }, { name: "steps", press: null, iphone: true },
@@ -1518,13 +1549,21 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       await expect(page.getByRole("link", { name: "Review moving this store" })).toHaveAttribute("href", "/staff/store/items/move"); // its own page: store-move.spec.ts
     }
     await page.setViewportSize(size);
-    // QuickBooks turned off and on again since: the move isn't offered, and staff read why.
-    await sql`INSERT INTO setting (key, value) VALUES ('store.books_move', ${sql.json({ state: "left", why: "books_turned_on", at: new Date().toISOString() })})`;
+    // One of them tied to a product already in the store from QuickBooks: nothing can move, and Store settings sends no one back here.
+    await sql`UPDATE qbo_store_item SET item_qbo_id = '9201' WHERE item_id = ${E2E_STORE.hoodie}`;
     await page.goto("/staff/store/items");
-    await expect(page.getByText("This store's items can't be moved to QuickBooks")).toBeVisible();
+    await expect(page.getByText("A product chosen here is already in the store from QuickBooks, so these items can't move, but an Admin can choose QuickBooks in Store settings instead.")).toBeVisible();
     await settle(page);
-    await page.screenshot(shot("store-q1-stays", info.project.name));
-    await sql`DELETE FROM setting WHERE key = 'store.books_move'`;
+    await page.screenshot(shot("store-q1-already-there", info.project.name));
+    await page.goto("/staff/settings/store");
+    for (const [place, words] of [["QuickBooks Online", "Your current items leave the store, and none of them moves with it."], ["Square", "Your items won't move with the store,"]] as const) {
+      await page.getByRole("radio", { name: new RegExp(`^${place}`) }).check();
+      await expect(page.getByText(words)).toBeVisible();
+      await expect(page.locator("main").getByRole("link", { name: "Open Store items" })).toHaveCount(0);
+      await settle(page);
+      await page.screenshot(shot(`store-q1-settings-already-there-${place === "Square" ? "other" : "books"}`, info.project.name));
+    }
+    await sql`UPDATE qbo_store_item SET item_qbo_id = '9206' WHERE item_id = ${E2E_STORE.hoodie}`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "quickbooks" })} WHERE key = 'store.where'`;
 
     await page.goto("/staff/settings/store");
@@ -1537,8 +1576,8 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await expect(page.getByText("To bring items along, use Store items instead.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-move", info.project.name));
-    await page.getByRole("radio", { name: /^Square/ }).check(); // any other choice gives the move up too
-    await expect(page.getByText("Your items can't move to QuickBooks after this")).toBeVisible();
+    await page.getByRole("radio", { name: /^Square/ }).check(); // any other choice leaves the items too
+    await expect(page.getByText("Your items won't move with the store, and you can't choose the portal's store again while QuickBooks Online is on.")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("store-q1-settings-other", info.project.name));
   } finally {
@@ -1546,7 +1585,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;
     await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9201', '9202', '9203', '9204', '9205', '9206') AND realm_id = ${REALM}`;
     await sql`DELETE FROM qbo_store_item WHERE item_id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie})`;
-    await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks', 'quickbooks.items.read', 'store.books_move')`;
+    await sql`DELETE FROM setting WHERE key IN ('quickbooks.store.books', 'store.catalog.pace.quickbooks', 'quickbooks.items.read')`;
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }

@@ -9,7 +9,7 @@ import { partsInUse } from "@/lib/settings/parts";
 import { formatMoney } from "@/lib/cents";
 import { stepsOutOfOrder } from "@/lib/seasons/progress";
 import { describeRequirementAlone, getSeasonSetup } from "@/lib/seasons/setup";
-import { rosterListsNoStudents } from "@/lib/seasons/subjects";
+import { noStudentsToAsk } from "@/lib/seasons/subjects";
 import { CalendarDate } from "@/app/components/calendar-date";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
@@ -48,8 +48,8 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   const dated = season.steps.some((s) => s.startsOn !== null || s.endsOn !== null);
   // The current step follows the order of the steps, so one dated out of turn is passed over: staff are told which.
   const outOfOrder = stepsOutOfOrder(season.steps).map((i) => season.steps[i]!.name);
-  // A club whose roster lists no students is offered only requirements for each family: one for each student would be asked of nobody.
-  const perStudent = canChange ? !(await rosterListsNoStudents()) : true;
+  // A club whose members are their own families, with no student in the portal, is offered only requirements for each family: one for each student would be asked of nobody.
+  const perStudent = canChange ? !(await noStudentsToAsk()) : true;
   return (
     <main className="wrap single">
       <h1 className="page-title">{season.name}</h1>

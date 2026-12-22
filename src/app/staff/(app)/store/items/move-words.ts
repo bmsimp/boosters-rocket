@@ -6,6 +6,9 @@ export type MoveAnswer = { ok: true; message: string; status?: "waiting" | "atte
 /** An answer that never came, or that isn't the portal's, says nothing of whether the store moved. */
 export const MOVE_UNKNOWN: MoveAnswer = { ok: false, errors: ["We couldn't confirm whether the store moved. Reload the page to see where it is now."] };
 
+/** The press's answer while the books are being read: that read may be another press's, or this one's own first copy's, which may yet move it. */
+export const readingAlready = (books: string): string => `${books} is being read already, so we can't tell yet whether the store will move. Reload the page in a minute to check, though it can take a few minutes.`;
+
 /** The first line of the list of what would move, on the page that moves the store. */
 export const MOVE_TOP = "move-top";
 
@@ -22,7 +25,7 @@ export function blockWords(why: MoveBlock, books: string): string {
   if (why === "nothing_to_sell") return `${books} has no product or service with a price, so add one there, then read the items again.`;
   if (why === "would_be_empty") return `Moving now would leave families with no items, so first choose a priced ${books} product for an item they see, with Change this item.`;
   if (why === "none_would_move") return `None of your items would move, so first choose a priced ${books} product for at least one, with Change this item.`;
-  return `An item here is already in the store from ${books}, so ask an Admin to check where the store is under Settings, Store.`;
+  return `A product chosen here is already in the store from ${books}, so these items can't move, but an Admin can choose ${books} in Store settings instead.`;
 }
 
 /** An item's product as the confirmation names it, with its category in the books, as two in different ones may have one name. */
