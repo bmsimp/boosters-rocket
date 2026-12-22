@@ -11,7 +11,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 });
 
 import { asParent, asStaff, pageOutcome, renderPage } from "../helpers/signed-in";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, buyout, clubGroup, family, requirement, requirementCover, requirementCoverGroup, requirementProgress, season, seasonStep, signatureRequest, student, type RequirementKind } from "@/lib/db/schema";
 import { loadCovers, loadFacts, toRequirement } from "@/lib/seasons/recorded";
@@ -32,6 +32,10 @@ import { loadShiftForMe } from "@/lib/volunteer/my-volunteer";
 import { sendVolunteerReminders } from "@/lib/volunteer/reminders";
 import { addOutsideCredit, familyCreditDetail } from "@/lib/volunteer/staff-credit";
 import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
+import { BUYOUT_COPY } from "@/plugins/quickbooks/buyouts/writes";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
+import { confirmBuyoutAction, switchBackAction } from "@/app/(parent)/volunteer/pay-instead/actions";
+import { groupChoices } from "@/lib/groups/groups";
 import { loadMyBuyouts } from "@/plugins/quickbooks/buyouts/my-buyouts";
 import { makeGroupInactiveAction } from "@/app/staff/(app)/groups/actions";
 import { setCoverageAction } from "@/app/staff/(app)/seasons/actions";
@@ -44,8 +48,9 @@ import { seedClubGroup } from "../helpers/calendar";
 import { askGroups, join, leave } from "../helpers/groups";
 import { recordOfCustomer, subjectColumns } from "../helpers/app-records";
 import { connectForms, formSetting, seedRequest } from "../helpers/forms";
-import { seedBuyout, seedBuyoutRequirement } from "../helpers/buyouts";
+import { buyoutFamily, seedBuyout, seedBuyoutRequirement } from "../helpers/buyouts";
 import { seedEvent, seedOutsideCredit } from "../helpers/volunteer";
+import { RIVERA } from "../helpers/money";
 import { TRIP_DEPOSIT_ITEM } from "../helpers/season";
 import { seedConnected, startQboStub, type QboStub } from "../helpers/qbo-stub";
 
@@ -317,6 +322,66 @@ describe("leaving a group and coming back", () => {
   });
 });
 
+describe("a buy-out of someone who has left the group", () => {
+  const shownTo = async (requirementId: string) => (await loadMyBuyouts(a.identity)).find((x) => x.requirementId === requirementId);
+
+  it("never bills a family that stopped being asked while its confirm was on the way", async () => {
+    await seedConnected(stub, { realmId: MONEY_REALM });
+    const id = await seedBuyoutRequirement({ title: "Brass stand shifts", appliesTo: "student" });
+    await askGroups(id, [brass]);
+    const choice = (await shownTo(id))!;
+    expect(choice.may).toBe("choose");
+    asParent(a.identity);
+    // The roster lock holds the confirm between its first look and its write, and the student leaves meanwhile.
+    let confirm!: ReturnType<typeof confirmBuyoutAction>;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${ROSTER_LOCK})`);
+      confirm = confirmBuyoutAction(id, choice.key, choice.subjectStamp, choice.stamp);
+      await expect.poll(async () => (await db.execute(sql`select 1 from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`)).length, { timeout: 8000 }).toBeGreaterThan(0);
+      await leave(brass, AURELIO.qboId);
+    });
+    expect(await confirm).toEqual({ ok: false, errors: [BUYOUT_COPY.notOffered] });
+    expect(await db.select().from(buyout).where(eq(buyout.requirementId, id))).toEqual([]);
+    // Pressed again from the same page, it is refused before any write.
+    expect((await confirmBuyoutAction(id, choice.key, choice.subjectStamp, choice.stamp)).ok).toBe(false);
+    expect(stub.apiCalls().filter((c) => c.method === "POST")).toEqual([]);
+  });
+
+  it("can still be switched back, for a family's requirement as for a student's", async () => {
+    // A family whose customers' ids are QuickBooks' own (digits), so its invoice is really made and voided at the stub.
+    await resetDb(); stub.reset();
+    const p = await buyoutFamily(stub), pupil = RIVERA.students[0]!;
+    const drums = await seedClubGroup("Drums", [pupil.qboId]);
+    for (const appliesTo of ["student", "family"] as const) {
+      const id = await seedBuyoutRequirement({ title: `Stand shifts by ${appliesTo}`, appliesTo });
+      const shown = async () => (await loadMyBuyouts(p.identity)).find((x) => x.requirementId === id);
+      await askGroups(id, [drums]);
+      asParent(p.identity);
+      const choice = (await shown())!;
+      expect(await confirmBuyoutAction(id, choice.key, choice.subjectStamp, choice.stamp), appliesTo).toMatchObject({ ok: true });
+      await leave(drums, pupil.qboId);
+      const left = (await shown())!;
+      expect([left.may, left.buyout?.state], appliesTo).toEqual(["switch_back", "invoiced"]);
+      expect(await switchBackAction(id, left.key, left.subjectStamp), appliesTo).toEqual({ ok: true, message: BUYOUT_COPY.switched });
+      expect(await shown(), appliesTo).toBeUndefined();
+      await join(drums, pupil.qboId);
+    }
+  });
+
+  it("stays in view in every state before it is settled", async () => {
+    await seedConnected(stub, { realmId: MONEY_REALM });
+    const id = await seedBuyoutRequirement({ title: "Brass stand shifts", appliesTo: "student" });
+    await askGroups(id, [brass]);
+    const b = await seedBuyout({ requirementId: id, familyQboId: FAMILY_A.family.qboId, subjectQboId: AURELIO.qboId, chosenBy: a.identity.parentId, invoiceQboId: "5801" });
+    await leave(brass, AURELIO.qboId);
+    for (const state of ["being_invoiced", "being_voided", "stuck"] as const) {
+      await db.update(buyout).set({ state }).where(eq(buyout.id, b.id));
+      const v = await shownTo(id);
+      expect([v?.buyout?.state, v?.may === "choose", v?.quote.ok], state).toEqual([state, false, false]);
+    }
+  });
+});
+
 describe("changing who a requirement is asked of", () => {
   const save = async (id: string, covers: "everyone" | "groups" | "chosen", ids: string[]) => { asStaff(admin); return setCoverageAction(id, await currentRosterTag(), covers, ids); };
   const groupsOn = async (id: string) => (await db.select().from(requirementCoverGroup).where(eq(requirementCoverGroup.requirementId, id))).map((g) => g.groupId).sort();
@@ -357,8 +422,26 @@ describe("changing who a requirement is asked of", () => {
     for (const words of ["Everyone", "Every student in the club.", "Chosen groups", "Students in a group you tick. It follows the group as students join and leave.",
       "Only the students I choose", "A list you tick by name.", "Brass (2 students)", "Brass: 2 students.", "Save who it is asked of"]) expect(page).toContain(words);
     expect(page.replace(/<!-- -->/g, "")).toContain("Asks 2 students.");
-    // Of who is in the group, nothing but the number: no name beside the group's in the form's own data.
     expect(page).not.toContain("Asked of no one yet");
+    // Asked of each family, it counts families.
+    const perFamily = await ask("checklist", { appliesTo: "family", title: "Brass families" });
+    await join(brass, AZALEA.qboId);
+    const families = await renderPage(() => RequirementPage({ params: Promise.resolve({ id: seasonId, requirementId: perFamily }) }));
+    expect(families.replace(/<!-- -->/g, "")).toContain("Asks 2 families.");
+  });
+
+  it("numbers whom each group reaches in no order an id gives away", async () => {
+    // Everyone in one group and one student alone in another: numbered by id, the lone one's number would always be the same.
+    await seedClubGroup("Everybody", [AURELIO.qboId, AZALEA.qboId, BARNABY.qboId, BRISEIS.qboId]);
+    const numbers = new Set<number>();
+    for (let i = 0; i < 40; i++) {
+      const offered = await groupChoices({ reach: "student" }), of = (name: string) => offered.find((g) => g.name === name)!.reaches;
+      const all = of("Everybody"), [lone] = of("Brass");
+      expect(all).toEqual([...all].sort((x, y) => x - y));
+      expect(all).toContain(lone);
+      numbers.add(lone!);
+    }
+    expect(numbers.size).toBeGreaterThan(1);
   });
 
   it("copies active groups with a season, and says when one is asked of no one", async () => {
