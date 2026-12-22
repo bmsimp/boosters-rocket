@@ -188,6 +188,9 @@ The slice that ships it changes `docs/agents/volunteering.md`, `docs/agents/push
    leave with one press. The pay-instead page, the accounting plugin's, says "You're still on the waitlist for Fall
    Festival." with **Leave the waitlist**.
 3. **The words in section 6 are approved.**
+4. **Staff are told that people waiting are emailed too** (2026-12-22). Where staff cancel a shift or an event, or change
+   a shift's times: "Anyone waiting is emailed too, and loses their place in line." On the event's form, where a new place alone keeps
+   the line, it starts "With a new date,".
 
 Open elsewhere: the starting cut-off of 48 hours (#184),
 which the turnover follows whatever it is.

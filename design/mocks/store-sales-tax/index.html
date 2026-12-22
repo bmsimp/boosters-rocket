@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- A static mock for sales tax on store orders (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md), with the real words. It draws with the
+     portal's own stylesheet, src/app/booster.css, and the default club color. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Store sales tax mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame, and plain tables standing in for DataTable. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-total { display: flex; justify-content: space-between; font: var(--title-l); margin-top: var(--s4); font-variant-numeric: tabular-nums; }
+  .mock-table { overflow-x: auto; }
+  .mock-table table { width: 100%; border-collapse: collapse; font: var(--body-m); }
+  .mock-table th, .mock-table td { text-align: left; padding: var(--s3); border-bottom: 1px solid var(--outline-variant); vertical-align: top; }
+  .mock-table .num { font-variant-numeric: tabular-nums; }
+  .mock-sheet { border-radius: var(--shape-xl); padding: var(--s5); background: var(--card); }
+  .mock-sheet h2 { font: var(--title-l); }
+  .mock-desk { max-width: 1100px; margin: var(--s4) auto 0; padding: 0 var(--s4); }
+  .mock-bar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; padding: var(--s3) 0; }
+</style>
+</head>
+<body>
+
+<p class="mock-caption"><b>Screen 1. Your bag</b>, on a phone, when the service may add tax.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Your bag</h1>
+  <section class="box"><h2>In your bag</h2>
+    <p>Band hoodie, Medium<br><span class="hint">For Maya, 2 at $38.00</span></p>
+    <p class="mock-total"><span>Total before tax</span><span>$76.00</span></p>
+    <p><button class="btn btn-lg" type="button">Pay on Stripe</button></p>
+    <p class="hint">You'll pay on Stripe's secure page, which adds any sales tax before you pay. Then you'll come back here.</p>
+  </section>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. Your order</b>, paid, with tax added.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Your order</h1>
+  <section class="box"><h2>What you ordered</h2>
+    <p>Band hoodie, Medium<br><span class="hint">For Maya, 2 at $38.00</span></p>
+    <p class="mock-bar"><span>Sales tax</span><span style="margin-left:auto">$5.66</span></p>
+    <p class="mock-total"><span>Total paid</span><span>$81.66</span></p>
+  </section>
+  <p class="hint">With tax already in the price, it reads instead:</p>
+  <section class="box"><p class="mock-total"><span>Total paid</span><span>$76.00</span></p><p class="hint">Includes $5.30 sales tax.</p></section>
+</main></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Store settings, Stripe's card</b>, in each state.</p>
+<main class="mock-desk stack">
+  <section class="box"><h2>Stripe</h2><p><b>Sales tax</b><br>Not added to orders.</p><p><button class="btn btn-tonal" type="button">Turn on Stripe Tax</button></p></section>
+  <section class="box"><h2>Stripe</h2><p><b>Sales tax</b><br>Stripe's tax setup isn't finished. Finish it in Stripe, then check again.</p><div class="mock-bar"><a class="btn btn-tonal" href="#s4">Open tax setup in Stripe</a><button class="btn btn-outlined" type="button">Check again</button></div></section>
+  <section class="box"><h2>Stripe</h2><p><b>Sales tax</b><br>Added by Stripe Tax.</p><p>Stripe goes by the buyer's address. For pickup, you can set a pickup place on each product in Stripe.</p><p><button class="btn btn-outlined" type="button">Turn off Stripe Tax</button></p></section>
+  <section class="box"><h2>Stripe</h2><p><b>Sales tax</b><br>Stripe has no place where the club collects tax, so it adds none. Add one in Stripe.</p><div class="mock-bar"><a class="btn btn-tonal" href="#s4">Open tax setup in Stripe</a><button class="btn btn-outlined" type="button">Turn off Stripe Tax</button></div></section>
+</main>
+<hr class="mock-rule">
+<p class="mock-caption" id="s4"><b>Screen 4. Turning it on</b>, a confirm.</p>
+<div class="mock-phone"><div class="mock-sheet stack">
+  <h2>Turn on Stripe Tax?</h2>
+  <p>Stripe adds sales tax where the club is registered, and charges the club a fee on those sales. Families see the tax before they pay.</p>
+  <div class="mock-bar"><button class="btn btn-text" type="button">Cancel</button><button class="btn" type="button">Turn on Stripe Tax</button></div>
+</div></div>
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Store orders</b>, the Total column.</p>
+<main class="mock-desk"><section class="box"><h2>Ready to pick up</h2>
+  <div class="mock-table"><table><thead><tr><th>Placed</th><th>Family</th><th>For</th><th>Items</th><th>Total</th><th>State</th></tr></thead><tbody>
+    <tr><td>December 22, 2026</td><td>Rivera family</td><td>Maya</td><td>Band hoodie Medium ×2</td><td class="num">$81.66<br><span class="hint">$5.66 sales tax</span></td><td>Paid</td></tr>
+    <tr><td>December 21, 2026</td><td>Chen family</td><td>Leo</td><td>Seat cushion ×1</td><td class="num">$12.00</td><td>Paid</td></tr>
+  </tbody></table></div>
+</section></main>
+
+</body>
+</html>

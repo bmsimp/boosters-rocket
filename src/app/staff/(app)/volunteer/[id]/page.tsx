@@ -103,7 +103,7 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
               <ShiftForm initial={{ startsAt: s.startsAt, endsAt: s.endsAt, places: s.places, role: s.role ?? "", requirementIds: s.requirementIds }} requirements={options}
                 save={updateShiftAction.bind(null, s.id)} label="Save shift" />
               <ConfirmDialog label="Cancel this shift" busyLabel="Cancelling…"
-                consequence="Everyone signed up for it is emailed, and its places are no longer offered. This can't be undone."
+                consequence="Everyone signed up for it is emailed, and its places are no longer offered. Anyone waiting is emailed too, and loses their place in line. This can't be undone."
                 act={cancelShiftAction.bind(null, s.id)} />
             </Drawer></div>
           )}
@@ -116,9 +116,9 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
             <ShiftForm requirements={options} save={addShiftAction.bind(null, event.id)} label="Add shift" />
           </section>
           <section className="box" aria-labelledby="cancel-h"><h2 id="cancel-h">Cancel the event</h2>
-            <p>Everyone signed up for its shifts is emailed. The event stays here, marked cancelled.</p>
+            <p>Everyone signed up for its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. The event stays here, marked cancelled.</p>
             <ConfirmDialog label="Cancel this event" busyLabel="Cancelling…"
-              consequence="Everyone signed up for any of its shifts is emailed. This can't be undone."
+              consequence="Everyone signed up for any of its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. This can't be undone."
               act={cancelEventAction.bind(null, event.id)} />
           </section>
         </>
