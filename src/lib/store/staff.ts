@@ -165,6 +165,8 @@ export type OrdersShown = "waiting" | "ready" | "picked" | "all";
 export type StaffOrder = {
   id: string; familyId: AppFamilyId; familyName: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; paidAt: Date | null;
   forNames: string; items: string;
+  /** Marked paid by hand, not picked up, and of the store the club has now: what undoPaidAtTable() (./table.ts) takes. */
+  canUndoPayment: boolean;
 };
 
 /** Which orders each view of Store orders holds (its download the same). */
@@ -176,6 +178,7 @@ export const ordersWhere = (show: OrdersShown) => (show === "waiting" ? inArray(
 export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder[]> {
   const where = ordersWhere(show);
   const newestFirst = show === "all" || show === "picked";
+  const source = sourceOf(await storeWhere());
   const orders = await db.select({ o: storeOrder, familyName: family.name }).from(storeOrder).innerJoin(family, eq(family.id, storeOrder.familyId))
     .where(where).orderBy(newestFirst ? desc(storeOrder.createdAt) : asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);
   const lines = orders.length ? await db.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((r) => r.o.id))).orderBy(asc(storeOrderLine.id)) : [];
@@ -186,6 +189,7 @@ export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder
       totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt,
       forNames: [...new Set(mine.map((l) => l.forName))].join(", "),
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "),
+      canUndoPayment: o.state === "paid" && o.paidBy !== null && o.payPlugin === null && o.pickedUpAt === null && o.source === source,
     };
   });
 }
