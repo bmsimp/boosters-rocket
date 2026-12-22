@@ -1243,6 +1243,9 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
  * scrolling sideways, as it is Not found in the seed (OFF_IN_SEED, tests/e2e/staff-pages.spec.ts).
  */
 test("discount codes, for the owner to look at", async ({ page, context }, info) => {
+  // Fifteen pictures: past the default 30 seconds. A stuck press fails by itself, so what the test set is always put back.
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(10_000);
   const [own] = await sql`SELECT family_id, placed_by FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
   const [staff] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
   const id = (n: number) => `57a0e000-0000-4000-8000-0000000000e${n}`;
