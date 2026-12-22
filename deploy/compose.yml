@@ -55,7 +55,7 @@ services:
     # Before it changes a database that already holds data, it checks that a backup was made in the last 26 hours
     # (scripts/backup-check.mjs), and stops with what to do if not: an empty database and a start with nothing to
     # apply are never stopped (docs/runbooks/updates.md).
-    image: ${BOOSTER_ROCKET_IMAGE:-ghcr.io/SET-BOOSTER_ROCKET_IMAGE-IN-ENV/booster-rocket:stable}
+    image: ${BOOSTER_ROCKET_IMAGE:-ghcr.io/SET-BOOSTER_ROCKET_IMAGE-IN-ENV/boosters-rocket:stable}
     restart: "no"
     environment:
       DATABASE_URL: postgresql://booster:${PORTAL_DB_PASSWORD}@db:5432/booster
@@ -69,7 +69,7 @@ services:
     command: ["node", "tools/scripts/migrate.mjs", "--backup-check"]
 
   app:
-    image: ${BOOSTER_ROCKET_IMAGE:-ghcr.io/SET-BOOSTER_ROCKET_IMAGE-IN-ENV/booster-rocket:stable}
+    image: ${BOOSTER_ROCKET_IMAGE:-ghcr.io/SET-BOOSTER_ROCKET_IMAGE-IN-ENV/boosters-rocket:stable}
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://booster:${PORTAL_DB_PASSWORD}@db:5432/booster
@@ -96,7 +96,7 @@ services:
   worker:
     # The same image, started in worker mode: every minute it asks the app to run whichever scheduled jobs are due
     # (scripts/worker.mjs). No port.
-    image: ${BOOSTER_ROCKET_IMAGE:-ghcr.io/SET-BOOSTER_ROCKET_IMAGE-IN-ENV/booster-rocket:stable}
+    image: ${BOOSTER_ROCKET_IMAGE:-ghcr.io/SET-BOOSTER_ROCKET_IMAGE-IN-ENV/boosters-rocket:stable}
     restart: unless-stopped
     environment:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}

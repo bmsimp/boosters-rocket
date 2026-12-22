@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { StoredInvoice } from "@/lib/db/schema";
-import { invoicesFor, NO_INVOICE_YET, PAID, paymentStanding } from "@/plugins/quickbooks/money/payment-rule";
+import { countingInvoices, invoicesFor, NO_INVOICE_YET, PAID, paymentStanding } from "@/plugins/quickbooks/money/payment-rule";
 import { itemsOf, shownInvoices } from "@/plugins/quickbooks/money/invoices";
 
 /**
@@ -63,6 +63,29 @@ describe("how a payment requirement stands", () => {
 
   it("says no single amount when the open invoices are in two currencies", () => {
     expect(paymentStanding(UNIFORM, [invoice("1", FAMILY, [UNIFORM]), invoice("2", FAMILY, [UNIFORM], { currency: "CAD" })])).toEqual({ met: false, words: "Not paid yet" });
+  });
+});
+
+describe("the day a payment counts invoices from", () => {
+  const FROM = "2027-05-01";
+  const lastSeason = { date: "2026-06-10" };
+
+  it("leaves out last season's invoice for the same product, paid or still open", () => {
+    expect(paymentStanding(UNIFORM, [paid("1", FAMILY, [UNIFORM], lastSeason)], { countFrom: FROM })).toEqual(NO_INVOICE_YET);
+    expect(paymentStanding(UNIFORM, [invoice("1", FAMILY, [UNIFORM], lastSeason)], { countFrom: FROM })).toEqual(NO_INVOICE_YET);
+    // Last season's debt isn't added to this season's, nor does it hold this season's paid invoice back.
+    expect(paymentStanding(UNIFORM, [invoice("1", FAMILY, [UNIFORM], lastSeason), invoice("2", FAMILY, [UNIFORM], { date: "2027-06-01" })], { countFrom: FROM }).words).toBe("Not paid yet ($85.00 left to pay)");
+    expect(paymentStanding(UNIFORM, [invoice("1", FAMILY, [UNIFORM], lastSeason), paid("2", FAMILY, [UNIFORM], { date: "2027-06-01" })], { countFrom: FROM })).toEqual(PAID);
+  });
+
+  it("counts an invoice dated that very day, and one with no date, but not one from the day before", () => {
+    expect(countingInvoices(UNIFORM, FROM, [paid("1", FAMILY, [UNIFORM], { date: "2027-04-30" }), paid("2", FAMILY, [UNIFORM], { date: FROM }), paid("3", FAMILY, [UNIFORM], { date: null }),
+      paid("4", FAMILY, [TRIP], { date: FROM })]).map((i) => i.qboId)).toEqual(["2", "3"]);
+  });
+
+  it("with no day, counts every invoice, as before", () => {
+    expect(paymentStanding(UNIFORM, [paid("1", FAMILY, [UNIFORM], lastSeason)], { countFrom: null })).toEqual(PAID);
+    expect(paymentStanding(UNIFORM, [paid("1", FAMILY, [UNIFORM], lastSeason)])).toEqual(PAID);
   });
 });
 

@@ -4,7 +4,7 @@
 then brought up to date when step 7's four slices were merged on `parent-portal` the same day, and again when step
 8's six were merged (2026-11-17), and brought up to date for the sign-in release (slice SI-11, 2026-11-20) and for its
 slice SI-9b (2026-11-21, on `signin/si-9b-passkeys-after-address`), and for stage 5, accounting as a plugin (slice
-P10, 2026-11-28, on `docs/stage5-p10`).
+P10, 2026-11-28, on `docs/stage5-p10`), and for the club store (2026-12-21, issue #188).
 **Against:** `docs/superpowers/specs/2026-11-06-booster-rocket-v1-design.md` (the v1 spec), as the later specs in that
 folder override it (`2026-11-10-parent-email-code-sign-in-design.md`, `2026-11-10-quickbooks-connection-and-roster-design.md`,
 `2026-11-11-parents-from-quickbooks-design.md`, `2026-11-15-documenso-verification.md`, and for setup
@@ -14,7 +14,8 @@ and 13), as stage 4 builds it (since its slice M1); and, for signing in, the sam
 the "Sign-in" entry of section 9, open questions 20 to 36, Appendix A under "Signing in" and Appendix C under "Signing
 in", as the sign-in release built them; and, for how the portal connects to QuickBooks,
 `docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md` (rows 8.1.5 to 8.1.9, 14.7 and 14.9); and,
-for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30).
+for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
+for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows).
 
 One row per requirement. **Built** means code and a test that would fail without it. **Partly built** means code with
 no test, or a test that covers only part. **Missing** means no code. **Changed** and **Dropped** mean a later spec or the
@@ -41,11 +42,12 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store: its move into QuickBooks | 7 | 0 | 0 | 0 | 0 |
-| **All** | **241** | **6** | **0** | **19** | **4** |
+| The club store | 48 | 3 | 2 | 3 | 3 |
+| **All** | **282** | **9** | **2** | **22** | **7** |
 
-Nothing the v1 spec asks for is missing outright, nor any row of a later spec. The four owner checks of signing in are
-settled only on real devices, on a real host or by the owner's merge. The partly built rows, and what each lacks, are listed at the foot
+Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
+signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
+Stripe and Intuit. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
 are checked one by one after that.
 
@@ -217,7 +219,7 @@ For a linked family, making someone inactive (and a parent's changes) go to Quic
 | 10.1.9 | Due date: drives reminders and the "due soon" state | Reminders for forms (a schedule), volunteering (nudges), and since step 8 for payment and checklist items: 14 and 3 days before, one email per guardian, family and due date, a payment's amount only from fresh figures and nothing when the figures can't tell it is unpaid | Built | Due words: `seasons-parent.test.ts` "says a due date in words on the club's day". Reminders: `signed-forms-staff.test.ts`, `volunteer-reminders.test.ts` "the nudges before a due date", `src/lib/seasons/due-reminders.ts` and `due-reminder-rules.ts`; `tests/unit/due-reminder-rules.test.ts`, `tests/integration/due-reminders.test.ts` |
 | 10.1.10 | Who it covers: everyone, or a subset by a fixed filter (grade, section) | Everyone or a hand-picked list; a grade or section filter waits on the owner (QuickBooks holds no grade) | Partly built | `seasons-staff.test.ts` "covers everyone, or a list picked from the roster"; `season-progress.test.ts` "covers everyone, or only the chosen list". Roadmap, Waiting on the owner |
 | 10.2.1 | Form met when its document is completed by the required guardians | | Built | `src/lib/forms/kind.ts`; `season-kinds.test.ts` "meets a form only by its signed document"; `forms-pages.test.ts` "shows on Home and on Season the same words as the Forms page, and done only when the document is complete" |
-| 10.2.2 | Payment met when invoices carrying its item exist and none is open | | Built | `src/plugins/quickbooks/money/payment-rule.ts`; `tests/unit/money-payment-rule.test.ts`; `tests/integration/payment-requirements.test.ts`. Owner check: the item on real invoice lines |
+| 10.2.2 | Payment met when invoices carrying its item exist and none is open | An invoice dated before the payment's Count invoices from doesn't count (billing spec, section 4, slice B1) | Built | `src/plugins/quickbooks/money/payment-rule.ts`; `tests/unit/money-payment-rule.test.ts`; `tests/integration/payment-requirements.test.ts`. Owner check: the item on real invoice lines |
 | 10.2.3 | Volunteer met by confirmed credit reaching the amount, or a paid buy-out | A staff tick no longer counts (step 5) | Built | `src/lib/volunteer/rules.ts`; `tests/unit/volunteer-rules.test.ts`; `buyouts.test.ts` "reads 'Buy-out invoiced' until the stored figures say its invoice is paid, then 'Paid instead'" |
 | 10.2.4 | Checklist met by a staff tick, one at a time or in bulk | | Built | `seasons-staff.test.ts` "ticks an item off for one student, then for everyone shown, and unticks it" |
 | 10.2.5 | Any requirement can be waived with a reason in the audit log | The reason is staff-only; the family reads "Waived" | Built | `seasons-staff.test.ts` "waives a requirement for a family or student with a reason"; `tests/integration/parent-isolation.test.ts` (the staff-only markers) |
@@ -440,10 +442,88 @@ Built in slices P1 to P10, merged 2026-11-28 (PRs 118, 120 and 122 to 129). Test
 | A.29 | `tests/integration/plugin-migration.test.ts`: a database as today, migrated, then every page and job compared (section 6) | Changed | Not needed: the migration `0062_plugins_on` has run where it was needed, a new installation never runs it with data, and `plugins-on.test.ts` covers it |
 | A.30 | `tests/e2e/no-accounting.spec.ts`: setup with No accounting system, a family added by hand, a parent signing a form, at 390 and 1440 (section 8) | Built | `tests/e2e/no-accounting.spec.ts`, at 390 and 1440: setup chooses No accounting system, staff add a family, a student and a guardian by hand, the guardian signs in to a Home with no money, and Forms lists a form waiting. Browser runs never reach Documenso, so it ends at the form listed (issue 193); `setup-books.test.ts`, `families-no-books.test.ts` and `tests/e2e/parent-no-books.spec.ts` cover the parts in depth |
 
-## The club store: its move into QuickBooks
+## The club store
 
-`docs/superpowers/specs/2026-11-29-store-plugin-design.md`, section 9.5, as the owner changed it on 2026-11-30. The rest of
-the store spec has no rows here yet. Tests are in `tests/`, named by file.
+`docs/superpowers/specs/2026-11-29-store-plugin-design.md`, as its section 9 and the owner's later decisions change it. Its
+slice D is documents, this page among them, and has no row. Tests are in `tests/integration/` unless a row says
+otherwise, named by file. No test reaches Square, Stripe or Intuit: each answers from a stub in `tests/helpers/`, so
+what only the real one can show is an owner check (S.37, S.44 and S.56).
+
+### What every store has
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.6 | The club says where its store is, No store until it does, one store at a time (3, 4) | Built | `setStoreWhere()` (`src/lib/store/staff.ts`), `storeWhere()`; `store.test.ts` "is Not found while the club has no store"; `store-qbo-native.test.ts` "offers the portal's store only with no books…"; `square.test.ts` "draws the Connect step on Store settings…" |
+| S.7 | The Store page: the items staff show, prices "From", Sold out, and Your orders (2) | Built | `src/app/(parent)/store/page.tsx`; `tests/unit/store-rules.test.ts` "names an item's price from its lowest", "says what is left of a size…"; `parent-isolation.test.ts` renders it for two families |
+| S.8 | An item's page: sizes, For (the family's students or the family), Add to bag (2) | Built | `addToBag()` (`src/lib/store/bag.ts`); `store.test.ts` "adds sizes for a student of the family…", "refuses another family's student as For…", "refuses a size of another item, a hidden item…" |
+| S.9 | The bag is the family's, kept in the portal, holding nothing; a line that can't be sold says so and is out of the total (2) | Built | `store_bag_line`; `store.test.ts` "never lets family A change or take out family B's line…"; `store-qbo-native.test.ts` "never sells a size QuickBooks counts at the booster table"; `store-read-costs.test.ts` "refuses what was sold elsewhere since the last read…" |
+| S.10 | Checkout checks every line again, holds the stock, makes one order with a line for each and empties the bag; a changed price refuses with the new total (2) | Built | `checkoutBag()`; `store.test.ts` "at the booster table: one order with a line for each…", "refuses a bag the page didn't show…" |
+| S.11 | One button whose words follow the store, then the provider's page; when none can be made the bag comes back (2, 4) | Built | `payWords()`; `tests/unit/store-rules.test.ts` "words the checkout by where the family pays"; `store.test.ts` "with a store plugin: hands it the whole order…", "with a store plugin that can't make a page…" |
+| S.12 | The order's page, in words for each state, with Check again (2) | Built | `src/app/(parent)/store/orders/[orderId]/page.tsx`; `store.test.ts` "Check again reads only the family's own waiting order"; `tests/unit/store-rules.test.ts` "reads each order state in words…" |
+| S.13 | A provider's photos, copied and served by the portal (4, 5) | Missing | Square's photo address is read (`src/plugins/square/catalog.ts`) and nothing copies it; Stripe's isn't read. Their items show the store's mark |
+| S.14 | Reached from Home's Store card and a desktop top link, never a phone tab (answer 3) | Built | `tests/unit/parent-nav.test.ts` "adds the store's link before Family…"; `tests/e2e/screenshots.spec.ts` "the store, for the owner to look at" finds the card on Home |
+| S.15 | Store items: show and hide many at once, move up and down (3) | Partly built | `store.test.ts` "show items and mark orders picked up…". Move up and Move down (`moveItem()`) have no test |
+| S.16 | Store orders by state; mark many picked up, and undo one (3) | Partly built | `store.test.ts` "show items and mark orders picked up…", "refuse a staff member without the permission". Undo picked up (`undoPickedUp()`) has no test |
+| S.17 | Download orders, and a family's orders on its staff page (3) | Built | `store-portal.test.ts` "Download orders: the permission first…", "a family's page shows its own orders with the staff note…" |
+| S.18 | The staff home says how many orders are still to hand out (3) | Partly built | `src/app/staff/(app)/store-home.ts`; no test |
+| S.19 | Pay at the booster table: Mark paid (amount, date, a note for staff) and Cancel this order, which returns its stock (3) | Built | `src/lib/store/table.ts`; `store-portal.test.ts` "staff add it with a photo, show it; a family orders it…", "refuses an amount under the total…", "marks only an order waiting at the table…", "cancels one, giving its stock back…" |
+| S.20 | The portal's own items: name, description, photo, sizes, price and stock (3) | Built | `src/lib/store/catalog.ts`, `photos.ts`; `store-portal.test.ts` "renames, reprices, adds a size…", "never undoes a sale…", "keeps a JPEG without its EXIF…", "the parent's: a session first…" |
+| S.21 | A provider's items are copied into the core's tables as text, new ones hidden, gone ones kept for their orders (3, 4, 5) | Built | `syncCatalog()` (`src/lib/store/sync.ts`); `store.test.ts` "keeps a plugin's items as text…", "leaves an item it couldn't read this time as it was…" |
+| S.22 | One webhook route: the signature first, then each order read back at the source (4, 5) | Built | `src/app/api/store/webhook/[key]/route.ts`; `store.test.ts` "a forged notice changes nothing…", "a signed notice only names orders…", "refuses a notice bigger than it reads…" |
+| S.23 | A payment below the order's total never marks it paid; a refund where the money was taken shows here (3) | Built | `applyOne()` (`src/lib/store/apply.ts`); `store.test.ts` "never marks paid an order whose payment came in below its total"; `square.test.ts` "reads back on the worker's round…" |
+| S.24 | An unpaid Square or Stripe order closes after a day and its stock returns, only once its page can't be paid (2) | Built | `src/lib/store/read-back.ts`; `store.test.ts` "the worker closes an old waiting order only once its plugin cancelled the page" |
+| S.25 | Store settings is an `integration` row of Integrations (3) | Changed | A page of its own under Settings, Connections: it is first a choice of where (`docs/agents/store.md`, "Where the store is"). Square alone adds a row, while it is the store |
+| S.26 | No card data reaches the portal: families pay on the provider's page (5) | Built | No payment form exists; only an https address is sent to the browser (`safePayUrl()`); `store-quickbooks.test.ts` "keeps QuickBooks' text as text: an invoice link that isn't https…" |
+| S.27 | A family sees, checks and changes its own orders and bag only (5) | Built | `parent-isolation.test.ts`, with the store seeded for both families; `store.test.ts` "checks out only the session's own family's bag…"; `store-quickbooks.test.ts` "never lets family B see, check or change family A's order…" |
+| S.28 | A provider is told the reference, the lines and a first name for each, never a family's name or email; QuickBooks bills the family's own customer (5) | Built | `square.test.ts` "makes one payment link for the whole bag…"; `store-stripe.test.ts` "makes one Session for the whole order…"; `store-quickbooks.test.ts` "makes one invoice on the family's own customer…" |
+| S.29 | A staff note on an order is for staff (5) | Built | `store-portal.test.ts` "staff add it with a photo…the family never sees the note"; `parent-isolation.test.ts` (`season.staffOnly`) |
+| S.30 | The store's permissions, `Settings.Store.ReadWrite` for an Admin only, and its audit words (5) | Built | `src/lib/permissions/registry.ts`; `tests/unit/permissions/rules.test.ts`, `tests/unit/audit-actions.test.ts`; `store-portal.test.ts` "refuses staff who may only see orders…" |
+| S.31 | The store can't move while an order waits for payment (3) | Built | `store.test.ts` "can't move the store while an order waits for payment"; an order left waiting is still read: "reads back an order still waiting after the store was turned off…" |
+
+### In Square
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.32 | Connect through Boosters Rocket, or with the club's own Square app (4, answer 2) | Built | `src/plugins/square/connection.ts`; `square.test.ts` "saves the keys sealed…", "spends the state once…", "refuses a seller that doesn't take US dollars…", "is refused until the portal is registered…", "renews an access token near its end…" |
+| S.33 | Items, sizes, prices and stock from Square, at the location connected (1, 4) | Built | `square.test.ts` "copies the items sold at the location…", "keeps the items it has when Square can't be read" |
+| S.34 | One payment link for the whole bag, refused when Square would charge another price (4) | Built | `square.test.ts` "makes one payment link for the whole bag…", "refuses, closing the link and giving the bag back…" |
+| S.35 | Paid by Square's notice or the 15-minute read-back, for the right family only (1, 4, 5) | Built | `square.test.ts` "marks paid only the family whose order Square says is paid…", "answers 404 and changes nothing for a forged…", "never attaches an order the portal didn't make…", "takes a notice passed on by the relay only…", "never closes an old order that has a payment on it" |
+| S.36 | Disconnect, refused while an order waits; nothing of Square's while the store is elsewhere (4) | Built | `square.test.ts` "is refused while an order waits on Square…", "while the store isn't in Square…" |
+| S.37 | Against Square's sandbox: an order paid there reads paid for the right family only (6, P1) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 1 to 3 |
+
+### In Stripe
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.38 | Connect with the club's own key, kept sealed and never shown (4) | Built | `src/plugins/stripe/connection.ts`; `store-stripe.test.ts` "checks the key with Stripe, keeps it sealed…", "connects with no webhook when Stripe won't make one…", "is an Admin's alone…" |
+| S.39 | Connect through Boosters Rocket's shared Stripe app (answer 2) | Changed | The owner removed it on 2026-12-17 (issue #236); `store-stripe.test.ts` "has no callback route…", "connects and disconnects with no call to the relay…" |
+| S.40 | Active Products and their Prices, a Price's nickname its size; the stock count is the portal's (1, 3, 4) | Built | `src/plugins/stripe/catalog.ts`, `stock.ts`; `store-stripe.test.ts` "keeps the stock staff set when products are read again…" |
+| S.41 | One Checkout Session for the whole order, closed when its subtotal isn't the order's (4) | Built | `store-stripe.test.ts` "makes one Session for the whole order…", "closes a Session whose subtotal isn't the order's at once…" |
+| S.42 | Paid, expired and refunded as Stripe says when asked again; Disconnect waits for open orders (4, 5) | Built | `store-stripe.test.ts` "marks an order paid only when Stripe, asked again…", "the worker reads a waiting order back…", "a bank debit still clearing stays waiting…", "never attaches a Session the portal didn't make…", "Disconnect waits for orders waiting on Stripe" |
+| S.43 | Stripe Tax, for a club that has turned it on (1) | Missing | `src/plugins/stripe/checkout.ts` never asks for it, so a Stripe order carries no sales tax |
+| S.44 | Against Stripe's test mode: the same as S.37 (6, P2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 4 to 6 |
+
+### In QuickBooks
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.45 | An order is one invoice on the family's own customer, a line per bag line, made through the write queue; the portal emails nothing (1, 4) | Built | `src/plugins/quickbooks/store/writes.ts`; `store-quickbooks.test.ts` "makes one invoice on the family's own customer…", "finds an invoice whose answer was lost before sending it again…", "gives the bag back, with nothing billed…" |
+| S.46 | Paid once QuickBooks shows the invoice paid, read every 15 minutes and at Check again (1) | Built | `store-quickbooks.test.ts` "reads the order paid once QuickBooks shows the invoice paid…", "never reads an invoice lowered below the order's total as paid…" |
+| S.47 | Unpaid for 7 days, the invoice is voided and the stock returned; never one with a payment on it (1) | Built | `store-quickbooks.test.ts` "voids an invoice left unpaid for 7 days…", "tries no void while only an Admin can mend the connection…" |
+| S.48 | A family with no link pays at the booster table (4, 9.2) | Built | `store-quickbooks.test.ts` "for a family with no link to QuickBooks…"; an item QuickBooks counts is never sold that way: `store-qbo-native.test.ts` "never sells a size QuickBooks counts at the booster table" |
+| S.49 | Each of the portal's items names the QuickBooks product its sales go to (3) | Changed | Section 9 replaced it: the items are QuickBooks' own. Kept only for a club that hasn't moved its store yet; `store-quickbooks-portal.test.ts` |
+| S.50 | The items are the club's QuickBooks products and services, read in hidden, found by name and category (9.3) | Built | `src/plugins/quickbooks/store/catalog.ts`; `store-qbo-native.test.ts` "reads QuickBooks' sold items in hidden…", "offers no item with a price of 0…", "finds items by name and category…" |
+| S.51 | Sizes kept in the portal, or QuickBooks items grouped as sizes and ungrouped (9.3) | Built | `src/lib/store/groups.ts`; `store-qbo-native.test.ts` "groups QuickBooks items into one item…", "keeps sizes in the portal on one QuickBooks item…", "bills each size's own QuickBooks item…" |
+| S.52 | A size QuickBooks counts goes by its count, asked again at checkout, and is never oversold (9.3, 9.8) | Built | `src/plugins/quickbooks/store/counts.ts`; `store-read-costs.test.ts` "asks QuickBooks for that item alone…", "orders nothing when QuickBooks can't be asked…", "two families' checkouts at once never sell more than QuickBooks has" |
+| S.53 | Create an item in QuickBooks, Taxable or Tax exempt with no default, never made twice (9.4) | Built | `src/plugins/quickbooks/store/item-create.ts`; `store-qbo-native.test.ts` "makes the item in QuickBooks with its account and sales tax…", "asks staff to choose the sales tax…", "never makes an item twice…", "is refused while QuickBooks is off…" |
+| S.54 | How often the portal asks QuickBooks for the store's items (9.8) | Built | `src/lib/store/pace.ts`; `store-read-costs.test.ts` "nothing shown: the items, accounts and preferences once each", "one item shown: the items each hour…", "a waiting order is checked every 15 minutes…" |
+| S.55 | Turning QuickBooks off waits for open orders; a change of company ends the old one's items and invoices (9.2, 9.3) | Built | `store-quickbooks.test.ts` "is refused while a store order waits to be paid through QuickBooks", "ends every live store invoice of the earlier company…"; `store-qbo-native.test.ts` "ends the earlier company's items at a change of company…" |
+| S.56 | Against the Intuit sandbox: an invoice with a Pay link, paid there and read paid; voided after 7 days; an item made there with its account and tax (6, P3 and Q1) | Owner check | The check of the portal's requests makes a store order's invoice ("Making a store order's invoice"), but no item; `docs/runbooks/before-the-first-family.md`, part 9, checks 7 to 10 |
+| S.57 | Staff cancel an order QuickBooks holds no invoice for, asked first, and its stock returns (issue #188) | Built | `src/plugins/quickbooks/store/close.ts`; `store-quickbooks-close.test.ts` "is cancelled with its stock given back, audited…", "is kept when QuickBooks holds the invoice again…", "is kept while QuickBooks can't be asked…", "is kept when QuickBooks made it after all…" |
+
+### Its move into QuickBooks
+
+`docs/superpowers/specs/2026-11-29-store-plugin-design.md`, section 9.5, as the owner changed it on 2026-11-30.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -452,8 +532,8 @@ the store spec has no rows here yet. Tests are in `tests/`, named by file.
 | S.3 | Which items move, are hidden or are listed (9.5), but for one whose product can't be sold (9.7) | Built | `store-books-move.test.ts` "keeps each tied item's row, orders…", "gives a product two items share…", "keeps an item whose product is…" |
 | S.4 | Staff confirm just what they were shown: any change since, and nothing moves (9.7) | Built | `movePlan()`, `items/move/page.tsx`, `items/move/move-confirm.tsx`; `tests/e2e/store-move.spec.ts`, `tests/e2e/store-move-tick.spec.ts`, `tests/integration/store-move-route.test.ts`; `store-books-move.test.ts` "shows staff just what the move would do…", "moves nothing when … after they were shown it" |
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
-| S.6 | Offered to every club on the portal's store with QuickBooks on, whatever it chose or turned on before, a store that moved once and went back too; never with QuickBooks off (9.7) | Built | `booksToMoveInto()`; `store-books-move.test.ts` "the move is offered whatever the club did before", "with QuickBooks off the move isn't offered…", "Store settings, for the portal's store with QuickBooks on" |
-| S.7 | The move's page says when a confirmed press may be running, hides an old answer when a new press starts, and keeps the answer of a move that worked (9.7) | Built | `pressUnderWay()`, `items/move/move-confirm.tsx`; `tests/e2e/store-move-answers.spec.ts`; `store-books-move.test.ts` "says the store may be moving…", "goes by the claim alone…" |
+| S.58 | Offered to every club on the portal's store with QuickBooks on, whatever it chose or turned on before, a store that moved once and went back too; never with QuickBooks off (9.7) | Built | `booksToMoveInto()`; `store-books-move.test.ts` "the move is offered whatever the club did before", "with QuickBooks off the move isn't offered…", "Store settings, for the portal's store with QuickBooks on" |
+| S.59 | The move's page says when a confirmed press may be running, hides an old answer when a new press starts, and keeps the answer of a move that worked (9.7) | Built | `pressUnderWay()`, `items/move/move-confirm.tsx`; `tests/e2e/store-move-answers.spec.ts`; `store-books-move.test.ts` "says the store may be moving…", "goes by the claim alone…" |
 
 ## What is partly built or missing, and what it would take
 
@@ -463,6 +543,9 @@ the store spec has no rows here yet. Tests are in `tests/`, named by file.
 | 14.1, 14.4 | A release and the dependency updates actually run | Owner check once pushing is allowed | GitHub |
 | 14.6 | The restore runbook carried out once on real data | An hour of the owner's | The owner's runbook, part 1 item 7, and its Results table |
 | I.11 | A warning from setup (or a test that holds the runbook's) that a change of `APP_URL` stops every passkey | An hour for a test of the runbook's sentence; more for a warning in setup | `tests/unit/runbooks.test.ts`, or `src/app/setup/` |
+| S.13 | A photo from Square or Stripe, copied into the portal | A day: Square's address is read already; Stripe's isn't. The copy goes through `checkPhoto()` | `src/lib/store/sync.ts`, `photos.ts`, `src/plugins/stripe/catalog.ts` |
+| S.15, S.16, S.18 | A test for Move up and Move down, for Undo picked up, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
+| S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day, and an owner decision first: the portal asks for the price alone | `src/plugins/stripe/checkout.ts` |
 
 ## Fixed in this step
 
