@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { parentAction, type ParentCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
-import { addToBag, checkoutBag, setBagQuantity, type Shopper } from "@/lib/store/bag";
+import { addToBag, checkoutBag, putCodeInBag, setBagQuantity, takeCodeOut, type Shopper } from "@/lib/store/bag";
 import { checkMyOrder } from "@/lib/store/states";
 import { MAX_QUANTITY } from "@/lib/store/rules";
 
@@ -36,6 +36,21 @@ export const setBagQuantityAction = parentAction(async (ctx, lineId: unknown, q:
   if (!isUuid(lineId) || !quantity(q)) return NOT_FROM_PAGE;
   const r = await setBagQuantity(shopper(ctx), lineId, q);
   if (r.ok) refresh();
+  return r;
+});
+
+/** Keeps the discount code typed with the family's bag, if it works for it. */
+export const putCodeInBagAction = parentAction(async (ctx, typed: unknown): Promise<Done> => {
+  if (typeof typed !== "string" || typed.length > 100) return NOT_FROM_PAGE;
+  const r = await putCodeInBag(shopper(ctx), typed);
+  if (r.ok) refresh();
+  return r;
+});
+
+/** Takes the discount code out of the family's bag. */
+export const removeCodeAction = parentAction(async (ctx): Promise<Done> => {
+  const r = await takeCodeOut(shopper(ctx));
+  refresh();
   return r;
 });
 

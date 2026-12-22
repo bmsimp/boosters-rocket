@@ -79,8 +79,9 @@ export async function payWayOf(w: StoreWhere, tx?: Tx, forBag?: { familyId: AppF
 /** A name's possessive: "QuickBooks'", "Square's". */
 export const possessive = (name: string): string => (name.endsWith("s") ? `${name}'` : `${name}'s`);
 
-/** The checkout button's words, and the one line by it saying where the family will pay (the mock's table). */
-export function payWords(way: PayWay, totalCents: number): { button: string; line: string } {
+/** The checkout button's words, and the one line by it saying where the family will pay (the mock's table). `free`: its code left nothing to pay. */
+export function payWords(way: PayWay, totalCents: number, free = false): { button: string; line: string } {
+  if (free) return { button: "Place your order", line: "There's nothing to pay." };
   const amount = formatMoney(totalCents);
   if (way.kind === "provider") return { button: `Pay ${amount} on ${way.plugin.name}`, line: `You'll pay on ${way.plugin.name}'s secure page, then come back here.` };
   if (way.kind === "accounting") return { button: `Pay ${amount} online`, line: `We'll make an invoice from the club. You'll pay it on ${possessive(way.plugin.nouns?.books ?? way.plugin.name)} secure page, then come back to your order.` };

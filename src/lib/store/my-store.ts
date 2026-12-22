@@ -12,6 +12,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { firstName } from "@/lib/parents/first-name";
 import { isUuid } from "@/lib/seasons/ids";
+import { anyCodeRunning, codeInBag, codeItemsOf, codesOffered, discountFor } from "./codes";
 import { bagStamp, leftOf, offerUpTo, type OrderState, type StorePhotoType } from "./rules";
 import { sourceOf, type StoreWhere } from "./where";
 
@@ -80,8 +81,14 @@ export type BagLine = {
   id: string; itemId: string; itemName: string; optionName: string; forName: string; quantity: number; priceCents: number;
   upTo: number; problem: LineProblem | null; onlineOnly: boolean;
 };
-/** The bag: its lines, the total of those that can go, how many pieces, whether all can go, and its stamp (bagStamp()) for the checkout. */
-export type MyBag = { lines: BagLine[]; totalCents: number; pieces: number; ready: boolean; stamp: string };
+/** What a discount code takes off, as a parent sees it: its word, the items it is for (none for everything), and the cents. */
+export type ShownDiscount = { words: string; on: string[]; cents: number };
+/**
+ * The bag: its lines, the total of those that can go less its code's discount, how many pieces, whether all can go, and
+ * its stamp (bagStamp()) for the checkout. `takesCode`: the field for a code is drawn, as one is running and none
+ * works for this bag; `stopped` is then the word of the one kept with the bag that doesn't work now.
+ */
+export type MyBag = { lines: BagLine[]; totalCents: number; pieces: number; ready: boolean; stamp: string; discount: ShownDiscount | null; takesCode: boolean; stopped: string | null };
 
 /**
  * The session family's bag, against the store the club chose now: a line whose item is hidden, gone or of another
@@ -109,18 +116,25 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
       quantity: r.quantity, priceCents: r.priceCents, upTo: offerUpTo(r), problem, onlineOnly: r.onlineOnly };
   });
   const going = lines.filter((l) => l.problem === null);
+  const offered = rows.length > 0 && (await codesOffered(w, tx));
+  const kept = offered ? await codeInBag(familyId, tx) : null;
+  const discount = kept ? await discountFor(familyId, kept.codeId, going.map((l) => ({ itemId: l.itemId, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx }) : null;
+  const takesCode = offered && discount === null && (await anyCodeRunning(tx));
   return {
-    lines, totalCents: going.reduce((n, l) => n + l.priceCents * l.quantity, 0), pieces: lines.reduce((n, l) => n + l.quantity, 0),
+    lines, discount: discount && { words: discount.words, on: discount.on, cents: discount.cents }, takesCode, stopped: takesCode ? (kept?.words ?? null) : null,
+    totalCents: going.reduce((n, l) => n + l.priceCents * l.quantity, 0) - (discount?.cents ?? 0), pieces: lines.reduce((n, l) => n + l.quantity, 0),
     ready: lines.length > 0 && going.length === lines.length,
-    stamp: bagStamp(rows.map((r) => ({ id: r.id, optionId: r.optionId, quantity: r.quantity, forKey: r.forStudentId === null ? "family" : String(r.forStudentId), priceCents: r.priceCents }))),
+    stamp: bagStamp(rows.map((r) => ({ id: r.id, optionId: r.optionId, quantity: r.quantity, forKey: r.forStudentId === null ? "family" : String(r.forStudentId), priceCents: r.priceCents })), discount),
   };
 }
 
 /**
  * The bag for a family that pays at the booster table: a size its source counts can't be paid for there (checkout says
- * the same, src/lib/store/bag.ts), so its line says so first, and is out of the total.
+ * the same, src/lib/store/bag.ts), so its line says so first, and is out of the total. A store with such sizes takes no
+ * discount code (codesOffered()), so a bag with one is as it was.
  */
 export function bagAtTable(bag: MyBag): MyBag {
+  if (!bag.lines.some((l) => l.onlineOnly)) return bag;
   const lines = bag.lines.map((l): BagLine => (l.problem?.kind !== "unavailable" && l.onlineOnly ? { ...l, problem: { kind: "online_only" } } : l));
   const going = lines.filter((l) => l.problem === null);
   return { ...bag, lines, totalCents: going.reduce((n, l) => n + l.priceCents * l.quantity, 0), ready: lines.length > 0 && going.length === lines.length };
@@ -137,6 +151,8 @@ export type MyOrder = {
   id: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; paidAt: Date | null; payUrl: string | null;
   /** The plugin whose payment page it is paid on, for the "we're checking with" line; null at the booster table. */
   payPluginKey: string | null;
+  /** What its discount code took off, as it was; the total is what is left. */
+  discount: ShownDiscount | null;
   lines: { itemName: string; optionName: string; forName: string; quantity: number; priceCents: number }[];
 };
 
@@ -145,8 +161,14 @@ async function ordersOf(familyId: AppFamilyId, where: ReturnType<typeof and> | u
   const orders = await q.select().from(storeOrder).where(and(eq(storeOrder.familyId, familyId), where)).orderBy(desc(storeOrder.createdAt), desc(storeOrder.id));
   if (orders.length === 0) return [];
   const lines = await q.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((o) => o.id))).orderBy(asc(storeOrderLine.createdAt), asc(storeOrderLine.id));
+  const { chosen, itemOf } = await codeItemsOf(orders.flatMap((o) => (o.codeId ? [o.codeId] : [])), lines.map((l) => l.optionId), tx);
+  const discountOn = (o: typeof orders[number]): ShownDiscount | null => {
+    if (o.codeId === null) return null;
+    const items = chosen.get(o.codeId);
+    return { words: o.codeWords!, cents: o.discountCents!, on: items ? [...new Set(lines.filter((l) => l.orderId === o.id && items.has(itemOf.get(l.optionId) ?? "")).map((l) => l.itemName))] : [] };
+  };
   return orders.map((o) => ({
-    id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt,
+    id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt, discount: discountOn(o),
     payUrl: o.state === "waiting" ? o.payUrl : null, payPluginKey: o.payPlugin,
     lines: lines.filter((l) => l.orderId === o.id).map((l) => ({ itemName: l.itemName, optionName: l.optionName, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents })),
   }));

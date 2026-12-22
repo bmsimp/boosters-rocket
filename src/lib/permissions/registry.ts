@@ -45,6 +45,7 @@ export const PERMISSIONS = [
   "Store.Items.ReadWrite",         // add and change the portal's own store items, and choose which items families see and their order (the store spec, section 3)
   "Store.Orders.Read",             // see every family's store orders: what each bought, for whom and where it stands
   "Store.Orders.ReadWrite",        // mark store orders picked up (and undo it), and mark orders paid at the booster table or cancel them
+  "Store.Codes.ReadWrite",         // make, change and end the store's discount codes, and see how many orders used each (the discount codes spec, section 3)
   "Settings.OutsideCalendars.ReadWrite", // admin-only: add a public calendar from outside and show it to families; it sends the server to an address and puts words in front of every family
   "Settings.Store.ReadWrite",      // admin-only: say where the club's store is (no store, or a store service such as Square or Stripe) and connect it
   "Admin.Backups.ReadWrite",       // admin-only: see the backups on the server, make one, download one, restore one, and set up off-site copies; a backup holds every family's records, staff-only notes, the audit log and sealed secrets

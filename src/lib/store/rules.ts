@@ -27,6 +27,28 @@ export const MAX_STOCK = 100_000;
 /** Where the club's store is, as `store.where` holds it: no store, the portal's own, or a store plugin's key. */
 export const STORE_WHERE_KEY = "store.where";
 
+/** What a discount code takes off: an amount, or a percentage. */
+export const STORE_CODE_KINDS = ["amount", "percent"] as const;
+export type StoreCodeKind = (typeof STORE_CODE_KINDS)[number];
+/** An order a code leaves with less than this is free: a card payment has a least amount (the discount codes spec, section 4). */
+export const LEAST_PAID_CENTS = 50;
+
+/**
+ * What a code takes off these lines, in cents (the discount codes spec, section 4): an amount once an order, never more
+ * than what it applies to costs; a percentage of all it applies to together, rounded once to the nearest cent. An order
+ * left with under LEAST_PAID_CENTS is free, so the rest comes off too. 0: it takes nothing off, so it doesn't work.
+ * `itemIds`: the items it is for, null for the whole bag.
+ */
+export function discountOf(code: { kind: StoreCodeKind; amountCents: number | null; percent: number | null; itemIds: readonly string[] | null },
+  lines: readonly { itemId: string; cents: number }[]): number {
+  const sum = (ls: typeof lines) => ls.reduce((n, l) => n + l.cents, 0);
+  const all = sum(lines);
+  const on = code.itemIds === null ? all : sum(lines.filter((l) => code.itemIds!.includes(l.itemId)));
+  if (on <= 0) return 0;
+  const off = code.kind === "amount" ? Math.min(code.amountCents ?? 0, on) : Math.floor((on * (code.percent ?? 0) + 50) / 100);
+  return all - off < LEAST_PAID_CENTS ? all : off;
+}
+
 /** Where an order stands: waiting for its payment page, to pay at the booster table, paid, or closed unpaid or refunded. */
 export const STORE_ORDER_STATES = ["waiting", "table", "paid", "expired", "cancelled", "refunded"] as const;
 export type OrderState = (typeof STORE_ORDER_STATES)[number];
@@ -76,8 +98,9 @@ export function sourceText(v: unknown, max: number, o: { oneLine?: boolean } = {
  * The bag as the Bag page drew it, in one short stamp: every line's id, size, quantity, whom it is for and price. The
  * checkout is refused when the bag it would check out has another stamp, so a family never checks out lines or prices
  * it didn't see (a guardian's change on another phone, or a price changed since), even when the total came out the same.
+ * The discount code that works for the bag, and what it takes off, are in it too.
  */
-export function bagStamp(lines: readonly { id: string; optionId: string; quantity: number; forKey: string; priceCents: number }[]): string {
+export function bagStamp(lines: readonly { id: string; optionId: string; quantity: number; forKey: string; priceCents: number }[], discount: { codeId: string; cents: number } | null = null): string {
   const text = [...lines].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((l) => `${l.id}:${l.optionId}:${l.quantity}:${l.forKey}:${l.priceCents}`).join("|");
-  return createHash("sha256").update(text).digest("base64url").slice(0, 32);
+  return createHash("sha256").update(discount ? `${text}|code:${discount.codeId}:${discount.cents}` : text).digest("base64url").slice(0, 32);
 }

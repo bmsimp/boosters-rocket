@@ -1,0 +1,82 @@
+// Privacy: a discount code for one family's bag (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md). No
+// list of codes reaches a parent: a page learns whether any is running, and the code in the session family's own bag.
+// Why a code doesn't work is never said, here or in an answer (NO_CODE, ./code-words.ts). Worked out again at every read and in the
+// checkout's transaction. Its uses are counted from the orders. Parent code (PARENT_CODE_ELSEWHERE in
+// tests/integration/page-guards.test.ts); staff's side is ./staff-codes.ts.
+import "server-only";
+import { and, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
+import { storeBagCode, storeCode, storeCodeItem, storeOption, storeOrder } from "@/lib/db/schema";
+import type { AppFamilyId } from "@/lib/families/ids";
+import { clubToday } from "@/lib/settings/club";
+import { discountOf, type OrderState } from "./rules";
+import { payWayOf, type StoreWhere } from "./where";
+
+/** The orders that count as a use of their code: one closed unpaid stops counting by itself, and a refund gives none back. */
+export const USED_IN: OrderState[] = ["waiting", "table", "paid", "refunded"];
+
+/** Whether the club's store takes codes: only the portal's own, paid at the booster table (the spec's slice C1). */
+export async function codesOffered(w: StoreWhere, tx?: Tx): Promise<boolean> {
+  return w.kind === "portal" && (await payWayOf(w, tx))?.kind === "table";
+}
+
+/** Whether any code is running: all a parent's page is told of the club's codes. */
+export async function anyCodeRunning(tx?: Tx): Promise<boolean> {
+  const [row] = await (tx ?? db).select({ id: storeCode.id }).from(storeCode)
+    .where(and(isNull(storeCode.endedAt), or(isNull(storeCode.endsOn), gte(storeCode.endsOn, await clubToday())))).limit(1);
+  return row !== undefined;
+}
+
+/** A line of the bag that can be checked out, as a code is worked out on it. */
+export type CodeLine = { itemId: string; itemName: string; cents: number };
+/** What a code takes off a bag: its word, the items of the bag it is for (none named for the whole bag), and the cents. */
+export type Discount = { codeId: string; words: string; on: string[]; cents: number };
+
+const names = (lines: readonly CodeLine[]) => [...new Set(lines.map((l) => l.itemName))];
+
+/**
+ * What one code takes off these lines for this family, or null when it doesn't work now: ended, past its last day, used
+ * up, used already by a family that may use it once, or for nothing in the bag. `lock`, at checkout: the code's row is
+ * taken FOR UPDATE before its uses are counted, so two families can't both take the last one.
+ */
+export async function discountFor(familyId: AppFamilyId, codeId: string, lines: readonly CodeLine[], o: { tx?: Tx; lock?: boolean } = {}): Promise<Discount | null> {
+  const q = o.tx ?? db;
+  const rows = q.select().from(storeCode).where(eq(storeCode.id, codeId));
+  const [code] = await (o.lock ? rows.for("update") : rows);
+  if (!code || code.endedAt !== null || (code.endsOn !== null && code.endsOn < (await clubToday()))) return null;
+  if (code.usesMax !== null || code.onceEach) {
+    const [used] = await q.select({ all: sql<number>`count(*)::int`, mine: sql<number>`count(*) filter (where ${storeOrder.familyId} = ${familyId})::int` })
+      .from(storeOrder).where(and(eq(storeOrder.codeId, code.id), inArray(storeOrder.state, USED_IN)));
+    if (code.usesMax !== null && used!.all >= code.usesMax) return null;
+    if (code.onceEach && used!.mine > 0) return null;
+  }
+  const itemIds = code.chosenItems ? (await q.select({ id: storeCodeItem.itemId }).from(storeCodeItem).where(eq(storeCodeItem.codeId, code.id))).map((r) => r.id) : null;
+  const cents = discountOf({ kind: code.kind, amountCents: code.amountCents, percent: code.percent, itemIds }, lines);
+  if (cents === 0) return null;
+  return { codeId: code.id, words: code.words, on: itemIds === null ? [] : names(lines.filter((l) => itemIds.includes(l.itemId))), cents };
+}
+
+/** The code kept with this family's bag, whether it works now or not: its id and word. */
+export async function codeInBag(familyId: AppFamilyId, tx?: Tx): Promise<{ codeId: string; words: string } | null> {
+  const [row] = await (tx ?? db).select({ codeId: storeCode.id, words: storeCode.words }).from(storeBagCode)
+    .innerJoin(storeCode, eq(storeCode.id, storeBagCode.codeId)).where(eq(storeBagCode.familyId, familyId));
+  return row ?? null;
+}
+
+/** The code a parent typed, by its capitals, among those not ended; null for anything else. */
+export async function codeTyped(typed: string, tx: Tx): Promise<string | null> {
+  const capitals = typed.trim().toUpperCase();
+  if (!/^[A-Z0-9-]{3,20}$/.test(capitals)) return null;
+  const [row] = await tx.select({ id: storeCode.id }).from(storeCode).where(and(eq(storeCode.capitals, capitals), isNull(storeCode.endedAt)));
+  return row?.id ?? null;
+}
+
+/** For orders that used codes for chosen items: each code's items, and the item each of these sizes is of. */
+export async function codeItemsOf(codeIds: readonly string[], optionIds: readonly string[], tx?: Tx): Promise<{ chosen: Map<string, Set<string>>; itemOf: Map<string, string> }> {
+  const chosen = new Map<string, Set<string>>(), itemOf = new Map<string, string>();
+  if (codeIds.length === 0) return { chosen, itemOf };
+  const q = tx ?? db;
+  for (const r of await q.select().from(storeCodeItem).where(inArray(storeCodeItem.codeId, [...codeIds]))) chosen.set(r.codeId, (chosen.get(r.codeId) ?? new Set()).add(r.itemId));
+  if (chosen.size) for (const r of await q.select({ id: storeOption.id, itemId: storeOption.itemId }).from(storeOption).where(inArray(storeOption.id, [...optionIds]))) itemOf.set(r.id, r.itemId);
+  return { chosen, itemOf };
+}

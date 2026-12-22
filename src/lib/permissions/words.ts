@@ -46,6 +46,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Store.Items.ReadWrite": "Add and change store items, and choose which ones families see",
   "Store.Orders.Read": "See every family's store orders",
   "Store.Orders.ReadWrite": "Mark store orders paid at the booster table or picked up, and cancel them",
+  "Store.Codes.ReadWrite": "Make, change and end discount codes for the store",
   "Settings.OutsideCalendars.ReadWrite": "Add public calendars, such as a school's, and choose which of their events families see",
   "Settings.Store.ReadWrite": "Say where the club's store is, and connect it",
   "Admin.Backups.ReadWrite": "See backups, make one, download one, restore one, and set up off-site copies",
@@ -59,7 +60,7 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
   { area: "Volunteering", permissions: ["Volunteer.Event.Read", "Volunteer.Event.ReadWrite", "Volunteer.Credit.ReadWrite"] },
   { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite"] },
   { area: "Money", permissions: ["Finance.Balance.Read"] },
-  { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite"] },
+  { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite", "Store.Codes.ReadWrite"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite"] },
   { area: "Staff and club", permissions: ["Staff.Users.Read", "Settings.Club.Read", "Settings.Club.ReadWrite", "Settings.Emails.ReadWrite"] },
 ];

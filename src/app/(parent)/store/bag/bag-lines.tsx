@@ -3,7 +3,8 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { formatMoney } from "@/lib/cents";
-import { ActionOutcome, Button, List, ListRow, ListTotal, Notice, Select } from "../../../components/ui";
+import { NO_CODE } from "@/lib/store/code-words";
+import { ActionOutcome, Button, List, ListRow, ListTotal, Notice, Select, TextInput } from "../../../components/ui";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 type Problem = { kind: "unavailable" } | { kind: "online_only" } | { kind: "short"; left: number } | null;
@@ -16,8 +17,13 @@ const failed = { ok: false as const, errors: [ACTION_FAILED] };
  * server says: the payment page (a full load, on the store's own site) or the order's own page. Every press is
  * aria-disabled while busy, never disabled.
  */
-export function BagLines({ lines, totalCents, stamp, ready, button, line, setQuantity, checkout }: {
+export function BagLines({ lines, totalCents, stamp, ready, button, line, code, takesCode, stopped, putCode, removeCode, setQuantity, checkout }: {
   lines: Line[]; totalCents: number; stamp: string; ready: boolean; button: string; line: string;
+  /** The discount code that works for this bag: its line and what it takes off. */
+  code: { line: string; off: string } | null;
+  /** The field for a code is drawn, with the word of one kept with the bag that doesn't work now. */
+  takesCode: boolean; stopped: string | null;
+  putCode: (typed: string) => Promise<Done>; removeCode: () => Promise<Done>;
   setQuantity: (lineId: string, quantity: number) => Promise<Done>;
   checkout: (seenStamp: string) => Promise<{ ok: true; go: string } | { ok: false; errors: string[] }>;
 }) {
@@ -27,6 +33,9 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
   const focus = useRef<HTMLDivElement>(null);
   const say = (r: Done) => { setAnswer(r); requestAnimationFrame(() => focus.current?.focus()); };
   const change = (id: string, q: number) => { if (!pending) start(async () => { const r = await safely(() => setQuantity(id, q), failed); if (!r.ok) say(r); else setAnswer(null); router.refresh(); }); };
+  // What was typed in the code field; null while nobody has, when a code that stopped working is shown in it.
+  const [typed, setTyped] = useState<string | null>(null);
+  const saveCode = (act: () => Promise<Done>) => { if (!pending) start(async () => { const r = await safely(act, failed); say(r); if (r.ok) { setTyped(null); router.refresh(); } }); };
   const pay = () => {
     if (pending) return;
     start(async () => {
@@ -55,7 +64,18 @@ export function BagLines({ lines, totalCents, stamp, ready, button, line, setQua
               </span>
             } />
         ))}
+        {code && (
+          <ListRow title={code.line} amount={code.off}
+            action={<Button variant="text" size="sm" busy={pending} onClick={() => saveCode(removeCode)}>Remove the code</Button>} />
+        )}
       </List>
+      {takesCode && (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); saveCode(() => putCode(typed ?? stopped ?? "")); }}>
+          <TextInput id="bag-code" label="Discount code" maxLength={40} autoCapitalize="characters" autoComplete="off" spellCheck={false}
+            error={stopped !== null && typed === null ? NO_CODE : undefined} value={typed ?? stopped ?? ""} onChange={(e) => setTyped(e.target.value)} />
+          <p><Button type="submit" variant="tonal" busy={pending}>Use this code</Button></p>
+        </form>
+      )}
       <ListTotal label="Total" amount={formatMoney(totalCents)} />
       {blocked.length > 0 && (
         <Notice tone="warning" live="none">

@@ -5,7 +5,7 @@ import { activeFamilyOf } from "@/lib/families/session-family";
 import { checkerName, payWayOf, possessive, storeWhere } from "@/lib/store/where";
 import { installedPlugin } from "@/plugins/index";
 import { Card, LinkButton, List, ListRow, ListTotal, LocalTime, Notice, PageHeader } from "../../../../components/ui";
-import { OrderBadge, forWords, money } from "../../store-parts";
+import { OrderBadge, codeWords, forWords, money, offWords } from "../../store-parts";
 import { CheckAgain } from "./check-again";
 import { checkOrderAction } from "../../actions";
 
@@ -29,12 +29,14 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
   const checker = payPlugin?.name ?? (way ? checkerName(way) : null) ?? "the club";
   // Paid through the books (QuickBooks' invoice, slice P3): its Pay online page doesn't bring the family back, so this page is the step.
   const byInvoice = payPlugin?.kind === "accounting";
+  const free = order.discount !== null && order.totalCents === 0;
   const books = payPlugin?.nouns?.books ?? checker;
   return (
     <main className="wrap single">
       <PageHeader title="Your order" back={{ href: "/store", label: "Back to the store" }}
         lede={<><LocalTime iso={order.placedAt.toISOString()} dateOnly /> · <OrderBadge state={order.state} pickedUp={order.pickedUp} /></>} />
-      {order.state === "paid" && !order.pickedUp && <Notice tone="done" live="none" title="Paid" titleId="paid-h">Thank you. Your order is paid. Pick it up at the booster table.</Notice>}
+      {order.state === "paid" && !order.pickedUp && free && <Notice tone="done" live="none" title="Your order is placed" titleId="paid-h">There was nothing to pay. Pick it up at the booster table.</Notice>}
+      {order.state === "paid" && !order.pickedUp && !free && <Notice tone="done" live="none" title="Paid" titleId="paid-h">Thank you. Your order is paid. Pick it up at the booster table.</Notice>}
       {order.state === "table" && <Notice tone="info" live="none">Your order is saved. Pay at the booster table when you pick it up.</Notice>}
       {order.state === "waiting" && byInvoice && order.payUrl && (
         <Notice tone="info" live="none" title="Pay online" titleId="pay-h">
@@ -68,8 +70,9 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
           {order.lines.map((l, i) => (
             <ListRow key={i} title={`${l.itemName}, ${l.optionName}`} meta={[forWords(l.forName), `${l.quantity} at ${money(l.priceCents)}`]} amount={money(l.priceCents * l.quantity)} />
           ))}
+          {order.discount && <ListRow title={codeWords(order.discount)} amount={offWords(order.discount.cents)} />}
         </List>
-        <ListTotal label={order.state === "paid" || order.state === "refunded" ? "Total paid" : "Total"} amount={money(order.totalCents)} />
+        <ListTotal label={!free && (order.state === "paid" || order.state === "refunded") ? "Total paid" : "Total"} amount={money(order.totalCents)} />
         {order.payPluginKey && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
       </Card>
     </main>
