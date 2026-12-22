@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import postgres from "postgres";
+import AxeBuilder from "@axe-core/playwright";
 import { clearRequests } from "./guardian-request-seed";
 import { parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
@@ -27,6 +28,9 @@ test("a parent asks, takes it back, asks again, and sees the answer staff gave",
   };
   await opener.click();
   await expect(page).toHaveURL(/\/family\?ask=guardian$/);
+  await expect(drawer).toBeVisible();
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).disableRules(["color-contrast"]).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   // A refusal keeps what was typed, and takes the focus.
   await ask("zelda@example.com");
   const refusal = drawer.getByText("That's your own email. Use theirs.");
@@ -39,9 +43,14 @@ test("a parent asks, takes it back, asks again, and sees the answer staff gave",
   await expect(page).toHaveURL(/\/family$/);
   await expect(card.getByText("The club hasn't answered yet.")).toBeVisible();
 
-  await card.getByRole("button", { name: "Take back my request: Umberto Vale" }).click();
+  await card.getByRole("button", { name: /^Take back my request\s*: Umberto Vale$/ }).click();
   await expect(card.getByText("Your request is taken back.")).toBeVisible();
   await expect(card.getByText("Umberto Vale")).toHaveCount(0);
+
+  // Opened again, the last answer is gone.
+  await opener.click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText("Sent. The club will look at it.")).toHaveCount(0);
 
   await page.goto("/family?ask=guardian"); // its address opens it
   await ask("umberto@e2e-asked.example");
@@ -50,7 +59,7 @@ test("a parent asks, takes it back, asks again, and sees the answer staff gave",
   await page.goto("/staff");
   await expect(page.getByText("2 requests from families are waiting")).toBeVisible(); // and the seeded one
   await page.getByRole("link", { name: "Open Requests" }).click();
-  await page.getByRole("link", { name: /^Look at this request: Umberto Vale/ }).click();
+  await page.getByRole("link", { name: /^Look at this request\s*: Umberto Vale/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Add Umberto Vale to");
   await expect(page.getByText("Nobody in the portal has this address.")).toBeVisible();
   await page.getByRole("button", { name: "Decline this request" }).click();
