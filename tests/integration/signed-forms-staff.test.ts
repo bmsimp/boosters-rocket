@@ -203,7 +203,8 @@ describe("kept signed forms the matrix doesn't lead to", () => {
     others = othersOf(await renderPage(SignedFormsPage, { searchParams: { q: FAMILY_B.family.name } }));
     expect(others).not.toContain(`/staff/forms/evidence/${a.forms!.evidence.id}`);
     expect(others).toContain(`/staff/forms/evidence/${b.forms!.evidence.id}`);
-    expect(await audits()).toEqual([]);
+    // Listing writes nothing: the one row is the roster read's, which deleted the health details of the student who left.
+    expect((await audits()).map((r) => [r.action, r.actorLabel])).toEqual([["health.delete", "roster"]]);
   });
 });
 
