@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { credentialStanding, expiringSecrets, certificateNextStep } from "@/app/staff/(app)/secret-expiry-rule";
+import { credentialStanding, expiringSecrets, expiryWords, type ExpiringSecret } from "@/lib/auth/secret-expiry";
 
 const now = new Date("2026-11-08T00:00:00Z");
 const view = { id: "x", thumbprintSha1: "AB", thumbprintS256: "cd", notAfter: now, createdAt: now };
@@ -25,11 +25,28 @@ describe("expiringSecrets", () => {
   });
 });
 
-describe("certificateNextStep", () => {
-  it("says to add the pending replacement and switch, or else to replace", () => {
-    expect(certificateNextStep({ pendingCertificate: true }))
-      .toBe("a replacement certificate is ready: add it to the app registration, then select Check and switch under Sign-in.");
-    expect(certificateNextStep({ pendingCertificate: false })).toBe("Use Replace certificate under Sign-in.");
+describe("expiryWords", () => {
+  const expiresAt = new Date("2026-11-20T00:00:00Z");
+  const item = (o: Partial<ExpiringSecret> = {}): ExpiringSecret => ({ key: "staff-microsoft", expiresAt, unreadable: false, pendingCertificate: false, ...o });
+  const said = (i: ExpiringSecret, mailStops: boolean, at = now) => { const w = expiryWords(i, { mailStops, now: at }); return `${w.before}${w.date ? "<date>" : ""}${w.after}`; };
+
+  it("says to replace the certificate, or to add the replacement that is waiting", () => {
+    expect(said(item(), false)).toBe("the certificate expires <date>. Use Replace certificate under Sign-in.");
+    expect(said(item({ pendingCertificate: true }), false))
+      .toBe("the certificate expires <date>, and a replacement certificate is ready: add it to the app registration, then select Check and switch under Sign-in.");
+  });
+  it("says the portal's email stops with it, only when mail goes by that certificate and it hasn't expired", () => {
+    expect(said(item(), true)).toBe("the certificate expires <date>, and the portal's email stops with it. Use Replace certificate under Sign-in.");
+    expect(said(item({ pendingCertificate: true }), true))
+      .toBe("the certificate expires <date>, and the portal's email stops with it. A replacement certificate is ready: add it to the app registration, then select Check and switch under Sign-in.");
+    expect(said(item(), true, new Date("2026-11-21T00:00:00Z"))).toBe("the certificate expires <date>. Use Replace certificate under Sign-in.");
+    expect(said(item({ key: "parent-microsoft" }), true)).toBe("the certificate expires <date>.");
+    expect(said(item({ key: "staff-google" }), true)).toBe("the client secret expires <date>. Create a new one and save it.");
+  });
+  it("says a credential can't be read, with no date", () => {
+    expect(said(item({ unreadable: true }), true)).toBe("the certificate's key can't be read with this server's encryption key. Use Replace certificate under Sign-in.");
+    expect(said(item({ unreadable: true, pendingCertificate: true }), true)).toContain("encryption key, and a replacement certificate is ready:");
+    expect(said(item({ key: "staff-google", unreadable: true }), false)).toBe("the saved secret can't be read with this server's encryption key. Enter it again.");
   });
 });
 
