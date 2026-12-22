@@ -1,0 +1,164 @@
+<!doctype html>
+<!-- A static mock for lent items (docs/superpowers/specs/2026-12-22-lent-items-design.md), with the real
+     words. It draws with the portal's own stylesheet, src/app/booster.css, and the default club color. The club and
+     every name are made up. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lent items mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: captions and device frames. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl);
+    overflow: hidden; background: var(--ground); position: relative; }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-phone .tabs { position: static; }
+  .mock-phone .top-nav { display: none; }
+  .mock-desk { max-width: 1440px; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-l); overflow: hidden; background: var(--ground); }
+  .mock-desk .tabs { display: none; }
+  .mock-desk .top-nav { display: flex; }
+  .mock-sheet { max-width: 480px; margin: var(--s4) auto 0; }
+  .mock-head-row { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; margin-top: var(--s3); }
+  .mock-lib { font: var(--label-m); color: var(--on-surface-variant); margin-top: var(--s2); }
+  .mock-numbers { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+  .mock-table { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<!-- Screen 1 -->
+<p class="mock-caption"><b>Screen 1. Staff: Lent items,</b> an entry under Season.</p>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<div class="page-head"><div><h1 class="page-title">Lent items</h1><p class="lede">What the club lends to students, and what is still out.</p></div><div class="page-actions"><button class="btn btn-lg" type="button">Hand out</button><button class="btn btn-lg btn-outlined" type="button">Take back</button></div></div><section class="box" aria-labelledby="h1" style="margin-top: var(--s4)"><h2 id="h1">Items</h2>
+<div class="mock-table"><table class="table"><caption class="visually-hidden">What the club lends</caption><thead><tr><th scope="col">Item</th><th scope="col">Pieces</th><th scope="col">Lent</th><th scope="col">Late</th><th scope="col">Ready to lend</th><th scope="col">Set aside</th><th scope="col">Lost</th></tr></thead><tbody>
+<tr><th scope="row"><a href="#">Marching jacket</a></th><td><span class="t-label" aria-hidden="true">Pieces</span><div class="t-value">80</div></td><td><span class="t-label" aria-hidden="true">Lent</span><div class="t-value">46</div></td><td><span class="t-label" aria-hidden="true">Late</span><div class="t-value">0</div></td><td><span class="t-label" aria-hidden="true">Ready to lend</span><div class="t-value">33</div></td><td><span class="t-label" aria-hidden="true">Set aside</span><div class="t-value">0</div></td><td><span class="t-label" aria-hidden="true">Lost</span><div class="t-value">1</div></td></tr>
+<tr><th scope="row"><a href="#">Bib pants</a></th><td><span class="t-label" aria-hidden="true">Pieces</span><div class="t-value">80</div></td><td><span class="t-label" aria-hidden="true">Lent</span><div class="t-value">46</div></td><td><span class="t-label" aria-hidden="true">Late</span><div class="t-value">0</div></td><td><span class="t-label" aria-hidden="true">Ready to lend</span><div class="t-value">34</div></td><td><span class="t-label" aria-hidden="true">Set aside</span><div class="t-value">0</div></td><td><span class="t-label" aria-hidden="true">Lost</span><div class="t-value">0</div></td></tr>
+<tr><th scope="row"><a href="#">Shako</a></th><td><span class="t-label" aria-hidden="true">Pieces</span><div class="t-value">72</div></td><td><span class="t-label" aria-hidden="true">Lent</span><div class="t-value">44</div></td><td><span class="t-label" aria-hidden="true">Late</span><div class="t-value">2</div></td><td><span class="t-label" aria-hidden="true">Ready to lend</span><div class="t-value">28</div></td><td><span class="t-label" aria-hidden="true">Set aside</span><div class="t-value">0</div></td><td><span class="t-label" aria-hidden="true">Lost</span><div class="t-value">0</div></td></tr>
+<tr><th scope="row"><a href="#">Trombone</a></th><td><span class="t-label" aria-hidden="true">Pieces</span><div class="t-value">9</div></td><td><span class="t-label" aria-hidden="true">Lent</span><div class="t-value">6</div></td><td><span class="t-label" aria-hidden="true">Late</span><div class="t-value">0</div></td><td><span class="t-label" aria-hidden="true">Ready to lend</span><div class="t-value">2</div></td><td><span class="t-label" aria-hidden="true">Set aside</span><div class="t-value">1</div></td><td><span class="t-label" aria-hidden="true">Lost</span><div class="t-value">0</div></td></tr>
+</tbody></table></div><div class="row-actions"><button class="btn btn-outlined" type="button">Add an item</button></div></section>
+</main></div>
+
+<!-- Screen 2 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. Staff: Add an item, and Add pieces.</b> Two Drawers. The second makes 80 jackets in one press.</p>
+<div class="mock-sheet"><div class="box sheet-drawer" role="dialog" aria-labelledby="h2"><div class="sheet-head"><h2 id="h2">Add an item</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div><div class="sheet-body"><form class="stack"><div class="field"><label class="field-label" for="f1">Name</label><input type="text" id="f1" value="Marching jacket"></div><fieldset class="setting" style="--cols:1"><legend>What is it?</legend><div class="choices"><label class="choice"><input type="radio" name="k" checked><span><b>Uniform</b></span></label><label class="choice"><input type="radio" name="k"><span><b>Instrument</b></span></label><label class="choice"><input type="radio" name="k"><span><b>Something else</b></span></label></div></fieldset><fieldset class="setting" style="--cols:1"><legend>Who does it belong to?</legend><div class="choices"><label class="choice"><input type="radio" name="o" checked><span><b>The club</b></span></label><label class="choice"><input type="radio" name="o"><span><b>The school</b></span></label></div></fieldset><div class="field"><label class="field-label" for="f2">Cost to replace one</label><input type="text" id="f2" value="$185.00"><p class="hint">Only staff see it. Leave it empty if you don't know.</p></div></form></div><div class="sheet-foot"><button class="btn " type="button">Add this item</button></div></div></div>
+<div class="mock-sheet"><div class="box sheet-drawer" role="dialog" aria-labelledby="h3"><div class="sheet-head"><h2 id="h3">Add pieces of Marching jacket</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div><div class="sheet-body"><form class="stack"><div class="field"><label class="field-label" for="f3">From number</label><input type="text" id="f3" value="101" inputmode="numeric"></div><div class="field"><label class="field-label" for="f4">To number</label><input type="text" id="f4" value="180" inputmode="numeric"><p class="hint">Leave it empty to add one piece.</p></div><div class="field"><label class="field-label" for="f5">Size</label><input type="text" id="f5" value="M"></div><div class="field"><label class="field-label" for="f6">Serial number</label><input type="text" id="f6" value=""><p class="hint">Only when you add one piece.</p></div></form></div><div class="sheet-foot"><button class="btn " type="button">Add 80 pieces</button></div></div></div>
+
+<!-- Screen 3 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Staff: an item's page.</b> Ticked rows can be taken back, or given a new date, together.</p>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<p class="link-line"><a class="page-back" href="#">Back to Lent items</a></p><div class="page-head"><div><h1 class="page-title">Marching jacket</h1><p class="lede">80 pieces: 46 lent, 33 ready to lend, 1 lost.</p></div><div class="page-actions"><button class="btn btn-outlined" type="button">Add pieces</button></div></div><section class="box" aria-labelledby="h4" style="margin-top: var(--s4)"><h2 id="h4">Pieces</h2>
+<fieldset class="setting" style="--cols:4"><legend class="visually-hidden">Show</legend><div class="choices"><label class="choice"><input type="radio" name="show" checked><span><b>All</b></span></label><label class="choice"><input type="radio" name="show"><span><b>Lent</b></span></label><label class="choice"><input type="radio" name="show"><span><b>Late</b></span></label><label class="choice"><input type="radio" name="show"><span><b>Ready to lend</b></span></label></div></fieldset><div class="mock-table"><table class="table"><caption class="visually-hidden">Marching jackets by number</caption><thead><tr><th scope="col">Choose</th><th scope="col">Number</th><th scope="col">Size</th><th scope="col">Where it is</th><th scope="col">Back by</th></tr></thead><tbody>
+<tr><th scope="row"><input type="checkbox" checked aria-label="Choose 114"></th><td><span class="t-label" aria-hidden="true">Number</span><div class="t-value"><a href="#">114</a></div></td><td><span class="t-label" aria-hidden="true">Size</span><div class="t-value">M</div></td><td><span class="t-label" aria-hidden="true">Where it is</span><div class="t-value">Lent to Maya Chen</div></td><td><span class="t-label" aria-hidden="true">Back by</span><div class="t-value">Nov 22</div></td></tr>
+<tr><th scope="row"><input type="checkbox" checked aria-label="Choose 115"></th><td><span class="t-label" aria-hidden="true">Number</span><div class="t-value"><a href="#">115</a></div></td><td><span class="t-label" aria-hidden="true">Size</span><div class="t-value">M</div></td><td><span class="t-label" aria-hidden="true">Where it is</span><div class="t-value">Lent to Alex Rivera</div></td><td><span class="t-label" aria-hidden="true">Back by</span><div class="t-value">Nov 22</div></td></tr>
+<tr><th scope="row"></th><td><span class="t-label" aria-hidden="true">Number</span><div class="t-value"><a href="#">116</a></div></td><td><span class="t-label" aria-hidden="true">Size</span><div class="t-value">M</div></td><td><span class="t-label" aria-hidden="true">Where it is</span><div class="t-value">Ready to lend</div></td><td><span class="t-label" aria-hidden="true">Back by</span><div class="t-value"></div></td></tr>
+<tr><th scope="row"></th><td><span class="t-label" aria-hidden="true">Number</span><div class="t-value"><a href="#">117</a></div></td><td><span class="t-label" aria-hidden="true">Size</span><div class="t-value">M</div></td><td><span class="t-label" aria-hidden="true">Where it is</span><div class="t-value"><span class="badge"><svg class="status-icon tone-neutral" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2.4 2.3"/></svg>Lost</span></div></td><td><span class="t-label" aria-hidden="true">Back by</span><div class="t-value"></div></td></tr>
+<tr><th scope="row"><input type="checkbox" aria-label="Choose 118"></th><td><span class="t-label" aria-hidden="true">Number</span><div class="t-value"><a href="#">118</a></div></td><td><span class="t-label" aria-hidden="true">Size</span><div class="t-value">M</div></td><td><span class="t-label" aria-hidden="true">Where it is</span><div class="t-value">Lent to Sam Rivera, no longer active</div></td><td><span class="t-label" aria-hidden="true">Back by</span><div class="t-value">Oct 30 <span class="badge badge-late"><svg class="status-icon tone-late" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path class="status-mark" d="M8 4.6v4.2M8 11.2v.1" fill="none" stroke-width="1.9" stroke-linecap="round"/></svg>Late</span></div></td></tr>
+</tbody></table></div><div class="row-actions"><button class="btn " type="button">Take back 2 pieces</button><button class="btn btn-outlined" type="button">Change the back-by date</button></div></section>
+</main></div>
+
+<!-- Screen 4 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Staff, on a phone: Hand out, step 1.</b></p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<p class="link-line"><a class="page-back" href="#">Back to Lent items</a></p><div class="page-head"><div><h1 class="page-title">What are you handing out?</h1></div></div><form class="box stack"><fieldset class="checks"><legend>Items</legend><label><input type="checkbox" checked> Marching jacket (33 ready to lend)</label><label><input type="checkbox" checked> Bib pants (34 ready to lend)</label><label><input type="checkbox" checked> Shako (28 ready to lend)</label><label><input type="checkbox"> Trombone (2 ready to lend)</label></fieldset><div class="field"><label class="field-label" for="grp">Who is it for?</label><select id="grp"><option>Everyone</option><option>Brass (22 students)</option><option>Drumline (18 students)</option></select></div><div class="field"><label class="field-label" for="f7">Back by</label><input type="date" id="f7" value="2027-11-22"><p class="hint">Families see this date. Leave it empty if there isn't one.</p></div><button class="btn btn-lg" type="button">Start handing out</button></form>
+</main></div>
+
+<!-- Screen 5 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Staff, on a phone: Hand out, step 2.</b> One student at a time. The form clears for the next one.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<p class="link-line"><a class="page-back" href="#">Back to what you're handing out</a></p><div class="page-head"><div><h1 class="page-title">Hand out</h1><p class="lede">Back by November 22.</p></div></div><form class="box stack"><div class="field"><label class="field-label" for="f8">Student</label><input type="text" id="f8" value="Maya Chen"></div><div class="mock-numbers"><div class="field"><label class="field-label" for="f9">Marching jacket</label><input type="text" id="f9" value="114" inputmode="numeric"></div><div class="field"><label class="field-label" for="f10">Bib pants</label><input type="text" id="f10" value="208" inputmode="numeric"></div><div class="field"><label class="field-label" for="f11">Shako</label><input type="text" id="f11" value="31" inputmode="numeric"></div></div><button class="btn btn-lg" type="button">Lend to Maya</button></form><section class="box" aria-labelledby="h5" style="margin-top: var(--s4)"><h2 id="h5">Just lent</h2>
+<ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Alex Rivera</span><span class="list-meta">Marching jacket 115, bib pants 204, shako 12</span></div><div class="list-trail"><button class="btn btn-tonal btn-sm" type="button">Undo</button></div></li>
+<li class="list-row"><div class="list-main"><span class="list-title">Noah Park</span><span class="list-meta">Marching jacket 122, bib pants 211</span></div><div class="list-trail"><button class="btn btn-tonal btn-sm" type="button">Undo</button></div></li></ul><p>14 students still have no marching jacket.</p></section>
+</main></div>
+
+<!-- Screen 6 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. Staff, on a phone: a number that can't be lent.</b> Nothing is saved until every number is right.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<div class="page-head"><div><h1 class="page-title">Hand out</h1><p class="lede">Back by November 22.</p></div></div><form class="box stack"><div class="field"><label class="field-label" for="f12">Student</label><input type="text" id="f12" value="Maya Chen"></div><div class="mock-numbers"><div class="field"><label class="field-label" for="f13">Marching jacket</label><input type="text" id="f13" value="118" inputmode="numeric" aria-invalid="true"><p class="field-error">Marching jacket 118 is lent to Sam Rivera.</p></div><div class="field"><label class="field-label" for="f14">Bib pants</label><input type="text" id="f14" value="208" inputmode="numeric"></div><div class="field"><label class="field-label" for="f15">Shako</label><input type="text" id="f15" value="31" inputmode="numeric"></div></div><button class="btn btn-lg" type="button">Lend to Maya</button></form>
+</main></div>
+
+<!-- Screen 7 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 7. Staff: a size exchange.</b> Maya already has a jacket, so the press asks first.</p>
+<div class="mock-sheet"><div class="box" role="dialog" aria-labelledby="h6"><div class="sheet-head"><h2 id="h6">Swap marching jacket 114 for 123?</h2></div><div class="sheet-body"><p>Number 114 is taken back, and Maya gets 123.</p></div><div class="sheet-foot"><button class="btn btn-text" type="button">Keep 114 and lend the rest</button><button class="btn " type="button">Swap for 123</button></div></div></div>
+
+<!-- Screen 8 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 8. Staff, on a phone: Take back.</b> A number or a name finds what is out.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<p class="link-line"><a class="page-back" href="#">Back to Lent items</a></p><div class="page-head"><div><h1 class="page-title">Take back</h1></div></div><form class="box stack"><div class="field"><label class="field-label" for="f16">Number or student</label><input type="text" id="f16" value="Maya"></div></form><section class="box" aria-labelledby="h7" style="margin-top: var(--s4)"><h2 id="h7">Maya Chen</h2>
+<ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Marching jacket 114</span><span class="list-meta">Maya Chen · Back by Nov 22</span></div><div class="list-trail"><button class="btn btn-tonal btn-sm" type="button">Take back 114</button></div></li>
+<li class="list-row"><div class="list-main"><span class="list-title">Bib pants 208</span><span class="list-meta">Maya Chen · Back by Nov 22</span></div><div class="list-trail"><button class="btn btn-tonal btn-sm" type="button">Take back 208</button></div></li>
+<li class="list-row"><div class="list-main"><span class="list-title">Shako 31</span><span class="list-meta">Maya Chen · Back by Nov 22</span></div><div class="list-trail"><button class="btn btn-tonal btn-sm" type="button">Take back 31</button></div></li></ul><div class="row-actions"><button class="btn " type="button">Take back all 3 pieces</button></div></section><section class="box" aria-labelledby="h8" style="margin-top: var(--s4)"><h2 id="h8">Just taken back</h2>
+<ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Marching jacket 115</span><span class="list-meta">Alex Rivera</span></div><div class="list-trail"><button class="btn btn-tonal btn-sm" type="button">Undo</button></div></li></ul></section>
+</main></div>
+
+<!-- Screen 9 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 9. Staff: a piece's page, marking it as lost, and what is offered after.</b> Charging is always a second press.</p>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<p class="link-line"><a class="page-back" href="#">Back to Marching jacket</a></p><div class="page-head"><div><h1 class="page-title">Marching jacket 114</h1><p class="lede">Lent to Maya Chen. Back by November 22.</p></div><div class="page-actions"><button class="btn " type="button">Take back</button><button class="btn btn-outlined" type="button">Mark as lost</button></div></div><section class="box" aria-labelledby="h9" style="margin-top: var(--s4)"><h2 id="h9">About this piece</h2>
+<p>Size M. No serial number. Note for staff: left cuff mended.</p><div class="row-actions"><button class="btn btn-outlined" type="button">Change this piece</button></div></section><section class="box" aria-labelledby="h10" style="margin-top: var(--s4)"><h2 id="h10">Who has had it</h2>
+<div class="mock-table"><table class="table"><caption class="visually-hidden">Loans of this piece</caption><thead><tr><th scope="col">Student</th><th scope="col">Lent</th><th scope="col">Ended</th></tr></thead><tbody>
+<tr><th scope="row">Maya Chen</th><td><span class="t-label" aria-hidden="true">Lent</span><div class="t-value">Aug 4, 2027</div></td><td><span class="t-label" aria-hidden="true">Ended</span><div class="t-value">Still out</div></td></tr>
+<tr><th scope="row">Jordan Lee</th><td><span class="t-label" aria-hidden="true">Lent</span><div class="t-value">Aug 6, 2026</div></td><td><span class="t-label" aria-hidden="true">Ended</span><div class="t-value">Returned Nov 20, 2026</div></td></tr>
+</tbody></table></div></section>
+</main></div>
+<div class="mock-sheet"><div class="box" role="dialog" aria-labelledby="h11"><div class="sheet-head"><h2 id="h11">Mark marching jacket 114 as lost?</h2></div><div class="sheet-body"><p>It leaves Maya's list, and nothing is charged.</p></div><div class="sheet-foot"><button class="btn btn-text" type="button">Keep it as lent</button><button class="btn " type="button">Mark as lost</button></div></div></div>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<p class="link-line"><a class="page-back" href="#">Back to Marching jacket</a></p><div class="page-head"><div><h1 class="page-title">Marching jacket 114</h1><p class="lede">Lost. Maya Chen had it last.</p></div><div class="page-actions"><button class="btn " type="button">Put 114 back in use</button><button class="btn btn-outlined" type="button">Bill Maya's family for 114</button></div></div><p class="hint">You check the amount before anything is billed.</p>
+</main></div>
+<p class="mock-caption">With no accounting system, the second button is this one instead.</p><div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<p class="link-line"><a class="page-back" href="#">Back to Marching jacket</a></p><div class="page-head"><div><h1 class="page-title">Marching jacket 114</h1><p class="lede">Lost. Maya Chen had it last.</p></div><div class="page-actions"><button class="btn " type="button">Put 114 back in use</button><button class="btn btn-outlined" type="button">Ask Maya's family to pay for 114</button></div></div><p class="hint">You check the amount before the family is asked.</p>
+</main></div>
+
+<!-- Screen 10 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 10. Parent, on a phone: Family.</b> The box is there only when a student has something.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">JC</span></div></header><main class="wrap single">
+<div class="page-head"><div><h1 class="page-title">Chen</h1></div></div><section class="box" aria-labelledby="h12" style="margin-top: var(--s4)"><h2 id="h12">Your students</h2>
+<ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Maya Chen</span><span class="list-meta"></span></div></li>
+<li class="list-row"><div class="list-main"><span class="list-title">Leo Chen</span><span class="list-meta"></span></div></li></ul></section><section class="box" aria-labelledby="h13" style="margin-top: var(--s4)"><h2 id="h13">Lent by the club</h2>
+<ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Marching jacket 114</span><span class="list-meta">Maya · Size M · Back by November 22</span></div></li>
+<li class="list-row"><div class="list-main"><span class="list-title">Bib pants 208</span><span class="list-meta">Maya · Size M · Back by November 22</span></div></li></ul></section><section class="box" aria-labelledby="h14" style="margin-top: var(--s4)"><h2 id="h14">Lent by the school</h2>
+<ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Trombone 7</span><span class="list-meta">Leo · Back by May 28</span></div></li></ul></section>
+</main></div>
+
+<!-- Screen 11 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 11. Parent, on a phone: Season's last step.</b> The portal answers this by itself.</p>
+<div class="mock-phone"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">JC</span></div></header><main class="wrap single">
+<div class="page-head"><div><h1 class="page-title">Fall 2027</h1><p class="lede">Step 4 of 4: Wrap-up</p></div></div><section class="box" aria-labelledby="h15" style="margin-top: var(--s4)"><h2 id="h15">Bring back your uniform</h2>
+<ul class="list"><li class="list-row"><div class="list-main"><span class="list-title">Maya Chen</span><span class="list-meta">2 uniform pieces to bring back · Due November 22</span></div></li>
+<li class="list-row"><div class="list-main"><span class="list-title">Leo Chen</span><span class="list-meta">No uniform to bring back</span></div></li></ul></section>
+</main></div>
+
+<!-- Screen 12 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 12. Staff: a new requirement of this kind.</b> In a season's step, beside the four there are.</p>
+<div class="mock-sheet"><div class="box sheet-drawer" role="dialog" aria-labelledby="h16"><div class="sheet-head"><h2 id="h16">Add a requirement to Wrap-up</h2><a class="icon-btn sheet-close" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg><span class="visually-hidden">Close</span></a></div><div class="sheet-body"><form class="stack"><div class="field"><label class="field-label" for="kd">Kind</label><select id="kd"><option>Bring back lent items</option></select></div><div class="field"><label class="field-label" for="f17">Title</label><input type="text" id="f17" value="Bring back your uniform"></div><fieldset class="setting" style="--cols:1"><legend>What has to come back?</legend><div class="choices"><label class="choice"><input type="radio" name="r"><span><b>Everything</b></span></label><label class="choice"><input type="radio" name="r" checked><span><b>Uniforms</b></span></label><label class="choice"><input type="radio" name="r"><span><b>Instruments</b></span></label></div></fieldset><div class="field"><label class="field-label" for="f18">Due date</label><input type="date" id="f18" value="2027-11-22"><p class="hint">Families who still have something are reminded 14 and 3 days before.</p></div></form></div><div class="sheet-foot"><button class="btn " type="button">Add this requirement</button></div></div></div>
+
+<!-- Screen 13 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 13. Staff: making a student inactive.</b> It says what they still have.</p>
+<div class="mock-sheet"><div class="box" role="dialog" aria-labelledby="h17"><div class="sheet-head"><h2 id="h17">Make Sam Rivera inactive?</h2></div><div class="sheet-body"><p>Sam still has 2 lent pieces, which stay on the list until you take them back.</p></div><div class="sheet-foot"><button class="btn btn-text" type="button">Keep Sam active</button><button class="btn " type="button">Make Sam inactive</button></div></div></div>
+
+<!-- Screen 14 -->
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 14. Admin: the switch,</b> on Settings, Forms, volunteering and lending.</p>
+<div class="mock-desk"><header class="bar"><div class="wrap"><span class="monogram" aria-hidden="true">LB</span><span class="club">Lakeside Band Boosters</span><span class="account" aria-hidden="true">DL</span></div></header><main class="wrap single">
+<p class="link-line"><a class="page-back" href="#">Back to Settings</a></p><div class="page-head"><div><h1 class="page-title">Forms, volunteering and lending</h1></div></div><section class="box" aria-labelledby="h18" style="margin-top: var(--s4)"><h2 id="h18">Lending</h2>
+<p>Off. Turn it on to keep a list of the uniforms and instruments the club lends.</p><div class="row-actions"><button class="btn " type="button">Turn on lending</button></div></section>
+</main></div>
+
+</body>
+</html>
