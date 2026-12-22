@@ -4,7 +4,8 @@ Everything the portal can check by itself is checked by its tests. What is left 
 QuickBooks company, a real Documenso, a lawyer, Intuit. This runbook gathers all of it in the order you would do it,
 from the first push to the day the welcome emails go out. Each item is one thing to do, what you should see when it
 works (**Pass**), and what to do when it doesn't (**If not**). Write the date and what you saw in the
-[Results](#results) table at the end; a "no" is as useful as a "yes".
+[Results](#results) table at the end; a "no" is as useful as a "yes". A check that a test now makes keeps its number
+and names the test: there is nothing to do for it.
 
 Words in `<angle brackets>` are yours to fill in. Anything in `monospace` is typed exactly. "Settings, QuickBooks"
 means: open **Settings** in the staff menu, then **Integrations** in its list on the left (on a phone, the list is the first screen), then **QuickBooks Online**. Staff, Roles, the audit log and Health are in that list too. Where a screen no longer matches
@@ -17,9 +18,9 @@ proof of concept, [its own runbook](poc-linuxdev.md).
 
 ## 1. Push, and deploy to the proof-of-concept host
 
-Nothing has been pushed yet. Until it is, CI has never run on GitHub, no image has been published, and the newest work
-is on no server. The proof-of-concept host is the server its own runbook describes; it runs the portal with an Intuit
-sandbox company and the club's Microsoft 365 mail, but no Documenso.
+The portal is on GitHub, CI runs on every pull request, and the proof-of-concept host has been deployed to. The
+[Results](#results) table says which of these items are done. The proof-of-concept host is the server its own runbook
+describes; it runs the portal with an Intuit sandbox company and the club's Microsoft 365 mail, but no Documenso.
 
 1. **Push the branch `parent-portal` and open a pull request into `main`.** CI runs on a pull request.
    **Pass:** both jobs, `test` and `image`, finish green, and the `test` job's "Unit and integration tests" step ends
@@ -122,6 +123,7 @@ the club's real books it only reads.
 
 1. **On the proof-of-concept host** (connected to the Intuit sandbox), as an Admin, open Settings, QuickBooks, **Check
    the portal's requests**, and select **Run the check**. It takes a minute or two.
+   **Run it again:** the page has gained requests since its last recorded pass on 2026-11-17 (#149, #163).
    **Pass:** **The last check** says "Every request answered as the portal expects", against "An Intuit sandbox company
    (reads and changes)"; no row under **Changing (sandbox only)** reads "Not tried"; and Health's QuickBooks line says
    when the requests were last checked. A "Noted" row is a fact the check recorded, not a failure: "Pay links on
@@ -190,12 +192,7 @@ What the page can't do is walk the portal's own screens. Do these in the sandbox
    with the new address; after the worker's next wake (a few minutes), the parent's own record in QuickBooks shows the
    new address in its email field in place of the old, and any other address in it as it was. **If not:** note where it
    went instead, and what Reconciliation says of the change.
-8. **A staff change that waits.** The portal puts a roster change on its queue when QuickBooks is busy or can't be
-   reached, which can't be made to happen from the portal. The first time Health's QuickBooks line counts a change
-   waiting, open Reconciliation.
-   **Pass:** the change goes from Waiting to done on its own, and QuickBooks has it once, not twice.
-   **If not:** note the change and what Reconciliation said; [Health page warnings](health-warnings.md#quickbooks) says
-   what to do with a stuck one.
+8. **A staff change that waits.** A test makes this check: `tests/integration/roster-queue.test.ts`.
 9. **A student moved from the portal, then in QuickBooks itself.** Give a test student an unsigned form and a place on
    a shift still to come, then move the student under another test family from their family's page in the portal.
    **Pass:** QuickBooks shows the student under the new family; the new family's Forms page offers the student's form
@@ -209,9 +206,8 @@ What the page can't do is walk the portal's own screens. Do these in the sandbox
     **Pass:** the page says how the buy-out ended, the family can choose again, and in QuickBooks no invoice was made,
     voided or changed. On a phone and a laptop, the confirm, the reason field and **Close it** / **Keep it** read well
     and are easy to tap. **If not:** note what changed in QuickBooks.
-11. **The products and services after a daily run.** After the next daily read of every family, open a payment
-    requirement's page. **Pass:** it still names its product or service, as the list read by **Read the list from
-    QuickBooks** did. **If not:** note what it names.
+11. **The products and services after a daily run.** Two tests make this check: `tests/integration/money-sweep.test.ts`
+    and `tests/integration/payment-requirements.test.ts`.
 12. **Making a family inactive.** Give a test family a student and a parent, and an open invoice on the student. On
     the family's Roster page, open **Change the family**, choose **Make <family> inactive**, read the list, and
     confirm.
@@ -275,8 +271,7 @@ Club, **Configure**): until it is set the portal uses UTC, so dates and shift ti
 9. **Offline.** In the installed app, turn on airplane mode and reload.
    **Pass:** "You're offline" with **Try again**, which brings the page back once you're online again.
    **If not:** note what showed instead.
-10. **No install box inside the app.** In the installed app, open Display.
-    **Pass:** no "Add the portal to your home screen" box. **If not:** a screenshot.
+10. **No install box inside the app.** A test makes this check: `tests/e2e/pwa.spec.ts`.
 11. **A new icon.** Change the club's color or short name (Settings, Club, **Configure**), then install again. Then add
     a logo in the Logo card on the same page, choose what is behind it, save, and install again.
     **Pass:** the new icon, the browser tab's icon and the club bar show each change; a phone that already has the app
@@ -326,17 +321,19 @@ Club, **Configure**): until it is set the portal uses UTC, so dates and shift ti
     for a shift, cancel it, then check in at a shift.
     **Pass:** the thank-you, "Cancel my sign-up?", the cancelled message and the check-in message are each read, once.
     **If not:** note which wasn't read, or was read twice.
-20. **Staff pages on a phone,** as an Admin: Menu, then the Roster, Balances, Signed forms and a volunteer event.
-    **Pass:** each group's name and links read clearly, the menu panel scrolls when it's long, each table row stacks
-    with its labels, and no page scrolls sideways. **If not:** a screenshot.
+20. **Staff pages on a phone,** as an Admin: from the tabs along the bottom, open the Roster (under **Families**),
+    Balances (under **Money**), and Signed forms and a volunteer event (under **Season**).
+    **Pass:** the tabs' names read clearly, **Families**, **Season** and **Money** each open a list of their pages, each
+    of those pages has a link back to its list, each table row stacks with its labels, and no page scrolls sideways.
+    **If not:** a screenshot.
 21. **Staff pages with a screen reader, and Home and Display in a contrast theme,** on a computer.
-    **Pass:** with NVDA or VoiceOver, Tab to Families in the staff menu: it is read as a collapsed button, expanded after
-    Enter, and Escape returns to it. In a Windows contrast theme (Settings, Accessibility, Contrast themes), on Home and
-    Display the current step, the checked option and the focus ring are visible.
+    **Pass:** with NVDA or VoiceOver, in a wide window, Tab through the staff menu on the left: each page is read as a
+    link, with its group's name (Families, Season or Money) on the way into the group, the page you are on is read as the
+    current page, and Enter opens a page. In a Windows contrast theme (Settings, Accessibility, Contrast themes), on Home
+    and Display the current step, the checked option and the focus ring are visible.
     **If not:** note the page and what was missing.
-22. **The staff home for someone with one permission.** Give a test staff member a role with one of the staff home's
-    four permissions only, and sign in as them.
-    **Pass:** the Today box shows only that permission's line. **If not:** note what else showed.
+22. **The staff home for someone with one permission.** A test makes this check:
+    `tests/integration/staff-home.test.ts`.
 
 Checks 23 to 45 are the sign-in's, in this order: passkeys (23 to 34), the authenticator apps (35 to 41), the Strict
 level (42 and 43), an Admin's reset of a parent's sign-in (44) and the passkey offer on Home (45). Make them with the
@@ -430,21 +427,9 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     **Pass:** the set-up's field opens the number keypad; the sign-in's opens a keyboard with letters too (it takes a
     backup code); where the phone's own password manager holds the code, the keyboard offers it and filling it in works.
     **If not:** note the phone, the field and the keyboard.
-38. **A phone whose clock is off.** The portal takes the app's code for the 30 seconds before now, now, and the 30
-    seconds after, so a clock under about 30 seconds off always works and one a minute or more off never does. On the
-    phone with the authenticator app, turn off setting the time automatically and put the clock a minute behind, then a
-    minute ahead, and each time try one sign-in on a device the portal doesn't know (a new private window). Then put
-    the clock back to automatic and sign in once more in a new private window.
-    **Pass:** a minute behind and a minute ahead are each refused with "That code didn't work", and nothing else
-    changes; with the clock right again, the app's newest code signs in. (Five wrong codes in 15 minutes stop the tries
-    for a while, so make only these.) **If not:** note how far off it was and what happened.
-39. **Backup codes typed on a phone keyboard.** With an authenticator app set up as in check 35, in **Sign-in
-    settings**, **Make new backup codes**, and write two down. At Standard a device the portal knows asks for no code,
-    so make each of the three tries below in a new private window, closed after the try: sign in with one code typed
-    on the phone's keyboard in lower case with its dash; then with the other with a space for the dash; then with the
-    first code again.
-    **Pass:** the first two sign in; the third is refused; **Backup codes left** on Sign-in settings has gone down by
-    two. **If not:** note what was typed, and in which window.
+38. **A phone whose clock is off.** A test makes this check: `tests/integration/authenticator-signin.test.ts`.
+39. **Backup codes typed on a phone keyboard.** A test makes this check:
+    `tests/integration/authenticator-signin.test.ts`.
 40. **The installed app beside the browser.** With the authenticator app set up from Safari (or Chrome) for a test
     parent with no passkey, sign in from the installed app as a device the portal doesn't know yet (check 3 says how),
     then turn the app off in one and reload the other.
@@ -887,3 +872,12 @@ Add a row for each item each time you do it.
 |---|---|---|---|
 | 2026-11-17 | 2.1 | Fail (34 of 37 rows as expected) | On the proof-of-concept host against an Intuit sandbox company. "Making a family inactive": not as expected, refused with code 800; the check's clean-up later made all five of its records inactive, students and parents first. "Making a customer with an open balance inactive": noted, refused with code 6220. "Pay links on invoices": noted, 8 of 9 invoices carried a Pay link (on developer.intuit.com, the sandbox's); the one without was the check's own, made as a buy-out invoice is made. The owner then decided: a family is made inactive in one action, everyone under it first, and nobody with a balance is made inactive. The check now expects 800 and 6220, and adds a Pay link probe; run it again. |
 | 2026-11-17 | 2.1 | Pass (every request as expected) | Run again at 6:03 PM against the Intuit sandbox company: every request answered as the portal expects. "A Pay link on a buy-out invoice": made as a buy-out invoice was made then, with no email address, the invoice came back without a Pay link; made again carrying a bill-to email address, it came back with one, its email status still not set (nothing was emailed). So QuickBooks gives a Pay link only to an invoice that carries an email address. "Making a family inactive once everyone under it is inactive": making the customer under the family inactive left the family's own version as it was. The owner then decided ("go with your recommendation"): a buy-out invoice carries, as its bill-to email, the sign-in address of the guardian who chose the buy-out; nothing is emailed by the portal or by QuickBooks. |
+| 2026-12-09 | 1.1 | Done | Listed as already done in [#211](https://github.com/bmsimp/boosters-rocket/issues/211), whose date this is. |
+| 2026-12-09 | 1.2 | Done | Listed as already done in [#211](https://github.com/bmsimp/boosters-rocket/issues/211), whose date this is. |
+| 2026-12-09 | 1.3 | Done | Listed as already done in [#211](https://github.com/bmsimp/boosters-rocket/issues/211), whose date this is. |
+| 2026-12-09 | 1.4 | Done | Listed as already done in [#211](https://github.com/bmsimp/boosters-rocket/issues/211), whose date this is. |
+| 2026-12-09 | 1.5 | Done | Listed as already done in [#211](https://github.com/bmsimp/boosters-rocket/issues/211), whose date this is. |
+| 2026-12-09 | 1.6 | Done | Listed as already done in [#211](https://github.com/bmsimp/boosters-rocket/issues/211), whose date this is. |
+| 2026-12-09 | 1.7 | Done | Listed as already done in [#211](https://github.com/bmsimp/boosters-rocket/issues/211), whose date this is. |
+| 2026-12-09 | 1.8 (checks 18 to 24) | Done | Listed as already done in [#211](https://github.com/bmsimp/boosters-rocket/issues/211), whose date this is. |
+| 2026-12-09 | 1.12 | Done | Listed as already done in [#211](https://github.com/bmsimp/boosters-rocket/issues/211), whose date this is. |

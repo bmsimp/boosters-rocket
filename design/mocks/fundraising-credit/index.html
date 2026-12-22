@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- A static mock for fundraising credit (docs/superpowers/specs/2026-12-22-fundraising-credit-design.md), with the real words. It draws with the portal's own
+     stylesheet, src/app/booster.css, and the default club color. Open it from a checkout. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fundraising credit mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame, and plain tables standing in for DataTable. */
+  .mock-caption { font-size: var(--text-sm); color: var(--on-surface-variant); max-width: 760px; margin: var(--s6) auto 0; padding: 0 var(--s4); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); max-width: 760px; margin: var(--s6) auto 0; }
+  .mock-phone { width: 390px; max-width: 100%; margin: var(--s4) auto 0; border: 1px solid var(--outline-variant); border-radius: var(--shape-xl); overflow: hidden; background: var(--ground); }
+  .mock-phone main.wrap { padding-bottom: var(--s5); }
+  .mock-total { display: flex; justify-content: space-between; font: var(--title-l); margin-top: var(--s4); font-variant-numeric: tabular-nums; }
+  .mock-table { overflow-x: auto; }
+  .mock-table table { width: 100%; border-collapse: collapse; font: var(--body-m); }
+  .mock-table th, .mock-table td { text-align: left; padding: var(--s3); border-bottom: 1px solid var(--outline-variant); vertical-align: top; }
+  .mock-table .num { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+
+<p class="mock-caption"><b>Screen 1. Settings, Fundraising credit.</b> The warning and its tick show only with By family.</p>
+<main class="wrap single">
+  <h1 class="page-title">Fundraising credit</h1>
+  <form class="box">
+    <fieldset class="setting" style="--cols:1"><legend>Who does the money raised count for?</legend>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="w"><span><b>Off</b><small>No fundraising credit.</small></span></label>
+        <label class="choice"><input type="radio" name="w"><span><b>Equal shares</b><small>What was raised is split evenly over every family or student.</small></span></label>
+        <label class="choice"><input type="radio" name="w" checked><span><b>By family</b><small>Each family is credited with what it raised.</small></span></label>
+      </div></fieldset>
+    <div class="notice notice-due"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></svg><div class="notice-body"><span class="notice-word">Tax risk</span> If your club is a 501(c)(3), crediting a family for what it raised can cost the club its tax-exempt status. Ask a tax professional first.</div></div>
+    <fieldset class="checks" aria-label="Before you save"><label><input type="checkbox"> <span>We've asked, or our club isn't a 501(c)(3).</span></label></fieldset>
+    <div class="box-foot"><button class="btn" type="button">Save fundraising credit</button></div>
+  </form>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. Fundraising.</b></p>
+<main class="wrap single">
+  <h1 class="page-title">Fundraising</h1>
+  <div class="row-actions"><button class="btn" type="button">Add a fundraiser</button></div>
+  <section class="box" aria-label="Fundraisers">
+    <div class="mock-table"><table><thead><tr><th>Fundraiser</th><th>Date</th><th>Raised</th><th>Given</th><th>With the club</th></tr></thead><tbody>
+      <tr><td><a href="#give">Car wash</a></td><td>June 5</td><td class="num">$4,200.00</td><td class="num">$0.00</td><td class="num">$4,200.00</td></tr>
+      <tr><td><a href="#">Cookie dough sale</a></td><td>May 14</td><td class="num">$2,150.00</td><td class="num">$2,100.00</td><td class="num">$50.00</td></tr>
+    </tbody></table></div>
+  </section>
+  <section class="box" aria-labelledby="bal"><h2 id="bal">Balances</h2>
+    <div class="mock-table"><table><thead><tr><th>Family</th><th>Balance</th></tr></thead><tbody>
+      <tr><td>Ortiz family</td><td class="num">$200.00</td></tr><tr><td>Chen family</td><td class="num">$50.00</td></tr>
+    </tbody></table></div>
+    <div class="box-foot"><a class="btn btn-outlined" href="#use">Use credit on a payment</a></div>
+  </section>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="give"><b>Screen 3. Give shares.</b> Everyone counts in the split.</p>
+<main class="wrap single">
+  <h1 class="page-title">Give shares of Car wash</h1>
+  <form class="box">
+    <label class="field"><span>Who gets a share?</span><select><option>Every student</option><option>Every family</option></select></label>
+    <label class="field"><span>Share for each student</span><input type="text" inputmode="decimal" value="$100.00"><small class="field-hint">$4,200.00 raised, 42 students. $100.00 is an even split.</small></label>
+    <div class="box-foot"><button class="btn" type="button">Give 42 shares</button></div>
+  </form>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption" id="use"><b>Screen 4. Use credit on a payment, with QuickBooks on.</b></p>
+<main class="wrap single">
+  <h1 class="page-title">Use credit on a payment</h1>
+  <form class="box">
+    <label class="field"><span>Which payment does it come off?</span><select><option>Band camp fee</option></select></label>
+    <div class="mock-table checks"><table><thead><tr><th>Use</th><th>Student</th><th>Owes now</th><th>Balance</th><th>Comes off</th></tr></thead><tbody>
+      <tr><td><input type="checkbox" checked aria-label="Use credit for Maya Ortiz"></td><td>Maya Ortiz</td><td class="num">$150.00</td><td class="num">$200.00</td><td class="num">$150.00</td></tr>
+      <tr><td><input type="checkbox" checked aria-label="Use credit for Leo Ortiz"></td><td>Leo Ortiz</td><td class="num">$90.00</td><td class="num">$50.00</td><td class="num">$50.00</td></tr>
+      <tr><td></td><td>Sam Chen</td><td>Not billed yet</td><td class="num">$50.00</td><td>Bill first</td></tr>
+    </tbody></table></div>
+    <p class="hint">Each one becomes a credit memo in QuickBooks.</p>
+    <div class="box-foot"><button class="btn" type="button">Use $200.00 of credit</button></div>
+  </form>
+</main>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Season, a parent's phone.</b> Only their own family's credit.</p>
+<div class="mock-phone"><main class="wrap single">
+  <h1 class="page-title">Fall 2027</h1>
+  <p>Your family has $25.00 of fundraising credit. The club puts it toward your dues.</p>
+  <section class="box" aria-labelledby="f4"><h2 id="f4">Step 2: Band camp</h2>
+    <h3>Maya</h3><p>Band camp fee: <b>Paid with fundraising credit</b></p>
+    <h3>Leo</h3><p>Band camp fee: <b>$40.00 left</b> of $90.00. Due August 1.</p><p>Fundraising credit: $50.00 off.</p>
+    <div class="stack"><a class="btn btn-lg" href="#">Pay your dues</a></div>
+  </section>
+</main></div>
+</body>
+</html>

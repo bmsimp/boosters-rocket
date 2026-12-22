@@ -250,6 +250,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/sandbox-check/writes", names: "all", why: "the check's writes to QuickBooks, for an Intuit sandbox company only" },
   { module: "@/plugins/quickbooks/links/roster-import", names: "all", why: "the import of the app's own records from the roster: it reads every family's customers, sign-ins and records (its one caller under src/ is src/plugins/quickbooks/books/no-family.ts, since stage 3's slice 10)" },
   { module: "@/lib/families/list", names: "all", why: "the Families pages with no books (stage 5's slice P2): listFamilies() reads every family, and moveTargetsHere() every active one" },
+  { module: "@/lib/families/active-again", names: "all", why: "it makes any family or student active again, and names any family's guardians (issue #254)" },
   { module: "@/lib/families/by-hand", names: "all", why: "staff's changes to the records with no books (stage 5's slice P2): they add, rename, move and make inactive any family or student by its id" },
   { module: "@/lib/families/how-to-add", names: "all", why: "how staff add a family or a student (stage 5's slice P2): to any family, by its id, through the books or by hand" },
   { module: "@/plugins/quickbooks/books/no-family", names: "all", why: "the customers no family is linked to read every customer of the roster cache, and 'Create a family from this' makes a family of any of them" },

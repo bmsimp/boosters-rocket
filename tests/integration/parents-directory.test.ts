@@ -69,7 +69,7 @@ describe("the people directory", () => {
     const bare = await seedGuardian({ parentId: ana.id, familyId: idle, status: "invited" });
     const [person] = await listPeople("ana");
     expect(person!.families.map((f) => [f.familyQboId, f.familyName])).toEqual([["10", "Rivera Family"], [null, "A family whose name the portal doesn't know"]]);
-    expect(person!.families[1]).toMatchObject({ guardianId: bare.id, familyId: idle, pageStands: false, kind: "cannot", words: INACTIVE_WORDS });
+    expect(person!.families[1]).toMatchObject({ guardianId: bare.id, familyId: idle, pageStands: true, kind: "cannot", words: INACTIVE_WORDS });
   });
 
   it("names a row that names no customer (slice 9d) from its family record, listing it after the rows that name one", async () => {
@@ -83,7 +83,7 @@ describe("the people directory", () => {
     expect(person!.families.map((f) => [f.familyQboId, f.familyName])).toEqual([["10", "Rivera Family"],
       ...rows.sort((a, b) => (a.id < b.id ? -1 : 1)).map((r) => [null, r.familyId === oak!.id ? "Oak Family" : "A family whose name the portal doesn't know"])]);
     expect(person!.families.at(-1)).toMatchObject({ previousCompany: false, open: true });
-    // Each family's page stands while its record is active, linked or not; one made inactive with no link has none to open.
+    // Each family's page stands, linked or not, and one made inactive too: it is made active again there (issue #254).
     expect(person!.families.map((f) => f.pageStands)).toEqual([true, true, true]);
     // Linked since, to a customer that sorts first: Oak's row comes first, by its family's link (stage 3's slice 12b1).
     await db.insert(accountingLink).values({ system: "quickbooks", realmId: "1111", customerId: "5", familyId: oak!.id, origin: "confirmed", linkedBy: null });
@@ -91,7 +91,7 @@ describe("the people directory", () => {
     await db.delete(accountingLink).where(eq(accountingLink.familyId, oak!.id));
     await db.update(family).set({ active: false }).where(eq(family.id, oak!.id));
     const after = (await listPeople("ana"))[0]!.families;
-    expect(after.filter((f) => f.familyId !== null && String(f.familyId) === String(oak!.id)).map((f) => f.pageStands)).toEqual([false]);
+    expect(after.filter((f) => f.familyId !== null && String(f.familyId) === String(oak!.id)).map((f) => f.pageStands)).toEqual([true]);
     expect(after.filter((f) => f.familyId === null || String(f.familyId) !== String(oak!.id)).map((f) => f.pageStands)).toEqual([true, true]);
   });
 
