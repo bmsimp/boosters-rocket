@@ -60,7 +60,8 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
           </div>
         </Notice>
       )}
-      {(order.state === "expired" || order.state === "cancelled") && <Notice tone="info" live="none">This order wasn&apos;t paid, so nothing was charged. Its items went back to the store.</Notice>}
+      {order.state === "cancelled" && byInvoice && <Notice tone="info" live="none">This order was cancelled. Its items went back to the store. If you paid anything on it, ask the club.</Notice>}
+      {(order.state === "expired" || (order.state === "cancelled" && !byInvoice)) && <Notice tone="info" live="none">This order wasn&apos;t paid, so nothing was charged. Its items went back to the store.</Notice>}
       {order.state === "refunded" && <Notice tone="info" live="none">This order was refunded.</Notice>}
       <Card title="What you ordered" titleId="lines-h">
         <List label="What you ordered">

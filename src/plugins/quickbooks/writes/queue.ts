@@ -904,7 +904,7 @@ export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }
 }
 
 /** What staff are told when a store order's invoice write is given up (slice P3). */
-export const STORE_GIVEN_UP = "Given up. Nothing more will be sent for it. If QuickBooks made the invoice, it is on the family's customer there, its note naming the store order: settle it in QuickBooks. The order waits for payment until then.";
+export const STORE_GIVEN_UP = "Given up. Nothing more will be sent for it. If QuickBooks made the invoice, it is on the family's customer there, its note naming the store order: settle it in QuickBooks. If it didn't, staff can cancel the order on Store orders.";
 
 /** Why a give-up's note is refused, or null: it says why, in at most NOTE_MAX characters. */
 const noteRefused = (note: string): string | null => (!note ? "Say why, in a few words. The note is kept in the audit log."

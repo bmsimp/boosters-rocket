@@ -128,7 +128,9 @@ describe("an order whose invoice is gone from QuickBooks", () => {
     await readBackOrders(new Date());
     expect((await orderOf(id)).state).toBe("cancelled");
     asParent(a.identity);
-    expect(await renderPage(StoreOrderPage, { params: { orderId: id } })).toContain("Cancelled");
+    const page = await renderPage(StoreOrderPage, { params: { orderId: id } });
+    expect(page).toContain("This order was cancelled. Its items went back to the store.");
+    expect(page).not.toContain("nothing was charged");
   });
 
   it("is kept when QuickBooks holds the invoice again, and is paid by it as any other", async () => {
@@ -149,6 +151,56 @@ describe("an order whose invoice is gone from QuickBooks", () => {
     stub.invoices.push(Object.assign(invoice, { TotalAmt: 0, Balance: 0 }));
     asStaff(keeper);
     expect(await cancelStuckOrderAction(id)).toEqual(CANCELLED);
+    expect((await orderOf(id)).state).toBe("cancelled");
+    expect(await stock()).toEqual([10, 0]);
+  });
+
+  it("is kept when another invoice took the missing one's place, and is paid by that one", async () => {
+    const { id, invoice } = await missing();
+    const link = "https://connect.intuit.com/t/scs-v1-stub-replacement";
+    const copy: Record<string, unknown> = { ...invoice, Id: "8801", InvoiceLink: link };
+    stub.invoices.push(copy);
+    await expectKept(id, CLOSE_ORDER_COPY.stands);
+    expect(await rowOf(id)).toMatchObject({ state: "invoiced", invoiceQboId: "8801", flag: null, payUrl: link });
+    expect((await orderOf(id)).payUrl).toBe(link);
+    copy.Balance = 0;
+    await readBackOrders(new Date());
+    expect((await orderOf(id)).state).toBe("paid");
+  });
+
+  it("is kept when anything of it changed while QuickBooks was being asked", async () => {
+    const { id } = await missing();
+    asStaff(keeper);
+    const pressWhile = async (change: () => Promise<unknown>) => {
+      const calls = stub.apiCalls().length;
+      stub.queryDelayMs = 1500;
+      const press = cancelStuckOrderAction(id);
+      await vi.waitFor(() => expect(stub.apiCalls().length).toBeGreaterThan(calls), { timeout: 10_000, interval: 20 });
+      await change();
+      const r = await press;
+      stub.queryDelayMs = 0;
+      return r;
+    };
+    // The store job found the invoice again.
+    expect(await pressWhile(() => db.update(qboStoreInvoice).set({ flag: null }).where(eq(qboStoreInvoice.orderId, id)))).toEqual(refused(CLOSE_ORDER_COPY.changed));
+    await db.update(qboStoreInvoice).set({ flag: "missing" }).where(eq(qboStoreInvoice.orderId, id));
+    // The order closed meanwhile.
+    expect(await pressWhile(() => db.update(storeOrder).set({ state: "expired", closedAt: new Date() }).where(eq(storeOrder.id, id)))).toEqual(refused(CLOSE_ORDER_COPY.changed));
+    expect(await stock()).toEqual([10, 2]);
+    expect(await cancels()).toHaveLength(0);
+  });
+
+  it("is never offered for an invoice known to be on another customer", async () => {
+    const id = await buy(a);
+    await db.update(qboStoreInvoice).set({ flag: "other_customer" }).where(eq(qboStoreInvoice.orderId, id));
+    const [invoice] = stub.invoices.splice(0, 1);
+    await readBackOrders(new Date());
+    expect((await rowOf(id)).flag).toBe("other_customer");
+    await expectKept(id, CLOSE_ORDER_COPY.changed);
+    // Moved to the family's own customer: an order as any other.
+    stub.invoices.push(invoice!);
+    await readBackOrders(new Date());
+    expect((await rowOf(id)).flag).toBeNull();
   });
 
   it("is kept while QuickBooks can't be asked, or answers an invoice the portal can't read", async () => {
@@ -213,7 +265,7 @@ describe("who and what the press is for", () => {
     expect(await cancelStuckOrderAction("57a0e000-0000-4000-8000-00000000dead")).toEqual(refused(CLOSE_ORDER_COPY.changed));
     await accountingOff();
     const calls = stub.apiCalls().length;
-    expect((await cancelStuckOrderAction(id).catch(() => ({ ok: false }))).ok).toBe(false);
+    await expect(cancelStuckOrderAction(id)).rejects.toBeInstanceOf(AccessDenied);
     expect(stub.apiCalls().length).toBe(calls);
     expect((await orderOf(id)).state).toBe("waiting");
   });
