@@ -82,15 +82,19 @@ It sets no cookie, never refuses a sign-in and never changes the answer. Parents
 save after the daily renewal in `getParentState()`, as a statement of its own once the renewal has finished, because the
 lock order there is person, devices, sessions.
 
+A saved choice wins over the device's: a parent who saved English and presses Español before signing in lands in English, and
+changes it on Display. That way a press by someone else on a shared computer never changes their portal.
+
 Two guardians who share a device can carry one's press into the other's first sign-in. Display puts it right.
 
 ## 5. Where staff mark it
 
 - A guardian's page (`/staff/parents/[id]`) gains a **Language** card: one tick, **They read Spanish**, and **Save the
-  language**. Permission `Parents.ReadWrite`; without it the card shows the language and no button.
+  language**. Permission `Parents.ReadWrite`, the page's own.
 - Adding a guardian has the same tick (`Roster.Family.ReadWrite`), so the welcome is Spanish from the first.
 - Once the parent has chosen for themself the card is a line of words, and the server refuses a change.
-- Taking the tick off clears the mark.
+- Where the portal noted a Spanish browser (section 4) the tick is on, with a line saying why. Staff can still change it.
+- Taking the tick off clears the language. A Spanish browser is noted again at the next sign-in.
 - Audit: `parent.language.mark` for staff, `parent.language.change` for a parent's save on Display and for a sign-in's save,
   each with before and after. The audit log stays in English.
 
@@ -345,8 +349,9 @@ comes with its slice, listed the same way.
 | {n} of {of} done | {n} de {of} completadas |  |
 | Done | Completado |  |
 | Total owed | Total por pagar | money |
-| Owed now. From QuickBooks, as of {when}. | Por pagar ahora. Según QuickBooks, {when} | money |
+| Owed now. From QuickBooks, as of {when}. | Por pagar ahora. Según QuickBooks, al {when} | money |
 | Each invoice opens on QuickBooks' secure payment page. Need more time? Ask the treasurer. They're happy to work something out. | Cada factura se abre en la página de pago segura de QuickBooks, que puede estar en inglés. ¿Necesita más tiempo? Pregunte en la tesorería del club. Con gusto le ayudarán a buscar una solución. | money |
+| Payments as of {when} | Pagos al {when} | money |
 | See your payments | Ver sus pagos | money |
 | Your details | Sus datos |  |
 | How the club reaches you | Cómo se comunica el club con usted |  |
@@ -382,22 +387,26 @@ comes with its slice, listed the same way.
 | A friendly reminder: {form} for {who} still needs your signature. | Un recordatorio: {form}, para {who}, todavía necesita su firma. | signing |
 | It's due {date}. | Vence el {date}. | signing |
 | You can read and sign it here: {link} | Puede leerlo y firmarlo aquí: {link} | signing |
-| If you've signed it in the last day or so, thank you, and you can ignore this email. | Si ya lo firmó en el último día, gracias. Puede ignorar este correo. | signing |
-| Questions about the form? Write to {mail} and we'll help. | ¿Preguntas sobre el formulario? Escriba a {mail} y le ayudaremos. | signing |
+| If you've signed it in the last day or so, thank you, and you can ignore this email. | Si lo firmó hace poco, gracias. Puede ignorar este correo. | signing |
 
 ### Not drawn
 
 | Where | English | Spanish | Read first by the fluent person |
 | --- | --- | --- | --- |
+| Read aloud: the main navigation | Main | Principal |  |
+| Read aloud: the link on the initials | Your account and display settings | Su cuenta y los ajustes de pantalla |  |
+| Read aloud: the signing screen | Sign: {form} | Firmar: {form} | signing |
+| Staff, on a guardian whose browser is Spanish and who chose nothing | Their browser is in Spanish, so the portal and its emails are too. | — |  |
+| Health, an email whose Spanish needs a look | {email}, in Spanish | — |  |
 | Every welcome email, in English | — | ¿Prefiere leer en español? Abra el enlace y elija Español. | sign-in |
 | The same, when the email has no link of its own | — | ¿Prefiere leer en español? Entre al portal y elija Español. | sign-in |
 | Every welcome email, in Spanish | Prefer English? Open the link and choose English. | — | sign-in |
 | Display, once the language is saved | Saved. The portal and its emails are now in English. | Guardado. El portal y sus correos ahora están en español. |  |
 | Staff, once a mark is saved | Saved. The portal and its emails are now in Spanish for them. | — |  |
-| Staff, once a mark is taken off | Saved. The portal follows their browser's language again, and its emails are in English. | — |  |
+| Staff, once a mark is taken off | Saved. The portal and its emails follow their browser's language from their next sign-in. | — |  |
 | Staff, where the parent chose English | They chose English themselves, so only they can change it. | — |  |
 | An email's page, when the English changed after the Spanish | The English words were saved after these. Check that both still say the same. | — |  |
-| The Emails list, beside each email | Spanish: Default · Spanish: Club's words · Spanish: Goes in English · Spanish: Needs a look | — |  |
+| The Emails list, beside each email | Spanish: Default · Spanish: Club's words · Spanish: Club's English words · Spanish: Needs a look | — |  |
 | The offline page, under the English | You're offline | No tiene conexión |  |
 | The offline page | The portal needs a connection to load. Check your Wi-Fi or mobile data, then try again. | El portal necesita conexión para abrirse. Revise su wifi o sus datos móviles e inténtelo de nuevo. |  |
 | The offline page | Try again | Intentar de nuevo |  |
