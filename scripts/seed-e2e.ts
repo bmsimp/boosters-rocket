@@ -428,7 +428,7 @@ async function main() {
     await storeBuyouts(tx, (customer) => recordOf("family", customer, "a buy-out"));
     await storeMoney(tx, (customer) => recordOf("family", customer, "a family's stored figures"));
     // The club calendar (tests/e2e/calendar-seed.ts): its groups name the app's students.
-    await storeCalendar(tx, staff!.id as string, (customer) => recordOf("student", customer, "a calendar group"));
+    await storeCalendar(tx, staff!.id as string, stepIds["Wrap-up"]!, (customer) => recordOf("student", customer, "a calendar group"));
     // The club store (tests/e2e/store-seed.ts): the portal's own, open, with the Quetzalcoatl family's bag and orders.
     await storeStore(tx, { zeldaId: p!.id as string, anaId: ana!.id as string, staffId: staff!.id as string,
       familyOf: (customer) => recordOf("family", customer, "a store order"), studentOf: (customer) => recordOf("student", customer, "a store line") });

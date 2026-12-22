@@ -18,6 +18,7 @@ const groups: { label: StaffMenuGroup; links: Rule[] }[] = [
   { label: "Families", links: [
     { href: "/staff/roster", label: "Roster", when: holds("Roster.Read") },
     { href: "/staff/parents", label: "Parents", when: holds("Parents.ReadWrite") },
+    { href: "/staff/groups", label: "Groups", when: holds("Roster.Read") },
     { href: "/staff/messages", label: "Messages", when: holds("Messages.Post.ReadWrite") },
     { href: "/staff/files", label: "Files", when: holds("Files.Club.ReadWrite") },
   ] },

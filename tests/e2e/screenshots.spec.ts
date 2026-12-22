@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
@@ -906,11 +906,11 @@ test("the calendar's Month and Home's Coming up, for the owner to look at", asyn
 // one row ticked so the floating toolbar shows), and "Who it's for" in the Add an event Drawer with Chosen groups
 // chosen and a group ticked, at each project's width. Nothing is saved: no press is ever selected.
 test("the calendar's groups, for the owner to look at", async ({ page }, info) => {
-  await page.goto("/staff/calendar/groups");
+  await page.goto("/staff/groups");
   await expect(page.getByRole("heading", { level: 1, name: "Groups" })).toBeVisible();
   await settle(page);
   await page.screenshot(shot("calendar-groups", info.project.name));
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.ownGroup}`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}`);
   await expect(page.getByRole("heading", { level: 1, name: "Drumline" })).toBeVisible();
   await page.getByRole("region", { name: "Add students" }).getByRole("checkbox").nth(1).check();
   await settle(page);
@@ -925,11 +925,56 @@ test("the calendar's groups, for the owner to look at", async ({ page }, info) =
   await page.screenshot({ path: `test-results/screenshots/calendar-who-its-for-${info.project.name}.png` });
 });
 
+// Requirements asked of groups (issue #309): the Groups page's Used by, a group's page with the requirement it is on,
+// Remove from the group asking first, Change who it is asked of with Chosen groups and a group ticked, and a season
+// whose requirement is asked of a group with nobody in it. The group and requirement made for the last are removed
+// again after; no press is ever selected.
+test("requirements asked of groups, for the owner to look at", async ({ page }, info) => {
+  const p = info.project.name, empty = crypto.randomUUID();
+  const open = async (dialog: Locator) => { await expect(dialog).toBeVisible(); await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); };
+  const [at] = await sql`SELECT st.season_id, r.step_id FROM requirement r JOIN season_step st ON st.id = r.step_id WHERE r.id = ${E2E_CALENDAR.ownRequirement}`;
+  const seasonId = at!.season_id as string, asked = crypto.randomUUID();
+  await sql`INSERT INTO club_group (id, name) VALUES (${empty}, ${`Color guard ${p}`})`;
+  try {
+    await sql`INSERT INTO requirement (id, step_id, kind, title, required, applies_to, covers, position) VALUES (${asked}, ${at!.step_id as string}, 'checklist', 'Flag pole checked out', false, 'student', 'groups', 300)`;
+    await sql`INSERT INTO requirement_cover_group (requirement_id, group_id) VALUES (${asked}, ${empty})`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/groups");
+      await expect(page.getByRole("columnheader", { name: "Used by" }).first()).toBeAttached();
+      await settle(page);
+      await page.screenshot(shot(`groups-used-by-${scheme}`, p));
+      await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}`);
+      await expect(page.getByRole("link", { name: E2E_CALENDAR.ownRequirementTitle })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`group-requirements-${scheme}`, p));
+      await page.getByRole("button", { name: /^Remove from the group/ }).first().click();
+      await open(page.getByRole("dialog", { name: /^Remove .* from Drumline\?$/ }));
+      await page.screenshot({ path: `test-results/screenshots/group-remove-ask-${scheme}-${p}.png` });
+      await page.goto(`/staff/seasons/${seasonId}/requirements/${E2E_CALENDAR.ownRequirement}?coverage=1`);
+      const drawer = page.getByRole("dialog", { name: "Change who it is asked of" });
+      await open(drawer);
+      await expect(drawer.getByRole("checkbox", { name: /Drumline/ })).toBeChecked();
+      await page.screenshot({ path: `test-results/screenshots/requirement-coverage-${scheme}-${p}.png` });
+      await page.goto(`/staff/seasons/${seasonId}`);
+      await expect(page.getByText("Asked of no one yet. Choose who it is asked of.").first()).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`season-asked-of-no-one-${scheme}`, p));
+    }
+    await page.goto("/staff/families");
+    await settle(page);
+    await page.screenshot(shot("families-hub-groups", p));
+  } finally {
+    await sql`DELETE FROM requirement WHERE id = ${asked}`;
+    await sql`DELETE FROM club_group WHERE id = ${empty}`;
+  }
+});
+
 // Groups made inactive and found by name: a group's Make this group inactive asking first (no press), its Add students
 // found by a name (`?q=`), and an inactive group's page (Jazz band, seeded inactive) with Make this group active again,
 // at each project's width. Nothing is saved: no press is ever selected but Find, which only reads.
 test("a group's Make inactive, its search and an inactive group, for the owner to look at", async ({ page }, info) => {
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.ownGroup}?q=wolf`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.ownGroup}?q=wolf`);
   await expect(page.getByRole("heading", { level: 1, name: "Drumline" })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: /Find a student/ })).toHaveValue("wolf");
   await settle(page);
@@ -940,7 +985,7 @@ test("a group's Make inactive, its search and an inactive group, for the owner t
   await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   await page.screenshot({ path: `test-results/screenshots/calendar-group-inactive-ask-${info.project.name}.png` });
   await dialog.getByRole("button", { name: "Keep it active" }).click();
-  await page.goto(`/staff/calendar/groups/${E2E_CALENDAR.oldGroup}`);
+  await page.goto(`/staff/groups/${E2E_CALENDAR.oldGroup}`);
   await expect(page.getByRole("heading", { level: 1, name: "Jazz band" })).toBeVisible();
   await settle(page);
   await page.screenshot(shot("calendar-group-inactive", info.project.name));

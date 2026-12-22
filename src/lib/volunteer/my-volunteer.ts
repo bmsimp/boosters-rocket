@@ -171,8 +171,8 @@ async function countsTowardFor(family: SessionFamily, shiftId: string, minutes: 
     .orderBy(asc(seasonStep.position), asc(requirement.position));
   if (rows.length === 0) return () => [];
   const asked: SubjectsAsked = { families: [family.familyId], students: family.students.map((s) => s.id) };
-  const covers = await loadCovers(rows.filter((x) => x.r.covers === "chosen").map((x) => x.r.id), asked);
-  const requirements: Requirement[] = rows.map((x) => toRequirement(x.r, covers.get(x.r.id) ?? []));
+  const covers = await loadCovers(rows.map((x) => x.r), asked);
+  const requirements: Requirement[] = rows.map((x) => toRequirement(x.r, covers));
   const { facts } = await loadFacts(requirements, asked, { amounts: "fresh", parentId: null }); // volunteer requirements only
   const line = (r: Requirement, subject: SubjectId, studentName: string | null): CountsToward => ({
     title: r.title, whoMust: whoMustWords(r, studentName), counts: amountWords(r.amountUnit, shiftCredit(r, minutes)), standing: facts.standing(r, subject).words,

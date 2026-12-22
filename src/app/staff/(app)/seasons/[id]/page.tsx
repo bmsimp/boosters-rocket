@@ -9,7 +9,9 @@ import { partsInUse } from "@/lib/settings/parts";
 import { formatMoney } from "@/lib/cents";
 import { stepsOutOfOrder } from "@/lib/seasons/progress";
 import { describeRequirementAlone, getSeasonSetup } from "@/lib/seasons/setup";
-import { noStudentsToAsk } from "@/lib/seasons/subjects";
+import { coveredBy, loadSeasonFamilies, noStudentsToAsk } from "@/lib/seasons/subjects";
+import { groupsOfRequirements } from "@/lib/groups/requirements";
+import { NOBODY_SEEN_WORDS, NOBODY_WORDS, groupsWords } from "@/lib/groups/words";
 import { CalendarDate } from "@/app/components/calendar-date";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
@@ -50,6 +52,16 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   const outOfOrder = stepsOutOfOrder(season.steps).map((i) => season.steps[i]!.name);
   // A club whose members are their own families, with no student in the portal, is offered only requirements for each family: one for each student would be asked of nobody.
   const perStudent = canChange ? !(await noStudentsToAsk()) : true;
+  // One asked of a list or of groups may be asked of nobody now: its row says so. With no family at all, every one is.
+  const some = season.steps.flatMap((s) => s.requirements).filter((r) => r.covers !== "everyone");
+  const [groupsOn, families] = await Promise.all([groupsOfRequirements(some.map((r) => r.id)), some.length ? loadSeasonFamilies() : []]);
+  const asks = new Map(some.map((r) => [r.id, coveredBy(r, families).length]));
+  const askedOf = (r: (typeof some)[number]) => {
+    if (r.covers === "everyone") return "Everyone";
+    if (families.length > 0 && asks.get(r.id) === 0) return <StateWords state="todo" words={canChange ? NOBODY_WORDS : NOBODY_SEEN_WORDS} />;
+    const n = asks.get(r.id) ?? 0, noun = r.appliesTo === "family" ? (n === 1 ? "family" : "families") : n === 1 ? "student" : "students";
+    return r.covers === "chosen" ? `A chosen list of ${r.coveredIds.length}` : `${groupsWords(groupsOn.get(r.id) ?? []) || "No group"}: ${n} ${noun}`;
+  };
   return (
     <main className="wrap single">
       <h1 className="page-title">{season.name}</h1>
@@ -99,7 +111,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
                 </>) },
               { key: "asked", header: "Asked of", cell: (r) => (
                 <>{r.appliesTo === "family" ? "Each family" : "Each student"}{" "}
-                  <span className="when">{r.covers === "everyone" ? "Everyone" : `A chosen list of ${r.coveredIds.length}`}</span></>) },
+                  <span className="when">{askedOf(r)}</span></>) },
               { key: "due", header: "Due", cell: (r) => (r.dueOn ? <CalendarDate iso={r.dueOn} /> : "No due date") },
               ...(seesProgress ? [{ key: "who", header: "Who has done it", cell: (r: (typeof step.requirements)[number]) => (
                 <Link href={`/staff/seasons/progress/${r.id}`}>See who<span className="visually-hidden"> has done it: {r.title}</span></Link>) }] : []),

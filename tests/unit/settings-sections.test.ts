@@ -129,7 +129,7 @@ describe("the staff menu", () => {
   it("groups an Admin's entries, with Settings as the one entry for everything that sets the portal up", () => {
     expect(shape(staffMenu(ADMIN, QB))).toEqual([
       "Home",
-      "Families: Roster, Parents, Accounting links, Messages, Files",
+      "Families: Roster, Parents, Groups, Accounting links, Messages, Files",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Money: Balances, Reconciliation",
       "Settings",
@@ -149,7 +149,7 @@ describe("the staff menu", () => {
 
   it("shows each entry only to someone who holds its permission, and a group only when it has an entry", () => {
     const cases: [Permission[], string[]][] = [
-      [["Roster.Read"], ["Home", "Families: Roster", "Money: Reconciliation"]],
+      [["Roster.Read"], ["Home", "Families: Roster, Groups", "Money: Reconciliation"]],
       [["Parents.ReadWrite"], ["Home", "Families: Parents"]],
       [["Season.Steps.Read"], ["Home", "Season: Seasons"]],
       [["Season.Progress.ReadWrite", "Season.Progress.Read"], ["Home", "Season: Progress"]],
@@ -172,13 +172,13 @@ describe("the staff menu", () => {
   it("leaves out QuickBooks' pages while no plugin is on, and the Money group, which is all QuickBooks'", () => {
     expect(shape(staffMenu(ADMIN, NONE))).toEqual([
       "Home",
-      "Families: Roster, Parents, Messages, Files",
+      "Families: Roster, Parents, Groups, Messages, Files",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Settings",
     ]);
     for (const h of ["/staff/links", "/staff/balances", "/staff/reconciliation"]) expect(menuHrefs(staffMenu(ADMIN, NONE))).not.toContain(h);
     expect(shape(staffMenu(only("Finance.Balance.Read"), NONE))).toEqual(["Home"]);
-    expect(shape(staffMenu(only("Roster.Read", "Accounting.Link.ReadWrite"), NONE))).toEqual(["Home", "Families: Roster"]);
+    expect(shape(staffMenu(only("Roster.Read", "Accounting.Link.ReadWrite"), NONE))).toEqual(["Home", "Families: Roster, Groups"]);
   });
 
   it("never shows Roles, the audit log or Health to a custom role, however wide", () => {
@@ -196,9 +196,9 @@ describe("the staff tab bar on a phone", () => {
 
   it("has no Money tab while no plugin is on, and no plugin page in a group's hub", () => {
     expect(staffTabs(ADMIN, NONE).map((t) => t.label)).toEqual(["Home", "Families", "Season", "Settings"]);
-    expect(staffTabs(ADMIN, NONE).find((t) => t.key === "families")!.owns).toEqual(["/staff/families", "/staff/roster", "/staff/parents", "/staff/messages", "/staff/files"]);
+    expect(staffTabs(ADMIN, NONE).find((t) => t.key === "families")!.owns).toEqual(["/staff/families", "/staff/roster", "/staff/parents", "/staff/groups", "/staff/messages", "/staff/files"]);
     expect(groupLinks(ADMIN, "Money", NONE)).toEqual([]);
-    expect(groupLinks(ADMIN, "Families", NONE).map((l) => l.href)).toEqual(["/staff/roster", "/staff/parents", "/staff/messages", "/staff/files"]);
+    expect(groupLinks(ADMIN, "Families", NONE).map((l) => l.href)).toEqual(["/staff/roster", "/staff/parents", "/staff/groups", "/staff/messages", "/staff/files"]);
   });
 
   it("opens a group's hub, or its one page straight away, and Settings where the menu's entry leads", () => {
@@ -207,14 +207,15 @@ describe("the staff tab bar on a phone", () => {
     expect(href(ADMIN, "Season")).toBe("/staff/season");
     expect(href(ADMIN, "Money")).toBe("/staff/money");
     expect(href(only("Finance.Balance.Read"), "Money")).toBe("/staff/balances");
-    expect(href(only("Roster.Read"), "Families")).toBe("/staff/roster");
+    expect(href(only("Parents.ReadWrite"), "Families")).toBe("/staff/parents");
+    expect(href(only("Roster.Read"), "Families")).toBe("/staff/families"); // the roster and Groups
     expect(href(ADMIN, "Settings")).toBe("/staff/settings");
     expect(href(only("Staff.Users.Read"), "Settings")).toBe("/staff/settings/staff");
   });
 
   it("is current on its hub and every page of its group, Settings on every settings page, Home only on the staff home", () => {
     const tabs = staffTabs(ADMIN, QB);
-    expect(tabs.find((t) => t.key === "families")!.owns).toEqual(["/staff/families", "/staff/roster", "/staff/parents", "/staff/links", "/staff/messages", "/staff/files"]);
+    expect(tabs.find((t) => t.key === "families")!.owns).toEqual(["/staff/families", "/staff/roster", "/staff/parents", "/staff/groups", "/staff/links", "/staff/messages", "/staff/files"]);
     expect(tabs.find((t) => t.key === "settings")!.owns).toEqual(["/staff/settings"]);
     expect(tabs.find((t) => t.key === "home")).toMatchObject({ owns: ["/staff"], exact: true });
     expect(groupLinks(ADMIN, "Money", QB).map((l) => l.href)).toEqual(["/staff/balances", "/staff/reconciliation"]);
