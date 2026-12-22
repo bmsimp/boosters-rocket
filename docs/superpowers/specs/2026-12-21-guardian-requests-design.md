@@ -1,6 +1,6 @@
 # A parent asks for another guardian — design
 
-**Status:** approved by the owner, 2026-12-22. Nothing is built.
+**Status:** approved by the owner, 2026-12-22. Built 2026-12-22, both slices (issue #275).
 **Issue:** #275. **Research:** #247.
 **Mock:** `design/mocks/getting-families-in/index.html`, screens 4 to 7, with the real words.
 **Changes, once built:** section 6 of `2026-11-18-app-owned-families-design.md`, "Only staff add guardians. A parent

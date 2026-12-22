@@ -123,7 +123,7 @@ describe("the matrix", () => {
     const text = textOf(html);
     for (const words of [FAMILY_A.family.name, FAMILY_B.family.name, ...FAMILY_A.students.map((s) => s.name), ...FAMILY_B.students.map((s) => s.name),
       "Travel consent", "Uniform agreement", "Photo release", "Bus waiver QA74", "Field trip waiver QB85",
-      "Not opened yet", "Waiting for a guardian", "Waiting for the other guardian", "Signed, being sealed", "Signed", "Declined"]) expect(text).toContain(words);
+      "Not opened yet", "Waiting for a guardian", "Waiting for another guardian", "Signed, being sealed", "Signed", "Declined"]) expect(text).toContain(words);
     // Each family's signed form leads to its evidence; the others to their request.
     expect(html).toContain(`/staff/forms/evidence/${a.forms!.evidence.id}`);
     expect(html).toContain(`/staff/forms/evidence/${b.forms!.evidence.id}`);
@@ -165,7 +165,7 @@ describe("a form with no template in the matrix", () => {
     asStaff(writer);
     const html = await renderPage(SignedFormsPage, { searchParams: {} });
     const text = textOf(html);
-    expect(text).toContain("Medical release QC31 No template attached yet");
+    expect(text).toContain("Medical release QC31 Not written yet");
     expect(text).toContain("Cobblestone Family");
     expect(html).toContain('<option value="not_ready">Not ready yet</option>');
     // Not "Not opened yet": nothing can be opened. Family A still has forms a reminder can help with; the Cobblestones don't.
@@ -203,7 +203,8 @@ describe("kept signed forms the matrix doesn't lead to", () => {
     others = othersOf(await renderPage(SignedFormsPage, { searchParams: { q: FAMILY_B.family.name } }));
     expect(others).not.toContain(`/staff/forms/evidence/${a.forms!.evidence.id}`);
     expect(others).toContain(`/staff/forms/evidence/${b.forms!.evidence.id}`);
-    expect(await audits()).toEqual([]);
+    // Listing writes nothing: the one row is the roster read's, which deleted the health details of the student who left.
+    expect((await audits()).map((r) => [r.action, r.actorLabel])).toEqual([["health.delete", "roster"]]);
   });
 });
 
@@ -211,7 +212,7 @@ describe("one request and one signed form", () => {
   it("audits the read of one request before it is shown", async () => {
     asStaff(reader);
     const text = textOf(await renderPage(FormRequestPage, { params: { id: a.forms!.ids.waitingOther } }));
-    expect(text).toContain("Waiting for the other guardian");
+    expect(text).toContain("Waiting for another guardian");
     expect(text).toContain("Ottoline Alderquist-Voss");
     expect(text).not.toContain("Start again");
     expect((await audits("forms.request.read"))[0]).toMatchObject({ actorId: reader.id, targetId: a.forms!.ids.waitingOther, permission: "Forms.Signature.Read" });
@@ -594,7 +595,7 @@ describe("a different QuickBooks company connected", () => {
   it("archives nothing more, keeps every row and byte of the evidence, and the matrix and each family still have their own", async () => {
     const archivedId = await seedArchived();
     const before = { evidence: await db.select().from(signedFormEvidence).orderBy(asc(signedFormEvidence.id)), files: await db.select().from(signedFormFile).orderBy(asc(signedFormFile.id)) };
-    expect(before.evidence).toHaveLength(3);
+    expect(before.evidence).toHaveLength(5); // each family's two, and the archived one
     await connectForms({ origin: "http://127.0.0.1:9", token: "api_never_called" });
     await seedWorkingMail();
     expect(await clearRosterOfOtherCompany("NEW-COMPANY-REALM", SYSTEM)).toBe(true);

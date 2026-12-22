@@ -3,7 +3,8 @@
 // portal handed it to their page), and readAndStore() would count their signature or decline for the family. So the
 // family's unfinished forms that still wait for that guardian's signature are reset to not opened, in the caller's
 // transaction, and their documents withdrawn by the worker (form_withdrawal: cancelled when anyone signed, deleted when
-// nobody did), as formsForMovedStudent() does. A form the guardian signed already, and one everyone has signed, complete
+// nobody did), as formsForMovedStudent() does. A form signed in the portal has no document: its signatures so far are
+// kept, ended (endSignatures()), and it starts again. A form the guardian signed already, and one everyone has signed, complete
 // or declined, is left as it is. Requests name the app's own family (stage 2 of the app-owned families spec), and the
 // caller names it the same way: the guardian row's own `family_id`. A row with none (one a change of company closed)
 // has no requests to start again, as the family link it was once looked up by answered nothing for it. Imports no
@@ -15,6 +16,7 @@ import { formWithdrawal, signatureRequest } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { NO_DOCUMENT, requestRecords } from "./requests";
+import { endSignatures } from "./words";
 
 export type SignerGoneReason = "blocked" | "access_ended";
 
@@ -34,13 +36,14 @@ export async function formsForGoneSigner(tx: Tx, o: { parentId: string; family: 
   let reset = 0;
   for (const row of rows) {
     const mine = row.signers.find((s) => s.parentId === o.parentId);
-    if (!mine || mine.signedAt !== null || row.envelopeId === null) continue;
+    if (!mine || mine.signedAt !== null || (row.envelopeId === null && row.signedIn !== "portal")) continue;
     const anySigned = row.signers.some((s) => s.signedAt !== null);
     await tx.update(signatureRequest).set({ ...NO_DOCUMENT, preparingAt: null, evidenceOwed: false, updatedAt: now }).where(eq(signatureRequest.id, row.id));
-    await tx.insert(formWithdrawal).values({ envelopeId: row.envelopeId, anySigned }).onConflictDoNothing();
+    if (row.envelopeId !== null) await tx.insert(formWithdrawal).values({ envelopeId: row.envelopeId, anySigned }).onConflictDoNothing();
+    else await endSignatures(tx, row.id, now);
     await writeAudit({ actor: o.actor, action: "forms.request.signer_gone", targetType: "signature_request", targetId: row.id, ip: o.ip ?? null,
       before: { state: row.state, envelopeId: row.envelopeId },
-      after: { state: "not_opened", parentId: o.parentId, ...requestRecords(row), reason: o.reason, withdraw: anySigned ? "cancel" : "delete" } }, tx);
+      after: { state: "not_opened", parentId: o.parentId, ...requestRecords(row), reason: o.reason, withdraw: row.envelopeId === null ? null : anySigned ? "cancel" : "delete" } }, tx);
     reset++;
   }
   return reset;

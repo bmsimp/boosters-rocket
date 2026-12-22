@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, requirement, requirementCover, setting, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile, type FormSetting, type RequestSigner, type SignatureRequestState } from "@/lib/db/schema";
+import { accountingLink, auditLog, formSignature, requirement, requirementCover, setting, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile, type DocumensoFormSetting, type FormSetting, type RequestSigner, type SignatureRequestState } from "@/lib/db/schema";
+import { getClubSettings } from "@/lib/settings/club";
+import { storePortalRecord } from "@/lib/forms/portal-record";
+import { newestVersion, saveFormWords } from "@/lib/forms/words";
+import type { MessageBody } from "@/lib/messages/body";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { CONSENT_VERSION } from "@/lib/forms/consent";
@@ -29,7 +33,7 @@ export async function connectForms(documenso: { origin: string; token: string },
 }
 
 /** What staff's attach would have stored for a template (attachTemplate in src/lib/forms/attach.ts). */
-export const formSetting = (template: { id: string; title?: string; updatedAt?: string }, o: { signers?: "any" | "every"; signerRoles?: 1 | 2 } = {}): FormSetting => ({
+export const formSetting = (template: { id: string; title?: string; updatedAt?: string }, o: { signers?: "any" | "every"; signerRoles?: 1 | 2 } = {}): DocumensoFormSetting => ({
   templateId: template.id, templateTitle: template.title ?? "Commitment form", templateUpdatedAt: template.updatedAt ?? "2026-11-01T12:00:00.000Z",
   signerRoles: o.signerRoles ?? 2, signers: o.signers ?? "any", attachedAt: "2026-11-02T12:00:00.000Z",
 });
@@ -43,6 +47,34 @@ export async function seedFormRequirement(o: { stepId: string; title: string; ap
   return row!.id;
 }
 
+/** A form's words, a paragraph for each string. */
+export const wordsBody = (...paragraphs: string[]): MessageBody => ({ type: "doc", content: paragraphs.map((text) => ({ type: "paragraph" as const, content: [{ type: "text" as const, text }] })) });
+const SETUP_OP = { actor: { door: "staff" as const, id: "00000000-0000-4000-8000-0000000000aa", label: "setup@club.example" }, ip: null };
+/** A form signed in the portal, as staff's save leaves it: its words are its version 1. */
+export async function seedPortalForm(o: { stepId: string; title: string; appliesTo: "family" | "student"; words?: string[]; signers?: "any" | "every"; required?: boolean; chosen?: string[]; position?: number }): Promise<string> {
+  const id = await seedFormRequirement({ ...o, form: null });
+  await saveWords(id, o.words ?? [`The words of ${o.title}.`], o.signers ?? "any");
+  return id;
+}
+/** Saves new words for a form signed in the portal, as staff do. */
+export async function saveWords(requirementId: string, words: string[], signers: "any" | "every" = "any"): Promise<void> {
+  const r = await saveFormWords(requirementId, { body: wordsBody(...words), signers, basedOn: (await newestVersion(requirementId))?.id ?? null }, SETUP_OP);
+  if (!r.ok) throw new Error(r.errors.join(" "));
+}
+/** One family's form signed in the portal by one guardian and complete, with its record, as signMyForm() leaves it. */
+export async function seedPortalSigned(o: { requirementId: string; familyQboId: string; subjectQboId: string; subjectName: string; guardian: { parentId: string; name: string; email: string }; typedName?: string }): Promise<{ id: string; evidenceId: string }> {
+  const id = await seedRequest({ requirementId: o.requirementId, familyQboId: o.familyQboId, subjectQboId: o.subjectQboId });
+  await seedConsent(id, o.guardian);
+  const version = (await newestVersion(o.requirementId))!, at = new Date("2026-11-10T15:00:00.000Z"), { name: club } = await getClubSettings();
+  const evidenceId = await db.transaction(async (tx) => {
+    await tx.insert(formSignature).values({ requestId: id, parentId: o.guardian.parentId, versionId: version.id, formTitle: "Band room rules", typedName: o.typedName ?? o.guardian.name, name: o.guardian.name, email: o.guardian.email, signedAt: at, ip: "203.0.113.50", userAgent: "Test browser" });
+    const [row] = await tx.update(signatureRequest).set({ signedIn: "portal", state: "complete", signersMode: "any", subjectName: o.subjectName, allSignedAt: at, completedAt: at,
+      signers: [{ parentId: o.guardian.parentId, recipientId: null, name: o.guardian.name, email: o.guardian.email, signedAt: at.toISOString() }] }).where(eq(signatureRequest.id, id)).returning();
+    return storePortalRecord(tx, row!, version, club, { actor: { door: "parent", id: o.guardian.parentId, label: o.guardian.email }, ip: "203.0.113.50" }, at);
+  });
+  return { id, evidenceId };
+}
+
 /**
  * A request is given here by its family's and subject's QuickBooks ids, as the tests name families, and stored by the
  * app's own records they are linked to (stage 2 of the app-owned families spec): the family's record, and for a
@@ -51,7 +83,7 @@ export async function seedFormRequirement(o: { stepId: string; title: string; ap
  */
 export type SeedRequest = {
   requirementId: string; familyQboId: string; subjectQboId: string; state?: SignatureRequestState;
-  envelopeId?: string | null; signers?: RequestSigner[]; subjectName?: string; form?: FormSetting;
+  envelopeId?: string | null; signers?: RequestSigner[]; subjectName?: string; form?: DocumensoFormSetting;
   checkedAt?: Date | null; allSignedAt?: Date | null; sealAskedAt?: Date | null; evidenceOwed?: boolean;
 };
 /** One request as the portal would have left it in that state. Returns its id. */
@@ -61,7 +93,7 @@ export async function seedRequest(o: SeedRequest): Promise<string> {
   const [r] = await db.select({ appliesTo: requirement.appliesTo }).from(requirement).where(eq(requirement.id, o.requirementId));
   const [row] = await db.insert(signatureRequest).values({
     requirementId: o.requirementId, familyId: await familyRecord(o.familyQboId), studentId: r?.appliesTo === "student" ? await studentRecord(o.subjectQboId) : null, state,
-    envelopeId: has ? (o.envelopeId ?? `envelope_seed${Math.random().toString(36).slice(2, 12)}`) : null,
+    signedIn: has ? "documenso" : null, envelopeId: has ? (o.envelopeId ?? `envelope_seed${Math.random().toString(36).slice(2, 12)}`) : null,
     envelopeStatus: !has ? null : state === "complete" ? "COMPLETED" : state === "declined" ? "REJECTED" : "PENDING",
     templateId: has ? (o.form?.templateId ?? "envelope_seedtemplate") : null, templateUpdatedAt: has ? new Date(o.form?.templateUpdatedAt ?? "2026-11-01T12:00:00.000Z") : null,
     signersMode: has ? (o.form?.signers ?? "any") : null, subjectName: has ? (o.subjectName ?? null) : null, signers: has ? (o.signers ?? []) : [],
@@ -193,6 +225,8 @@ export type FamilyForms = {
   ids: Record<SignatureRequestState | "waitingOther", string>;
   /** The kept evidence of the family's complete request: its id and the sealed PDF's bytes and hash. */
   evidence: SeededEvidence;
+  /** The family's form signed in the portal: its request, its evidence, and the name typed, which is this family's alone. */
+  portal: { id: string; evidenceId: string; typedName: string };
 };
 
 /**
@@ -208,6 +242,8 @@ export async function seedTwoFamilyForms(a: { spec: ParentFamilySpec; parentId: 
   const travel = await seedFormRequirement({ stepId: signUp, title: "Travel consent", appliesTo: "family", form: any });
   const agreement = await seedFormRequirement({ stepId: uniforms, title: "Uniform agreement", appliesTo: "student", form: any });
   const photo = await seedFormRequirement({ stepId: uniforms, title: "Photo release", appliesTo: "student", form: every });
+
+  const rules = await seedPortalForm({ stepId: uniforms, title: "Band room rules", appliesTo: "family", chosen: [a.spec.family.qboId, b.spec.family.qboId], words: ["We will leave the band room as we found it."] });
 
   const one = async (family: { spec: ParentFamilySpec; parentId: string }, tag: string, own: { title: string; otherGuardian: string }): Promise<FamilyForms> => {
     const { spec, parentId } = family;
@@ -228,15 +264,20 @@ export async function seedTwoFamilyForms(a: { spec: ParentFamilySpec; parentId: 
     // The complete one's evidence, as the worker would have kept it: the sealed PDF's bytes say whose it is.
     const evidence = await seedEvidence(ids.complete, { tag: `${tag} signed form`, formTitle: "Uniform agreement", familyName: spec.family.name, subjectName: s2.name,
       consents: [{ parentId, name: spec.parent.name, email: spec.parent.email }] });
+    const typedName = `${spec.parent.name} typed by ${tag}`;
+    const portal = { typedName, ...(await seedPortalSigned({ requirementId: rules, ...base, subjectQboId: spec.family.qboId, subjectName: spec.family.name, guardian: { parentId, name: spec.parent.name, email: spec.parent.email }, typedName })) };
     return {
-      ids, evidence,
+      ids, evidence, portal,
       markers: [...Object.values(ids), ...["waiting", "signed", "complete", "declined", "other"].map((s) => `envelope_${tag}${s}`), own.title, ownRequirement, own.otherGuardian, `${tag}.other.guardian@forms.example`,
-        evidence.id, evidence.sealedSha256, `sealed ${tag} signed form`],
-      page: ["Travel consent", own.title, "Uniform agreement", "Photo release", "Not signed yet", "Waiting for the other guardian", "Signed, being finished", "Signed", "Declined"],
+        portal.id, portal.evidenceId, typedName, evidence.id, evidence.sealedSha256, `sealed ${tag} signed form`],
+      page: ["Band room rules", "Travel consent", own.title, "Uniform agreement", "Photo release", "Not signed yet", "Waiting for another guardian", "Signed, being finished", "Signed", "Declined"],
     };
   };
-  return {
+  const seeded = {
     a: await one(a, "alderquist", { title: "Bus waiver QA74", otherGuardian: "Ottoline Alderquist-Voss" }),
     b: await one(b, "brackenmoor", { title: "Field trip waiver QB85", otherGuardian: "Benedikt Brackenmoor-Hale" }),
   };
+  // The library that saved the words and the records audits both: seeding leaves the log as it found it, for tests that read all of it.
+  await db.delete(auditLog).where(inArray(auditLog.action, ["forms.words.save", "forms.evidence.stored"]));
+  return seeded;
 }

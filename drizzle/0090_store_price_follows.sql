@@ -1,0 +1,3 @@
+ALTER TABLE "store_item" ADD COLUMN "source_price_cents" integer;--> statement-breakpoint
+ALTER TABLE "store_option" ADD COLUMN "price_follows" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "store_item" ADD CONSTRAINT "store_item_source_price" CHECK ("store_item"."source_price_cents" is null or ("store_item"."source_price_cents" > 0 and "store_item"."source_price_cents" <= 10000000));

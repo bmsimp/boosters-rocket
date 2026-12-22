@@ -10,7 +10,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, family, guardian, qboConnection, qboCustomer, setting, student, writeQueue } from "@/lib/db/schema";
+import { accountingLink, auditLog, family, guardian, qboConnection, qboCustomer, setting, student, studentHealth, writeQueue } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { addFamily, askFamilyInactive, askRosterWrite, CREDIT_BALANCE, GUARDIAN_HERE, coverStamp, deactivateLinked, familyCover, familyHereWords, LINKED_DEACTIVATE, moveStudent, PLACE_DIFFERS, REFRESH_ASK_KEY,
   WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
@@ -26,6 +26,7 @@ import { resetDb, seedParent, untilALockIsAwaited } from "../helpers/db";
 import { formSetting, requestByCustomer, seedEvidence, seedFormRequirement, seedRequest } from "../helpers/forms";
 import { appRecordRows, NO_CHANGES, recordOfCustomer, whatAFreshRunWouldChange } from "../helpers/app-records";
 import { seedSeason } from "../helpers/season";
+import { detailsOf, seedHealth } from "../helpers/student-health";
 import { seedEvent, seedSignup } from "../helpers/volunteer";
 import { fznCompany, FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";
@@ -164,6 +165,7 @@ describe("staff change the roster in QuickBooks, and the cache follows QuickBook
     await seedParentSettings(SIGNINS_ON);
     const { ana } = await seedAnaRivera();
     expect(await enterableGuardianRows(ana.id)).toHaveLength(1);
+    await seedHealth({ familyId: await recordOfCustomer("10", "family"), studentId: await recordOfCustomer("12", "student"), parentId: ana.id }, detailsOf("Quandelberry"));
     stub.calls.length = 0;
     const r = await inactivate("10", await stampFor("10"), op);
     expect(r).toEqual({ changed: true, result: { ok: true, message: "Made inactive in QuickBooks: Ana Rivera and Leo Rivera, then Rivera Family." } });
@@ -175,6 +177,7 @@ describe("staff change the roster in QuickBooks, and the cache follows QuickBook
     // The family is read once more before its own write, for the version QuickBooks has now.
     expect(calls.slice(3)).toEqual(["POST customer", "POST customer", "GET customer/10", "POST customer"]);
     for (const id of ["10", "11", "12"]) expect(await cached(id)).toMatchObject({ active: false });
+    expect(await db.select().from(studentHealth)).toEqual([]); // her student's health details went with it
     // Her row stays as it was: the gate keeps her out of a family whose record is inactive, and closes nothing.
     expect((await db.select().from(guardian).where(eq(guardian.parentId, ana.id)))[0]).toMatchObject({ status: "invited", disabledReason: null });
     expect(await enterableGuardianRows(ana.id)).toEqual([]);

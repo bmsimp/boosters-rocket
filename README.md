@@ -23,9 +23,9 @@ QuickBooks Online.
   after the save), the roster changes staff make (new families, students and parents, names, a student's
   family, making a customer inactive), and the one invoice it ever makes, for a guardian who
   chooses to pay instead of volunteering. It never deletes anything and never touches a payment.
-- **Commitment forms are signed in [Documenso](https://github.com/documenso/documenso)**, which
-  each club hosts alongside the portal. The portal keeps each signed form's sealed copy and its
-  evidence.
+- **Commitment forms are signed in the portal**, with nothing else to set up, or in
+  [Documenso](https://github.com/documenso/documenso), which a club can host alongside it for a form
+  that needs its own PDF. The portal keeps the evidence of each signed form.
 - **Each club runs its own copy**, at its own address. There is no shared, multi-club service.
 
 ## Status
@@ -48,7 +48,7 @@ What it does:
   page, and for staff, who owes what, read from QuickBooks every day.
 - Seasons: staff set up a season's steps and what each asks of a family or student (a form to
   sign, a payment, volunteering, a checklist item); parents see where they stand.
-- Forms signed inside the portal in Documenso, with the signed copy emailed to each guardian and a
+- Forms signed inside the portal, with a copy emailed to each guardian who signed and a
   matrix for staff of who has signed, reminders and downloads.
 - Volunteering: events and shifts, sign-ups with a calendar file, check-in by a printed QR code,
   credit toward a requirement, and paying instead of volunteering.
@@ -102,6 +102,8 @@ The runbooks, written for a club volunteer:
 - [When the Health page warns](docs/runbooks/health-warnings.md): one entry for each of its lines
 - [Resetting a parent's sign-in](docs/runbooks/resetting-a-parents-sign-in.md): the call back, the reset, and what
   the parent does next
+- [If students' health details leak](docs/runbooks/health-details-leak.md): for a club that keeps them,
+  which first asks its lawyer [these questions](docs/student-health-lawyer-questions.md)
 - [Before the first family](docs/runbooks/before-the-first-family.md): every check only a person can
   make (real phones, a real QuickBooks company, Documenso, Intuit's assessment), then a pilot with a
   few families and the welcome emails

@@ -1,6 +1,7 @@
 import { bigCode, esc, lineHtml, lines, mailHtml, mailText, PARAGRAPH, type Block, type Brand, type Line } from "./frame";
 import { checkTemplate, doc, field, fixedPart, para, renderBody, renderSubject, type TemplateDoc, type TemplateRules } from "./body";
 import type { MailAttachment, MailMessage } from "@/lib/mail/types";
+import { QUESTIONS, requestAddedWords, requestDeclinedWords, WRITE_TO_THE_CLUB } from "@/lib/parents/guardian-request-words";
 
 /*
  * Every email the portal sends to a family, as a template (docs/superpowers/specs/2026-11-28-email-templates-design.md):
@@ -317,9 +318,25 @@ export const staffEmailNotice: EmailDef<Record<string, never>> = {
   sample: () => ({}),
 };
 
+type RequestAnswerData = { name: string; added: boolean; link: string };
+export const guardianRequestAnswered: EmailDef<RequestAnswerData> = {
+  key: "guardian_request_answered", group: "Sign-in", title: "Your request was answered", sentWhen: "When staff add or decline another guardian a parent asked for.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    // The words of the parent's own card on Family.
+    { id: "answer", label: "the club's answer", render: (o) => lines([o.added ? requestAddedWords(o.name) : `${requestDeclinedWords(o.name)} ${QUESTIONS} ${WRITE_TO_THE_CLUB}.`]) },
+    { id: "link", label: "the way to their Family page", render: (o) => lines(["Your Family page shows it too:", { link: o.link }]) },
+  ],
+  links: false,
+  subject: { default: "Your request was answered" },
+  body: doc(fixedPart("answer"), fixedPart("link")),
+  sample: (b) => ({ name: "Sam Rivera", added: true, link: sampleLink(b, "/family") }),
+};
+
 /**
- * The name of the family an email is about, as its record holds it: offered only by the four emails about one family
- * (Signed copy, Please sign, Volunteering due, Something's due). Null when the record has no name, so a paragraph that
+ * The name of the family an email is about, as its record holds it: offered only by the five emails about one family
+ * (Signed copy and the one for a form signed in the portal, Please sign, Volunteering due, Something's due). Null when the record has no name, so a paragraph that
  * holds it is left out.
  */
 const FAMILY_NAME: FieldDef = { id: "familyName", label: "Family name", sample: "Ortiz family" };
@@ -344,6 +361,35 @@ export const formCopy: EmailDef<CopyData> = {
     fixedPart("copy"), para("There's nothing more you need to do.")),
   sample: (b) => ({ familyName: FAMILY_NAME.sample, formTitle: FORM_NAME.sample, forName: "Maya Ortiz", pdf: null, link: sampleLink(b, "/forms") }),
   attachments: (o) => (o.pdf ? [{ filename: "signed-form.pdf", contentType: "application/pdf", content: o.pdf }] : undefined),
+};
+
+/** Who signed, as the mail says it: when in the club's own time, and the name they typed only when it isn't the one on file. */
+export type SignerWords = { name: string; when: string; typed: string | null };
+type WordsCopyData = FamilyNamed & { formTitle: string; forName: string; words: ClubMessageBody; signers: SignerWords[]; code: string;
+  /** The page with the signed form; null when the family it is kept under now isn't the reader's. */
+  link: string | null };
+const mailHeading = (text: string): Block => ({ text, html: `<h2 style="margin:0 0 12px;font-size:18px">${esc(text)}</h2>` });
+export const formCopyWords: EmailDef<WordsCopyData> = {
+  key: "form_copy_words", group: "Forms", title: "Signed copy, signed in the portal", sentWhen: "When everyone has signed a form that is signed in the portal.",
+  fields: formCopy.fields,
+  values: (d, b) => ({ ...common(b), familyName: familyNameOf(d), formName: d.formTitle, forName: d.forName }),
+  fixed: [
+    { id: "words", label: "what was signed, in full", render: (o) => [mailHeading("What was signed"), { text: o.words.text, html: o.words.html }] },
+    { id: "signers", label: "who signed, and when", render: (o) => [mailHeading("Who signed"),
+      ...lines(o.signers.map((s) => `${s.name}, on ${s.when}${s.typed ? `. Name typed: ${s.typed}` : ""}`))] },
+    { id: "link", label: "the link to the signed form", render: (o) => lines(o.link ? ["You can open and print the signed form here, after signing in:", { link: o.link }] : []) },
+    { id: "code", label: "the record code", render: (o) => [
+      // Broken anywhere: 64 characters with no space would run past a phone's edge.
+      { text: `Record code: ${o.code}`, html: `${PARAGRAPH}Record code: <span style="word-break:break-all">${esc(o.code)}</span></p>` },
+      ...lines(["Keep this email. This code can show whether the club's record was changed later."])] },
+  ],
+  links: true,
+  subject: { default: "Signed: {Form name}" },
+  body: doc(para("Thank you for signing ", f("formName"), " for ", f("forName"), ". Everyone who needed to sign it has, and here is your copy."),
+    fixedPart("words"), fixedPart("signers"), fixedPart("link"), para("There's nothing more you need to do."), fixedPart("code")),
+  sample: (b) => ({ familyName: FAMILY_NAME.sample, formTitle: FORM_NAME.sample, forName: "Maya Ortiz", link: sampleLink(b, "/forms"), code: "0123456789abcdef".repeat(4),
+    signers: [{ name: "Jordan Ortiz", when: "January 14, 2027 at 7:42 PM", typed: null }],
+    words: { text: "I give permission for my student to travel with the band this season.", html: `${PARAGRAPH}I give permission for my student to travel with the band this season.</p>` } }),
 };
 
 type ReminderData = FamilyNamed & { formTitle: string; forNames: string[]; due: string | null; pastDue?: boolean; link: string };
@@ -641,8 +687,8 @@ export const calendarEventChanged: EmailDef<EventChangedData> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
-  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, staffSetup, certificateExpiring,
-  formReminder, formCopy,
+  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, staffSetup, certificateExpiring,
+  formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged,
 ] as const satisfies readonly EmailDef<any>[];

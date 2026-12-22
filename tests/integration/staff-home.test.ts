@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { asStaff, renderPage } from "../helpers/signed-in";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, requirement, signatureRequest } from "@/lib/db/schema";
+import { auditLog, guardianRequest, requirement, signatureRequest } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
 import { addDays, formsToChase, shiftsToFill } from "@/lib/staff-home/today";
 import StaffHome from "@/app/staff/(app)/page";
@@ -69,6 +69,8 @@ describe("the staff home", () => {
       [["Parents.ReadWrite"], [], []],
       [["Roster.Read"], ["stuck", "refused", "waiting"], ["1 change stuck on its way to QuickBooks", "1 change kept in the portal that QuickBooks didn't take",
         "2 changes waiting to reach QuickBooks", 'href="/staff/reconciliation"']],
+      // Each seeded family's parent has one request waiting (and one answered, which isn't counted).
+      [["Roster.Family.ReadWrite"], ["requests"], ["2 requests from families are waiting", 'href="/staff/roster/requests"']],
       [["Forms.Signature.Read"], ["due", "sealing", "evidence"], ["2 forms still to sign, due within 7 days or already due",
         "1 form signed but not yet finished by Documenso", "1 signed form waiting for the signed copy to be kept", 'href="/staff/forms"']],
       [["Volunteer.Event.Read"], ["shifts"], ["3 places to fill on 2 shifts in the next 7 days", 'href="/staff/volunteer"']],
@@ -81,6 +83,12 @@ describe("the staff home", () => {
     }
   });
 
+  it("counts one request in the singular", async () => {
+    await db.delete(guardianRequest).where(eq(guardianRequest.id, families.b.requests!.waitingId));
+    asStaff(await staffWith("one@club.org", ["Roster.Family.ReadWrite"]));
+    expect(text(await home())).toContain("1 request from a family is waiting");
+  });
+
   it("says nothing needs doing, calmly, to staff who hold none of the permissions", async () => {
     asStaff(await staffWith("none@club.org", ["Settings.Club.Read"]));
     const html = await home();
@@ -91,7 +99,7 @@ describe("the staff home", () => {
   it("says nothing needs doing when nothing is waiting, even to an Admin", async () => {
     const admin = await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true });
     asStaff(admin);
-    expect(todayItems(await home())).toEqual(["stuck", "refused", "waiting", "due", "sealing", "evidence", "shifts"]);
+    expect(todayItems(await home())).toEqual(["stuck", "refused", "waiting", "requests", "due", "sealing", "evidence", "shifts"]);
     await resetDb();
     asStaff(await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true }));
     const quiet = await home();
@@ -103,7 +111,7 @@ describe("the staff home", () => {
     const before = (await db.select().from(auditLog)).length;
     asStaff(await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true }));
     const html = await home();
-    for (const marker of [FAMILY_A.family.name, FAMILY_B.family.name, FAMILY_A.family.qboId, FAMILY_B.family.qboId, "Concessions", "Travel consent"]) {
+    for (const marker of [FAMILY_A.family.name, FAMILY_B.family.name, FAMILY_A.family.qboId, FAMILY_B.family.qboId, "Concessions", "Travel consent", ...families.a.requests!.markers, ...families.b.requests!.markers]) {
       expect(html).not.toContain(marker);
     }
     expect((await db.select().from(auditLog)).length).toBe(before);

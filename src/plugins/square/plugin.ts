@@ -34,6 +34,7 @@ export const square = {
     "settings.status": async (health) => (await import("@/plugins/square/health")).squareSettingsStatus(health),
     "store.catalog": {
       read: async () => (await import("@/plugins/square/catalog")).readSquareCatalog(),
+      ownsPhotoHost: async (host) => (await import("@/plugins/square/catalog")).isSquarePhotoHost(host),
       manageUrl: "https://app.squareup.com/dashboard/items/library",
     },
     "store.checkout": {

@@ -8,8 +8,10 @@ import { returnWords } from "@/lib/families/active-again";
 import { familySignins } from "@/lib/parents/directory";
 import { PageAnswer } from "@/app/components/page-answer";
 import { Button, Card, DataTable, Drawer, EmptyState, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
+import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { MakeFamilyActive, PortalChanges } from "./portal-changes";
+import { HealthNote } from "./health-note";
 import { ActivateStudentButton, DeactivateForm, MoveForm, NameForm } from "./write-forms";
 import { activateStudentAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "./write-actions";
 import { Elsewhere, SignIns } from "./[id]/family-parts";
@@ -38,7 +40,8 @@ export async function FamiliesByHand({ ctx, typed }: { ctx: StaffCtx; typed: str
   const active = families.filter((f) => f.active).length;
   return (
     <main className="wrap single">
-      <PageHeader title="Roster" lede="The club's families, with their students and guardians." />
+      <PageHeader title="Roster" lede="The club's families, with their students and guardians."
+        actions={rows.some((r) => r.active) ? <DownloadListButton href="/staff/roster/download" find={typed} /> : undefined} />
       <Card title="Families" titleId="roster-list-h" description={families.length ? `${active} active ${active === 1 ? "family" : "families"}, ${families.length - active} inactive` : undefined}>
         {families.length > 0 && (
           <form method="get" role="search">
@@ -74,9 +77,9 @@ function StudentChanges({ id, name, families }: { id: string; name: string; fami
       {families.length > 0 && <>
         <h3>Move to another family</h3>
         <p className="hint">Completed forms and earned credit stay where they are; unfinished forms start again and places on shifts still to come are given up.</p>
-        <MoveForm families={families} act={moveAction.bind(null, NO_BOOKS, id)} />
+        <MoveForm families={families} note={<HealthNote />} act={moveAction.bind(null, NO_BOOKS, id)} />
       </>}
-      <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season.`}
+      <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season.`} note={<HealthNote />}
         act={deactivateHereAction.bind(null, NO_BOOKS, "student", id)} />
     </Drawer>
   );

@@ -512,6 +512,11 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     "Notifications are on for this device." and the message's notice arrives; after **Not now** the offer stays away on
     that phone's browser (the iPhone's Home Screen app keeps its own answer, so it may still offer there).
     **If not:** note the phone, its version, the browser or the app, and a screenshot.
+48. **A club file in the installed app,** on a real iPhone, as a test parent. As staff, add a PDF and a picture on **Files**.
+    On the phone, open the portal from the Home Screen, press **See club files** on Home, then **Download** beside the PDF,
+    and after it **Open** beside the picture.
+    **Pass:** the PDF opens or saves, the picture opens, and after each you can get back to the portal without closing the app.
+    **If not:** note the phone, its version, what the screen showed and a screenshot.
 
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
 `tests/e2e/passkeys.spec.ts` and `tests/e2e/strict-enrolment.spec.ts` say so in their heads): a real authenticator, a
@@ -571,7 +576,9 @@ The proof-of-concept host has no Documenso. Forms need a full installation from 
 10. **The lawyer's look.** Have the club's lawyer read the consent text parents agree to before signing
     (`src/lib/forms/consent.ts`, version 2026-11-16; a form's page shows it above **I agree to sign
     electronically**), and one sealed PDF with its certificate page and the audit log (a staff member downloads them
-    from Signed forms, the form's evidence page).
+    from Signed forms, the form's evidence page). For a form signed in the portal, which needs no Documenso, also have
+    them read a sample record: sign a practice form as a parent, then show the lawyer the form's evidence page, its
+    **Signing record (JSON)** and the emailed copy.
     **Pass:** the lawyer is content, in writing. **If not:** what they want changed in the words is a change to the
     portal for whoever maintains it (a new consent version).
 11. **Sign a form on each phone:** the iPhone in Safari, the iPhone's installed app, Android in Chrome. Open a form,
@@ -797,7 +804,8 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    be saved first, and that page shows the two addresses to give the app.
    **Pass:** Square brings you back, and Store settings names the account and location and says "Sandbox: no money
    moves". Within 15 minutes Store items lists the location's items with their sizes, prices and stock, all hidden.
-   (Square's photos don't come across yet.) **If not:** note the words shown, and Health's Square line.
+   An item whose first photo in Square is a JPEG or PNG of 5 MB or less shows it there too, the right way up.
+   **If not:** note the words shown, and Health's Square line.
 2. **Pay for an order.** Show an item with two sizes. As a test guardian, put both sizes in the bag, one for a student
    and one for the family, press **Pay** … **on Square**, and pay on Square's page.
    **Pass:** Square's page shows both lines and the same total, plus any sales tax set in Square; it brings you back to
@@ -838,6 +846,12 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    **Pass:** each appears once in QuickBooks' own list, with the price, income account and tax choice you gave. The check
    in part 2 doesn't try this request, so this is the first time QuickBooks sees it. **If not:** note QuickBooks' words
    on Store items, and don't press again until you have looked for the item in QuickBooks.
+   Then press **Change in QuickBooks** on one of them, change its price alone, and **Save to QuickBooks**.
+   **Pass:** QuickBooks shows the new price, with the item's name, description, income account and sales tax as they
+   were, and Store items shows it too. Open the Drawer again, change the price in QuickBooks, then save another in the
+   Drawer: it says someone changed the item there, and QuickBooks keeps its own. Give one the other's name: it says the
+   name is taken. Empty its description: QuickBooks' is empty too. **If not:** note the words shown, and look at the item
+   in QuickBooks and at Reconciliation.
 9. **Order both and pay.** Show both. As a guardian of a family linked to a customer, buy one of each and press **Pay** …
    **online**; then receive the payment in full on that invoice in QuickBooks.
    **Pass:** one invoice is on that family's customer, with a line for each and tax on the taxable one alone (if the

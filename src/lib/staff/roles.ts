@@ -4,6 +4,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { role, roleRule, roleAssignment, staffUser } from "@/lib/db/schema";
 import { validateRules } from "@/lib/permissions/rules";
 import { adminCount } from "@/lib/auth/bootstrap";
+import { dropHealthReader } from "@/lib/student-health/readers";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { holdAdmins, isLastWhoCouldGetIn, NO_OTHER_ADMIN } from "./signin/last-admin";
 
@@ -197,6 +198,8 @@ export async function setStaffStatus(id: string, rawStatus: "active" | "disabled
     await tx.update(staffUser).set({ status, updatedAt: new Date() }).where(eq(staffUser.id, id));
     await writeAudit({ actor, action: "staff.status", permission: "Staff.Users.ReadWrite", targetType: "staff_user", targetId: id,
       before: { status: s.status }, after: { status }, ip }, tx);
+    // Someone who isn't active staff can't read students' health details, now or when made active again.
+    if (status !== "active") await dropHealthReader(tx, id, { actor, ip });
     return { ok: true };
   });
 }

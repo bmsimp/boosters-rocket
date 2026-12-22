@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { pgTable, text, timestamp, boolean, uuid, jsonb, uniqueIndex, index, inet, bigserial, bigint, integer, check, date, time, customType, primaryKey } from "drizzle-orm/pg-core";
 import type { PgColumn, PgColumnBuilderBase, PgTableExtraConfigValue } from "drizzle-orm/pg-core";
 import type { AppFamilyId, AppStudentId } from "../families/ids";
-import { MESSAGE_FILE_TYPES } from "../messages/file-types";
+import { FILE_TYPES } from "../files/types";
 import { CLUB_EVENT_KINDS } from "../calendar/kinds";
 import { PICTURE_TYPES } from "../pictures/picture";
 import { LOGO_BEHIND } from "../pictures/club-logo-rules";
@@ -838,7 +838,17 @@ export type StoreItemWrite = {
   inventory: { qtyOnHand: number; startDate: string; assetAccountQboId: string; assetAccountName: string; expenseAccountQboId: string; expenseAccountName: string } | null;
   fromItemId: string | null;
 };
-export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite;
+/** The fields of a QuickBooks item that Change in QuickBooks may change: never its income account or its count. */
+export type StoreItemFields = { name: string; priceCents: number | null; description: string; taxable: boolean | null };
+/**
+ * A change to a QuickBooks item the store sells (2026-12-22-quickbooks-item-changes-design.md, slice I1). `change` holds
+ * only the fields staff changed; `was` is the whole item as last read (`qbo_item`), which QuickBooks must still agree
+ * with, for those fields, before anything is sent. Each try reads the item's version; `sentVersion` is the one it was
+ * last sent with, so a change that may have been made and was then undone there is told from one that never arrived.
+ * `keptAt`, the database's clock: when the store last took the item's words from QuickBooks for this change, made or not.
+ */
+export type StoreItemChange = { op: "store_item_update"; itemQboId: string; was: StoreItemFields; change: Partial<StoreItemFields>; sentVersion?: string; keptAt?: string };
+export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite | StoreItemChange;
 
 /**
  * Staff roster writes and buy-out invoice writes that QuickBooks didn't take at the time and may take later (v1 spec §4,
@@ -951,11 +961,20 @@ export const qboCheckRecord = pgTable("qbo_check_record", {
 export type RequirementKind = "form" | "payment" | "volunteer" | "checklist";
 
 /**
- * What a form requirement points at (v1 spec §9.1), kept in `requirement.form`: the Documenso template staff attached,
- * as it was when the portal read and checked it, and who must sign. Documenso templates have no version: its id and
- * its last-changed time are what there is.
+ * A form signed in the portal (docs/superpowers/specs/2026-12-21-signing-design.md, section 2), kept in
+ * `requirement.form`: only that, and who must sign. Its words are the newest `form_version` of the requirement.
  */
-export type FormSetting = {
+export type PortalFormSetting = {
+  signedIn: "portal";
+  signers: "any" | "every";           // any one guardian, or every guardian with a sign-in
+};
+/**
+ * A form signed in Documenso (v1 spec §9.1): the template staff attached, as it was when the portal read and checked
+ * it, and who must sign. Documenso templates have no version: its id and its last-changed time are what there is. A
+ * setting saved before forms could be signed in the portal has no `signedIn`, and is one of these.
+ */
+export type DocumensoFormSetting = {
+  signedIn?: "documenso";
   templateId: string;                 // Documenso's envelope id of the template
   templateTitle: string;              // Documenso's name for it, shown to staff only
   templateUpdatedAt: string;          // Documenso's last-changed time when staff attached it (ISO)
@@ -963,6 +982,8 @@ export type FormSetting = {
   signers: "any" | "every";           // any one guardian, or every guardian with a sign-in (up to the template's roles)
   attachedAt: string;                 // when staff attached it (ISO)
 };
+/** What a form requirement points at, kept in `requirement.form`: how it is signed, and who must sign. */
+export type FormSetting = PortalFormSetting | DocumensoFormSetting;
 
 /** A season, such as "Fall 2027". At most one is the current season, the one parents see (`season_current_uq`). */
 export const season = pgTable("season", {
@@ -1007,7 +1028,7 @@ export const requirement = pgTable("requirement", {
   owedCents: integer("owed_cents"),                    // payment only, tracked by hand: what each family or student owes, in cents ("$150 owed"); null for no amount (src/lib/seasons/by-hand.ts)
   countInvoicesFrom: date("count_invoices_from", { mode: "string" }), // payment only, met by the books: an invoice dated before this day doesn't count toward it; null counts every invoice (src/plugins/quickbooks/money/payment-rule.ts)
   position: integer("position").notNull(),
-  form: jsonb("form").$type<FormSetting>(),              // the form kind only: the Documenso template and who must sign; null until staff attach one
+  form: jsonb("form").$type<FormSetting>(),              // the form kind only: how it is signed and who must sign; null until staff write it or attach a template
   formReminders: jsonb("form_reminders").$type<FormReminders>(), // the form kind only: when reminders go (staff Forms page); null for none
   createdAt: created(),
   updatedAt: updated(),
@@ -1325,21 +1346,49 @@ export const buyout = pgTable("buyout", {
 ]);
 export type BuyoutState = (typeof buyout.$inferSelect)["state"];
 
-/* ---- Forms signed in Documenso (v1 spec §9; docs/superpowers/specs/2026-11-15-documenso-verification.md) ---- */
+/* ---- Forms: signed in the portal (docs/superpowers/specs/2026-12-21-signing-design.md) or in Documenso (v1 spec §9; docs/superpowers/specs/2026-11-15-documenso-verification.md) ---- */
+
+/** Where a request's signatures are, or a kept form's were, made: in the portal itself, or in Documenso. */
+export type SignedIn = "portal" | "documenso";
 
 export type SignatureRequestState = "not_opened" | "waiting" | "signed" | "complete" | "declined";
-/** A guardian the Documenso document was made for. The signing token is never kept: it is read from Documenso at each open. */
+/**
+ * A guardian a request waits for or was signed by: one the Documenso document was made for, or, signed in the portal,
+ * one of those who had to sign when the first of them did. Documenso's signing token is never kept: it is read at each open.
+ */
 export type RequestSigner = {
-  parentId: string;                   // parent.id: the signed-in person this recipient is
-  recipientId: number;                // Documenso's id of their recipient on this document
-  name: string;                       // as filled into the document
+  parentId: string;                   // parent.id: the signed-in person this signer is
+  recipientId: number | null;         // Documenso's id of their recipient on this document; null when signed in the portal
+  name: string;                       // as filled into the document, or as on file when the first guardian signed in the portal
   email: string;
-  signedAt: string | null;            // Documenso's time, once it says they signed (ISO)
+  signedAt: string | null;            // when they signed (ISO): Documenso's time, or the portal's
 };
 
 /**
+ * One saved state of the words of a form signed in the portal: never changed once saved, numbered from 1 for its
+ * requirement; the newest is the one signed next. `body` is the exact text that is hashed (`sha256`): the JSON of the
+ * document checkBody() rebuilt from its allowlist (src/lib/messages/body.ts), kept as text so its bytes stay the same.
+ * A requirement anyone has signed for can't be removed; an unsigned one's versions go with it (src/lib/forms/removal.ts).
+ */
+export const formVersion = pgTable("form_version", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "restrict" }),
+  n: integer("n").notNull(),
+  body: text("body").notNull(),
+  sha256: text("sha256").notNull(),
+  savedBy: uuid("saved_by"),                               // staff_user.id, with no foreign key: the record outlives the person's row
+  savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("form_version_n_uq").on(t.requirementId, t.n),
+  check("form_version_n_positive", sql`${t.n} >= 1`),
+]);
+
+/**
  * One form to be signed for one family or one student: one row per form requirement and subject, and so per season.
- * Its id is what Documenso holds as the document's `externalId`. `state` is what the portal last read from
+ * `signed_in` says where its signatures are made, null while it is not opened. A request signed in the portal has no
+ * document: it is waiting once one guardian of several has signed, and complete the moment the last one does, with its
+ * evidence stored in the same transaction (src/lib/forms/sign-here.ts); it is never "signed" or "declined".
+ * For Documenso, its id is what Documenso holds as the document's `externalId`. `state` is what the portal last read from
  * Documenso's API, never what a webhook said: not opened (no document), waiting for a guardian, signed by everyone and
  * waiting for the sealed copy, complete (Documenso says COMPLETED: the only state that meets the requirement), or
  * declined. `family_id` is the app's own family whose request it is: every parent lookup starts from it. A per-student
@@ -1355,7 +1404,8 @@ export const signatureRequest = pgTable("signature_request", {
   familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
   studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(), // a per-student form's student; null for a per-family form
   state: text("state", { enum: ["not_opened", "waiting", "signed", "complete", "declined"] }).notNull().default("not_opened"),
-  // The document in Documenso, and what it was made from. All null while there is none.
+  signedIn: text("signed_in", { enum: ["portal", "documenso"] }),
+  // The document in Documenso, and what it was made from. All null while there is none, and always for a form signed in the portal.
   envelopeId: text("envelope_id"),
   envelopeStatus: text("envelope_status"),                 // Documenso's own word, as last read
   templateId: text("template_id"),
@@ -1385,6 +1435,31 @@ export const signatureRequest = pgTable("signature_request", {
   index("signature_request_family_id_ix").on(t.familyId),
   index("signature_request_student_id_ix").on(t.studentId),
   index("signature_request_state_ix").on(t.state, t.checkedAt),
+  check("signature_request_portal", sql`${t.signedIn} is distinct from 'portal' or (${t.envelopeId} is null and ${t.state} in ('waiting', 'complete'))`),
+]);
+
+/**
+ * One guardian's signature on a form signed in the portal: the version of the words they had on the screen, the name
+ * they typed beside the name on file, and when, from which address and in which browser. One open row per request and
+ * guardian. Starting the request again stamps `ended_at`; no row is ever changed otherwise or deleted.
+ */
+export const formSignature = pgTable("form_signature", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requestId: uuid("request_id").notNull().references(() => signatureRequest.id, { onDelete: "restrict" }),
+  parentId: uuid("parent_id").notNull(),                   // parent.id, with no foreign key: the record outlives the person's row
+  versionId: uuid("version_id").notNull().references(() => formVersion.id, { onDelete: "restrict" }),
+  formTitle: text("form_title").notNull(),                 // the form's title when they signed: staff can rename it before the next guardian does
+  typedName: text("typed_name").notNull(),
+  name: text("name").notNull(),                            // as the portal knew them then
+  email: text("email").notNull(),
+  signedAt: timestamp("signed_at", { withTimezone: true }).notNull(),
+  ip: inet("ip"),
+  userAgent: text("user_agent"),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("form_signature_open_uq").on(t.requestId, t.parentId).where(sql`ended_at is null`),
+  index("form_signature_version_ix").on(t.versionId),
+  check("form_signature_typed_name", sql`char_length(${t.typedName}) between 1 and 200`),
 ]);
 
 /**
@@ -1417,7 +1492,8 @@ export type EvidenceOriginal = { itemId: string; sha256: string; size: number };
 
 /**
  * The evidence of one signed form (v1 spec §9.4, as the Documenso verification changed it): one row per completed
- * request, stored once every file of it is in signed_form_file. It is the club's record and outlives everything it came
+ * request, stored once every file of it is in signed_form_file. A form signed in the portal (`signed_in`) has no
+ * document, so `envelope_id` is null exactly then, and its one file is the portal's own record (`portal_record`). It is the club's record and outlives everything it came
  * from: it has no foreign key to the request, the requirement or the consents, and nothing in the portal deletes it.
  * The names, signers and consents are copies as they were. `realm_id` is the QuickBooks company the family belonged to
  * (the roster cache's company then), or null when the family had no link there, or the roster named no company: a
@@ -1451,7 +1527,8 @@ export const signedFormEvidence = pgTable("signed_form_evidence", {
   familyName: text("family_name"),
   subjectName: text("subject_name"),
   seasonName: text("season_name"),
-  envelopeId: text("envelope_id").notNull(),
+  signedIn: text("signed_in", { enum: ["portal", "documenso"] }).notNull().default("documenso"),
+  envelopeId: text("envelope_id"),                         // Documenso's document; null exactly when signed in the portal
   templateId: text("template_id"),
   templateUpdatedAt: timestamp("template_updated_at", { withTimezone: true }),
   signers: jsonb("signers").$type<EvidenceSigner[]>().notNull(),
@@ -1467,6 +1544,7 @@ export const signedFormEvidence = pgTable("signed_form_evidence", {
   index("signed_form_evidence_family_id_ix").on(t.familyId),
   index("signed_form_evidence_student_id_ix").on(t.studentId),
   index("signed_form_evidence_earlier_ix").on(t.earlierCompanyAt),
+  check("signed_form_evidence_document", sql`(${t.signedIn} = 'portal') = (${t.envelopeId} is null)`),
   // An earlier company's evidence names no app record; the current company's names its family, and its student exactly when it is a student's.
   check("signed_form_evidence_app_records", sql`(${t.earlierCompanyAt} is not null and ${t.familyId} is null and ${t.studentId} is null) or (${t.earlierCompanyAt} is null and ${t.familyId} is not null and (${t.studentId} is null) = (${t.subjectKind} = 'family'))`),
 ]);
@@ -1474,12 +1552,13 @@ export const signedFormEvidence = pgTable("signed_form_evidence", {
 /**
  * One file of a signed form's evidence, its bytes kept in the portal's database: each item's sealed PDF, the signing
  * certificate and the audit log as PDFs, and the audit log as JSON (every page, in order). The certificate and the
- * audit log are kept as their own files whether or not Documenso also put them inside the sealed PDF. Never deleted.
+ * audit log are kept as their own files whether or not Documenso also put them inside the sealed PDF. A form signed in
+ * the portal has one file, the portal's own record as JSON (`portal_record`, src/lib/forms/portal-record.ts). Never deleted.
  */
 export const signedFormFile = pgTable("signed_form_file", {
   id: uuid("id").primaryKey().defaultRandom(),
   evidenceId: uuid("evidence_id").notNull().references(() => signedFormEvidence.id, { onDelete: "restrict" }),
-  kind: text("kind", { enum: ["sealed_pdf", "certificate_pdf", "audit_log_pdf", "audit_log_json"] }).notNull(),
+  kind: text("kind", { enum: ["sealed_pdf", "certificate_pdf", "audit_log_pdf", "audit_log_json", "portal_record"] }).notNull(),
   position: integer("position").notNull().default(1),     // the item's place, for a document of several items
   itemId: text("item_id"),                                 // Documenso's envelope item, for a sealed PDF
   bytes: bytes("bytes").notNull(),
@@ -1497,7 +1576,7 @@ export const signedFormCopy = pgTable("signed_form_copy", {
   evidenceId: uuid("evidence_id").notNull().references(() => signedFormEvidence.id, { onDelete: "restrict" }),
   parentId: uuid("parent_id").notNull(),                   // parent.id, with no foreign key
   outcome: text("outcome", { enum: ["sending", "sent", "failed", "skipped"] }).notNull().default("sending"),
-  how: text("how", { enum: ["attached", "link"] }),
+  how: text("how", { enum: ["attached", "link", "words"] }), // "words": signed in the portal, the words and who signed in the email itself
   claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
   doneAt: timestamp("done_at", { withTimezone: true }),
 }, (t) => [uniqueIndex("signed_form_copy_uq").on(t.evidenceId, t.parentId)]);
@@ -1816,14 +1895,14 @@ export const messageVersion = pgTable("message_version", {
  * member's form holds it before the post or edit saves, `held_by` names them (and `message_id` the message, for an
  * edit, or null for a new one); the save clears `held_by` and the file belongs to the versions that list it
  * (message_version_file). A held file over 24 hours old is removed by the daily clean-up. `name` is the original name,
- * cut to 200 characters, shown only as text on a page; `type` is what the bytes are (src/lib/messages/file-types.ts).
+ * cut to 200 characters, shown only as text on a page; `type` is what the bytes are (src/lib/files/types.ts).
  */
 export const messageFile = pgTable("message_file", {
   id: uuid("id").primaryKey().defaultRandom(),
   messageId: uuid("message_id").references(() => clubMessage.id, { onDelete: "restrict" }),
   heldBy: uuid("held_by").references(() => staffUser.id, { onDelete: "restrict" }),
   name: text("name").notNull(),
-  type: text("type", { enum: MESSAGE_FILE_TYPES }).notNull(),
+  type: text("type", { enum: FILE_TYPES }).notNull(),
   size: integer("size").notNull(),
   bytes: bytes("bytes").notNull(),
   uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2163,7 +2242,8 @@ export const calendarMail = pgTable("calendar_mail", {
  * what a camera writes about where and when it was taken stripped before it is kept (src/lib/store/photos.ts). Held by
  * the staff member whose Add an item or Change this item form uploaded it (`held_by`) until the item is saved with it;
  * then `held_by` is null and an item names it. A held photo no item names is cleared by the daily clean-up after a day,
- * and a photo an item stops naming is deleted with the save. Served by the portal's own routes, never from elsewhere.
+ * and a photo an item stops naming is deleted with the save. A photo the portal copied from a store plugin's item
+ * (src/lib/store/photo-copy.ts) is saved with its item and never held. Served by the portal's own routes, never from elsewhere.
  */
 export const storePhoto = pgTable("store_photo", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2191,11 +2271,17 @@ export const storeItem = pgTable("store_item", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   photoId: uuid("photo_id").references(() => storePhoto.id, { onDelete: "restrict" }),
+  // Where the photo was copied from, when the portal copied it from the item's source (src/lib/store/photo-copy.ts): an
+  // unchanged address is never fetched again. Null for a photo staff added, and for none. Never sent to a page.
+  photoUrl: text("photo_url"),
   shown: boolean("shown").notNull().default(false),
   place: integer("place").notNull().default(0),
   // Sizes kept in the portal on one item of the source (the store spec's section 9.3, "Sizes here"): its sizes have no
-  // source id of their own, and the catalog's read leaves them as they are.
+  // source id of their own, and the catalog's read leaves them as they are, but for a price that follows (`price_follows`).
   ownSizes: boolean("own_sizes").notNull().default(false),
+  // While its sizes are kept here: the source's price of the item as last read, in cents, for the sizes that follow it.
+  // Null when none was read, or it wasn't above 0; and for any other item, whose own size holds the source's price.
+  sourcePriceCents: integer("source_price_cents"),
   // The store's own description of an item whose words are its source's (section 9.3): blank shows the source's.
   ownDescription: text("own_description").notNull().default(""),
   goneAt: timestamp("gone_at", { withTimezone: true }),
@@ -2209,6 +2295,8 @@ export const storeItem = pgTable("store_item", {
   check("store_item_source_id", sql`(${t.source} = 'portal') = (${t.sourceId} is null)`),
   check("store_item_name_length", sql`char_length(${t.name}) between 1 and 200`),
   check("store_item_description_length", sql`char_length(${t.description}) <= 4000`),
+  check("store_item_photo_url_length", sql`char_length(${t.photoUrl}) <= 1000`),
+  check("store_item_source_price", sql`${t.sourcePriceCents} is null or (${t.sourcePriceCents} > 0 and ${t.sourcePriceCents} <= 10000000)`),
 ]);
 
 /**
@@ -2222,6 +2310,9 @@ export const storeOption = pgTable("store_option", {
   sourceId: text("source_id"),
   name: text("name").notNull(),
   priceCents: integer("price_cents").notNull(),
+  // A size kept here whose price staff left blank: each read sets `price_cents`, still what families pay, to the item's
+  // `source_price_cents` (a read with no price above 0 leaves it).
+  priceFollows: boolean("price_follows").notNull().default(false),
   stock: integer("stock"),
   // The source counts this size's stock (a QuickBooks Inventory item): the catalog's read sets `stock`, and staff can't.
   stockAtSource: boolean("stock_at_source").notNull().default(false),
@@ -2470,6 +2561,48 @@ export const qboStoreInvoice = pgTable("qbo_store_invoice", {
 ]);
 
 /**
+ * What a guardian wrote about one student for trips (docs/superpowers/specs/2026-12-21-health-details-design.md): one
+ * row a student, sealed as one value bound to the student and the family (src/lib/student-health/seal.ts), so the
+ * database alone says only that a guardian answered, and when. `version` is new at every save, so a save made from an
+ * older one is refused. Deleted, never closed: when the student is made inactive or moves family, on the club's date,
+ * and when a guardian asks (src/lib/student-health/delete.ts).
+ */
+export const studentHealth = pgTable("student_health", {
+  studentId: uuid("student_id").primaryKey().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  detailsCiphertext: text("details_ciphertext").notNull(),
+  detailsKeyId: text("details_key_id").notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  checkedBy: uuid("checked_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  version: uuid("version").notNull(),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [index("student_health_family_ix").on(t.familyId)]);
+
+/** The staff an Admin named to read students' health details: a list of people, not a permission, so no role and no Admin has it unasked. Taking one off deletes the row. */
+export const healthReader = pgTable("health_reader", {
+  staffUserId: uuid("staff_user_id").primaryKey().references(() => staffUser.id, { onDelete: "restrict" }),
+  addedBy: uuid("added_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A trip sheet a reader printed: who, when, for which trip and students, and when its copies were destroyed. It holds none of the details. */
+export const healthSheet = pgTable("health_sheet", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tripName: text("trip_name").notNull(),
+  tripOn: date("trip_on").notNull(),
+  tripEndsOn: date("trip_ends_on").notNull(),
+  studentIds: uuid("student_ids").array().notNull(),
+  printedBy: uuid("printed_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  printedAt: timestamp("printed_at", { withTimezone: true }).notNull().defaultNow(),
+  destroyedAt: timestamp("destroyed_at", { withTimezone: true }),
+  destroyedBy: uuid("destroyed_by").references(() => staffUser.id, { onDelete: "restrict" }),
+}, (t) => [
+  check("health_sheet_days", sql`${t.tripEndsOn} >= ${t.tripOn}`),
+  check("health_sheet_destroyed", sql`(${t.destroyedAt} is null) = (${t.destroyedBy} is null)`),
+]);
+
+/**
  * A public calendar from outside the club, a school's or a district's (the outside calendars plugin's:
  * docs/superpowers/specs/2026-12-21-outside-calendars-design.md, section 7). Its address is sealed, since a school's may
  * carry a token; pages, Health and the audit log name its host alone. `shown_at` null: families see none of it.
@@ -2526,3 +2659,65 @@ export const outsideCalendarLeftOut = pgTable("outside_calendar_left_out", {
   title: text("title").notNull(),
   createdAt: created(),
 }, (t) => [primaryKey({ columns: [t.calendarId, t.title] })]);
+
+/** Where a parent's ask for another guardian stands (src/lib/parents/guardian-requests.ts). */
+export const GUARDIAN_REQUEST_STATES = ["waiting", "added", "declined", "taken_back"] as const;
+export type GuardianRequestState = (typeof GUARDIAN_REQUEST_STATES)[number];
+
+/**
+ * A parent's ask for another guardian of their family (docs/superpowers/specs/2026-12-21-guardian-requests-design.md):
+ * the family and who asked, both the session's, and the name and address they typed. It gives nobody anything: staff
+ * add the person (addGuardian()) or decline, or the parent takes it back. `note` is staff's, about a decline, and is
+ * never sent to a parent. The clean-up deletes one 90 days after it was answered or taken back; a waiting one stays.
+ * Nothing here is keyed by a QuickBooks id: a change of company clears nothing.
+ */
+export const guardianRequest = pgTable("guardian_request", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  askedBy: uuid("asked_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  email: text("email").notNull(), // as normalizeEmail() leaves it
+  state: text("state", { enum: GUARDIAN_REQUEST_STATES }).notNull().default("waiting"),
+  note: text("note"),
+  answeredBy: uuid("answered_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  answeredAt: timestamp("answered_at", { withTimezone: true }), // when it stopped waiting, taken back included
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("guardian_request_waiting_uq").on(t.familyId, t.askedBy, t.email).where(sql`${t.state} = 'waiting'`),
+  index("guardian_request_asked_ix").on(t.familyId, t.askedBy, t.createdAt),
+  index("guardian_request_state_ix").on(t.state, t.createdAt),
+  check("guardian_request_state", sql`${t.state} in ('waiting', 'added', 'declined', 'taken_back')`),
+  check("guardian_request_name_length", sql`char_length(${t.name}) between 1 and 100`),
+  check("guardian_request_email_length", sql`char_length(${t.email}) between 3 and 320`),
+  check("guardian_request_answered_at", sql`(${t.state} = 'waiting') = (${t.answeredAt} is null)`),
+  check("guardian_request_answered_by", sql`(${t.state} in ('added', 'declined')) = (${t.answeredBy} is not null)`),
+  check("guardian_request_note", sql`${t.note} is null or ${t.state} = 'declined'`),
+  check("guardian_request_note_length", sql`${t.note} is null or char_length(${t.note}) between 1 and 500`),
+]);
+
+/**
+ * Club files (docs/superpowers/specs/2026-12-22-club-files-design.md): the short list of papers every family can open
+ * all season, such as the handbook, its bytes in the database so a backup carries them. `name` is what families see,
+ * typed by staff; `type` is what the bytes are (src/lib/files/types.ts). `position` is the place in the one list, from 1
+ * at the top. `revision` goes up with each new copy and each change of name, so a press from a page that is out of date
+ * is refused. A new copy replaces the bytes in the same row, the old ones gone; Remove deletes the row.
+ */
+export const clubFile = pgTable("club_file", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  type: text("type", { enum: FILE_TYPES }).notNull(),
+  size: integer("size").notNull(),
+  bytes: bytes("bytes").notNull(),
+  position: integer("position").notNull(),
+  revision: integer("revision").notNull().default(1),
+  addedBy: uuid("added_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  replacedBy: uuid("replaced_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  replacedAt: timestamp("replaced_at", { withTimezone: true }),
+}, (t) => [
+  check("club_file_name_length", sql`char_length(${t.name}) between 1 and 120`),
+  check("club_file_size", sql`${t.size} between 1 and 10485760`),
+  check("club_file_position", sql`${t.position} >= 1`),
+  check("club_file_revision", sql`${t.revision} >= 1`),
+  check("club_file_replaced_by_with_at", sql`(${t.replacedBy} is null) = (${t.replacedAt} is null)`),
+]);

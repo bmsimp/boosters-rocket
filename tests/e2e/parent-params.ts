@@ -5,6 +5,8 @@ import { E2E_BUYOUT } from "./buyout-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_STORE } from "./store-seed";
+import { E2E_PORTAL_FORM } from "./portal-form-seed";
+import { E2E_HEALTH } from "./health-seed";
 
 /**
  * For a page with a dynamic segment: the params to ask for it with, ids from scripts/seed-e2e.ts. `own` is something of
@@ -19,6 +21,8 @@ export const PARAMS: Record<string, DynamicRouteParams> = {
   "/volunteer/check-in/[code]": { own: { code: E2E_VOLUNTEER.openCode }, other: { code: E2E_VOLUNTEER.griddleCode } },
   // The Quetzalcoatl family's signed Travel consent, and the second family's unsigned one (fixed ids in scripts/seed-e2e.ts).
   "/forms/[id]": { own: { id: "e2e00000-0000-4000-8000-000000000001" }, other: { id: "e2e00000-0000-4000-8000-000000000002" } },
+  // The two families' forms signed in the portal (tests/e2e/portal-form-seed.ts).
+  "/forms/[id]/record": { own: { id: E2E_PORTAL_FORM.own }, other: { id: E2E_PORTAL_FORM.other } },
   // Zelda's change of sign-in address asked under the Quetzalcoatl family, and the one asked under her second family.
   "/family/email/[token]": { own: { token: E2E_EMAIL.own.token }, other: { token: E2E_EMAIL.other.token } },
   // Paying instead: a requirement offered to the Quetzalcoatl family, and one asked of the Rivera family alone.
@@ -29,6 +33,8 @@ export const PARAMS: Record<string, DynamicRouteParams> = {
   // A club event: `own` the practice for the group Xochitl is in, `other` the event for a group only the second family's
   // Wolfgang is in, which the Quetzalcoatl family can't open (404).
   "/calendar/[id]": { own: { id: E2E_CALENDAR.practice }, other: { id: E2E_CALENDAR.other } },
+  // Health details: the Quetzalcoatl family's Xochitl, and the second family's Wolfgang, whom that family can't open (404).
+  "/family/health/[studentId]": { own: { studentId: E2E_HEALTH.own }, other: { studentId: E2E_HEALTH.other } },
   // A store item is the club's: `own` one shown, `other` one staff hid (404). An order: the Quetzalcoatl family's paid
   // one, and the Rivera family's, which it can't open (404).
   "/store/[itemId]": { own: { itemId: E2E_STORE.shirt }, other: { itemId: E2E_STORE.hidden } },

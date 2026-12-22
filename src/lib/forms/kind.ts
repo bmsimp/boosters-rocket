@@ -1,5 +1,5 @@
-// How a form requirement is met (v1 spec §10.2): its Documenso document is complete, which is the request's state
-// "complete" and nothing short of it. The entry src/lib/seasons/kinds.ts gives the form kind. Requests name the app's
+// How a form requirement is met (v1 spec §10.2): every guardian it needs has signed it in the portal, or its Documenso
+// document is complete, which is the request's state "complete" and nothing short of it. The entry src/lib/seasons/kinds.ts gives the form kind. Requests name the app's
 // own family and student (stage 2 of the app-owned families spec), so the rule is asked by the app's ids, as the season
 // keeps them, and answers by pairKey(). It reads the requests of the requirements and the families and students it is
 // asked about, and no others: a parent's season passes its own family and students. Imports no staff-only module
@@ -10,6 +10,7 @@ import { db } from "@/lib/db/client";
 import { requirement, signatureRequest } from "@/lib/db/schema";
 import type { AppKindRule } from "@/lib/seasons/kinds";
 import type { Standing } from "@/lib/seasons/progress";
+import { canBeSigned } from "./how";
 import { getFormsConfig } from "./settings";
 import { subjectOfRequest } from "./requests";
 import { STATE_WORDS, isMet, wordsFor } from "./states";
@@ -34,7 +35,7 @@ export const formRule: AppKindRule = {
     if (asked) {
       const [config, settings] = await Promise.all([getFormsConfig(), db.select({ id: requirement.id, form: requirement.form }).from(requirement).where(inArray(requirement.id, ids))]);
       for (const r of requirements) {
-        if (config && settings.find((s) => s.id === r.id)?.form) continue;
+        if (canBeSigned(settings.find((s) => s.id === r.id)?.form, config !== null)) continue;
         for (const subject of r.appliesTo === "family" ? asked.families : asked.students) standings.set(key(r.id, subject), { met: false, words: STATE_WORDS.notReady });
       }
     }

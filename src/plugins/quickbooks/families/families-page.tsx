@@ -7,6 +7,7 @@ import { rosterCounts } from "@/app/staff/(app)/settings/quickbooks/roster-count
 import { Button, Card, DataTable, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column, type Tone } from "@/app/components/ui";
 import { DisconnectedNotice, Freshness } from "@/plugins/quickbooks/families/freshness";
 import { CreateBox, WhatChanges } from "@/plugins/quickbooks/families/changes";
+import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { familiesBeingMade } from "@/plugins/quickbooks/writes/writes";
@@ -77,7 +78,8 @@ export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; ty
   ];
   return (
     <main className="wrap single">
-      <PageHeader title="Roster" lede={<>The club&apos;s {roster?.kind === "flat" ? "members" : "families"}, each beside the QuickBooks customer it&apos;s linked to. A change made in QuickBooks doesn&apos;t change them.</>} />
+      <PageHeader title="Roster" lede={<>The club&apos;s {roster?.kind === "flat" ? "members" : "families"}, each beside the QuickBooks customer it&apos;s linked to. A change made in QuickBooks doesn&apos;t change them.</>}
+        actions={rows.some((r) => r.active) ? <DownloadListButton href="/staff/roster/download" find={typed} /> : undefined} />
 
       {!roster && (
         <Notice tone={page.brokenTypes.length ? "warning" : "info"} title="Nothing to show yet" titleId="roster-none-h">

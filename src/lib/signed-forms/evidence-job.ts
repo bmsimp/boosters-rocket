@@ -8,10 +8,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, asc, count, eq, isNotNull, isNull, lte, min, or, sql } from "drizzle-orm";
-import { db, type Tx } from "@/lib/db/client";
+import { db } from "@/lib/db/client";
 import {
-  family, formWithdrawal, requirement, season, seasonStep, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile,
-  type EvidenceConsent, type EvidenceOriginal, type EvidenceSigner,
+  formWithdrawal, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile,
+  type EvidenceOriginal,
 } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import {
@@ -19,12 +19,12 @@ import {
   type DocumensoConfig,
 } from "@/lib/documenso/client";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
+import { evidenceConsent, evidenceSigners, linksReadable, namesOf } from "@/lib/forms/evidence-names";
 import { FORMS_WORKER, requestRecords, type FormsFailure } from "@/lib/forms/requests";
 import { readDocument } from "@/lib/forms/states";
 import { getFormsConfig, noteApiFailure, noteApiOk } from "@/lib/forms/settings";
 import { sendOwedCopies } from "./copies";
 import { EVIDENCE_LATE_MS, nextEvidenceTry } from "./rules";
-import { recordLinks } from "@/plugins";
 
 export const EVIDENCE_JOB = "forms.evidence";
 /** One wake fetches the evidence of this many forms at most, the longest waiting first. */
@@ -64,46 +64,6 @@ async function fetchEvidence(config: DocumensoConfig, row: RequestRow): Promise<
   }
 }
 
-/**
- * Whether the request's links can be read now. While QuickBooks is connected to a company other than the roster's,
- * every lookup through a link answers nothing though the links exist (recordsCompany() is null while the roster names a
- * company), so a record with no link can't be told from one whose link can't be read: nothing is kept then
- * (`other_company`), and the job tries again later. Otherwise the links are read in the roster's company, or there is
- * no company at all (the roster names none: a club with no accounting system), and a record with no link is no reason
- * to wait.
- */
-async function linksReadable(tx?: Tx): Promise<{ readable: false } | { readable: true; realmId: string | null }> {
-  const [source, company] = await Promise.all([recordLinks().rosterSource(tx), recordLinks().recordsCompany(tx)]);
-  if (source !== null && company !== source) return { readable: false };
-  return { readable: true, realmId: source };
-}
-
-type Names = { formTitle: string; seasonName: string | null; familyName: string | null; subjectKind: "family" | "student"; realmId: string | null; familyQboId: string | null; subjectQboId: string | null };
-
-/**
- * The names as they are now, kept with the evidence as they were: the form's title, its season, the family (the app's
- * record of it, named from the roster). And the QuickBooks customers of the request's family and student records, in
- * the roster's company, which the evidence keeps as its own copies of whose form it was (family_qbo_id,
- * subject_qbo_id), each null when that record has no link; with them the company (realm_id), kept only with the
- * family's copy. A QuickBooks id is never kept without its company, so a family with no link keeps no copy at all,
- * whatever its student's link. Read in the store's own transaction, which holds the roster lock shared (storeEvidence()):
- * every write of a link holds it exclusively (a staff roster write's changeOwnRecord() under lockRosterAs(), "Create a
- * family from this" and "Create in QuickBooks and link", the change of company's clear), so a link made at that moment
- * is either in these copies or made after the evidence is kept, never missed or half-seen. Throws
- * EvidenceNotStored("other_company") when the links can't be read.
- */
-async function namesOf(tx: Tx, row: RequestRow): Promise<Names> {
-  const links = await linksReadable(tx);
-  if (!links.readable) throw new EvidenceNotStored("other_company");
-  const [r] = await tx.select({ title: requirement.title, seasonName: season.name }).from(requirement)
-    .innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId)).where(eq(requirement.id, row.requirementId));
-  const [mine] = await tx.select({ name: family.name }).from(family).where(eq(family.id, row.familyId));
-  const familyQboId = links.realmId === null ? null : await recordLinks().customerOfFamily(row.familyId, tx);
-  const subjectQboId = familyQboId === null ? null : row.studentId === null ? familyQboId : await recordLinks().customerOfStudent(row.studentId, tx);
-  return { formTitle: r?.title ?? "Form", seasonName: r?.seasonName ?? null, familyName: mine?.name ?? null, subjectKind: row.studentId === null ? "family" : "student",
-    realmId: familyQboId === null ? null : links.realmId, familyQboId, subjectQboId };
-}
-
 const shown = (f: Pick<Fetched, "kind" | "position" | "sha256"> & { size: number }) => ({ kind: f.kind, position: f.position, sha256: f.sha256, size: f.size });
 
 export type StoreOutcome = "stored" | "same" | "mismatch" | "gone";
@@ -133,9 +93,10 @@ export async function storeEvidence(row: RequestRow, got: Evidence, at: Date = n
     // The roster lock, shared, before the request row: the order a move's follow-ups take (under the roster lock, then
     // the requests), so the two never deadlock; and no link is written while it is held (namesOf()).
     await tx.execute(sql`select pg_advisory_xact_lock_shared(${RECORDS_LOCK})`);
-    // The company and the customers as they are now (namesOf() throws while the links can't be read; runEvidenceJob()
+    // The company and the customers as they are now (namesOf() answers null while the links can't be read; runEvidenceJob()
     // checks that before fetching anything, and this is the last word). Null with no link: never filled in later.
     const names = await namesOf(tx, row);
+    if (names === null) throw new EvidenceNotStored("other_company");
     const realmId = names.realmId;
     const [current] = await tx.select().from(signatureRequest).where(eq(signatureRequest.id, row.id)).for("update");
     if (!current || current.state !== "complete" || current.envelopeId !== row.envelopeId) return "gone";
@@ -158,14 +119,13 @@ export async function storeEvidence(row: RequestRow, got: Evidence, at: Date = n
         after: { requestId: row.id, envelopeId: row.envelopeId, differs, keptFirst: true } }, tx);
       return "mismatch";
     }
-    const signers: EvidenceSigner[] = current.signers.map((s) => ({ parentId: s.parentId || null, name: s.name, email: s.email, signedAt: s.signedAt }));
-    const consent: EvidenceConsent[] = consents.map((c) => ({ parentId: c.parentId, name: c.parentName, email: c.parentEmail, textVersion: c.textVersion,
-      agreedAt: c.agreedAt.toISOString(), ip: c.ip, userAgent: c.userAgent }));
+    const signers = evidenceSigners(current);
+    const consent = consents.map(evidenceConsent);
     const [evidence] = await tx.insert(signedFormEvidence).values({
       requestId: row.id, realmId, requirementId: row.requirementId, familyQboId: names.familyQboId, subjectQboId: names.subjectQboId, subjectKind: names.subjectKind,
       familyId: current.familyId, studentId: current.studentId,
       formTitle: names.formTitle, familyName: names.familyName, subjectName: current.subjectName, seasonName: names.seasonName,
-      envelopeId: current.envelopeId!, templateId: current.templateId, templateUpdatedAt: current.templateUpdatedAt, signers, consents: consent, originals: got.originals,
+      signedIn: "documenso", envelopeId: current.envelopeId!, templateId: current.templateId, templateUpdatedAt: current.templateUpdatedAt, signers, consents: consent, originals: got.originals,
       completedAt: got.completedAt ?? current.completedAt, storedAt: at,
     }).returning({ id: signedFormEvidence.id });
     await tx.insert(signedFormFile).values(got.files.map((f) => ({ evidenceId: evidence!.id, kind: f.kind, position: f.position, itemId: f.itemId, bytes: f.bytes, size: f.bytes.byteLength, sha256: f.sha256 })));

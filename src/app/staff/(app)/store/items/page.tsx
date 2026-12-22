@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
  * With the store in the club's books (QuickBooks, section 9, slice Q1: the plugin's `store.catalog` with
  * `portalAdditions`): Items from QuickBooks, each with its category and sales tax (`store.itemFacts`); Create an item
  * in QuickBooks, the page's main press (`store.createItem`); Read items from QuickBooks; each row's Change store details
- * (photo, sizes and stock); Group as sizes in bulk, and Ungroup on a group's row; and the items from before the store
+ * (photo, sizes and stock) and Change in QuickBooks (`store.changeItem`); Group as sizes in bulk, and Ungroup on a group's row; and the items from before the store
  * moved into the books, each with Create it in QuickBooks. It shows no family's data.
  */
 export default async function StoreItemsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -44,6 +44,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const details = adds ? new Map((await itemsForDetails()).map((e) => [e.id, e])) : new Map<string, DetailItem>();
   const facts: Map<string, StoreItemFacts> = adds && w.kind === "provider" ? await (w.plugin.slots["store.itemFacts"]?.(items.flatMap(factIds)) ?? Promise.resolve(new Map())) : new Map();
   const create = adds && w.kind === "provider" ? w.plugin.slots["store.createItem"] : undefined;
+  const changeAtSource = adds && w.kind === "provider" ? await (w.plugin.slots["store.changeItem"]?.({ itemIds: items.map((i) => i.id), e: ctx.effective }) ?? Promise.resolve(new Map())) : new Map();
   const before = adds ? await itemsFromBefore() : [];
   const createMain = create ? await create.drawer({ from: null, e: ctx.effective }) : null;
   const createFrom = create ? new Map(await Promise.all(before.map(async (b) => [b.id, await create.drawer({ from: b, e: ctx.effective })] as const))) : new Map();
@@ -76,7 +77,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "item", header: "Item", rowHeader: true, cell: (i) => (
       <span className="store-item-cell">
         {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session */}
-        {i.photoId ? <img className="store-thumb" src={`/staff/store/photos/${i.photoId}`} alt="" /> : <span className="store-thumb" aria-hidden="true"><BagIcon size={20} /></span>}
+        {i.photoId ? <img className="store-thumb" src={`/staff/store/photos/${i.photoId}`} alt="" loading="lazy" /> : <span className="store-thumb" aria-hidden="true"><BagIcon size={20} /></span>}
         <span>{i.name}{categoriesOf(i).length > 0 && <span className="when">{categoriesOf(i).join(", ")}</span>}</span>
       </span>
     ) },
@@ -93,7 +94,8 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "actions", header: "Actions", quiet: true, cell: (i) => {
       const d = i.sizes > 0 ? details.get(i.id) : undefined; // a group whose items are all gone has only Ungroup
       const at = shown.findIndex((s) => s.id === i.id);
-      if (!d && (filtered || at < 0) && i.sizesAre !== "group") return null;
+      const change = changeAtSource.get(i.id);
+      if (!d && !change && (filtered || at < 0) && i.sizesAre !== "group") return null;
       const moves = !filtered && at >= 0 && shown.length > 1 ? <>
           {at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
           {at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
@@ -101,6 +103,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       return (
         <span className={`row-actions store-row-buttons${adds ? " store-row-stack" : ""}`}>
           {d && <ChangeDetails item={d} books={books} />}
+          {change}
           {i.sizesAre === "group" && <Ungroup name={i.name} shown={i.shown} empty={i.sizes === 0} act={ungroupItemAction.bind(null, i.id)} />}
           {adds ? moves && <span className="row-actions">{moves}</span> : moves}
         </span>
@@ -230,11 +233,11 @@ function ChangeItem({ item, product }: { item: EditItem; product?: ProductStart 
 function ChangeDetails({ item, books }: { item: DetailItem; books: string }) {
   return (
     <Drawer param="details" value={item.id} label={<>Change store details<span className="visually-hidden">: {item.name}</span></>} title={item.name} variant="tonal" size="sm"
-      description={item.sizesAre === "here" ? `Its name and sales tax come from ${books}. Its description, sizes, prices and stock are kept here.`
+      description={item.sizesAre === "here" ? `Its name and sales tax come from ${books}. Its description, sizes, stock and filled-in prices are kept here.`
         : item.sizesAre === "group" ? `Each size's price and sales tax come from ${books}. Here you change the description, photo, size names and any stock kept here.`
         : item.sizes.some((s) => s.atSource) ? `Its name, price, sales tax and stock come from ${books}. Here you add a description, photo and sizes.`
         : `Its name, price and sales tax come from ${books}. Here you add a description, photo, sizes and stock.`}>
-      <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} details={{ sizesAre: item.sizesAre, booksName: books, booksOf: possessive(books) }}
+      <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} details={{ sizesAre: item.sizesAre, booksName: books, booksOf: possessive(books), booksPrice: item.sourcePriceCents === null ? null : formatMoney(item.sourcePriceCents) }}
         label="Save store details" busyLabel="Saving…" save={saveDetailsAction.bind(null, item.id)} />
     </Drawer>
   );

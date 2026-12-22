@@ -289,8 +289,8 @@ describe("Home", () => {
     const html = await renderPage(ParentHome);
     // The season ruler, the club's messages (A hasn't read the one message seedTwoFamilies() posts), then the sections
     // in the order a phone shows them: To do, the club store's card (the store spec's slice C1, while the club has a
-    // store: on a phone it is the store's way in), Coming up (the calendar's slice C2), the students, the total owed, the details.
-    expect([...html.matchAll(/<section class="([^"]+)"/g)].map((m) => m[1])).toEqual(["season", "box box-tonal home-messages", "home-todo", "box", "home-coming-up", "home-students", "box money", "box details-box"]);
+    // store: on a phone it is the store's way in), Coming up (the calendar's slice C2), the students, the club's files, the total owed, the details.
+    expect([...html.matchAll(/<section class="([^"]+)"/g)].map((m) => m[1])).toEqual(["season", "box box-tonal home-messages", "home-todo", "box", "home-coming-up", "home-students", "home-files", "box money", "box details-box"]);
     // The family's name stands once, as the page's heading (the Display link's label and the details hold the parent's own name).
     expect(html.split("Alderquist Family")).toHaveLength(2);
     // The open invoices are To do's first rows, each with a compact Pay: the soonest-due one primary, the others secondary.
@@ -392,6 +392,7 @@ describe("Home", () => {
 
   it("layered with no student type: the portal's students are listed, and a family with none has no students section", async () => {
     const { a, b } = await seedTwoFamilies();
+    await db.delete(setting).where(eq(setting.key, "student_health")); // the plain list: with health details on, Family gives each student a card
     await storeShape(NO_STUDENT_TYPE);
     asParent(a.identity);
     for (const page of [ParentHome, FamilyPage]) {
@@ -549,7 +550,12 @@ describe("Family", () => {
     asParent(a.identity);
     const html = await renderPage(FamilyPage);
     expect(html).toContain(`<h1 class="page-title">Alderquist Family</h1>`);
-    for (const name of A_STUDENTS) expect(html).toContain(`<span class="list-title">${name}</span>`);
+    // Each student in a card of their own while the club keeps health details, with the way to theirs; else a plain list.
+    for (const name of A_STUDENTS) expect(html).toMatch(new RegExp(`<h2[^>]*>${name}</h2>`));
+    await db.delete(setting).where(eq(setting.key, "student_health"));
+    const off = await renderPage(FamilyPage);
+    for (const name of A_STUDENTS) expect(off).toContain(`<span class="list-title">${name}</span>`);
+    expect(off).not.toContain("/family/health/");
     expect(html).toContain(`<dd class="num">${FAMILY_A.parent.phone}</dd>`);
     expect(html).toContain("Your account");
     // The sign-in email is shown once on the page, in Your account beside how it is used; Your details has the name.
@@ -710,6 +716,7 @@ describe("with no books", () => {
 
   it.each(LEFT_BEHIND)("%s: Home and Family list the family's active students, and no one else's", async (_, shape) => {
     const { a, b } = await seedTwoFamilies();
+    await db.delete(setting).where(eq(setting.key, "student_health")); // the plain list: with health details on, Family gives each student a card
     await turnOff(shape);
     await db.update(student).set({ active: false }).where(eq(student.name, A_STUDENTS[1]!));
     asParent(a.identity);

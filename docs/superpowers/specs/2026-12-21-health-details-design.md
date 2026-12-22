@@ -1,9 +1,9 @@
 # Students' health details for trips — design
 
-**Status:** approved by the owner on 2026-12-21, with every recommendation in section 13, to be built now. Nothing in it is built yet.
+**Status:** approved by the owner on 2026-12-21, with every recommendation in section 13, built on 2026-12-22 (issue #306), all five slices. `docs/agents/student-health.md` describes the code.
 **Asked for by:** the owner, on 2026-12-21 (issue #261, question 3; issue #270).
 **Mock:** `design/mocks/health-details/index.html` (open it from a checkout).
-**Overrides, once built:** "medical forms" in the lists of what isn't in v1 (`PRODUCT.md`, and section 2 of the v1 spec).
+**Overrides:** "medical forms" in the lists of what isn't in v1 (`PRODUCT.md`, and section 2 of the v1 spec).
 **It may be built before a lawyer has answered section 9, but no family uses it until then.** The switch in section 3 holds the portal to that.
 **Not for the pilot:** #204 waits for none of this.
 

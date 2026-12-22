@@ -67,6 +67,7 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
   "/volunteer/check-in/[code]": (family) => ({ code: family.volunteer!.code }),
   // The family's own request for a form that is signed and finished: its page shows what is stored, and asks Documenso nothing.
   "/forms/[id]": (family) => ({ id: family.forms!.ids.complete }),
+  "/forms/[id]/record": (family) => ({ id: family.forms!.portal.id }),
   // The link mailed to the address the parent asked to change to: their own pending request. Opening it changes nothing.
   "/family/email/[token]": (family) => ({ token: family.emailChange!.token }),
   // The family's own volunteer requirement with a buy-out: its page shows the buy-out's state and amount, never the other's.
@@ -77,6 +78,8 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
   "/messages/from/[staffId]": (family) => ({ staffId: family.messages!.staffId }),
   // The club event for a group only this family's student is in: the other family's is Not found.
   "/calendar/[id]": (family) => ({ id: family.calendar!.groupEventId }),
+  // The family's own student's health details: another family's student is Not found.
+  "/family/health/[studentId]": (family) => ({ studentId: family.health!.studentId }),
 };
 
 /** Pages that show nothing about the family, and why. Everything else must show at least one of its own family's markers. */
@@ -86,6 +89,7 @@ const NO_FAMILY_DATA: Record<string, string> = {
   // shows as "New" and nothing more.
   "/messages": "The club's messages, the same for every family, with New on those this parent hasn't opened.",
   "/messages/[id]": "One club message, the same for every family.",
+  "/files": "The club's files, the same for every family.",
   "/messages/from/[staffId]": "A staff member's name, contact email and messages, the same for every family.",
 };
 
@@ -96,13 +100,18 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // And the club's messages: A hasn't read the one message (a card, with its title), B has (the quiet line alone).
   // And Coming up (the calendar's slice C2): the family's next dates, the club's Everyone event among them, and the way to Calendar.
   "/": (family) => [`${family.spec.family.name}</h1>`, ...rosterOf(family), ...moneyMarkers(family.spec, "open"), ...family.season!.home, ...family.messages!.home,
-    "Coming up", family.calendar!.page[0]!, 'href="/calendar"'],
+    "Coming up", family.calendar!.page[0]!, 'href="/calendar"', family.clubFile!.name, 'href="/files"'],
   "/messages": (family) => [family.messages!.title],
+  // The club's one file, with the way to open it, and never who on the staff added it.
+  "/files": (family) => [family.clubFile!.name, `href="/files/${family.clubFile!.id}"`],
   // The Everyone event and the family's own group's event, each a link to its page, and the family's name.
   "/calendar": (family) => [family.spec.family.name, ...family.calendar!.page, `href="/calendar/${family.calendar!.groupEventId}"`],
   // The family's own group's event: its title and its group, by name.
   "/calendar/[id]": (family) => [...family.calendar!.markers],
-  "/family": (family) => rosterOf(family),
+  // And the parent's own requests for another guardian: the waiting one and how the declined one was answered.
+  // While the club keeps health details, each student has the way to theirs, and nothing of what they hold.
+  "/family": (family) => [...rosterOf(family), ...family.requests!.page, `href="/family/health/${family.health!.studentId}"`],
+  "/family/health/[studentId]": (family) => family.health!.page,
   // The family's name, every invoice's number and amount, the total, and the address behind the Pay button.
   "/payments": (family) => [family.spec.family.name, ...moneyMarkers(family.spec)],
   // Every step of the current season, the family's own requirements among them, and its students by name.
@@ -126,6 +135,7 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // The address the parent signs in with now, and, since the sign-in release's slice SI-5a, what comes before the new
   // address: the seeded parents have no password yet, so the offer of a link to choose one.
   "/family/email": (family) => [family.spec.parent.email, "Email me a link to choose a password"],
+  "/forms/[id]/record": (family) => ["Band room rules", "We will leave the band room as we found it.", family.spec.parent.name, family.forms!.portal.typedName, "Print the signed form"],
   "/forms/[id]": (family) => ["Uniform agreement", family.spec.students[1]!.name, "nothing more to do for this form", `${family.spec.parent.name} (you)`],
 };
 /** The family as the roster cache has it: its name, its students, and the parent's own name, address and number. */
@@ -198,6 +208,9 @@ describe("one family never sees another's data on a parent page", () => {
       for (const words of MUST_SHOW[route]?.(viewer) ?? []) expect(outcome.html, `${file} for ${viewer.spec.family.name}`).toContain(words);
       // What staff wrote for staff (a waiver's reason) reaches no parent page, the family's own included.
       for (const words of viewer.season!.staffOnly) expect(outcome.html, `${file} shows ${viewer.spec.family.name} a note that is for staff only`).not.toContain(words);
+      // What a family wrote about a student's health is on that student's own page, and on no other.
+      const here = route === "/family/health/[studentId]" ? viewer.health!.page : [];
+      expect(markersIn(outcome.html, viewer.health!.words.filter((w) => !here.includes(w))), `${file} shows a student's health details`).toEqual([]);
     });
 
     it.runIf(isDynamic(route))("shows nothing when asked for the other family's ids in the address", async () => {

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, jobRun, requirement, season, seasonStep } from "@/lib/db/schema";
 import { lastWake } from "@/lib/jobs/runner";
@@ -15,6 +15,7 @@ import { oldAddressPasskeys } from "@/lib/parents/signin-reset";
 import { OLD_PASSKEYS_COPY } from "@/lib/parents/old-passkeys-copy";
 import { BREACH_TIMEOUT_MS, type BreachNotChecked } from "@/lib/parents/breach-check";
 import { apiFailing as formsApiFailing, formsSummary } from "@/lib/forms/settings";
+import { templateOf } from "@/lib/forms/how";
 import { formsWaiting } from "@/lib/forms/job";
 import { evidenceHealth } from "@/lib/signed-forms/evidence-job";
 import { lastDueReminders } from "@/lib/seasons/due-reminders";
@@ -28,6 +29,8 @@ import { AGENT_LATE_MS, agentBeat, backupRows, sizeWords, type AgentBeat, type B
 import { readOffsite } from "@/lib/backups/offsite";
 import { storeWhere } from "@/lib/store/where";
 import { storeJobMark } from "@/lib/store/job";
+import { HEALTH_MARK } from "@/lib/student-health/job";
+import { storedHealth } from "@/lib/student-health/state";
 import { paceState } from "@/lib/store/pace";
 import { BUILD_VERSION } from "./version";
 import { env } from "@/env";
@@ -42,7 +45,7 @@ import { env } from "@/env";
 export type HealthState = "ok" | "attention" | "off";
 export type HealthLine = {
   key: "database" | "worker" | "cleanup" | "quickbooks" | "money" | "mail" | "forms" | "parents" | "due_reminders" | "backup" | "version"
-    | "buyout_check" | "volunteer_reminders" | "volunteer_waitlist" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "staff_signin" | "push" | "square" | "email_words" | "outside_calendars";
+    | "buyout_check" | "volunteer_reminders" | "volunteer_waitlist" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "staff_signin" | "push" | "square" | "email_words" | "student_health" | "outside_calendars";
   title: string;
   /** "ok": working. "attention": something a person should look at. "off": not set up or switched off, which may be by choice. */
   state: HealthState;
@@ -171,7 +174,7 @@ const bytesWords = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n
 export async function healthReport(now: Date = new Date()): Promise<HealthLine[]> {
   // The database first, on its own: if it can't answer, nothing below can be read, and the page says so.
   await db.execute(sql`select 1`);
-  const [wake, [cleanup], mail, parents, backup, signins, forms, waiting, untemplated] = await Promise.all([
+  const [wake, [cleanup], mail, parents, backup, signins, forms, waiting, seasonForms] = await Promise.all([
     lastWake(),
     db.select().from(jobRun).where(eq(jobRun.job, CLEANUP_JOB)).orderBy(desc(jobRun.id)).limit(1),
     mailSummary(), getParentSettings(), lastBackup(),
@@ -180,9 +183,9 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
       .where(and(inArray(auditLog.action, ["signin.code_sent", "signin"]), gte(auditLog.at, new Date(now.getTime() - SIGNIN_ADDRESS_LOOKBACK_MS))))
       .orderBy(desc(auditLog.id)).limit(20),
     formsSummary(), formsWaiting(now),
-    // Form requirements of the current season that have no template: parents read "not ready" for them.
-    db.select({ id: requirement.id }).from(requirement).innerJoin(seasonStep, eq(requirement.stepId, seasonStep.id)).innerJoin(season, eq(seasonStep.seasonId, season.id))
-      .where(and(eq(season.isCurrent, true), eq(requirement.kind, "form"), isNull(requirement.form))),
+    // The current season's forms: which are signed in the portal, which have no words or template yet (parents read "not ready" for them).
+    db.select({ form: requirement.form }).from(requirement).innerJoin(seasonStep, eq(requirement.stepId, seasonStep.id)).innerJoin(season, eq(seasonStep.seasonId, season.id))
+      .where(and(eq(season.isCurrent, true), eq(requirement.kind, "form"))),
   ]);
   const lines: HealthLine[] = [];
 
@@ -253,7 +256,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
     ...(evidence.mismatches > 0 ? [`${evidence.mismatches === 1 ? "1 signed form" : `${evidence.mismatches} signed forms`} came back from Documenso with a different file than the one kept. The first copy is kept; the audit log has the details (forms.evidence.mismatch).`] : []),
   ];
   if (forms.origin === null && evidence.waiting + evidence.mismatches === 0) {
-    lines.push({ key: "forms", title: "Forms (Documenso)", state: "off", word: "Not set up", says: "Not set up. Parents read that forms aren't ready to sign yet; nothing else changes for them.", times: [], notes: [], fix: formsFix });
+    lines.push({ key: "forms", title: "Forms (Documenso)", state: "off", word: "Not set up", says: seasonForms.some((r) => templateOf(r.form)) ? "Not set up. A form signed in Documenso can't be signed until it is; one signed in the portal needs no service." : "Not set up. Forms signed in the portal don't need it.", times: [], notes: [], fix: formsFix });
   } else {
     const apiFailing = formsApiFailing(forms.status);
     const notes: string[] = [];
@@ -261,7 +264,8 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
     if (waiting.sealingLate > 0) notes.push(`${waiting.sealingLate === 1 ? "1 form was" : `${waiting.sealingLate} forms were`} signed by everyone more than an hour ago and Documenso still hasn't finished the signed copy. Check Documenso on its server: its signing certificate, and its timestamp service if one is set.`);
     if (!forms.webhookSecretSaved) notes.push("No webhook secret is made, so Documenso can't tell the portal when a form is signed. The portal still asks every few minutes.");
     notes.push(...evidenceNotes);
-    if (untemplated.length > 0) notes.push(`${untemplated.length === 1 ? "1 form requirement" : `${untemplated.length} form requirements`} of the current season ${untemplated.length === 1 ? "has" : "have"} no template attached, so parents read that ${untemplated.length === 1 ? "it isn't" : "they aren't"} ready.`);
+    const unwritten = seasonForms.filter((r) => r.form === null).length;
+    if (unwritten > 0) notes.push(`${unwritten === 1 ? "1 form requirement" : `${unwritten} form requirements`} of the current season ${unwritten === 1 ? "isn't" : "aren't"} written yet, so parents read that ${unwritten === 1 ? "it isn't" : "they aren't"} ready.`);
     const verdict: Verdict = forms.origin === null ? { state: "attention", word: "Needs attention", says: "Forms aren't set up any more, but signed forms still wait to have their evidence kept, or a kept file was found changed." }
       : !forms.tokenReadable ? { state: "attention", word: "Needs attention", says: "The saved API token can't be opened with this server's encryption key. Enter it again in Forms settings." }
       : apiFailing ? { state: "attention", word: "Needs attention", says: "The last call to Documenso failed. Parents can't open a form to sign until it answers again." }
@@ -360,9 +364,28 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
 
   const storeLine = await storeHealthLine();
   if (storeLine) lines.push(storeLine);
+  const healthDetails = await studentHealthLine();
+  if (healthDetails) lines.push(healthDetails);
 
   lines.push({ key: "version", title: "Version", state: "ok", word: "", says: `Running ${BUILD_VERSION}.`, times: [], notes: [], fix: null });
   return lines;
+}
+
+/**
+ * Students' health details (src/lib/student-health/job.ts), only while the club keeps them, or while the worker's last
+ * look failed: it deletes them on the club's date and seals them again after a change of the server's key. It names no
+ * student and says nothing of who has added any.
+ */
+async function studentHealthLine(): Promise<HealthLine | null> {
+  const [s, mark] = await Promise.all([storedHealth(), readMark(HEALTH_MARK)]);
+  const failing = failedLast(mark);
+  if (!s.on && !failing) return null;
+  const locked = mark?.failure?.kind === "some_failed" ? mark.failure.count : 0;
+  const verdict: Pick<HealthLine, "state" | "word" | "says"> = failing
+    ? { state: "attention", word: "Needs attention", says: locked > 0 ? `${locked === 1 ? "One student's health details" : `${locked} students' health details`} can't be opened with this server's encryption key.`
+      : "The last look at students' health details stopped with an error, so they may not be deleted on their date. It's tried again every minute." }
+    : mark?.okAt ? { state: "ok", word: "Working", says: "The worker deletes everyone's on the club's date." } : { state: "off", word: "Not run yet", says: "The worker hasn't looked at them yet." };
+  return { key: "student_health", title: "Students' health details", ...verdict, times: [{ label: "Last looked at", at: mark?.okAt ?? null }], notes: [], fix: { href: "/staff/settings/student-health", label: "Open Student health details" } };
 }
 
 /**

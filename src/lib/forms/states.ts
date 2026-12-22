@@ -1,5 +1,6 @@
 /**
  * The states of a form to be signed, and the words for each (v1 spec §9.2, as the Documenso verification changed it).
+ * A form signed in the portal is only ever not opened, waiting for another guardian, or complete (./sign-here.ts).
  * Pure: what Documenso's API says about a document goes in, the portal's state comes out. A webhook's own words are
  * never read here; neither is the signing frame's "completed" message, which only means one guardian finished.
  */
@@ -11,7 +12,7 @@ export type { SignatureRequestState };
 /** What a parent reads for each state. A form is done only when it reads "Signed". */
 export const STATE_WORDS = {
   notSigned: "Not signed yet",
-  waitingOther: "Waiting for the other guardian",
+  waitingOther: "Waiting for another guardian",
   sealing: "Signed, being finished",
   complete: "Signed",
   declined: "Declined",
@@ -32,7 +33,7 @@ export function wordsFor(state: SignatureRequestState, signers: readonly Pick<Re
   return STATE_WORDS.notSigned;
 }
 
-/** Only a document Documenso has sealed meets the requirement (verification, section 5 point 6). */
+/** Only a document Documenso has sealed (verification, section 5 point 6), or a form every guardian it needed has signed in the portal, meets the requirement. */
 export const isMet = (state: SignatureRequestState): boolean => state === "complete";
 /** States the worker keeps asking Documenso about: a document is out and not finished. */
 export const UNFINISHED: readonly SignatureRequestState[] = ["waiting", "signed"];

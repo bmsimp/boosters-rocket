@@ -1,4 +1,5 @@
 import type { HomeLine } from "@/plugins/types";
+import { waitingRequests } from "@/lib/parents/guardian-request-answers";
 import { formsToChase, shiftsToFill, SOON_DAYS } from "@/lib/staff-home/today";
 import { Card, List, ListRow, LinkButton, StateWords, type Tone } from "@/app/components/ui";
 
@@ -14,12 +15,15 @@ type Item = { key: string; words: string; detail: string; href: string; link: st
  * waiting the box says so in one calm line. `plugin`: the lines the plugins that are on add (the `staff.homeLines` slot,
  * stage 5's slice P3: QuickBooks' changes on their way), first, as they were before the slot.
  */
-export async function TodayBox({ plugin, forms, shifts }: { plugin: HomeLine[]; forms: boolean; shifts: boolean }) {
-  const [chase, fill] = await Promise.all([
+export async function TodayBox({ plugin, requests, forms, shifts }: { plugin: HomeLine[]; requests: boolean; forms: boolean; shifts: boolean }) {
+  const [asked, chase, fill] = await Promise.all([
+    requests ? waitingRequests() : 0,
     forms ? formsToChase() : null,
     shifts ? shiftsToFill() : null,
   ]);
   const items: Item[] = plugin.map(({ late, ...l }) => ({ ...l, ...(late ? { tone: "late" as const } : {}) }));
+  if (asked > 0) items.push({ key: "requests", words: asked === 1 ? "1 request from a family is waiting" : `${asked} requests from families are waiting`,
+    detail: "A parent asked the club to add another guardian.", href: "/staff/roster/requests", link: "Open Requests" });
   if (chase && chase.dueSoon.forms > 0) items.push({ key: "due", words: `${count(chase.dueSoon.unsigned, "form", "forms")} still to sign, due within ${SOON_DAYS} days or already due`,
     detail: `${chase.dueSoon.forms === 1 ? "One of this season's forms" : `${chase.dueSoon.forms} of this season's forms`}. "Remind now" emails the guardians who haven't signed.`, href: "/staff/forms", link: "Open Signed forms" });
   if (chase && chase.sealingLate > 0) items.push({ key: "sealing", words: `${count(chase.sealingLate, "form", "forms")} signed but not yet finished by Documenso`,

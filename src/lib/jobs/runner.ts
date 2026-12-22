@@ -18,6 +18,7 @@ import { sendOffsiteCopies } from "@/lib/backups/offsite";
 import { PUSH_JOB, sendPushes } from "@/lib/push/queue";
 import { preparePushKeys } from "@/lib/push/keys";
 import { STORE_JOB, runStoreJob } from "@/lib/store/job";
+import { HEALTH_JOB, HEALTH_MARK, runHealthJob } from "@/lib/student-health/job";
 
 export const OFFSITE_JOB = "backups.offsite_copy";
 
@@ -152,6 +153,17 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (store) ran.push({ job: STORE_JOB, ok: store.ok });
   } catch {
     ran.push({ job: STORE_JOB, ok: false });
+  }
+  // Students' health details (src/lib/student-health/job.ts): deleted on the club's date, and sealed again after a change
+  // of the server's key. Guarded the same way; in this wake's answer only when it did something or something failed.
+  try {
+    const h = await runHealthJob(now);
+    // For the Health page. Every row is looked at each time, so a look that finds none unreadable clears the last one that did.
+    await markJob(HEALTH_MARK, { counts: { looked: 1, deleted: h.deleted, resealed: h.resealed }, failed: h.unreadable });
+    if (h.deleted + h.resealed + h.unreadable > 0) ran.push({ job: HEALTH_JOB, ok: h.unreadable === 0 });
+  } catch {
+    await markJob(HEALTH_MARK, "threw");
+    ran.push({ job: HEALTH_JOB, ok: false });
   }
   // The jobs of the plugins that are on (stage 5's slice P3), after the core's: QuickBooks' take-in of contact details,
   // token refresh, roster read, write queue, read of every family's invoices and buy-out check, while it is on

@@ -216,6 +216,7 @@ export const quickbooks = {
         left: async (tx, before, answer) => (await import("@/plugins/quickbooks/store/counts")).countsLeft(tx, before, answer),
         fresh: async (ids) => (await import("@/plugins/quickbooks/store/counts")).freshCounts(ids),
       },
+      changedSince: async (tx, scope, at) => (await import("@/plugins/quickbooks/store/catalog")).changedSince(tx, scope, at),
       problem: async () => (await import("@/plugins/quickbooks/store/catalog")).booksProblem(),
       manageUrl: "https://qbo.intuit.com/app/items",
       portalAdditions: true,
@@ -228,6 +229,7 @@ export const quickbooks = {
       drawer: async (o) => (await import("@/plugins/quickbooks/store/create-drawer")).CreateItemDrawer(o),
       open: async (o) => (await import("@/plugins/quickbooks/store/open-creates")).OpenItemCreates(o),
     },
+    "store.changeItem": async (o) => (await import("@/plugins/quickbooks/store/change-drawer")).changePresses(o),
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/quickbooks/store/writes")).beginStoreCheckout(order),
       offers: async (ask, tx) => (await import("@/plugins/quickbooks/store/writes")).storeOffers(ask, tx),

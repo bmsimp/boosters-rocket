@@ -12,11 +12,12 @@ export const NOT_A_PHOTO = "That isn't a JPEG or PNG photo, so it can't be added
 
 /**
  * Whether an upload may be kept as an item's photo, and the bytes to keep: at most STORE_PHOTO_MAX_BYTES, a JPEG or a
- * PNG by its bytes that reads through to its end, with its camera data taken out.
+ * PNG by its bytes that reads through to its end, with its camera data taken out. `turn`: keep which way up a JPEG is,
+ * for a photo copied from a store service (an upload was already redrawn upright by the form).
  */
-export function checkPhoto(bytes: Uint8Array): PhotoCheck {
+export function checkPhoto(bytes: Uint8Array, o: { turn?: boolean } = {}): PhotoCheck {
   if (bytes.byteLength === 0) return { ok: false, error: "That photo is empty." };
   if (bytes.byteLength > STORE_PHOTO_MAX_BYTES) return { ok: false, error: "That photo is over 5 MB. Make it smaller, then add it again." };
-  const kept = strippedPicture(bytes);
+  const kept = strippedPicture(bytes, o);
   return kept ? { ok: true, ...kept } : { ok: false, error: NOT_A_PHOTO };
 }

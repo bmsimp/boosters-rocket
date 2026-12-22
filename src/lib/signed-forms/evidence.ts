@@ -6,6 +6,7 @@ import { and, asc, desc, eq, isNotNull, notInArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { family, requirement, student, signatureConsent, signatureRequest, signedFormCopy, signedFormEvidence, signedFormFile } from "@/lib/db/schema";
 import { currentEvidence, isCurrentEvidence } from "@/lib/forms/evidence-company";
+import { signedHere } from "@/lib/forms/how";
 import { isUuid } from "@/lib/seasons/ids";
 
 export type EvidenceRow = typeof signedFormEvidence.$inferSelect;
@@ -24,9 +25,10 @@ const FILES = {
   certificate_pdf: { key: () => "certificate-pdf", name: () => "certificate.pdf", label: "Signing certificate (PDF)", type: "application/pdf" },
   audit_log_pdf: { key: () => "audit-log-pdf", name: () => "audit-log.pdf", label: "Audit log (PDF)", type: "application/pdf" },
   audit_log_json: { key: () => "audit-log-json", name: () => "audit-log.json", label: "Audit log (JSON)", type: "application/json" },
+  portal_record: { key: () => "signing-record-json", name: () => "signing-record.json", label: "Signing record (JSON)", type: "application/json" },
 } as const;
 export const RECORD_KEY = "evidence-record-json";
-const ORDER = ["sealed_pdf", "certificate_pdf", "audit_log_pdf", "audit_log_json"] as const;
+const ORDER = ["sealed_pdf", "certificate_pdf", "audit_log_pdf", "audit_log_json", "portal_record"] as const;
 
 /** One evidence row and the facts about its files (never the bytes); null for an id that isn't one. */
 export async function loadEvidence(id: unknown): Promise<EvidenceView | null> {
@@ -62,7 +64,8 @@ export function evidenceRecord(view: EvidenceView) {
   return {
     evidenceId: e.id, requestId: e.requestId, quickBooksCompany: e.realmId, archivedAsEarlierCompany: view.earlier, earlierCompanySince: e.earlierCompanyAt?.toISOString() ?? null,
     form: e.formTitle, season: e.seasonName, family: { qboId: e.familyQboId, name: e.familyName }, signedFor: { kind: e.subjectKind, qboId: e.subjectQboId, name: e.subjectName },
-    documenso: { envelopeId: e.envelopeId, templateId: e.templateId, templateUpdatedAt: e.templateUpdatedAt?.toISOString() ?? null, completedAt: e.completedAt?.toISOString() ?? null },
+    signedIn: e.signedIn,
+    documenso: e.signedIn === "portal" ? null : { envelopeId: e.envelopeId, templateId: e.templateId, templateUpdatedAt: e.templateUpdatedAt?.toISOString() ?? null, completedAt: e.completedAt?.toISOString() ?? null },
     signers: e.signers, consents: e.consents,
     files: view.files.map((f) => ({ kind: f.kind, position: f.position, size: f.size, sha256: f.sha256 })),
     originals: e.originals, storedAt: e.storedAt.toISOString(), hashMismatchSeenAt: e.mismatchAt?.toISOString() ?? null,
@@ -104,6 +107,8 @@ export type RequestView = {
   familyName: string | null; subjectName: string | null;
   consents: { parentName: string; textVersion: string; agreedAt: Date }[];
   evidenceId: string | null;
+  /** Signed in the portal, or to be signed there. */
+  here: boolean;
 };
 /** One request of the company connected now, as it stands; null for an id that isn't one. */
 export async function loadRequest(id: unknown): Promise<RequestView | null> {
@@ -118,6 +123,8 @@ export async function loadRequest(id: unknown): Promise<RequestView | null> {
     .where(eq(signatureConsent.requestId, id)).orderBy(asc(signatureConsent.agreedAt));
   const [evidence] = await db.select({ id: signedFormEvidence.id }).from(signedFormEvidence)
     .where(and(eq(signedFormEvidence.requestId, id), currentEvidence()));
-  return { row: found.row, title: found.title, appliesTo: found.appliesTo, signersMode: found.form?.signers ?? found.row.signersMode,
+  return { row: found.row, title: found.title, appliesTo: found.appliesTo, here: found.row.signedIn === "portal" || (found.row.signedIn === null && signedHere(found.form)),
+    // Settled by the first signature in the portal; the form's own until then.
+    signersMode: (found.row.signedIn === "portal" ? found.row.signersMode : null) ?? found.form?.signers ?? found.row.signersMode,
     familyName: mine?.name ?? null, subjectName: (found.row.studentId === null ? mine?.name : theirs?.name) ?? found.row.subjectName, consents, evidenceId: evidence?.id ?? null };
 }

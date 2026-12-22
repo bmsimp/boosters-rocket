@@ -309,7 +309,8 @@ and near the shift emails everyone waiting instead.
 - **"No webhook secret is made"**: Documenso can't tell the portal at once when a form is signed; the portal still asks
   every few minutes. Make one under **Settings**, **Forms (Documenso)** and paste it into Documenso's team webhooks
   ([Documenso, part 3](documenso.md#3-connect-documenso-to-the-portal)).
-- **"N form requirements of the current season have no template attached"**: attach one on each requirement's page.
+- **"N form requirements of the current season aren't written yet"**: write the form's words, or attach its Documenso
+  template, on each requirement's page.
 
 ## Staff sign-in
 
@@ -428,6 +429,19 @@ many were sent, how many tries failed and how many devices that no longer exist 
   server reaches the internet, and `docker compose logs app`.
 - **Old devices removed** is normal: a phone was reset, the app removed, or notifications turned off
   in the phone's settings, and the push service said so. That device is sent nothing more.
+
+## Students' health details
+
+Here only while the club keeps them (Settings, **Student health details**), or while the worker's last look failed.
+
+- **"Needs attention"**, "... can't be opened with this server's encryption key": the `SETTINGS_ENCRYPTION_KEY` in the
+  env file was changed without keeping the old one. Put the old key back as `SETTINGS_ENCRYPTION_KEY_PREVIOUS` and
+  restart (`docker compose up -d app worker`): the worker seals them again under the new one within a minute. If the old
+  key is lost, those families must write theirs again: their page says so.
+- **"Needs attention"**, "The last look at students' health details stopped with an error": they may not be deleted on
+  the club's date. If it stays, `docker compose logs worker`. An Admin can delete them all at any time with **Turn off
+  student health details**.
+- **"Not run yet."** Normal for a minute after an update. If it stays, check the worker line.
 
 ## Last backup
 

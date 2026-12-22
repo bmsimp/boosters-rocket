@@ -296,7 +296,7 @@ export function ConfirmDialog({ label, context, title, consequence, check, reaso
   context?: string;
   title?: ReactNode; consequence: ReactNode; check?: string;
   /** A few words the press needs (a note for the audit log): one field, sent as `act`'s one argument. */
-  reason?: { label: string; maxLength: number };
+  reason?: { label: string; maxLength: number; hint?: string };
   confirmLabel?: string; busyLabel?: string;
   /** The text button that closes it, in the words of what keeping things as they are means ("Keep it on"). */
   cancelLabel?: string;
@@ -335,7 +335,7 @@ export function ConfirmDialog({ label, context, title, consequence, check, reaso
       }>
         <p>{consequence}</p>
         {children}
-        {reason && <TextArea id={reasonId} label={reason.label} rows={2} maxLength={reason.maxLength} value={text} onChange={(e) => setText(e.target.value)} />}
+        {reason && <TextArea id={reasonId} label={reason.label} hint={reason.hint} rows={2} maxLength={reason.maxLength} value={text} onChange={(e) => setText(e.target.value)} />}
         {check !== undefined && (
           <Checkbox id={boxId} label={check} checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
         )}

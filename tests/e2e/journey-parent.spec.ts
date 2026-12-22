@@ -75,12 +75,12 @@ test("a parent's visit: sign in by password and emailed code, read and do what t
     await tab("Forms").click();
     await expect(page).toHaveURL(/\/forms$/);
     const family = page.getByRole("region", { name: "Your family" });
-    await expect(family.locator(".list-status")).toHaveText("Signed");
+    await expect(family.locator(".list-status")).toHaveText(["Signed", "Signed"]);
     // The note that forms can't be signed yet speaks of those still to sign, never of the signed one.
     await expect(page.locator("main p[role=status]")).toHaveText(/^Some forms aren't ready to sign yet\./);
     await noSidewaysScroll(page);
     await shot(page, "p04-forms");
-    await family.getByRole("link", { name: /^Open/ }).click();
+    await family.getByRole("link", { name: /^Open\s*: Travel consent/ }).click();
     await expect(page).toHaveURL(/\/forms\/e2e00000-0000-4000-8000-000000000001$/);
     await expect(page.getByText("Zelda Quetzalcoatl (you)")).toBeVisible();
     const download = page.waitForEvent("download");
