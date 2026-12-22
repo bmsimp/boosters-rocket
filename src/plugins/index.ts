@@ -8,7 +8,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import type { Permission } from "@/lib/permissions/registry";
-import { PLUGINS_ON_KEY, type ConnectHolds, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
+import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type AccountingOffer, type BooksNouns, type ConnectHolds, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
 import { outsideCalendars } from "./outside-calendars/plugin";
 import { quickbooks } from "./quickbooks/plugin";
 import { square } from "./square/plugin";
@@ -111,20 +111,50 @@ export async function permissionsHiddenWhileOff(tx?: Tx): Promise<Set<Permission
   return new Set(ownOf(INSTALLED.filter((p) => !on.includes(p))).filter((n) => !kept.has(n)));
 }
 
-/** With no books installed: no company, no link and no shape. */
+/**
+ * The accounting plugin the core's records are read through: the one that is on, or, while none is, the last one that
+ * was (`plugins.accounting.last`, written as it is turned off, src/lib/settings/turn-off.ts), whose links are kept.
+ * With nothing stored it is the first one installed: QuickBooks was the only accounting system before the setting was
+ * kept, so a club that turned its books off earlier had them there. One stored that this release doesn't have is none.
+ */
+async function booksOfRecords(tx?: Tx, o: Hold = {}): Promise<Plugin | null> {
+  const on = await accountingOn(tx, o);
+  if (on) return on;
+  const accounting = INSTALLED.filter((p) => p.kind === "accounting");
+  const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, LAST_ACCOUNTING_KEY));
+  return (row ? accounting.find((p) => p.key === row.value) : accounting[0]) ?? null;
+}
+
+/** With no books, or books that keep no links: no company, no link and no shape. */
 const NO_LINKS: RecordLinks = {
   rosterSource: async () => null, recordsCompany: async () => null, connectedToAnotherCompany: async () => false,
   linksOf: async () => ({ customerOfFamily: new Map(), familyOfCustomer: new Map(), customerOfStudent: new Map(), studentOfCustomer: new Map() }),
   customerOfFamily: async () => null, customerOfStudent: async () => null, familyLinkState: async () => ({ state: "none" }), shape: async () => null,
 };
 
-/**
- * What the books say of the core's records (the slot `records.links`, slice P7): the installed plugin's that fills it,
- * whether it is on or not, as the core read them before the move (turning a plugin off keeps its links, section 5).
- */
-export const recordLinks = (): RecordLinks => INSTALLED.find((p) => p.slots["records.links"])?.slots["records.links"] ?? NO_LINKS;
+/** The slot `records.links` of the books the records are read through (booksOfRecords()), or null when they fill none. */
+export const linksInUse = async (tx?: Tx): Promise<RecordLinks | null> => (await booksOfRecords(tx))?.slots["records.links"] ?? null;
 
-/** With no books installed: nothing could be sent, and a hold is a transaction of its own. */
+const links = async (tx?: Tx) => (await linksInUse(tx)) ?? NO_LINKS;
+const LINKS: RecordLinks = {
+  rosterSource: async (tx) => (await links(tx)).rosterSource(tx),
+  recordsCompany: async (tx) => (await links(tx)).recordsCompany(tx),
+  connectedToAnotherCompany: async (tx) => (await links(tx)).connectedToAnotherCompany(tx),
+  linksOf: async (records, tx) => (await links(tx)).linksOf(records, tx),
+  customerOfFamily: async (id, tx) => (await links(tx)).customerOfFamily(id, tx),
+  customerOfStudent: async (id, tx) => (await links(tx)).customerOfStudent(id, tx),
+  familyLinkState: async (id, tx) => (await links(tx)).familyLinkState(id, tx),
+  shape: async (tx) => (await links(tx)).shape(tx),
+};
+
+/**
+ * What the books say of the core's records (the slot `records.links`, slice P7): the accounting plugin's that is on, or
+ * while none is, the last one's that was (turning a plugin off keeps its links, section 5). Which one is asked at each
+ * call. Books that fill no such slot answer nothing, never another plugin's links.
+ */
+export const recordLinks = (): RecordLinks => LINKS;
+
+/** With no books, or books that take no changes: nothing could be sent, and a hold is a transaction of its own. */
 const NO_SENDS: RecordSends = {
   guardianMaySend: async () => false, whileGuardiansHeld: (_ids, send) => db.transaction((hold) => send(hold)),
   guardianChangeWaiting: async () => false, familyCreateWaiting: async () => null, familySendingFree: async () => true,
@@ -133,11 +163,66 @@ const NO_SENDS: RecordSends = {
   contactSaved: async () => ({ sentences: [], compare: [] }),
 };
 
+const sends = async (tx?: Tx) => (await booksOfRecords(tx))?.slots["records.sends"] ?? NO_SENDS;
+const SENDS: RecordSends = {
+  guardianMaySend: async (rows, tx) => (await sends(tx)).guardianMaySend(rows, tx),
+  whileGuardiansHeld: async (ids, send) => (await sends()).whileGuardiansHeld(ids, send),
+  guardianChangeWaiting: async (tx, ids) => (await sends(tx)).guardianChangeWaiting(tx, ids),
+  familyCreateWaiting: async (tx, id) => (await sends(tx)).familyCreateWaiting(tx, id),
+  familySendingFree: async (tx, id) => (await sends(tx)).familySendingFree(tx, id),
+  sendGuardianSaved: async (queued, op, o) => (await sends(o.hold)).sendGuardianSaved(queued, op, o),
+  guardianSentWords: async (sent, op, who) => (await sends()).guardianSentWords(sent, op, who),
+  linkImported: async (tx, l, o) => (await sends(tx)).linkImported(tx, l, o),
+  guardianStandings: async (rows) => (await sends()).guardianStandings(rows),
+  keptContactsOf: async (ids) => (await sends()).keptContactsOf(ids),
+  familyPagesStand: async () => (await sends()).familyPagesStand(),
+  contactSaved: async (of, ids, op, whose, o) => (await sends()).contactSaved(of, ids, op, whose, o),
+};
+
 /**
- * The books' side of a saved guardian and of a person's details (the slot `records.sends`, slice P7): the installed
- * plugin's that fills it, whether it is on or not, as before the move.
+ * The books' side of a saved guardian and of a person's details (the slot `records.sends`, slice P7), from the same
+ * plugin as recordLinks(): the one that is on, or the last one that was. Books that only read answer that nothing is sent.
  */
-export const recordSends = (): RecordSends => INSTALLED.find((p) => p.slots["records.sends"])?.slots["records.sends"] ?? NO_SENDS;
+export const recordSends = (): RecordSends => SENDS;
+
+/**
+ * How the screens name the books the core's records are read through: the accounting plugin's that is on, or the last
+ * one's that was.
+ */
+export async function booksNouns(tx?: Tx): Promise<BooksNouns> {
+  return (await booksOfRecords(tx))?.nouns ?? { books: "your books", customer: "customer", customers: "customers" };
+}
+
+/**
+ * The nouns of the books that are on when the portal sends a saved person on to them (they fill `records.sends`), or
+ * null: with none on, or books it only reads, no screen speaks of sending.
+ */
+export async function booksWrittenTo(tx?: Tx): Promise<BooksNouns | null> {
+  const on = await accountingOn(tx);
+  return on?.slots["records.sends"] ? on.nouns ?? null : null;
+}
+
+/**
+ * Whether staff keep families and students by hand (src/lib/families/by-hand.ts): with no accounting plugin on, and with
+ * one that doesn't say how a family is added, which only reads its books. A plugin says how one is added and how one is
+ * changed, or neither (tests/unit/plugin-manifest.test.ts), so the first slot answers for both.
+ */
+export async function familiesByHand(tx?: Tx): Promise<boolean> {
+  const on = await accountingOn(tx);
+  return !on || !on.slots["families.howToAdd"];
+}
+
+/**
+ * The plugin that is on and names the page at `path` in its manifest, or null: a page accounting plugins share
+ * (Payments, Balances, Accounting links, the Money hub) is there only while one that is on names it.
+ */
+export async function pluginOfPage(path: string, tx?: Tx): Promise<Plugin | null> {
+  return (await pluginsOn(tx)).find((p) => p.pages.some((x) => x.path === path)) ?? null;
+}
+
+/** The installed accounting plugins, on or not, with how the screens that offer them draw each (setup, Integrations). */
+export const accountingPlugins = (): (Plugin & { offer: AccountingOffer })[] =>
+  INSTALLED.filter((p): p is Plugin & { offer: AccountingOffer } => p.kind === "accounting" && p.offer !== undefined);
 
 /**
  * What the installed plugins hold through Boosters Rocket Connect (the slot `connect.holds`), on or not: a plugin turned

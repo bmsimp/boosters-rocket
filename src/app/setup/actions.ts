@@ -106,7 +106,7 @@ export const goToStepAction = setupAction(async (step: SetupStep): Promise<void>
 });
 
 /**
- * "Your books": QuickBooks Online, or no accounting system with the payments choice (src/lib/setup/books.ts). The form
+ * "Your books": an accounting system, or none with the payments choice (src/lib/setup/books.ts). The form
  * sends the two choices' words; anything else is refused back to the step. Then on to the first Admin.
  */
 export const saveSetupBooksAction = setupAction(async (form: FormData): Promise<void> => {

@@ -4,7 +4,7 @@ import { staffAction, type StaffCtx } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import type { AddResult as WriteResult, PortalChange } from "@/plugins/types";
 import { NAME_MAX } from "@/lib/families/names";
-import { accountingOn } from "@/plugins";
+import { accountingOn, familiesByHand } from "@/plugins";
 import { howToAdd } from "@/lib/families/how-to-add";
 import { changeByHand, makeActiveByHand, moveByHand, type ActiveAgainAsk, type ByHandChange } from "@/lib/families/by-hand";
 import { RETURNING_MAX } from "@/lib/families/active-again";
@@ -37,7 +37,7 @@ const canRead = (ctx: StaffCtx) => can(ctx.effective, "Roster.Read");
  * links a record kept: the records stand alone. Null while the club keeps books, and the action goes on as today.
  */
 async function byHand(ctx: StaffCtx, change: ByHandChange): Promise<WriteResult | null> {
-  if (await accountingOn()) return null;
+  if (!(await familiesByHand())) return null;
   const r = await changeByHand(change, { actor: op(ctx).actor, ip: ctx.ip, permission: P });
   if (r.ok) revalidatePath("/", "layout");
   return r;
@@ -104,7 +104,7 @@ export const deactivateHereAction = staffAction(P, async (ctx, rosterTag: string
 
 /** A record made active again, by hand with no books, and otherwise the books' way for one with no link. */
 async function makeActive(ctx: StaffCtx, rosterTag: string, ask: ActiveAgainAsk, inBooks: PortalChange): Promise<WriteResult> {
-  if (await accountingOn()) return inPortal(ctx, inBooks, rosterTag);
+  if (!(await familiesByHand())) return inPortal(ctx, inBooks, rosterTag);
   const r = await makeActiveByHand(ask, { actor: op(ctx).actor, ip: ctx.ip, permission: P });
   if (r.ok) revalidatePath("/", "layout");
   return r;
@@ -137,7 +137,7 @@ export const addStudentAction = staffAction(P, async (ctx, rosterTag: string, fa
  */
 export const moveAction = staffAction(P, async (ctx, rosterTag: string, studentId: string, toFamilyId: string): Promise<WriteResult> => {
   if (!canRead(ctx) || !tag(rosterTag) || !uuid(studentId) || !uuid(toFamilyId)) return NOT_FROM_PAGE;
-  if (!(await accountingOn())) {
+  if (await familiesByHand()) {
     const here = await moveByHand(studentId, toFamilyId, { actor: op(ctx).actor, ip: ctx.ip, permission: P });
     if (here.ok) revalidatePath("/", "layout");
     return here;

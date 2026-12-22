@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { requireStaffPage } from "@/lib/guards";
-import { accountingOn, INSTALLED, installedPlugin, settingsOff } from "@/plugins";
+import { accountingOn, accountingPlugins, installedPlugin, settingsOff } from "@/plugins";
 import { Badge, CalendarDate, List, ListRow, Notice, StatusDot } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
@@ -15,9 +15,9 @@ export const metadata = { title: "Integrations" };
 export const dynamic = "force-dynamic";
 
 /** The kinds of system, in the page's order, each with what it is for and its one rule. */
-const KINDS: { items: readonly IntegrationKey[]; id: string; title: string; lede: string; rule: string }[] = [
+const KINDS: { items: readonly (IntegrationKey | string)[]; id: string; title: string; lede: string; rule: string }[] = [
   // In words that fit any accounting system (the spec's decision 3; mock, screen 2a): the row under it names the one on.
-  { items: ["quickbooks"], id: "accounting", title: "Accounting", lede: "Where the club's books are. The portal reads each family's invoices from them and sends only the changes staff ask for.",
+  { items: accountingPlugins().flatMap((p) => p.settings ?? []), id: "accounting", title: "Accounting", lede: "Where the club's books are. The portal reads each family's invoices from them and sends only the changes staff ask for.",
     rule: "One accounting system is on at a time, with one company in it." },
   { items: ["forms"], id: "forms", title: "Forms and signing", lede: "Where parents sign the club's forms, inside the portal.", rule: "The club's own Documenso, at the address you give." },
   { items: ["mail"], id: "mail", title: "Outgoing mail", lede: "How sign-in codes, password links, welcome emails and reminders reach parents.", rule: "One way of sending is used at a time." },
@@ -78,9 +78,9 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
           <p className="kind-lede">No accounting system is connected. Families, students, forms and volunteering work on their own. <span className="kind-rule">Turn one on to show families what they owe.</span></p>
           {/* Each installed accounting system, to turn on and then connect (the spec's section 5; turning one off is P9's). */}
           <List label="Accounting systems">
-            {INSTALLED.filter((p) => p.kind === "accounting").map((p) => (
-              <ListRow key={p.key} data-turn-on={p.key} logo={<IntegrationLogo of="quickbooks" />} title={p.name}
-                meta="Shows each family its invoices with a Pay button. You connect it next."
+            {accountingPlugins().map((p) => (
+              <ListRow key={p.key} data-turn-on={p.key} logo={<IntegrationLogo of={p.offer.logo} />} title={p.name}
+                meta={p.offer.turnOnHint}
                 action={<TurnOnButton name={p.name} act={turnOnAccountingAction.bind(null, p.key)} />} />
             ))}
           </List>
@@ -96,7 +96,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
             <p className="kind-lede">{k.lede} <span className="kind-rule">{k.rule}</span></p>
             <List label={k.title}>
               {mine.map((r) => (
-                <ListRow key={r.key} href={r.href} logo={<IntegrationLogo of={r.key} />} data-integration={r.key}
+                <ListRow key={r.key} href={r.href} logo={<IntegrationLogo of={r.logo ?? r.key} />} data-integration={r.key}
                   title={<>{r.name}{r.badge && <Badge>{r.badge}</Badge>}</>} meta={r.does} trail={<RowStatus row={r} />} />
               ))}
             </List>

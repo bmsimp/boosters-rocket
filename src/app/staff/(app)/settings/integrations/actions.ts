@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { staffAction } from "@/lib/guards";
 import { PAYMENTS_PERMISSION, setPaymentsByHand } from "@/lib/settings/payments";
-import { accountingOn } from "@/plugins";
+import { accountingOn, accountingPlugins } from "@/plugins";
 import { TURN_ON_PERMISSION, turnOnAccounting } from "@/lib/settings/turn-on";
 import { TURN_OFF_PERMISSION, turnOffAccounting } from "@/lib/settings/turn-off";
 
@@ -23,15 +23,16 @@ export const setPaymentsAction = staffAction(PAYMENTS_PERMISSION, async (ctx, ch
 });
 
 /**
- * Turns an accounting system on (QuickBooks Online, the one installed), Admin only. The page sends its key; anything
+ * Turns an installed accounting system on, Admin only. The page sends its key; anything
  * else is refused. The person is then sent to its setup to connect (the button does, with `next`).
  */
 export const turnOnAccountingAction = staffAction(TURN_ON_PERMISSION, async (ctx, key: unknown): Promise<Done & { next?: string }> => {
-  if (key !== "quickbooks") return NOT_FROM_PAGE;
-  const r = await turnOnAccounting(key, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
+  const plugin = accountingPlugins().find((p) => p.key === key);
+  if (!plugin) return NOT_FROM_PAGE;
+  const r = await turnOnAccounting(plugin.key, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
   if (!r.ok) return r;
   revalidatePath("/", "layout");
-  return { ok: true, message: "QuickBooks Online is on. Connect it next.", next: "/staff/settings/quickbooks/setup" };
+  return { ok: true, message: `${plugin.name} is on. Connect it next.`, next: plugin.offer.connectHref };
 });
 
 /**
@@ -42,10 +43,11 @@ export const turnOnAccountingAction = staffAction(TURN_ON_PERMISSION, async (ctx
  * answers Not found, so the person is sent to Integrations (`next`), which says it is off.
  */
 export const turnOffAccountingAction = staffAction(TURN_OFF_PERMISSION, async (ctx, key: unknown, payments: unknown, ack: unknown, drawnFor: unknown): Promise<Done & { next?: string }> => {
-  if (key !== "quickbooks" || (payments !== "byHand" && payments !== "none") || (ack !== "yes" && ack !== "no")
+  const plugin = accountingPlugins().find((p) => p.key === key);
+  if (!plugin || (payments !== "byHand" && payments !== "none") || (ack !== "yes" && ack !== "no")
     || (drawnFor !== "relay" && drawnFor !== "own_app" && drawnFor !== "none")) return NOT_FROM_PAGE;
-  const r = await turnOffAccounting(key, { payments, acknowledged: ack === "yes", drawnFor }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
+  const r = await turnOffAccounting(plugin.key, { payments, acknowledged: ack === "yes", drawnFor }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
   if (!r.ok) return { ok: false, errors: r.errors };
   revalidatePath("/", "layout");
-  return { ok: true, message: `${r.name} is off.`, next: `/staff/settings/integrations?off=${payments}&was=${key}` };
+  return { ok: true, message: `${r.name} is off.`, next: `/staff/settings/integrations?off=${payments}&was=${plugin.key}` };
 });

@@ -1,6 +1,6 @@
 // Parent-facing: a parent reads and changes their phone and mailing address (v1 spec §6.2, §6.3), the portal's own since
 // stage 3's slice 11a of the app-owned families spec: the person's own in books with a parent type, the family's (shared
-// by its guardians) in books with none (open question 6; whoseDetails(), ./my-family.ts). Nothing here reads or writes
+// by its guardians) in books with none (open question 6; whoseDetailsNow(), ./my-family.ts). Nothing here reads or writes
 // QuickBooks or the roster cache: since stage 3's slice 11b the save queues each change, in its own transaction, to be
 // sent on by the write queue's worker (./contact-queue.ts), and the parent waits on none of it. Privacy: whose details are decided from the session's
 // ParentCtx and nothing else (ctx.parentId, or ctx.familyId). Nothing a browser sends ever names a person, a family or a
@@ -18,8 +18,8 @@ import type { ParentCtx } from "@/lib/guards";
 import { fieldErrors, formVersion, parseContactForm, sameAddress, samePhone, type ContactForm, type ContactValues } from "./contact-fields";
 import type { DetailsOf, QueueAs } from "@/lib/families/events";
 import { detailsSaved } from "@/lib/families/events";
-import { accountingOn, recordLinks } from "@/plugins";
-import { readMyDetails, type MyContact, type MyDetails } from "./my-family";
+import { accountingOn } from "@/plugins";
+import { readMyDetails, whoseDetailsNow, type MyContact, type MyDetails } from "./my-family";
 import { takeRateLimit } from "./rate-limit";
 import { parentActor } from "./sessions";
 
@@ -56,7 +56,7 @@ export type ContactView =
  * takes no rate limit; a parent reading their own details is not audited.
  */
 export async function loadMyContact(ctx: ParentCtx): Promise<ContactView> {
-  const details = await readMyDetails(ctx, await recordLinks().shape());
+  const details = await readMyDetails(ctx, await whoseDetailsNow());
   if (!details) return { state: "none" };
   return { state: "ok", me: { name: details.name, email: details.email, phone: details.values.phone || null, edits: details.whose === "family" ? "family" : "own" },
     form: formOf(details) };
@@ -175,7 +175,7 @@ export async function saveDetails(of: DetailsOf, form: ContactForm, o: { actor: 
  * Saves the signed-in parent's phone and address: the person's own, or, in books with no parent type, the session's
  * family's (ctx.familyId, only while its record is active), by the one save (saveDetails()). `input` is what the browser
  * sent, untrusted: it is read whole (parseContactForm) and holds no id; whose details they are comes from the session
- * alone (ctx.parentId, or ctx.familyId while whoseDetails() says the family's). The parent is told only that their
+ * alone (ctx.parentId, or ctx.familyId while whoseDetailsNow() says the family's). The parent is told only that their
  * details are saved, in the words of the accounting plugin that is on (its slot `parent.contactSaved`, today's words for
  * QuickBooks), whatever is queued for the books or later happens there (the lead's decision 4), and "Saved." with none:
  * nothing a parent reads mentions QuickBooks. A refused or failed save is audited with its short code.
@@ -195,7 +195,7 @@ export async function saveMyContact(ctx: ParentCtx, input: unknown): Promise<Sav
   if (!parsed.ok) return refuse("invalid", parsed.errors); // not this form at all
 
   // The session's own details (the person's, or the family's while its record is active): nothing else is saved from here.
-  const shown = await readMyDetails(ctx, await recordLinks().shape());
+  const shown = await readMyDetails(ctx, await whoseDetailsNow());
   if (!shown) return refuse("no_record", [CONTACT_COPY.askTheClub]);
   const r = await saveDetails(whoseOf(ctx, shown.whose), parsed.form, { actor: actorOf(ctx), ip: ctx.ip });
   switch (r.is) {
