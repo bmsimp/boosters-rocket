@@ -3,7 +3,7 @@
 // everyone, read from the core's own tables; nothing here reads a family, a student, a bag or an order. Parent code may
 // import it (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts).
 import "server-only";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { storeItem, storeOption, storePhoto } from "@/lib/db/schema";
 import { isUuid } from "@/lib/seasons/ids";
@@ -54,12 +54,13 @@ export async function itemShown(w: StoreWhere, door: Door, itemId: unknown, tx?:
 
 /**
  * An item's photo: only the photo of an item this door shows now, never one a staff member's form still holds or one of
- * a hidden item. Null for anything else, the same answer whatever it is.
+ * a hidden item or one with no size left. Null for anything else, the same answer whatever it is.
  */
 export async function photoShown(w: StoreWhere, door: Door, photoId: unknown): Promise<{ type: StorePhotoType; bytes: Buffer } | null> {
   const source = sourceOf(w);
   if (!source || !isUuid(photoId)) return null;
   const [p] = await db.select({ type: storePhoto.type, bytes: storePhoto.bytes }).from(storePhoto).innerJoin(storeItem, eq(storeItem.photoId, storePhoto.id))
-    .where(and(eq(storePhoto.id, photoId), seenAt(door, source)));
+    .where(and(eq(storePhoto.id, photoId), seenAt(door, source),
+      exists(db.select({ id: storeOption.id }).from(storeOption).where(and(eq(storeOption.itemId, storeItem.id), isNull(storeOption.goneAt))))));
   return p ?? null;
 }

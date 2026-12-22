@@ -84,6 +84,10 @@ describe("the shop's pages", () => {
       expect([no.status, await no.text(), no.headers.get("cache-control")]).toEqual([404, "Not found", "no-store"]);
     }
     for (const id of ["00000000-0000-4000-8000-000000000000", "not-an-id"]) expect(await item(id)).toEqual({ notFound: true });
+    // An item with no size left is shown nowhere, and neither is its photo.
+    await db.update(storeOption).set({ goneAt: new Date() }).where(eq(storeOption.itemId, ids.hoodie));
+    expect(await item(ids.hoodie)).toEqual({ notFound: true });
+    expect((await photo(shownPhoto)).status).toBe(404);
   });
 
   it("says sold out when every size is", async () => {
@@ -150,12 +154,13 @@ describe("the shop's code", () => {
   const files = [...readdirSync(path.join(root, "src/app/shop"), { recursive: true }).map((f) => `src/app/shop/${String(f).replaceAll("\\", "/")}`).filter((f) => /\.tsx?$/.test(f)),
     "src/lib/store/public-shop.ts", "src/lib/store/shown.ts"];
   /** What reads a session, a family, a student or a guardian. `ids` is only the uuid check. */
-  const NEVER = /from\s+["'](?:@\/lib\/(?:guards|auth|families|parents|staff|seasons(?!\/ids"))|next\/headers|\.\/(?:my-store|bag|states|staff))/;
+  const NEVER = /(?:from|import)\s*\(?\s*["'](?:@\/lib\/(?:guards|auth|families|parents|staff|seasons(?!\/ids"))|next\/headers|(?:@\/lib\/store|\.)\/(?:my-store|bag|states|staff)|[^"']*\/parent-frame)/;
 
-  it("imports nothing that reads a session or a family", () => {
+  it("imports nothing itself that reads a session or a family", () => {
     expect(files.length).toBeGreaterThan(6);
     for (const f of files) expect(NEVER.test(readFileSync(path.join(root, f), "utf8")), f).toBe(false);
-    for (const bad of [`from "@/lib/guards"`, `from "@/lib/families/session-family"`, `from "./my-store"`, `from "next/headers"`, `from "@/lib/seasons/setup"`]) expect(NEVER.test(bad), bad).toBe(true);
+    for (const bad of [`from "@/lib/guards"`, `from "@/lib/families/session-family"`, `from "./my-store"`, `from "next/headers"`, `from "@/lib/seasons/setup"`, `from "@/lib/store/my-store"`,
+      `from "@/lib/store/bag"`, `from "@/app/components/parent-frame"`, `import("@/lib/auth/identity")`, `import "next/headers"`]) expect(NEVER.test(bad), bad).toBe(true);
   });
 });
 
