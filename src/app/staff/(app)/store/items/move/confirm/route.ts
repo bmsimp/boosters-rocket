@@ -7,7 +7,7 @@ import { getSetupState } from "@/lib/setup/state";
 import { booksToMoveInto } from "@/lib/store/books-move";
 import { moveStoreNow } from "@/lib/store/pace";
 import { booksCatalog, storedWhere } from "@/lib/store/where";
-import { blockWords, failedWords, MOVE_UNKNOWN, type MoveAnswer } from "../../move-words";
+import { blockWords, failedWords, MOVE_UNKNOWN, readingAlready, type MoveAnswer } from "../../move-words";
 
 export const dynamic = "force-dynamic";
 
@@ -69,8 +69,7 @@ const press = staffAction(ITEMS, async (ctx, req: Request): Promise<Response> =>
     revalidatePath("/staff/settings/store");
     return answer(200, storeIsIn(name));
   }
-  // That read may be another press's, or this one's own first copy's, which may yet move it.
-  if (!r.ok && r.why === "reading") return answer(200, { ok: true, status: "waiting", message: `${name} is being read already, so we can't tell yet whether the store will move. Reload the page in a minute to check, though it can take a few minutes.` });
+  if (!r.ok && r.why === "reading") return answer(200, { ok: true, status: "waiting", message: readingAlready(name) });
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {
     return answer(200, { ok: true, status: "waiting", message: `Nothing moved, as ${name} was read less than a minute ago. Wait ${r.seconds} ${r.seconds === 1 ? "second" : "seconds"} before you try again.` });
   }

@@ -69,11 +69,11 @@ async function withStore<T>(key: string | undefined, measure: () => Promise<T>):
 }
 
 /**
- * A plugin's page that is Not found in the seed, where the plugin is off: Square settings, there only while the club's
- * store is in Square. tests/e2e/screenshots.spec.ts opens it with the store turned to Square, at 390 and 1440, and
- * checks there that it doesn't scroll sideways.
+ * Pages that are Not found in the seed: Square settings, there only while the club's store is in Square (opened by
+ * tests/e2e/screenshots.spec.ts with the store turned to Square, which checks there that it doesn't scroll sideways), and
+ * Add families from a spreadsheet, there only with no books (tests/e2e/roster-import.spec.ts, which checks the same).
  */
-const OFF_IN_SEED = ["/staff/settings/square"];
+const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import"];
 
 const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`)).filter((r) => !OFF_IN_SEED.includes(r));
 const visitsOf = (route: string): Visit[] => VISITS[route] ?? (route.includes("[") ? [] : [{ path: route }]);

@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { booksToMoveInto, movePlan, type MoveRow } from "@/lib/store/books-move";
-import { paceState } from "@/lib/store/pace";
+import { paceState, pressUnderWay } from "@/lib/store/pace";
 import { booksCatalog, storedWhere } from "@/lib/store/where";
-import { Card, LinkButton, List, ListRow, Notice, PageHeader } from "@/app/components/ui";
+import { Card, LinkButton, List, ListRow, Notice } from "@/app/components/ui";
 import { failedWords, leftWords, MOVE_TOP, notMovedWords, productOf } from "../move-words";
 import { MoveConfirm } from "./move-confirm";
 
@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
  * decision of 2026-11-30: it moves only when staff confirm it): what becomes of each item, then the press. A step of
  * Store items, with no menu entry. The list and the digest the press sends back are drawn from one plan, worked out now
  * from the list last kept, so the press confirms just what is shown (src/lib/store/books-move.ts). Opening it changes
- * nothing and asks the books nothing. With no plan to confirm it says why, with no press, and it is Not found with no
+ * nothing and asks the books nothing. While a confirmed press runs there is no list or press, and MoveConfirm says so
+ * (`moving`). With no plan to confirm it says why, with no press, and it is Not found with no
  * books to move into. Its links are plain: no refresh of the page can hold them up. It shows no family's data.
  */
 export default async function MoveStorePage() {
@@ -23,9 +24,12 @@ export default async function MoveStorePage() {
   const catalogOf = await booksCatalog();
   if (!catalogOf?.slots["store.catalog"]?.portalLinks) notFound();
   const books = catalogOf.nouns?.books ?? catalogOf.name;
+  // Before everything else: once a press has ended, all that is read after it is as the press left it.
+  const running = await pressUnderWay(catalogOf);
   const into = await booksToMoveInto();
+  const moving = running && into !== null; // else it has moved already
   const canRead = into ? (await into.slots["store.catalog"]!.pace!.scope()) !== null : false;
-  const [plan, pace, where] = [into && canRead ? await movePlan(into) : null, into && canRead ? await paceState(into) : null, await storedWhere()];
+  const [plan, pace, where] = [into && canRead && !moving ? await movePlan(into) : null, into && canRead && !moving ? await paceState(into) : null, await storedWhere()];
   const ready = plan !== null && plan.blocked === null ? plan : null;
   const rows = ready?.rows ?? [];
   const moves = rows.filter((r) => r.outcome === "moves"), left = rows.filter((r) => r.outcome !== "moves");
@@ -35,22 +39,17 @@ export default async function MoveStorePage() {
     <List label={label}>{of.map((r) => <ListRow key={r.id} title={r.name} meta={leftWords(r, books)} />)}</List>
   );
   // Why there is nothing to confirm, in words; null while there is.
-  const why = ready ? null
+  const why = ready || moving ? null
     : into ? notMovedWords(books, canRead, plan, false)
     : where === catalogOf.key ? `This store is in ${books} already, so there is nothing to move.`
-    : where === "portal" ? `This store's items can't be moved to ${books}. Store items says why.`
     : `This store isn't the portal's own, so there is nothing to move to ${books}.`;
   // The first heading takes the focus from Go to the top of the list.
   const first = { id: MOVE_TOP, tabIndex: -1 };
   return (
     <main className="wrap single">
-      <div>{/* so the page head keeps no room of its own for the way back, a plain link above it */}
-        <p className="back-to-settings"><a href="/staff/store/items">Back to Store items</a></p>
-        <PageHeader title={`Move this store to ${books}`}
-          lede={!ready ? undefined : rows.length === 0 ? "Families see the change at once. It can't be undone."
-            : `${items(moves.length)} will move${hidden.length > 0 ? ` and ${hidden.length} will be hidden` : ""}. This happens at once and can't be undone.`} />
-      </div>
-      <MoveConfirm books={books} hides={hidden.length} seen={ready?.digest ?? null}>
+      <MoveConfirm books={books} hides={hidden.length} seen={ready?.digest ?? null} moving={moving}
+        lede={!ready ? undefined : rows.length === 0 ? "Families see the change at once. It can't be undone."
+          : `${items(moves.length)} will move${hidden.length > 0 ? ` and ${hidden.length} will be hidden` : ""}. This happens at once and can't be undone.`}>
         {why !== null && <Notice tone="info" live="none">{why}<div className="box-foot"><LinkButton variant="tonal" plain href="/staff/store/items">Open Store items</LinkButton></div></Notice>}
         {pace?.failed && (
           <Notice tone="warning" live="none" title={`The last read of ${books} didn't work`} titleId="read-failed-h">

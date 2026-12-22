@@ -379,9 +379,15 @@ choice, or the lead decided on 2026-11-30:
 - **A confirmed press is refused** when the read lists nothing to sell, when families see items now and would see
   none, or when there are items, hidden ones included, and none would move. A store with no items can be moved. The
   review then has no press, and it and Store items say why.
-- **It isn't offered** to a club that chose its store since the upgrade, or turned QuickBooks on (or back on) since with
-  the portal's store. 9.5 doesn't say what to do there, so nothing is moved and Store items says why. An Admin may then
-  choose QuickBooks in Store settings, which brings none of the items along. **The owner approved a later slice on 2026-11-30, not built yet:** a club on the portal's own store with QuickBooks on may then confirm the move even if it turned QuickBooks on (or off and on) or changed its store's place after the upgrade. Staff will still confirm it, every check stays, and a club with QuickBooks off still can't.
+- **It is offered whenever the store is the portal's own and QuickBooks is on**, whatever the club did before (the
+  owner's decisions of 2026-11-30 and 2026-12-17, issue #185): it turned QuickBooks on after the upgrade, or off and on;
+  it changed its store's place; or its store moved once and is the portal's again. Staff still confirm every move, every
+  check stays, and with QuickBooks off it isn't offered. As first built, a club that had made such a choice wasn't
+  offered it. A new item tied to a product already in the store from QuickBooks refuses the move: an Admin may choose
+  QuickBooks in Store settings instead, which brings none of the items along.
+- **The page while a press runs, and after it** (issue #185): loaded again meanwhile, it says the store may be moving,
+  with no box or press; a new press hides the last answer at once; and the answer of a move that worked stays, though
+  QuickBooks is turned off just then or a double click's second click lands on a link.
 - **What can't be put right after the move:** a moved item's name is QuickBooks' and can only be changed there. An item left behind can't be tied to a product. It can only be created in
   QuickBooks as a new one, under a name not used there, and the review says so. A step to use a product QuickBooks
   already has isn't built: it would be a later slice.

@@ -42,10 +42,10 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 38 | 2 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 46 | 3 | 2 | 3 | 3 |
+| The club store | 48 | 3 | 2 | 3 | 3 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
-| **All** | **292** | **8** | **2** | **22** | **8** |
+| **All** | **294** | **8** | **2** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. Two rows of the store spec are (S.13 and S.43). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -458,6 +458,19 @@ Built in slices P1 to P10, merged 2026-11-28 (PRs 118, 120 and 122 to 129). Test
 | A.29 | `tests/integration/plugin-migration.test.ts`: a database as today, migrated, then every page and job compared (section 6) | Changed | Not needed: the migration `0062_plugins_on` has run where it was needed, a new installation never runs it with data, and `plugins-on.test.ts` covers it |
 | A.30 | `tests/e2e/no-accounting.spec.ts`: setup with No accounting system, a family added by hand, a parent signing a form, at 390 and 1440 (section 8) | Built | `tests/e2e/no-accounting.spec.ts`, at 390 and 1440: setup chooses No accounting system, staff add a family, a student and a guardian by hand, the guardian signs in to a Home with no money, and Forms lists a form waiting. Browser runs never reach Documenso, so it ends at the form listed (issue 193); `setup-books.test.ts`, `families-no-books.test.ts` and `tests/e2e/parent-no-books.spec.ts` cover the parts in depth |
 
+## Add families from a spreadsheet
+
+`docs/superpowers/specs/2026-12-21-spreadsheet-import-design.md` (issue #259), for a club with no books.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| F.1 | On the Roster and at `/staff/roster/import` only while no books are on, for `Roster.Family.ReadWrite` (section 2) | Built | `src/app/staff/(app)/roster/import/`; `roster-import.test.ts` "while any books are on", "for staff who may not change families" |
+| F.2 | The template, and what is read: CSV, 1 MB, 500 rows, both encodings, three separators, headings by name (section 3) | Built | `src/lib/families/import-file.ts`; `tests/unit/import-file.test.ts` |
+| F.3 | The review's four parts; a family with a row to fix is left out whole, and two households with one name never merge (section 4) | Built | `import-file.test.ts` "for two households with one name"; `roster-import.test.ts` "saves nothing, and sorts families" |
+| F.4 | The save: sealed, in groups of 25, each family whole, each guardian not added named; the same file adds nobody twice (section 5) | Built, but a closed page stops after the group being saved, not the family | `src/lib/families/import-review.ts`; `roster-import.test.ts` "goes on group after group on one seal", "adds nobody twice from the same file", "once the portal has changed" |
+| F.5 | Staff-only modules, text only, audited with the press's id and never the file or its name (section 6) | Built | `page-guards.test.ts`; `roster-import.test.ts` "adds the ticked families whole, with their guardians and audit rows" |
+| F.6 | The whole walk in a browser at 390 and 1440 | Built | `tests/e2e/roster-import.spec.ts` |
+
 ## The club store
 
 `docs/superpowers/specs/2026-11-29-store-plugin-design.md`, as its section 9 and the owner's later decisions change it. Its
@@ -543,11 +556,13 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
-| S.1 | The portal's store moves only when staff confirm it, for every club; no upgrade, worker's read, retry or Read items moves it (9.5) | Built | `items/move/confirm/route.ts`, `src/lib/store/books-move.ts`; `store-books-move.test.ts` "for 30 days with every item matched and nobody pressing…" and its neighbors; `store-move-press.test.ts` |
+| S.1 | The portal's store moves only when staff confirm it, for every club; no upgrade, worker's read, retry, Read items or turning QuickBooks on moves it (9.5) | Built | `items/move/confirm/route.ts`, `src/lib/store/books-move.ts`; `store-books-move.test.ts` "for 30 days with every item matched and nobody pressing…" and its neighbors; `store-move-press.test.ts` |
 | S.2 | A club where nobody confirms stays on the portal's store, with its checkout as it is (9.5) | Built | `store-quickbooks-portal.test.ts`; `store-books-move.test.ts` "the upgrade from main" and "for 30 days…" |
 | S.3 | Which items move, are hidden or are listed (9.5), but for one whose product can't be sold (9.7) | Built | `store-books-move.test.ts` "keeps each tied item's row, orders…", "gives a product two items share…", "keeps an item whose product is…" |
 | S.4 | Staff confirm just what they were shown: any change since, and nothing moves (9.7) | Built | `movePlan()`, `items/move/page.tsx`, `items/move/move-confirm.tsx`; `tests/e2e/store-move.spec.ts`, `tests/e2e/store-move-tick.spec.ts`, `tests/integration/store-move-route.test.ts`; `store-books-move.test.ts` "shows staff just what the move would do…", "moves nothing when … after they were shown it" |
 | S.5 | Refused when there is nothing to sell, when families would be left with nothing, or when none of its items would move; a store with none can move (9.7) | Built | `store-books-move.test.ts` "an empty list moves nothing…", "never leaves families an empty store…", case B, "a store with no items, until staff confirm it" |
+| S.58 | Offered to every club on the portal's store with QuickBooks on, whatever it chose or turned on before, a store that moved once and went back too; never with QuickBooks off (9.7) | Built | `booksToMoveInto()`; `store-books-move.test.ts` "the move is offered whatever the club did before", "with QuickBooks off the move isn't offered…", "Store settings, for the portal's store with QuickBooks on" |
+| S.59 | The move's page says when a confirmed press may be running, hides an old answer when a new press starts, and keeps the answer of a move that worked (9.7) | Built | `pressUnderWay()`, `items/move/move-confirm.tsx`; `tests/e2e/store-move-answers.spec.ts`; `store-books-move.test.ts` "says the store may be moving…", "goes by the claim alone…" |
 
 ## Outside calendars
 

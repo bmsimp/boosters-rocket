@@ -1,6 +1,6 @@
-// Staff and worker only: the move of the portal's own store into the club's books (the store spec, section 9.5), for a
-// club whose store was the portal's, with QuickBooks on, when slice Q1 came. The owner decided on 2026-11-30 that it
-// happens only when staff confirm it: no upgrade, worker's read, retry or plain press of Read items ever moves it. Only
+// Staff and worker only: the move of the portal's own store into the club's books (the store spec, section 9.5), offered
+// whenever the store is the portal's and the books that are on can take its items, whatever the club did before (the
+// owner's decisions of 2026-11-30 and 2026-12-17). The owner decided on 2026-11-30 that it happens only when staff confirm it: no upgrade, worker's read, retry or plain press of Read items ever moves it. Only
 // the page's press (src/app/staff/(app)/store/items/move/confirm/route.ts) makes a press (`MovePress`), which reads the books again and
 // moves the store in that read's own save (./sync.ts), so the move and the items it was checked against are kept
 // together or not at all. A club where nobody confirms keeps the portal's store and its checkout, as they were.
@@ -13,8 +13,8 @@
 //   where they don't, nothing moves. Nor does anything move unless the books are still connected.
 // - Nothing moves while the books list nothing to sell, families see items now and would see none, or there are items
 //   and none would move (`MoveBlock`). A store with no items may move.
-// - A club that has chosen where its store is since (Store settings), or turned its books on since, isn't offered it
-//   (`leaveStore()`).
+// - `booksToMoveInto()` is the one gate: every page, the job, the press and the check under the locks ask it alone. No
+//   choice is kept or read. A row `store.books_move` that an earlier build kept is ignored.
 //
 // What moves: each portal item tied to a product that this read says is sold becomes that product's item, the same
 // row, so its orders, bag lines, sizes, prices, stock, holds, photo, place and Shown are as they were, its sizes kept
@@ -28,7 +28,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, like, not } from "drizzle-orm";
-import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -36,7 +35,6 @@ import { PLUGINS_ON_KEY, type Plugin, type StorePortalLink } from "@/plugins/typ
 import { STORE_WHERE_KEY } from "./rules";
 import { booksCatalog, storedWhere } from "./where";
 
-const KEY = "store.books_move";
 /**
  * Why the store can't be moved as things stand: the books list nothing to sell, an item already is one of the books',
  * families would be left with nothing, or there are items (none of them seen) and none would move.
@@ -47,38 +45,11 @@ export type MoveRefused = MoveBlock | "changed";
 /** A staff member's confirmed press: the digest of the plan they were shown, as their page sent it, and for the audit row. */
 export type MovePress = { seen: string; permission: string; ip: string | null };
 
-const kept = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("waits"), why: z.string(), at: z.string() }), // no code keeps one now; read as not moved
-  z.object({ state: z.literal("moved"), at: z.string() }),
-  z.object({ state: z.literal("left"), why: z.enum(["chosen", "books_turned_on"]), at: z.string() }),
-]);
-export type MoveState = z.infer<typeof kept>;
-
-/** How the move stands, or null when it hasn't moved and nobody has chosen. */
-export async function moveState(tx?: Tx): Promise<MoveState | null> {
-  const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, KEY));
-  const v = kept.safeParse(row?.value);
-  // A value this can't read is never taken as "nobody has chosen".
-  return v.success ? v.data : row ? { state: "left", why: "chosen", at: "" } : null;
-}
-
-async function keep(tx: Tx, value: MoveState): Promise<void> {
-  await tx.insert(setting).values({ key: KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
-}
-
-/** Someone chose where the store is, or turned the books on with the store in the portal: the move isn't offered after that. */
-export async function leaveStore(tx: Tx, why: "chosen" | "books_turned_on"): Promise<void> {
-  const now = await moveState(tx);
-  if (now === null || now.state === "waits") await keep(tx, { state: "left", why, at: new Date().toISOString() });
-}
-
-/** The books staff may move the portal's store into, or null when they may not. */
+/** The books staff may move the portal's store into, or null when they may not: it isn't the portal's, or none that are on can take its items. */
 export async function booksToMoveInto(tx?: Tx): Promise<Plugin | null> {
   if ((await storedWhere(tx)) !== "portal") return null;
   const books = await booksCatalog(tx);
-  if (!books?.slots["store.catalog"]?.portalLinks) return null;
-  const now = await moveState(tx);
-  return now === null || now.state === "waits" ? books : null;
+  return books?.slots["store.catalog"]?.portalLinks ? books : null;
 }
 
 /** How long the move waits for any one lock: past it nothing moves, and staff are told so. */
@@ -191,7 +162,6 @@ export async function moveIntoBooks(tx: Tx, plugin: Plugin, o: { scope: string; 
   }
   const value = { where: plugin.key };
   await tx.update(setting).set({ value, updatedAt: now }).where(eq(setting.key, STORE_WHERE_KEY));
-  await keep(tx, { state: "moved", at: now.toISOString() });
   const count = (of: MoveOutcome) => plan.rows.filter((x) => x.outcome === of).length;
   await writeAudit({ actor: o.actor, action: "store.where.changed", permission: o.press.permission, ip: o.press.ip, before: { where: "portal" },
     after: { ...value, why: "qbo_native", moved: count("moves"), needOwnItem: items.length - count("moves"), shared: count("shared"), cantBeSold: count("cant_be_sold"),
