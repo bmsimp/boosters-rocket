@@ -79,7 +79,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "item", header: "Item", rowHeader: true, cell: (i) => (
       <span className="store-item-cell">
         {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session */}
-        {i.photoId ? <img className="store-thumb" src={`/staff/store/photos/${i.photoId}`} alt="" /> : <span className="store-thumb" aria-hidden="true"><BagIcon size={20} /></span>}
+        {i.photoId ? <img className="store-thumb" src={`/staff/store/photos/${i.photoId}`} alt="" loading="lazy" /> : <span className="store-thumb" aria-hidden="true"><BagIcon size={20} /></span>}
         <span>{i.name}{categoriesOf(i).length > 0 && <span className="when">{categoriesOf(i).join(", ")}</span>}</span>
       </span>
     ) },

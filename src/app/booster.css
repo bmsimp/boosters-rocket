@@ -1113,10 +1113,10 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 @media (hover: hover) { .store-item:hover { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--card)); } }
 .store-item-name { font: var(--title-m); overflow-wrap: anywhere; }
 .store-item-price { font: var(--body-m); color: var(--on-surface-variant); }
-.store-photo { display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--shape-m); background: var(--secondary-container); color: var(--on-secondary-container); }
+.store-photo { position: relative; overflow: hidden; display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--shape-m); background: var(--secondary-container); color: var(--on-secondary-container); }
 .store-photo svg { width: 40%; height: 40%; }
 .store-photo.is-big { max-width: 20rem; margin-top: var(--s4); }
-.store-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.store-photo img { position: absolute; inset: 0; /* out of the flow, so a tall photo never stretches its tile */ width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .store-photo.is-big img { object-fit: contain; }
 .store-item-cell { display: inline-flex; align-items: center; gap: var(--s3); }
 .store-thumb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--shape-s); object-fit: cover; background: var(--secondary-container); }
