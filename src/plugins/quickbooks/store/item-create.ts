@@ -19,7 +19,7 @@ import { clubToday } from "@/lib/settings/club";
 import { typedCents } from "@/lib/seasons/setup";
 import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney, toCents } from "@/lib/cents";
-import { sourceText } from "@/lib/store/rules";
+import { sourcePriceOf, sourceText } from "@/lib/store/rules";
 import { storeWhere } from "@/lib/store/where";
 import { isItemName, isQboId, qboAccountsById, qboCreateItem, qboItemsById, qboItemsNamed, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
 import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
@@ -302,8 +302,9 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
     }
     let storeItemId = already?.id ?? null;
     if (!already && from) {
-      // The item from before becomes it: the same row, so its sizes, prices, stock, photo and orders stay; its sizes are kept here.
-      const [moved] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, ownDescription: w.description, description: got.description, shown: false, name: got.name, updatedAt: now })
+      // The item from before becomes it: the same row, so its sizes, prices, stock, photo and orders stay; its sizes are
+      // kept here, each at the price it had, and staff may leave one blank to follow the new item's.
+      const [moved] = await tx.update(storeItem).set({ source: "quickbooks", sourceId: got.qboId, ownSizes: true, sourcePriceCents: sourcePriceOf(got.unitPriceCents ?? w.priceCents), ownDescription: w.description, description: got.description, shown: false, name: got.name, updatedAt: now })
         .where(and(eq(storeItem.id, from.id), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).returning({ id: storeItem.id });
       storeItemId = moved?.id ?? null;
     }

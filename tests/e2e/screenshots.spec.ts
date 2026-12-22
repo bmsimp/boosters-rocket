@@ -1518,7 +1518,7 @@ test("an order QuickBooks has no invoice for, for the owner to look at", async (
 
 // The QuickBooks-native store, slice Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9): Items
 // from QuickBooks with the seed's portal items listed as items from before, three sweatpants ticked (light, dark and at
-// 2560), Group as sizes open on them, Change store details, and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,
+// 2560), Group as sizes open on them, Change store details (with a price that follows QuickBooks' too), and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,
 // QuickBooks' list and accounts stored, and all of it put back after; nothing is pressed and nothing reaches Intuit.
 test("the store in QuickBooks, for the owner to look at", async ({ page }, info) => {
   // An open Drawer, slid all the way in, as the window shows it: a full-page picture resizes the page under it.
@@ -1579,9 +1579,26 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await expect(details.getByLabel("In stock")).toBeVisible();
     await drawerShot(details, "store-q1-details");
     await details.getByRole("button", { name: "Add a size" }).click();
-    await expect(details.getByText("Once saved, prices and stock for these sizes are kept here")).toBeVisible();
+    await expect(details.getByText("Once saved, stock and filled-in prices for these sizes are kept here")).toBeVisible();
     await details.getByRole("button", { name: "Save store details" }).scrollIntoViewIfNeeded();
     await drawerShot(details, "store-q1-details-sizes");
+
+    // Sizes kept here (issue #340): one whose price follows QuickBooks', its field blank, beside one with a price typed.
+    await sql`UPDATE store_item SET own_sizes = true, source_price_cents = 1800 WHERE id = ${ids.tee}`;
+    await sql`UPDATE store_option SET source_id = null, name = 'Youth M', price_follows = true WHERE item_id = ${ids.tee}`;
+    await sql`INSERT INTO store_option (item_id, name, price_cents, stock, place) VALUES (${ids.tee}, 'Adult L', 2000, 12, 2)`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/staff/store/items?details=${ids.tee}`);
+      await expect(details.getByText("Leave a price blank to use QuickBooks' price ($18.00).")).toBeVisible();
+      await expect(details.getByLabel("Price").first()).toHaveValue("");
+      await details.getByRole("button", { name: "Save store details" }).scrollIntoViewIfNeeded();
+      await drawerShot(details, `store-price-follows-${scheme}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await sql`DELETE FROM store_option WHERE item_id = ${ids.tee} AND name = 'Adult L'`;
+    await sql`UPDATE store_option SET source_id = '9201', name = 'One size', price_follows = false WHERE item_id = ${ids.tee}`;
+    await sql`UPDATE store_item SET own_sizes = false, source_price_cents = null WHERE id = ${ids.tee}`;
 
     await page.goto("/staff/store/items?create=item");
     const create = page.getByRole("dialog", { name: "Create an item in QuickBooks" });

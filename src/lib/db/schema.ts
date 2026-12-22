@@ -2267,8 +2267,11 @@ export const storeItem = pgTable("store_item", {
   shown: boolean("shown").notNull().default(false),
   place: integer("place").notNull().default(0),
   // Sizes kept in the portal on one item of the source (the store spec's section 9.3, "Sizes here"): its sizes have no
-  // source id of their own, and the catalog's read leaves them as they are.
+  // source id of their own, and the catalog's read leaves them as they are, but for a price that follows (`price_follows`).
   ownSizes: boolean("own_sizes").notNull().default(false),
+  // While its sizes are kept here: the source's price of the item as last read, in cents, for the sizes that follow it.
+  // Null when none was read, or it wasn't above 0; and for any other item, whose own size holds the source's price.
+  sourcePriceCents: integer("source_price_cents"),
   // The store's own description of an item whose words are its source's (section 9.3): blank shows the source's.
   ownDescription: text("own_description").notNull().default(""),
   goneAt: timestamp("gone_at", { withTimezone: true }),
@@ -2283,6 +2286,7 @@ export const storeItem = pgTable("store_item", {
   check("store_item_name_length", sql`char_length(${t.name}) between 1 and 200`),
   check("store_item_description_length", sql`char_length(${t.description}) <= 4000`),
   check("store_item_photo_url_length", sql`char_length(${t.photoUrl}) <= 1000`),
+  check("store_item_source_price", sql`${t.sourcePriceCents} is null or (${t.sourcePriceCents} > 0 and ${t.sourcePriceCents} <= 10000000)`),
 ]);
 
 /**
@@ -2296,6 +2300,9 @@ export const storeOption = pgTable("store_option", {
   sourceId: text("source_id"),
   name: text("name").notNull(),
   priceCents: integer("price_cents").notNull(),
+  // A size kept here whose price staff left blank: each read sets `price_cents`, still what families pay, to the item's
+  // `source_price_cents` (a read with no price above 0 leaves it).
+  priceFollows: boolean("price_follows").notNull().default(false),
   stock: integer("stock"),
   // The source counts this size's stock (a QuickBooks Inventory item): the catalog's read sets `stock`, and staff can't.
   stockAtSource: boolean("stock_at_source").notNull().default(false),

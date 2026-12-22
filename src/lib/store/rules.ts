@@ -21,6 +21,8 @@ export const STORE_NOTE_MAX = 500;
 export { MAX_SIZES } from "./limits";
 /** The most one size of the portal's own store may cost: $10,000.00. */
 export const MAX_PRICE_CENTS = 1_000_000;
+/** A source's price as a size may follow it: null for none, or one of 0, which nothing is sold at. */
+export const sourcePriceOf = (cents: number | null | undefined): number | null => (typeof cents === "number" && cents > 0 ? cents : null);
 /** The most one size's stock count may be. */
 export const MAX_STOCK = 100_000;
 

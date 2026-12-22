@@ -631,6 +631,13 @@
       "when": 1797974166634,
       "tag": "0089_student_health",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797974242466,
+      "tag": "0090_store_price_follows",
+      "breakpoints": true
     }
   ]
 }
