@@ -86,6 +86,7 @@ const NO_FAMILY_DATA: Record<string, string> = {
   // shows as "New" and nothing more.
   "/messages": "The club's messages, the same for every family, with New on those this parent hasn't opened.",
   "/messages/[id]": "One club message, the same for every family.",
+  "/files": "The club's files, the same for every family.",
   "/messages/from/[staffId]": "A staff member's name, contact email and messages, the same for every family.",
 };
 
@@ -96,8 +97,10 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // And the club's messages: A hasn't read the one message (a card, with its title), B has (the quiet line alone).
   // And Coming up (the calendar's slice C2): the family's next dates, the club's Everyone event among them, and the way to Calendar.
   "/": (family) => [`${family.spec.family.name}</h1>`, ...rosterOf(family), ...moneyMarkers(family.spec, "open"), ...family.season!.home, ...family.messages!.home,
-    "Coming up", family.calendar!.page[0]!, 'href="/calendar"'],
+    "Coming up", family.calendar!.page[0]!, 'href="/calendar"', family.clubFile!.name, 'href="/files"'],
   "/messages": (family) => [family.messages!.title],
+  // The club's one file, with the way to open it, and never who on the staff added it.
+  "/files": (family) => [family.clubFile!.name, `href="/files/${family.clubFile!.id}"`],
   // The Everyone event and the family's own group's event, each a link to its page, and the family's name.
   "/calendar": (family) => [family.spec.family.name, ...family.calendar!.page, `href="/calendar/${family.calendar!.groupEventId}"`],
   // The family's own group's event: its title and its group, by name.

@@ -11,7 +11,8 @@ import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, 
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
 import type { StoreItemFacts } from "@/plugins/types";
-import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
+import { RowPress } from "../../row-press";
+import { GroupBulk, ShowHideBulk, Ungroup } from "../store-presses";
 import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow, type ProductStart } from "./rows";

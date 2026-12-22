@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { pgTable, text, timestamp, boolean, uuid, jsonb, uniqueIndex, index, inet, bigserial, bigint, integer, check, date, time, customType, primaryKey } from "drizzle-orm/pg-core";
 import type { PgColumn, PgColumnBuilderBase, PgTableExtraConfigValue } from "drizzle-orm/pg-core";
 import type { AppFamilyId, AppStudentId } from "../families/ids";
-import { MESSAGE_FILE_TYPES } from "../messages/file-types";
+import { FILE_TYPES } from "../files/types";
 import { CLUB_EVENT_KINDS } from "../calendar/kinds";
 import { PICTURE_TYPES } from "../pictures/picture";
 import { LOGO_BEHIND } from "../pictures/club-logo-rules";
@@ -1767,14 +1767,14 @@ export const messageVersion = pgTable("message_version", {
  * member's form holds it before the post or edit saves, `held_by` names them (and `message_id` the message, for an
  * edit, or null for a new one); the save clears `held_by` and the file belongs to the versions that list it
  * (message_version_file). A held file over 24 hours old is removed by the daily clean-up. `name` is the original name,
- * cut to 200 characters, shown only as text on a page; `type` is what the bytes are (src/lib/messages/file-types.ts).
+ * cut to 200 characters, shown only as text on a page; `type` is what the bytes are (src/lib/files/types.ts).
  */
 export const messageFile = pgTable("message_file", {
   id: uuid("id").primaryKey().defaultRandom(),
   messageId: uuid("message_id").references(() => clubMessage.id, { onDelete: "restrict" }),
   heldBy: uuid("held_by").references(() => staffUser.id, { onDelete: "restrict" }),
   name: text("name").notNull(),
-  type: text("type", { enum: MESSAGE_FILE_TYPES }).notNull(),
+  type: text("type", { enum: FILE_TYPES }).notNull(),
   size: integer("size").notNull(),
   bytes: bytes("bytes").notNull(),
   uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2477,3 +2477,30 @@ export const outsideCalendarLeftOut = pgTable("outside_calendar_left_out", {
   title: text("title").notNull(),
   createdAt: created(),
 }, (t) => [primaryKey({ columns: [t.calendarId, t.title] })]);
+
+/**
+ * Club files (docs/superpowers/specs/2026-12-22-club-files-design.md): the short list of papers every family can open
+ * all season, such as the handbook, its bytes in the database so a backup carries them. `name` is what families see,
+ * typed by staff; `type` is what the bytes are (src/lib/files/types.ts). `position` is the place in the one list, from 1
+ * at the top. `revision` goes up with each new copy and each change of name, so a press from a page that is out of date
+ * is refused. A new copy replaces the bytes in the same row, the old ones gone; Remove deletes the row.
+ */
+export const clubFile = pgTable("club_file", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  type: text("type", { enum: FILE_TYPES }).notNull(),
+  size: integer("size").notNull(),
+  bytes: bytes("bytes").notNull(),
+  position: integer("position").notNull(),
+  revision: integer("revision").notNull().default(1),
+  addedBy: uuid("added_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  replacedBy: uuid("replaced_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  replacedAt: timestamp("replaced_at", { withTimezone: true }),
+}, (t) => [
+  check("club_file_name_length", sql`char_length(${t.name}) between 1 and 120`),
+  check("club_file_size", sql`${t.size} between 1 and 10485760`),
+  check("club_file_position", sql`${t.position} >= 1`),
+  check("club_file_revision", sql`${t.revision} >= 1`),
+  check("club_file_replaced_by_with_at", sql`(${t.replacedBy} is null) = (${t.replacedAt} is null)`),
+]);

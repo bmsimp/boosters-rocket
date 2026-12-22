@@ -16,6 +16,7 @@ import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
 import { seedTwoFamilyMessages, type FamilyMessages } from "./messages";
 import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
+import { seedClubFile } from "./club-files";
 import { seedTwoFamilyStore, type FamilyStore } from "./store";
 
 /** The password proveRecently() gives a person who has none: the door helper's (DOOR_PASSWORD, tests/helpers/parent-door.ts). */
@@ -61,6 +62,8 @@ export type SeededParent = {
   emailChange?: FamilyEmailChange;
   /** With seedTwoFamilies(): this family's volunteer requirement with a buy-out, A's invoiced and B's paid (tests/helpers/buyouts.ts). */
   buyout?: FamilyBuyout;
+  /** With seedTwoFamilies(): the club's one file, the same for both (tests/helpers/club-files.ts). */
+  clubFile?: { id: string; name: string };
   /** With seedTwoFamilies(): the club's one message, read by B's parent and not by A's (tests/helpers/messages.ts). */
   messages?: FamilyMessages & { messageId: string; staffId: string; title: string };
   /** With seedTwoFamilies(): the club calendar, an Everyone event and an event for a group only this family is in (tests/helpers/calendar.ts). */
@@ -265,6 +268,9 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const shared = { messageId: messages.messageId, staffId: messages.staffId, title: messages.title };
   a.messages = { ...shared, ...messages.a }; a.markers.push(...messages.a.markers);
   b.messages = { ...shared, ...messages.b }; b.markers.push(...messages.b.markers);
+  // One club file, the same for every family. Its poster is staff-only: no parent page names who added a file.
+  const name = "Kettledrum care guide";
+  a.clubFile = b.clubFile = { id: await seedClubFile({ name, addedBy: messages.staffId }), name };
   // The club calendar: an Everyone event for both, and an event for a group only each family's first student is in,
   // each with a note for staff that no parent page shows. Each group's name and its event's title are its family's.
   const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });

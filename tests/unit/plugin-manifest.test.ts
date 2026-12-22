@@ -28,7 +28,7 @@ const CORE_TABLES = [
   "season", "season_step", "requirement", "requirement_cover", "requirement_progress", "requirement_reminder",
   "volunteer_event", "volunteer_shift", "volunteer_shift_requirement", "volunteer_signup", "volunteer_credit", "volunteer_reminder",
   "signature_request", "signature_consent", "signed_form_evidence", "signed_form_file", "signed_form_copy", "form_reminder_claim", "form_reminder_round", "form_withdrawal",
-  "message", "message_version", "message_file", "message_version_file", "message_read", "message_mail",
+  "message", "message_version", "message_file", "message_version_file", "message_read", "message_mail", "club_file",
   "backup_request", "backup_file", "email_template_version",
   "club_event", "club_group", "club_group_member", "club_event_group", "calendar_feed", "calendar_mail",
   "push_subscription", "push_send",

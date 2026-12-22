@@ -567,6 +567,19 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | O.9 | Read every 6 hours; after a failure in 1 hour, then 6, then once a day (5) | Built | `job.ts`; `outside-calendars.test.ts` "how often" |
 | O.10 | The Health line, needing attention at 48 hours for a calendar families see (9) | Built | `health.ts`; `outside-calendars.test.ts` "the Health line" |
 
+## Club files
+
+`docs/superpowers/specs/2026-12-22-club-files-design.md`, its slice F1 (issue #342). Slice F2, files for groups, has no
+rows here yet. Tests are in `tests/`, named by file.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| F.1 | Parents open the files from Home's card and Club files, in staff's order; no card with no files; the not-set-up box for a family the portal may not show (2) | Built. Owner check 48: a PDF in the installed iPhone app | `src/app/(parent)/files/`; `club-files.test.ts` "what parents see"; `tests/e2e/club-files.spec.ts` |
+| F.2 | Staff add, replace, rename, move and remove files, behind `Files.Club.ReadWrite` (3) | Built | `src/app/staff/(app)/files/`; `club-files.test.ts` "changing the list", "the staff page" |
+| F.3 | The kinds of file, 10 MB each, 30 files, 100 MB in all, two staff at once counted one after the other (4) | Built | `src/lib/files/`; `club-files.test.ts` "adding a file"; `message-files.test.ts` |
+| F.4 | A replace or rename from a page that is out of date is refused; a replace keeps the address and deletes the old copy (3, 4) | Built | `club-files.test.ts` "replaces a file in place…" |
+| F.5 | One 404 for anyone who may not open a file, fixed names, never cached; staff presses audited, a parent opening one not (6) | Built | `club-files.test.ts` "answers nobody, staff, a parent of an inactive family and an unknown id with one 404 and no bytes" |
+
 ## Notifications on Home
 
 Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of

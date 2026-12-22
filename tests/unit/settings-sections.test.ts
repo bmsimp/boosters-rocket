@@ -129,7 +129,7 @@ describe("the staff menu", () => {
   it("groups an Admin's entries, with Settings as the one entry for everything that sets the portal up", () => {
     expect(shape(staffMenu(ADMIN, QB))).toEqual([
       "Home",
-      "Families: Roster, Parents, Accounting links, Messages",
+      "Families: Roster, Parents, Accounting links, Messages, Files",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Money: Balances, Reconciliation",
       "Settings",
@@ -172,7 +172,7 @@ describe("the staff menu", () => {
   it("leaves out QuickBooks' pages while no plugin is on, and the Money group, which is all QuickBooks'", () => {
     expect(shape(staffMenu(ADMIN, NONE))).toEqual([
       "Home",
-      "Families: Roster, Parents, Messages",
+      "Families: Roster, Parents, Messages, Files",
       "Season: Seasons, Progress, Signed forms, Calendar, Volunteering, Volunteer credit",
       "Settings",
     ]);
@@ -196,9 +196,9 @@ describe("the staff tab bar on a phone", () => {
 
   it("has no Money tab while no plugin is on, and no plugin page in a group's hub", () => {
     expect(staffTabs(ADMIN, NONE).map((t) => t.label)).toEqual(["Home", "Families", "Season", "Settings"]);
-    expect(staffTabs(ADMIN, NONE).find((t) => t.key === "families")!.owns).toEqual(["/staff/families", "/staff/roster", "/staff/parents", "/staff/messages"]);
+    expect(staffTabs(ADMIN, NONE).find((t) => t.key === "families")!.owns).toEqual(["/staff/families", "/staff/roster", "/staff/parents", "/staff/messages", "/staff/files"]);
     expect(groupLinks(ADMIN, "Money", NONE)).toEqual([]);
-    expect(groupLinks(ADMIN, "Families", NONE).map((l) => l.href)).toEqual(["/staff/roster", "/staff/parents", "/staff/messages"]);
+    expect(groupLinks(ADMIN, "Families", NONE).map((l) => l.href)).toEqual(["/staff/roster", "/staff/parents", "/staff/messages", "/staff/files"]);
   });
 
   it("opens a group's hub, or its one page straight away, and Settings where the menu's entry leads", () => {
@@ -214,7 +214,7 @@ describe("the staff tab bar on a phone", () => {
 
   it("is current on its hub and every page of its group, Settings on every settings page, Home only on the staff home", () => {
     const tabs = staffTabs(ADMIN, QB);
-    expect(tabs.find((t) => t.key === "families")!.owns).toEqual(["/staff/families", "/staff/roster", "/staff/parents", "/staff/links", "/staff/messages"]);
+    expect(tabs.find((t) => t.key === "families")!.owns).toEqual(["/staff/families", "/staff/roster", "/staff/parents", "/staff/links", "/staff/messages", "/staff/files"]);
     expect(tabs.find((t) => t.key === "settings")!.owns).toEqual(["/staff/settings"]);
     expect(tabs.find((t) => t.key === "home")).toMatchObject({ owns: ["/staff"], exact: true });
     expect(groupLinks(ADMIN, "Money", QB).map((l) => l.href)).toEqual(["/staff/balances", "/staff/reconciliation"]);
