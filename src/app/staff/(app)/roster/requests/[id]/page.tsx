@@ -30,16 +30,17 @@ function adding(r: RequestShown): { says: ReactNode; add: { label: string; sameP
   if (h?.blocked) return { says: <Notice tone="warning" live="none">{ADD_REFUSED.blocked}</Notice>, add: null };
   if (!r.family.active && !h?.here) return { says: <Notice tone="warning" live="none">{ADD_REFUSED.inactive}</Notice>, add: null };
   if (h?.here) return { says: <p>{h.name} can see this family already. Marking the request as added changes nothing for them.</p>, add: { label: "Mark as added", samePerson: h.id, before: false } };
-  const emailed = r.welcomes && !h?.welcomed ? ", and will get an email to set up their sign-in." : ".";
+  const emailed = h?.welcomed ? "." : { now: ", and will get an email to set up their sign-in.", later: ". They'll get an email to set up their sign-in once parent sign-ins are on.",
+    off: ". Welcome emails are off, so they won't get an email." }[r.welcomes];
   if (h?.before) {
-    return { says: <Notice tone="warning" live="none">{h.name} was a guardian of this family before, and the club ended that. Adding them gives their sign-in for {r.family.name} back.{emailed !== "." && " They'll get an email to set it up."}</Notice>,
+    return { says: <Notice tone="warning" live="none">The club ended {h.name}&apos;s place in this family before. Adding them gives it back{emailed}</Notice>,
       add: { label: `Add ${h.name} back to this family`, samePerson: h.id, before: true } };
   }
   if (h) {
     return { says: <p>{h.name} will see {r.family.name}{h.families.length > 0 && <> as well as {listed(h.families.map((f) => f.name))}</>}{emailed}</p>,
       add: { label: `Add ${h.name} to this family${h.families.length ? " too" : ""}`, samePerson: h.id, before: false } };
   }
-  return { says: <p>{r.name} will see this family&apos;s students, forms and payments{r.welcomes ? ", and will get an email to set up their sign-in." : ". Welcome emails are off, so they won't get an email."}</p>,
+  return { says: <p>{r.name} will see this family&apos;s students, forms and payments{emailed}</p>,
     add: { label: `Add ${r.name}`, samePerson: null, before: false } };
 }
 
@@ -57,6 +58,9 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const openFamily = (f: Pick<RequestShown["family"], "id" | "name">) => (opens ? <Link key={String(f.id)} className="link-line" href={familyPage(f.id)}>Open {f.name}</Link> : null);
   const waiting = r.state === "waiting";
   const { says, add } = adding(r);
+  // Each of the holder's own families, and, to unblock them, their page.
+  const links = r.holder ? [...r.holder.families.map(openFamily).filter((l) => l !== null),
+    ...(r.holder.blocked && can(ctx.effective, "Parents.ReadWrite") ? [<Link key="person" className="link-line" href={`/staff/parents/${r.holder.id}`}>Open {r.holder.name}</Link>] : [])] : [];
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader title={waiting ? `Add ${r.name} to ${r.family.name}?` : `${r.name}, for ${r.family.name}`} back={{ href: "/staff/roster/requests", label: "Back to Requests" }}
@@ -70,15 +74,16 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         ) : (
           <>
             <Card title="Who they asked for" titleId="who-h">
-              <List><ListRow title={r.name} meta={`${r.email}. ${holderWords(r.holder)}`}
-                action={r.holder && opens && r.holder.families.length > 0 ? <>{r.holder.families.map(openFamily)}</> : undefined} /></List>
+              <List><ListRow title={r.name} meta={[r.email, holderWords(r.holder)]} detail={links.length > 0 ? <>{links}</> : undefined} /></List>
             </Card>
             <Card title="Guardians now" titleId="now-h" description={openFamily(r.family) ?? undefined}>
               {r.guardians.length === 0 ? <EmptyState title="This family has no guardians now." />
                 : <List>{r.guardians.map((g) => <ListRow key={g.id} title={g.name} meta={g.email} />)}</List>}
             </Card>
-            {says}
-            <AnswerRequest add={add && { label: add.label, act: addRequestedGuardianAction.bind(null, r.id, add.samePerson, add.before) }} decline={declineRequestAction.bind(null, r.id)}
+            <AnswerRequest says={<>
+              {says}
+              {add && r.family.held && <Notice tone="warning" live="none">This family&apos;s sign-ins are held, so {r.holder?.name ?? r.name} can&apos;t sign in until they&apos;re let in on the family&apos;s page.</Notice>}
+            </>} add={add && { label: add.label, act: addRequestedGuardianAction.bind(null, r.id, add.samePerson, add.before) }} decline={declineRequestAction.bind(null, r.id)}
               declineSays={r.asker.mailed ? `${r.asker.name} will get an email saying the club didn't add ${r.name}.` : `${r.asker.name} can't sign in to this family now, so they won't get an email.`} />
           </>
         )}

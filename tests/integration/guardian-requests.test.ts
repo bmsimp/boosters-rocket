@@ -329,7 +329,7 @@ describe("staff answer", () => {
     expect((await row(id)).state).toBe("waiting");
     expect(await guardiansOf(a.identity)).toEqual([a.spec.parent.email]);
     const page = await requestPage(id);
-    expect(page).toContain("Sam Removed was a guardian of this family before, and the club ended that.");
+    expect(page).toContain("The club ended Sam Removed's place in this family before. Adding them gives it back");
     expect(page).toContain("Add Sam Removed back to this family");
     expect(await addRequestedGuardianAction(id, samId, true)).toMatchObject({ ok: true, message: expect.stringContaining("Sam Removed's sign-in for this family is back.") });
     expect(await guardiansOf(a.identity)).toEqual([a.spec.parent.email, "sam@example.com"].sort());
@@ -347,6 +347,11 @@ describe("staff answer", () => {
     await seedParentSettings({ welcome: true });
     const EMAILED = "and will get an email to set up their sign-in.";
     expect(await requestPage(waiting())).toContain(EMAILED);
+    await seedParentSettings({ signin: false });
+    expect(await requestPage(waiting())).toContain("They'll get an email to set up their sign-in once parent sign-ins are on.");
+    await seedParentSettings({ signin: true, welcome: false });
+    expect(await requestPage(waiting())).toContain("Welcome emails are off, so they won't get an email.");
+    await seedParentSettings({ welcome: true });
     const known = await seedParent({ name: "Known Person", email: EMAIL });
     expect(await requestPage(waiting())).toContain(EMAILED);
     await db.update(parent).set({ welcomedAt: new Date() }).where(eq(parent.id, known.id));
@@ -355,6 +360,22 @@ describe("staff answer", () => {
     const page = await requestPage(waiting());
     expect(page).toContain(ADD_REFUSED.inactive);
     expect(page).not.toContain("Add Known Person");
+  });
+
+  it("a family whose sign-ins are held: the page says so before the press, and the answer after it", async () => {
+    const HELD = "This family's sign-ins are held, so";
+    expect(await requestPage(waiting())).not.toContain(HELD);
+    await db.update(family).set({ signinHeldAt: new Date(), signinHeldBy: staff.id }).where(eq(family.id, a.identity.familyId));
+    expect(await requestPage(waiting())).toContain(`${HELD} Ottoline Fairweather can't sign in until`);
+    expect(await addRequestedGuardianAction(waiting(), null, false)).toMatchObject({ ok: true, status: "attention", message: expect.stringContaining(HELD) });
+  });
+
+  it("a blocked holder's page is linked only for staff who may unblock them", async () => {
+    const p = await seedParent({ name: "Blocked Person", email: EMAIL, blocked: true });
+    const page = () => renderPage(RequestPage, { params: { id: waiting() } });
+    expect(await page()).not.toContain(`/staff/parents/${p.id}`);
+    asStaff(await staffWith("both@club.org", [R, "Parents.ReadWrite"]));
+    expect(await page()).toContain(`href="/staff/parents/${p.id}"`);
   });
 
   it("declines with a note only staff see; the parent is told, never why", async () => {

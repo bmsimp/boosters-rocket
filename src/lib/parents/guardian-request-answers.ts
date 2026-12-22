@@ -70,16 +70,17 @@ async function holderOf(email: string, familyId: AppFamilyId): Promise<Holder | 
   return { id: p.id, name: p.name, blocked: p.blocked, welcomed: p.welcomedAt !== null, here: own !== undefined && own.status !== "disabled", before: own?.status === "disabled", families: open.filter((r) => r.id !== familyId).map((r) => ({ id: r.id, name: recordNameWords(r.name, "family") })) };
 }
 
+/** `held`: a take from the books holds the family's sign-ins, so nobody added can sign in to it yet. */
 export type RequestShown = {
   id: string; name: string; email: string; state: GuardianRequestState; askedAt: Date;
-  family: { id: AppFamilyId; name: string; active: boolean };
+  family: { id: AppFamilyId; name: string; active: boolean; held: boolean };
   asker: { name: string; guardian: boolean; mailed: boolean };
   /** Once answered: by whom, when, and the note. */
   answer: { by: string | null; at: Date; note: string | null } | null;
   holder: Holder | null;
   guardians: { id: string; name: string; email: string }[];
-  /** Whether someone new is sent a welcome with a link to set up their sign-in. */
-  welcomes: boolean;
+  /** When someone never welcomed is sent a link to set up their sign-in: `later`, once parent sign-ins are on. */
+  welcomes: "now" | "later" | "off";
 };
 
 /**
@@ -88,7 +89,7 @@ export type RequestShown = {
  */
 export async function openRequest(id: string, o: StaffOp): Promise<RequestShown | null> {
   if (!isUuid(id)) return null;
-  const [r] = await db.select({ q: guardianRequest, familyName: family.name, familyActive: family.active, staffName: staffUser.name, staffEmail: staffUser.email }).from(guardianRequest)
+  const [r] = await db.select({ q: guardianRequest, familyName: family.name, familyActive: family.active, heldAt: family.signinHeldAt, staffName: staffUser.name, staffEmail: staffUser.email }).from(guardianRequest)
     .innerJoin(family, eq(family.id, guardianRequest.familyId)).leftJoin(staffUser, eq(staffUser.id, guardianRequest.answeredBy)).where(eq(guardianRequest.id, id));
   if (!r) return null;
   const { q } = r;
@@ -101,10 +102,10 @@ export async function openRequest(id: string, o: StaffOp): Promise<RequestShown 
   ]);
   return {
     id: q.id, name: q.name, email: q.email, state: q.state, askedAt: q.createdAt,
-    family: { id: q.familyId, name: recordNameWords(r.familyName, "family"), active: r.familyActive },
+    family: { id: q.familyId, name: recordNameWords(r.familyName, "family"), active: r.familyActive, held: r.heldAt !== null },
     asker: { name: asker.name, guardian: asker.guardian, mailed: asker.mailed },
     answer: q.answeredAt ? { by: r.staffName || r.staffEmail, at: q.answeredAt, note: q.note } : null,
-    holder, guardians, welcomes: settings.welcome && !parentDoorClosed(settings),
+    holder, guardians, welcomes: !settings.welcome ? "off" : parentDoorClosed(settings) ? "later" : "now",
   };
 }
 

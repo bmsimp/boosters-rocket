@@ -44,4 +44,4 @@ export const ADD_REFUSED = {
 // guardian's row is open, and the gate still keeps them out until the hold is ended on the family's page.
 export const HELD_STILL = "This family's sign-ins are held all the same, so they can't sign in to it until someone who may change families lets its guardians in, under Sign-ins held on this page.";
 /** The same, said on the page of a parent's request, where the hold isn't. */
-export const HELD_STILL_ON_FAMILY = HELD_STILL.replace("on this page", "on the family's page");
+export const HELD_STILL_ON_FAMILY = "This family's sign-ins are held, so they can't sign in until they're let in on the family's page.";

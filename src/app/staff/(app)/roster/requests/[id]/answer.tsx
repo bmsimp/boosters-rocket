@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState, type ReactNode } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
 import { ActionOutcome, Button, ConfirmDialog } from "@/app/components/ui";
@@ -7,11 +7,11 @@ import { ActionOutcome, Button, ConfirmDialog } from "@/app/components/ui";
 type Done = { ok: true; message: string; status?: "attention" } | { ok: false; errors: string[]; settled?: true };
 
 /**
- * The two answers to a request: the add (left out, `add` null, when the page says it can't be done) and the decline.
+ * What an add does (`says`, the page's words), then the two answers to a request: the add (left out, `add` null, when the page says it can't be done) and the decline.
  * Once one has gone through, or someone else's has, the page is drawn again as answered, without these buttons, and
  * says so under its head.
  */
-export function AnswerRequest({ add, decline, declineSays }: { add: { label: string; act: () => Promise<Done> } | null; decline: (note: string) => Promise<Done>; declineSays: string }) {
+export function AnswerRequest({ says, add, decline, declineSays }: { says: ReactNode; add: { label: string; act: () => Promise<Done> } | null; decline: (note: string) => Promise<Done>; declineSays: string }) {
   const sayOnPage = usePageAnswer();
   const [pending, setPending] = useState(false);
   const [refused, setRefused] = useState<Done | null>(null);
@@ -28,6 +28,7 @@ export function AnswerRequest({ add, decline, declineSays }: { add: { label: str
   };
   return (
     <div className="stack">
+      {says}
       <ActionOutcome state={refused} ref={ref} />
       <div className="row-actions">
         {add && <Button size="lg" busy={pending} onClick={press}>{pending ? "Adding…" : add.label}</Button>}
