@@ -346,7 +346,10 @@ export const formCopyWords: EmailDef<WordsCopyData> = {
     { id: "signers", label: "who signed, and when", render: (o) => [mailHeading("Who signed"),
       ...lines(o.signers.map((s) => `${s.name}, on ${s.when}${s.typed ? `. Name typed: ${s.typed}` : ""}`))] },
     { id: "link", label: "the link to the signed form", render: (o) => lines(o.link ? ["You can open and print the signed form here, after signing in:", { link: o.link }] : []) },
-    { id: "code", label: "the record code", render: (o) => lines([`Record code: ${o.code}`, "Keep this email. This code can show whether the club's record was changed later."]) },
+    { id: "code", label: "the record code", render: (o) => [
+      // Broken anywhere: 64 characters with no space would run past a phone's edge.
+      { text: `Record code: ${o.code}`, html: `${PARAGRAPH}Record code: <span style="word-break:break-all">${esc(o.code)}</span></p>` },
+      ...lines(["Keep this email. This code can show whether the club's record was changed later."])] },
   ],
   links: true,
   subject: { default: "Signed: {Form name}" },
