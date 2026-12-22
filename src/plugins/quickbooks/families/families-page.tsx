@@ -16,15 +16,16 @@ import { endedLinksHeld } from "@/plugins/quickbooks/links/ended-links";
 /**
  * `status`: the customer's own standing in QuickBooks; null for a family the roster lists no customer for. `linked`:
  * the family has a link at all; `making`: it has none yet, and its own create is waiting on the queue (stage 3's slice 9d);
+ * `active`: its own record is active in the portal;
  * `held`: it has none since it was unlinked, and its customer is still in the books (stage 4's slice M3b2,
  * endedLinksHeld()). The row names the family only, never that customer.
  */
-type Row = { id: AppFamilyId; name: string; students: number | null; parents: number | null; status: boolean | null; linked: boolean; making: boolean; held: boolean };
+type Row = { id: AppFamilyId; name: string; students: number | null; parents: number | null; status: boolean | null; linked: boolean; active: boolean; making: boolean; held: boolean };
 /** Whether a family is linked to QuickBooks, in words, and its customer's standing there when it is. */
 const linkWords = (r: Row) => (r.status !== null ? (r.status ? "Linked: active" : "Linked: inactive") : r.linked ? "Linked: not listed as a family now"
-  : r.making ? "Not linked yet: being made in QuickBooks" : r.held ? "Not linked: its customer is still in the books" : "Not linked: in the portal only");
+  : !r.active ? "Not linked: inactive in the portal" : r.making ? "Not linked yet: being made in QuickBooks" : r.held ? "Not linked: its customer is still in the books" : "Not linked: in the portal only");
 /** The tone of those words' badge: linked and active, something to look at (a link QuickBooks doesn't list as a family, a customer still in the books), or neither. */
-const linkTone = (r: Row): Tone => (r.status !== null ? (r.status ? "done" : "neutral") : r.linked || r.held ? "due" : "neutral");
+const linkTone = (r: Row): Tone => (r.status !== null ? (r.status ? "done" : "neutral") : r.linked || (r.active && r.held) ? "due" : "neutral");
 
 /**
  * The Families list while QuickBooks is on (the slot `staff.familyPages`, slice P7 moved it here from its page,
@@ -53,8 +54,8 @@ export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; ty
   // Those with no link unlinked from a customer the books still hold (slice M3b2): one read for them all, none when there are none.
   const held = (await endedLinksHeld({ families: families.filter((f) => !f.linked).map((f) => f.id) })).families;
   const rows: Row[] = families.filter((f) => matches(f.name)).map((f) => ({ id: f.id, name: f.name,
-    students: roster?.kind === "flat" ? null : f.students.length, parents: roster?.kind === "flat" ? null : f.parents.length, status: f.customer?.active ?? null,
-    linked: f.linked, making: making.has(String(f.id)), held: held.has(f.id) }));
+    students: roster?.kind === "flat" ? null : f.students.filter((s) => s.active || s.customer).length, parents: roster?.kind === "flat" ? null : f.parents.length, status: f.customer?.active ?? null,
+    linked: f.linked, active: f.active, making: making.has(String(f.id)), held: held.has(f.id) }));
   // Needs attention names QuickBooks' customers: each family's (or member's) is linked to its page through the family
   // kind of link, for the whole list in one lookup; a customer with none has no page, and its name links nowhere.
   const withPage = !roster ? [] : roster.kind === "flat" ? roster.members.map((m) => m.qboId) : roster.families.map((f) => f.customer.qboId);

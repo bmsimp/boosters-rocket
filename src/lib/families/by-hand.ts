@@ -6,6 +6,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { studentsRuleInForce } from "@/lib/parents/sessions";
 import { accountingOn } from "@/plugins";
 import type { AddFamilyAsk, AddResult } from "@/plugins/types";
+import { ACTIVE_AGAIN_COPY, makeFamilyActive, makeStudentActive, RETURNING_MAX } from "./active-again";
 import { asAppFamilyId, asAppStudentId, type AppFamilyId } from "./ids";
 import { checkRecordName, freeName, nameKey } from "./names";
 import { followMovedStudent } from "./moved";
@@ -13,8 +14,8 @@ import { RECORDS_LOCK } from "./records-lock";
 import { recordNameWords } from "./words";
 
 // The club's families and students kept by hand, with no books (docs/superpowers/specs/2026-11-28-accounting-plugin-design.md,
-// section 2, "With no accounting at all"): staff add a family and a student, rename them, move a student and make
-// either inactive. Each saves at once, under the records lock, with its audit row in the same transaction, and sends
+// section 2, "With no accounting at all"): staff add a family and a student, rename them, move a student, make
+// either inactive and make either active again. Each saves at once, under the records lock, with its audit row in the same transaction, and sends
 // nothing: no accounting plugin is on. Each checks that again under the lock, so a page drawn before the books were
 // turned on changes nothing. The actions take only the app's ids, each looked up again here. Staff-only: a write by any
 // family's or student's id (tests/integration/page-guards.test.ts, STAFF_ONLY_IMPORTS).
@@ -195,6 +196,31 @@ export async function changeByHand(ask: ByHandChange, o: ByHandOp): Promise<ByHa
     await audit("roster.record.made_inactive", "student", String(s.id), { active: true }, { kind: "student", studentId: String(s.id), familyId: String(s.familyId) });
     const last = rule && !(await hasActiveStudent(tx, s.familyId));
     return { ok: true, message: said(`Made ${studentWords} inactive.`, [last ? closes(recordNameWords(at.familyName, "family")) : null]) };
+  });
+}
+
+/**
+ * An inactive family, with the students ticked, or an inactive student of an active family, made active again by hand
+ * (issue #254; the save is ./active-again.ts's). Whatever link a record kept from when the books were on doesn't
+ * matter here, as for every change by hand.
+ */
+export type ActiveAgainAsk = { familyId: unknown; studentIds: readonly unknown[]; name: unknown } | { studentId: unknown };
+export async function makeActiveByHand(ask: ActiveAgainAsk, o: ByHandOp): Promise<ByHandResult> {
+  return db.transaction(async (tx): Promise<ByHandResult> => {
+    if (!(await lockByHand(tx))) return refuse(BY_HAND_COPY.booksOn);
+    const op = { ...o, books: { books: "none" } };
+    if ("studentId" in ask) {
+      if (!isUuid(ask.studentId)) return refuse(BY_HAND_COPY.gone);
+      const [s] = await tx.select().from(student).where(eq(student.id, asAppStudentId(ask.studentId.toLowerCase()))).for("update");
+      if (!s || s.familyId === null) return refuse(BY_HAND_COPY.gone);
+      const [f] = await tx.select().from(family).where(eq(family.id, s.familyId));
+      return f ? makeStudentActive(tx, s, f, op) : refuse(BY_HAND_COPY.gone);
+    }
+    if (!isUuid(ask.familyId)) return refuse(BY_HAND_COPY.gone);
+    if (ask.studentIds.length > RETURNING_MAX || !ask.studentIds.every(isUuid)) return refuse(ACTIVE_AGAIN_COPY.students);
+    const [f] = await tx.select().from(family).where(eq(family.id, asAppFamilyId(ask.familyId.toLowerCase()))).for("update");
+    if (!f) return refuse(BY_HAND_COPY.gone);
+    return makeFamilyActive(tx, f, ask, { ...op, taken: (name) => nameTaken(tx, name, f.id) });
   });
 }
 

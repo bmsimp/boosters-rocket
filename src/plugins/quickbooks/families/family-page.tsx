@@ -11,7 +11,9 @@ import { familyCover, guardianCustomers, guardianStandings, heldCustomerOffered,
 import { endedLinksHeld, type EndedHeld } from "@/plugins/quickbooks/links/ended-links";
 import { comparableContacts, loadOpenWrites } from "@/plugins/quickbooks/writes/queue";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
+import { LET_THEM_IN, returnWords } from "@/lib/families/active-again";
 import { familyContact, familySignins } from "@/lib/parents/directory";
+import { PageAnswer } from "@/app/components/page-answer";
 import { whoseDetails } from "@/lib/parents/my-family";
 import type { ContactForm } from "@/lib/parents/contact-fields";
 import { DetailsForm, ReleaseHoldControl } from "@/app/staff/(app)/parents/forms";
@@ -20,7 +22,9 @@ import { signinHoldOf } from "@/lib/parents/guardians";
 import { studentsRuleInForce } from "@/lib/parents/sessions";
 import { DisconnectedNotice, Freshness } from "@/plugins/quickbooks/families/freshness";
 import { CreateInQuickBooks, FamilyChanges, MemberChanges, MoveStudents, PortalChanges, Waiting, type MovableStudent } from "@/plugins/quickbooks/families/changes";
-import { moveAction } from "@/app/staff/(app)/roster/write-actions";
+import { activateStudentAction, moveAction } from "@/app/staff/(app)/roster/write-actions";
+import { MakeFamilyActive } from "@/app/staff/(app)/roster/portal-changes";
+import { ActivateStudentButton } from "@/app/staff/(app)/roster/write-forms";
 import { saveFamilyDetailsAction } from "@/plugins/quickbooks/families/write-actions";
 import { offers } from "@/plugins/quickbooks/books/operations";
 import { booksKeepNoStudents } from "@/plugins/quickbooks/writes/writes";
@@ -39,10 +43,11 @@ const standing = (c: Cust | null) => (c === null ? "No customer" : c.active ? "A
  * links screen says it in too (placeWords(), src/plugins/quickbooks/books/place.ts): under another family, under no customer, under
  * one that is no family here, no longer a student customer, or gone. QuickBooks text, as text. A record with no link
  * whose customer from before an unlink is still in the books (`held`, endedLinksHeld(): stage 4's slice M3b2) says so.
+ * An inactive record with no link has no customer, and says under it that it is inactive in the portal.
  */
 const studentStanding = (s: RecordStudent, held: ReadonlyMap<AppStudentId, EndedHeld>): Standing => (s.customer ? { tone: standingTone(s.customer), words: standing(s.customer) }
   : s.place ? { tone: "due", words: placeWords(s.place) }
-  : s.linked ? { tone: "due", words: "Not under a family in QuickBooks" } : held.has(s.id) ? { tone: "due", words: "Not linked: their customer from before an unlink is still in the books" }
+  : s.linked ? { tone: "due", words: "Not under a family in QuickBooks" } : !s.active ? { tone: "neutral", words: "No customer", detail: "Inactive in the portal" } : held.has(s.id) ? { tone: "due", words: "Not linked: their customer from before an unlink is still in the books" }
   : { tone: "neutral", words: "No customer" });
 /** A customer's standing as a badge's tone: active, or inactive or none. */
 const standingTone = (c: Cust | null): Tone => (c !== null && c.active ? "done" : "neutral");
@@ -50,12 +55,12 @@ const standingTone = (c: Cust | null): Tone => (c !== null && c.active ? "done" 
 /** A row's standing in QuickBooks as a status badge (its tone and words), with what follows from it on a line under it. */
 type Standing = { tone: Tone; words: string; detail?: ReactNode };
 /** One row of a people table: a record's name (a student's) or a customer's (a parent's, a member's), with what QuickBooks holds for them. */
-type Person = { key: string; name: string; customer: Cust | null; standing?: Standing };
+type Person = { key: string; name: string; customer: Cust | null; standing?: Standing; change?: ReactNode };
 const ofCustomer = (c: Cust): Person => ({ key: c.qboId, name: c.displayName, customer: c });
 
 /**
  * The people under the family (or the member alone), as a table: a name per row, then what QuickBooks holds for them.
- * Names, emails and phones are QuickBooks text, shown as text only.
+ * Names, emails and phones are QuickBooks text, shown as text only. A row's own press (`change`) has a column where any has one.
  */
 function People({ id, title, noun, people, contact, empty }: { id: string; title: string; noun: string; people: Person[]; contact: boolean; empty: string }) {
   const columns: Column<Person>[] = [
@@ -72,6 +77,7 @@ function People({ id, title, noun, people, contact, empty }: { id: string; title
       const st = p.standing ?? { tone: standingTone(p.customer), words: standing(p.customer) };
       return <><StatusBadge tone={st.tone}>{st.words}</StatusBadge>{st.detail ? <span className="when">{st.detail}</span> : null}</>;
     } },
+    ...(people.some((p) => p.change) ? [{ key: "change", header: "Change", quiet: true, cell: (p: Person) => p.change ?? null }] : []),
   ];
   return (
     <Card title={title} titleId={id}>
@@ -172,6 +178,12 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
   // A family with no link, and students with none, are changed in the portal only, connected or not (stage 3's slice 9d),
   // on a roster of the portal's company (changeInPortal() refuses one whose cache names none).
   const changesHere = can(ctx.effective, "Roster.Family.ReadWrite") && page.shape !== null && fam.active && !making && rosterTag !== "none";
+  // Made active again in the portal only (issue #254): an inactive family with no link, or an inactive student with none
+  // in an active family, linked or not. A linked one comes back through QuickBooks and Accounting links.
+  const mayReturn = changesGuardians && page.shape !== null && rosterTag !== "none" && !making;
+  const familyReturns = mayReturn && !fam.active && !fam.linked;
+  const gone = fam.students.filter((s) => !s.active && !s.linked);
+  const returning = familyReturns || (mayReturn && fam.active && gone.length > 0) ? await returnWords(familyId, LET_THEM_IN) : null;
   // A student whose own create is waiting or stuck on the queue is changed nowhere meanwhile, and not made again.
   const beingMade = await studentsBeingMade(fam.students.filter((s) => s.active).map((s) => s.id));
   const hereStudents = fam.students.filter((s) => s.active && !s.linked && !beingMade.has(String(s.id)));
@@ -180,7 +192,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
   // customer the books still hold, read once (endedLinksHeld(): two queries, none when both lists are empty), and for the
   // family's, whether Accounting links can offer that customer (heldCustomerOffered(): three more, only for such a
   // family). Guardians' are said by their standings (guardianStandings(), which reads every row's at once: two more).
-  const held = await endedLinksHeld({ families: fam.linked ? [] : [familyId], students: fam.students.filter((s) => s.active && !s.linked).map((s) => s.id) });
+  const held = await endedLinksHeld({ families: fam.linked || !fam.active ? [] : [familyId], students: fam.students.filter((s) => s.active && !s.linked).map((s) => s.id) });
   const heldFamily = held.families.get(familyId) ?? null;
   const heldOffered = heldFamily !== null && (await heldCustomerOffered(heldFamily.customerId));
   const linker = can(ctx.effective, "Accounting.Link.ReadWrite");
@@ -227,7 +239,8 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
         ? `A change to ${s.name} is still on its way to QuickBooks. They can be moved once it goes through or is given up on Reconciliation.` : null })) : [];
   return (
     <main className="wrap single">
-      <PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} lede={<>{entry.kind === "family" ? "A family" : "A member"}{customer ? <> linked to its QuickBooks customer{customer.active ? "" : ", which is inactive there"}</>
+      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} lede={<>{entry.kind === "family" ? "A family" : "A member"}{customer ? <> linked to its QuickBooks customer{customer.active ? "" : ", which is inactive there"}</>
+        : !fam.linked && !fam.active ? " that is inactive in the portal, not linked to QuickBooks"
         : fam.linked ? ` the portal keeps, linked to a customer QuickBooks doesn't list as a ${entry.kind} now`
         : making ? " the portal keeps, not linked to QuickBooks yet: its customer is being made there"
         : heldFamily ? <> not linked to QuickBooks. It was linked to &ldquo;{heldFamily.customerName}&rdquo;, which is still in the books, so changes are saved here only</>
@@ -237,11 +250,14 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
           : !heldOffered ? <> Accounting links can&apos;t offer &ldquo;{heldFamily.customerName}&rdquo; for it until it is sorted out in QuickBooks, where it may be inactive, under another customer or of another type. Then {linker
             ? <><Link href="/staff/links">link it again on Accounting links</Link>.</> : "someone who can link families links it again there."}</>
           : linker ? <> <Link href="/staff/links">Link it again on Accounting links</Link>.</>
-          : " Someone who can link families links it again on Accounting links."}</>} />
+          : " Someone who can link families links it again on Accounting links."}</>} />}>
+      {returning && familyReturns && <MakeFamilyActive familyId={String(familyId)} name={fam.name} noun={entry.kind} students={gone.map((s) => ({ id: String(s.id), name: s.name }))}
+        linked={fam.students.filter((s) => !s.active && s.linked).map((s) => s.name)} signins={returning.family} rosterTag={rosterTag} />}
       <DisconnectedNotice page={page} admin={admin} />
       {entry.kind === "family" ? (
         <>
-          <People id="entry-students-h" title="Students" noun="Student" people={fam.students.map((s) => ({ key: String(s.id), name: s.name, customer: s.customer, standing: studentStanding(s, held.students) }))} contact={false} empty="The portal holds no students for this family." />
+          <People id="entry-students-h" title="Students" noun="Student" people={fam.students.map((s) => ({ key: String(s.id), name: s.name, customer: s.customer, standing: studentStanding(s, held.students),
+            change: returning && fam.active && !s.active && !s.linked ? <ActivateStudentButton name={s.name} opens={returning.student} act={activateStudentAction.bind(null, rosterTag, String(s.id))} /> : undefined }))} contact={false} empty="The portal holds no students for this family." />
           <People id="entry-parents-h" title="Parents in QuickBooks" noun="Parent" contact empty="QuickBooks lists no parents under this family."
             people={fam.parents.map((c) => ({ ...ofCustomer(c), standing: { tone: standingTone(c), words: standing(c), detail: <>{ofGuardians.get(c.qboId) === "own" ? "A portal guardian's own, changed through them"
               // Stage 4's slice M3c: a shared customer, or one only another family's guardian is linked to, is sorted out on
@@ -281,6 +297,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
         addable={!fam.active ? "This family is inactive in the portal, so nobody can be added to it."
           : making ? "Making this family in QuickBooks is still waiting on the queue, so nobody can be added to it for now." : null} />
       <Freshness page={page} admin={admin} />
+      </PageAnswer>
     </main>
   );
 }

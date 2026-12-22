@@ -636,12 +636,6 @@ export async function loadOpenWrites(o: { familyId?: AppFamilyId; showAmounts?: 
     return (record !== undefined ? familyNames.get(String(record)) : undefined) ?? names.get(p) ?? null;
   };
   const activeHere = new Set(customers.filter((c) => c.active).map((c) => c.qboId));
-  const families = [...new Set(rows.map((r) => r.familyId).filter((f): f is AppFamilyId => f !== null))];
-  // A family's page stands for an active record, linked or not (stage 3's slice 9d), and for an inactive one the roster
-  // still lists through its link: an item is linked to its record's page whenever that page may stand.
-  const [links, active] = await Promise.all([linksOf({ families, students: [] }),
-    families.length ? db.select({ id: family.id }).from(family).where(and(inArray(family.id, families), eq(family.active, true))) : Promise.resolve([])]);
-  const withPage = new Set([...active.map((f) => String(f.id)), ...[...links.customerOfFamily.keys()].map(String)]);
   // A refused student's create is shown, and sent by "Send the portal's value", with the student's current name in the
   // portal (renamed there since, the row says so), never the name first asked for.
   const refusedStudents = [...new Set(rows.flatMap((r) => (r.state === "refused" && r.request.op === "create" && r.studentId !== null ? [r.studentId] : [])))];
@@ -726,7 +720,8 @@ export async function loadOpenWrites(o: { familyId?: AppFamilyId; showAmounts?: 
         ...(request.op === "contact" ? contactWords(r) : request.op === "email" ? emailWords(r) : {}) }),
       askedBy: r.askedByLabel, askedAt: r.createdAt.toISOString(),
       lastTriedAt: r.lastTriedAt.toISOString(), nextTryAt: r.nextTryAt?.toISOString() ?? null, tries: r.tries, lastCode: r.lastCode, intuitTid: r.lastIntuitTid ?? null,
-      familyId: r.familyId !== null && withPage.has(String(r.familyId)) ? r.familyId : null,
+      // Every family record has a page, active or not, linked or not (issue #254).
+      familyId: r.familyId,
       studentId: r.studentId, moneyNote: noteOf.get(r.id) ?? null,
       finishing: finishingOf(r),
       awaitsRead: request.op === "contact" && !mayGo,
@@ -842,7 +837,7 @@ export async function comparableContacts(itemIds: readonly string[]): Promise<Se
 /**
  * The creates staff gave up that QuickBooks made all the same, each with no record linked to its customer
  * (madeAfterGivingUp(), ./writes.ts), for the Reconciliation page to say so. `familyPage` is the family record it was
- * filed under, for the link to that family's page, only while that record is active (its page stands).
+ * filed under, for the link to that family's page, only while that record is active.
  */
 export type GivenUpMadeView = MadeAfterGivingUp & { familyPage: AppFamilyId | null };
 export async function loadMadeAfterGivingUp(): Promise<GivenUpMadeView[]> {

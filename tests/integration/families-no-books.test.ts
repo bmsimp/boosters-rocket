@@ -17,18 +17,20 @@ vi.mock("next/navigation", () => ({
 import { renderToStaticMarkup } from "react-dom/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, family, guardian, setting, student, writeQueue } from "@/lib/db/schema";
+import { auditLog, family, guardian, parent, setting, student, writeQueue } from "@/lib/db/schema";
 import RosterPage from "@/app/staff/(app)/roster/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
-import { addStudentAction, addStudentHereAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "@/app/staff/(app)/roster/write-actions";
+import { activateFamilyAction, activateStudentAction, addStudentAction, addStudentHereAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "@/app/staff/(app)/roster/write-actions";
 import { createAndLinkAction, deactivateAction, deactivateLinkedAction, giveUpAction, renameLinkedAction, tryAgainAction } from "@/plugins/quickbooks/families/write-actions";
 import { addGuardianAction } from "@/app/staff/(app)/parents/actions";
 import { setRequireStudents } from "@/lib/parents/switches";
-import { addFamilyByHand, BY_HAND_COPY, changeByHand } from "@/lib/families/by-hand";
+import { ACTIVE_AGAIN_COPY, returnWords } from "@/lib/families/active-again";
+import { addFamilyByHand, BY_HAND_COPY, changeByHand, makeActiveByHand } from "@/lib/families/by-hand";
 import { BY_HAND, howToAdd } from "@/lib/families/how-to-add";
 import { accountingOn } from "@/plugins";
 import { asAppFamilyId, type AppFamilyId } from "@/lib/families/ids";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { staffWith } from "../helpers/roster-writes";
 import { rowNamed } from "../helpers/table";
 
 // Families and students with no books (stage 5's slice P2, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md
@@ -168,6 +170,135 @@ describe("with no books, staff", () => {
     expect(await addStudentHereAction("none", nobody, "X")).toEqual({ ok: false, errors: [BY_HAND_COPY.gone] });
     expect(await renameHereAction("none", "student", nobody, "X")).toEqual({ ok: false, errors: [BY_HAND_COPY.gone] });
     expect(await deactivateHereAction("none", "family", nobody)).toEqual({ ok: false, errors: [BY_HAND_COPY.gone] });
+  });
+});
+
+describe("with no books, staff make a record active again (issue #254)", () => {
+  const NOBODY = "00000000-0000-4000-8000-000000000000";
+  /** A family with these students and guardians, then made inactive with them all. */
+  async function goneFamily(name: string, students: string[], guardians: string[] = []) {
+    await createAction("none", "family", name);
+    const f = await familyNamed(name);
+    for (const s of students) await addStudentHereAction("none", String(f.id), s);
+    for (const g of guardians) expect((await addGuardianAction(String(f.id), g, `${g.toLowerCase().replace(/ /g, ".")}@example.com`)).ok).toBe(true);
+    expect((await deactivateHereAction("none", "family", String(f.id))).ok).toBe(true);
+    return f;
+  }
+  const activeOf = async (id: AppFamilyId) => Object.fromEntries((await db.select().from(student).where(eq(student.familyId, id))).map((s) => [s.name, s.active]));
+
+  it("bring a family back with only the students ticked, audited in one row, saying who can sign in", async () => {
+    const f = await goneFamily("Oak Family", ["Amy Oak", "Bo Oak"], ["Ana Oak", "Ben Oak", "Cy Oak"]);
+    // A blocked person and a removed guardian don't come back.
+    await db.update(parent).set({ blocked: true }).where(eq(parent.name, "Ben Oak"));
+    const [cy] = await db.select().from(parent).where(eq(parent.name, "Cy Oak"));
+    await db.update(guardian).set({ status: "disabled", disabledReason: "removed" }).where(eq(guardian.parentId, cy!.id));
+    expect((await returnWords(f.id)).family).toEqual({ some: "Ana Oak will be able to sign in to it again, while parent sign-ins are on.", none: "Ana Oak will be able to sign in to it again, while parent sign-ins are on." });
+    const amy = await studentNamed("Amy Oak");
+    expect(await activateFamilyAction("none", String(f.id), [String(amy.id)], null)).toEqual({ ok: true, message: "Made Oak Family active again, with Amy Oak. Ana Oak can sign in to it again, while parent sign-ins are on." });
+    expect((await familyNamed("Oak Family")).active).toBe(true);
+    expect(await activeOf(f.id)).toEqual({ "Amy Oak": true, "Bo Oak": false });
+    const rows = await audits("roster.record.made_active");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ door: "staff", permission: "Roster.Family.ReadWrite", targetType: "family", targetId: String(f.id), before: { active: false },
+      after: { kind: "family", familyId: String(f.id), students: [String(amy.id)], signinsHeld: false, books: "none" } });
+    // Then the other student, alone.
+    const bo = await studentNamed("Bo Oak");
+    expect(await activateStudentAction("none", String(bo.id))).toEqual({ ok: true, message: "Made Bo Oak active again." });
+    expect(await activeOf(f.id)).toEqual({ "Amy Oak": true, "Bo Oak": true });
+    expect((await audits("roster.record.made_active"))[1]).toMatchObject({ targetType: "student", targetId: String(bo.id), after: { kind: "student", studentId: String(bo.id), familyId: String(f.id), books: "none" } });
+    expect(await db.select().from(writeQueue)).toEqual([]);
+  });
+
+  it("are refused a student before the family, a record active already, and students who aren't this family's, changing nothing", async () => {
+    const f = await goneFamily("Oak Family", ["Amy Oak"]), other = await goneFamily("Elm Family", ["Eve Elm"]);
+    const amy = await studentNamed("Amy Oak"), eve = await studentNamed("Eve Elm");
+    expect(await activateStudentAction("none", String(amy.id))).toEqual({ ok: false, errors: [ACTIVE_AGAIN_COPY.familyFirst] });
+    for (const ids of [[String(eve.id)], [String(amy.id), String(eve.id)], [NOBODY]]) {
+      expect(await activateFamilyAction("none", String(f.id), ids, null)).toEqual({ ok: false, errors: [ACTIVE_AGAIN_COPY.students] });
+    }
+    expect((await activateFamilyAction("none", String(f.id), ["x"], null)).ok).toBe(false);
+    expect((await activateFamilyAction("none", String(f.id), "all" as unknown as string[], null)).ok).toBe(false);
+    expect(await activateFamilyAction("none", NOBODY, [], null)).toEqual({ ok: false, errors: [BY_HAND_COPY.gone] });
+    expect(await activateStudentAction("none", NOBODY)).toEqual({ ok: false, errors: [BY_HAND_COPY.gone] });
+    expect((await familyNamed("Oak Family")).active).toBe(false);
+    expect(await activeOf(other.id)).toEqual({ "Eve Elm": false });
+    expect(await audits("roster.record.made_active")).toEqual([]);
+    // The same press twice, from a page left open: the second changes nothing.
+    expect((await activateFamilyAction("none", String(f.id), [String(amy.id)], null)).ok).toBe(true);
+    expect(await activateFamilyAction("none", String(f.id), [String(amy.id)], null)).toEqual({ ok: false, errors: [ACTIVE_AGAIN_COPY.already] });
+    expect(await activateStudentAction("none", String(amy.id))).toEqual({ ok: false, errors: [ACTIVE_AGAIN_COPY.already] });
+    expect(await audits("roster.record.made_active")).toHaveLength(1);
+  });
+
+  it("are refused a family whose name another active family holds now, and bring it back under the free name offered", async () => {
+    const f = await goneFamily("Oak: Family", ["Amy Oak"]);
+    await createAction("none", "family", "oak: family");
+    const amy = await studentNamed("Amy Oak");
+    const refused = await activateFamilyAction("none", String(f.id), [String(amy.id)], null);
+    expect(refused).toEqual({ ok: false, offer: "Oak: Family (2)", errors: ["Another family is called “Oak: Family”, and every family's name must be different. You could use “Oak: Family (2)” instead."] });
+    expect(await activeOf(f.id)).toEqual({ "Amy Oak": false });
+    expect(await activateFamilyAction("none", String(f.id), [String(amy.id)], "Oak: Family (2)")).toEqual({ ok: true,
+      message: "Made Oak: Family active again as Oak: Family (2), with Amy Oak. It has no guardian who can sign in." });
+    expect(await familyNamed("Oak: Family (2)")).toMatchObject({ id: f.id, active: true });
+    expect((await audits("roster.record.renamed"))[0]).toMatchObject({ before: { name: "Oak: Family" }, after: { name: "Oak: Family (2)", books: "none" } });
+  });
+
+  it("read that nobody signs in with no active student while the students rule is in force, and that a student opens the family", async () => {
+    await setRequireStudents(true, admin);
+    const f = await goneFamily("Oak Family", ["Amy Oak", "Bo Oak"], ["Ana Oak"]);
+    expect((await returnWords(f.id)).family).toEqual({ some: "Ana Oak will be able to sign in to it again, while parent sign-ins are on.",
+      none: "Nobody can sign in to it until it has an active student." });
+    expect(await activateFamilyAction("none", String(f.id), [], null)).toEqual({ ok: true,
+      message: "Made Oak Family active again. It has no active student, so its guardians can't sign in to it until it has one." });
+    expect((await returnWords(f.id)).student).toBe("Oak Family will have an active student again, so Ana Oak will be able to sign in to it, while parent sign-ins are on.");
+    expect(await activateStudentAction("none", String((await studentNamed("Amy Oak")).id))).toEqual({ ok: true,
+      message: "Made Amy Oak active again. Oak Family has an active student now, so Ana Oak can sign in to it, while parent sign-ins are on." });
+    expect((await returnWords(f.id)).student).toBeNull();
+    expect(await activateStudentAction("none", String((await studentNamed("Bo Oak")).id))).toEqual({ ok: true, message: "Made Bo Oak active again." });
+  });
+
+  it("keep a sign-in hold the family has, said, and set none", async () => {
+    const f = await goneFamily("Oak Family", ["Amy Oak"], ["Ana Oak"]);
+    const at = new Date("2026-12-01T12:00:00Z");
+    await db.update(family).set({ signinHeldAt: at }).where(eq(family.id, f.id));
+    expect((await returnWords(f.id)).family.some).toBe("Its sign-ins are still held, so its guardians can't sign in to it yet.");
+    expect(await activateFamilyAction("none", String(f.id), [], null)).toEqual({ ok: true, message: "Made Oak Family active again. Its sign-ins are still held, so its guardians can't sign in to it yet." });
+    expect(await activateStudentAction("none", String((await studentNamed("Amy Oak")).id))).toEqual({ ok: true,
+      message: "Made Amy Oak active again. Oak Family's sign-ins are still held, so its guardians can't sign in to it yet." });
+    expect((await familyNamed("Oak Family")).signinHeldAt).toEqual(at);
+    const free = await goneFamily("Elm Family", [], ["Eve Elm"]);
+    await activateFamilyAction("none", String(free.id), [], null);
+    expect((await familyNamed("Elm Family")).signinHeldAt).toBeNull();
+  });
+
+  it("are refused once the books were turned on since the page was drawn", async () => {
+    const f = await goneFamily("Oak Family", ["Amy Oak"]);
+    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, "plugins.on"));
+    const op = { actor: { door: "staff" as const, id: who.staff!.staffUserId, label: who.staff!.email }, ip: null, permission: "Roster.Family.ReadWrite" };
+    expect(await makeActiveByHand({ familyId: String(f.id), studentIds: [], name: null }, op)).toEqual({ ok: false, errors: [BY_HAND_COPY.booksOn] });
+    expect((await activateFamilyAction("none", String(f.id), [], null)).ok).toBe(false);
+    expect((await activateStudentAction("none", String((await studentNamed("Amy Oak")).id))).ok).toBe(false);
+    expect((await familyNamed("Oak Family")).active).toBe(false);
+    expect(await audits("roster.record.made_active")).toEqual([]);
+  });
+
+  it("are offered it on an inactive family's page, no box ticked, and on an inactive student's row, and nobody else is", async () => {
+    const f = await goneFamily("Oak Family", ["Amy Oak"], ["Ana Oak"]);
+    const gone = await entry(f.id);
+    for (const words of ["This family is inactive", "Make active again", "Make Oak Family active again", "Students to make active too", "Ana Oak will be able to sign in to it again, while parent sign-ins are on."]) expect(gone).toContain(words);
+    expect(gone).not.toContain("checked=");
+    expect(rowNamed(gone, "Amy Oak")).toEqual(["Amy Oak", "Inactive"]);
+    expect(gone).not.toMatch(/QuickBooks|the books|customer/i);
+    await activateFamilyAction("none", String(f.id), [], null);
+    const back = await entry(f.id);
+    expect(back).not.toContain("This family is inactive");
+    expect(rowNamed(back, "Amy Oak")![2]).toMatch(/^Make active again/);
+    // Someone who may see the roster but not change it is offered neither, and refused.
+    const reader = await staffWith("reader@club.org", ["Roster.Read"]);
+    who.staff = { door: "staff", staffUserId: reader.id, name: "Reader", email: reader.email };
+    expect(await entry(f.id)).not.toContain("Make active again");
+    await expect(activateStudentAction("none", String((await studentNamed("Amy Oak")).id))).rejects.toThrow("Not allowed");
+    await expect(activateFamilyAction("none", String(f.id), [], null)).rejects.toThrow("Not allowed");
   });
 });
 

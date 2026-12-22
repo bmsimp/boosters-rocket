@@ -4,18 +4,20 @@ import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { familyHere, listFamilies, moveTargetsHere, type FamilyRow } from "@/lib/families/list";
+import { returnWords } from "@/lib/families/active-again";
 import { familySignins } from "@/lib/parents/directory";
+import { PageAnswer } from "@/app/components/page-answer";
 import { Button, Card, DataTable, Drawer, EmptyState, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import { familyPage } from "@/app/staff/(app)/family-pages";
-import { PortalChanges } from "./portal-changes";
-import { DeactivateForm, MoveForm, NameForm } from "./write-forms";
-import { createAction, deactivateHereAction, moveAction, renameHereAction } from "./write-actions";
+import { MakeFamilyActive, PortalChanges } from "./portal-changes";
+import { ActivateStudentButton, DeactivateForm, MoveForm, NameForm } from "./write-forms";
+import { activateStudentAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "./write-actions";
 import { Elsewhere, SignIns } from "./[id]/family-parts";
 
 // The Families pages with no books (stage 5's slice P2, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md
 // section 2): the roster and a family's page drawn from the portal's own records, with nothing from any books. Staff
-// who may change families add a family, add a student, rename, move a student and make either inactive, and add and
-// remove guardians; each saves at once and sends nothing. The roster tag is "none": no books' company is read.
+// who may change families add a family, add a student, rename, move a student, make either inactive or active again, and
+// add and remove guardians; each saves at once and sends nothing. The roster tag is "none": no books' company is read.
 const NO_BOOKS = "none";
 
 /** Whether a record is active, in words, as a status label. */
@@ -74,7 +76,7 @@ function StudentChanges({ id, name, families }: { id: string; name: string; fami
         <p className="hint">Completed forms and earned credit stay where they are; unfinished forms start again and places on shifts still to come are given up.</p>
         <MoveForm families={families} act={moveAction.bind(null, NO_BOOKS, id)} />
       </>}
-      <DeactivateForm label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season.`}
+      <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season.`}
         act={deactivateHereAction.bind(null, NO_BOOKS, "student", id)} />
     </Drawer>
   );
@@ -87,20 +89,25 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
   // A staff read of family data (spec §5): recorded before anything is shown, naming the app's family.
   await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "roster.family.read", permission: "Roster.Read",
     targetType: "family", targetId: String(familyId), ip: ctx.ip });
-  const changes = can(ctx.effective, "Roster.Family.ReadWrite") && fam.active;
+  const mayChange = can(ctx.effective, "Roster.Family.ReadWrite"), changes = mayChange && fam.active;
   const signins = await familySignins(familyId);
   const active = fam.students.filter((s) => s.active);
+  // Who could sign in once something inactive here is made active again (issue #254): read only where that is offered.
+  const returning = mayChange && (!fam.active || active.length < fam.students.length) ? await returnWords(familyId) : null;
   const moveTo = changes && active.length ? await moveTargetsHere(familyId) : [];
   return (
     <main className="wrap single">
-      <PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} lede={fam.active ? undefined : <Standing active={false} />} />
+      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} lede={fam.active ? undefined : <Standing active={false} />} />}>
+      {returning && !fam.active && <MakeFamilyActive familyId={String(familyId)} name={fam.name} noun="family" students={fam.students.map((s) => ({ id: String(s.id), name: s.name }))}
+        signins={returning.family} rosterTag={NO_BOOKS} />}
       <Card title="Students" titleId="entry-students-h">
         {fam.students.length === 0 ? <EmptyState title="No students yet." />
           : <DataTable caption="Students" captionHidden rows={fam.students} rowKey={(s) => String(s.id)} columns={[
               { key: "name", header: "Student", rowHeader: true, cell: (s) => s.name },
               { key: "status", header: "Status", cell: (s) => <Standing active={s.active} /> },
               ...(changes ? [{ key: "change", header: "Change", quiet: true, cell: (s: (typeof fam.students)[number]) => (s.active
-                ? <StudentChanges id={String(s.id)} name={s.name} families={moveTo} /> : null) }] : []),
+                ? <StudentChanges id={String(s.id)} name={s.name} families={moveTo} />
+                : <ActivateStudentButton name={s.name} opens={returning?.student ?? null} act={activateStudentAction.bind(null, NO_BOOKS, String(s.id))} />) }] : []),
             ]} />}
       </Card>
       {changes && <PortalChanges byHand familyId={String(familyId)} name={fam.name} noun="family" unlinked addStudents students={[]} rosterTag={NO_BOOKS} />}
@@ -109,6 +116,7 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
       <Elsewhere familyId={familyId} money={false} buyouts={false}
         season={fam.active && can(ctx.effective, "Season.Progress.Read")} credit={fam.active && can(ctx.effective, "Volunteer.Credit.ReadWrite")} />
       {await familyStoreOrders({ ctx, familyId })}
+      </PageAnswer>
     </main>
   );
 }

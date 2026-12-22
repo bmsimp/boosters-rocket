@@ -151,7 +151,10 @@ export type PortalChange =
   | { op: "rename_family"; familyId: string; name: string }
   | { op: "deactivate_family"; familyId: string }
   | { op: "rename_student"; studentId: string; name: string }
-  | { op: "deactivate_student"; studentId: string };
+  | { op: "deactivate_student"; studentId: string }
+  /** Made active again (issue #254): a family with the students ticked, under `name` when its own is taken; or one student. */
+  | { op: "activate_family"; familyId: string; studentIds: string[]; name: string | null }
+  | { op: "activate_student"; studentId: string };
 /** Who changes a record from the Families pages: the staff member, the permission and whether they may see amounts. */
 export type ChangeOp = { actor: { door: "staff"; id: string; label: string }; ip: string | null; permission: string; staffUserId: string; showAmounts?: boolean };
 

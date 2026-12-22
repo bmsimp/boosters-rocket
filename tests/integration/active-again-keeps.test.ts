@@ -1,0 +1,67 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { asc, eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { formWithdrawal, requirementProgress, signatureConsent, signatureRequest, student, volunteerSignup } from "@/lib/db/schema";
+import { changeByHand, makeActiveByHand } from "@/lib/families/by-hand";
+import { loadMySeason } from "@/lib/seasons/my-season";
+import { loadMyVolunteering } from "@/lib/volunteer/my-volunteer";
+import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { seedConsent, seedFormRequirement, seedRequest, formSetting } from "../helpers/forms";
+import { FAMILY_A, seedSignedInParent, type SeededParent } from "../helpers/parent";
+import { seedSeason } from "../helpers/season";
+import { seedEvent, seedSignup, studentRecord } from "../helpers/volunteer";
+
+// What a student who comes back finds (issue #254): nothing follows a make-inactive, so their unfinished form with its
+// document and consent, their ticks and their places on shifts are kept as they were, still taken while they are away,
+// and count again once they are active.
+let a: SeededParent;
+let op: Parameters<typeof makeActiveByHand>[1];
+beforeEach(async () => {
+  await resetDb();
+  a = await seedSignedInParent(FAMILY_A);
+  const staff = await seedStaff({ email: "registrar@club.org", admin: true });
+  op = { actor: { door: "staff", id: staff.id, label: staff.email }, ip: null, permission: "Roster.Family.ReadWrite" };
+});
+
+const kept = async () => ({
+  requests: await db.select().from(signatureRequest).orderBy(asc(signatureRequest.id)), consents: await db.select().from(signatureConsent),
+  withdrawals: await db.select().from(formWithdrawal), ticks: await db.select().from(requirementProgress).orderBy(asc(requirementProgress.id)),
+  places: await db.select().from(volunteerSignup).orderBy(asc(volunteerSignup.id)),
+});
+
+describe("a returning student's forms, season and volunteer places", () => {
+  it("are kept while they are inactive and carry on where they were, for a student alone and with their family", async () => {
+    const [first, second] = a.spec.students;
+    const parentId = a.identity.parentId, familyId = a.identity.familyId!;
+    const season = await seedSeason({ name: "Autumn", steps: [{ name: "Join", requirements: [{ title: "Uniform fitted", appliesTo: "student", ticked: [first!.qboId] }] }] });
+    const form = formSetting({ id: "envelope_seedtemplate" });
+    const requirementId = await seedFormRequirement({ stepId: season.stepIds.Join!, title: "Medical form", appliesTo: "student", form });
+    const requestId = await seedRequest({ requirementId, familyQboId: a.spec.family.qboId, subjectQboId: first!.qboId, state: "waiting", form });
+    await seedConsent(requestId, { parentId, name: a.spec.parent.name, email: a.spec.parent.email });
+    const { shifts } = await seedEvent({ shifts: [{ places: 1 }] });
+    await seedSignup({ shiftId: shifts[0]!.id, familyQboId: a.spec.family.qboId, signedUpBy: parentId, student: first! });
+    const firstId = await studentRecord(first!.qboId), secondId = await studentRecord(second!.qboId);
+    await accountingOff();
+    const me = { familyId, parentId };
+    const rows = await kept(), seasonBefore = await loadMySeason(me), placesBefore = await loadMyVolunteering(me);
+    expect(JSON.stringify(seasonBefore)).toContain("Medical form");
+    expect(placesBefore.signups).toHaveLength(1);
+
+    expect(await changeByHand({ op: "deactivate_student", studentId: String(firstId) }, op)).toMatchObject({ ok: true });
+    expect(await kept()).toEqual(rows);
+    expect(await loadMySeason(me)).not.toEqual(seasonBefore); // nothing is asked of them while they are away
+    // Their place is still theirs, so nobody takes it meanwhile and the shift is never over full on their return.
+    expect((await loadMyVolunteering(me)).events[0]!.shifts[0]).toMatchObject({ filled: 1, state: "full" });
+    expect(await makeActiveByHand({ studentId: String(firstId) }, op)).toMatchObject({ ok: true });
+    expect(await kept()).toEqual(rows);
+    expect(await loadMySeason(me)).toEqual(seasonBefore);
+    expect(await loadMyVolunteering(me)).toEqual(placesBefore);
+
+    expect(await changeByHand({ op: "deactivate_family", familyId: String(familyId) }, op)).toMatchObject({ ok: true });
+    expect(await makeActiveByHand({ familyId: String(familyId), studentIds: [String(firstId), String(secondId)], name: null }, op)).toMatchObject({ ok: true });
+    expect((await db.select().from(student).where(eq(student.familyId, familyId))).every((s) => s.active)).toBe(true);
+    expect(await kept()).toEqual(rows);
+    expect(await loadMySeason(me)).toEqual(seasonBefore);
+    expect(await loadMyVolunteering(me)).toEqual(placesBefore);
+  });
+});
