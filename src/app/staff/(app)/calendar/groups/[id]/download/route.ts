@@ -15,6 +15,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const list = await groupList(id, s.may);
   if (!list) return noSuchList();
-  await writeAudit({ actor: s.actor, action: "calendar.group.downloaded", permission: "Roster.Read", targetType: "club_group", targetId: id, ip: s.ip, after: listAudit(list, { ...s, find: "" }) });
+  await writeAudit({ actor: s.actor, action: "calendar.group.downloaded", permission: "Roster.Read", targetType: "club_group", targetId: id.toLowerCase(), ip: s.ip, after: listAudit(list, { ...s, find: "" }) });
   return listFile("group", list);
 }

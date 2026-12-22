@@ -16,6 +16,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ requirem
   const { requirementId } = await params;
   const list = await progressList(requirementId, s.find, s.may);
   if (!list) return noSuchList();
-  await writeAudit({ actor: s.actor, action: "season.progress.downloaded", permission: "Season.Progress.Read", targetType: "requirement", targetId: requirementId, ip: s.ip, after: listAudit(list, s) });
+  await writeAudit({ actor: s.actor, action: "season.progress.downloaded", permission: "Season.Progress.Read", targetType: "requirement", targetId: requirementId.toLowerCase(), ip: s.ip, after: listAudit(list, s) });
   return listFile("requirement-progress", list);
 }

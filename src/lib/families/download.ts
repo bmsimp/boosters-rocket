@@ -32,7 +32,8 @@ const COLLATOR = new Intl.Collator("en", { sensitivity: "base" });
 
 /**
  * The guardians of these families, by family: those whose sign-in for the family hasn't ended (`guardian.status`) and
- * who aren't blocked, as the portal's own mail leaves them out. By name.
+ * who aren't blocked. One whose family's sign-ins are only on hold (`family.signin_held_at`) is still its guardian, so is
+ * here, though the portal's own mail waits for them. By name.
  */
 async function guardiansOf(ids: AppFamilyId[]): Promise<Map<string, Guardian[]>> {
   const out = new Map<string, Guardian[]>();

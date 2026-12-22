@@ -133,12 +133,17 @@ describe("the roster's file", () => {
     expect(rows[0]).toEqual(["Student", "Family", "Guardian 1", "Guardian 1 email", "Guardian 1 phone", "Guardian 2", "Guardian 2 email", "Guardian 2 phone"]);
     expect(rows[1]).toEqual([A1, AF, AP.name, AP.email, AP.phone, "Second Guardian", "second.guardian@example.com", ""]);
     expect(JSON.stringify(rows)).not.toMatch(/Ended|Blocked/i);
+    // Sign-ins only on hold are paused, not ended: the family's guardians stay in the list.
+    await db.update(family).set({ signinHeldAt: new Date() }).where(eq(family.id, a.identity.familyId));
+    expect(await rowsOf(await roster())).toEqual(rows);
   });
 
   it("gives phones only to a reader who holds Parents.ReadWrite: each guardian's own, or the family's where the books keep the details there", async () => {
     await db.update(family).set({ phone: "210-555-0199" }).where(eq(family.id, a.identity.familyId));
     asStaff(keeper);
     expect((await rowsOf(await roster()))[1]).toEqual([A1, AF, AP.name, AP.email, AP.phone]);
+    expect((await rowsOf(await group(await groupOf(a))))[1]).toEqual([A1, AF, AP.name, AP.email, AP.phone]);
+    expect((await rowsOf(await progress(await requirementNamed("Handbook read"))))[1]).toEqual([AF, "Done", "Done", AP.name, AP.email, AP.phone]);
     asStaff(reader);
     const phones = [AP.phone, BP.phone, "210-555-0199"];
     const without = async () => { for (const text of [await (await roster()).text(), await (await group(await groupOf(a))).text(), await (await progress(await requirementNamed("Handbook read"))).text()]) {
@@ -168,7 +173,7 @@ describe("a group's file", () => {
     const id = await groupOf(b);
     asStaff(reader);
     expect(await renderPage(CalendarGroupPage, { params: { id } })).toContain(`href="/staff/calendar/groups/${id}/download"`);
-    const res = await group(id);
+    const res = await group(id.toUpperCase()); // the audit row names the record as it is stored, however the address was typed
     expect(res.headers.get("content-disposition")).toBe(`attachment; filename="group-${await clubToday()}.csv"`);
     expect(await rowsOf(res)).toEqual([["Student", "Family", "Guardian 1", "Guardian 1 email"], [B1, BF, BP.name, BP.email]]);
     const [row] = await audits("calendar.group.downloaded");
