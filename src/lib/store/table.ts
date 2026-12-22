@@ -17,7 +17,7 @@ import { isCalendarDate } from "@/lib/seasons/progress";
 import { typedCents } from "@/lib/seasons/setup";
 import { clubToday } from "@/lib/settings/club";
 import { moveStock } from "./apply";
-import { orderWords, sourceText, STORE_NOTE_MAX, type OrderState } from "./rules";
+import { orderWords, sourceText, STORE_NOTE_MAX, taxOf, type OrderState } from "./rules";
 import { ORDERS_SHOWN_MAX, ordersWhere, type Done, type OrdersShown, type StaffOp } from "./staff";
 
 /** Mark paid's three fields, as the Drawer sends them (the same as payments by hand: src/app/staff/(app)/seasons/paid-forms.tsx). */
@@ -84,7 +84,7 @@ export async function cancelIn(tx: Tx, o: Pick<typeof storeOrder.$inferSelect, "
 }
 
 /** One order on a family's staff page: what, for whom, where it stands, and how it was paid at the table. */
-export type FamilyOrder = { id: string; state: OrderState; pickedUp: boolean; totalCents: number; placedAt: Date; items: string; forNames: string; paidOn: string | null; staffNote: string | null };
+export type FamilyOrder = { id: string; state: OrderState; pickedUp: boolean; totalCents: number; tax: ReturnType<typeof taxOf>; placedAt: Date; items: string; forNames: string; paidOn: string | null; staffNote: string | null };
 
 /** One family's orders, newest first, for its staff page (the store spec, section 3). The caller audits the read. */
 export async function familyOrdersForStaff(familyId: AppFamilyId): Promise<FamilyOrder[]> {
@@ -93,7 +93,7 @@ export async function familyOrdersForStaff(familyId: AppFamilyId): Promise<Famil
   const lines = await db.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((o) => o.id))).orderBy(asc(storeOrderLine.id));
   return orders.map((o) => {
     const mine = lines.filter((l) => l.orderId === o.id);
-    return { id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, totalCents: o.totalCents, placedAt: o.createdAt, paidOn: o.paidOn, staffNote: o.staffNote,
+    return { id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, totalCents: o.totalCents, tax: taxOf(o), placedAt: o.createdAt, paidOn: o.paidOn, staffNote: o.staffNote,
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "), forNames: [...new Set(mine.map((l) => l.forName))].join(", ") };
   });
 }

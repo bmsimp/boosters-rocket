@@ -26,6 +26,8 @@ import { POST as webhook } from "@/app/api/store/webhook/[key]/route";
 import { GET as callback } from "@/app/api/square/callback/route";
 import BagPage from "@/app/(parent)/store/bag/page";
 import StoreOrderPage from "@/app/(parent)/store/orders/[orderId]/page";
+import StorePage from "@/app/(parent)/store/page";
+import FamilyStaffPage from "@/app/staff/(app)/roster/[id]/page";
 import StoreOrdersPage from "@/app/staff/(app)/store/orders/page";
 import { ordersCsv } from "@/lib/store/table";
 import SquareSettingsPage from "@/app/staff/(app)/settings/square/page";
@@ -411,6 +413,9 @@ describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md
     expect(paid).toContain("Total paid");
     expect(paid).toContain("$53.70");
     expect(paid).not.toContain("Any sales tax was added");
+    const list = await renderPage(StorePage as Page);
+    expect(list).toContain("$53.70");
+    expect(list).not.toContain("$51.00");
     asParent(b.identity);
     expect(await pageOutcome(StoreOrderPage as Page, { params: { orderId: r.orderId } })).toEqual({ notFound: true });
   });
@@ -419,9 +424,11 @@ describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md
     stub.taxes.set("VARYM", { percent: 7.5 });
     await paidWithTax();
     asStaff(admin);
-    const html = await renderPage(StoreOrdersPage as Page);
-    expect(html).toContain("$53.70");
-    expect(html).toContain("$2.70 sales tax");
+    const familyPage = await renderPage(FamilyStaffPage as Page, { params: { id: String(a.identity.familyId) } });
+    for (const html of [await renderPage(StoreOrdersPage as Page), familyPage]) {
+      expect(html).toContain("$53.70");
+      expect(html).toContain("$2.70 sales tax");
+    }
     const { lines } = await ordersCsv("ready");
     expect(lines).toHaveLength(2);
     expect(lines[0]!.trim()).toMatch(/\$2\.70"?,"?\$53\.70"?$/);

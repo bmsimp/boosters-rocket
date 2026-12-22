@@ -45,7 +45,7 @@ export default async function StorePage() {
           <List label="Your orders">
             {orders.map((o) => (
               <ListRow key={o.id} href={`/store/orders/${o.id}`} title={orderSummary(o.lines)} status={orderStatus(o.state, o.pickedUp)}
-                meta={[<LocalTime key="at" iso={o.placedAt.toISOString()} dateOnly />, money(o.totalCents)]} />
+                meta={[<LocalTime key="at" iso={o.placedAt.toISOString()} dateOnly />, money(o.tax ? o.tax.takenCents : o.totalCents)]} />
             ))}
           </List>
         )}

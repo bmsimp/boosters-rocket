@@ -11,6 +11,7 @@ import { familyPage } from "../../family-pages";
 import { clubToday } from "@/lib/settings/club";
 import { BulkResults, BulkSelect, Card, ConfirmDialog, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, type Tone } from "@/app/components/ui";
 import { MarkPaidForm } from "../../seasons/paid-forms";
+import { OrderTotal } from "../order-total";
 import { PickedUpBulk } from "../store-presses";
 import { cancelOrderAction, markPaidAction, markPickedUpAction, undoPickedUpAction } from "../actions";
 
@@ -67,7 +68,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
         { key: "family", header: "Family", rowHeader: true, cell: (o) => (mayOpen ? <Link href={familyPage(o.familyId)}>{o.familyName}</Link> : o.familyName) },
         { key: "for", header: "For", cell: (o) => o.forNames },
         { key: "items", header: "Items", cell: (o) => o.items },
-        { key: "total", header: "Total", numeric: true, cell: (o) => (o.tax ? <>{formatMoney(o.tax.takenCents)}{o.tax.taxCents > 0 && <span className="when">{formatMoney(o.tax.taxCents)} sales tax</span>}</> : formatMoney(o.totalCents)) },
+        { key: "total", header: "Total", numeric: true, cell: (o) => <OrderTotal totalCents={o.totalCents} tax={o.tax} /> },
         { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
         ...(atTable || stuck.size ? [{ key: "pay", header: "Actions", quiet: true, cell: (o: (typeof orders)[number]) => (o.state === "table" ? <TablePresses order={o} today={today} /> : stuck.get(o.id) ?? null) }] : []),
         ...(mayChange && (show.key === "picked" || show.key === "all") ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
