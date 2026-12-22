@@ -411,8 +411,8 @@ const OPEN_ITEM = ["waiting", "stuck", "refused"] as const;
  * is restored.
  *
  * In one transaction, under the family's money lock and then the roster lock held exclusively with the page's tag (the
- * one order, holdFamilyMoney(): it waits for a read of the family's figures before it holds the roster lock, so nobody
- * else's press waits for that read): the family record locked and active; the state `listed`; its family link of the
+ * one order, holdFamilyMoney(): it waits for a read of the family's figures before it holds the roster lock, so no
+ * press but another unlink of the family waits for that read): the family record locked and active; the state `listed`; its family link of the
  * records' company locked and the one the page showed; its student records'
  * links and its guardian rows' links locked; the stamp (unlinkStamp(): the family, the link, its customer and the
  * student links) sealing to what is read now. Then, refused keeping nothing: a buy-out of the family or its students
