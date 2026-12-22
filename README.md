@@ -47,7 +47,7 @@ What it does:
 - Money: each family's open invoices and total with Pay buttons that open QuickBooks' own payment
   page, and for staff, who owes what, read from QuickBooks every day.
 - Seasons: staff set up a season's steps and what each asks of a family or student (a form to
-  sign, a payment, volunteering, a checklist item); parents see where they stand.
+  sign, a payment, volunteering, a checklist item, a question with set choices); parents see where they stand.
 - Forms signed inside the portal in Documenso, with the signed copy emailed to each guardian and a
   matrix for staff of who has signed, reminders and downloads.
 - Volunteering: events and shifts, sign-ups with a calendar file, check-in by a printed QR code,
