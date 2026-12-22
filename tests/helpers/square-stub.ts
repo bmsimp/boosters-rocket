@@ -154,7 +154,8 @@ export async function startSquareStub(): Promise<SquareStub> {
         const orderId = again?.orderId ?? `SQORDER${++n}`;
         if (!again) {
           const lines = o.line_items.map((l, i) => ({ uid: `L${i}`, catalog_object_id: l.catalog_object_id, quantity: l.quantity, note: l.note, base_price_money: { amount: (priceOf(l.catalog_object_id) ?? 0) + stub.priceDrift, currency: "USD" } }));
-          // As Square's guide to orders says: the catalog's taxes are applied only when the order asks for them.
+          // As Square's guide to orders has it: the catalog's taxes, only when the order asks. That a payment link does the
+          // same is for a sandbox order to show (docs/runbooks/before-the-first-family.md, part 9): no test here proves it.
           let sum = 0, added = 0, tax = 0;
           for (const l of lines) {
             const cost = l.base_price_money.amount * Number(l.quantity), t = o.pricing_options?.auto_apply_taxes === true ? stub.taxes.get(l.catalog_object_id) : undefined;

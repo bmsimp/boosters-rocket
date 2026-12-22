@@ -67,11 +67,10 @@ export async function applyOne(orderId: string, said: StoreOrderStanding, now: D
       return true;
     }
     if (o.state === "paid" && said.state === "refunded") {
-      // What was charged stays as it was read when the order was paid; one paid before that was kept takes it now.
-      const taken = o.takenCents === null ? takenOf(said) : { takenCents: o.takenCents, taxCents: o.taxCents };
-      await tx.update(storeOrder).set({ state: "refunded", ...taken, closedAt: now, updatedAt: now }).where(eq(storeOrder.id, o.id));
+      // What was charged stays as it was kept when the order was paid, and not known for one paid before it was kept.
+      await tx.update(storeOrder).set({ state: "refunded", closedAt: now, updatedAt: now }).where(eq(storeOrder.id, o.id));
       await writeAudit({ actor: SYSTEM, action: "store.order.refunded", targetType: "store_order", targetId: o.id,
-        before: { state: o.state, pickedUp: o.pickedUpAt !== null }, after: { state: "refunded", plugin: o.payPlugin, paidCents: taken.takenCents, taxCents: taken.taxCents } }, tx);
+        before: { state: o.state, pickedUp: o.pickedUpAt !== null }, after: { state: "refunded", plugin: o.payPlugin, paidCents: o.takenCents, taxCents: o.taxCents } }, tx);
       return true;
     }
     return false;

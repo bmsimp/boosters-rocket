@@ -46,7 +46,7 @@ export async function beginSquareCheckout(order: StoreCheckoutOrder): Promise<St
       order: {
         location_id: s.locationId, reference_id: order.reference.slice(0, 40),
         line_items: order.lines.map((l) => ({ catalog_object_id: l.optionSourceId, quantity: String(l.quantity), note: noteFor(l.forName) })),
-        // Square applies the taxes set in its catalog only when it is asked to.
+        // Asked for, not assumed: Square's guide to orders says so, and what a payment link does without it isn't documented.
         pricing_options: { auto_apply_taxes: true },
       },
       checkout_options: { redirect_url: order.returnUrl, ask_for_shipping_address: false, allow_tipping: false },

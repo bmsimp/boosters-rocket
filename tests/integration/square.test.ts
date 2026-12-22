@@ -470,6 +470,28 @@ describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md
     await readBackOrders();
     expect(await row(o.id)).toMatchObject({ state: "refunded", takenCents: 5370, taxCents: 270 });
   });
+
+  it("leaves an order paid before the tax was kept as it was, refunded or not", async () => {
+    stub.taxes.set("VARYM", { percent: 7.5 });
+    const o = await paidWithTax();
+    await db.update(storeOrder).set({ takenCents: null, taxCents: null }).where(eq(storeOrder.id, o.id));
+    await readBackOrders();
+    expect(await row(o.id)).toMatchObject({ state: "paid", takenCents: null, taxCents: null });
+    stub.refund(o.payment, 5370);
+    await readBackOrders();
+    expect(await row(o.id)).toMatchObject({ state: "refunded", takenCents: null, taxCents: null });
+  });
+
+  it("says how much tax an order holds when one item's was added and another's was already in its price", async () => {
+    stub.taxes.set("VARYM", { percent: 7.5 });
+    stub.taxes.set("VARCAP", { percent: 7.5, included: true });
+    const o = await paidWithTax();
+    expect(await row(o.id)).toMatchObject({ state: "paid", takenCents: 5370, taxCents: 375 });
+    asParent(a.identity);
+    const html = await orderPage(o.id);
+    expect(html).toContain("$53.70");
+    expect(html).toContain("Includes $3.75 sales tax.");
+  });
 });
 
 describe("disconnect", () => {
