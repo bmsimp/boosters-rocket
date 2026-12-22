@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { compareVersions, parseVersion, stableMoves } from "../../scripts/stable-release.mjs";
 
 /**
  * The release workflow (v1 spec §14): every release passes CI before `stable` moves. The image is built and pushed only
@@ -77,5 +79,89 @@ describe("the install documents name the image the workflow publishes", () => {
 
   it("quotes the words an unnamed image stops with", () => {
     for (const file of ["deploy/compose.yml", "docs/runbooks/first-install.md"]) expect(read(file), file).toContain("SET-BOOSTER_ROCKET_IMAGE-IN-ENV");
+  });
+});
+
+/** One step's block of the image job: from its name to the next step's. */
+const step = (name: string) => {
+  const image = job("image");
+  const at = image.indexOf(`      - name: ${name}\n`);
+  if (at < 0) throw new Error(`no step "${name}"`);
+  const next = image.indexOf("\n      - ", at + 1);
+  return image.slice(at, next < 0 ? undefined : next);
+};
+
+describe("each release is handled once", () => {
+  it("builds a pre-release on published, handles a full release on released, and skips a full release's published", () => {
+    expect(release).toMatch(/\n {4}types: \[published, released\]\n/);
+    expect(job("ci-passed")).toMatch(/\n {4}if: github\.event\.action == 'released' \|\| github\.event\.release\.prerelease\n/);
+    // The image job has no condition of its own: it is skipped with the job it needs, and never runs past a refusal.
+    expect(job("image")).not.toMatch(/\n {4}if:/);
+  });
+
+  it("keeps every waiting run, so the skipped one never cancels a release that waits", () => {
+    expect(release).toMatch(/\nconcurrency:\n {2}group: release\n {2}cancel-in-progress: false\n(?: {2}#.*\n)* {2}queue: max\n/);
+  });
+});
+
+describe("a pre-release changed to a full release", () => {
+  it("uses the image already published for its version, only when it was built from the release's own commit", () => {
+    const existing = step("Look for the image already published for this version");
+    expect(existing).toContain("if: github.event.action == 'released'");
+    expect(existing).toContain('docker pull "$IMAGE:$VERSION"');
+    expect(existing).toMatch(/if \[ "\$revision" = "\$GITHUB_SHA" \]; then\n\s+reuse=true/);
+    expect(existing.match(/reuse=true/g)).toHaveLength(1);
+    expect(step("Build the production image")).toContain('--label "org.opencontainers.image.revision=${GITHUB_SHA}"');
+  });
+
+  it("isn't built or checked a second time then, and is both otherwise", () => {
+    for (const name of ["Build the production image", "Smoke-test the image", "No env-file secrets in the image"]) {
+      expect(step(name), name).toContain("\n        if: steps.existing.outputs.reuse != 'true'\n");
+    }
+  });
+});
+
+describe("stable moves only to the highest full release", () => {
+  it("is pushed only when the comparison says so, which reads full releases alone and never runs for a pre-release", () => {
+    const decide = step("Decide whether stable moves");
+    expect(decide).toContain("if: github.event.action == 'released'");
+    expect(decide).toContain("select((.draft or .prerelease) | not)");
+    expect(decide).toContain("--paginate");
+    expect(decide).toContain('node scripts/stable-release.mjs "$TAG_NAME"');
+    const push = step("Push to the GitHub Container Registry");
+    expect(push).toContain('if [ "$STABLE_MOVES" = "true" ]; then tags+=(stable); fi');
+    expect(release.match(/tags\+=\(stable\)/g)).toHaveLength(1);
+    // The version and commit tags don't wait on it.
+    expect(push).toContain('if [ "$REUSE" != "true" ]; then tags+=("$COMMIT" "$VERSION"); fi');
+  });
+
+  it("orders versions as Semantic Versioning does", () => {
+    const ascending = ["0.1.0", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "v1.0.0", "1.0.1", "1.9.0", "v1.10.0", "2.0.0"];
+    ascending.forEach((a, i) => ascending.forEach((b, j) => {
+      expect(Math.sign(compareVersions(parseVersion(a)!, parseVersion(b)!)), `${a} against ${b}`).toBe(Math.sign(i - j));
+    }));
+  });
+
+  it.each([
+    ["the first full release", "v1.0.0", ["v1.0.0"], true],
+    ["1.10.0 after 1.9.0", "v1.10.0", ["v1.10.0", "v1.9.0"], true],
+    ["1.9.0 after 1.10.0", "v1.9.0", ["v1.9.0", "v1.10.0"], false],
+    ["1.0.1 after 1.1.0", "v1.0.1", ["v1.0.1", "v1.1.0", "v1.0.0"], false],
+    ["the same version under another tag", "1.0.0", ["1.0.0", "v1.0.0"], false],
+    ["its own tag not listed yet", "v1.1.0", ["v1.0.0"], true],
+    ["a release whose tag is no version", "v1.0.0", ["v1.0.0", "nightly"], true],
+  ])("%s", (_, tag, full, moves) => {
+    expect(stableMoves(tag, full).moves).toBe(moves);
+  });
+
+  it("answers the workflow in one word, and the log with the reason", () => {
+    const run = (tag: string, input: string) => spawnSync(process.execPath, [path.resolve(__dirname, "../../scripts/stable-release.mjs"), tag], { input, encoding: "utf8" });
+    const stays = run("v1.0.1", "v1.0.1\nv1.1.0\n");
+    expect(stays.stdout).toBe("false\n");
+    expect(stays.stderr).toBe("stable stays where it is: v1.0.1 is lower than v1.1.0, another full release.\n");
+    expect(run("v1.1.0", "\n").stdout).toBe("true\n");
+    const refused = run("latest", "v1.0.0\n");
+    expect(refused.status).not.toBe(0);
+    expect(refused.stdout).toBe("");
   });
 });

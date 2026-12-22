@@ -91,9 +91,14 @@ sandbox company and the club's Microsoft 365 mail, but no Documenso.
     on `main` by hand and wait for it to finish green: `gh workflow run ci.yml --ref main` (or on GitHub, **Actions**,
     **ci**, **Run workflow**). CI runs on pull requests, not on pushes to `main`, and the release workflow publishes only
     a commit CI has passed on. Then on GitHub, **Releases**, draft a release with the tag `v<that version>` and publish
-    it. The release workflow builds, checks and pushes the image.
+    it. The release workflow builds, checks and pushes the image. GitHub lists two runs for a full release: one does
+    the work, the other is skipped.
+    `stable` always means the newest full release. A pre-release doesn't move it. Changing that pre-release to a full
+    release does, without building the image again. A release with a lower version than another full release, such as
+    1.0.1 after 1.1.0, is published but leaves `stable` alone, and the workflow's log says why. (`v0.1.0` was made
+    before these rules: changing it to a full release does nothing. Publish a new version instead.)
     **Pass:** the workflow is green, and the repository's **Packages** shows `boosters-rocket` with three tags: the
-    version, the commit's first 12 characters and `stable`. If clubs are to pull it without signing in, open the
+    version, the commit's first 12 characters and, for the newest full release, `stable`. If clubs are to pull it without signing in, open the
     package's settings and make it public. **If not:** the workflow's log; a tag that doesn't match `package.json`
     stops it at once and says so.
 11. **Switch on Dependabot's security updates.** The monthly version updates need nothing, but GitHub opens a pull
