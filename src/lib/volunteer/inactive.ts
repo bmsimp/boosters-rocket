@@ -10,6 +10,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
+import { getParentSettings } from "@/lib/parents/settings";
 import { calendarDayIn, getClubSettings } from "@/lib/settings/club";
 import { clockOf, shiftInstants } from "./clock";
 import { creditedSignups } from "./credit";
@@ -62,7 +63,8 @@ async function freeFor(tx: Tx, gone: Gone, zone: string, clock: () => Date): Pro
   const ids = giving.map((r) => r.s.id);
   // Who to tell, read while the places are still live: the guardian who took each, unless blocked or removed.
   const told = (await signupsOn([...new Set(giving.map((r) => r.shift.id))], tx)).filter((x) => ids.includes(x.signupId));
-  const canEnter = new Set((await tx.select({ parentId: guardian.parentId, familyId: guardian.familyId }).from(guardian)
+  const { signin } = await getParentSettings(tx);
+  const canEnter = new Set(!signin ? [] : (await tx.select({ parentId: guardian.parentId, familyId: guardian.familyId }).from(guardian)
     .where(and(inArray(guardian.parentId, giving.map((r) => r.s.signedUpBy)), guardianRowCounts(await studentsRuleInForce(tx))))).map((g) => `${g.parentId}:${g.familyId}`));
   await tx.update(volunteerSignup).set({ cancelledAt: now, cancelledByDoor: "staff", cancelledBy: null }).where(inArray(volunteerSignup.id, ids));
   await writeAudit({ actor: ACTOR, action: "volunteer.signup.inactive", targetType: gone.kind, targetId: String(gone.id),

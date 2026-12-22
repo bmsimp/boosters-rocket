@@ -107,5 +107,13 @@ describe("a record made inactive with QuickBooks on frees its places", () => {
     expect(await takeFromBooks({ field: "inactive", kind: "student", recordId: offer.recordId, stamp: offer.stamp }, tag, op)).toMatchObject({ ok: true });
     expect(await freeInactivePlaces()).toMatchObject({ freed: 1 });
     expect(await live()).toEqual([ofAna]);
+    // Then the whole family.
+    stub.customers = stub.customers.map((c) => (c.Id === "10" ? { ...c, Active: false } : c));
+    expect(await refreshRoster(WORKER)).toMatchObject({ ok: true });
+    const whole = (await loadAccountingLinks()).rows.flatMap((r) => r.takes).find((t) => t.field === "inactive" && t.kind === "family")!;
+    expect(whole.words.join(" ")).toContain("Its places on shifts that haven't started are freed.");
+    expect(await takeFromBooks({ field: "inactive", kind: "family", recordId: whole.recordId, stamp: whole.stamp }, tag, op)).toMatchObject({ ok: true });
+    expect(await freeInactivePlaces()).toMatchObject({ freed: 1 });
+    expect(await live()).toEqual([]);
   });
 });

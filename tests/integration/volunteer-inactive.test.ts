@@ -7,9 +7,9 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
   mail.outbox.push(m);
 } }));
 
-import { asc, eq, isNull } from "drizzle-orm";
+import { asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, guardian, parent, volunteerCredit, volunteerSignup, volunteerWaitlist } from "@/lib/db/schema";
+import { auditLog, guardian, parent, student, volunteerCredit, volunteerSignup, volunteerWaitlist } from "@/lib/db/schema";
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import type { ParentCtx } from "@/lib/guards";
 import { changeByHand, makeActiveByHand } from "@/lib/families/by-hand";
@@ -18,8 +18,10 @@ import { setPartInUse } from "@/lib/settings/parts";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { freeInactivePlaces, INACTIVE_PLACES_BATCH, INACTIVE_PLACES_JOB } from "@/lib/volunteer/inactive";
 import { loadMyVolunteering, signUpForShift } from "@/lib/volunteer/my-volunteer";
+import { runWaitlist } from "@/lib/volunteer/waitlist";
+import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { recordOfCustomer } from "../helpers/app-records";
-import { accountingOff, resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
+import { accountingOff, resetDb, seedStaff, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies } from "../helpers/parent";
 import { seedCheckIn, seedEvent, seedOutsideCredit, seedSignup, seedWait, shiftAround } from "../helpers/volunteer";
 
@@ -105,6 +107,14 @@ describe("a student made inactive", () => {
   });
 });
 
+it("gives no link while the club's parent sign-ins are off", async () => {
+  await db.transaction(async (tx) => putParentSettings(tx, { ...(await getParentSettings(tx)), signin: false }));
+  await forStudent((await shiftToCome()).id);
+  await studentOff();
+  expect(await freeInactivePlaces()).toEqual({ freed: 1, sent: 1, failed: 0 });
+  expect(mail.outbox[0]!.text).not.toMatch(/Your other sign-ups|\/volunteer/);
+});
+
 describe("a family made inactive", () => {
   it("frees a student's place and a guardian's own, each email in its own words and with no link", async () => {
     const one = await shiftToCome(1), two = await shiftToCome(1, "Spring Gala");
@@ -153,16 +163,43 @@ describe("what is kept", () => {
   });
 });
 
+it("a record made active again while the step waits for the records lock keeps its place", async () => {
+  const shift = await shiftToCome(), place = await forStudent(shift.id);
+  await studentOff();
+  const id = await recordOfCustomer(AURELIO!.qboId, "student");
+  let step!: ReturnType<typeof freeInactivePlaces>;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${RECORDS_LOCK})`);
+    step = freeInactivePlaces(); // it has seen the student inactive once it waits here
+    await untilALockIsAwaited();
+    await tx.update(student).set({ active: true }).where(eq(student.id, id));
+  });
+  expect(await step).toEqual({ freed: 0, sent: 0, failed: 0 });
+  expect(await live()).toContain(place.id);
+});
+
 describe("with someone waiting", () => {
-  it("the freed place goes to them in the same wake, and not to a newcomer", async () => {
+  it("the freed place goes to them in the same wake", async () => {
     const shift = await shiftToCome();
     await forStudent(shift.id);
     await seedWait({ shiftId: shift.id, familyQboId: FAMILY_B.family.qboId, askedBy: s.B.parentId, student: BARNABY! });
     await studentOff();
     await runDueJobs();
+    const held = (await db.select().from(volunteerSignup).where(eq(volunteerSignup.shiftId, shift.id))).filter((x) => x.cancelledAt === null);
+    expect(held.map((x) => x.fillerName)).toEqual([BARNABY!.name]);
+  });
+
+  it("a newcomer doesn't get it between the two steps", async () => {
+    const shift = await shiftToCome();
+    await forStudent(shift.id);
+    await seedWait({ shiftId: shift.id, familyQboId: FAMILY_B.family.qboId, askedBy: s.B.parentId, student: BARNABY! });
+    await studentOff();
     const holders = async () => (await db.select().from(volunteerSignup).where(eq(volunteerSignup.shiftId, shift.id))).filter((x) => x.cancelledAt === null).map((x) => x.fillerName);
-    expect(await holders()).toEqual([BARNABY!.name]);
+    // Freed, and not given yet: it is held for the line, so a newcomer is refused.
+    expect(await freeInactivePlaces()).toMatchObject({ freed: 1 });
+    expect(await holders()).toEqual([]);
     expect(await signUpForShift(s.A, shift.id, "me")).toEqual(FULL);
+    expect(await runWaitlist()).toMatchObject({ given: 1 });
     expect(await holders()).toEqual([BARNABY!.name]);
   });
 });
