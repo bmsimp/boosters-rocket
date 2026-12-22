@@ -87,6 +87,7 @@ export const KEPT_TABLES: Record<string, string> = {
   qbo_item: "QuickBooks' products and services, replaced each time staff read the list; emptied on a change of company",
   season: "seasons are history", season_step: "seasons are history", requirement: "seasons are history", requirement_cover: "seasons are history",
   requirement_progress: "ticks and waivers: a season's record",
+  requirement_answer: "families' answers to a season's questions: a season's record",
   volunteer_event: "volunteer history: what happened stays readable", volunteer_shift: "volunteer history", volunteer_shift_requirement: "volunteer history",
   volunteer_signup: "who volunteered: kept, a change of company included",
   volunteer_credit: "volunteering done, the record a requirement is met by: kept, a change of company included",

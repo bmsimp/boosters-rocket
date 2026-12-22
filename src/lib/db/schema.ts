@@ -948,7 +948,9 @@ export const qboCheckRecord = pgTable("qbo_check_record", {
 
 /* ---- Seasons, steps and requirements (v1 spec §10). Calendar dates are `date` columns read as YYYY-MM-DD, in the club's own time zone. ---- */
 
-export type RequirementKind = "form" | "payment" | "volunteer" | "checklist";
+export type RequirementKind = "form" | "payment" | "volunteer" | "checklist" | "question";
+/** A question's setting (`requirement.question`): an optional line of help, and its choices in the order they are read. An answer names a choice by its id, so its words can be fixed without touching an answer. */
+export type QuestionSetting = { help: string | null; choices: { id: string; label: string }[] };
 
 /**
  * What a form requirement points at (v1 spec §9.1), kept in `requirement.form`: the Documenso template staff attached,
@@ -993,7 +995,7 @@ export const seasonStep = pgTable("season_step", {
 export const requirement = pgTable("requirement", {
   id: uuid("id").primaryKey().defaultRandom(),
   stepId: uuid("step_id").notNull().references(() => seasonStep.id, { onDelete: "cascade" }),
-  kind: text("kind", { enum: ["form", "payment", "volunteer", "checklist"] }).notNull(), // how each is met: src/lib/seasons/kinds.ts
+  kind: text("kind", { enum: ["form", "payment", "volunteer", "checklist", "question"] }).notNull(), // how each is met: src/lib/seasons/kinds.ts
   title: text("title").notNull(),                       // in the club's own words
   required: boolean("required").notNull().default(true), // an optional one shows progress and never holds a step open
   appliesTo: text("applies_to", { enum: ["family", "student"] }).notNull(),
@@ -1008,12 +1010,14 @@ export const requirement = pgTable("requirement", {
   position: integer("position").notNull(),
   form: jsonb("form").$type<FormSetting>(),              // the form kind only: the Documenso template and who must sign; null until staff attach one
   formReminders: jsonb("form_reminders").$type<FormReminders>(), // the form kind only: when reminders go (staff Forms page); null for none
+  question: jsonb("question").$type<QuestionSetting>(), // a question, always: its line of help and its choices (src/lib/seasons/question.ts)
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
   index("requirement_step_ix").on(t.stepId, t.position),
   check("requirement_owed_cents", sql`${t.owedCents} is null or (${t.kind} = 'payment' and ${t.owedCents} > 0)`),
   check("requirement_count_invoices_from", sql`${t.countInvoicesFrom} is null or ${t.kind} = 'payment'`),
+  check("requirement_question", sql`(${t.kind} = 'question') = (${t.question} is not null)`),
 ]);
 
 /**
@@ -1070,7 +1074,32 @@ export const requirementProgress = pgTable("requirement_progress", {
 ]);
 
 /**
- * The reminders before a required payment's or checklist item's due date (src/lib/seasons/due-reminders.ts), one row
+ * What a family answered to a question (a requirement of kind `question`): one row for each question and family, or
+ * student for a per-student one (exactly one of the two), naming the choice by its id in `requirement.question`, never
+ * its words. `answered_by_parent` or `answered_by_staff` is who chose it last, exactly one: a parent reads "You chose"
+ * or "The club chose". The row keeps the question from being deleted. A student's answer goes with the student.
+ */
+export const requirementAnswer = pgTable("requirement_answer", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  choiceId: uuid("choice_id").notNull(),                 // one of requirement.question's choices, held by the writes (a choice someone picked can't be removed)
+  answeredByParent: uuid("answered_by_parent").references(() => parent.id, { onDelete: "restrict" }),
+  answeredByStaff: uuid("answered_by_staff").references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("requirement_answer_family_uq").on(t.requirementId, t.familyId),
+  uniqueIndex("requirement_answer_student_uq").on(t.requirementId, t.studentId),
+  index("requirement_answer_family_ix").on(t.familyId),
+  index("requirement_answer_student_ix").on(t.studentId),
+  check("requirement_answer_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
+  check("requirement_answer_one_answerer", sql`num_nonnulls(${t.answeredByParent}, ${t.answeredByStaff}) = 1`),
+]);
+
+/**
+ * The reminders before a required payment's, checklist item's or question's due date (src/lib/seasons/due-reminders.ts), one row
  * per email: to one guardian of one family, about that family's requirements due on `due_on`, sent 14 or 3 days before
  * it (`kind`). Claimed before it is sent, so two wakes never send it twice; `outcome` is null while the send is under
  * way, and a failed one may be claimed again after a while. The family is the app's own record. Deleted after a year by

@@ -1,4 +1,4 @@
-// Staff and worker only: the reminders before a required payment's or checklist item's due date (v1 spec §10.1.9).
+// Staff and worker only: the reminders before a required payment's, checklist item's or question's due date (v1 spec §10.1.9).
 // 14 and 3 days before, each family that still has to do one gets one email per guardian, covering every such
 // requirement of theirs due that day. It reads every family's standings and guardians, so it is never imported by
 // parent code (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts). Each email is about the guardian's own
@@ -20,7 +20,7 @@ import { getClubSettings } from "@/lib/settings/club";
 import { queueParentPush } from "@/lib/push/queue";
 import { paymentTracking, type PaymentTracking } from "@/lib/settings/payments";
 import { dateWords } from "@/lib/volunteer/clock";
-import { checklistVerdict, dueToday, owedReminders, paymentVerdict, type DueKind, type Verdict } from "./due-reminder-rules";
+import { REMINDED_KINDS, checklistVerdict, dueToday, owedReminders, paymentVerdict, type DueKind, type Verdict } from "./due-reminder-rules";
 import type { SubjectId } from "./progress";
 import { toRequirement } from "./recorded";
 import { everyCover, everyonesFacts } from "./everyone";
@@ -95,8 +95,8 @@ async function taken(dueOns: string[], now: Date): Promise<Set<string>> {
 const emailKey = (e: Claim) => `${e.kind}|${String(e.familyId)}|${e.dueOn}|${e.parentId}`;
 
 /**
- * What each family still has to do for the current season's required payments and checklist items due on these days,
- * judged as the parent's pages judge them. A checklist item by its tick; a payment by the figures QuickBooks last gave
+ * What each family still has to do for the current season's required payments, checklist items and questions due on these days,
+ * judged as the parent's pages judge them. A checklist item by its tick; a question by its answer; a payment by the figures QuickBooks last gave
  * the family, its amount only from figures within freshSeconds, and nothing at all when they can't tell (paymentVerdict).
  * A waiver, whatever its reason, sends nothing; the reason itself is never read into an email. With no accounting system
  * on (stage 5's slice P5b), a payment tracked by hand is reminded while it isn't marked paid, in the words a parent reads
@@ -105,7 +105,7 @@ const emailKey = (e: Claim) => `${e.kind}|${String(e.familyId)}|${e.dueOn}|${e.p
 async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[], how: PaymentTracking) {
   const tracking = how.kind;
   const rows = await db.select({ r: requirement }).from(requirement).innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId))
-    .where(and(eq(season.isCurrent, true), inArray(requirement.kind, ["payment", "checklist"]), eq(requirement.required, true), inArray(requirement.dueOn, due.map((d) => d.dueOn))))
+    .where(and(eq(season.isCurrent, true), inArray(requirement.kind, [...REMINDED_KINDS]), eq(requirement.required, true), inArray(requirement.dueOn, due.map((d) => d.dueOn))))
     .orderBy(asc(seasonStep.position), asc(requirement.position), asc(requirement.createdAt));
   if (rows.length === 0) return [];
   const families = await loadSeasonFamilies();
@@ -128,7 +128,7 @@ async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[], 
   };
   // The figures' age is judged by the real time, whatever day the wake is deciding for.
   const nowMs = Date.now();
-  const verdict = (r: (typeof requirements)[number], subject: SubjectId): Verdict => r.kind === "checklist" || tracking === "byHand"
+  const verdict = (r: (typeof requirements)[number], subject: SubjectId): Verdict => r.kind !== "payment" || tracking === "byHand"
     ? checklistVerdict(facts.standing(r, subject), facts.waived(r.id, subject))
     : paymentVerdict({ standing: facts.standing(r, subject), readAt: readAtOf(subject), waived: facts.waived(r.id, subject), nowMs });
   return owedReminders({ due, requirements, families, verdict });

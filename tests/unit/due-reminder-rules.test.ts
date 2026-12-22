@@ -32,9 +32,10 @@ describe("the day the reminders are for", () => {
 });
 
 describe("which requirements", () => {
-  it("are required payments and checklist items with a due date, and nothing else", () => {
+  it("are required payments, checklist items and questions with a due date, and nothing else", () => {
     expect(isReminded(req({ id: "r", title: "t" }))).toBe(true);
     expect(isReminded(req({ id: "r", title: "t", kind: "payment" }))).toBe(true);
+    expect(isReminded(req({ id: "r", title: "t", kind: "question" }))).toBe(true);
     expect(isReminded(req({ id: "r", title: "t", required: false }))).toBe(false);
     expect(isReminded(req({ id: "r", title: "t", dueOn: null }))).toBe(false);
     // Forms and volunteering have reminders of their own (src/lib/signed-forms/reminders.ts, src/lib/volunteer/reminders.ts).

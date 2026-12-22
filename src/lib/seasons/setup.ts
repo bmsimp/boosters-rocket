@@ -3,7 +3,7 @@
 import "server-only";
 import { asc, count, desc, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { requirement, requirementCover, requirementProgress, season, seasonStep, type RequirementKind } from "@/lib/db/schema";
+import { requirement, requirementCover, requirementProgress, season, seasonStep, type QuestionSetting, type RequirementKind } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { dropUnopenedForms, formsHolding, formsHoldingWords } from "@/lib/forms/removal";
@@ -16,7 +16,8 @@ import { KIND_LABELS, isAvailableKind } from "./kinds";
 import { MAX_OWED_CENTS } from "./by-hand";
 import { isCalendarDate, type AmountUnit, type AppliesTo, type Requirement } from "./progress";
 import { toRequirement, type RequirementRow } from "./recorded";
-import { everyCover } from "./everyone";
+import { everyAnswer, everyCover } from "./everyone";
+import { checkQuestion, type QuestionInput } from "./question";
 import { candidatesFor, loadSeasonFamilies, type SeasonSubject } from "./subjects";
 import { lockRosterAs, ROSTER_MOVED } from "./roster-lock";
 
@@ -71,8 +72,8 @@ export async function setRequirementOwed(requirementId: string, raw: string, o: 
 }
 
 export type SeasonSummary = { id: string; name: string; isCurrent: boolean; createdAt: string; steps: number; requirements: number };
-/** `itemQboId`: the QuickBooks product or service a payment (or a buy-out) is billed with; null until staff choose one. */
-export type SetupRequirement = Requirement & { position: number; itemQboId: string | null };
+/** `itemQboId`: the QuickBooks product or service a payment (or a buy-out) is billed with; null until staff choose one. `question`: a question's help and choices; null for the other kinds. */
+export type SetupRequirement = Requirement & { position: number; itemQboId: string | null; question: QuestionSetting | null };
 export type SetupStep = { id: string; name: string; position: number; startsOn: string | null; endsOn: string | null; requirements: SetupRequirement[] };
 export type SeasonSetup = { id: string; name: string; isCurrent: boolean; steps: SetupStep[] };
 
@@ -101,11 +102,13 @@ export async function getSeasonSetup(seasonId: string, tx?: Tx): Promise<SeasonS
   const covers = await everyCover(rows.map((r) => r.id), tx);
   return { id: s.id, name: s.name, isCurrent: s.isCurrent, steps: steps.map((x) => ({
     id: x.id, name: x.name, position: x.position, startsOn: x.startsOn, endsOn: x.endsOn,
-    requirements: rows.filter((r) => r.stepId === x.id).map((r) => ({ ...toRequirement(r, covers.get(r.id) ?? []), position: r.position, itemQboId: r.itemQboId })),
+    requirements: rows.filter((r) => r.stepId === x.id).map((r) => ({ ...toRequirement(r, covers.get(r.id) ?? []), position: r.position, itemQboId: r.itemQboId, question: r.question })),
   })) };
 }
 
 export type RequirementSetup = { requirement: SetupRequirement; step: { id: string; name: string }; season: { id: string; name: string; isCurrent: boolean }; recorded: number;
+  /** A question's answers, how many there are, someone no longer asked included. */
+  answered: number;
   /** Where it stands among its step's requirements: `index` from 0, of `of`. */
   place: { index: number; of: number } };
 /** One requirement with the step and season it is in, its place in the step, and how many ticks and waivers are recorded against it; null when there is none. */
@@ -114,12 +117,13 @@ export async function getRequirementSetup(requirementId: string, tx?: Tx): Promi
   const [row] = await q.select({ r: requirement, step: { id: seasonStep.id, name: seasonStep.name }, season: { id: season.id, name: season.name, isCurrent: season.isCurrent } })
     .from(requirement).innerJoin(seasonStep, eq(requirement.stepId, seasonStep.id)).innerJoin(season, eq(seasonStep.seasonId, season.id)).where(eq(requirement.id, requirementId));
   if (!row) return null;
-  const [covers, [recorded], inStep] = await Promise.all([
+  const [covers, [recorded], inStep, answers] = await Promise.all([
     everyCover([row.r.id], tx),
     q.select({ n: count() }).from(requirementProgress).where(eq(requirementProgress.requirementId, row.r.id)),
     requirementsOf([row.step.id], tx),
+    row.r.kind === "question" ? everyAnswer([row.r.id], tx) : [],
   ]);
-  return { requirement: { ...toRequirement(row.r, covers.get(row.r.id) ?? []), position: row.r.position, itemQboId: row.r.itemQboId }, step: row.step, season: row.season, recorded: recorded?.n ?? 0,
+  return { requirement: { ...toRequirement(row.r, covers.get(row.r.id) ?? []), position: row.r.position, itemQboId: row.r.itemQboId, question: row.r.question }, step: row.step, season: row.season, recorded: recorded?.n ?? 0, answered: answers.length,
     place: { index: inStep.findIndex((x) => x.id === row.r.id), of: inStep.length } };
 }
 
@@ -135,7 +139,7 @@ const cleanName = (raw: string, what: string, max: number): { ok: true; value: s
 /**
  * A new season: with no steps, with the template steps, or copied from the last season made. A copy takes the steps
  * and the requirements with their settings and chosen lists (a payment's product, a buy-out's price, a form's template
- * and reminder schedule among them), and leaves out every date, tick and waiver. A copied payment counts invoices from
+ * and reminder schedule, a question's help and choices among them), and leaves out every date, tick, waiver and answer. A copied payment counts invoices from
  * the day the copy is made, so last season's invoices for the same product don't make it read "Paid". A new season
  * is never the current one: staff say when parents should see it.
  */
@@ -155,7 +159,7 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
     // reminders go. Each open checks the template again, so a copied one is never trusted beyond what it was.
     const sourceIds = (from?.steps ?? []).flatMap((x) => x.requirements.map((r) => r.id));
     const keptOf = new Map(sourceIds.length === 0 ? [] : (await tx.select({ id: requirement.id, itemQboId: requirement.itemQboId,
-      buyoutUnitCents: requirement.buyoutUnitCents, owedCents: requirement.owedCents, form: requirement.form, formReminders: requirement.formReminders }).from(requirement)
+      buyoutUnitCents: requirement.buyoutUnitCents, owedCents: requirement.owedCents, form: requirement.form, formReminders: requirement.formReminders, question: requirement.question }).from(requirement)
       .where(inArray(requirement.id, sourceIds))).map(({ id, ...kept }) => [id, kept]));
     let copied = 0;
     // While the club doesn't track payments, no payment requirement can be added, a copy's included.
@@ -168,7 +172,7 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
           amount: r.amount, amountUnit: r.amountUnit, dueOn: null, covers: r.covers, position,
           itemQboId: keptOf.get(r.id)?.itemQboId ?? null, buyoutUnitCents: keptOf.get(r.id)?.buyoutUnitCents ?? null, owedCents: keptOf.get(r.id)?.owedCents ?? null,
           countInvoicesFrom: r.kind === "payment" ? today : null,
-          form: keptOf.get(r.id)?.form ?? null, formReminders: keptOf.get(r.id)?.formReminders ?? null }).returning({ id: requirement.id });
+          form: keptOf.get(r.id)?.form ?? null, formReminders: keptOf.get(r.id)?.formReminders ?? null, question: keptOf.get(r.id)?.question ?? null }).returning({ id: requirement.id });
         // The chosen list goes as it is: the same app records, whoever is on the roster now.
         const chosen = r.covers === "chosen" ? await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id)) : [];
         if (chosen.length) await tx.insert(requirementCover).values(chosen.map((c) => ({ requirementId: row!.id, familyId: c.familyId, studentId: c.studentId })));
@@ -273,7 +277,9 @@ const recordedFor = async (requirementIds: string[], tx: Tx): Promise<number> =>
   return n?.n ?? 0;
 };
 const requirementFacts = (r: RequirementRow) => ({ kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, covers: r.covers,
-  ...(r.owedCents !== null ? { owedCents: r.owedCents } : {}), ...(r.countInvoicesFrom !== null ? { countInvoicesFrom: r.countInvoicesFrom } : {}) });
+  ...(r.owedCents !== null ? { owedCents: r.owedCents } : {}), ...(r.countInvoicesFrom !== null ? { countInvoicesFrom: r.countInvoicesFrom } : {}), ...(r.question !== null ? { question: r.question } : {}) });
+/** "1 family has", "4 students have": how many answered, in words. */
+const answerers = (n: number, appliesTo: AppliesTo) => `${n} ${appliesTo === "family" ? (n === 1 ? "family has" : "families have") : n === 1 ? "student has" : "students have"}`;
 
 /**
  * Removes a step with the requirements in it. Refused, with the reason, while any of them has a tick or a waiver
@@ -292,6 +298,9 @@ export async function removeStep(stepId: string, o: SeasonOp): Promise<Done> {
     if (held > 0) return refuse(formsHoldingWords(s.name, held));
     const places = await placesHolding(rows.map((r) => r.id), tx);
     if (places > 0) return refuse(placesHoldingWords(s.name, places));
+    // So are the families' answers to a question.
+    const answers = (await everyAnswer(rows.filter((r) => r.kind === "question").map((r) => r.id), tx)).length;
+    if (answers > 0) return refuse(`${s.name} can't be removed: ${answers === 1 ? "an answer is" : `${answers} answers are`} recorded on its questions. You can rename the step and keep it.`);
     const shifts = await linkedShifts(rows.map((r) => r.id), tx);
     await dropUnopenedForms(rows.map((r) => r.id), tx);
     await tx.delete(seasonStep).where(eq(seasonStep.id, s.id)); // its requirements and their chosen lists go with it
@@ -303,21 +312,26 @@ export async function removeStep(stepId: string, o: SeasonOp): Promise<Done> {
 
 /* ---- Requirements ---- */
 
-export type RequirementInput = { title: string; required: boolean; amount: number | null; amountUnit: AmountUnit | null; dueOn: string | null };
+/** `question`: a question's help and choices, which every question has and no other kind does. */
+export type RequirementInput = { title: string; required: boolean; amount: number | null; amountUnit: AmountUnit | null; dueOn: string | null; question?: QuestionInput | null };
+type CheckedRequirement = Omit<RequirementInput, "question"> & { question: QuestionSetting | null };
 export type NewRequirementInput = RequirementInput & { kind: RequirementKind; appliesTo: AppliesTo };
 
-function checkRequirement(kind: RequirementKind, input: RequirementInput): { ok: true; value: RequirementInput } | Refused {
+function checkRequirement(kind: RequirementKind, input: RequirementInput, before: QuestionSetting | null): { ok: true; value: CheckedRequirement } | Refused {
   const title = cleanName(input.title, "The requirement", TITLE_MAX);
   if (!title.ok) return title;
   const dueOn = input.dueOn || null;
   if (dueOn !== null && !isCalendarDate(dueOn)) return refuse("Enter the due date as a day on the calendar.");
+  if (kind !== "question" && input.question) return refuse("Only a question has choices.");
+  const question = kind === "question" ? checkQuestion(input.question ?? { help: null, choices: [] }, before) : null;
+  if (question && !question.ok) return question;
   if (kind !== "volunteer") {
     if (input.amount !== null || input.amountUnit !== null) return refuse(`Only a volunteering requirement has an amount.`);
-    return { ok: true, value: { title: title.value, required: input.required, amount: null, amountUnit: null, dueOn } };
+    return { ok: true, value: { title: title.value, required: input.required, amount: null, amountUnit: null, dueOn, question: question?.value ?? null } };
   }
   if (input.amount === null || !Number.isInteger(input.amount) || input.amount < 1 || input.amount > AMOUNT_MAX) return refuse(`Say how much volunteering: a whole number from 1 to ${AMOUNT_MAX}.`);
   if (input.amountUnit !== "shifts" && input.amountUnit !== "hours") return refuse("Say whether the amount is in shifts or in hours.");
-  return { ok: true, value: { title: title.value, required: input.required, amount: input.amount, amountUnit: input.amountUnit, dueOn } };
+  return { ok: true, value: { title: title.value, required: input.required, amount: input.amount, amountUnit: input.amountUnit, dueOn, question: null } };
 }
 
 /**
@@ -354,7 +368,7 @@ export async function addRequirement(stepId: string, input: NewRequirementInput,
     if (comingSoonKind(input.kind, parts)) return refuse(input.kind === "form" ? FORMS_COMING_SOON : VOLUNTEERING_COMING_SOON);
   }
   if (input.appliesTo !== "family" && input.appliesTo !== "student") return refuse("Say whether it is for each family or each student.");
-  const checked = checkRequirement(input.kind, input);
+  const checked = checkRequirement(input.kind, input, null);
   if (!checked.ok) return checked;
   // A new payment counts invoices from the day it is made: an older one for the same product was for something else.
   const countInvoicesFrom = input.kind === "payment" ? await clubToday() : null;
@@ -371,17 +385,30 @@ export async function addRequirement(stepId: string, input: NewRequirementInput,
   });
 }
 
-/** A requirement's title, whether it is required, its amount and its due date. Its kind and who it applies to stay as they were made. */
-export async function updateRequirement(requirementId: string, input: RequirementInput, o: SeasonOp): Promise<Done> {
+/**
+ * A requirement's title, whether it is required, its amount, its due date and, for a question, its help and choices.
+ * Its kind and who it applies to stay as they were made. A choice someone picked can't be taken out: its words can be
+ * fixed, which fixes them on every answer. Gives back the question as saved, with each new choice's id.
+ */
+export async function updateRequirement(requirementId: string, input: RequirementInput, o: SeasonOp): Promise<Done<{ question: QuestionSetting | null }>> {
   return db.transaction(async (tx) => {
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
-    const checked = checkRequirement(r.kind, input);
+    const checked = checkRequirement(r.kind, input, r.question);
     if (!checked.ok) return checked;
+    if (r.question) {
+      const gone = r.question.choices.filter((c) => !checked.value.question?.choices.some((x) => x.id === c.id));
+      const answers = gone.length === 0 ? [] : await everyAnswer([r.id], tx);
+      const held = gone.flatMap((c) => {
+        const n = answers.filter((a) => a.choiceId === c.id).length;
+        return n === 0 ? [] : [`${n} ${r.appliesTo === "family" ? (n === 1 ? "family" : "families") : n === 1 ? "student" : "students"} chose ${c.label}. Change ${n === 1 ? "that answer" : "their answers"} first.`];
+      });
+      if (held.length > 0) return refuse(...held);
+    }
     const [after] = await tx.update(requirement).set({ ...checked.value, updatedAt: new Date() }).where(eq(requirement.id, r.id)).returning();
     await writeAudit({ actor: o.actor, action: "season.requirement.update", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
       before: requirementFacts(r), after: requirementFacts(after!) }, tx);
-    return { ok: true as const };
+    return { ok: true as const, question: after!.question };
   });
 }
 
@@ -421,7 +448,7 @@ export async function setCoverage(requirementId: string, rosterTag: string, cove
   });
 }
 
-/** Removes a requirement. Refused, with the reason, while a tick or a waiver is recorded against it. */
+/** Removes a requirement. Refused, with the reason, while a tick, a waiver or an answer is recorded against it. */
 export async function removeRequirement(requirementId: string, o: SeasonOp): Promise<Done> {
   return db.transaction(async (tx) => {
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
@@ -431,6 +458,8 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
     const what = r.kind === "payment" ? ["a payment mark or waiver is", "payment marks and waivers are"] : ["a tick or waiver is", "ticks and waivers are"];
     if (recorded > 0) return refuse(`${r.title} can't be removed: ${recorded === 1 ? what[0] : `${recorded} ${what[1]}`} recorded against it. `
       + `Clear them first on its progress page, or make it optional so it no longer holds the step open.`);
+    const answers = r.kind === "question" ? (await everyAnswer([r.id], tx)).length : 0;
+    if (answers > 0) return refuse(`${r.title} can't be removed: ${answerers(answers, r.appliesTo)} answered it. Make it optional so it no longer holds the step open.`);
     const held = await formsHolding([r.id], tx);
     if (held > 0) return refuse(formsHoldingWords(r.title, held));
     const places = await placesHolding([r.id], tx);

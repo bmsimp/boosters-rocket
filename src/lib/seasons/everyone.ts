@@ -1,10 +1,11 @@
 // Staff and worker only: the season's reads for every family at once (STAFF_ONLY_IMPORTS in
-// tests/integration/page-guards.test.ts). Every chosen list's entries and every tick and waiver with its reason: never
+// tests/integration/page-guards.test.ts). Every chosen list's entries, every tick and waiver with its reason, and every answer: never
 // imported by parent code, whose reads (./recorded.ts, ./season-rows.ts) each take the families and students they are for.
 import "server-only";
 import { inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { requirementCover, requirementProgress } from "@/lib/db/schema";
+import { requirementAnswer, requirementCover, requirementProgress } from "@/lib/db/schema";
+import type { AnswerRow } from "./answers";
 import type { Recorded, Viewing } from "./kinds";
 import type { Facts, Requirement, SubjectId } from "./progress";
 import { factsFrom } from "./recorded";
@@ -27,4 +28,10 @@ export async function everyonesFacts(requirements: readonly Requirement[], viewi
 export async function everyRecorded(requirementIds: readonly string[], tx?: Tx): Promise<Recorded[]> {
   if (requirementIds.length === 0) return [];
   return recordedFrom(await (tx ?? db).select(RECORDED_COLUMNS).from(requirementProgress).where(inArray(requirementProgress.requirementId, [...requirementIds])));
+}
+
+/** Every family's or student's answer to these questions. */
+export async function everyAnswer(requirementIds: readonly string[], tx?: Tx): Promise<AnswerRow[]> {
+  if (requirementIds.length === 0) return [];
+  return (tx ?? db).select().from(requirementAnswer).where(inArray(requirementAnswer.requirementId, [...requirementIds]));
 }

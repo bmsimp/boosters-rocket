@@ -58,7 +58,7 @@ export type CalendarItem = ClubItem | SignupItem | DueItem;
 
 const STATE_WORDS: Record<LineState, string> = { done: "Done", waived: "Waived", todo: "To do" };
 /** Where a due date opens: what it is due for. */
-const DUE_HREF: Record<string, string> = { form: "/forms", volunteer: "/volunteer", payment: "/season", checklist: "/season" };
+const DUE_HREF: Record<string, string> = { form: "/forms", volunteer: "/volunteer", payment: "/season", checklist: "/season", question: "/season/questions" };
 
 const allDayOn = (onDate: string): Timed => ({ startsOn: onDate, endsOn: onDate, allDay: true, startsAt: null, endsAt: null });
 
