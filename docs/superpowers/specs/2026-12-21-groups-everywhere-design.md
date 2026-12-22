@@ -1,6 +1,6 @@
 # Groups for requirements and messages — design
 
-**Status:** a draft for the owner's review, 2026-12-21. Nothing is built. His answers are in section 11.
+**Status:** approved by the owner on 2026-12-21. Nothing is built. His answers are in section 11.
 **Mock:** `design/mocks/groups/index.html` (who a requirement is asked of, the groups list, a group's page, New
 message, a parent's message, a family's page), with the real words.
 **Issue:** #255. **Research:** #250.
