@@ -1,6 +1,21 @@
-# Forms (Documenso)
+# Forms
 
-What this covers: forms signed in Documenso and their evidence. The rules of `AGENTS.md` still apply.
+What this covers: forms signed in the portal itself, forms signed in Documenso, and the evidence of both. The rules of `AGENTS.md` still apply.
+
+## Forms signed in the portal
+
+The design is `docs/superpowers/specs/2026-12-21-signing-design.md` (slices 1 to 4 built, issue #304). It needs no service: nothing leaves the portal but the emailed copy.
+
+- `requirement.form` says how a form is signed: `{ signedIn: "portal", signers }`, or Documenso's template (a setting saved before the choice names no way, and is Documenso's). Read it only through `src/lib/forms/how.ts` (`signedHere()`, `templateOf()`, `canBeSigned()`), never by its fields. `canBeSigned()` is what "ready" means everywhere: a form signed here always, one signed in Documenso only while Documenso is connected.
+- **The words** are `form_version` rows, never changed: `body` is the exact text hashed (`sha256`), the editor's document rebuilt by `checkWords()` (`words-check.ts`: a club message's allowlist with no picture). `saveFormWords()` (`words.ts`) adds a version only when the words differ. `versionToSign()` is the newest, except on a request a guardian has signed already: the others sign the version the first one did. A season copied from the last takes the newest words as its version 1 (`copyWords()`).
+- **A signature** is `signMyForm()` (`sign-here.ts`), reached only by `signFormAction`: the form is found within the session's family, the signer is the session's guardian, and the version that was on their screen must be the one to sign, or nothing is signed and the page asks them to read again (`changed`). In one transaction it stores `form_signature` (the name typed beside the name on file: they needn't match), the request's state, `form.sign`, and with the last signature the record. Its locks, in order: the records lock shared, the guardians, the requirement, the request. Who must sign is settled by the first signature (`signers_mode`).
+- `signature_request.signed_in` is null until something is begun; a request signed here has no envelope and is only ever `waiting` or `complete` (`signature_request_portal`). Every reader of Documenso goes by the envelope, so it never touches one of these.
+- **The record** is `portal-record.ts`: one JSON file (`portal_record`) in `signed_form_file`, with the words, the signatures and the consents, under a `signed_form_evidence` row whose `signed_in` is `portal`. It is stored with the last signature, so nothing is ever owed or late. Its shape is `boosters-rocket-signed-form-1`: a change to the shape is a new name, since kept files stay as they are. Its SHA-256 is the "Record code": staff see it on the evidence page and each guardian who signed gets it by email; the parent's page leaves it out. No screen says the record is sealed or a PDF.
+- **The copy** (`sendOwedCopies()`, `signed_form_copy.how` = `words`) is the email `form_copy_words`: the words in full, who signed and when in the club's time zone, and the code. To a guardian whose student moved since it goes without the link.
+- The parent's page to open and print is `/forms/[id]/record` (`findMyRecord()`): Not found for anything but the family's own complete form, signed within the family.
+- **Start again** (staff) ends the signatures (`ended_at`; never deleted) and frees the request, for a form still waiting: its words changed, or a guardian lost access. A guardian who is blocked or removed, and a student who moves, do the same by themselves (`signer-gone.ts`, `moved.ts`). A complete form is never started again.
+- A form can't be removed once any guardian has signed it, ended signatures included.
+- `tests/integration/forms-portal.test.ts`, `tests/e2e/portal-forms.spec.ts`.
 
 ## Forms (Documenso)
 

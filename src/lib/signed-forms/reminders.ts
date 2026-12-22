@@ -19,7 +19,8 @@ import { calendarDayIn, getClubSettings } from "@/lib/settings/club";
 // The season and the requests both name the app's own families and students (stage 2 of the app-owned families spec):
 // the families are the app's active ones, read once, by loadSeasonFamilies(), and guardians are a family's by their
 // membership of its record (guardian.family_id).
-import { subjectOfRequest } from "@/lib/forms/requests";
+import { canBeSigned } from "@/lib/forms/how";
+import { holdsSignature, subjectOfRequest } from "@/lib/forms/requests";
 import { everyCover, everyRecorded } from "@/lib/seasons/everyone";
 import { isUuid } from "@/lib/seasons/ids";
 import { isCovered } from "@/lib/seasons/progress";
@@ -37,32 +38,37 @@ type Totals = ReminderCounts & { guardians: Set<string> };
 type Op = { actor: Actor; ip: string | null; permission?: string };
 type Done<T = object> = ({ ok: true } & T) | { ok: false; errors: string[] };
 
+/** Said when no form of the season can be signed: none is written, and Documenso isn't connected for the ones it holds. */
+export const NOTHING_TO_SIGN = "There is no form families can sign yet. Write one on its page under Seasons.";
+
 const base = () => env.APP_URL.replace(/\/+$/, "");
 
 /** One guardian to remind about one form: the people it is for, and the request to link to when there is just one. */
 type Owed = { requirementId: string; parentId: string; names: string[]; requestIds: (string | null)[]; familyIds: AppFamilyId[] };
 
 /**
- * Who is owed a reminder now, for the current season's forms with a template: for each family or student a form is
+ * Who is owed a reminder now, for the current season's forms that can be signed (canBeSigned()): for each family or student a form is
  * asked of and that hasn't signed it or had it waived, the guardians who still have to sign (whoStillHasToSign), out
  * of those whose row in that family counts at the gate (guardianRowCounts()) and who aren't blocked. Narrowed to one
  * form, one family or one request.
  */
-async function owedReminders(scope: ReminderScope | null, requirementIds: string[] | null): Promise<{ owed: Owed[]; forms: { id: string; title: string; dueOn: string | null }[] } | null> {
+async function owedReminders(scope: ReminderScope | null, requirementIds: string[] | null): Promise<{ owed: Owed[]; forms: { id: string; title: string; dueOn: string | null }[]; anyForm: boolean } | null> {
   const s = await currentSeason();
   if (!s) return null;
-  let forms = (await seasonForms(s.id)).filter((f) => f.row.form !== null);
+  const documenso = (await getFormsConfig()) !== null;
+  let forms = (await seasonForms(s.id)).filter((f) => canBeSigned(f.row.form, documenso));
+  const anyForm = forms.length > 0;
   if (requirementIds) forms = forms.filter((f) => requirementIds.includes(f.row.id));
   let requestFilter: typeof signatureRequest.$inferSelect | null = null;
   if (scope?.kind === "request") {
     const [r] = await db.select().from(signatureRequest).where(eq(signatureRequest.id, scope.requestId));
-    if (!r) return { owed: [], forms: [] };
+    if (!r) return { owed: [], forms: [], anyForm };
     requestFilter = r;
     forms = forms.filter((f) => f.row.id === r.requirementId);
   }
   if (scope?.kind === "form") forms = forms.filter((f) => f.row.id === scope.requirementId);
   const families = await loadSeasonFamilies();
-  if (forms.length === 0) return { owed: [], forms: [] };
+  if (forms.length === 0) return { owed: [], forms: [], anyForm };
   const ids = forms.map((f) => f.row.id);
   const [covers, waivers, requests] = await Promise.all([
     everyCover(ids),
@@ -86,7 +92,9 @@ async function owedReminders(scope: ReminderScope | null, requirementIds: string
         if (requestFilter && String(subjectOfRequest(requestFilter)) !== String(subject.id)) continue;
         // Only the family's own request counts: a request another family left for a student who moved is not this family's.
         const request = requests.find((q) => q.requirementId === r.id && String(subjectOfRequest(q)) === String(subject.id) && String(q.familyId) === String(fam.id)) ?? null;
-        const mode = f.row.form?.signers ?? "any";
+        // Who must sign is settled by the first signature: a change staff made since is for the families still to start.
+        const begun = request !== null && holdsSignature(request) ? request.signersMode : null;
+        const mode = begun ?? f.row.form?.signers ?? "any";
         for (const parentId of whoStillHasToSign(mode, request, links.filter((l) => String(l.familyId) === String(fam.id)))) {
           const key = `${r.id}|${parentId}`;
           const o = owed.get(key) ?? { requirementId: r.id, parentId, names: [], requestIds: [], familyIds: [] };
@@ -97,7 +105,7 @@ async function owedReminders(scope: ReminderScope | null, requirementIds: string
       }
     }
   }
-  return { owed: [...owed.values()], forms: forms.map((f) => ({ id: f.row.id, title: f.row.title, dueOn: f.row.dueOn })) };
+  return { owed: [...owed.values()], forms: forms.map((f) => ({ id: f.row.id, title: f.row.title, dueOn: f.row.dueOn })), anyForm };
 }
 
 /**
@@ -137,17 +145,17 @@ async function sendOwed(o: { owed: Owed[]; forms: { id: string; title: string; d
 
 /**
  * "Remind now", for a form, a family or one request. Needs parent sign-ins on (families must be able to open the
- * forms), forms set up and outgoing mail. Says how many guardians were emailed.
+ * forms), a form they can sign and outgoing mail. Says how many guardians were emailed.
  */
 export async function remindNow(scope: ReminderScope, op: Op): Promise<Done<{ message: string; counts: ReminderCounts & { guardians: number } }>> {
   const id = scope.kind === "form" ? scope.requirementId : scope.kind === "request" ? scope.requestId : scope.familyId;
   if (scope.kind !== "family" && !isUuid(id)) return { ok: false, errors: ["That form isn't there any more. Reload the page."] };
   if (scope.kind === "family" && !isUuid(id)) return { ok: false, errors: ["That family isn't there any more. Reload the page."] };
   if (!(await getParentSettings()).signin) return { ok: false, errors: ["Parent sign-ins are switched off, so families couldn't open the forms. An Admin can switch them on under Parent sign-ins."] };
-  if (!(await getFormsConfig())) return { ok: false, errors: ["Forms aren't set up yet, so there is nothing families can sign. An Admin can connect Documenso under Forms settings."] };
   if (!(await getStoredMailConfig())) return { ok: false, errors: ["Outgoing mail isn't set up, so no reminder can be sent. An Admin can set it up under Mail."] };
   const owed = await owedReminders(scope, null);
   if (!owed) return { ok: false, errors: ["There is no current season, so there are no forms to remind anyone about."] };
+  if (!owed.anyForm) return { ok: false, errors: [NOTHING_TO_SIGN] };
   const today = calendarDayIn((await getClubSettings()).timeZone);
   const { guardians, ...counts } = await sendOwed(owed, { kind: "now", scope: scope.kind, today }, op);
   const people = (n: number) => (n === 1 ? "1 guardian" : `${n} guardians`);
@@ -162,7 +170,8 @@ export async function remindNow(scope: ReminderScope, op: Op): Promise<Done<{ me
 /**
  * The scheduled rounds, at the worker's first wake on or after 9:00 on the club's clock: each form whose schedule
  * falls on the club's date today, once (the round is claimed first). Only while parent sign-ins and welcome emails are
- * both switched on, the Admin's sign that the club is ready to email families, and forms and mail are set up.
+ * both switched on, the Admin's sign that the club is ready to email families, and mail is set up; and only for a form
+ * families can sign.
  */
 export async function runScheduledReminders(now: Date = new Date(), op: Op = { actor: { door: "system", id: null, label: "worker" }, ip: null }): Promise<{ rounds: number } & ReminderCounts> {
   const done = { rounds: 0, emailed: 0, failed: 0, alreadyToday: 0 };
@@ -170,11 +179,12 @@ export async function runScheduledReminders(now: Date = new Date(), op: Op = { a
   if (!settings.signin || !settings.welcome) return done;
   const { timeZone } = await getClubSettings();
   if (clubHour(timeZone, now) < REMINDER_HOUR) return done;
-  if (!(await getFormsConfig()) || !(await getStoredMailConfig())) return done;
+  if (!(await getStoredMailConfig())) return done;
+  const documenso = (await getFormsConfig()) !== null;
   const s = await currentSeason();
   if (!s) return done;
   const today = calendarDayIn(timeZone, now);
-  const due = (await seasonForms(s.id)).filter((f) => f.row.form !== null && isReminderDay(today, f.row.dueOn, f.row.formReminders ?? null));
+  const due = (await seasonForms(s.id)).filter((f) => canBeSigned(f.row.form, documenso) && isReminderDay(today, f.row.dueOn, f.row.formReminders ?? null));
   for (const f of due) {
     const round = await db.insert(formReminderRound).values({ requirementId: f.row.id, onDate: today }).onConflictDoNothing().returning({ id: formReminderRound.id });
     if (round.length === 0) continue;

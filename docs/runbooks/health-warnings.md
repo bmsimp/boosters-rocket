@@ -271,7 +271,8 @@ The emails the worker sends the day before each volunteer shift, and 14 and 3 da
 - **"No webhook secret is made"**: Documenso can't tell the portal at once when a form is signed; the portal still asks
   every few minutes. Make one under **Settings**, **Forms (Documenso)** and paste it into Documenso's team webhooks
   ([Documenso, part 3](documenso.md#3-connect-documenso-to-the-portal)).
-- **"N form requirements of the current season have no template attached"**: attach one on each requirement's page.
+- **"N form requirements of the current season aren't written yet"**: write the form's words, or attach its Documenso
+  template, on each requirement's page.
 
 ## Parent sign-ins
 

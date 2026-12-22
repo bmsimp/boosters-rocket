@@ -16,6 +16,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { currentEvidence } from "./evidence-company";
+import { readPortalRecord, type SignedRecord } from "./portal-record";
 import { requestOfFamily, signedWithin } from "./requests";
 
 /** The kept evidence of these requests of the family, not archived, signed within the family. */
@@ -29,6 +30,21 @@ async function evidenceOf(familyId: AppFamilyId, requestIds: readonly string[]):
   const rows = await db.select({ id: signedFormEvidence.id, requestId: signedFormEvidence.requestId }).from(signedFormEvidence)
     .where(and(inArray(signedFormEvidence.requestId, ours), eq(signedFormEvidence.familyId, familyId), currentEvidence()));
   return rows.filter((r): r is { id: string; requestId: string } => r.requestId !== null);
+}
+
+/**
+ * One of the signed-in family's own forms signed in the portal, as its record keeps it. Null for anything else,
+ * whatever the reason, as findMySignedPdf() below: the page answers Not found in the same way for all of them. The
+ * record's code isn't given: it is in the email each guardian who signed keeps.
+ */
+export async function findMyRecord(ctx: ParentCtx, requestId: unknown): Promise<SignedRecord | null> {
+  if (!isUuid(requestId)) return null;
+  const familyId = await activeFamilyOf(ctx.familyId);
+  if (familyId === null) return null;
+  const row = await requestOfFamily(requestId, familyId);
+  if (!row || row.state !== "complete" || row.signedIn !== "portal") return null;
+  const [evidence] = await evidenceOf(familyId, [row.id]);
+  return evidence ? (await readPortalRecord(evidence.id))?.record ?? null : null;
 }
 
 /** Which of these requests of the signed-in family have a signed form to download, and how many parts each has. */

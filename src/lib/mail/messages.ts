@@ -2,7 +2,7 @@ import { frame, lineHtml, mailText, type Brand } from "@/lib/email-templates/fra
 import * as T from "@/lib/email-templates/catalog";
 import {
   renderEmail,
-  type ClubEventWords, type ClubMessageBody, type EarlierLinkWords, type RequirementDueWords, type SetupLinkWords, type VolunteerDueWords, type VolunteerShiftWords, type VolunteerWho,
+  type ClubEventWords, type ClubMessageBody, type EarlierLinkWords, type RequirementDueWords, type SetupLinkWords, type SignerWords, type VolunteerDueWords, type VolunteerShiftWords, type VolunteerWho,
 } from "@/lib/email-templates/catalog";
 import type { MailMessage } from "./types";
 
@@ -63,6 +63,9 @@ export const volunteerCancelMessage = (b: Brand, to: string, o: { who: Volunteer
 /** A signed form's copy, to a guardian who signed it, with the sealed PDF when it is small enough, else the download link. */
 export const signedFormCopyMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forName: string; pdf: Buffer | null; link: string; parts?: number }): MailMessage =>
   renderEmail(T.formCopy, b, to, o);
+/** The copy of a form signed in the portal, to a guardian who signed it: its words in full, who signed and when, and the record's code. */
+export const signedFormWordsMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forName: string; words: ClubMessageBody; signers: SignerWords[]; code: string; link: string | null }): MailMessage =>
+  renderEmail(T.formCopyWords, b, to, o);
 /** A reminder that a form still needs this guardian's signature. */
 export const formReminderMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forNames: string[]; due: string | null; pastDue?: boolean; link: string }): MailMessage =>
   renderEmail(T.formReminder, b, to, o);

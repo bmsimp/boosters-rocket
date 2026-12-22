@@ -95,6 +95,8 @@ export const KEPT_TABLES: Record<string, string> = {
   qbo_store_invoice: "a store order's QuickBooks invoice, the record of what the family was billed and whether it was paid: kept with its order; a change of company ends an unpaid one",
   buyout: "a family's choice to pay instead of volunteering, and its invoice: the record a requirement is met by, never expires; a change of company ends an unpaid one and keeps it",
   signature_request: "a form's record of signing: evidence, never expires", signature_consent: "a guardian's consent to sign electronically: evidence, never expires",
+  form_version: "the words of forms signed in the portal: every saved state, never changed; an unsigned form's go with its requirement",
+  form_signature: "a guardian's signature made in the portal: evidence, never deleted, stamped when the form is started again",
   signed_form_evidence: "a signed form's evidence: the club's record, never deleted, kept even after a change of company",
   signed_form_file: "the files of a signed form's evidence: never deleted", signed_form_copy: "the copies of a signed form sent to guardians: part of its record",
   form_withdrawal: "documents waiting to be withdrawn in Documenso: the worker removes each once it is done",
