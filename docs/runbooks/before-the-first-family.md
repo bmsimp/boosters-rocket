@@ -327,8 +327,7 @@ Club, **Configure**): until it is set the portal uses UTC, so dates and shift ti
 21. **Staff pages with a screen reader, and Home and Display in a contrast theme,** on a computer.
     **Pass:** with NVDA or VoiceOver, Tab to Families in the staff menu: it is read as a collapsed button, expanded after
     Enter, and Escape returns to it. In a Windows contrast theme (Settings, Accessibility, Contrast themes), on Home and
-    Display the current step, the checked option and the focus ring are visible. (The staff pages' tick boxes, radio
-    marks, notices, focus ring and **Skip to the page** in such a theme are checked by `tests/e2e/staff-forced-colors.spec.ts`.)
+    Display the current step, the checked option and the focus ring are visible.
     **If not:** note the page and what was missing.
 22. **The staff home for someone with one permission.** Give a test staff member a role with one of the staff home's
     four permissions only, and sign in as them.

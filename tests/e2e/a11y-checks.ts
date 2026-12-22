@@ -1,7 +1,8 @@
 /**
- * What tests/e2e/parent-a11y.spec.ts measures in the page itself, beside axe-core: sideways scrolling, text clipped by
- * its box, text drawn over other text, and tap targets under 48 by 48 CSS pixels. Each finding names the element by a
- * short CSS path and the start of its text.
+ * What the accessibility specs measure in the page itself. For tests/e2e/parent-a11y.spec.ts, beside axe-core: sideways
+ * scrolling, text clipped by its box, text drawn over other text, and tap targets under 48 by 48 CSS pixels. For
+ * tests/e2e/staff-forced-colors.spec.ts: `forcedColorProblems`, at the end. Each finding names the element by a short
+ * CSS path or its words.
  *
  * `layoutProblems` runs inside the browser (page.evaluate sends its source), so it must stay self-contained: no imports,
  * nothing from this module's scope. It reads the page and changes nothing but the scroll position, which it puts back.
