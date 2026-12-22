@@ -1,5 +1,5 @@
 {
-  "id": "7670f723-03f8-4ba8-bca5-9123681064d5",
+  "id": "cfda8901-3d08-4502-8fd5-0aaf087c71bb",
   "prevId": "68c498d5-d279-40ab-9dc6-e98fea2627af",
   "version": "7",
   "dialect": "postgresql",
@@ -2756,6 +2756,12 @@
         "version_id": {
           "name": "version_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form_title": {
+          "name": "form_title",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },

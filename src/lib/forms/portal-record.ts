@@ -22,7 +22,8 @@ export type PortalRecord = {
   signedFor: { kind: "family" | "student"; name: string | null };
   /** `text` is the version's stored text, exactly: its SHA-256 is `sha256`. */
   words: { version: number; sha256: string; text: string };
-  signatures: { parentId: string; nameOnFile: string; nameTyped: string; email: string; signedAt: string; ip: string | null; browser: string | null }[];
+  /** `formTitle` is the form's title as each of them signed it; `form` above is its title when the last one did. */
+  signatures: { parentId: string; formTitle: string; nameOnFile: string; nameTyped: string; email: string; signedAt: string; ip: string | null; browser: string | null }[];
   consents: { parentId: string; name: string; email: string; textVersion: string; agreedAt: string; ip: string | null; browser: string | null }[];
   completedAt: string;
 };
@@ -42,7 +43,7 @@ export async function storePortalRecord(tx: Tx, row: RequestRow, version: FormVe
     format: "boosters-rocket-signed-form-1", requestId: row.id,
     form: names.formTitle, season: names.seasonName, club, family: names.familyName, signedFor: { kind: names.subjectKind, name: row.subjectName },
     words: { version: version.n, sha256: version.sha256, text: version.body },
-    signatures: signatures.map((s) => ({ parentId: s.parentId, nameOnFile: s.name, nameTyped: s.typedName, email: s.email, signedAt: s.signedAt.toISOString(), ip: s.ip, browser: s.userAgent })),
+    signatures: signatures.map((s) => ({ parentId: s.parentId, formTitle: s.formTitle, nameOnFile: s.name, nameTyped: s.typedName, email: s.email, signedAt: s.signedAt.toISOString(), ip: s.ip, browser: s.userAgent })),
     consents: consents.map((c) => ({ parentId: c.parentId, name: c.parentName, email: c.parentEmail, textVersion: c.textVersion, agreedAt: c.agreedAt.toISOString(), ip: c.ip, browser: c.userAgent })),
     completedAt: at.toISOString(),
   };

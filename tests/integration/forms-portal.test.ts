@@ -6,7 +6,7 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 
 import { asParent, asStaff, pageOutcome, renderPage, revalidatedPaths, signedOut } from "../helpers/signed-in";
 import { createHash } from "node:crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, formSignature, formVersion, guardian, requirement, signatureRequest, signedFormCopy, signedFormEvidence, signedFormFile } from "@/lib/db/schema";
 import type { ParentCtx } from "@/lib/guards";
@@ -29,11 +29,16 @@ import { createSeason } from "@/lib/seasons/setup";
 import { findMyForm, loadMyForms } from "@/lib/forms/my-forms";
 import { openMyForm } from "@/lib/forms/signing";
 import { CHANGED_WHILE_READING, signMyForm } from "@/lib/forms/sign-here";
-import { newestVersion } from "@/lib/forms/words";
+import { SAVED_SINCE, newestVersion } from "@/lib/forms/words";
+import { checkWords } from "@/lib/forms/words-check";
+import { formsForMovedStudent } from "@/lib/forms/moved";
+import { RECORDS_LOCK } from "@/lib/families/records-lock";
+import { isUuid } from "@/lib/seasons/ids";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { groupOf, requestNow, saveWords, seedFormRequirement, seedPortalForm, wordsBody } from "../helpers/forms";
-import { FAMILY_A, seedParentIn, seedSignedInParent, seedTwoFamilies, type SeededParent } from "../helpers/parent";
+import { familyRecord, studentRecord } from "../helpers/volunteer";
+import { FAMILY_A, FAMILY_B, seedParentIn, seedSignedInParent, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { seedParentSettings } from "../helpers/roster-cache";
 import { seedSeason, type SeededSeason } from "../helpers/season";
 
@@ -61,6 +66,8 @@ async function requestIdFor(ctx: ParentCtx, subjectQboId: string): Promise<strin
   return (await groupOf(forms.groups, subjectQboId))!.forms[0]!.requestId!;
 }
 const open = async (ctx: ParentCtx, id: string) => openMyForm(ctx, (await findMyForm(ctx, id))!);
+/** The version an editor opened now would be on. */
+const basis = async (requirementId: string) => isUuid(requirementId) ? (await newestVersion(requirementId))?.id ?? null : null;
 const newest = async (requirementId: string) => (await newestVersion(requirementId))!;
 /** Agrees and signs as this guardian, through the actions the page's buttons call. */
 async function sign(ctx: ParentCtx, id: string, versionId: string, name = "Ansgar Alderquist") {
@@ -69,6 +76,16 @@ async function sign(ctx: ParentCtx, id: string, versionId: string, name = "Ansga
   return signFormAction(id, versionId, name);
 }
 const secondGuardian = async () => { const s = await seedParentIn({ familyQboId: FAMILY_A.family.qboId, name: "Astrid Alderquist", email: "astrid.alderquist@family-a.example" }); return ctxOf(s.identity, "198.51.100.7"); };
+
+/** Families A and B, each with a parent signed in, and a form for one of A's students with what moving that student to B takes. */
+async function twoFamilies() { return { a: await seedSignedInParent(FAMILY_A), b: await seedSignedInParent(FAMILY_B) }; }
+async function movable(a: SeededParent, o: { signers?: "any" | "every" } = {}) {
+  const season = await seedSeason({ name: "Fall", steps: [{ name: "Forms" }] });
+  const requirementId = await seedPortalForm({ stepId: season.stepIds.Forms!, title: "Travel consent", appliesTo: "student", signers: o.signers, required: true, words: ["My student may travel with the band."] });
+  const student = FAMILY_A.students[0]!.qboId;
+  return { requirementId, id: await requestIdFor(ctxOf(a.identity), student),
+    move: { studentId: await studentRecord(student), fromFamilyId: await familyRecord(FAMILY_A.family.qboId), toFamilyId: await familyRecord(FAMILY_B.family.qboId) } };
+}
 
 beforeEach(async () => { await resetDb(); mail.outbox.length = 0; });
 
@@ -85,15 +102,15 @@ describe("staff write a form", () => {
     expect(before).toContain("Families can sign this form as soon as you save it.");
     expect(before).not.toContain("Signed in Documenso");
 
-    expect(await saveFormWordsAction(id, wordsBody("Ride the bus."), "any")).toEqual({ ok: true, message: "Saved. Families can sign it now." });
+    expect(await saveFormWordsAction(id, wordsBody("Ride the bus."), "any", await basis(id))).toEqual({ ok: true, message: "Saved. Families can sign it now." });
     expect(revalidatedPaths()).toContain("/");
     const v1 = await newest(id);
     expect(v1).toMatchObject({ n: 1, savedBy: admin.id, sha256: createHash("sha256").update(v1.body).digest("hex") });
     // Who must sign alone: the same words, so the same version.
-    expect((await saveFormWordsAction(id, wordsBody("Ride the bus."), "every")).ok).toBe(true);
+    expect((await saveFormWordsAction(id, wordsBody("Ride the bus."), "every", await basis(id))).ok).toBe(true);
     expect((await newest(id)).id).toBe(v1.id);
     expect((await db.select().from(requirement).where(eq(requirement.id, id)))[0]!.form).toEqual({ signedIn: "portal", signers: "every" });
-    expect((await saveFormWordsAction(id, wordsBody("Ride the bus both ways."), "every")).ok).toBe(true);
+    expect((await saveFormWordsAction(id, wordsBody("Ride the bus both ways."), "every", await basis(id))).ok).toBe(true);
     expect((await newest(id)).n).toBe(2);
     expect((await audits("forms.words.save")).map((r) => (r.after as { version: number }).version)).toEqual([1, 1, 2]);
     const after = textOf(await page());
@@ -107,14 +124,14 @@ describe("staff write a form", () => {
     const season = await seedSeason({ name: "Fall", steps: [{ name: "Forms", requirements: [{ kind: "checklist", title: "Tick", appliesTo: "family" }] }] });
     const id = await seedPortalForm({ stepId: season.stepIds.Forms!, title: "Travel consent", appliesTo: "student" });
     asStaff(admin);
-    expect(await saveFormWordsAction(id, wordsBody("   "), "any")).toEqual({ ok: false, errors: ["Write the words families will sign."] });
-    expect((await saveFormWordsAction(id, { type: "doc", content: [{ type: "image", attrs: { attachment: crypto.randomUUID(), alt: null } }] }, "any")).ok).toBe(false);
-    expect((await saveFormWordsAction(id, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] }] }, "any")).ok).toBe(false);
-    expect((await saveFormWordsAction(season.requirementIds.Tick!, wordsBody("Words"), "any")).ok).toBe(false);
-    for (const bad of [["x", wordsBody("a"), "any"], [id, "text", "any"], [id, wordsBody("a"), "all"]] as const) expect((await saveFormWordsAction(bad[0], bad[1], bad[2] as "any")).ok).toBe(false);
+    expect(await saveFormWordsAction(id, wordsBody("   "), "any", await basis(id))).toEqual({ ok: false, errors: ["Write the words families will sign."] });
+    expect((await saveFormWordsAction(id, { type: "doc", content: [{ type: "image", attrs: { attachment: crypto.randomUUID(), alt: null } }] }, "any", await basis(id))).ok).toBe(false);
+    expect((await saveFormWordsAction(id, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }] }] }] }, "any", await basis(id))).ok).toBe(false);
+    expect((await saveFormWordsAction(season.requirementIds.Tick!, wordsBody("Words"), "any", await basis(season.requirementIds.Tick!))).ok).toBe(false);
+    for (const bad of [["x", wordsBody("a"), "any"], [id, "text", "any"], [id, wordsBody("a"), "all"]] as const) expect((await saveFormWordsAction(bad[0], bad[1], bad[2] as "any", await basis(bad[0]))).ok).toBe(false);
     expect((await newest(id)).n).toBe(1);
     asStaff(await seedStaff({ email: "nobody@club.org", name: "Nobody" }));
-    await expect(saveFormWordsAction(id, wordsBody("New"), "any")).rejects.toThrow();
+    await expect(saveFormWordsAction(id, wordsBody("New"), "any", await basis(id))).rejects.toThrow();
   });
 
   it("carries the newest words into a season copied from this one, as version 1 of a form of its own", async () => {
@@ -124,6 +141,26 @@ describe("staff write a form", () => {
     expect(r.ok, JSON.stringify(r)).toBe(true);
     const copies = (await db.select().from(formVersion)).filter((v) => v.requirementId !== requirementId);
     expect(copies).toMatchObject([{ n: 1, sha256: (await newest(requirementId)).sha256 }]);
+  });
+});
+
+describe("words saved from two pages", () => {
+  it("refuses a save made on words someone has replaced since, and keeps theirs", async () => {
+    const { requirementId } = await scene();
+    const opened = (await newest(requirementId)).id;
+    asStaff(await seedStaff({ email: "s@club.org", admin: true }));
+    expect((await saveFormWordsAction(requirementId, wordsBody("The lawyer's words."), "any", opened)).ok).toBe(true);
+    const theirs = await newest(requirementId);
+    for (const stale of [opened, null, crypto.randomUUID()]) expect(await saveFormWordsAction(requirementId, wordsBody("My student may travel with the band."), "every", stale)).toEqual({ ok: false, errors: [SAVED_SINCE] });
+    expect((await saveFormWordsAction(requirementId, wordsBody("x"), "any", "x")).ok).toBe(false);
+    expect(await newest(requirementId)).toEqual(theirs);
+    expect((await db.select().from(requirement).where(eq(requirement.id, requirementId)))[0]!.form).toEqual({ signedIn: "portal", signers: "any" });
+  });
+
+  it("refuses words that would be too long to read back once their links are written out", async () => {
+    const links = Array.from({ length: 60 }, (_, i) => ({ type: "paragraph", content: [{ type: "text", text: "a", marks: [{ type: "link", attrs: { href: `https://club.example/${i}/${"é".repeat(300)}` } }] }] }));
+    expect(checkWords({ type: "doc", content: links }).ok).toBe(false);
+    expect(checkWords({ type: "doc", content: links.slice(0, 2) }).ok).toBe(true);
   });
 });
 
@@ -202,6 +239,44 @@ describe("a guardian signs", () => {
     expect(await db.select().from(signedFormEvidence)).toHaveLength(1);
   });
 
+  it("keeps the title each guardian signed under, when staff rename the form between them", async () => {
+    const { ctx, id, requirementId } = await scene({ signers: "every" });
+    const other = await secondGuardian(), v = await newest(requirementId);
+    await sign(ctx, id, v.id);
+    await db.update(requirement).set({ title: "Travel waiver and release" }).where(eq(requirement.id, requirementId));
+    await sign(other, id, v.id, "Astrid");
+    const [file] = await db.select().from(signedFormFile);
+    const record = JSON.parse(file!.bytes.toString("utf8"));
+    expect(record.form).toBe("Travel waiver and release");
+    expect(record.signatures.map((s: { formTitle: string }) => s.formTitle)).toEqual(["Travel consent", "Travel waiver and release"]);
+  });
+
+  it("offers nothing to sign when the stored words can't be read, and takes no signature on them", async () => {
+    const { ctx, id, requirementId } = await scene();
+    const v = await newest(requirementId);
+    await db.update(formVersion).set({ body: "{}" }).where(eq(formVersion.id, v.id));
+    asParent(ctx); await agreeToSignAction(id);
+    expect((await open(ctx, id)).step).toEqual({ kind: "not_ready" });
+    expect((await signFormAction(id, v.id, "Ansgar")).ok).toBe(false);
+    expect(await signatures(id)).toEqual([]);
+  });
+
+  it("gives up calmly when a roster read holds the records, and signs nothing", async () => {
+    const { ctx, id, requirementId } = await scene();
+    const v = await newest(requirementId);
+    asParent(ctx); await agreeToSignAction(id);
+    let let_go = () => {};
+    let holding = () => {};
+    const held = new Promise<void>((r) => { holding = r; });
+    const roster = db.transaction(async (tx) => { await tx.execute(sql`select pg_advisory_xact_lock(${RECORDS_LOCK})`); holding(); await new Promise<void>((r) => { let_go = r; }); });
+    await held;
+    try {
+      expect(await signMyForm(ctx, id, v.id, "Ansgar", null)).toEqual({ ok: false, errors: ["We couldn't take your signature just now. Please try again in a few minutes."] });
+    } finally { let_go(); await roster; }
+    expect(await signatures(id)).toEqual([]);
+    expect((await signMyForm(ctx, id, v.id, "Ansgar", null)).ok).toBe(true);
+  }, 30_000);
+
   it("takes two guardians signing at once in turn, and keeps one record", async () => {
     const { ctx, id, requirementId } = await scene({ signers: "every" });
     const other = await secondGuardian(), v = await newest(requirementId);
@@ -248,6 +323,34 @@ describe("a guardian who leaves", () => {
     asParent(ctx);
     expect((await signFormAction(id, (await newest(requirementId)).id, "Ansgar")).ok).toBe(true);
     expect((await requestNow(id)).state).toBe("complete");
+  });
+
+  it("starts an unfinished form again when its student moves, for the new family's guardian to sign the words as they are now", async () => {
+    const { a, b } = await twoFamilies();
+    const { id, requirementId, move } = await movable(a, { signers: "every" });
+    await seedParentIn({ familyQboId: FAMILY_A.family.qboId, name: "Astrid Alderquist", email: "astrid.alderquist@family-a.example" });
+    await sign(ctxOf(a.identity), id, (await newest(requirementId)).id);
+    await saveWords(requirementId, ["New words."]);
+    await db.transaction((tx) => formsForMovedStudent(tx, move));
+    expect(await requestNow(id)).toMatchObject({ state: "not_opened", signedIn: null, familyId: move.toFamilyId, signers: [] });
+    expect((await signatures(id)).map((s) => s.endedAt !== null)).toEqual([true]);
+    expect((await sign(ctxOf(b.identity), id, (await newest(requirementId)).id, "Benedikt")).ok).toBe(true);
+    const [file] = await db.select().from(signedFormFile);
+    expect(JSON.parse(file!.bytes.toString("utf8")).signatures).toHaveLength(1);
+  });
+
+  it("emails the guardian who signed before their student moved, without the link they can no longer open", async () => {
+    const { a, b } = await twoFamilies();
+    const { id, requirementId, move } = await movable(a);
+    await seedWorkingMail();
+    await sign(ctxOf(a.identity), id, (await newest(requirementId)).id);
+    await db.transaction((tx) => formsForMovedStudent(tx, move));
+    await runEvidenceJob();
+    expect(mail.outbox.map((m) => m.to)).toEqual([FAMILY_A.parent.email]);
+    expect(mail.outbox[0]!.text).toContain("My student may travel with the band.");
+    expect(mail.outbox[0]!.text).not.toContain("/record");
+    asParent(ctxOf(b.identity));
+    expect(await pageOutcome(RecordPage, { params: { id } })).toEqual({ notFound: true }); // signed in another family
   });
 
   it("leaves a complete form as it is when its signer is removed", async () => {

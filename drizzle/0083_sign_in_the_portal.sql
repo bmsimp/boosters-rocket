@@ -3,6 +3,7 @@ CREATE TABLE "form_signature" (
 	"request_id" uuid NOT NULL,
 	"parent_id" uuid NOT NULL,
 	"version_id" uuid NOT NULL,
+	"form_title" text NOT NULL,
 	"typed_name" text NOT NULL,
 	"name" text NOT NULL,
 	"email" text NOT NULL,

@@ -1389,6 +1389,7 @@ export const formSignature = pgTable("form_signature", {
   requestId: uuid("request_id").notNull().references(() => signatureRequest.id, { onDelete: "restrict" }),
   parentId: uuid("parent_id").notNull(),                   // parent.id, with no foreign key: the record outlives the person's row
   versionId: uuid("version_id").notNull().references(() => formVersion.id, { onDelete: "restrict" }),
+  formTitle: text("form_title").notNull(),                 // the form's title when they signed: staff can rename it before the next guardian does
   typedName: text("typed_name").notNull(),
   name: text("name").notNull(),                            // as the portal knew them then
   email: text("email").notNull(),

@@ -7,7 +7,7 @@
 // only to the signed-in guardian whose recipient it is, after their consent (v1 spec §12, invariant 5). It imports no
 // staff-only module: tests/integration/page-guards.test.ts scans this folder.
 import "server-only";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { formWithdrawal, parent, signatureRequest, type DocumensoFormSetting, type RequestSigner } from "@/lib/db/schema";
 import type { ParentCtx } from "@/lib/guards";
@@ -28,7 +28,7 @@ import { NO_DOCUMENT, asking, claim, holdsSignature, isHeld, readAndStore, relea
 import { getFormsConfig } from "./settings";
 import { readDocument, signersFor, stillRight, wordsFor, type SignerIdentity } from "./states";
 import { checkTemplate, type TemplatePlan } from "./template";
-import { versionToSign, wordsOf } from "./words";
+import { readable, versionToSign, wordsOf } from "./words";
 
 const PAGE = { timeoutMs: PAGE_TIMEOUT_MS };
 export const DATE_FORMAT = "MM/dd/yyyy";
@@ -123,13 +123,16 @@ async function makeDocument(ctx: ParentCtx, config: DocumensoConfig, form: MyFor
   if (!used.ok) return { ok: false, reason: "documenso" };
   const envelopeId = used.value.id;
   // Stored at once: from here on the document can be found again, whatever happens next.
-  await db.update(signatureRequest).set({ signedIn: "documenso", envelopeId, envelopeStatus: "DRAFT", updatedAt: new Date() }).where(eq(signatureRequest.id, row.id));
+  // Only while this open still holds the request, though: one that stalled may find the form signed in the portal since.
+  const [held] = await db.update(signatureRequest).set({ signedIn: "documenso", envelopeId, envelopeStatus: "DRAFT", updatedAt: new Date() })
+    .where(and(eq(signatureRequest.id, row.id), isNotNull(signatureRequest.preparingAt), sql`${signatureRequest.signedIn} is distinct from 'portal'`)).returning({ id: signatureRequest.id });
 
   const undo = async (): Promise<Made> => {
     await asking(() => deleteEnvelope(config, envelopeId, PAGE));
     await db.update(signatureRequest).set({ ...NO_DOCUMENT, updatedAt: new Date() }).where(and(eq(signatureRequest.id, row.id), eq(signatureRequest.envelopeId, envelopeId)));
     return { ok: false, reason: "documenso" };
   };
+  if (!held) return undo();
   const ours = matchRecipients(used.value.recipients, chosen);
   if (!ours) return undo();
   // A signer of the template that was left out is still a recipient until it is deleted (verification, 1a point 1),
@@ -356,21 +359,26 @@ async function openHere(ctx: ParentCtx, form: MyForm, row: RequestRow): Promise<
   if (!(await hasConsent(row.id, ctx.parentId))) return viewOf(ctx, row, { kind: "consent" });
   if (!(await familyGuardians(form.familyId)).some((g) => g.parentId === ctx.parentId)) return viewOf(ctx, row, { kind: "unavailable" });
   const version = await versionToSign(row);
-  return viewOf(ctx, row, version ? { kind: "read", versionId: version.id, body: wordsOf(version.body) } : { kind: "not_ready" });
+  return viewOf(ctx, row, version && readable(version.body) ? { kind: "read", versionId: version.id, body: wordsOf(version.body) } : { kind: "not_ready" });
 }
+
+/** Documenso unheard from for this long is taken as gone for a form that moved to the portal. */
+const UNHEARD_MS = 24 * 60 * 60_000;
+const lost = (row: RequestRow): boolean => Date.now() - (row.checkedAt ?? row.documentCreatedAt ?? row.updatedAt).getTime() > UNHEARD_MS;
 
 /**
  * The document in Documenso of a form staff now have signed in the portal: read as it stands, and withdrawn when nobody
  * has signed it. The request as it is afterwards, with no document once it is withdrawn; null when that couldn't be
- * told or done just now. With Documenso no longer connected, a document the portal knows no signature of is left for
- * the worker to withdraw (form_withdrawal) should it be connected again, so the form isn't stuck behind it.
+ * told or done just now. With Documenso no longer connected, or unheard from for a day (the worker asks every few
+ * minutes), a document the portal knows no signature of is left for the worker to withdraw
+ * (form_withdrawal) should it answer again, so the form isn't stuck behind it.
  */
 async function leaveDocumenso(ctx: ParentCtx, row: RequestRow, config: DocumensoConfig | null): Promise<RequestRow | null> {
   if (holdsSignature(row)) return row;
   const actor = parentActor({ id: ctx.parentId, email: ctx.email });
-  if (config) {
-    if (!(await mayAsk(ctx, row))) return null;
-    const read = await readAndStore(row, config, { actor, ip: ctx.ip, ...PAGE });
+  if (config && !(await mayAsk(ctx, row))) return null;
+  const read = config && await readAndStore(row, config, { actor, ip: ctx.ip, ...PAGE });
+  if (config && read && (read.ok || !lost(row))) {
     if (!read.ok) return null;
     if (read.row.envelopeId === null || read.reading?.anySigned || read.row.state !== "waiting") return read.row;
     if (!(await claim(row.id))) return null;

@@ -16,7 +16,7 @@ import { getFormsStatus } from "@/lib/forms/settings";
 import { hearWebhook } from "@/lib/forms/webhook";
 import { resetDb } from "../helpers/db";
 import { startDocumensoStub, type DocumensoStub, type StubEnvelope } from "../helpers/documenso-stub";
-import { connectForms, formSetting, groupOf, requestCustomers, requestNow, seedConsent, seedFormRequirement } from "../helpers/forms";
+import { connectForms, formSetting, groupOf, requestCustomers, requestNow, saveWords, seedConsent, seedFormRequirement } from "../helpers/forms";
 import { FAMILY_A, FAMILY_B, seedParentIn, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedSeason } from "../helpers/season";
 import { recordOfCustomer, subjectColumns, syncAppRecords } from "../helpers/app-records";
@@ -229,6 +229,35 @@ describe("signing a form", () => {
     expect(mine.words).toBe("Signed, being finished");
     expect(stub.documentFor(id)!.id).toBe(second.id);
     expect(stub.documents()).toHaveLength(1);
+  });
+
+  it("moved to the portal by staff: a document nobody signed is withdrawn, one somebody signed is finished in Documenso", async () => {
+    const { ctx, requirementId } = await scene({ signers: "any", roles: 1 });
+    const [one, two] = [await requestIdFor(ctx, FAMILY_A.students[0]!.qboId), await requestIdFor(ctx, FAMILY_A.students[1]!.qboId)];
+    for (const id of [one, two]) tokenIn(await agreeAndOpen(ctx, id));
+    stub.sealing = "held";
+    stub.sign(stub.documentFor(two)!.id, FAMILY_A.parent.email);
+    await saveWords(requirementId, ["The words."]);
+    expect((await open(ctx, one)).step).toMatchObject({ kind: "read" });
+    expect(await requestNow(one)).toMatchObject({ state: "not_opened", signedIn: null, envelopeId: null });
+    expect(stub.documents()).toHaveLength(1);
+    expect((await open(ctx, two)).step).toEqual({ kind: "sealing" });
+    expect(await db.select().from(formWithdrawal)).toEqual([]);
+  });
+
+  it("moved to the portal while Documenso doesn't answer: it waits a day for it, then lets the family sign and leaves the document to the worker", async () => {
+    const { ctx, requirementId } = await scene({ signers: "any", roles: 1 });
+    const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
+    tokenIn(await agreeAndOpen(ctx, id));
+    const envelopeId = stub.documentFor(id)!.id;
+    await saveWords(requirementId, ["The words."]);
+    await connectForms({ origin: "http://127.0.0.1:9", token: "none" }); // nothing listens there
+    expect((await open(ctx, id)).step).toEqual({ kind: "unavailable" });
+    expect((await requestNow(id)).envelopeId).toBe(envelopeId);
+    await db.update(signatureRequest).set({ checkedAt: new Date(Date.now() - 25 * 60 * 60_000) }).where(eq(signatureRequest.id, id));
+    expect((await open(ctx, id)).step).toMatchObject({ kind: "read" });
+    expect(await db.select().from(formWithdrawal)).toMatchObject([{ envelopeId, anySigned: false }]);
+    expect((await audits("form.document.withdraw"))[0]!.after).toMatchObject({ later: true });
   });
 
   it("makes the document again when a name changed while nobody had signed, and leaves it alone once someone has", async () => {

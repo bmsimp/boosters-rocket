@@ -58,7 +58,7 @@ export async function seedPortalForm(o: { stepId: string; title: string; applies
 }
 /** Saves new words for a form signed in the portal, as staff do. */
 export async function saveWords(requirementId: string, words: string[], signers: "any" | "every" = "any"): Promise<void> {
-  const r = await saveFormWords(requirementId, { body: wordsBody(...words), signers }, SETUP_OP);
+  const r = await saveFormWords(requirementId, { body: wordsBody(...words), signers, basedOn: (await newestVersion(requirementId))?.id ?? null }, SETUP_OP);
   if (!r.ok) throw new Error(r.errors.join(" "));
 }
 /** One family's form signed in the portal by one guardian and complete, with its record, as signMyForm() leaves it. */
@@ -67,7 +67,7 @@ export async function seedPortalSigned(o: { requirementId: string; familyQboId: 
   await seedConsent(id, o.guardian);
   const version = (await newestVersion(o.requirementId))!, at = new Date("2026-11-10T15:00:00.000Z"), { name: club } = await getClubSettings();
   const evidenceId = await db.transaction(async (tx) => {
-    await tx.insert(formSignature).values({ requestId: id, parentId: o.guardian.parentId, versionId: version.id, typedName: o.typedName ?? o.guardian.name, name: o.guardian.name, email: o.guardian.email, signedAt: at, ip: "203.0.113.50", userAgent: "Test browser" });
+    await tx.insert(formSignature).values({ requestId: id, parentId: o.guardian.parentId, versionId: version.id, formTitle: "Band room rules", typedName: o.typedName ?? o.guardian.name, name: o.guardian.name, email: o.guardian.email, signedAt: at, ip: "203.0.113.50", userAgent: "Test browser" });
     const [row] = await tx.update(signatureRequest).set({ signedIn: "portal", state: "complete", signersMode: "any", subjectName: o.subjectName, allSignedAt: at, completedAt: at,
       signers: [{ parentId: o.guardian.parentId, recipientId: null, name: o.guardian.name, email: o.guardian.email, signedAt: at.toISOString() }] }).where(eq(signatureRequest.id, id)).returning();
     return storePortalRecord(tx, row!, version, club, { actor: { door: "parent", id: o.guardian.parentId, label: o.guardian.email }, ip: "203.0.113.50" }, at);

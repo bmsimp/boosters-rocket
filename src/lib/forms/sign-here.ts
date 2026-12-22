@@ -11,6 +11,7 @@ import { formSignature, requirement, signatureRequest, type RequestSigner } from
 import type { ParentCtx } from "@/lib/guards";
 import { writeAudit } from "@/lib/audit/log";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
+import { pgCode, worthAnotherTry } from "@/lib/parents/email-address";
 import { parentActor } from "@/lib/parents/sessions";
 import { isUuid } from "@/lib/seasons/ids";
 import { getClubSettings } from "@/lib/settings/club";
@@ -21,7 +22,7 @@ import { findMyForm } from "./my-forms";
 import { storePortalRecord } from "./portal-record";
 import { isHeld, requestRecords } from "./requests";
 import { NOT_YOUR_FORM, mayAsk, type FormActionResult } from "./signing";
-import { versionToSign } from "./words";
+import { readable, versionToSign } from "./words";
 import { NAME_EMPTY, NAME_LONG, TYPED_NAME_MAX, cleanTypedName } from "./typed-name";
 
 /** Said above the new words when the ones a guardian read are no longer the ones to sign. */
@@ -39,12 +40,23 @@ export type SignResult = FormActionResult & { changed?: boolean };
  * transaction stores the signature, the request's state, the audit rows and, with the last signature, the record. A
  * second press changes nothing.
  *
- * The locks, in the order every other writer takes them: the records lock, shared (a student's move and a link's write
- * hold it exclusively); each guardian who could sign, and their guardian row, FOR SHARE (goneSigners(): a block or a
- * remove waits for this, then starts the form again, or is seen here); the requirement FOR SHARE (staff saving new
- * words, or removing it, wait); then the request FOR UPDATE (two guardians signing at once take turns).
+ * The locks, in the order every other writer takes them (src/lib/parents/sessions.ts, "deadlock"): each guardian who
+ * could sign, and their guardian row, FOR SHARE (goneSigners(): a block or a remove waits for this, then starts the
+ * form again, or is seen here); the records lock, shared (a student's move and a link's write hold it exclusively, and
+ * so does a roster read for as long as QuickBooks takes to answer, so the wait has a limit); the requirement FOR SHARE
+ * (staff saving new words, or removing it, wait); then the request FOR UPDATE (two guardians signing at once take turns).
  */
 export async function signMyForm(ctx: ParentCtx, requestId: unknown, versionId: unknown, typedName: unknown, userAgent: string | null): Promise<SignResult> {
+  try {
+    return await signOnce(ctx, requestId, versionId, typedName, userAgent);
+  } catch (e) {
+    // A lock not had in time, or a deadlock Postgres broke: nothing was signed, and pressing again is all there is to do.
+    if (pgCode(e) === "55P03" || worthAnotherTry(e)) return { ok: false, errors: [TOO_OFTEN] };
+    throw e;
+  }
+}
+
+async function signOnce(ctx: ParentCtx, requestId: unknown, versionId: unknown, typedName: unknown, userAgent: string | null): Promise<SignResult> {
   const form = await findMyForm(ctx, requestId);
   if (!form || !isUuid(versionId)) return NOT_YOUR_FORM;
   const typed = cleanTypedName(typedName);
@@ -55,13 +67,14 @@ export async function signMyForm(ctx: ParentCtx, requestId: unknown, versionId: 
   const actor = parentActor({ id: ctx.parentId, email: ctx.email });
 
   return db.transaction(async (tx): Promise<SignResult> => {
-    await tx.execute(sql`select pg_advisory_xact_lock_shared(${RECORDS_LOCK})`);
+    await tx.execute(sql`set local lock_timeout = '10s'`);
     const family = await familyGuardians(form.familyId, tx);
     const gone = await goneSigners(tx, form.familyId, [ctx.parentId, ...family.map((g) => g.parentId)]);
+    await tx.execute(sql`select pg_advisory_xact_lock_shared(${RECORDS_LOCK})`);
     const guardians = family.filter((g) => !gone.includes(g.parentId));
     const me = guardians.find((g) => g.parentId === ctx.parentId);
     if (!me) return NOT_YOUR_FORM;
-    const [r] = await tx.select({ form: requirement.form }).from(requirement).where(eq(requirement.id, form.row.requirementId)).for("share");
+    const [r] = await tx.select({ title: requirement.title, form: requirement.form }).from(requirement).where(eq(requirement.id, form.row.requirementId)).for("share");
     const [row] = await tx.select().from(signatureRequest).where(and(eq(signatureRequest.id, form.row.id), eq(signatureRequest.familyId, form.familyId))).for("update");
     if (!r || !row) return NOT_YOUR_FORM;
 
@@ -73,7 +86,7 @@ export async function signMyForm(ctx: ParentCtx, requestId: unknown, versionId: 
     if (begun && !mine) return { ok: false, errors: [NOT_WAITING] };
     if (!(await hasConsent(row.id, ctx.parentId, tx))) return { ok: false, errors: [AGREE_FIRST] };
     const version = await versionToSign(row, tx);
-    if (!version || version.id !== versionId) return { ok: false, errors: [CHANGED_WHILE_READING], changed: true };
+    if (!version || version.id !== versionId || !readable(version.body)) return { ok: false, errors: [CHANGED_WHILE_READING], changed: true };
 
     // Who must sign is settled by the first signature: this guardian alone, or every guardian the family has at this moment.
     const mode = begun ? row.signersMode : signedHere(r.form) ? r.form.signers : "any";
@@ -82,12 +95,12 @@ export async function signMyForm(ctx: ParentCtx, requestId: unknown, versionId: 
     const now = new Date();
     const signers = waitingFor.map((s) => (s.parentId === me.parentId ? { ...s, name: me.name, email: me.email, signedAt: now.toISOString() } : s));
     const complete = signers.every((s) => s.signedAt !== null);
-    await tx.insert(formSignature).values({ requestId: row.id, parentId: me.parentId, versionId: version.id, typedName: typed, name: me.name, email: me.email,
+    await tx.insert(formSignature).values({ requestId: row.id, parentId: me.parentId, versionId: version.id, formTitle: r.title, typedName: typed, name: me.name, email: me.email,
       signedAt: now, ip: ctx.ip, userAgent: userAgent?.slice(0, 300) ?? null });
-    const [after] = await tx.update(signatureRequest).set({ signedIn: "portal", state: complete ? "complete" : "waiting", signersMode: mode, subjectName: begun ? row.subjectName : form.subject.name, signers,
+    const [after] = await tx.update(signatureRequest).set({ signedIn: "portal", state: complete ? "complete" : "waiting", signersMode: mode, subjectName: begun ? row.subjectName : form.subject.name, signers, preparingAt: null,
       allSignedAt: complete ? now : null, completedAt: complete ? now : null, updatedAt: now }).where(eq(signatureRequest.id, row.id)).returning();
     await writeAudit({ actor, action: "form.sign", targetType: "signature_request", targetId: row.id, ip: ctx.ip,
-      after: { requirementId: row.requirementId, ...requestRecords(row), versionId: version.id, version: version.n, sha256: version.sha256, name: me.name, typedName: typed, email: me.email } }, tx);
+      after: { requirementId: row.requirementId, title: r.title, ...requestRecords(row), versionId: version.id, version: version.n, sha256: version.sha256, name: me.name, typedName: typed, email: me.email } }, tx);
     if (after!.state !== row.state) await writeAudit({ actor, action: "form.state.change", targetType: "signature_request", targetId: row.id, ip: ctx.ip,
       before: { state: row.state }, after: { state: after!.state, signedIn: "portal", ...requestRecords(row), requirementId: row.requirementId } }, tx);
     if (complete) await storePortalRecord(tx, after!, version, club, { actor, ip: ctx.ip }, now);

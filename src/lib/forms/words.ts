@@ -21,6 +21,11 @@ export function wordsOf(text: string): MessageBody {
   try { return storedBody(JSON.parse(text), []); } catch { return EMPTY_BODY; }
 }
 
+/** Whether a version's words can be drawn as they were saved: words no one could read are never signed. */
+export function readable(text: string): boolean {
+  try { return checkWords(JSON.parse(text)).ok; } catch { return false; }
+}
+
 /** The newest words of a form: what its next first signature is made on. Null until staff have saved any. */
 export async function newestVersion(requirementId: string, tx?: Tx): Promise<FormVersion | null> {
   const [v] = await (tx ?? db).select().from(formVersion).where(eq(formVersion.requirementId, requirementId)).orderBy(desc(formVersion.n)).limit(1);
@@ -51,13 +56,15 @@ export async function copyWords(tx: Tx, pairs: readonly { from: string; to: stri
 }
 
 const GONE = "That isn't there any more. Reload the page.";
+export const SAVED_SINCE = "Someone saved this form after you opened it, so yours wasn't saved. Copy what you changed, reload the page and make your change to the new words.";
 
 /**
  * Saves the words of a form signed in the portal and who must sign it, as a new version (one whose words are the same
  * as the newest is not saved again, so a guardian reading them isn't asked to start over because who must sign
- * changed). Families can sign it at once. A form anyone has signed keeps the words they signed.
+ * changed). Families can sign it at once. A form anyone has signed keeps the words they signed. `basedOn` is the
+ * version the editor was opened on (null for none): words saved by someone else since are never written over.
  */
-export async function saveFormWords(requirementId: string, input: { body: unknown; signers: "any" | "every" }, o: AttachOp): Promise<{ ok: true } | { ok: false; errors: string[] }> {
+export async function saveFormWords(requirementId: string, input: { body: unknown; signers: "any" | "every"; basedOn: string | null }, o: AttachOp): Promise<{ ok: true } | { ok: false; errors: string[] }> {
   const checked = checkWords(input.body);
   if (!checked.ok) return { ok: false, errors: [checked.error] };
   const text = JSON.stringify(checked.body), hash = sha256Of(text);
@@ -66,6 +73,7 @@ export async function saveFormWords(requirementId: string, input: { body: unknow
     if (!r) return { ok: false as const, errors: [GONE] };
     if (r.kind !== "form") return { ok: false as const, errors: ["Only a form requirement has words to sign."] };
     const newest = await newestVersion(r.id, tx);
+    if ((newest?.id ?? null) !== input.basedOn) return { ok: false as const, errors: [SAVED_SINCE] };
     const version = newest?.sha256 === hash ? newest
       : (await tx.insert(formVersion).values({ requirementId: r.id, n: (newest?.n ?? 0) + 1, body: text, sha256: hash, savedBy: o.actor.id }).returning())[0]!;
     const form = { signedIn: "portal" as const, signers: input.signers };

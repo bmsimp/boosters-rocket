@@ -18,9 +18,9 @@ const failed: Done = { ok: false, errors: [ACTION_FAILED] };
  * words, until Change the form. `template` is Documenso's part, drawn by the server. "Signed in Documenso" is offered
  * only while Documenso is connected, or while the form is signed there already.
  */
-export function FormToSign({ how: savedHow, signers: savedSigners, words, documenso, save, template }: {
-  how: "portal" | "documenso" | null; signers: Signers; words: MessageBody | null; documenso: boolean;
-  save: (body: MessageBody, signers: Signers) => Promise<Done>;
+export function FormToSign({ how: savedHow, signers: savedSigners, words, version, documenso, save, template }: {
+  how: "portal" | "documenso" | null; signers: Signers; words: MessageBody | null; version: string | null; documenso: boolean;
+  save: (body: MessageBody, signers: Signers, basedOn: string | null) => Promise<Done>;
   template: ReactNode;
 }) {
   // The address the template's drawer has when it is open (or the page is loaded again with it): Documenso's part is what it shows.
@@ -30,6 +30,8 @@ export function FormToSign({ how: savedHow, signers: savedSigners, words, docume
   const [signers, setSigners] = useState<Signers>(savedSigners);
   const [answer, setAnswer] = useState<Done | null>(null);
   const [pending, start] = useTransition();
+  // The version the editor was opened on: a save says so, and one made on words replaced since is refused.
+  const basedOn = useRef(version);
   const editor = useRef<RichTextHandle>(null);
   const outcome = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -44,7 +46,7 @@ export function FormToSign({ how: savedHow, signers: savedSigners, words, docume
         <ActionOutcome state={answer} ref={outcome} />
         {renderBody(words, { fileHref: () => "" })}
         <KeyValue items={[{ key: "how", label: "How it's signed", value: "In the portal" }, { key: "who", label: "Who must sign", value: WHO_SIGNS[savedSigners] }]} />
-        <div className="box-foot"><Button variant="tonal" onClick={() => { opened.current = true; setAnswer(null); setHow("portal"); setSigners(savedSigners); setEditing(true); }}>Change the form</Button></div>
+        <div className="box-foot"><Button variant="tonal" onClick={() => { opened.current = true; basedOn.current = version; setAnswer(null); setHow("portal"); setSigners(savedSigners); setEditing(true); }}>Change the form</Button></div>
       </div>
     );
   }
@@ -54,7 +56,7 @@ export function FormToSign({ how: savedHow, signers: savedSigners, words, docume
     const checked = checkWords(editor.current?.getJSON());
     if (!checked.ok) { setAnswer({ ok: false, errors: [checked.error] }); return; }
     start(async () => {
-      const r = await safely(() => save(checked.body, signers), failed);
+      const r = await safely(() => save(checked.body, signers, basedOn.current), failed);
       start(() => { setAnswer(r); if (r.ok) setEditing(false); });
     });
   };

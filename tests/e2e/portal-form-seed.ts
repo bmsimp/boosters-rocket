@@ -27,11 +27,11 @@ export async function storePortalSigned(tx: postgres.TransactionSql, o: { id: st
   const signers = [{ parentId: g.parentId, recipientId: null, name: g.name, email: g.email, signedAt: at }];
   await tx`INSERT INTO signature_request (id, requirement_id, family_id, state, signed_in, signers_mode, subject_name, signers, all_signed_at, completed_at, evidence_owed)
            VALUES (${o.id}, ${o.requirementId}, ${o.familyId}, 'complete', 'portal', 'any', ${o.familyName}, ${tx.json(signers)}, ${at}, ${at}, false)`;
-  await tx`INSERT INTO form_signature (request_id, parent_id, version_id, typed_name, name, email, signed_at) VALUES (${o.id}, ${g.parentId}, ${o.versionId}, ${o.typedName}, ${g.name}, ${g.email}, ${at})`;
+  await tx`INSERT INTO form_signature (request_id, parent_id, version_id, form_title, typed_name, name, email, signed_at) VALUES (${o.id}, ${g.parentId}, ${o.versionId}, ${o.title}, ${o.typedName}, ${g.name}, ${g.email}, ${at})`;
   const consent = { parentId: g.parentId, name: g.name, email: g.email, textVersion: "2026-11-16", agreedAt: at };
   const record = Buffer.from(JSON.stringify({ format: "boosters-rocket-signed-form-1", requestId: o.id, form: o.title, season: "Fall 2026", club: "Lakeside Band Boosters", family: o.familyName,
     signedFor: { kind: "family", name: o.familyName }, words: { version: 1, sha256: sha(o.body), text: o.body },
-    signatures: [{ parentId: g.parentId, nameOnFile: g.name, nameTyped: o.typedName, email: g.email, signedAt: at, ip: null, browser: null }], consents: [{ ...consent, ip: null, browser: null }], completedAt: at }, null, 2));
+    signatures: [{ parentId: g.parentId, formTitle: o.title, nameOnFile: g.name, nameTyped: o.typedName, email: g.email, signedAt: at, ip: null, browser: null }], consents: [{ ...consent, ip: null, browser: null }], completedAt: at }, null, 2));
   const [e] = await tx`INSERT INTO signed_form_evidence (request_id, requirement_id, subject_kind, family_id, form_title, family_name, subject_name, season_name, signed_in, signers, consents, originals, completed_at, copies_done_at)
            VALUES (${o.id}, ${o.requirementId}, 'family', ${o.familyId}, ${o.title}, ${o.familyName}, ${o.familyName}, 'Fall 2026', 'portal',
              ${tx.json([{ parentId: g.parentId, name: g.name, email: g.email, signedAt: at }])}, ${tx.json([{ ...consent, ip: null, userAgent: null }])}, ${tx.json([])}, ${at}, now()) RETURNING id`;

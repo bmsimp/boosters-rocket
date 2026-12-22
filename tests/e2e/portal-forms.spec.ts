@@ -127,7 +127,7 @@ test("a form still waiting for another guardian, for the parent and for staff wh
   const [r] = await sql`INSERT INTO signature_request (requirement_id, family_id, state, signed_in, signers_mode, subject_name, signers)
     SELECT ${requirementId}, family_id, 'waiting', 'portal', 'every', 'Quetzalcoatl Family', ${sql.json([{ parentId: zelda!.id, recipientId: null, name: zelda!.name, email: zelda!.email, signedAt: at },
       { parentId: crypto.randomUUID(), recipientId: null, name: "Quill Quetzalcoatl", email: "quill@example.com", signedAt: null }])} FROM accounting_link WHERE customer_id = 'E2E-FAMILY' AND family_id IS NOT NULL RETURNING id`;
-  await sql`INSERT INTO form_signature (request_id, parent_id, version_id, typed_name, name, email, signed_at) VALUES (${r!.id}, ${zelda!.id}, ${v!.id}, 'Zelda Quetzalcoatl', ${zelda!.name}, ${zelda!.email}, ${at})`;
+  await sql`INSERT INTO form_signature (request_id, parent_id, version_id, form_title, typed_name, name, email, signed_at) VALUES (${r!.id}, ${zelda!.id}, ${v!.id}, 'Bus trip consent', 'Zelda Quetzalcoatl', ${zelda!.name}, ${zelda!.email}, ${at})`;
   await context.addCookies([parentSessionCookie()]);
   await page.goto(`/forms/${r!.id}`);
   await expect(page.getByRole("region", { name: "This form" })).toContainText("Thank you, you've signed. It still needs Quill Quetzalcoatl to sign, and then we'll email you a copy.");

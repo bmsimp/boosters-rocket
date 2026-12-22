@@ -57,7 +57,7 @@ export async function FormTemplateBox({ requirementId, appliesTo, canChange }: {
   const choices = connected ? await templateChoices() : null;
   return (
     <Card {...card}>
-      <FormToSign how={template ? "documenso" : signedHere(setting) ? "portal" : null} signers={setting?.signers ?? "any"} words={words} documenso={connected}
+      <FormToSign how={template ? "documenso" : signedHere(setting) ? "portal" : null} signers={setting?.signers ?? "any"} words={words} version={version?.id ?? null} documenso={connected}
         save={saveFormWordsAction.bind(null, requirementId)}
         template={(
           <>
