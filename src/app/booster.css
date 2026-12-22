@@ -225,7 +225,7 @@ footer a { color: var(--primary); }
 @media (min-width: 1200px) {
   .staff-pane .wrap { max-width: none; margin-inline: 0; padding-inline: var(--s6); }
   .staff-pane main.wrap { max-width: calc(1920px + 2 * var(--s6)); }
-  .staff-pane main.wrap.single > :is(.box, .notice):not(:has(.table)), .staff-pane main.wrap.single > .bulk > .box:not(:has(.table)) { max-width: 1280px; }
+  .staff-pane main.wrap.single > :is(.box, .notice):not(:has(.table)), .staff-pane main.wrap.single > .bulk > :is(.box, .notice):not(:has(.table)) { max-width: 1280px; }
   .staff-frame:has(.list-pane) { grid-template-columns: 5.5rem minmax(0, 1fr); }
   .staff-frame:has(.list-pane) > .staff-rail { display: none; }
   .staff-frame:has(.list-pane) > .compact-rail { display: grid; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; }
@@ -512,7 +512,7 @@ dialog.sheet[open]:not(:modal) { position: static; display: block; width: auto; 
    the count, the actions and Clear, springing in. On a phone its actions are one "N selected · Actions" button. --- */
 .table .t-check { width: 56px; }
 .bulk-check label { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); margin: -12px 0 -12px -12px; }
-.bulk > .box { margin-top: var(--s4); } /* a page whose cards share one selection */
+.bulk > :is(.box, .notice) { margin-top: var(--s4); } /* a page whose cards share one selection */
 .bulk-bar { position: sticky; bottom: var(--s4); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3);
   width: fit-content; max-width: 100%; min-height: 64px; margin: var(--s4) auto 0; padding: var(--s1) var(--s2) var(--s1) var(--s5); border-radius: var(--shape-xl);
   background: var(--primary-container); color: var(--on-primary-container); box-shadow: var(--shadow-3);

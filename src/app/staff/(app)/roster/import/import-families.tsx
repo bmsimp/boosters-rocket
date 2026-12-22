@@ -157,10 +157,8 @@ function LookOver({ file, review: r, onAgain, onAdd }: { file: Picked; review: R
   const toAdd = [...r.look, ...r.ready];
   const oneRow = new Set(r.problems.flatMap((p) => p.rows)).size === 1;
   const another = <Button variant="outlined" onClick={onAgain}>Choose another file</Button>;
-  return (
+  const left = (
     <>
-      <PageHeader back={BACK} title="Look over your file"
-        lede={`${file.name}: ${families(r.counts.families)}, ${count(r.counts.students, "student", "students")} and ${count(r.counts.guardians, "guardian", "guardians")}.`} />
       {r.ignored.length > 0 && <Notice tone="info">{r.ignored.length === 1 ? "This column isn't one the portal reads, so it was left out:" : "These columns aren't ones the portal reads, so they were left out:"} {r.ignored.join(", ")}.</Notice>}
       {r.problems.length > 0 && (
         <Card title="Rows to fix" titleId="fix-h" actions={another}
@@ -170,9 +168,18 @@ function LookOver({ file, review: r, onAgain, onAdd }: { file: Picked; review: R
           </List>
         </Card>
       )}
+    </>
+  );
+  return (
+    <>
+      <PageHeader back={BACK} title="Look over your file"
+        lede={`${file.name}: ${families(r.counts.families)}, ${count(r.counts.students, "student", "students")} and ${count(r.counts.guardians, "guardian", "guardians")}.`} />
+      {toAdd.length === 0 && left}
       {toAdd.length === 0 && <Notice tone="info">There&apos;s no new family to add from this file.{r.problems.length === 0 && <div className="box-foot">{another}</div>}</Notice>}
       {toAdd.length > 0 ? (
         <BulkSelect pageIds={toAdd.map((f) => f.id)} initial={r.ready.map((f) => f.id)} noun={{ one: "family", many: "families" }} actions={<><Welcomes review={r} /><AddButton onAdd={onAdd} /></>}>
+          {/* Inside the selection too, so its bar is in view from the top of the page. */}
+          {left}
           {r.look.length > 0 && (
             <Card title={r.look.length === 1 ? "Look at this one first" : "Look at these first"} titleId="look-h"
               description={r.look.length === 1 ? "Tick it if this is the same person. They will see this family too." : "Tick each one where it's the same person. They will see that family too."}>
