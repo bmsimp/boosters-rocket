@@ -112,12 +112,10 @@ export default async function RequirementProgressPage({ params, searchParams }: 
           </form>
         )}
         {shown.length > 0 && !untracked && (
-          <div className="row-actions everyone-shown"><DownloadListButton href={`/staff/seasons/progress/${r.id}/download`} find={typed} /></div>
-        )}
-        {canChange && ticked && shown.length > 0 && (
           <div className="row-actions everyone-shown">
-            {anyUnticked && <OneButton label={`Tick everyone shown (${shown.length})`} pendingLabel="Ticking…" act={setTicksAction.bind(null, r.id, rosterTag, shownIds, true)} />}
-            {anyTicked && <OneButton label={`Untick everyone shown (${shown.length})`} pendingLabel="Unticking…" act={setTicksAction.bind(null, r.id, rosterTag, shownIds, false)} />}
+            {canChange && ticked && anyUnticked && <OneButton label={`Tick everyone shown (${shown.length})`} pendingLabel="Ticking…" act={setTicksAction.bind(null, r.id, rosterTag, shownIds, true)} />}
+            {canChange && ticked && anyTicked && <OneButton label={`Untick everyone shown (${shown.length})`} pendingLabel="Unticking…" act={setTicksAction.bind(null, r.id, rosterTag, shownIds, false)} />}
+            <DownloadListButton href={`/staff/seasons/progress/${r.id}/download`} find={typed} />
           </div>
         )}
         {counts.asked > 0 && shown.length === 0 && !untracked && <Notice tone="info">Nobody matches &quot;{typed}&quot;.</Notice>}

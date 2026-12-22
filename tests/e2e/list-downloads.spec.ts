@@ -18,6 +18,8 @@ async function pictures(page: Page, name: string, project: string) {
     if (wide) await page.setViewportSize({ width: 2560, height: 1300 });
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
+      // The colors change over a moment: the picture waits for them.
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
       await page.screenshot({ path: `test-results/screenshots/download-${name}-${scheme}-${wide ? "2560" : project}.png`, fullPage: true });
     }
   }

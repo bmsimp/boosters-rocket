@@ -45,7 +45,7 @@ export default async function CalendarGroupPage({ params, searchParams }: { para
   const n = g.members.length;
   const students = `${n} ${n === 1 ? "student" : "students"}`;
   const rename = mayChange && g.active ? (
-    <Drawer param="rename" value={g.id} label="Rename this group" variant="outlined" description="Families see the new name on its events at once.">
+    <Drawer param="rename" value={g.id} label="Rename this group" variant="tonal" description="Families see the new name on its events at once.">
       <GroupNameForm id="rename-group" initial={g.name} label="Save the name" save={renameGroupAction.bind(null, g.id)} />
     </Drawer>
   ) : undefined;
@@ -56,7 +56,7 @@ export default async function CalendarGroupPage({ params, searchParams }: { para
   return (
     <main className="wrap single"><BulkResults>
       <PageHeader title={g.name} back={{ href: "/staff/calendar/groups", label: "Back to Groups" }} lede={lede}
-        actions={n > 0 || rename ? <>{n > 0 && <DownloadListButton href={`${here}/download`} />}{rename}</> : undefined} />
+        actions={n > 0 || rename ? <>{rename}{n > 0 && <DownloadListButton href={`${here}/download`} variant={rename ? "text" : "outlined"} />}</> : undefined} />
       {!mayChange && <Notice tone="info" live="none">Only staff who may keep groups can change them.</Notice>}
       <Card title="In this group" titleId="members-h">
         <PressAnswers>
