@@ -1,7 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
-import { deleteMessage, editMessage, postMessage, removeHeldFile, seesOneFamily } from "@/lib/messages/staff";
+import { DELETE_PERMISSION, deleteMessage, editMessage, postMessage, removeHeldFile, seesOneFamily } from "@/lib/messages/staff";
+import { deleteScheduled, saveScheduled, scheduleMessage } from "@/lib/messages/scheduled";
+import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 
 type Fail = { ok: false; errors: string[] };
@@ -25,6 +27,38 @@ export const postMessageAction = staffAction("Messages.Post.ReadWrite", async (c
   const draft = draftOf(input);
   if (!draft) return NOT_FROM_PAGE;
   const r = await postMessage({ ...whoOf(ctx), ...draft, ...whoFor(input) });
+  if (r.ok) revalidatePath("/staff/messages");
+  return r;
+});
+
+/** The day and time a form chose, checked by checkWhen() on the club's clock. */
+const whenOf = (v: unknown) => (isObject(v) ? { day: v.day, time: v.time } : { day: null, time: null });
+
+/** Keeps a new message to post at a day and time, with every check a post makes. */
+export const scheduleMessageAction = staffAction("Messages.Post.ReadWrite", async (ctx, input: unknown): Promise<{ ok: true; message: string; id: string } | Fail> => {
+  const draft = draftOf(input);
+  if (!draft) return NOT_FROM_PAGE;
+  const r = await scheduleMessage({ ...whoOf(ctx), ...draft, ...whoFor(input), ...whenOf(input) });
+  if (r.ok) revalidatePath("/staff/messages");
+  return r;
+});
+
+/** Saves an edit of the session's own scheduled message, or posts it now; `email` is absent while the form shows no box. */
+export const saveScheduledAction = staffAction("Messages.Post.ReadWrite", async (ctx, scheduledId: unknown, input: unknown): Promise<{ ok: true; message: string; id: string; posted: boolean } | Fail> => {
+  const draft = draftOf(input);
+  if (!draft || !isObject(input) || !isUuid(scheduledId)) return NOT_FROM_PAGE;
+  const r = await saveScheduled({ ...whoOf(ctx), scheduledId, ...draft, ...whoFor(input), ...whenOf(input),
+    email: typeof input.email === "boolean" ? input.email : null, postNow: input.postNow === true });
+  if (!r.ok) return r;
+  revalidatePath("/staff/messages");
+  revalidatePath(`/staff/messages/scheduled/${scheduledId}`);
+  return r;
+});
+
+/** Deletes a scheduled message before it posts: the session's own, or anyone's for an Admin. */
+export const deleteScheduledAction = staffAction("Messages.Post.ReadWrite", async (ctx, scheduledId: unknown): Promise<{ ok: true; message: string } | Fail> => {
+  if (!isUuid(scheduledId)) return NOT_FROM_PAGE;
+  const r = await deleteScheduled({ ...whoOf(ctx), scheduledId, mayDelete: can(ctx.effective, DELETE_PERMISSION) });
   if (r.ok) revalidatePath("/staff/messages");
   return r;
 });

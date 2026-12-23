@@ -4,32 +4,37 @@ import { registrationIsFull } from "@/lib/registration/link-settings";
 import { waitingRegistrations } from "@/lib/registration/staff";
 import { formsToChase, shiftsToFill, SOON_DAYS } from "@/lib/staff-home/today";
 import { absencesToday } from "@/lib/calendar/attendance";
+import { didntPost } from "@/lib/messages/scheduled";
 import { Card, List, ListRow, LinkButton, StateWords, type Tone } from "@/app/components/ui";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** `tone`: the ring before the row; due (a clock) unless it needs a person now (late, an alert: a change stuck, which nothing retries). */
-type Item = { key: string; words: string; detail: string; href: string; link: string; tone?: Tone };
+type Item = { key: string; words: string; detail: string | string[]; href: string; link: string; tone?: Tone };
 
 /**
  * What needs doing today on the staff home: one line for each thing waiting, as a count in words
  * with the way to it: a row of a List each, its due ring, its count as the title, what it means under it, and its link
- * as the row's compact action. Each kind is read only for staff who hold its permission, and only counts are read. With nothing
+ * as the row's compact action. Each kind is read only for staff who hold its permission, and only counts are read, but
+ * for the titles of scheduled messages that didn't post, those this person may see. With nothing
  * waiting the box says so in one calm line. `plugin`: the lines the plugins that are on add (the `staff.homeLines` slot,
  * stage 5's slice P3: QuickBooks' changes on their way), first, as they were before the slot.
+ * `messages`: null for staff who don't see club messages, else whether they see those to one family.
  */
-export async function TodayBox({ plugin, requests, forms, shifts, events }: { plugin: HomeLine[]; requests: boolean; forms: boolean; shifts: boolean; events: boolean }) {
-  const [guardians, families, full, chase, fill, out] = await Promise.all([
+export async function TodayBox({ plugin, requests, forms, shifts, events, messages }: { plugin: HomeLine[]; requests: boolean; forms: boolean; shifts: boolean; events: boolean; messages: { oneFamily: boolean } | null }) {
+  const [guardians, families, full, chase, fill, out, unposted] = await Promise.all([
     requests ? waitingRequests() : 0,
     requests ? waitingRegistrations() : 0,
     requests ? registrationIsFull() : false,
     forms ? formsToChase() : null,
     shifts ? shiftsToFill() : null,
     events ? absencesToday() : [],
+    messages ? didntPost(messages.oneFamily) : [],
   ]);
   const items: Item[] = plugin.map(({ late, ...l }) => ({ ...l, ...(late ? { tone: "late" as const } : {}) }));
   if (full) items.push({ key: "registration", words: "Registration is full", detail: "New families can't register until some waiting ones are answered, or a day has passed.",
     href: "/staff/roster/requests", link: "Open Requests", tone: "late" });
+  if (unposted.length > 0) items.push({ key: "scheduled", words: `${count(unposted.length, "scheduled message", "scheduled messages")} didn't post`, detail: unposted, href: "/staff/messages", link: "Open Messages", tone: "late" });
   const asked = guardians + families;
   if (asked > 0) items.push({ key: "requests", words: asked === 1 ? "1 request from a family is waiting" : `${asked} requests from families are waiting`,
     detail: families === 0 ? "A parent asked the club to add another guardian." : guardians === 0 ? "A new family registered." : "New families registered, and parents asked to add a guardian.", href: "/staff/roster/requests", link: "Open Requests" });

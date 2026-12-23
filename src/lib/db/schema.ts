@@ -2084,13 +2084,16 @@ export const messageVersion = pgTable("message_version", {
  * A picture or file uploaded for a message, its bytes in the database so the nightly backup carries it. While a staff
  * member's form holds it before the post or edit saves, `held_by` names them (and `message_id` the message, for an
  * edit, or null for a new one); the save clears `held_by` and the file belongs to the versions that list it
- * (message_version_file). A held file over 24 hours old is removed by the daily clean-up. `name` is the original name,
+ * (message_version_file). A scheduled message's files stay held by its writer, with `scheduled_id`, until it posts. A
+ * held file over 24 hours old is removed by the daily clean-up, but for those a scheduled message lists. `name` is the original name,
  * cut to 200 characters, shown only as text on a page; `type` is what the bytes are (src/lib/files/types.ts).
  */
 export const messageFile = pgTable("message_file", {
   id: uuid("id").primaryKey().defaultRandom(),
   messageId: uuid("message_id").references(() => clubMessage.id, { onDelete: "restrict" }),
   heldBy: uuid("held_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  /** The scheduled message this held file is for, saved with it or uploaded for its edit; null once it posts. */
+  scheduledId: uuid("scheduled_id").references(() => messageScheduled.id, { onDelete: "restrict" }),
   name: text("name").notNull(),
   type: text("type", { enum: FILE_TYPES }).notNull(),
   size: integer("size").notNull(),
@@ -2098,11 +2101,51 @@ export const messageFile = pgTable("message_file", {
   uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("message_file_message_ix").on(t.messageId),
+  index("message_file_scheduled_ix").on(t.scheduledId),
   index("message_file_held_ix").on(t.heldBy),
   check("message_file_held_or_posted", sql`${t.heldBy} is not null or ${t.messageId} is not null`),
   check("message_file_name_length", sql`char_length(${t.name}) between 1 and 200`),
   check("message_file_size", sql`${t.size} between 0 and 10485760`),
 ]);
+
+/**
+ * A message written now for the worker to post at `post_at` (docs/superpowers/specs/2026-12-21-messages-next-design.md,
+ * section 4): never a `message` with a future date, so nothing a parent can open reads it. `body` is checked as a
+ * version's is; `email` is the box as it was ticked. `file_ids` are its files in order: a file held for it
+ * (message_file.scheduled_id) that isn't among them is an upload its edit never saved. `waiting` until it posts, and
+ * then the row goes; `stopped`, with why, when it couldn't. `failed_at`: when a try to post it last went wrong, so a
+ * late one says that and not that the portal was off. Staff only.
+ */
+export const messageScheduled = pgTable("message_scheduled", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  writtenBy: uuid("written_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  title: text("title").notNull(),
+  body: jsonb("body").notNull(),
+  audience: text("audience", { enum: ["everyone", "groups", "family"] }).notNull(),
+  familyId: uuid("family_id").$type<AppFamilyId>().references(() => family.id, { onDelete: "restrict" }),
+  email: boolean("email").notNull(),
+  fileIds: uuid("file_ids").array().notNull(),
+  postAt: timestamp("post_at", { withTimezone: true }).notNull(),
+  state: text("state", { enum: ["waiting", "stopped"] }).notNull().default("waiting"),
+  reason: text("reason", { enum: ["signin", "permission", "groups", "family", "late", "failed"] }),
+  failedAt: timestamp("failed_at", { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  check("message_scheduled_family_with_audience", sql`(${t.audience} = 'family') = (${t.familyId} is not null)`),
+  check("message_scheduled_reason_when_stopped", sql`(${t.state} = 'stopped') = (${t.reason} is not null)`),
+  check("message_scheduled_title_length", sql`char_length(${t.title}) between 1 and 120`),
+  index("message_scheduled_due_ix").on(t.state, t.postAt),
+  index("message_scheduled_written_by_ix").on(t.writtenBy),
+  index("message_scheduled_family_ix").on(t.familyId),
+]);
+
+/** The groups a scheduled message with `audience = 'groups'` is for; gone with it. */
+export const messageScheduledGroup = pgTable("message_scheduled_group", {
+  scheduledId: uuid("scheduled_id").notNull().references(() => messageScheduled.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("message_scheduled_group_uq").on(t.scheduledId, t.groupId), index("message_scheduled_group_group_ix").on(t.groupId)]);
 
 /** Which files a version has, in order, its pictures in the body included. An edit that keeps a file points at the same row. */
 export const messageVersionFile = pgTable("message_version_file", {

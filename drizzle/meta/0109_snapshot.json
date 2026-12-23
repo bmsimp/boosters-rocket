@@ -1,5 +1,5 @@
 {
-  "id": "5f159018-a7fa-44ab-9e3c-238a7a9e4558",
+  "id": "f13b4ded-73bc-47b0-8528-798e09a6d000",
   "prevId": "994badd8-1c7f-4475-965a-dad30e9f5974",
   "version": "7",
   "dialect": "postgresql",
@@ -5264,6 +5264,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "scheduled_id": {
+          "name": "scheduled_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "name": {
           "name": "name",
           "type": "text",
@@ -5312,6 +5318,21 @@
           "method": "btree",
           "with": {}
         },
+        "message_file_scheduled_ix": {
+          "name": "message_file_scheduled_ix",
+          "columns": [
+            {
+              "expression": "scheduled_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "message_file_held_ix": {
           "name": "message_file_held_ix",
           "columns": [
@@ -5348,6 +5369,19 @@
           "tableTo": "staff_user",
           "columnsFrom": [
             "held_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "message_file_scheduled_id_message_scheduled_id_fk": {
+          "name": "message_file_scheduled_id_message_scheduled_id_fk",
+          "tableFrom": "message_file",
+          "tableTo": "message_scheduled",
+          "columnsFrom": [
+            "scheduled_id"
           ],
           "columnsTo": [
             "id"
@@ -5703,6 +5737,295 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.message_scheduled": {
+      "name": "message_scheduled",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "written_by": {
+          "name": "written_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "audience": {
+          "name": "audience",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email": {
+          "name": "email",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_ids": {
+          "name": "file_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "post_at": {
+          "name": "post_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'waiting'"
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failed_at": {
+          "name": "failed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "message_scheduled_due_ix": {
+          "name": "message_scheduled_due_ix",
+          "columns": [
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "post_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "message_scheduled_written_by_ix": {
+          "name": "message_scheduled_written_by_ix",
+          "columns": [
+            {
+              "expression": "written_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "message_scheduled_family_ix": {
+          "name": "message_scheduled_family_ix",
+          "columns": [
+            {
+              "expression": "family_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "message_scheduled_written_by_staff_user_id_fk": {
+          "name": "message_scheduled_written_by_staff_user_id_fk",
+          "tableFrom": "message_scheduled",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "written_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "message_scheduled_family_id_family_id_fk": {
+          "name": "message_scheduled_family_id_family_id_fk",
+          "tableFrom": "message_scheduled",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "message_scheduled_family_with_audience": {
+          "name": "message_scheduled_family_with_audience",
+          "value": "(\"message_scheduled\".\"audience\" = 'family') = (\"message_scheduled\".\"family_id\" is not null)"
+        },
+        "message_scheduled_reason_when_stopped": {
+          "name": "message_scheduled_reason_when_stopped",
+          "value": "(\"message_scheduled\".\"state\" = 'stopped') = (\"message_scheduled\".\"reason\" is not null)"
+        },
+        "message_scheduled_title_length": {
+          "name": "message_scheduled_title_length",
+          "value": "char_length(\"message_scheduled\".\"title\") between 1 and 120"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.message_scheduled_group": {
+      "name": "message_scheduled_group",
+      "schema": "",
+      "columns": {
+        "scheduled_id": {
+          "name": "scheduled_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "message_scheduled_group_uq": {
+          "name": "message_scheduled_group_uq",
+          "columns": [
+            {
+              "expression": "scheduled_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "message_scheduled_group_group_ix": {
+          "name": "message_scheduled_group_group_ix",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "message_scheduled_group_scheduled_id_message_scheduled_id_fk": {
+          "name": "message_scheduled_group_scheduled_id_message_scheduled_id_fk",
+          "tableFrom": "message_scheduled_group",
+          "tableTo": "message_scheduled",
+          "columnsFrom": [
+            "scheduled_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "message_scheduled_group_group_id_club_group_id_fk": {
+          "name": "message_scheduled_group_group_id_club_group_id_fk",
+          "tableFrom": "message_scheduled_group",
+          "tableTo": "club_group",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -12593,12 +12916,6 @@
         "user_agent": {
           "name": "user_agent",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "proved_at": {
-          "name": "proved_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

@@ -247,6 +247,8 @@ describe("one family never sees another's data on a parent page", () => {
       for (const words of MUST_SHOW[route]?.(viewer) ?? []) expect(outcome.html, `${file} for ${viewer.spec.family.name}`).toContain(words);
       // What staff wrote for staff (a waiver's reason) reaches no parent page, the family's own included.
       for (const words of viewer.season!.staffOnly) expect(outcome.html, `${file} shows ${viewer.spec.family.name} a note that is for staff only`).not.toContain(words);
+      // A message that hasn't posted (issue #278) reaches no parent page, its own family's included.
+      expect(markersIn(outcome.html, viewer.scheduled!.markers), `${file} shows ${viewer.spec.family.name} a scheduled message`).toEqual([]);
       // What a family wrote about a student's health is on that student's own page, and on no other.
       const here = route === "/family/health/[studentId]" ? viewer.health!.page : [];
       expect(markersIn(outcome.html, viewer.health!.words.filter((w) => !here.includes(w))), `${file} shows a student's health details`).toEqual([]);
@@ -388,6 +390,23 @@ describe("one family never sees another's data on a parent page", () => {
       expect("html" in from && from.html).toContain(mine.title);
       expect((await file(mine.fileId)).status).toBe(200);
       expect(await readers(mine.messageId)).toEqual([viewer.identity.parentId]);
+    }
+  });
+
+  // A scheduled message (issue #278) is no message yet: its id, its writer's and its file's open nothing for any parent.
+  it("opens nothing of a scheduled message, for its own family or the other: no page, no writer's profile, no file", async () => {
+    const page = await load(`${PARENT_DIR}/messages/[id]/page.tsx`), profile = await load(`${PARENT_DIR}/messages/from/[staffId]/page.tsx`);
+    const { GET } = await import("@/app/(parent)/messages/files/[id]/route");
+    for (const viewer of [a, b]) {
+      asParent(viewer.identity);
+      for (const s of [a.scheduled!, b.scheduled!]) {
+        for (const id of s.ids) expect(await pageOutcome(page, { params: { id } })).toEqual({ notFound: true });
+        for (const staffId of s.staffIds) expect(await pageOutcome(profile, { params: { staffId } })).toEqual({ notFound: true });
+        for (const id of s.fileIds) {
+          const refused = await GET(new Request(`http://localhost/messages/files/${id}`), { params: Promise.resolve({ id }) });
+          expect([refused.status, (await refused.text()).includes("%PDF")]).toEqual([404, false]);
+        }
+      }
     }
   });
 

@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_VOLUNTEER } from "./volunteer-seed";
-import { E2E_MESSAGE } from "./messages-seed";
+import { E2E_MESSAGE, E2E_SCHEDULED } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_LENT } from "./lent-seed";
 import { E2E_STORE } from "./store-seed";
@@ -54,6 +54,8 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/lent/out": [{ path: "/staff/lent/out" }, { path: `/staff/lent/out?item=${E2E_LENT.jacket}&item=${E2E_LENT.trombone}` }],
   "/staff/lent/pieces/[pieceId]": [{ path: `/staff/lent/pieces/${E2E_LENT.late}` }, { path: `/staff/lent/pieces/${E2E_LENT.setAside}` }],
   "/staff/messages/[id]": [{ path: `/staff/messages/${E2E_MESSAGE.id}` }],
+  "/staff/messages/scheduled/[id]": [{ path: `/staff/messages/scheduled/${E2E_SCHEDULED.id}` }],
+  "/staff/messages/scheduled/[id]/edit": [{ path: `/staff/messages/scheduled/${E2E_SCHEDULED.id}/edit` }],
   "/staff/messages/[id]/edit": [{ path: `/staff/messages/${E2E_MESSAGE.id}/edit` }],
   "/staff/settings/emails/[key]": ["form_reminder", "signin_code"].map((key) => ({ path: `/staff/settings/emails/${key}` })),
   "/staff/student-health/[studentId]": [{ path: `/staff/student-health/${E2E_HEALTH.own}` }],

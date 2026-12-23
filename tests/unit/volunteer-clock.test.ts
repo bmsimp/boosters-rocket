@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  beforeCutoff, clockWords, dateWords, endsNextDay, hoursWords, instantWords, isClockTime, nextDay, shiftInstants, shiftMinutes, shiftTimeWords, wallTimeToInstant,
+  beforeCutoff, clockWords, dateWords, endsNextDay, hoursWords, instantWords, instantWordsWithYear, isClockTime, nextDay, shiftInstants, shiftMinutes, shiftTimeWords, wallClockAt, wallTimeToInstant,
 } from "@/lib/volunteer/clock";
 
 /** Volunteer time: an event's date and a shift's times are the club's wall clock, read in the club's time zone. */
@@ -87,5 +87,21 @@ describe("the cancelling cut-off", () => {
     expect(beforeCutoff(start, 48, new Date("2027-03-02T18:00:00Z"))).toBe(false);
     expect(beforeCutoff(start, 0, new Date("2027-03-03T17:59:59Z"))).toBe(true);
     expect(beforeCutoff(start, 0, start)).toBe(false);
+  });
+});
+
+describe("an instant that may be months away", () => {
+  it("names its year only when that isn't this year's on the club's clock", () => {
+    const now = new Date("2027-12-30T12:00:00Z");
+    expect(instantWordsWithYear(new Date("2027-12-31T14:00:00Z"), "UTC", now)).toBe(instantWords(new Date("2027-12-31T14:00:00Z"), "UTC"));
+    expect(instantWordsWithYear(new Date("2028-01-08T14:00:00Z"), "America/Chicago", now)).toBe("Saturday, January 8, 2028, 8:00 am");
+    // Already 2028 in UTC, still 2027 on the club's clock.
+    expect(instantWordsWithYear(new Date("2028-01-01T03:00:00Z"), "America/Chicago", now)).not.toContain("2028");
+  });
+
+  it("reads back as the day and time a form holds, which name the same instant", () => {
+    const at = new Date("2027-07-02T01:05:00Z");
+    expect(wallClockAt(at, "America/Chicago")).toEqual({ day: "2027-07-01", clock: "20:05" });
+    expect(wallTimeToInstant("2027-07-01", "20:05", "America/Chicago")).toEqual(at);
   });
 });
