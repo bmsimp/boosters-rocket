@@ -1131,6 +1131,53 @@ test("requirements asked of groups, for the owner to look at", async ({ page }, 
   }
 });
 
+// A student's groups on their family's page (issue #409): the page with QuickBooks on and with no books, Choose groups
+// open on a student who is in an inactive group too, and the dialog a save that stops a requirement asks first. The
+// family and groups are put in for the pictures and taken away after; nothing is saved.
+test("a student's groups on their family's page, for the owner to look at", async ({ page }, info) => {
+  const p = info.project.name, fam = crypto.randomUUID(), alex = crypto.randomUUID(), sam = crypto.randomUUID();
+  const open = async (dialog: Locator) => { await expect(dialog).toBeVisible(); await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); };
+  const groups = [["Brass", true], ["Class of 2030", true], ["Color guard", true], ["Summer camp", false]].map(([name, active]) => ({ id: crypto.randomUUID(), name: `${name as string} ${p}`, active: active as boolean }));
+  const [linked] = await sql`SELECT family_id FROM accounting_link WHERE customer_id = 'E2E-FAMILY' AND family_id IS NOT NULL`;
+  const asked = crypto.randomUUID();
+  await sql`INSERT INTO family (id, name, active) VALUES (${fam}, 'Maplewood Family', true)`;
+  await sql`INSERT INTO student (id, family_id, name, active) VALUES (${alex}, ${fam}, 'Alex Maplewood', true), (${sam}, ${fam}, 'Sam Maplewood', true)`;
+  for (const g of groups) await sql`INSERT INTO club_group (id, name, active, inactive_since) VALUES (${g.id}, ${g.name}, ${g.active}, ${g.active ? null : "2026-09-01"})`;
+  for (const g of [groups[0]!, groups[1]!, groups[3]!]) await sql`INSERT INTO club_group_member (group_id, student_id) VALUES (${g.id}, ${alex})`;
+  await sql`INSERT INTO requirement (id, step_id, kind, title, required, applies_to, covers, position) SELECT ${asked}, step_id, 'checklist', 'Valve oil bought', false, 'student', 'groups', 311 FROM requirement WHERE id = ${E2E_CALENDAR.ownRequirement}`;
+  await sql`INSERT INTO requirement_cover_group (requirement_id, group_id) VALUES (${asked}, ${groups[0]!.id})`;
+  try {
+    for (const books of ["quickbooks", "no-books"] as const) {
+      if (books === "no-books") await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        for (const [name, id] of [["linked", linked!.family_id as string], ["family", fam]] as const) {
+          await page.goto(`/staff/roster/${id}`);
+          await expect(page.getByRole("link", { name: /^Choose groups/ }).first()).toBeVisible();
+          await settle(page);
+          await page.screenshot(shot(`student-groups-${books}-${name}-${scheme}`, p));
+        }
+        if (books === "no-books") continue; // the Drawer is the same one on both pages
+        await page.goto(`/staff/roster/${fam}?groups=${alex}`);
+        const drawer = page.getByRole("dialog", { name: "Choose groups for Alex Maplewood" });
+        await open(drawer);
+        await page.screenshot({ path: `test-results/screenshots/student-groups-choose-${scheme}-${p}.png` });
+        await drawer.getByRole("checkbox", { name: /^Brass/ }).uncheck();
+        await drawer.getByRole("button", { name: "Save groups" }).click();
+        await open(page.getByRole("dialog", { name: "Save Alex's groups?" }));
+        await page.screenshot({ path: `test-results/screenshots/student-groups-ask-${scheme}-${p}.png` });
+      }
+    }
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
+    await sql`DELETE FROM club_group_member WHERE student_id = ${alex}`;
+    await sql`DELETE FROM requirement WHERE id = ${asked}`;
+    await sql`DELETE FROM club_group WHERE id IN ${sql(groups.map((g) => g.id))}`;
+    await sql`DELETE FROM student WHERE family_id = ${fam}`;
+    await sql`DELETE FROM family WHERE id = ${fam}`;
+  }
+});
+
 // Lent items (slice L1 of the lent items spec): the list and Add an item; an item's pieces, all and only the late ones,
 // Add pieces, Change this item and Retire asking first; a piece set aside, one lent, and Change this piece; an item with
 // no pieces, and a retired one, at each project's width, light and dark. Nothing is saved: no press but opening is made.
@@ -1886,6 +1933,7 @@ test("an order QuickBooks has no invoice for, for the owner to look at", async (
 // 2560), Group as sizes open on them, Change store details (with a price that follows QuickBooks' too), and Create an item in QuickBooks (with a photo and sizes too), at each project's width. The store is moved into QuickBooks here, its items,
 // QuickBooks' list and accounts stored, and all of it put back after; nothing is pressed and nothing reaches Intuit.
 test("the store in QuickBooks, for the owner to look at", async ({ page }, info) => {
+  test.setTimeout(120_000); // its pictures take close to the usual 30 seconds; stopped partway, it leaves the store in QuickBooks for every test after it
   // An open Drawer, slid all the way in, as the window shows it: a full-page picture resizes the page under it.
   const drawerShot = async (drawer: import("@playwright/test").Locator, name: string) => {
     await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
