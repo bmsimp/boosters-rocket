@@ -12,7 +12,7 @@ import { E2E_EMAIL, emailTokenHash } from "../tests/e2e/email-seed";
 import { E2E_SIGNIN, deviceTokenHash } from "../tests/e2e/signin-seed";
 import { hashPassword } from "better-auth/crypto";
 import { E2E_DETAILS } from "../tests/e2e/details-seed";
-import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE } from "../tests/e2e/messages-seed";
+import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE, E2E_SCHEDULED } from "../tests/e2e/messages-seed";
 import { storeClubFiles } from "../tests/e2e/club-files-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
 import { storeLent } from "../tests/e2e/lent-seed";
@@ -117,6 +117,9 @@ async function main() {
   await sql`INSERT INTO message (id, posted_by) VALUES (${E2E_MESSAGE.id}, ${staff!.id})`;
   await sql`INSERT INTO message_version (message_id, n, title, body) VALUES (${E2E_MESSAGE.id}, 1, ${E2E_MESSAGE.title},
           ${sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Practice is on Tuesdays and Thursdays at 4." }] }] })})`;
+  // One scheduled for months ahead (issue #278): staff pages open it, and no parent page shows it.
+  await sql`INSERT INTO message_scheduled (id, written_by, title, body, audience, email, file_ids, post_at) VALUES (${E2E_SCHEDULED.id}, ${staff!.id}, ${E2E_SCHEDULED.title},
+          ${sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: E2E_SCHEDULED.text }] }] })}, 'everyone', false, '{}', now() + interval '200 days')`;
 
   // The club's files (issue #342), the same for every family: no family's data.
   await storeClubFiles(sql, String(staff!.id));

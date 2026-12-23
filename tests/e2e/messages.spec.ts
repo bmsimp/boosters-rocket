@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
 import { parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
-import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE } from "./messages-seed";
+import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE, E2E_SCHEDULED } from "./messages-seed";
 
 /**
  * Club messages end to end (docs/superpowers/specs/2026-11-23-club-messages-design.md, section 13), on a phone and on a
@@ -14,6 +14,8 @@ import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE } from "./messages-seed";
  * sideways scrolling. Then a message for a group (issue #400): the counts follow the ticks, Zelda reads the one for her
  * student's group, and the one for another family's group is nowhere for her. And a message to one family (issue #277):
  * from the family's page, for Zelda's own to read, while the seeded one to another family is nowhere for her.
+ * And a scheduled one (issue #278): refused for a time that has passed, listed for staff and nowhere for Zelda, changed,
+ * and then posted from its edit with Now, or deleted.
  *
  * Both passes read one seed, so each posts a message of its own, by a title naming its pass, and leaves the seed as it
  * found it: the club's email switch is turned on for the spec and put back, and the message, deleted by the journey
@@ -26,6 +28,7 @@ const SWITCH = "messages.email_allowed";
 
 let switchBefore: unknown;
 let made: string[] = [];
+let scheduled: string[] = [];
 let madeGroup: string | null = null;
 test.beforeAll(async () => {
   const [row] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = ${SWITCH}`;
@@ -36,6 +39,8 @@ test.beforeAll(async () => {
 test.afterEach(async () => {
   for (const id of made) await removeMessage(id);
   made = [];
+  for (const id of scheduled) await sql`DELETE FROM message_scheduled WHERE id = ${id}`;
+  scheduled = [];
   if (madeGroup) {
     await sql`DELETE FROM club_group_member WHERE group_id = ${madeGroup}`;
     await sql`DELETE FROM club_group WHERE id = ${madeGroup}`;
@@ -322,7 +327,10 @@ test("staff message one family from its page, and no other family can find it", 
   await expect(staff).toHaveURL(new RegExp(`/staff/messages/new\\?family=${mine!.id}$`));
   await expect(editorOf(staff)).toBeVisible();
   await expect(staff.getByText(/^For the .+$/)).toBeVisible();
-  await expect(staff.getByRole("radio")).toHaveCount(0);
+  // Who it is for is fixed: the one choice left is when it posts.
+  await expect(staff.getByRole("group", { name: "Who it's for" })).toHaveCount(0);
+  await expect(staff.getByRole("radio")).toHaveCount(2);
+  await expect(staff.getByRole("group", { name: "When to post" }).getByRole("radio")).toHaveCount(2);
   await expect(staff.getByText(/^This goes to \d+ parents? in the .+\.$/)).toBeVisible();
   await expect(staff.getByRole("checkbox", { name: "Also email this family" })).toBeChecked();
   await checked(staff, "/staff/messages/new, for one family");
@@ -354,6 +362,79 @@ test("staff message one family from its page, and no other family can find it", 
   await expect(staff.getByRole("heading", { level: 1 })).toHaveText("Deleted message");
   await staff.goto("/staff/messages");
   await expect(staff.getByRole("row").filter({ hasText: "One family" }).first()).toBeVisible();
+
+  await staff.context().close();
+  await parent.context().close();
+});
+
+test("staff schedule a message, no parent can find it, and it posts from its edit or is deleted", async ({ browser, baseURL, viewport }, info) => {
+  test.setTimeout(90_000); // six pages checked with axe, one after another
+  const staff = await signedIn(browser, "staff", baseURL, viewport);
+  const parent = await signedIn(browser, "parent", baseURL, viewport);
+  const title = `Call time on Saturday (${info.project.name})`;
+  const day = (ahead: number) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
+  const idOf = () => new URL(staff.url()).pathname.split("/").pop()!;
+
+  await staff.goto("/staff/messages/new");
+  await expect(editorOf(staff)).toBeVisible();
+  await expect(staff.getByRole("radio", { name: "Now", exact: true })).toBeChecked();
+  await staff.getByLabel("Title", { exact: true }).fill(title);
+  await editorOf(staff).click();
+  await staff.keyboard.type("Be in the band room by 7.");
+  await staff.getByRole("radio", { name: "At a day and time", exact: true }).check();
+  await staff.getByLabel("Day", { exact: true }).fill(day(-2));
+  await staff.getByLabel("Time", { exact: true }).fill("08:00");
+  const send = staff.getByRole("button", { name: "Schedule message", exact: true });
+  await send.click();
+  await expect(staff.getByText("That time has passed. Choose a later one.")).toBeVisible();
+  await expect(staff.getByLabel("Title", { exact: true })).toHaveValue(title);
+  await expect(editorOf(staff)).toContainText("Be in the band room by 7.");
+  await checked(staff, "/staff/messages/new, scheduled");
+  await staff.getByLabel("Day", { exact: true }).fill(day(20));
+  await send.click();
+  await expect(staff).toHaveURL(/\/staff\/messages\/scheduled\/[0-9a-f-]{36}$/);
+  const id = idOf();
+  scheduled.push(id);
+  await expect(staff.locator("main")).toContainText(/Posts \w+, .+, 8:00 am/);
+  await checked(staff, "/staff/messages/scheduled/[id]");
+  await staff.goto("/staff/messages");
+  await expect(staff.getByRole("list", { name: "Scheduled messages" }).locator(".list-row").filter({ hasText: title })).toContainText("Posts ");
+  await checked(staff, "/staff/messages, with Scheduled");
+
+  await parent.goto("/messages");
+  for (const words of [title, E2E_SCHEDULED.title]) await expect(parent.locator("main")).not.toContainText(words);
+  expect((await parent.goto(`/messages/${id}`))?.status()).toBe(404);
+
+  await staff.goto(`/staff/messages/scheduled/${id}/edit`);
+  await expect(editorOf(staff)).toContainText("Be in the band room by 7.");
+  await expect(staff.getByLabel("Day", { exact: true })).toHaveValue(day(20));
+  await staff.getByLabel("Time", { exact: true }).fill("09:30");
+  await checked(staff, "/staff/messages/scheduled/[id]/edit");
+  await staff.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(staff.locator("main")).toContainText("9:30 am");
+
+  await staff.getByRole("link", { name: "Edit", exact: true }).click();
+  await expect(editorOf(staff)).toBeVisible();
+  await staff.getByRole("radio", { name: "Now", exact: true }).check();
+  await staff.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(staff).toHaveURL(/\/staff\/messages\/[0-9a-f-]{36}$/);
+  made.push(idOf());
+  expect((await staff.goto(`/staff/messages/scheduled/${id}`))?.status()).toBe(404);
+  await parent.goto("/messages");
+  await expect(parent.locator(".list-row").filter({ hasText: title })).toBeVisible();
+
+  // One of its own to delete, put in as a schedule leaves it.
+  const [other] = await sql<{ id: string }[]>`INSERT INTO message_scheduled (written_by, title, body, audience, email, file_ids, post_at)
+    VALUES (${E2E_MESSAGE.posterId}, ${`Not after all (${info.project.name})`}, ${sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hold on." }] }] })}, 'everyone', false, '{}', now() + interval '9 days') RETURNING id`;
+  scheduled.push(other!.id);
+  await staff.goto(`/staff/messages/scheduled/${other!.id}`);
+  await staff.getByRole("button", { name: "Delete this scheduled message" }).click();
+  const dialog = staff.getByRole("dialog");
+  await expect(dialog).toContainText("It won't post, and it can't be brought back.");
+  await checked(staff, "/staff/messages/scheduled/[id], asking to delete");
+  await dialog.getByRole("button", { name: "Delete this scheduled message" }).click();
+  await expect(staff).toHaveURL(/\/staff\/messages$/);
+  await expect(staff.locator("main")).not.toContainText(`Not after all (${info.project.name})`);
 
   await staff.context().close();
   await parent.context().close();

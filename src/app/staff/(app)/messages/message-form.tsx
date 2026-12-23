@@ -10,7 +10,7 @@ import { checkBody, hasContent, NO_BODY, type MessageBody } from "@/lib/messages
 import { fileSizeWords, MESSAGE_FILE_MAX_BYTES, MESSAGE_FILE_WORDS, MESSAGE_FILES_MAX, type MessageFileType } from "@/lib/messages/file-types";
 import { FILE_ACCEPT, PICTURE_ACCEPT } from "@/lib/files/types";
 import { GroupTicks, reachOf, type GroupOffer } from "../group-ticks";
-import { editMessageAction, postMessageAction, removeHeldFileAction } from "./actions";
+import { editMessageAction, postMessageAction, removeHeldFileAction, saveScheduledAction, scheduleMessageAction } from "./actions";
 import { STAFF_UPLOAD_HREF, staffFileHref, staffFileIdOf } from "./paths";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -45,22 +45,31 @@ async function uploadTo(href: string, file: File): Promise<{ ok: true; message: 
  * (`emailTo`), said beside its box, ticked: "Also email families" for a post, "Email families about this change" for
  * an edit. For a message to one family (`toFamily`), that family's name stands where the choice would be, and the
  * counts are its own.
+ *
+ * A new message posts now or at a day and time on the club's clock (`When to post`). `scheduled` is one not posted yet,
+ * being edited: the same form filled in, everything but its one family still open to change; choosing Now posts it. A
+ * posted message's edit is never scheduled.
  */
-export function MessageForm({ emailTo, post, toFamily, edit }: {
+export function MessageForm({ emailTo, post, toFamily, edit, scheduled }: {
   /** The addresses a message for everyone would be emailed to, or an edit's own message; null leaves the box out. */
   emailTo: number | null;
+  scheduled?: { id: string; title: string; body: MessageBody; files: FormFile[]; audience: "everyone" | "groups" | "family"; groupIds: string[]; email: boolean; day: string; time: string };
 } & ({ post: { families: number; groups: MessageGroupOffer[]; mayAddGroup: boolean }; toFamily?: undefined; edit?: undefined }
   | { toFamily: { id: string; words: string; parents: number }; post?: undefined; edit?: undefined }
   | { edit: { messageId: string; title: string; body: MessageBody; files: FormFile[]; isFor: string; toFamily: boolean }; post?: undefined; toFamily?: undefined })) {
   const router = useRouter();
-  const [title, setTitle] = useState(edit?.title ?? "");
-  const [files, setFiles] = useState<FormFile[]>(edit?.files ?? []);
+  const [title, setTitle] = useState(edit?.title ?? scheduled?.title ?? "");
+  const [files, setFiles] = useState<FormFile[]>(edit?.files ?? scheduled?.files ?? []);
   const [outcome, setOutcome] = useState<Done | null>(null);
   const [saving, startSaving] = useTransition();
   const [uploading, setUploading] = useState(false);
-  const [email, setEmail] = useState(emailTo !== null);
-  const [audience, setAudience] = useState("everyone");
-  const [ticked, setTicked] = useState<string[]>([]);
+  const [email, setEmail] = useState(scheduled ? scheduled.email : emailTo !== null);
+  const [audience, setAudience] = useState<string>(scheduled?.audience ?? "everyone");
+  const [ticked, setTicked] = useState<string[]>(scheduled?.groupIds ?? []);
+  const [when, setWhen] = useState(scheduled ? "later" : "now");
+  const [day, setDay] = useState(scheduled?.day ?? "");
+  const [time, setTime] = useState(scheduled?.time ?? "");
+  const later = when === "later";
   const groups = post?.groups ?? [];
   const forGroups = audience === "groups";
   const outcomeRef = useRef<HTMLDivElement>(null);
@@ -74,6 +83,7 @@ export function MessageForm({ emailTo, post, toFamily, edit }: {
     if (file.size > MESSAGE_FILE_MAX_BYTES) return [`${file.name.slice(0, 200)} is over 10 MB. Make it smaller, or share it another way.`];
     const q = new URLSearchParams({ name: file.name });
     if (edit) q.set("message", edit.messageId);
+    if (scheduled) q.set("scheduled", scheduled.id);
     const r = await safely(() => uploadTo(`${STAFF_UPLOAD_HREF}?${q}`, file), failed, { press: false }); // an upload, never queued behind a page; several go one after another
     if (!r.ok) return r.errors;
     const added: FormFile = { ...r.file, held: true };
@@ -136,9 +146,15 @@ export function MessageForm({ emailTo, post, toFamily, edit }: {
         const r = await safely(() => editMessageAction(edit.messageId, draft), failed);
         if (r.ok) router.push(`/staff/messages/${edit.messageId}`); else say(r);
       } else {
-        const r = await safely(() => postMessageAction(toFamily ? { ...draft, audience: "family", groupIds: [], familyId: toFamily.id }
-          : { ...draft, audience, groupIds: forGroups ? ticked : [] }), failed);
-        if (r.ok) router.push(`/staff/messages/${r.id}`); else say(r);
+        const full = { ...draft, ...(toFamily ? { audience: "family", groupIds: [], familyId: toFamily.id } : { audience, groupIds: forGroups ? ticked : [] }), ...(later ? { day, time } : {}) };
+        if (scheduled) {
+          // With no box shown the choice isn't sent, and the one saved with it stays.
+          const r = await safely(() => saveScheduledAction(scheduled.id, { ...full, email: emailTo === null ? undefined : email, postNow: !later }), failed);
+          if (r.ok) router.push(r.posted ? `/staff/messages/${r.id}` : `/staff/messages/scheduled/${r.id}`); else say(r);
+        } else {
+          const r = await safely(() => (later ? scheduleMessageAction(full) : postMessageAction(full)), failed);
+          if (r.ok) router.push(later ? `/staff/messages/scheduled/${r.id}` : `/staff/messages/${r.id}`); else say(r);
+        }
       }
     });
   }
@@ -154,7 +170,7 @@ export function MessageForm({ emailTo, post, toFamily, edit }: {
     <form className="stack message-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <TextInput id="msg-title" label="Title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} hint="Up to 120 characters." />
       <RichTextEditor ref={bodyRef} id="msg-body" label="Message" hint="Some words or a picture. Headings, bold, italic, underline, lists, links and pictures (select one to describe it)."
-        initial={edit?.body ?? null}
+        initial={edit?.body ?? scheduled?.body ?? null}
         pictures={{ fileHref: staffFileHref, idOf: staffFileIdOf, upload: uploadPicture, onError: onPictureError, accept: PICTURE_ACCEPT }} />
       <Field id="msg-files" label="Files" hint={`PDF, Word, Excel, PowerPoint or pictures, up to 10 MB each and ${MESSAGE_FILES_MAX} in all, pictures in the message included.`}>
         {(aria) => <input type="file" multiple accept={FILE_ACCEPT} className="file-input" disabled={uploading} {...aria}
@@ -189,13 +205,23 @@ export function MessageForm({ emailTo, post, toFamily, edit }: {
       )}
       {forGroups && <GroupTicks id="msg" groups={groups} ticked={ticked} onChange={setTicked} />}
       {edit && <p>This message is for {edit.isFor}. You can&apos;t change who it&apos;s for.</p>}
+      {!edit && (
+        <ChoiceGroup name="msg-when" legend="When to post" cols={1} value={when} onChange={setWhen} options={[
+          { value: "now", label: "Now" }, { value: "later", label: "At a day and time" }]} />
+      )}
+      {!edit && later && (
+        <div className="when-fields">
+          <TextInput id="msg-day" label="Day" type="date" required value={day} onChange={(e) => setDay(e.target.value)} />
+          <TextInput id="msg-time" label="Time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
+        </div>
+      )}
       {emailTo !== null && (
         <Checkbox id="msg-email" label={emailLabel} checked={email} onChange={(e) => setEmail(e.target.checked)} hint={emailHint} />
       )}
 
       {outcome && <ActionOutcome state={outcome} ref={outcomeRef} />}
       <div className="row-actions">
-        <Button type="submit" busy={saving} aria-disabled={uploading || undefined}>{edit ? "Save changes" : "Post"}</Button>
+        <Button type="submit" busy={saving} aria-disabled={uploading || undefined}>{edit || (scheduled && later) ? "Save changes" : later ? "Schedule message" : "Post"}</Button>
       </div>
       {toFamily && <p className="hint">{`This goes to ${toFamily.parents} ${toFamily.parents === 1 ? "parent" : "parents"} in ${toFamily.words}.`}</p>}
       {post && <p className="hint" aria-live="polite">{`This goes to ${families} ${families === 1 ? "family" : "families"}.`}</p>}

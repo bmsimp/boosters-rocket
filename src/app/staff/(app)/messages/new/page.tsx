@@ -3,35 +3,31 @@ import { requireStaffPage, type StaffCtx } from "@/lib/guards";
 import { writeAudit } from "@/lib/audit/log";
 import { familyRecordAt } from "@/lib/families/address";
 import { oneFamily } from "@/lib/messages/family-words";
-import { FAMILY_PERMISSION, familiesReached, familyToMessage, seesOneFamily } from "@/lib/messages/staff";
-import { emailReach, familyReach, groupAddresses } from "@/lib/messages/mail";
-import { groupChoices } from "@/lib/groups/groups";
-import { can } from "@/lib/permissions/effective";
+import { FAMILY_PERMISSION, familyToMessage, seesOneFamily } from "@/lib/messages/staff";
+import { familyReach } from "@/lib/messages/mail";
 import { Card, PageHeader } from "@/app/components/ui";
 import { familyPage } from "../../family-pages";
+import { formChoices } from "../form-choices";
 import { MessageForm } from "../message-form";
 
 export const metadata = { title: "New message" };
 export const dynamic = "force-dynamic";
 
 /**
- * A new message: its title, its body in the rich editor, its pictures and files, who it's for, and Post. With `?family=`,
+ * A new message: its title, its body in the rich editor, its pictures and files, who it's for, when it posts, and Post or Schedule message. With `?family=`,
  * from Message this family on a family's page, it is for that family alone (toOneFamily()); the choice here never offers one.
  */
 export default async function NewMessagePage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireStaffPage("Messages.Post.ReadWrite");
   const asked = ((await searchParams) ?? {}).family;
   if (asked !== undefined) return toOneFamily(ctx, asked);
-  const [families, emailTo, choices] = await Promise.all([familiesReached(), emailReach(), groupChoices()]);
-  const addresses = emailTo === null ? null : await groupAddresses();
-  const groups = choices.map((g) => ({ ...g, addresses: addresses?.get(g.id) ?? [] }));
-  const mayAddGroup = can(ctx.effective, "Calendar.Groups.ReadWrite") && can(ctx.effective, "Roster.Read");
+  const choices = await formChoices(ctx);
   return (
     <main className="wrap single">
       <PageHeader title="New message" back={{ href: "/staff/messages", label: "Back to Messages" }}
-        lede="Families read it in the portal. You can edit it later, but not who it's for." />
+        lede="Families read it in the portal. Once it posts, you can edit it, but not who it's for." />
       <Card>
-        <MessageForm emailTo={emailTo} post={{ families, groups, mayAddGroup }} />
+        <MessageForm {...choices} />
       </Card>
     </main>
   );

@@ -59,7 +59,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Dues paid online | 10 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
-| **All** | **410** | **6** | **3** | **22** | **9** |
+| Scheduled messages | 10 | 0 | 0 | 0 | 0 |
+| **All** | **420** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -861,7 +862,7 @@ service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Squa
 
 ## Messages to one family
 
-`docs/superpowers/specs/2026-12-21-messages-next-design.md`, its slice 1 (issue #277); slices 2 to 5 are not built. Tests
+`docs/superpowers/specs/2026-12-21-messages-next-design.md`, its slice 1 (issue #277); slice 2 is below, and 3 to 5 are not built. Tests
 are in `tests/integration/message-family.test.ts` unless another is named.
 
 | # | Requirement | State | Proof |
@@ -876,6 +877,24 @@ are in `tests/integration/message-family.test.ts` unless another is named.
 | MF.8 | Its email says "for your family."; every other email is byte for byte what it was | Built | `src/lib/email-templates/catalog.ts`; `tests/unit/mail-messages.test.ts`, `tests/unit/mail-templates.test.ts` |
 | MF.9 | A staff read is audited with the family before anything is shown; post, edit and delete carry the family's id, and no row what the message says | Built | `src/app/staff/(app)/messages/family-read.ts`; "is for that family, listed and titled by its name…" |
 | MF.10 | An Admin's delete clears the family from the row; staff then read "One family" | Built | `deleteMessage()`; "clears the family from the row, names none after…" |
+
+## Scheduled messages
+
+`docs/superpowers/specs/2026-12-21-messages-next-design.md`, section 4, its slice 2 (issue #278). Tests are in
+`tests/integration/message-scheduled.test.ts` unless another is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| MS.1 | Kept apart in a table of its own until it posts: additive, and kept by the clean-up with its files | Built | `drizzle/0109_message_scheduled.sql`; "keeps it with its groups…"; `cleanup.test.ts` "message files: one saved with a scheduled message…" |
+| MS.2 | No parent page or file route shows one, its own family's included | Built | `parent-isolation.test.ts` "opens nothing of a scheduled message…" and every page's check; `tests/e2e/parent-session.spec.ts` |
+| MS.3 | When to post: Now, or a day and time on the club's clock, refused once passed or over a year away; every check a post makes | Built | `checkWhen()`; "is held to every check a post is…", "reads the day and time on the club's clock…"; `tests/e2e/messages.spec.ts` |
+| MS.4 | The Scheduled card above the posted messages, those that didn't post first; left out when there are none | Built | `src/app/staff/(app)/messages/page.tsx`; "lists what is scheduled above what has posted…" |
+| MS.5 | Edit for its writer alone, Delete for its writer and an Admin, asked again by the server | Built | "is its writer's alone to edit…", "lets its writer change everything…" |
+| MS.6 | Its files: past the 24-hour clean-up, not in a new message's ten, in the writer's 100 MB, no other form's to take | Built | "are no other form's to take or remove…", "leave a new message its ten…", "outlive the daily clean-up…" |
+| MS.7 | The worker posts it once, as its writer, with its email and push in one transaction, before the steps that send them | Built | `postScheduled()`, `src/lib/jobs/runner.ts`; "posts one at its time…", "is a step of the wake…", "posts once when two wakes come…", "refuses an edit and a delete…" |
+| MS.8 | Read again when it is time: who may post, its groups or family, the club's email switch, and a day's lateness | Built | "stops with the reason that holds…", "posts without email…", "posts at exactly 24 hours late…", "tries one that failed again…" |
+| MS.9 | One that didn't post says why, on the staff home too, until its writer picks a new time or it is deleted | Built | `src/app/staff/(app)/today.tsx`; "stops with the reason that holds…", "waits again once its writer picks a new time" |
+| MS.10 | One to a single family is there only for staff who may message one, its writer included, and stays to that family | Built | "is there only for staff who may message one family…" |
 
 ## What is partly built or missing, and what it would take
 

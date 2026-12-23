@@ -73,7 +73,7 @@ themselves.
   club that turns lending on keeps a list of the uniforms and instruments it lends (since 2026-12-22).
 - Not v1: medical forms, student logins.
 - Since v1: **messages**. Staff post news to every family, to chosen groups of students or to one family,
-  and parents read it in the portal, with an email and a notification for those who get them. Staff post,
+  at once or at a day and time they choose, and parents read it in the portal, with an email and a notification for those who get them. Staff post,
   parents read: there are no replies. A message to one family is for its guardians and for the staff who may
   message one family.
 - Since v1: a few **health details** a guardian writes for trips, off until a lawyer has answered the

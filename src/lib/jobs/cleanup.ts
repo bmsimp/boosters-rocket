@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { absenceMail, backupRequest, calendarMail, clubEvent, eventAbsence, eventAttendance, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storeOrder, storeOrderAddress, storeOrderMail, storePhoto, writeQueue } from "@/lib/db/schema";
+import { absenceMail, backupRequest, calendarMail, clubEvent, eventAbsence, eventAttendance, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storeOrder, storeOrderAddress, storeOrderMail, storePhoto, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { RATE_LIMITS, type RateLimitKind } from "@/lib/parents/rate-limit";
 import { ATTENDANCE_DAYS, LIST_DAYS } from "@/lib/calendar/absence-rules";
@@ -140,6 +140,8 @@ export const KEPT_TABLES: Record<string, string> = {
   audit_log: "append-only",
   message: "club messages: what staff posted, kept, a deleted one's row too (its content erased) so the staff list says who deleted it",
   message_group: "club messages: the groups a message is for, kept with it",
+  message_scheduled: "club messages: one written to post later, gone when it posts or staff delete it; one that didn't post waits for staff",
+  message_scheduled_group: "club messages: the groups a scheduled message is for, gone with it",
   message_version: "club messages: every saved state of a message, never changed; an Admin's delete erases them",
   club_file: "the club files every family can open: kept until staff replace or remove one",
   message_version_file: "club messages: which files each version has",
@@ -216,7 +218,8 @@ export function describeCleanup(c: CleanupCounts): string {
  * - Staff roster writes that went through or were given up more than FINISHED_WRITES_DAYS ago. Waiting and stuck ones
  *   stay until they finish.
  * - A file uploaded for a message and never posted, still held by whoever uploaded it, older than
- *   HELD_MESSAGE_FILE_HOURS: a post or an edit takes up only the files its form holds now. A posted file stays.
+ *   HELD_MESSAGE_FILE_HOURS: a post or an edit takes up only the files its form holds now. A posted file stays, and so
+ *   does one saved with a scheduled message, until that posts or is deleted.
  * - A photo uploaded for a store item's form and never saved with an item, still held by whoever uploaded it, older than
  *   HELD_STORE_PHOTO_HOURS. A photo an item shows stays, and so does one an item on its way to QuickBooks waits with,
  *   however long that takes.
@@ -321,7 +324,8 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
 
   const heldMessageFiles = n(await tx.delete(messageFile).where(and(isNotNull(messageFile.heldBy),
     lt(messageFile.uploadedAt, new Date(now.getTime() - HELD_MESSAGE_FILE_HOURS * 3_600_000)),
-    notExists(tx.select({ one: sql`1` }).from(messageVersionFile).where(eq(messageVersionFile.fileId, messageFile.id))))).returning({ id: messageFile.id }));
+    notExists(tx.select({ one: sql`1` }).from(messageVersionFile).where(eq(messageVersionFile.fileId, messageFile.id))),
+    notExists(tx.select({ one: sql`1` }).from(messageScheduled).where(sql`${messageFile.id} = any(${messageScheduled.fileIds})`)))).returning({ id: messageFile.id }));
   const heldStorePhotos = n(await tx.delete(storePhoto).where(and(isNotNull(storePhoto.heldBy),
     lt(storePhoto.uploadedAt, new Date(now.getTime() - HELD_STORE_PHOTO_HOURS * 3_600_000)),
     notExists(tx.select({ one: sql`1` }).from(storeItem).where(eq(storeItem.photoId, storePhoto.id))), not(waitsWithCreate()))).returning({ id: storePhoto.id }));

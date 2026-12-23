@@ -1,5 +1,6 @@
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
+import { seesOneFamily } from "@/lib/messages/staff";
 import { MailWarning } from "./mail-warning";
 import { seesMailWarning } from "./mail-warning-rule";
 import { pluginsOn } from "@/plugins";
@@ -32,7 +33,8 @@ export default async function StaffHome() {
     <main className="wrap single staff-home">
       <PageHeader title={<>Hi, {ctx.name.split(/[ @]/)[0]}</>}
         lede={e.isAdmin ? "You're an admin, so you can open every part of the portal. Start by adding the rest of the board under Staff." : "The menu above shows what you can open."} />
-      <TodayBox plugin={[...today, ...store, ...health]} requests={can(e, "Roster.Family.ReadWrite")} forms={can(e, "Forms.Signature.Read")} shifts={can(e, "Volunteer.Event.Read")} events={can(e, "Calendar.Event.Read")} />
+      <TodayBox plugin={[...today, ...store, ...health]} requests={can(e, "Roster.Family.ReadWrite")} forms={can(e, "Forms.Signature.Read")} shifts={can(e, "Volunteer.Event.Read")} events={can(e, "Calendar.Event.Read")}
+        messages={can(e, "Messages.Post.ReadWrite") ? { oneFamily: seesOneFamily(e) } : null} />
       {seesMailWarning(e) && <MailWarning canFix={can(e, "Settings.Mail.ReadWrite")} />}
       {can(e, "Settings.SignIn.ReadWrite") && <SecretExpiryWarning />}
       <PluginWarnings warnings={warnings} />

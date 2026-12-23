@@ -364,6 +364,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/books/contact-take-in", names: "all", why: "the take-in of contact details reads every person, guardian row, family and cached customer at once (stage 3's slice 11a)" },
   { module: "@/lib/files/club-staff", names: "all", why: "staff add, replace, rename, move and remove the club files every family can open (issue #342)" },
   { module: "@/lib/messages/staff", names: "all", why: "club messages for staff: every message, staff members' held files, posts, edits and an Admin's delete (club messages, slices 2 and 4)" },
+  { module: "@/lib/messages/scheduled", names: "all", why: "scheduled messages: written by staff and in no parent read until they post, one family's among them (issue #278)" },
   { module: "@/lib/messages/mail", names: "all", why: "club messages' mail: it reads every parent's sign-in address to queue a message's email, and its results list other families' failed addresses (club messages, slice 4)" },
   { module: "@/lib/backups/download", names: "all", why: "a prepared backup holds every family's records, staff-only notes, the audit log and sealed secrets" },
   { module: "@/lib/backups/requests", names: "all", why: "asking the backup service for a backup, a download or a restore of every family's records" },

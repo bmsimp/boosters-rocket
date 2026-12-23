@@ -8,7 +8,7 @@ import { staffFileHref } from "./paths";
  * One version of a message as families see it: its body, its pictures in place, and its files listed by their names
  * with their sizes, each opened through the staff file route. Every piece of staff text is drawn as text.
  */
-export function VersionView({ version, filesLabel }: { version: StaffVersion; filesLabel: string }) {
+export function VersionView({ version, filesLabel }: { version: Pick<StaffVersion, "body" | "files">; filesLabel: string }) {
   const listed = version.files;
   return (
     <div className="message-view stack">

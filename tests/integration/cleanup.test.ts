@@ -4,7 +4,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: as
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { absenceMail, accountingLink, auditLog, backupRequest, calendarMail, clubEvent, clubMessage, eventAbsence, eventAttendance, family, familyMoney, guardianRequest, registration, registrationAsk, registrationStudent, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parentAuthenticator, parentAuthSession, parentBackupCode, parentAuthVerification, qboCallCount, parentDevice, parentEmailChange, parentSigninToken, staffSigninToken, rateLimitEvent, setting, signinCode, staffAuthSession, staffAuthUser, staffAuthVerification, storeItem, storePhoto, student, writeQueue } from "@/lib/db/schema";
+import { absenceMail, accountingLink, auditLog, backupRequest, calendarMail, clubEvent, clubMessage, eventAbsence, eventAttendance, family, familyMoney, guardianRequest, registration, registrationAsk, registrationStudent, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parentAuthenticator, parentAuthSession, parentBackupCode, parentAuthVerification, qboCallCount, parentDevice, parentEmailChange, parentSigninToken, staffSigninToken, rateLimitEvent, setting, signinCode, staffAuthSession, staffAuthUser, staffAuthVerification, storeItem, storePhoto, student, writeQueue } from "@/lib/db/schema";
 import * as schema from "@/lib/db/schema";
 import { getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
@@ -17,6 +17,7 @@ import { AUTHENTICATOR_SETUP_LIFE_MS } from "@/lib/parents/authenticator";
 import { EMAIL_CHANGE_TTL_MS } from "@/lib/parents/email-change";
 import { ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
 import { accountingOff, resetDb, seedParent, seedParentSession, seedStaff } from "../helpers/db";
+import { seedScheduled } from "../helpers/messages";
 import { addToCache, fam } from "../helpers/roster-cache";
 import { recordOfCustomer } from "../helpers/app-records";
 import { QUICKBOOKS } from "@/lib/families/ids";
@@ -368,6 +369,16 @@ describe("the daily clean-up deletes only what is past use", () => {
     expect(left).toEqual([edge, inside, posted].sort());
     for (const gone of [goneNew, goneEdit]) expect(left).not.toContain(gone);
     expect(describeCleanup({ ...NOTHING, heldMessageFiles: 2 })).toBe("Removed 2 files uploaded for messages and never posted.");
+  });
+
+  it("message files: one saved with a scheduled message stays however old, until the message is gone", async () => {
+    const sam = await seedStaff({ email: "sam@club.org" });
+    const { id, fileId } = await seedScheduled({ writtenBy: sam.id, title: "Next month", file: "list.pdf" });
+    await db.update(messageFile).set({ uploadedAt: at(-400 * DAY) });
+    expect(await clean()).toEqual(NOTHING);
+    await db.update(messageScheduled).set({ fileIds: [] }).where(eq(messageScheduled.id, id)); // no longer listed: an upload never saved
+    expect(await clean()).toEqual({ ...NOTHING, heldMessageFiles: 1 });
+    expect(await ids(db.select({ id: messageFile.id }).from(messageFile))).not.toContain(fileId);
   });
 
   it("message mail: the rows of a version saved over 90 days ago go, a second inside stay, and the message and its versions stay", async () => {

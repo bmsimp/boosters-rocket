@@ -14,7 +14,7 @@ import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { breakOutsideCalendars, E2E_OUTSIDE, openOutsideCalendars } from "./outside-calendars-seed";
-import { E2E_MESSAGE } from "./messages-seed";
+import { E2E_MESSAGE, E2E_SCHEDULED } from "./messages-seed";
 import { E2E_LENT } from "./lent-seed";
 import { shirtPng } from "./store-photo";
 import { openShop } from "./shop-seed";
@@ -102,6 +102,10 @@ import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerWithLink, portal
  *
  * And a message to one family (issue #277): the button on its page with QuickBooks and with no books, the form, the list,
  * the message, its edit and its delete question, one to a family nobody can sign in for, and a parent's message.
+ *
+ * And a scheduled message (issue #278): New message with a time and with one refused, the Scheduled card with one that
+ * didn't post, a message's page for its writer and for an Admin, one that didn't post, its edit, its delete question and
+ * the staff home's line.
  */
 // A picture test stopped partway leaves the data it changed for every test after it, so each has at least two minutes,
 // not the usual 30 seconds. A test that needs longer sets its own; none sets less.
@@ -3589,6 +3593,68 @@ test("a message to one family, for the owner to look at", async ({ page, browser
     await sql`DELETE FROM message_version WHERE message_id = ${m}`;
     await sql`DELETE FROM message WHERE id IN (${m}, ${gone})`;
     await sql`DELETE FROM family WHERE id = ${nobody}`;
+    if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
+    else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
+  }
+});
+
+/** A scheduled message (issue #278), at both widths, light and dark: nothing is scheduled; those shown are put in and taken away after. */
+test("a scheduled message, for the owner to look at", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const body = (text: string) => sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+  const [was] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = 'messages.email_allowed'`;
+  await sql`INSERT INTO setting (key, value) VALUES ('messages.email_allowed', ${sql.json({ emailAllowed: true })})
+    ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+  const [stopped, theirs, dana] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  try {
+    await sql`INSERT INTO staff_user (id, email, name, status) VALUES (${dana}, ${`dana-${dana}@example.com`}, 'Dana Reyes', 'active')`;
+    await sql`INSERT INTO message_scheduled (id, written_by, title, body, audience, email, file_ids, post_at, state, reason) VALUES
+      (${stopped}, ${E2E_MESSAGE.posterId}, 'Uniform fitting moved', ${body("Fittings are in the choir room now.")}, 'everyone', true, '{}', now() - interval '2 days', 'stopped', 'late'),
+      (${theirs}, ${dana}, 'Buses for the away game', ${body("Buses leave at 4 from the back lot.")}, 'everyone', true, '{}', now() + interval '3 days', 'waiting', null)`;
+    await page.goto("/staff/messages/new");
+    await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+    await page.getByLabel("Title", { exact: true }).fill("Buses for the away game");
+    await both("message-scheduled-now");
+    await page.getByRole("radio", { name: "At a day and time", exact: true }).check();
+    await page.getByLabel("Day", { exact: true }).fill(new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10));
+    await page.getByLabel("Time", { exact: true }).fill("08:00");
+    await page.getByRole("textbox", { name: "Message", exact: true }).click();
+    await page.keyboard.type("Buses leave at 4 from the back lot.");
+    await both("message-scheduled-new");
+    await page.getByRole("button", { name: "Schedule message", exact: true }).click();
+    await expect(page.getByText("That time has passed. Choose a later one.")).toBeVisible();
+    await both("message-scheduled-refused");
+    await page.goto("/staff/messages");
+    await expect(page.getByText("Didn't post: the portal was off at that time.")).toBeVisible();
+    await both("message-scheduled-list");
+    await page.goto(`/staff/messages/scheduled/${E2E_SCHEDULED.id}`);
+    await expect(page.getByRole("link", { name: "Edit", exact: true })).toBeVisible();
+    await both("message-scheduled-writer");
+    await page.goto(`/staff/messages/scheduled/${theirs}`);
+    await expect(page.getByText("Only Dana Reyes, who wrote it, can edit it.")).toBeVisible();
+    await both("message-scheduled-admin");
+    await page.getByRole("button", { name: "Delete this scheduled message" }).click();
+    await expect(page.getByText("It won't post, and it can't be brought back.")).toBeVisible();
+    await both("message-scheduled-delete");
+    await page.goto(`/staff/messages/scheduled/${stopped}`);
+    await expect(page.getByText("Didn't post: the portal was off at that time.")).toBeVisible();
+    await both("message-scheduled-stopped");
+    await page.goto(`/staff/messages/scheduled/${E2E_SCHEDULED.id}/edit`);
+    await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+    await both("message-scheduled-edit");
+    await page.goto("/staff");
+    await expect(page.getByText("1 scheduled message didn't post")).toBeVisible();
+    await both("message-scheduled-home");
+  } finally {
+    await sql`DELETE FROM message_scheduled WHERE id IN (${stopped}, ${theirs})`;
+    await sql`DELETE FROM staff_user WHERE id = ${dana}`;
     if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
     else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
   }
