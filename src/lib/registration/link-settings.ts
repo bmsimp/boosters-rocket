@@ -31,7 +31,7 @@ function addressOf(link: StoredLink): string | null {
 
 /**
  * Registration as staff see it. `on`: a link is stored and its last day isn't past. `works`: a family opening it now gets
- * the page (nothing missing). `address` is null when the portal can no longer show the link: a new one is made instead.
+ * the page (nothing missing). `address` is null when the portal can no longer show the link, which works all the same for whoever has it: a new one is made instead.
  * `ended`: the last day of a link that has run out by itself.
  */
 export type RegistrationShown = { on: false; ended: string | null; missing: Missing[] } | { on: true; until: string; address: string | null; works: boolean; full: boolean; missing: Missing[] };
@@ -40,7 +40,7 @@ export async function registrationShown(): Promise<RegistrationShown> {
   const [link, today, missing] = await Promise.all([storedLink(), clubToday(), registrationMissing()]);
   if (!link || !linkInDate(link, today)) return { on: false, ended: link?.until ?? null, missing };
   const address = addressOf(link);
-  return { on: true, until: link.until, address, works: address !== null && missing.length === 0, full: await registrationFull(link.hash), missing };
+  return { on: true, until: link.until, address, works: missing.length === 0, full: await registrationFull(link.hash), missing };
 }
 
 /** Whether registration is on, works, and is full, for the staff home. */
