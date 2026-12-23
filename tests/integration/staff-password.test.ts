@@ -22,7 +22,7 @@ import { hashBackupCode, normalizeBackupCode } from "@/lib/parents/backup-codes"
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { hashStaffLink } from "@/lib/staff/signin/links";
-import { checkStaffSecondStep, hashStaffTriedAddress, type StaffStep } from "@/lib/staff/signin/password-signin";
+import { checkStaffPassword, checkStaffSecondStep, hashStaffTriedAddress, type StaffStep } from "@/lib/staff/signin/password-signin";
 import { SET_UP_LIFE_MS } from "@/lib/staff/signin/setup-cookie";
 import { staffSigninStands, type PasswordProof } from "@/lib/staff/signin/signin-stands";
 import { resetDb, seedGuardianInFamily, seedParent, seedProvider, seedStaff } from "../helpers/db";
@@ -182,6 +182,14 @@ describe("setting up a password and an app from the link", () => {
     expect((await finish(token, appCode(secret), cookie)).ok).toBe(true);
   });
 
+  it("what a password left waiting goes when a link is refused", async () => {
+    const { token } = await invited();
+    const { cookie } = await choose(token);
+    await db.update(staffSigninToken).set({ expiresAt: new Date(0) });
+    expect(await finish(token, "123456", cookie)).toEqual({ ok: false, errors: [COPY.linkNoGood] });
+    expect(cookieFromActions("br_staff")).toBe("");
+  });
+
   it("two presses at once make one sign-in, and a used, unknown or switched-off link is one sentence", async () => {
     const { token } = await invited();
     const { cookie, secret } = await choose(token);
@@ -283,11 +291,37 @@ describe("the email and the password", () => {
   it("takes only five of many wrong tries sent at once, and stops one IP address at 180", async () => {
     await seedStaffPassword((await seedStaff({ email: "pat@example.org" })).id);
     const all = await Promise.all(Array.from({ length: 12 }, () => staffPasswordStep("pat@example.org", "wrong one here")));
-    expect(all.filter((r) => (r.body as { error: string }).error === "rejected").length).toBeLessThanOrEqual(5);
+    expect(all.map((r) => (r.body as { error: string }).error).sort()).toEqual([...Array(7).fill("rate_limited"), ...Array(5).fill("rejected")]);
     await db.delete(rateLimitEvent);
     await db.insert(rateLimitEvent).values(Array.from({ length: RATE_LIMITS.staff_password_ip.max }, () => ({ kind: "staff_password_ip", subject: STAFF_IP, at: new Date() })));
     expect((await staffPasswordStep("pat@example.org")).body).toEqual(LIMITED);
     expect((await staffPasswordStep("pat@example.org", STAFF_PASSWORD, { ip: "203.0.113.99" })).body).toEqual({ ok: true });
+  });
+});
+
+describe("the wait for a password check", () => {
+  it("holds one check and twenty behind it however many come at once, turns the rest away uncounted, and skips one given up", async () => {
+    let open = () => {};
+    const gate = new Promise<void>((r) => { open = r; });
+    vi.mocked(verifyPassword).mockClear();
+    vi.mocked(verifyPassword).mockImplementation(async () => { await gate; return false; });
+    const given = new AbortController();
+    try {
+      let turnedAway = 0;
+      const all = Array.from({ length: 40 }, (_, i) => checkStaffPassword(`nobody${i}@example.org`, "x", null, new Date(), i === 0 ? undefined : given.signal)
+        .then((r) => { if (!r.ok && r.error === "rate_limited") turnedAway++; return r; }));
+      await vi.waitFor(() => expect(turnedAway).toBe(19), { timeout: 10_000 });
+      given.abort(); open();
+      expect((await Promise.all(all)).filter((r) => !r.ok && r.error === "rejected")).toHaveLength(21);
+      expect(vi.mocked(verifyPassword).mock.calls.length).toBeLessThanOrEqual(2);
+      expect((await db.select().from(rateLimitEvent)).filter((e) => e.kind === "staff_password_email")).toHaveLength(1);
+      expect((await audits("signin.refused")).filter((r) => (r.after as { limit?: string }).limit === "busy")).toHaveLength(1);
+    } finally { open(); vi.mocked(verifyPassword).mockReset(); vi.mocked(verifyPassword).mockImplementation((await vi.importActual<typeof import("better-auth/crypto")>("better-auth/crypto")).verifyPassword); }
+  });
+
+  it("an error in the database names no address", async () => {
+    vi.spyOn(db, "select").mockImplementationOnce(() => { throw new Error("params: pat@example.org"); });
+    await expect(checkStaffPassword("pat@example.org", "x", null)).rejects.toThrow(/^staff_password_read_failed$/);
   });
 });
 
@@ -431,6 +465,7 @@ describe("the doors stay apart, and one kind of sign-in each", () => {
     const value = cookiesSetBy(parentStep, "br_parent").split("; ").map((c) => c.slice(c.indexOf("=") + 1)).find((v) => v.length > 0)!;
     expect(value).toBeTruthy();
     expect((await staffCodeStep(appCode(theirApp.secret), { cookie: `br_staff.signin_step=${value}` })).body).toEqual(REJECTED);
+    expect((await reasons()).at(-1)!.reason).toBe("no_pending_step");
     expect(await sessions()).toEqual([]);
   });
 
@@ -439,6 +474,7 @@ describe("the doors stay apart, and one kind of sign-in each", () => {
     const quinn = await seedStaffLink((await seedStaff({ email: "quinn@example.org", status: "invited" })).id);
     const { cookie, secret } = await choose(quinn);
     expect((await staffCodeStep(appCode(secret), { cookie: `br_staff.signin_step=${cookie.split("=")[1]}` })).body).toEqual(REJECTED);
+    expect((await reasons()).at(-1)!.reason).toBe("no_pending_step");
     expect(await finish(quinn, appCode(secret), `br_staff.set_up=${step.split("=")[1]}`)).toEqual({ ok: false, errors: [COPY.appGone] });
   });
 
@@ -448,10 +484,13 @@ describe("the doors stay apart, and one kind of sign-in each", () => {
     const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
     const token = `${part({ alg: "RS256", kid: "k" })}.${part({ sub: "g", email: "pat@example.org", email_verified: true, name: "Pat" })}.c2ln`;
     vi.stubGlobal("fetch", async () => Response.json({ access_token: "a", token_type: "Bearer", expires_in: 3600, id_token: token }));
+    // Were a Google account ever on this very sign-in account, its own return would still make no session.
+    await db.insert(staffAuthAccount).values({ id: "g", accountId: "g", providerId: "google", userId: authUserId });
     const start = await postStaffDoor("/sign-in/social", { provider: "google", callbackURL: "/staff", errorCallbackURL: "/refused" });
     const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state")!;
     const back = await getStaffDoor(`/callback/google?${new URLSearchParams({ state, code: "c" })}`, { cookie: cookiesSetBy(start, "br_staff") });
     expect(await staffHome(cookiesSetBy(back, "br_staff.session_token"))).toMatch(/^\/(refused|staff\/sign-in)$/);
+    expect(await sessions()).toEqual([]);
     expect((await person(pat.id)).authUserId).toBe(authUserId);
     for (const path of ["/sign-in/email", "/sign-up/email", "/change-password", "/request-password-reset", "/reset-password", "/set-password", "/verify-password"]) expect((await postStaffDoor(path, {})).status, path).toBe(404);
   });

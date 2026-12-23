@@ -2,9 +2,16 @@
 import { headers } from "next/headers";
 import { beforeSignInAction } from "@/lib/guards";
 import { verifyStaffRegistration } from "@/lib/auth/staff-passkey-check";
+import { STAFF_SIGNIN_COPY } from "@/lib/staff/signin/copy";
 import { setUpStaffPasskey, type SetUpResult } from "@/lib/staff/signin/setup";
 import { forgetSetUp, keepSetUp, openSetUp } from "@/lib/staff/signin/setup-cookie";
 import { chooseStaffPassword, finishStaffPassword, type PasswordChosen, type PasswordSetUp } from "@/lib/staff/signin/setup-password";
+
+/** What a password's first press left in the browser goes once the set-up is done, by either way, or its link can't be used. */
+async function forgetWhenOver<R extends { ok: true } | { ok: false; errors: string[] }>(r: R): Promise<R> {
+  if (r.ok || r.errors.includes(STAFF_SIGNIN_COPY.linkNoGood)) await forgetSetUp();
+  return r;
+}
 
 /**
  * The presses of a staff set-up link's page (./set-up/[token]): actions taken with no session, whose guard is the link.
@@ -15,7 +22,7 @@ import { chooseStaffPassword, finishStaffPassword, type PasswordChosen, type Pas
  */
 export const addStaffPasskeyAction = beforeSignInAction(async (ctx, token: unknown, response: unknown): Promise<SetUpResult> => {
   const h = new Headers(await headers());
-  return setUpStaffPasskey(token, response, (answer, link) => verifyStaffRegistration(h, answer, link), { ip: ctx.ip });
+  return forgetWhenOver(await setUpStaffPasskey(token, response, (answer, link) => verifyStaffRegistration(h, answer, link), { ip: ctx.ip }));
 });
 
 /** A password, the first of its way's two presses: nothing is saved, and what it made waits sealed in this browser. */
@@ -27,7 +34,5 @@ export const chooseStaffPasswordAction = beforeSignInAction(async (ctx, token: u
 
 /** The app's first code, the second press: everything saved at once, and the backup codes answered, once. */
 export const finishStaffPasswordAction = beforeSignInAction(async (ctx, token: unknown, code: unknown): Promise<PasswordSetUp> => {
-  const r = await finishStaffPassword(token, code, (link) => openSetUp(link), { ip: ctx.ip });
-  if (r.ok) await forgetSetUp();
-  return r;
+  return forgetWhenOver(await finishStaffPassword(token, code, (link) => openSetUp(link), { ip: ctx.ip }));
 });

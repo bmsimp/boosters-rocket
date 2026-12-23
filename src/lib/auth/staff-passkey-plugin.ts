@@ -62,7 +62,7 @@ export const staffPasskeyPlugin = () => ({
     staffPortalPasswordCheck: createAuthEndpoint(STAFF_PASSWORD_PATH, {
       method: "POST", body: z.object({ email: z.string().max(MOST_STAFF_ADDRESS), password: z.string().max(MOST_STAFF_PASSWORD) }),
     }, async (ctx) => {
-      const r = await checkStaffPassword(ctx.body.email, ctx.body.password, clientIpFrom(ctx.headers ?? ctx.request?.headers ?? new Headers()));
+      const r = await checkStaffPassword(ctx.body.email, ctx.body.password, clientIpFrom(ctx.headers ?? ctx.request?.headers ?? new Headers()), new Date(), ctx.request?.signal);
       if (!r.ok) return ctx.json(r);
       setStaffStep(ctx, r.step);
       return ctx.json({ ok: true as const });

@@ -32,6 +32,8 @@ export async function openSetUp(link: string, now = new Date()): Promise<Waiting
   } catch { return null; }
 }
 
+/** Taken back, when the browser holds one: the set-up is done, by either way, or its link can't be used. */
 export async function forgetSetUp(): Promise<void> {
+  if ((await cookies()).get(nameOf()) === undefined) return;
   (await cookies()).set(nameOf(), "", attributes(0));
 }

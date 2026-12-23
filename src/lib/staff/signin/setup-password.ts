@@ -70,7 +70,7 @@ export async function finishStaffPassword(token: unknown, code: unknown, open: (
   const typed = typeof code === "string" && code.length <= MOST_STAFF_CODE ? readSecondStepCode(code) : null;
   const step = typed?.kind === "app" ? matchStaffAppCode(waiting.secret, typed.code, now) : null;
   if (step === null) return refuse("wrong_code", COPY.appCodeRejected);
-  const done = await completeStaffSetUp(link, { ip: o.ip, now }, async (tx, userId) => {
+  const done = await completeStaffSetUp(link, { ip: o.ip, now, extra: { with: "password" } }, async (tx, userId) => {
     const id = randomUUID(), sealed = sealStaffAppSecret(id, userId, waiting.secret);
     await tx.insert(staffAuthAccount).values({ id: randomUUID(), accountId: userId, providerId: "credential", userId, password: waiting.hash, createdAt: now, updatedAt: now });
     await tx.insert(staffAuthenticator).values({ id, userId, secretCiphertext: sealed.ciphertext, secretKeyId: sealed.keyId, lastUsedStep: step, createdAt: now });

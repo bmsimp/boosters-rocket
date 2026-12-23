@@ -54,7 +54,7 @@ export async function takeStaffLink(token: unknown, o: { ip: string | null; now:
  * the person bound to it and active, the link spent, their other unused links gone, and the audit row, whose words
  * `write` gives. A refusal by `write` comes before it writes anything, and changes nothing.
  */
-export async function completeStaffSetUp<T>(link: { hash: string; who: Who }, o: { ip: string | null; now: Date },
+export async function completeStaffSetUp<T>(link: { hash: string; who: Who }, o: { ip: string | null; now: Date; extra?: Record<string, unknown> },
   write: (tx: Tx, userId: string) => Promise<{ refused: { reason: string; said: string } } | { after: Record<string, unknown>; made: T }>): Promise<{ ok: true; made: T } | No> {
   const { who } = link, { now } = o;
   const out = await db.transaction(async (tx) => {
@@ -74,7 +74,7 @@ export async function completeStaffSetUp<T>(link: { hash: string; who: Who }, o:
       after: wrote.after, ip: o.ip }, tx);
     return wrote;
   });
-  return "refused" in out ? refuseSetUp(out.refused.reason, who, out.refused.said, o.ip) : { ok: true, made: out.made };
+  return "refused" in out ? refuseSetUp(out.refused.reason, who, out.refused.said, o.ip, o.extra) : { ok: true, made: out.made };
 }
 
 /**

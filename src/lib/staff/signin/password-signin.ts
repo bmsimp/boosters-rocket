@@ -36,16 +36,28 @@ NOBODYS_HASH.catch(() => undefined);
 
 /**
  * One password check at a time here, since each takes 32 MiB and one of Node's four pool threads (the parents' door keeps
- * two of its own), and at most MOST_WAITING behind it. A try that finds the wait full is turned away before anything is
- * counted or read, whatever it typed.
+ * two of its own), and at most MOST_WAITING behind it. A try that finds the wait full is turned away, whatever it typed:
+ * before anything is counted or read, and again as it joins, in the one synchronous step that takes its turn, so tries
+ * sent at once can't all slip past the first look. A try whose browser has given up is not checked.
  */
 const MOST_WAITING = 20;
 let waiting = 0, last: Promise<unknown> = Promise.resolve(), busyAuditedAt = Number.NEGATIVE_INFINITY;
-function inTurn<T>(work: () => Promise<T>): Promise<T> {
+function inTurn(work: () => Promise<boolean>, signal: AbortSignal | undefined): Promise<boolean | "gone"> | "busy" {
+  if (waiting > MOST_WAITING) return "busy";
   waiting++;
-  const mine = last.then(work).finally(() => { waiting--; });
+  const mine = last.then(async () => (signal?.aborted ? "gone" as const : work())).finally(() => { waiting--; });
   last = mine.catch(() => undefined);
   return mine;
+}
+
+/** The refusal of a full wait, audited at most once in a limit's window. */
+async function refuseBusy(ip: string | null, now: Date): Promise<Refused> {
+  if (now.getTime() - busyAuditedAt >= RATE_LIMITS.staff_password_email.windowMs) { busyAuditedAt = now.getTime(); await refused("rate_limited", "password", null, ip, { limit: "busy" }); }
+  return LIMITED;
+}
+/** A failed query's error carries its parameters (an address, a code's hash): it is thrown again as a short code, so none reaches the server's log. */
+async function quietly<T>(work: () => PromiseLike<T>, code: string): Promise<T> {
+  try { return await work(); } catch { throw new Error(code); }
 }
 
 type Who = { id: string; email: string };
@@ -61,12 +73,9 @@ async function refused(reason: string, factor: string, who: Who | null, ip: stri
  * there is none to check. A refusal keeps its place; a right password gives it back, so the person's own sign-ins never
  * use the count up. A right password answers with the step to wait in, and signs nobody in.
  */
-export async function checkStaffPassword(rawEmail: string, password: string, ip: string | null, now = new Date()): Promise<{ ok: true; step: StaffStep } | Refused> {
+export async function checkStaffPassword(rawEmail: string, password: string, ip: string | null, now = new Date(), signal?: AbortSignal): Promise<{ ok: true; step: StaffStep } | Refused> {
   if (rawEmail.length > MOST_STAFF_ADDRESS || password.length > MOST_STAFF_PASSWORD) return REJECTED;
-  if (waiting > MOST_WAITING) {
-    if (now.getTime() - busyAuditedAt >= RATE_LIMITS.staff_password_email.windowMs) { busyAuditedAt = now.getTime(); await refused("rate_limited", "password", null, ip, { limit: "busy" }); }
-    return LIMITED;
-  }
+  if (waiting > MOST_WAITING) return refuseBusy(ip, now);
   const byIp = ip === null ? "taken" : await takeRateLimit("staff_password_ip", ip, now);
   if (byIp !== "taken") {
     if (byIp === "first_refusal") await refused("rate_limited", "password", null, ip, { limit: "ip" });
@@ -78,14 +87,19 @@ export async function checkStaffPassword(rawEmail: string, password: string, ip:
     if (place.take === "first_refusal") await refused("rate_limited", "password", null, ip, { limit: "email" });
     return LIMITED;
   }
-  const [p] = await db.select({ id: staffUser.id, email: staffUser.email, status: staffUser.status, authUserId: staffUser.authUserId,
+  const [p] = await quietly(() => db.select({ id: staffUser.id, email: staffUser.email, status: staffUser.status, authUserId: staffUser.authUserId,
     credentialId: staffAuthAccount.id, hash: staffAuthAccount.password, appId: staffAuthenticator.id,
     updatedAt: sql<Date | null>`${staffAuthAccount.updatedAt}`.mapWith(staffAuthAccount.updatedAt) }).from(staffUser)
     .leftJoin(staffAuthAccount, and(eq(staffAuthAccount.userId, staffUser.authUserId), eq(staffAuthAccount.providerId, "credential")))
     .leftJoin(staffAuthenticator, eq(staffAuthenticator.userId, staffUser.authUserId))
-    .where(eq(staffUser.email, email ?? ""));
+    .where(eq(staffUser.email, email ?? "")), "staff_password_read_failed");
   const against = p?.hash ?? await NOBODYS_HASH;
-  const right = await inTurn(() => verifyPassword({ hash: against, password }).catch(() => false));
+  const right = await inTurn(() => verifyPassword({ hash: against, password }).catch(() => false), signal);
+  // Nothing was checked, so nothing was guessed: the place goes back.
+  if (right === "busy" || right === "gone") {
+    await giveBackRateLimit(place.placeId);
+    return right === "busy" ? refuseBusy(ip, now) : REJECTED;
+  }
   const at = new Date(Math.max(Date.now(), now.getTime())); // the step is timed from here, not from before the wait
   const reason = !email ? "not_an_address" : !p ? "unknown_email" : !p.hash ? "no_password" : !right ? "wrong_password"
     : p.status !== "active" ? "not_active" : !p.appId ? "no_app" : null;
@@ -120,7 +134,7 @@ export async function checkStaffSecondStep(step: StaffStep | null, typed: string
   }
   const code = readSecondStepCode(typed.slice(0, MOST_STAFF_CODE));
   const factor = code.kind === "app" ? "authenticator" : code.kind === "backup" ? "backup_code" : "second_step";
-  const out = await db.transaction(async (tx): Promise<{ proof: PasswordProof } | { reason: string; ended?: true }> => {
+  const out = await quietly(() => db.transaction(async (tx): Promise<{ proof: PasswordProof } | { reason: string; ended?: true }> => {
     const on = await holdSwitch(tx, "share");
     const [p] = await tx.select().from(staffUser).where(eq(staffUser.id, step.staffUserId)).for("update");
     const no = async (reason: string, ended?: true) => { await refused(reason, factor, p ?? null, ip, {}, tx); return { reason, ended }; };
@@ -133,7 +147,7 @@ export async function checkStaffSecondStep(step: StaffStep | null, typed: string
     await writeAudit({ actor: { door: "staff", id: p.id, label: p.email }, action: "staff.signin.second_step", targetType: "staff_user", targetId: p.id,
       after: { factor, ...("left" in taken ? { left: taken.left } : {}) }, ip }, tx);
     return { proof: { staffUserId: step.staffUserId, authUserId: step.authUserId, credentialId: step.credentialId, credentialUpdatedAt: step.credentialUpdatedAt, spent: "authenticatorId" in taken ? { authenticatorId: taken.authenticatorId } : { backupCodeId: taken.backupCodeId } } };
-  });
+  }), "staff_second_step_failed");
   if ("proof" in out || out.reason === "unreadable") await giveBackRateLimit(place.placeId);
   if ("proof" in out) return { ok: true, proof: out.proof };
   return out.ended ? { ...REJECTED, ended: true } : REJECTED;
