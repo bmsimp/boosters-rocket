@@ -8,6 +8,7 @@ import { PICTURE_TYPES } from "../pictures/picture";
 import { LOGO_BEHIND } from "../pictures/club-logo-rules";
 import { STORE_CODE_KINDS, STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
 import { CARRIERS, ITEM_SHIPS } from "../store/shipping-rules";
+import { LENT_OWNERS, LENT_SORTS, LENT_STATES } from "../lent/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -2926,4 +2927,72 @@ export const clubFile = pgTable("club_file", {
   check("club_file_position", sql`${t.position} >= 1`),
   check("club_file_revision", sql`${t.revision} >= 1`),
   check("club_file_replaced_by_with_at", sql`(${t.replacedBy} is null) = (${t.replacedAt} is null)`),
+]);
+
+/**
+ * A sort of thing the club lends to students: "Marching jacket", "Trombone"
+ * (docs/superpowers/specs/2026-12-22-lent-items-design.md, section 6; docs/agents/lent-items.md). One active item of a
+ * name, case ignored. One that was ever lent is retired (`active` false), never deleted.
+ */
+export const lentItem = pgTable("lent_item", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  sort: text("sort", { enum: LENT_SORTS }).notNull(),
+  belongsTo: text("belongs_to", { enum: LENT_OWNERS }).notNull(),
+  replacementCents: integer("replacement_cents"),   // what one costs to replace, for staff; null when they don't know
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("lent_item_active_name_uq").on(sql`lower(${t.name})`).where(sql`${t.active}`),
+  check("lent_item_name_length", sql`char_length(${t.name}) between 1 and 60`),
+  check("lent_item_sort", sql`${t.sort} in ('uniform', 'instrument', 'other')`),
+  check("lent_item_belongs_to", sql`${t.belongsTo} in ('club', 'school')`),
+  check("lent_item_replacement_cents", sql`${t.replacementCents} > 0`),
+]);
+
+/**
+ * One piece of an item, by its number: jacket 114. A number is text and is there once in an item, case ignored, a
+ * retired piece's too. Whether a piece is lent is read from its open loan and never stored here: `state` says only
+ * whether it may be lent. The note is for staff.
+ */
+export const lentPiece = pgTable("lent_piece", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  itemId: uuid("item_id").notNull().references(() => lentItem.id, { onDelete: "restrict" }),
+  number: text("number").notNull(),
+  size: text("size"),
+  serialNumber: text("serial_number"),
+  staffNote: text("staff_note"),
+  state: text("state", { enum: LENT_STATES }).notNull().default("ready"),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("lent_piece_item_number_uq").on(t.itemId, sql`lower(${t.number})`),
+  check("lent_piece_number_length", sql`char_length(${t.number}) between 1 and 20`),
+  check("lent_piece_state", sql`${t.state} in ('ready', 'set_aside', 'lost', 'retired')`),
+]);
+
+/**
+ * One piece with one student, from the day it is handed out until the loan ends. Open while `ended_on` is null, and a
+ * piece has one open loan at most. It names the student, so one who moves family takes it along. Kept for good, an
+ * undone one too.
+ */
+export const lentLoan = pgTable("lent_loan", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  pieceId: uuid("piece_id").notNull().references(() => lentPiece.id, { onDelete: "restrict" }),
+  studentId: uuid("student_id").notNull().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  lentOn: date("lent_on", { mode: "string" }).notNull(),
+  backBy: date("back_by", { mode: "string" }),
+  lentBy: uuid("lent_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  endedOn: date("ended_on", { mode: "string" }),
+  endedHow: text("ended_how", { enum: ["returned", "lost", "undone"] }),
+  endedBy: uuid("ended_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("lent_loan_open_piece_uq").on(t.pieceId).where(sql`${t.endedOn} is null`),
+  index("lent_loan_piece_ix").on(t.pieceId),
+  index("lent_loan_student_ix").on(t.studentId),
+  check("lent_loan_ended_together", sql`(${t.endedOn} is null) = (${t.endedHow} is null) and (${t.endedOn} is null) = (${t.endedBy} is null)`),
+  check("lent_loan_ended_how", sql`${t.endedHow} in ('returned', 'lost', 'undone')`),
 ]);

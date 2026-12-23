@@ -55,7 +55,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| **All** | **352** | **6** | **3** | **22** | **8** |
+| Lent items | 9 | 0 | 0 | 0 | 0 |
+| **All** | **361** | **6** | **3** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -735,6 +736,24 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 | D.1 | The roster and a group's page as a file: each active student, their family, and each guardian's name and sign-in email; phones only for `Parents.ReadWrite`; no one whose sign-in for the family has ended | Built | `src/lib/families/download.ts`, `src/app/staff/(app)/roster/download/route.ts`, `groups/[id]/download/route.ts`; `list-downloads.test.ts` "has a line for each active student…", "leaves out a guardian…", "gives phones only…", "has its active students alone…" |
 | D.2 | A requirement's progress as a file: who is done, who isn't and who is waived, with no amount; a question's answer in its own column, for the choice the page is showing; guardians only for `Roster.Read` | Built | `seasons/progress/[requirementId]/download/route.ts`; `list-downloads.test.ts` "says who is done…", "holds no amount for a payment…" |
 | D.3 | Each download checks its page's permission first, is audited with counts and no name, and never holds a staff note, a waiver's reason or a mailing address | Built | `src/app/staff/(app)/list-download.ts`; `list-downloads.test.ts` "checks the session and the page's own permission first…", "answers Not found…", "holds no staff note…" |
+
+## Lent items
+
+`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slice L1, the list (issue #365), which overrides the v1 spec's
+section 2 ("uniform and instrument inventory" not in v1). Slices L2 to L6 have no rows here yet. Tests are in `tests/`,
+named by file; those of `lent-items.test.ts` unless another is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| LI.1 | Three tables, additive; one open loan a piece, held by the database; kept at a change of company and by the clean-up (6) | Built | `drizzle/0098_lent_items.sql`; "have one open loan at most…"; `cleanup.test.ts` |
+| LI.2 | A third part on Settings, Forms, volunteering and lending; off, no menu entry, no page and no write (7) | Built | `src/lib/settings/parts.ts`, `src/lib/lent/menu.ts`; "starts off, and off is not there…"; `staff-menu.test.ts` "shows Lent items after Volunteer credit…" |
+| LI.3 | Turning lending off is refused while a piece is lent, with the count (7) | Built | `setPartInUse()`; "is turned on and off by an Admin on Settings…", "waits for a write under way before it turns off, and then sees what that write lent" |
+| LI.4 | `Lent.Items.Read` and `Lent.Items.ReadWrite`, an area of their own, neither Admin only, the second bringing the first (7) | Built | `src/lib/permissions/`; "shows the list to someone who may see it, with no button…"; `permission-words.test.ts` |
+| LI.5 | The list of items with their counts, and an item's pieces, all, lent, late or ready to lend (2) | Built | `src/app/staff/(app)/lent/`; "count each item's pieces by where they are…" |
+| LI.6 | Add pieces: "101 to 180" in one press, 200 at the most, a serial number for one alone (2) | Built | `addPieces()`; "are added 80 in one press…", "are 200 at the most…"; `lent-rules.test.ts` |
+| LI.7 | A number is never doubled within an item, case ignored, two presses at once included (6, 10) | Built | "never share a number within an item…", "never share a number when two add them at once…" |
+| LI.8 | A piece is set aside, put back in use, retired; what was never lent can be removed, what was ever lent can't (2, 6) | Built | `movePiece()`, `removePiece()`, `removeItem()`; "are set aside, put back in use and retired…", the two "never lent…" tests |
+| LI.9 | Each write's audit row in its transaction, the staff-only modules kept from parent code (7, 8) | Built | `src/lib/lent/items.ts`; the audit checks throughout; `page-guards.test.ts`, `parent-isolation.test.ts` |
 
 ## What is partly built or missing, and what it would take
 

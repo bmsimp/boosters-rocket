@@ -11,6 +11,7 @@ import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_LENT } from "./lent-seed";
 import { shirtPng } from "./store-photo";
 import { openShop } from "./shop-seed";
 import { E2E_STORE } from "./store-seed";
@@ -1129,6 +1130,40 @@ test("requirements asked of groups, for the owner to look at", async ({ page }, 
   }
 });
 
+// Lent items (slice L1 of the lent items spec): the list and Add an item; an item's pieces, all and only the late ones,
+// Add pieces, Change this item and Retire asking first; a piece set aside, one lent, and Change this piece; an item with
+// no pieces, and a retired one, at each project's width, light and dark. Nothing is saved: no press but opening is made.
+test("lent items, for the owner to look at", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const p = info.project.name, { jacket, plume, oldShako, setAside, late } = E2E_LENT;
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const [name, path, heading] of [["list", "", "Lent items"], ["item", `/${jacket}`, "Marching jacket"], ["item-late", `/${jacket}?show=late`, "Marching jacket"], ["item-empty", `/${plume}`, "Plume"],
+      ["item-retired", `/${oldShako}`, "Shako, old style"], ["piece-set-aside", `/pieces/${setAside}`, "Marching jacket 105"], ["piece-lent", `/pieces/${late}`, "Marching jacket 102"]] as const) {
+      await page.goto(`/staff/lent${path}`);
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`lent-${name}-${scheme}`, p));
+    }
+    for (const [name, path, title] of [["add-item", "?add=item", "Add an item"], ["add-pieces", `/${jacket}?add=pieces`, "Add pieces"], ["change-item", `/${jacket}?change=item`, "Change this item"], ["change-piece", `/pieces/${setAside}?change=piece`, "Change this piece"]] as const) {
+      await page.goto(`/staff/lent${path}`);
+      const drawer = page.getByRole("dialog", { name: title });
+      await expect(drawer).toBeVisible();
+      await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await page.screenshot({ path: `test-results/screenshots/lent-${name}-${scheme}-${p}.png` });
+    }
+    await page.goto(`/staff/lent/${plume}`);
+    await page.getByRole("button", { name: "Retire this item" }).click();
+    const ask = page.getByRole("dialog", { name: /^Retire/ });
+    await expect(ask).toBeVisible();
+    await ask.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/lent-retire-ask-${scheme}-${p}.png` });
+  }
+  await page.goto("/staff/season");
+  await settle(page);
+  await page.screenshot(shot("season-hub-lent", p));
+});
+
 // Groups made inactive and found by name: a group's Make this group inactive asking first (no press), its Add students
 // found by a name (`?q=`), and an inactive group's page (Jazz band, seeded inactive) with Make this group active again,
 // at each project's width. Nothing is saved: no press is ever selected but Find, which only reads.
@@ -2232,17 +2267,17 @@ test("the Family page naming a parent's other families, for the owner to look at
 });
 
 /**
- * Forms and volunteering "coming soon" (issue 214): Settings › Forms and volunteering with forms in use and volunteering
+ * Forms and volunteering "coming soon" (issue 214): Settings › Forms, volunteering and lending with forms in use and volunteering
  * coming soon, the parent's Volunteer page and Display page while it is, the staff Volunteering page's line, and the
  * parent's Forms page with forms coming soon too, at both widths. Both are put back in use after; nothing is pressed.
  */
 test("forms and volunteering coming soon, for the owner to look at", async ({ page, context }, info) => {
-  const put = (value: { forms: boolean; volunteering: boolean }) =>
+  const put = (value: { forms: boolean; volunteering: boolean; lending: boolean }) =>
     sql`INSERT INTO setting (key, value) VALUES ('parts.in_use', ${sql.json(value)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
-  await put({ forms: true, volunteering: false });
+  await put({ forms: true, volunteering: false, lending: true });
   try {
     await page.goto("/staff/settings/parts");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forms and volunteering");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forms, volunteering and lending");
     await settle(page);
     await page.screenshot(shot("parts-settings", info.project.name));
     await page.goto("/staff/volunteer");
@@ -2257,13 +2292,13 @@ test("forms and volunteering coming soon, for the owner to look at", async ({ pa
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Display");
     await settle(page);
     await page.screenshot(shot("parts-parent-display", info.project.name));
-    await put({ forms: false, volunteering: false });
+    await put({ forms: false, volunteering: false, lending: true });
     await page.goto("/forms");
     await expect(page.getByText("Forms are coming soon")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("parts-parent-forms", info.project.name));
   } finally {
-    await put({ forms: true, volunteering: true });
+    await put({ forms: true, volunteering: true, lending: true });
   }
 });
 
