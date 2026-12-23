@@ -23,8 +23,8 @@ The portal is on GitHub, CI runs on every pull request, and the proof-of-concept
 describes; it runs the portal with an Intuit sandbox company and the club's Microsoft 365 mail, but no Documenso.
 
 1. **Push the branch `parent-portal` and open a pull request into `main`.** CI runs on a pull request.
-   **Pass:** both jobs, `test` and `image`, finish green, and the `test` job's "Unit and integration tests" step ends
-   with a summary that counts every test file as passed (`Test Files  <n> passed (<n>)`).
+   **Pass:** every job finishes green, `test` and `image` among them, and the `checks` job's "Unit and integration
+   tests" step ends with a summary that counts every test file as passed (`Test Files  <n> passed (<n>)`).
    **If not:** open the failing step and copy its last screen of output to whoever maintains the portal. A test that
    failed only with a timeout is worth one "Re-run failed jobs" before anything else. The backup test runs Postgres's
    tools inside the database service's own container (`.github/workflows/ci.yml` says why); if it can't, its message

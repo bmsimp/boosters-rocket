@@ -6,7 +6,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { clientIpFrom } from "@/lib/request";
 import { MESSAGE_FILE_MAX_BYTES } from "@/lib/messages/file-types";
 import { keptName } from "@/lib/messages/files";
-import { POST_PERMISSION, uploadFile } from "@/lib/messages/staff";
+import { POST_PERMISSION, seesOneFamily, uploadFile } from "@/lib/messages/staff";
 import { isUuid } from "@/lib/seasons/ids";
 
 export const dynamic = "force-dynamic";
@@ -29,13 +29,15 @@ const tooBig = (name: string) => fail(413, `${name} is over 10 MB. Make it small
  * come from the portal's own pages (its Origin), as Next.js checks for an action. The size is refused before the body
  * is read: a Content-Length is required and must be at most 10 MB, and the bytes are counted as they arrive, so a body
  * longer than it said, or over the limit, is dropped unread. The file's checks, its hold and its audit row are
- * uploadFile()'s (src/lib/messages/staff.ts), as they were for the action. Answered as JSON, never cached.
+ * uploadFile()'s (src/lib/messages/staff.ts), as they were for the action; a message to one family, for someone who may
+ * not message one, gets the answer an id that isn't a message gets. Answered as JSON, never cached.
  */
 export async function POST(req: Request): Promise<Response> {
   const who = await getStaffIdentity();
   if (!who) return fail(403, REFUSED);
   const ip = clientIpFrom(req.headers);
-  if (!can(await effectivePermissions(who.staffUserId), POST_PERMISSION)) {
+  const effective = await effectivePermissions(who.staffUserId);
+  if (!can(effective, POST_PERMISSION)) {
     await writeAudit({ actor: { door: "staff", id: who.staffUserId, label: who.email }, action: "access.refused", permission: POST_PERMISSION, ip });
     return fail(403, REFUSED);
   }
@@ -53,7 +55,7 @@ export async function POST(req: Request): Promise<Response> {
   if (bytes === "over") return tooBig(name);
   if (bytes === "short") return fail(400, NOT_FROM_PAGE);
 
-  const r = await uploadFile({ staffUserId: who.staffUserId, actor: { door: "staff", id: who.staffUserId, label: who.email }, ip, messageId: message, name: rawName, bytes });
+  const r = await uploadFile({ staffUserId: who.staffUserId, actor: { door: "staff", id: who.staffUserId, label: who.email }, ip, oneFamily: seesOneFamily(effective), messageId: message, name: rawName, bytes });
   return answer(r.ok ? 200 : 400, r);
 }
 

@@ -5,3 +5,9 @@ export const E2E_MESSAGE = {
   posterId: "7c1d2f0e-5e2e-4000-8000-00000000e2a0",
   title: "Spring practice schedule",
 };
+
+/**
+ * A message to the Rivera family alone (issue #277), whose guardian is not Zelda: she must meet none of it anywhere
+ * (OTHER_FAMILIES in tests/e2e/parent-session.spec.ts). A fixed id, so a spec can ask for it by its address.
+ */
+export const E2E_OTHER_FAMILY_MESSAGE = { id: "7c1d2f0e-5e2e-4000-8000-00000000e2f7", title: "Marimba deposit refunded", text: "The marimba deposit went back to your card." };

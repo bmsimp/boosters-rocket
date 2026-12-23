@@ -58,7 +58,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Lent items | 14 | 0 | 0 | 0 | 1 |
 | Dues paid online | 10 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
-| **All** | **392** | **6** | **3** | **22** | **9** |
+| Messages to one family | 10 | 0 | 0 | 0 | 0 |
+| **All** | **402** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -850,6 +851,24 @@ service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Squa
 | MG.6 | Fixed once posted: an edit can't change it, and its page says who it is for (5) | Built | "never changes who it is for in an edit, whatever is sent…" |
 | MG.7 | An inactive group keeps its messages and is offered for no new one (5) | Built | "keeps an inactive group's messages…" |
 | MG.8 | Each group is read again in the post's transaction; `message.post` keeps the audience and the group ids (8, 9) | Built | "refuses no group ticked, one that isn't there…", "keeps who it is for and audits…" |
+
+## Messages to one family
+
+`docs/superpowers/specs/2026-12-21-messages-next-design.md`, its slice 1 (issue #277); slices 2 to 5 are not built. Tests
+are in `tests/integration/message-family.test.ts` unless another is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| MF.1 | One additive change: `message.family_id`, set exactly when the audience is `family`, empty once deleted | Built | `drizzle/0108_message_family.sql`; "holds a family exactly when the message is for one…" |
+| MF.2 | A permission of its own, beside posting, given by its exact name and never by a pattern; it brings the roster | Built | `src/lib/permissions/`; "are those whose role has a pattern that would cover it…"; `tests/unit/permissions/rules.test.ts`, `tests/unit/permission-words.test.ts` |
+| MF.3 | Without it, such a message is what an unknown id is on every staff page, file route, action, list and count | Built | `src/lib/messages/staff.ts`; "get for one family's message what an unknown id gets…" |
+| MF.4 | Message this family, on an active family's page with and without the books, is the only way to post one | Built | `src/app/staff/(app)/roster/[id]/message-family.tsx`; "starts from its page, with and without the books…"; `tests/e2e/messages.spec.ts` |
+| MF.5 | The post asks the permission itself and reads the family again; a forged id, a student's, an inactive family or another audience saves nothing | Built | `postMessage()`; "refuses a forged id…", "refuses an inactive family in words…" |
+| MF.6 | Only that family's guardians read it, whichever family is showing, and no other family meets it anywhere | Built | `src/lib/messages/audience.ts`; `parent-isolation.test.ts` "opens a message to one family for that family alone…"; "opens for a guardian of both families…" |
+| MF.7 | Email and push go to those guardians alone, asked again just before each goes; the push says nothing new | Built | "go to that family's guardians alone…", "don't go to a guardian whose row closed…" |
+| MF.8 | Its email says "for your family."; every other email is byte for byte what it was | Built | `src/lib/email-templates/catalog.ts`; `tests/unit/mail-messages.test.ts`, `tests/unit/mail-templates.test.ts` |
+| MF.9 | A staff read is audited with the family before anything is shown; post, edit and delete carry the family's id, and no row what the message says | Built | `src/app/staff/(app)/messages/family-read.ts`; "is for that family, listed and titled by its name…" |
+| MF.10 | An Admin's delete clears the family from the row; staff then read "One family" | Built | `deleteMessage()`; "clears the family from the row, names none after…" |
 
 ## What is partly built or missing, and what it would take
 

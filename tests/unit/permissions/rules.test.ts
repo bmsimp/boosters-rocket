@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { matches, expandRules, validatePattern, validateRules } from "@/lib/permissions/rules";
-import { GRANTABLE, ADMIN_ONLY, PERMISSIONS } from "@/lib/permissions/registry";
+import { GRANTABLE, ADMIN_ONLY, BY_NAME_ONLY, PERMISSIONS } from "@/lib/permissions/registry";
 
 const U = ["Roster.Family.Read", "Roster.Family.ReadWrite", "Roster.Student.Read", "Roster.Student.ReadWrite", "Finance.Balance.Read"] as const;
 
@@ -39,12 +39,12 @@ describe("expandRules", () => {
   it("never grants admin-only permissions, even with *", () => {
     const got = expandRules({ include: ["*"], exclude: [] });
     for (const p of ADMIN_ONLY) expect(got.has(p)).toBe(false);
-    expect(got.size).toBe(GRANTABLE.length);
+    expect(got.size).toBe(GRANTABLE.length - BY_NAME_ONLY.length);
   });
   it("never grants admin-only permissions when the universe includes them", () => {
     const got = expandRules({ include: ["*"], exclude: [] }, PERMISSIONS);
     for (const p of ADMIN_ONLY) expect(got.has(p)).toBe(false);
-    expect(got.size).toBe(GRANTABLE.length);
+    expect(got.size).toBe(GRANTABLE.length - BY_NAME_ONLY.length);
   });
   it("covers permissions added later through wildcards", () => {
     const later = [...U, "Roster.Guardian.Read"] as const;
@@ -96,6 +96,25 @@ describe("a permission's own name is a pattern", () => {
 
   it.each(["Roster.Reads", "roster.read", "Roster.Write", "Parents.Everything", "Nothing.Here", "Roster", "Read"])(
     "still rejects %j, which is no permission's name", (p) => expect(validatePattern(p)).not.toBeNull());
+});
+
+describe("a permission given only by its full name", () => {
+  it("is what sending to one family is, since a role's pattern was written before it was there", () => {
+    expect(BY_NAME_ONLY).toEqual(["Messages.Family.ReadWrite"]);
+    for (const p of BY_NAME_ONLY) expect(GRANTABLE).toContain(p);
+  });
+
+  it.each(["*", "Messages.*", "*.ReadWrite", "Messages.Family.*", "Messages.*.ReadWrite"])("%s doesn't give it, and its name beside it does", (pattern) => {
+    expect(expandRules({ include: [pattern], exclude: [] }).has("Messages.Family.ReadWrite")).toBe(false);
+    expect(expandRules({ include: [pattern, "Messages.Family.ReadWrite"], exclude: [] }).has("Messages.Family.ReadWrite")).toBe(true);
+    expect(expandRules({ include: [pattern, "Messages.Family.ReadWrite"], exclude: ["Messages.*"] }).has("Messages.Family.ReadWrite")).toBe(false);
+  });
+
+  it("is saved by name, and a pattern that covers nothing else is refused in words", () => {
+    expect(validateRules({ include: ["Messages.Family.ReadWrite"], exclude: [] })).toEqual([]);
+    expect(validateRules({ include: ["Messages.*"], exclude: [] })).toEqual([]);
+    expect(validateRules({ include: ["Messages.Family.*"], exclude: [] })).toContain("“Messages.Family.*” gives nothing: “Messages.Family.ReadWrite” is given only by its full name.");
+  });
 });
 
 describe("an Admin-only permission cannot be given through any pattern", () => {

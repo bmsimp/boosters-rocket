@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ACTION_NAMES } from "@/lib/audit/actions";
-import { ADMIN_ONLY, GRANTABLE, PERMISSIONS } from "@/lib/permissions/registry";
+import { ADMIN_ONLY, BY_NAME_ONLY, GRANTABLE, PERMISSIONS } from "@/lib/permissions/registry";
 import { expandRules } from "@/lib/permissions/rules";
 import { PERMISSION_AREAS, PERMISSION_WORDS, readTwinOf, readTwinsOf, withReadTwins } from "@/lib/permissions/words";
 import { checklistView, rulesFromChecklist } from "@/lib/permissions/checklist";
@@ -86,6 +86,16 @@ describe("every permission has words", () => {
     expect(expandRules({ include: ["*"], exclude: [] }).has("Messages.Delete.ReadWrite")).toBe(false);
   });
 
+  it("has the permission to message one family, which brings the roster and never posting", () => {
+    // Messages, what comes next, slice 1 (issue #277): the pages need posting too, which stays a tick of its own.
+    expect(GRANTABLE).toContain("Messages.Family.ReadWrite");
+    expect(PERMISSION_WORDS["Messages.Family.ReadWrite"]).toBe("Send messages to one family, and read them");
+    expect(PERMISSION_AREAS.find((a) => a.permissions.includes("Messages.Family.ReadWrite"))?.area).toBe("Messages");
+    expect(rulesFromChecklist(["Messages.Family.ReadWrite"])).toEqual({ ok: true, rules: { include: expect.arrayContaining(["Roster.Read", "Messages.Family.ReadWrite"]), exclude: [] } });
+    expect(withReadTwins(["Messages.Family.ReadWrite"]).sort()).toEqual(["Messages.Family.ReadWrite", "Roster.Read"]);
+    expect(withReadTwins(["Messages.Post.ReadWrite"])).toEqual(["Messages.Post.ReadWrite"]);
+  });
+
   it("puts every permission a role may hold in exactly one area, and no Admin-only one in any", () => {
     const listed = PERMISSION_AREAS.flatMap((a) => a.permissions);
     expect([...listed].sort()).toEqual([...GRANTABLE].sort());
@@ -147,7 +157,7 @@ describe("a role from the checklist", () => {
     expect(view.granted).toEqual(["Season.Steps.Read", "Season.Progress.Read", "Season.Progress.ReadWrite"]);
     const everything = checklistView({ include: ["*"], exclude: [] });
     expect(everything.patterns).toBe(true);
-    expect(everything.granted).toEqual([...GRANTABLE]);
+    expect(everything.granted).toEqual(GRANTABLE.filter((p) => !BY_NAME_ONLY.includes(p)));
     for (const p of ADMIN_ONLY) expect(everything.granted).not.toContain(p);
   });
 });

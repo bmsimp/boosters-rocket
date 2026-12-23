@@ -55,7 +55,7 @@ let staffN = 0;
 async function post(title = "News", text = "Hi.") {
   const staff = await seedStaff({ email: `poster${++staffN}@club.example` });
   return postMessage({ staffUserId: staff.id, actor: { door: "staff", id: staff.id, label: "staff" }, ip: null, title,
-    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }, files: [], audience: "everyone", groupIds: [] });
+    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }, files: [], audience: "everyone", groupIds: [], oneFamily: false });
 }
 
 async function twoDevices() {
@@ -195,7 +195,7 @@ describe("what is queued, and for whom", () => {
     const r = await post("First words");
     const id = (r as { id: string }).id;
     const [m] = await db.select({ postedBy: clubMessage.postedBy }).from(clubMessage).where(eq(clubMessage.id, id));
-    const who = { staffUserId: m!.postedBy, actor: { door: "staff" as const, id: m!.postedBy, label: "staff" }, ip: null };
+    const who = { staffUserId: m!.postedBy, actor: { door: "staff" as const, id: m!.postedBy, label: "staff" }, ip: null, oneFamily: false };
     const body = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
     const kinds = async () => (await db.select().from(pushSend)).map((p) => p.kind).sort();
     expect(await editMessage({ ...who, messageId: id, title: "Second words", body: body("Hi."), files: [] })).toMatchObject({ ok: true });
