@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/cents";
-import { orderWords, type OrderState } from "@/lib/store/rules";
+import { orderWords, type OrderShip, type OrderState } from "@/lib/store/rules";
 import { StatusBadge, type Tone } from "../../components/ui";
 
 /** A bag, drawn as a line icon: on the Store page's Bag button and its empty states. */
@@ -31,14 +31,14 @@ export function ItemPhoto({ photoId, big = false, from = "/store/photos" }: { ph
 export const forWords = (name: string) => `For ${name === "The family" ? "the family" : name}`;
 
 /** An order's state as a status label: its words and its tone's icon. */
-export function OrderBadge({ state, pickedUp }: { state: OrderState; pickedUp: boolean }) {
-  const w = orderWords(state, pickedUp);
+export function OrderBadge({ state, pickedUp, ship }: { state: OrderState; pickedUp: boolean; ship: OrderShip }) {
+  const w = orderWords(state, pickedUp, ship);
   return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>;
 }
 
 /** An order's state as a list row's status: its tone's icon, and its words at the start of the meta line. */
-export function orderStatus(state: OrderState, pickedUp: boolean): { tone: Tone; words: string } {
-  const w = orderWords(state, pickedUp);
+export function orderStatus(state: OrderState, pickedUp: boolean, ship: OrderShip): { tone: Tone; words: string } {
+  const w = orderWords(state, pickedUp, ship);
   return { tone: w.tone as Tone, words: w.words };
 }
 

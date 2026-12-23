@@ -17,7 +17,8 @@ in", as the sign-in release built them; and, for how the portal connects to Quic
 `docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md` (rows 8.1.5 to 8.1.9, 14.7 and 14.9); and,
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
 for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows), with its sales tax as
-`docs/superpowers/specs/2026-12-22-store-sales-tax-design.md` has it; for forms signed in
+`docs/superpowers/specs/2026-12-22-store-sales-tax-design.md` has it and its shipping as
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slice H1); for forms signed in
 the portal, `docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10); and, for students' health details,
 `docs/superpowers/specs/2026-12-21-health-details-design.md` (the H rows).
 
@@ -46,7 +47,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 59 | 3 | 3 | 3 | 3 |
+| The club store | 65 | 3 | 3 | 3 | 3 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
@@ -54,7 +55,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| **All** | **346** | **6** | **3** | **22** | **8** |
+| **All** | **352** | **6** | **3** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -605,6 +606,32 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.58 | Offered to every club on the portal's store with QuickBooks on, whatever it chose or turned on before, a store that moved once and went back too; never with QuickBooks off (9.7) | Built | `booksToMoveInto()`; `store-books-move.test.ts` "the move is offered whatever the club did before", "with QuickBooks off the move isn't offered…", "Store settings, for the portal's store with QuickBooks on" |
 | S.59 | The move's page says when a confirmed press may be running, hides an old answer when a new press starts, and keeps the answer of a move that worked (9.7) | Built | `pressUnderWay()`, `items/move/move-confirm.tsx`; `tests/e2e/store-move-answers.spec.ts`; `store-books-move.test.ts` "says the store may be moving…", "goes by the claim alone…" |
 
+### Discount codes
+
+`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slice C1. Slices C2 to C4 have no rows yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.62 | Staff make, change and end codes, with their own permission; a used code changes only its end and its limit (3) | Built | `src/lib/store/staff-codes.ts`; `store-codes.test.ts` "are checked field by field", "change in every way until an order has one…", "need their own permission" |
+| S.63 | A family's code comes off its bag, its order and what staff take at the table; one left with nothing to pay is ready at once (2, 4, 6) | Built | `discountOf()`; `tests/unit/store-rules.test.ts`; `store-codes.test.ts` "takes its money off the bag…", "makes an order with nothing left to pay…" |
+| S.64 | Uses are counted from the orders: two families can't both take the last, and an order closed unpaid gives its use back (4) | Built | `discountFor()`; `store-codes.test.ts` "two families can't both take the last one…", "an order closed unpaid gives its use back…" |
+| S.65 | Nobody pays a total they weren't shown; one answer for every code that doesn't work, with tries limited; no family sees another's code (7) | Built | `store-codes.test.ts` "is refused at checkout when it ended…", "gives every code that doesn't work the one answer…", "limits a person's tries…", "is never seen by a family…"; `parent-isolation.test.ts` |
+| S.66 | A store paid another way shows no field and no Discount codes page (9) | Built | `codesOffered()`; `store-codes.test.ts` "has no Discount codes page or menu entry…" |
+
+### Shipping
+
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slice H1 (issue #354). No installed store can charge for
+shipping yet, so a test plugin pays. The staff's sending (H2), Stripe and Square (H3) and QuickBooks (H4) have no rows yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.70 | The club turns shipping on and sets its two amounts, an Admin alone, $0.00 to $100.00 each, and only where the store can charge for it (3, 6) | Built | `saveShipping()` (`src/lib/store/shipping-staff.ts`); `store-shipping.test.ts` "an Admin alone sets the amounts…", "can't turn it on, nor see its settings, with any store the portal has today" |
+| S.71 | Staff say which items can ship and which are heavy, many at once; pickup only to start (3) | Built | `setItemShips()`; `store-shipping.test.ts` "change which items can ship, many at once…" |
+| S.72 | The family chooses pickup or shipping, offered only when the whole bag can go, and gives a US address that starts as their own (2, 7) | Built | `bagShipping()` (`src/lib/store/shipping.ts`), `checkAddress()`; `store-shipping.test.ts` "offer the choice…", "refuses to ship an item that can only be picked up…", "checks the address again on the server…", "never ships an order paid at the booster table"; `tests/unit/store-shipping-rules.test.ts` |
+| S.73 | A flat amount an order and the extra for each heavy piece, the server's own; a change since the bag was drawn refuses with the new total (4, 8) | Built | `shipCents()`, `bagStamp()`; `store-shipping.test.ts` "charges the right amount for a %s bag…", "refuses an amount or a choice the family wasn't shown…" |
+| S.74 | The address is kept with the order alone, seen by its own family alone, and gone when the order closes unpaid or 90 days after it was sent or refunded (5, 7) | Built | `store_order_address`, `removeAddressOf()`, `cleanUp()`; `store-shipping.test.ts` "keeps the address with the order alone…", "the family that placed the order, never another…", "at once when the order closes unpaid…", "at once when staff cancel the order", "90 days after the order was sent or refunded…"; `parent-isolation.test.ts` |
+| S.75 | An order to ship is never one to pick up (5) | Built | `shipOf()`, `orderWords()`, the check `store_order_ship`; `store-shipping.test.ts` "an order to ship is never one to pick up" |
+
 ## Students' health details
 
 `docs/superpowers/specs/2026-12-21-health-details-design.md` (issue #306). Tests are in `tests/integration/student-health.test.ts`
@@ -621,18 +648,6 @@ unless a row says otherwise.
 | H.7 | Sealed for the student and family, and sealed again after a change of the server's key (6) | Built | `student-health-reseal.test.ts`; "are told when a student's can't be opened…" |
 | H.8 | Deleted on the club's date, when a student is made inactive or moves, and when a guardian asks; the screens say so for every student (6) | Built | "deleting"; `tests/unit/health-forgotten.test.ts`, which finds a write that forgets |
 | H.9 | In no mail, audit row, log, export, plugin or other page (7) | Built | "is in no email, audit row, log or table but the one sealed value…"; `parent-isolation.test.ts`; `health-forgotten.test.ts`, the closed list of importers |
-
-### Discount codes
-
-`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slice C1. Slices C2 to C4 have no rows yet.
-
-| # | Requirement | State | Proof |
-|---|---|---|---|
-| S.62 | Staff make, change and end codes, with their own permission; a used code changes only its end and its limit (3) | Built | `src/lib/store/staff-codes.ts`; `store-codes.test.ts` "are checked field by field", "change in every way until an order has one…", "need their own permission" |
-| S.63 | A family's code comes off its bag, its order and what staff take at the table; one left with nothing to pay is ready at once (2, 4, 6) | Built | `discountOf()`; `tests/unit/store-rules.test.ts`; `store-codes.test.ts` "takes its money off the bag…", "makes an order with nothing left to pay…" |
-| S.64 | Uses are counted from the orders: two families can't both take the last, and an order closed unpaid gives its use back (4) | Built | `discountFor()`; `store-codes.test.ts` "two families can't both take the last one…", "an order closed unpaid gives its use back…" |
-| S.65 | Nobody pays a total they weren't shown; one answer for every code that doesn't work, with tries limited; no family sees another's code (7) | Built | `store-codes.test.ts` "is refused at checkout when it ended…", "gives every code that doesn't work the one answer…", "limits a person's tries…", "is never seen by a family…"; `parent-isolation.test.ts` |
-| S.66 | A store paid another way shows no field and no Discount codes page (9) | Built | `codesOffered()`; `store-codes.test.ts` "has no Discount codes page or menu entry…" |
 
 ## Outside calendars
 

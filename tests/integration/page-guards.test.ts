@@ -237,6 +237,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/money/items", names: "all", why: "it is the staff choice of what a payment requirement is met by" },
   { module: "@/lib/volunteer/setup", names: "all", why: "a shift's sign-up list names people of every family" },
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
+  { module: "@/lib/store/shipping-staff", names: "all", why: "whether the club ships store orders, what it charges, and which items can go (the shipping spec, slice H1)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/photo-copy", names: "all", why: "the copy of a store plugin's item photos, hidden items' too, for the worker (issue #334)" },
   { module: "@/lib/store/read-back", names: "all", why: "the read-back of every family's orders from the plugins they were paid through, for the webhook and the worker" },
@@ -734,6 +735,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/store/code-words.ts",
   "src/lib/store/states.ts",
   "src/lib/store/apply.ts",
+  "src/lib/store/shipping.ts",
+  "src/lib/store/shipping-rules.ts",
   "src/lib/calendar/audience.ts",
   // Who can't make an event (docs/superpowers/specs/2026-12-22-cant-make-it-design.md): the session family's own presses,
   // the name of the staff member an event names, and the pure rules.

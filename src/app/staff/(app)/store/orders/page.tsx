@@ -55,7 +55,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
   const orders = await storeOrdersForStaff(show.key);
   const mayChange = can(ctx.effective, "Store.Orders.ReadWrite");
   const mayOpen = can(ctx.effective, "Roster.Read");
-  const pickable = orders.filter((o) => o.state === "paid" && !o.pickedUp);
+  const pickable = orders.filter((o) => o.state === "paid" && !o.pickedUp && !o.ship);
   const atTable = mayChange && orders.some((o) => o.state === "table");
   const today = atTable ? await clubToday() : "";
   const waiting = mayChange ? orders.filter((o) => o.state === "waiting").map((o) => ({ id: o.id, familyName: o.familyName })) : [];
@@ -63,13 +63,13 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
   if (waiting.length) for (const p of await pluginsOn()) for (const [id, press] of (await p.slots["store.stuckOrders"]?.(waiting)) ?? []) stuck.set(id, press);
   const table = (
     <DataTable caption={show.caption} captionHidden rows={orders} rowKey={(o) => o.id}
-      select={mayChange && pickable.length ? { label: (o) => `${o.familyName}, ${o.items}`, when: (o) => o.state === "paid" && !o.pickedUp } : undefined} columns={[
+      select={mayChange && pickable.length ? { label: (o) => `${o.familyName}, ${o.items}`, when: (o) => o.state === "paid" && !o.pickedUp && !o.ship } : undefined} columns={[
         { key: "when", header: "Placed", cell: (o) => <LocalTime iso={o.placedAt.toISOString()} dateOnly /> },
         { key: "family", header: "Family", rowHeader: true, cell: (o) => (mayOpen ? <Link href={familyPage(o.familyId)}>{o.familyName}</Link> : o.familyName) },
         { key: "for", header: "For", cell: (o) => o.forNames },
         { key: "items", header: "Items", cell: (o) => o.items },
         { key: "total", header: "Total", numeric: true, cell: (o) => <OrderTotal totalCents={o.totalCents} tax={o.tax} discount={o.discount} /> },
-        { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
+        { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp, o.ship); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
         ...(atTable || stuck.size ? [{ key: "pay", header: "Actions", quiet: true, cell: (o: (typeof orders)[number]) => (o.state === "table" ? <TablePresses order={o} today={today} /> : stuck.get(o.id) ?? null) }] : []),
         ...(mayChange && (show.key === "picked" || show.key === "all" || orders.some((o) => o.canUndoPayment)) ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
           ? <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
