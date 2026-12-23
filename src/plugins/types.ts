@@ -628,7 +628,7 @@ export type Slots = {
   /**
    * Events from calendars outside the portal, the same for every family. It is never told who is asking, and asks the
    * outside nothing: it answers from what the plugin has stored. `items` are those that touch the days from `from` to
-   * `to`, both included; `one` is null for a key it doesn't know. Read by src/lib/calendar/outside.ts alone. Parent code.
+   * `to`, both included, their `details` left empty where they are long; `one` is null for a key it doesn't know. Read by src/lib/calendar/outside.ts alone. Parent code.
    */
   "calendar.sources": {
     items(ask: { from: string; to: string }): Promise<OutsideEvent[]>;

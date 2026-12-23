@@ -4,7 +4,6 @@ import { secretBox } from "@/lib/crypto/secret-box";
 import { db } from "@/lib/db/client";
 import { outsideCalendar, outsideCalendarEvent, outsideCalendarLeftOut, setting } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
-import { daysAfter } from "@/lib/volunteer/clock";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { seedStaff } from "./db";
 
@@ -43,9 +42,9 @@ export const NOT_SHOWN = { calendar: "District office draft", title: "Board work
 /** Every word and key no family may see. */
 export const HIDDEN_WORDS = [LEFT_OUT.title, LEFT_OUT.key, NOT_SHOWN.calendar, NOT_SHOWN.title, NOT_SHOWN.key];
 
-/** One calendar families are shown, with one of its titles left out, and one they aren't, each with an event tomorrow. */
+/** One calendar families are shown, with one of its titles left out, and one they aren't, each with an event today, a day every view of the Calendar draws. */
 export async function seedOutsideCalendars(): Promise<void> {
-  const day = daysAfter(await clubToday(), 1);
+  const day = await clubToday();
   await seedOutsideCalendar({ name: SHOWN.calendar, leftOut: [LEFT_OUT.title], events: [
     { key: SHOWN.key, title: SHOWN.title, startsOn: day, startsAt: "09:30", endsAt: "10:15", place: "Main gym", details: "Guests sign in at the front office." },
     { key: LEFT_OUT.key, title: LEFT_OUT.title, startsOn: day },

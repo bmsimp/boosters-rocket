@@ -21,7 +21,8 @@ function logFailure(plugin: string, err: unknown): void {
 
 /** As a club event's: a cancelled one stays, marked so, until its last day has passed. */
 const stillThere = (e: OutsideEvent, today: string) => !e.cancelled || e.endsOn >= today;
-const named = (e: OutsideEvent): OutsideEvent => ({ ...e, title: e.title || "No title" });
+/** A title with nothing to see in it (none, or invisible characters alone) reads "No title". */
+const named = (e: OutsideEvent): OutsideEvent => ({ ...e, title: /[^\p{C}\p{Z}]/u.test(e.title) ? e.title : "No title" });
 
 /**
  * The outside events that touch the days from `from` to `to`, the same for every family. `failed` when any source

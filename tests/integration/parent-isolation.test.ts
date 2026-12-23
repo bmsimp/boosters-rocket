@@ -341,7 +341,7 @@ describe("one family never sees another's data on a parent page", () => {
   // Outside calendars (docs/superpowers/specs/2026-12-21-outside-calendars-design.md, slice 3): on and off, every parent page
   // still shows nothing of the other family. A shown calendar's event is on Calendar and its own page alone, and what
   // staff don't show, or leave out, is on none.
-  it("shows nothing of the other family with outside calendars on, and their events on Calendar and their own page alone", async () => {
+  it("shows nothing of the other family with outside calendars on, and their events on Calendar and their own page alone", { timeout: 60_000 }, async () => {
     try {
       for (const on of [true, false]) {
         await pluginsAre("quickbooks", ...(on ? ["outside-calendars"] : []));

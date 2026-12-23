@@ -18,6 +18,7 @@ import ParentHome from "@/app/(parent)/page";
 import CalendarPage from "@/app/(parent)/calendar/page";
 import OutsideEventPage from "@/app/(parent)/calendar/outside/[key]/page";
 import { GET } from "@/app/api/calendar/[file]/route";
+import { outsideEvent, outsideEvents } from "@/lib/calendar/outside";
 import { clubToday } from "@/lib/settings/club";
 import { whenWords } from "@/lib/calendar/rules";
 import { daysAfter } from "@/lib/volunteer/clock";
@@ -63,7 +64,7 @@ describe("the outside calendars a family sees", () => {
     expect(words(grid)).toContain("Other calendars");
     const page = await shownEvent(SHOWN.key), read = words(page);
     expect(read).toContain(`From ${SHOWN.calendar}`);
-    expect(read).toContain(`${dateWords(daysAfter(today, 1))}, 9:30 am to 10:15 am`);
+    expect(read).toContain(`${dateWords(today)}, 9:30 am to 10:15 am`);
     expect(read).toContain("Main gym");
     expect(read).toContain("Guests sign in at the front office.");
     expect(read).toMatch(new RegExp(`Last read from ${SHOWN.calendar} on `));
@@ -89,6 +90,10 @@ describe("the outside calendars a family sees", () => {
     await db.update(family).set({ active: false }).where(eq(family.id, a.identity.familyId));
     for (const html of [await agenda(), await month(), await renderPage(ParentHome)]) expect(html).not.toContain(SHOWN.title);
     expect(await event(SHOWN.key)).toEqual({ notFound: true });
+    // The pages stop such a family before they ask; the readers refuse it too.
+    expect(await outsideEvents(a.identity.familyId, today, today)).toEqual({ events: [], failed: false });
+    expect(await outsideEvent(a.identity.familyId, SHOWN.key)).toBeNull();
+    expect((await outsideEvents(b.identity.familyId, today, today)).events.map((e) => e.title)).toEqual([SHOWN.title]);
   });
 
   it("are never on Home nor in either family's private link, whose file is the same with them on and off", async () => {
@@ -109,7 +114,7 @@ describe("the outside calendars a family sees", () => {
 describe("the words of an outside event", () => {
   it("are text alone: a tag or a web address in any of them is nothing to press", async () => {
     const nasty = (what: string) => `<a href="https://evil.example/${what}">${what}</a><img src=x onerror=alert(1)> https://evil.example/${what} javascript:alert(1)`;
-    const key = outsideKey("nasty"), day = daysAfter(today, 1);
+    const key = outsideKey("nasty"), day = today;
     await seedOutsideCalendar({ name: `<b>${nasty("name")}</b>`.slice(0, 120), events: [{ key, title: nasty("title"), place: nasty("place"), details: `${nasty("details")}\nSecond line`, startsOn: day, startsAt: "18:00" }] });
     for (const html of [await agenda(), await month(), await shownEvent(key)]) {
       expect(words(html)).toContain("https://evil.example/title");
@@ -122,8 +127,9 @@ describe("the words of an outside event", () => {
 
   it("say so when the calendar gives no title and no place", async () => {
     const key = outsideKey("bare");
-    await seedOutsideCalendar({ name: "Bare", events: [{ key, title: "", startsOn: daysAfter(today, 2) }] });
-    expect(words(await agenda())).toContain("No title");
+    await seedOutsideCalendar({ name: "Bare", events: [{ key, title: "", startsOn: daysAfter(today, 2) }, { key: outsideKey("unseen"), title: "\u200d\u200c", startsOn: daysAfter(today, 3) }] });
+    expect(words(await agenda()).split("No title")).toHaveLength(3);
+    expect(await shownEvent(outsideKey("unseen"))).toContain("No title</h1>");
     const page = words(await shownEvent(key));
     expect(page).toContain("No title");
     expect(page).toContain("The calendar doesn't say.");
@@ -144,18 +150,29 @@ describe("the words of an outside event", () => {
     for (const html of [await agenda(), await month()]) expect(html).not.toContain("Long gone picnic");
   });
 
-  it("place events with no end, over several days, at midnight and at noon on their own days alone", async () => {
-    const day = daysAfter(today, 1);
-    await seedOutsideCalendar({ name: "School", events: [
-      { key: outsideKey("late"), title: "Late bus", startsOn: day, startsAt: "23:30" },
-      { key: outsideKey("noon"), title: "Noon bell", startsOn: day, startsAt: "12:00" },
-      { key: outsideKey("midnight"), title: "Midnight launch", startsOn: day, startsAt: "00:00" },
-      { key: outsideKey("until"), title: "Until midnight", startsOn: day, endsOn: daysAfter(today, 2), startsAt: "20:00", endsAt: "00:00" },
-      { key: outsideKey("days"), title: "Three day fair", startsOn: day, endsOn: daysAfter(today, 3) },
-    ] });
-    const html = await agenda(), list = words(html), times = (title: string) => list.split(title).length - 1;
-    for (const title of ["Late bus", "Noon bell", "Midnight launch", "Until midnight"]) expect(times(title), title).toBe(1);
-    expect(times("Three day fair")).toBe(3);
+  it("place events with no end, over several days, at midnight and at noon on their own days alone", { timeout: 30_000 }, async () => {
+    const day = today, next = daysAfter(today, 1), last = daysAfter(today, 2);
+    const singles = { late: ["Late bus", "23:30"], noon: ["Noon bell", "12:00"], midnight: ["Midnight launch", "00:00"] } as const;
+    const events = [
+      ...Object.entries(singles).map(([key, [title, startsAt]]) => ({ key: outsideKey(key), title, startsOn: day, startsAt })),
+      { key: outsideKey("until"), title: "Until midnight", startsOn: day, endsOn: next, startsAt: "20:00", endsAt: "00:00" },
+      { key: outsideKey("days"), title: "Three day fair", startsOn: day, endsOn: last },
+    ];
+    /** The days a view draws an event under: both views mark each day with data-date. */
+    const daysOf = (html: string, key: string) => html.split('data-date="').slice(1).filter((d) => d.includes(`/calendar/outside/${outsideKey(key)}"`)).map((d) => d.slice(0, 10));
+    // One at a time: the Month folds a day's fourth item away.
+    for (const e of events) {
+      await db.delete(outsideCalendar);
+      await seedOutsideCalendar({ name: "School", events: [e] });
+      const key = Object.keys({ ...singles, until: 0, days: 0 }).find((k) => outsideKey(k) === e.key)!;
+      expect(daysOf(await agenda(), key), `${key}, Agenda`).toEqual(key === "days" ? [day, next, last] : [day]);
+      // A bar over several days is drawn once, from its first, and again only where a week turns.
+      const drawn = daysOf(await month(), key);
+      if (key === "days") expect(drawn[0], "days, Month").toBe(day);
+      else expect(drawn, `${key}, Month`).toEqual([day]);
+    }
+    await db.delete(outsideCalendar);
+    await seedOutsideCalendar({ name: "School", events });
     expect(words(await shownEvent(outsideKey("late")))).toContain(`${dateWords(day)}, 11:30 pm Where`);
     expect(words(await shownEvent(outsideKey("noon")))).toContain(`${dateWords(day)}, noon Where`);
     expect(words(await shownEvent(outsideKey("midnight")))).toContain(`${dateWords(day)}, midnight Where`);
@@ -213,7 +230,7 @@ describe("a calendar that can't be read", () => {
 
 describe("a full day in the Month", () => {
   it("keeps the club's own events before every outside one, so those fold away first", async () => {
-    const day = daysAfter(today, 1);
+    const day = today;
     await db.update(clubEvent).set({ startsOn: day, endsOn: day }).where(eq(clubEvent.id, a.calendar!.groupEventId));
     await seedOutsideCalendar({ name: "School", events: Array.from({ length: 6 }, (_, i) => ({ key: outsideKey(`full ${i}`), title: `Early bell ${i}`, startsOn: day })) });
     const html = await month(), at = (href: string) => html.indexOf(`href="${href}"`);

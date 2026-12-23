@@ -357,7 +357,7 @@ test("a calendar of 2,000 dates leaves the family's own in sight", async ({ page
   try {
     // Six all-day dates on the day of the seeded game (which has a time, so by FullCalendar's own order they'd come first).
     await addOutsideCalendar(sql, E2E_OUTSIDE.extra, "Westfield Athletics", true, Array.from({ length: 2000 }, (_, i) => (
-      { key: `e2e1${String(i).padStart(36, "0")}`, title: `Junior varsity away game ${i}`, day: i < 6 ? 2 : i % 365, place: "Westfield High School stadium", ...(i < 6 ? {} : { from: "17:00", to: "19:00" }) })));
+      { key: `e2e1${String(i).padStart(36, "0")}`, title: `Junior varsity away game ${i}`, day: i < 6 ? 2 : i % 365, place: "Westfield High School stadium", details: "Bus and gate times. ".repeat(100), ...(i < 6 ? {} : { from: "17:00", to: "19:00" }) })));
     await measure("one of 2,000 dates");
     const main = page.getByRole("main"), game = main.locator(`a[href="/calendar/${E2E_CALENDAR.game}"]`);
     await page.goto("/calendar?view=month");

@@ -16,20 +16,23 @@ const e = outsideCalendarEvent, c = outsideCalendar, out = outsideCalendarLeftOu
 const shown = (): SQL => and(isNotNull(c.shownAt), isNotNull(c.readAt),
   notExists(db.select({ one: sql`1` }).from(out).where(and(eq(out.calendarId, e.calendarId), eq(out.title, e.title)))))!;
 
-async function read(which: SQL): Promise<OutsideEvent[]> {
+async function read(which: SQL, withDetails: boolean): Promise<OutsideEvent[]> {
   const rows = await db.select({
-    key: e.key, calendar: c.name, title: e.title, place: e.place, details: e.details, startsOn: e.startsOn, endsOn: e.endsOn,
+    key: e.key, calendar: c.name, title: e.title, place: e.place, details: withDetails ? e.details : sql<string>`''`, startsOn: e.startsOn, endsOn: e.endsOn,
     allDay: e.allDay, startsAt: e.startsAt, endsAt: e.endsAt, cancelled: e.cancelled, readAt: c.readAt,
   }).from(e).innerJoin(c, eq(c.id, e.calendarId)).where(and(shown(), which))
     .orderBy(asc(e.startsOn), sql`${e.startsAt} asc nulls first`, asc(e.title), asc(e.key));
   return rows.map((r) => ({ ...r, startsAt: r.startsAt && clockOf(r.startsAt), endsAt: r.endsAt && clockOf(r.endsAt), readAt: r.readAt! }));
 }
 
-/** The events that touch the days from `from` to `to` (YYYY-MM-DD, both included), soonest first. */
-export const shownEvents = (ask: { from: string; to: string }): Promise<OutsideEvent[]> => read(and(lte(e.startsOn, ask.to), gte(e.endsOn, ask.from))!);
+/**
+ * The events that touch the days from `from` to `to` (YYYY-MM-DD, both included), soonest first. Their details are left
+ * empty: no list draws them, and a big calendar's are megabytes.
+ */
+export const shownEvents = (ask: { from: string; to: string }): Promise<OutsideEvent[]> => read(and(lte(e.startsOn, ask.to), gte(e.endsOn, ask.from))!, false);
 
 /** One event by its key (the hash parse-thread.ts makes); null for any other, and for one families aren't shown. */
 export async function shownEvent(key: string): Promise<OutsideEvent | null> {
   if (!/^[0-9a-f]{40}$/.test(key)) return null;
-  return (await read(eq(e.key, key)))[0] ?? null;
+  return (await read(eq(e.key, key), true))[0] ?? null;
 }
