@@ -18,6 +18,7 @@ import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { evidenceConsent, evidenceSigners, linksReadable, namesOf } from "@/lib/forms/evidence-names";
 import { FORMS_WORKER, requestRecords } from "@/lib/forms/requests";
 import { signingReady, type Signing } from "@/lib/forms/service";
+import { signingProvider } from "@/plugins";
 import type { SigningEvidence } from "@/plugins/types";
 import { sendOwedCopies } from "./copies";
 import { EVIDENCE_LATE_MS, nextEvidenceTry } from "./rules";
@@ -209,15 +210,16 @@ async function withdrawLeftDocuments(signing: Signing): Promise<number> {
 /**
  * For the Health page: complete forms whose evidence isn't kept yet, how many waited more than an hour, how many of
  * those last waited because QuickBooks is connected to a company other than the roster's (`otherCompany`), and any
- * hash mismatch.
+ * hash mismatch. Only the service that is on can be waited for: one turned off with copies still there brings none.
  */
 export async function evidenceHealth(now: Date = new Date()): Promise<{ waiting: number; late: number; oldestCompletedAt: Date | null; mismatches: number; otherCompany: number }> {
-  const [owed] = await db.select({ n: count(), oldest: min(signatureRequest.completedAt) }).from(signatureRequest)
-    .where(and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete")));
+  const on = (await signingProvider())?.key ?? null;
+  const awaited = and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete"), on === null ? sql`false` : eq(signatureRequest.signedIn, on));
+  const [owed] = await db.select({ n: count(), oldest: min(signatureRequest.completedAt) }).from(signatureRequest).where(awaited);
   const [late] = await db.select({ n: count() }).from(signatureRequest)
-    .where(and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete"), lte(signatureRequest.completedAt, new Date(now.getTime() - EVIDENCE_LATE_MS))));
+    .where(and(awaited, lte(signatureRequest.completedAt, new Date(now.getTime() - EVIDENCE_LATE_MS))));
   const [mismatched] = await db.select({ n: count() }).from(signedFormEvidence).where(isNotNull(signedFormEvidence.mismatchAt));
   const [elsewhere] = await db.select({ n: count() }).from(signatureRequest)
-    .where(and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete"), eq(signatureRequest.evidenceError, "other_company")));
+    .where(and(awaited, eq(signatureRequest.evidenceError, "other_company")));
   return { waiting: owed?.n ?? 0, late: late?.n ?? 0, oldestCompletedAt: owed?.oldest ?? null, mismatches: mismatched?.n ?? 0, otherCompany: elsewhere?.n ?? 0 };
 }

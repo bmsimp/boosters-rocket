@@ -132,7 +132,8 @@ has the check. Until its answer is written here, run your own.
 
 **Settings**, **Integrations**, **Documenso**, **Turn off Documenso**. The portal refuses while a form there is waiting
 for a signature, being sealed, or not yet copied into the portal, and says where to look. Signed forms stay in the
-portal. The address and the API token are kept, so it can be turned on again. Stop the `documenso` service only after
+portal. If Documenso is gone for good, **Turn off Documenso anyway**, below that, does it without waiting: signatures on
+unfinished forms are lost, and a signed form whose copy never reached the portal still counts, with no copy. The address and the API token are kept, so it can be turned on again. Stop the `documenso` service only after
 the portal says it is off.
 
 ## Trusted time on signatures (a decision for the club)

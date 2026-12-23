@@ -37,8 +37,16 @@ test("Documenso is refused off while a form waits there, then turned off, and on
     const [n] = await sql`SELECT count(*)::int AS n FROM signature_request WHERE signed_in = 'documenso' AND document_id IS NOT NULL AND state = 'waiting'`;
     if (n!.n === 1) await expect(notYet.getByRole("link", { name: "Open the form" })).toHaveAttribute("href", /^\/staff\/forms\/requests\/[0-9a-f-]{36}$/);
     else await expect(notYet.getByRole("link", { name: "Open Signed forms" })).toHaveAttribute("href", "/staff/forms");
-    await expect(page.getByRole("button", { name: "Turn off Documenso" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Turn off Documenso", exact: true })).toHaveCount(0);
     await look(page, "refused", info.project.name);
+    // The way out for a Documenso that is gone for good says what is lost; it is looked at here, never pressed.
+    await page.getByRole("button", { name: "Turn off Documenso anyway" }).click();
+    const anyway = page.getByRole("dialog", { name: "Turn off Documenso anyway?" });
+    await expect(anyway).toContainText(/Any signatures on \d+ unfinished forms? are lost/);
+    await expect(anyway.getByRole("button", { name: "Keep it on" })).toBeFocused();
+    await look(page, "anyway", info.project.name);
+    await anyway.getByRole("button", { name: "Keep it on" }).click();
+    await expect(anyway).toBeHidden();
 
     await sql`UPDATE signature_request SET state = 'declined' WHERE id = ANY(${held.map((r) => r.id)}::uuid[])`;
     await sql`UPDATE signature_request SET evidence_owed = false WHERE id = ANY(${owed}::uuid[])`;

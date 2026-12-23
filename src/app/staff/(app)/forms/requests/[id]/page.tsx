@@ -35,7 +35,8 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
   const state = cellState({ covered: true, waived: false, ready: view.ready, here: view.here, request: row });
   const there = serviceName(row.signedIn);
   // Its service is off since: Start again asks nothing of it, and leaves the declined document there.
-  const left = row.state === "declined" && (await signingProvider())?.key !== row.signedIn;
+  const off = row.signedIn !== null && row.signedIn !== "portal" && (await signingProvider())?.key !== row.signedIn;
+  const left = off && row.state === "declined";
   const writes = can(ctx.effective, "Forms.Signature.ReadWrite");
   const open = row.state !== "complete";
   const restartable = open && (row.documentId !== null || row.signedIn === "portal");
@@ -49,7 +50,8 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
         <StateWords state={cellTone(state)} words={CELL_WORDS[state]} />
         <p className="help">{view.signersMode === "every" ? view.here ? "Every guardian with a sign-in signs it." : "Every guardian with a sign-in signs it, up to the template's signers." : "Any one guardian signs it."}</p>
         {view.evidenceId && <p><Link className="link-line" href={`/staff/forms/evidence/${view.evidenceId}`}>Open the signed form and its evidence</Link></p>}
-        {row.state === "complete" && !view.evidenceId && <Notice tone="info" live="none">Signed and sealed. The signed copy is being fetched from {there} and filed; its evidence will be here soon.</Notice>}
+        {row.state === "complete" && !view.evidenceId && off && <Notice tone="info" live="none">Signed. The signed copy is only in {there}, which was turned off before the portal kept it.</Notice>}
+        {row.state === "complete" && !view.evidenceId && !off && <Notice tone="info" live="none">Signed and sealed. The signed copy is being fetched from {there} and filed; its evidence will be here soon.</Notice>}
         {row.signers.length > 0 && (
           <DataTable caption="Each guardian who signs it, and whether they have" captionHidden rows={row.signers} rowKey={(s) => s.parentId || (s.recipientId ?? s.email)} columns={[
             { key: "name", header: "Guardian", rowHeader: true, cell: (s) => s.name },
@@ -57,7 +59,7 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
             { key: "signed", header: "Signed", cell: (s) => (s.signedAt ? <LocalTime iso={s.signedAt} /> : "Hasn't signed yet") },
           ]} />
         )}
-        {row.evidenceError && row.evidenceOwed && <Notice tone="warning" live="none">The last try at fetching the signed copy failed ({row.evidenceError}). The worker tries again{row.evidenceNextAt ? <> after <LocalTime iso={row.evidenceNextAt.toISOString()} /></> : " soon"}.</Notice>}
+        {row.evidenceError && row.evidenceOwed && !off && <Notice tone="warning" live="none">The last try at fetching the signed copy failed ({row.evidenceError}). The worker tries again{row.evidenceNextAt ? <> after <LocalTime iso={row.evidenceNextAt.toISOString()} /></> : " soon"}.</Notice>}
       </section>
 
       <section className="box" aria-labelledby="consent-h">

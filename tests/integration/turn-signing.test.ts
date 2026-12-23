@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { eq, inArray } from "drizzle-orm";
-import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
+import { asParent, asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { auditLog, formWithdrawal, requirement, season as seasonTable, setting, signatureRequest, signedFormFile } from "@/lib/db/schema";
+import { formsToChase } from "@/lib/staff-home/today";
 import { healthReport } from "@/lib/health/report";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { loadMatrix } from "@/lib/signed-forms/matrix";
@@ -11,11 +12,12 @@ import { checkOpenForms } from "@/lib/forms/job";
 import { findMyForm } from "@/lib/forms/my-forms";
 import { signingReady, stillOn } from "@/lib/forms/service";
 import { openMyForm } from "@/lib/forms/signing";
-import { formsUsing, signingBlockers, turnOffSigning, turnOnSigning } from "@/lib/settings/turn-signing";
+import { formsUsing, leftBehind, signingBlockers, turnOffSigning, turnOnSigning } from "@/lib/settings/turn-signing";
 import { getFormsConfig } from "@/plugins/documenso/settings";
 import { INSTALLED, PLUGINS_ON_KEY, settingsOff } from "@/plugins";
-import { turnOffSigningAction, turnOnSigningAction } from "@/app/staff/(app)/settings/integrations/actions";
+import { turnOffSigningAction, turnOffSigningAnywayAction, turnOnSigningAction } from "@/app/staff/(app)/settings/integrations/actions";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
+import ParentFormPage from "@/app/(parent)/forms/[id]/page";
 import SignedFormsPage from "@/app/staff/(app)/forms/page";
 import FormRequestPage from "@/app/staff/(app)/forms/requests/[id]/page";
 import { startAgainAction } from "@/app/staff/(app)/forms/actions";
@@ -244,6 +246,71 @@ describe("off", () => {
     await off();
     for (const key of ["documenso", "quickbooks", "", null, { key: "documenso" }]) expect(await turnOffSigningAction(key), String(key)).toMatchObject({ ok: false });
     expect(await stored()).toEqual(["quickbooks"]);
+  });
+});
+
+describe("turned off anyway, for a service that is gone for good", () => {
+  const signed = "2026-11-10T12:00:00.000Z";
+  const halfDone = async () => {
+    const waiting = await request({ state: "waiting", documentId: "envelope_half", signers: [{ ...guardianOfA(), signedAt: signed }, { ...guardianOfA(), recipientId: "2" }] });
+    const sealing = await request({ state: "signed" }, await another("Trip consent"));
+    const complete = await request({ state: "complete" }, await another("Photo release"));
+    await db.insert(formWithdrawal).values({ signedIn: "documenso", documentId: "envelope_left", anySigned: false });
+    return { waiting, sealing, complete };
+  };
+
+  it("is offered only below what holds turning off up, and says what is lost", async () => {
+    const page = async () => (await renderPage(FormsSettingsPage as Page)).replaceAll("&#x27;", "'");
+    expect(await page()).not.toContain("Turn off Documenso anyway");
+    await halfDone();
+    expect(await page()).toContain("If Documenso is gone for good, you can turn it off without waiting.");
+    expect(await page()).toContain("Turn off Documenso anyway");
+    expect(await leftBehind("documenso")).toEqual({ unfinished: 2, copies: 1 });
+  });
+
+  it("frees every unfinished form, keeps a signed one counting, asks the service nothing, and audits each", async () => {
+    const ids = await halfDone();
+    await db.update(signatureRequest).set({ completedAt: new Date(Date.now() - 2 * 3_600_000) }).where(eq(signatureRequest.id, ids.complete));
+    expect((await formsToChase()).evidenceLate).toBe(1);
+    stub.calls.length = 0;
+    expect(await turnOffSigningAnywayAction("documenso", { unfinished: 2, copies: 1 })).toEqual({ ok: true, message: "Documenso is off.", next: "/staff/settings/integrations?was=documenso" });
+    expect(await stored()).toEqual(["quickbooks"]);
+    for (const id of [ids.waiting, ids.sealing]) expect(await requestNow(id)).toMatchObject({ state: "not_opened", signedIn: null, documentId: null, signers: [] });
+    expect(await requestNow(ids.complete)).toMatchObject({ state: "complete", signedIn: "documenso", evidenceOwed: true });
+    const restarts = await audits("forms.request.restart");
+    expect(restarts.map((r) => r.targetId).sort()).toEqual([ids.waiting, ids.sealing].sort());
+    expect(restarts.find((r) => r.targetId === ids.waiting)).toMatchObject({ actorId: admin.id, before: { state: "waiting", documentId: "envelope_half", signers: [{ signedAt: signed }, { signedAt: null }] }, after: { reason: "turned_off_anyway", withdrawn: "left_there" } });
+    expect(await audits("plugins.signing.off")).toMatchObject([{ after: { on: ["quickbooks"], anyway: { unfinished: 2, copies: 1 } } }]);
+    expect(stub.calls).toEqual([]);
+    // Nobody is told a copy is on its way: not the staff home, the form's page, nor the family.
+    expect((await formsToChase()).evidenceLate).toBe(0);
+    const staff = await renderPage(FormRequestPage as Page, { params: { id: ids.complete } });
+    expect(staff).toContain("The signed copy is only in Documenso, which was turned off before the portal kept it.");
+    expect(staff).not.toContain("is being fetched");
+    asParent(a.identity);
+    const family = (await renderPage(ParentFormPage as Page, { params: { id: ids.complete } })).replaceAll("&#x27;", "'");
+    expect(family).toContain("If you'd like a copy, just ask the club.");
+    expect(family).not.toContain("The club is filing the signed copy.");
+  });
+
+  it("still owes the copy when it is on again", async () => {
+    const { complete } = await halfDone();
+    expect((await turnOffSigningAnywayAction("documenso", { unfinished: 2, copies: 1 })).ok).toBe(true);
+    await turnOnSigning("documenso", op());
+    expect((await signingBlockers("documenso")).map((b) => b.key)).toEqual(["unkept", "withdrawing"]);
+    expect(await requestNow(complete)).toMatchObject({ evidenceOwed: true });
+  });
+
+  it("changes nothing when more is waiting than the dialog said, or for anything the page didn't send", async () => {
+    const { waiting } = await halfDone();
+    expect(await turnOffSigningAnywayAction("documenso", { unfinished: 1, copies: 1 })).toEqual({ ok: false, errors: ["What is waiting changed since this page was opened. Reload the page and look again."] });
+    for (const agreed of [undefined, null, "yes", {}, { unfinished: "2", copies: 1 }, { unfinished: 2 }]) expect(await turnOffSigningAnywayAction("documenso", agreed)).toMatchObject({ ok: false });
+    expect(await turnOffSigningAnywayAction("quickbooks", { unfinished: 2, copies: 1 })).toMatchObject({ ok: false });
+    expect(await requestNow(waiting)).toMatchObject({ state: "waiting", documentId: "envelope_half" });
+    expect(await signingReady()).not.toBeNull();
+    expect(await audits("forms.request.restart", "plugins.signing.off")).toEqual([]);
+    asStaff(await seedStaff({ email: "helper@club.org" }));
+    await expect(turnOffSigningAnywayAction("documenso", { unfinished: 2, copies: 1 })).rejects.toThrow("Not allowed");
   });
 });
 

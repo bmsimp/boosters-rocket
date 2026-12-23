@@ -5,7 +5,7 @@ import { PAYMENTS_PERMISSION, setPaymentsByHand } from "@/lib/settings/payments"
 import { accountingOn, accountingPlugins, signingPlugins } from "@/plugins";
 import { TURN_ON_PERMISSION, turnOnAccounting } from "@/lib/settings/turn-on";
 import { TURN_OFF_PERMISSION, turnOffAccounting } from "@/lib/settings/turn-off";
-import { turnOffSigning, turnOnSigning } from "@/lib/settings/turn-signing";
+import { turnOffSigning, turnOffSigningAnyway, turnOnSigning } from "@/lib/settings/turn-signing";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
@@ -73,6 +73,20 @@ export const turnOffSigningAction = staffAction(TURN_OFF_PERMISSION, async (ctx,
   const r = await turnOffSigning(plugin.key, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
   // What is waiting may have changed since the page was drawn: it says so when it is opened again.
   if (!r.ok) return { ok: false, errors: r.errors };
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${r.name} is off.`, next: `/staff/settings/integrations?was=${plugin.key}` };
+});
+
+/**
+ * The same without waiting for what is half done there: `agreed`, the two counts the dialog named, so the person is
+ * never taken to have agreed to losing more than it said. Anything else is refused.
+ */
+export const turnOffSigningAnywayAction = staffAction(TURN_OFF_PERMISSION, async (ctx, key: unknown, agreed: unknown): Promise<Done & { next?: string }> => {
+  const plugin = signingPlugins().find((p) => p.key === key);
+  const { unfinished, copies } = (agreed ?? {}) as { unfinished?: unknown; copies?: unknown };
+  if (!plugin || !Number.isSafeInteger(unfinished) || !Number.isSafeInteger(copies)) return NOT_FROM_PAGE;
+  const r = await turnOffSigningAnyway(plugin.key, { unfinished: unfinished as number, copies: copies as number }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
+  if (!r.ok) return r;
   revalidatePath("/", "layout");
   return { ok: true, message: `${r.name} is off.`, next: `/staff/settings/integrations?was=${plugin.key}` };
 });

@@ -7,6 +7,7 @@ import { findMyRecord, mySignedDownloads } from "@/lib/forms/my-evidence";
 import { openMyForm, type FormView } from "@/lib/forms/signing";
 import { renderBody } from "@/lib/messages/body";
 import { STATE_WORDS } from "@/lib/forms/states";
+import { signingProvider } from "@/plugins";
 import { dueState } from "@/lib/due";
 import { CalendarDate } from "../../../components/calendar-date";
 import { StateWords } from "../../../components/state-words";
@@ -59,6 +60,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
   const { step } = view;
   // The signed copy the club kept, once it is kept: the download is the family's own, found by the same rule.
   const parts = step.kind === "complete" ? (await mySignedDownloads(ctx, [form.row.id])).get(form.row.id) ?? 0 : 0;
+  const filing = form.row.evidenceOwed && (await signingProvider())?.key === form.row.signedIn;
   // The same for a form signed in the portal: its page to open and print.
   const record = step.kind === "complete" && view.here && (await findMyRecord(ctx, form.row.id)) !== null;
   // A waiver is the club's word on the requirement; the form's own state is said beside it only when it was signed.
@@ -124,7 +126,10 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
                   Download the signed form{parts > 1 ? ` (part ${i + 1})` : ""}
                 </a>))}
               </div>
-            ) : form.row.evidenceOwed
+            ) : form.row.evidenceOwed && !filing
+              // Its service was turned off before the portal kept the copy: none is on its way.
+              ? <p className="help">If you&apos;d like a copy, just ask the club.</p>
+              : filing
               ? <p className="help">The club is filing the signed copy. You&apos;ll be able to download it here soon.</p>
               // Filed, but not offered to this family (signed by guardians of another family, before a student moved here).
               : <p className="help">The club keeps the signed copy. If you&apos;d like one, just ask the club.</p>}

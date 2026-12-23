@@ -120,6 +120,50 @@ export async function turnOffSigning(key: string, o: Op): Promise<{ ok: true; na
 }
 
 /**
+ * What turning the service off with work half done there leaves behind: `unfinished`, forms out for signing or being
+ * sealed, whose signatures so far are lost to the portal; `copies`, signed forms whose signed copy isn't kept here.
+ */
+export type LeftBehind = { unfinished: number; copies: number };
+export async function leftBehind(key: string, tx: Tx | typeof db = db): Promise<LeftBehind> {
+  const rows = await tx.execute<LeftBehind>(sql`
+    SELECT count(*) FILTER (WHERE state IN ('waiting', 'signed'))::int AS unfinished,
+      count(*) FILTER (WHERE state = 'complete' AND evidence_owed)::int AS copies
+    FROM signature_request WHERE signed_in = ${key} AND document_id IS NOT NULL`);
+  const n = Array.from(rows as Iterable<LeftBehind>)[0]!;
+  return { unfinished: n.unfinished, copies: n.copies };
+}
+
+/**
+ * Turns the service off without waiting for what is half done there (the owner's decision of 2026-12-22): a club whose
+ * service is gone for good, or lost a document, could otherwise never turn it off. `agreed` is what the dialog said is
+ * left behind; if that changed since, nothing happens. Nothing is asked of the service: every document stays there, each
+ * unfinished form goes back to not opened, and a signed form still counts, its copy still owed should the service be on
+ * again. A document with a signature on it is then taken up again by the next open, as one an earlier try left behind.
+ */
+export async function turnOffSigningAnyway(key: string, agreed: LeftBehind, o: Op): Promise<{ ok: true; name: string } | Refused> {
+  return db.transaction(async (tx) => {
+    const [row] = await lockPluginsOn(tx);
+    const plugin = await signingProvider(tx), now = new Date();
+    if (!row || !plugin || plugin.key !== key) return AGAIN;
+    const open = await tx.select().from(signatureRequest).where(and(eq(signatureRequest.signedIn, key), inArray(signatureRequest.state, ["not_opened", "waiting", "signed"]), isNotNull(signatureRequest.documentId)))
+      .orderBy(signatureRequest.id).for("update");
+    const left = await leftBehind(key, tx);
+    if (left.unfinished !== agreed.unfinished || left.copies !== agreed.copies) return { ok: false as const, errors: ["What is waiting changed since this page was opened. Reload the page and look again."] };
+    for (const r of open) {
+      await tx.update(signatureRequest).set({ ...NO_DOCUMENT, preparingAt: null, updatedAt: now }).where(eq(signatureRequest.id, r.id));
+      await writeAudit({ actor: o.actor, action: "forms.request.restart", permission: TURN_ON_PERMISSION, targetType: "signature_request", targetId: r.id, ip: o.ip,
+        before: { state: r.state, signedIn: key, documentId: r.documentId, documentStatus: r.documentStatus, signers: r.signers.map((s) => ({ parentId: s.parentId || null, name: s.name, signedAt: s.signedAt })), ...requestRecords(r) },
+        after: { state: "not_opened", reason: "turned_off_anyway", withdrawn: "left_there" } }, tx);
+    }
+    const before = Array.isArray(row.value) ? (row.value as string[]) : [], after = before.filter((k) => k !== key);
+    await tx.update(setting).set({ value: after, updatedAt: now }).where(eq(setting.key, PLUGINS_ON_KEY));
+    await writeAudit({ actor: o.actor, action: "plugins.signing.off", permission: TURN_ON_PERMISSION, targetType: "setting", targetId: PLUGINS_ON_KEY,
+      before: { on: before }, after: { on: after, anyway: left }, ip: o.ip }, tx);
+    return { ok: true as const, name: plugin.name };
+  });
+}
+
+/**
  * Hands the worker the documents only a visit that may never come would settle, so none is left behind in a service
  * that is off; turning off waits for that as for any other withdrawal. They are the ones an open began and never
  * finished (the portal stopped in the middle; no guardian was given it), and the ones out for signing that nobody has

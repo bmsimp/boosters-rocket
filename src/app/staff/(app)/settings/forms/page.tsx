@@ -2,8 +2,8 @@ import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { apiFailing, formsSummary } from "@/plugins/documenso/settings";
 import { Card, KeyValue, LinkButton, LocalTime } from "@/app/components/ui";
-import { formsUsing, signingBlockers } from "@/lib/settings/turn-signing";
-import { turnOffSigningAction } from "../integrations/actions";
+import { formsUsing, leftBehind, signingBlockers } from "@/lib/settings/turn-signing";
+import { turnOffSigningAction, turnOffSigningAnywayAction } from "../integrations/actions";
 import { IntegrationHead, IntegrationHealth } from "../integration-head";
 import { healthLines, signingRow } from "../statuses";
 import { TurnOffSigning } from "./turn-off";
@@ -24,7 +24,7 @@ export default async function FormsSettingsPage() {
   const when = (iso: string | null) => (iso ? <LocalTime iso={iso} /> : "Not yet");
   const failing = apiFailing(summary.status);
   const mayTurnOff = can(ctx.effective, "Settings.Integrations.ReadWrite");
-  const [blockers, forms] = mayTurnOff ? await Promise.all([signingBlockers("documenso"), formsUsing("documenso")]) : [[], 0];
+  const [blockers, forms, left] = mayTurnOff ? await Promise.all([signingBlockers("documenso"), formsUsing("documenso"), leftBehind("documenso")]) : [[], 0, { unfinished: 0, copies: 0 }];
   return (
     <main className="wrap single">
       <IntegrationHead of="documenso" title="Documenso" status={row!.status}
@@ -59,7 +59,7 @@ export default async function FormsSettingsPage() {
 
       <Card title="Turn off" titleId="forms-off-h">
         <p>For a club that no longer needs its own PDFs signed in Documenso.</p>
-        {mayTurnOff ? <TurnOffSigning blockers={blockers} forms={forms} act={turnOffSigningAction.bind(null, "documenso")} />
+        {mayTurnOff ? <TurnOffSigning blockers={blockers} forms={forms} left={left} act={turnOffSigningAction.bind(null, "documenso")} actAnyway={turnOffSigningAnywayAction.bind(null, "documenso", left)} />
           : <p className="hint">Only an Admin can turn Documenso off.</p>}
       </Card>
     </main>

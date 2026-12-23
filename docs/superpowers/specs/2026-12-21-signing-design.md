@@ -187,6 +187,11 @@ turning off waits for that as for any other withdrawal. One of those that somebo
 A declined form is not half done: once the service is off, staff start it again without asking the service, and the declined
 document stays there.
 
+**Turned off anyway** (the owner's decision of 2026-12-22, which overrides "Turning one off is refused while anything is
+half done" for this one press): a club whose service is gone for good, or lost a document, could never turn it off. Below
+the refusal, "Turn off Documenso anyway" says in its dialog what is lost and asks the service nothing. Unfinished forms go
+back to not opened, and a signed form still counts though its signed copy stays only in the service.
+
 ## 6. The second service: DocuSeal
 
 Chosen over SignWell (answer 3). From each service's own documentation, read on 2026-12-21:
