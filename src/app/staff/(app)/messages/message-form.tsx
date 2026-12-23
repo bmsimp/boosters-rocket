@@ -43,13 +43,15 @@ async function uploadTo(href: string, file: File): Promise<{ ok: true; message: 
  * title, body, files and who it is for, which can't be changed; for a new message, who it can be for: how many families
  * everyone is, and the club's groups with whom each reaches, so both counts follow the ticks; and, only while the club allows messages to be emailed, how many addresses it would go to
  * (`emailTo`), said beside its box, ticked: "Also email families" for a post, "Email families about this change" for
- * an edit.
+ * an edit. For a message to one family (`toFamily`), that family's name stands where the choice would be, and the
+ * counts are its own.
  */
-export function MessageForm({ emailTo, post, edit }: {
+export function MessageForm({ emailTo, post, toFamily, edit }: {
   /** The addresses a message for everyone would be emailed to, or an edit's own message; null leaves the box out. */
   emailTo: number | null;
-} & ({ post: { families: number; groups: MessageGroupOffer[]; mayAddGroup: boolean }; edit?: undefined }
-  | { edit: { messageId: string; title: string; body: MessageBody; files: FormFile[]; isFor: string }; post?: undefined })) {
+} & ({ post: { families: number; groups: MessageGroupOffer[]; mayAddGroup: boolean }; toFamily?: undefined; edit?: undefined }
+  | { toFamily: { id: string; words: string; parents: number }; post?: undefined; edit?: undefined }
+  | { edit: { messageId: string; title: string; body: MessageBody; files: FormFile[]; isFor: string; toFamily: boolean }; post?: undefined; toFamily?: undefined })) {
   const router = useRouter();
   const [title, setTitle] = useState(edit?.title ?? "");
   const [files, setFiles] = useState<FormFile[]>(edit?.files ?? []);
@@ -134,7 +136,8 @@ export function MessageForm({ emailTo, post, edit }: {
         const r = await safely(() => editMessageAction(edit.messageId, draft), failed);
         if (r.ok) router.push(`/staff/messages/${edit.messageId}`); else say(r);
       } else {
-        const r = await safely(() => postMessageAction({ ...draft, audience, groupIds: forGroups ? ticked : [] }), failed);
+        const r = await safely(() => postMessageAction(toFamily ? { ...draft, audience: "family", groupIds: [], familyId: toFamily.id }
+          : { ...draft, audience, groupIds: forGroups ? ticked : [] }), failed);
         if (r.ok) router.push(`/staff/messages/${r.id}`); else say(r);
       }
     });
@@ -142,7 +145,11 @@ export function MessageForm({ emailTo, post, edit }: {
 
   const families = forGroups ? reachOf(groups, ticked) : post?.families ?? 0;
   const addresses = forGroups ? reachOf(groups.map((g) => ({ ...g, reaches: g.addresses })), ticked) : emailTo ?? 0;
-  const goesTo = `Goes to ${addresses} ${addresses === 1 ? "address" : "addresses"}. `;
+  const goesTo = `Goes to ${addresses} ${addresses === 1 ? "address" : "addresses"}.`;
+  const oneFamily = toFamily !== undefined || edit?.toFamily === true;
+  const emailLabel = edit ? `Email ${oneFamily ? "this family" : "families"} about this change` : `Also email ${oneFamily ? "this family" : "families"}`;
+  const emailHint = edit ? `${goesTo} The email says the message was updated, and ${oneFamily ? "this family sees" : "families see"} it as new again. Untick it for a small fix.`
+    : oneFamily ? goesTo : `${goesTo} Each parent gets it once at the address they sign in with. Files and pictures stay in the portal; the email links to it.`;
   return (
     <form className="stack message-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <TextInput id="msg-title" label="Title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} hint="Up to 120 characters." />
@@ -168,6 +175,12 @@ export function MessageForm({ emailTo, post, edit }: {
             disabled: groups.length === 0 && !forGroups },
         ]} />
       )}
+      {toFamily && (
+        <div className="field">
+          <p className="field-label">Who it&apos;s for</p>
+          <p>For {toFamily.words}</p>
+        </div>
+      )}
       {post && groups.length === 0 && post.mayAddGroup && (
         <div className="stack">
           <p className="hint">What you&apos;ve written here isn&apos;t saved if you leave to add a group.</p>
@@ -177,15 +190,14 @@ export function MessageForm({ emailTo, post, edit }: {
       {forGroups && <GroupTicks id="msg" groups={groups} ticked={ticked} onChange={setTicked} />}
       {edit && <p>This message is for {edit.isFor}. You can&apos;t change who it&apos;s for.</p>}
       {emailTo !== null && (
-        <Checkbox id="msg-email" label={edit ? "Email families about this change" : "Also email families"} checked={email} onChange={(e) => setEmail(e.target.checked)}
-          hint={edit ? `${goesTo}The email says the message was updated, and families see it as new again. Untick it for a small fix.`
-            : `${goesTo}Each parent gets it once at the address they sign in with. Files and pictures stay in the portal; the email links to it.`} />
+        <Checkbox id="msg-email" label={emailLabel} checked={email} onChange={(e) => setEmail(e.target.checked)} hint={emailHint} />
       )}
 
       {outcome && <ActionOutcome state={outcome} ref={outcomeRef} />}
       <div className="row-actions">
         <Button type="submit" busy={saving} aria-disabled={uploading || undefined}>{edit ? "Save changes" : "Post"}</Button>
       </div>
+      {toFamily && <p className="hint">{`This goes to ${toFamily.parents} ${toFamily.parents === 1 ? "parent" : "parents"} in ${toFamily.words}.`}</p>}
       {post && <p className="hint" aria-live="polite">{`This goes to ${families} ${families === 1 ? "family" : "families"}.`}</p>}
     </form>
   );

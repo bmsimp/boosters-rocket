@@ -10,9 +10,10 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 
 /**
  * An Admin's Delete, behind a confirm step that says what it does: families stop seeing it at once, no mail is sent,
- * its email not yet sent is dropped, and its content can't be brought back. Given only the message's id.
+ * its email not yet sent is dropped, and its content can't be brought back. Given only the
+ * message's id and whether it is to one family.
  */
-export function DeleteMessage({ messageId }: { messageId: string }) {
+export function DeleteMessage({ messageId, toFamily }: { messageId: string; toFamily: boolean }) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);
   const [outcome, setOutcome] = useState<Done | null>(null);
@@ -30,7 +31,7 @@ export function DeleteMessage({ messageId }: { messageId: string }) {
   }
   return (
     <div className="stack">
-      <p>Delete this message? Families stop seeing it at once, along with every earlier version and its files. No email is sent about it, and any of its email not yet sent is dropped. It can&apos;t be brought back.</p>
+      <p>Delete this message? {toFamily ? "This family stops" : "Families stop"} seeing it at once, along with every earlier version and its files. No email is sent about it, and any of its email not yet sent is dropped. It can&apos;t be brought back.</p>
       <div className="row-actions">
         <Button variant="danger" busy={pending} onClick={del}>Yes, delete it</Button>
         <Button variant="outlined" aria-disabled={pending || undefined} onClick={() => { if (!pending) setAsking(false); }}>Keep it</Button>

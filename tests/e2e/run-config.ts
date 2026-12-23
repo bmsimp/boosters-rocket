@@ -31,11 +31,12 @@ export const e2ePort = (env: Env = process.env) => portFrom(env, "E2E_PORT", DEF
 export const e2eMailPort = (env: Env = process.env) => portFrom(env, "E2E_MAIL_PORT", DEFAULT_E2E_MAIL_PORT);
 
 /**
- * On CI only: a run stops after 20 failures, and after 60 minutes in all, so a badly broken one ends as failed and
- * prints its errors before the 90-minute limit of ci.yml's job cuts it off with none. A run by hand has neither limit.
+ * On CI only: a run stops after 20 failures, and after 40 minutes in all, so a badly broken one ends as failed and
+ * prints its errors before the 55-minute limit of ci.yml's browser jobs, one for each width, cuts it off with none. A
+ * run by hand has neither limit.
  */
 export const ciLimits = (env: Env = process.env): { maxFailures?: number; globalTimeout?: number } =>
-  env.CI ? { maxFailures: 20, globalTimeout: 60 * 60_000 } : {};
+  env.CI ? { maxFailures: 20, globalTimeout: 40 * 60_000 } : {};
 
 /** The address the tests open. */
 export const e2eBaseUrl = (env: Env = process.env) => `http://localhost:${e2ePort(env)}`;

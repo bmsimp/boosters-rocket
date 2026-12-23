@@ -1,5 +1,5 @@
 {
-  "id": "033f5173-eb0e-4085-921c-4d0b04b6b1cf",
+  "id": "994badd8-1c7f-4475-965a-dad30e9f5974",
   "prevId": "0938fd64-4400-4533-b0da-2eb946944230",
   "version": "7",
   "dialect": "postgresql",
@@ -2498,6 +2498,12 @@
           "notNull": true,
           "default": "'everyone'"
         },
+        "family_id": {
+          "name": "family_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "timestamp with time zone",
@@ -2512,6 +2518,21 @@
         }
       },
       "indexes": {
+        "message_family_ix": {
+          "name": "message_family_ix",
+          "columns": [
+            {
+              "expression": "family_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "message_posted_at_ix": {
           "name": "message_posted_at_ix",
           "columns": [
@@ -2556,12 +2577,29 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "message_family_id_family_id_fk": {
+          "name": "message_family_id_family_id_fk",
+          "tableFrom": "message",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "message_family_with_audience": {
+          "name": "message_family_with_audience",
+          "value": "(\"message\".\"audience\" = 'family') = (\"message\".\"family_id\" is not null) or (\"message\".\"family_id\" is null and \"message\".\"deleted_at\" is not null)"
+        },
         "message_deleted_by_with_at": {
           "name": "message_deleted_by_with_at",
           "value": "(\"message\".\"deleted_by\" is null) = (\"message\".\"deleted_at\" is null)"
@@ -12555,12 +12593,6 @@
         "user_agent": {
           "name": "user_agent",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "proved_at": {
-          "name": "proved_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

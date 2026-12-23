@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { groupsWords } from "@/lib/groups/words";
-import { staffMessage } from "@/lib/messages/staff";
+import { oneFamily } from "@/lib/messages/family-words";
+import { seesOneFamily, staffMessage } from "@/lib/messages/staff";
+import { recordFamilyRead } from "../family-read";
 import { mailResults, mailWords } from "@/lib/messages/mail";
 import { can } from "@/lib/permissions/effective";
 import { Card, DataTable, LinkButton, LocalTime, Notice, PageHeader } from "@/app/components/ui";
@@ -15,14 +17,17 @@ export const dynamic = "force-dynamic";
  * One message as families see it (spec section 4): the current version, who it is for, who posted it and when, and each earlier
  * version by its date, and its mail results: delivered, failed and waiting per emailed version, with the failed
  * addresses (staff only: they are other families' addresses). Edit is for its poster alone, Delete for those who may
- * delete (an Admin), behind its confirm step. Not audited: a message shows no one family's data, and the failed
- * addresses are a list across families, like the roster's.
+ * delete (an Admin), behind its confirm step. One to a single family is Not found for staff who may not message one
+ * family, its poster included, and each opening is recorded before anything of it is shown (recordFamilyRead()). Any
+ * other isn't audited: it shows no one family's data, and the failed addresses are a list across families, like the
+ * roster's.
  */
 export default async function StaffMessagePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireStaffPage("Messages.Post.ReadWrite");
   const { id } = await params;
-  const m = await staffMessage(id);
+  const m = await staffMessage(id, seesOneFamily(ctx.effective));
   if (!m) notFound();
+  await recordFamilyRead(ctx, m);
   const back = { href: "/staff/messages", label: "Back to Messages" };
   if (m.deleted) {
     return (
@@ -42,7 +47,7 @@ export default async function StaffMessagePage({ params, searchParams }: { param
   return (
     <main className="wrap single">
       <PageHeader title={current!.title} back={back}
-        lede={<>For {m.forGroups ? groupsWords(m.forGroups) : "everyone"} · Posted by {m.postedBy.name} · <LocalTime iso={m.postedAt.toISOString()} dateOnly />{earlier.length > 0 && <> · Edited <LocalTime iso={current!.savedAt.toISOString()} dateOnly /></>}</>}
+        lede={<>For {m.forFamily ? oneFamily(m.forFamily.name) : m.forGroups ? groupsWords(m.forGroups) : "everyone"} · Posted by {m.postedBy.name} · <LocalTime iso={m.postedAt.toISOString()} dateOnly />{earlier.length > 0 && <> · Edited <LocalTime iso={current!.savedAt.toISOString()} dateOnly /></>}</>}
         actions={isPoster ? <LinkButton variant="outlined" href={`/staff/messages/${m.id}/edit`}>Edit</LinkButton> : undefined} />
       {shown ? (
         <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />, before it was edited. <a className="link-line" href={`/staff/messages/${m.id}`}>Read the current version</a></>}>
@@ -56,7 +61,7 @@ export default async function StaffMessagePage({ params, searchParams }: { param
         </Card>
       )}
       {earlier.length > 0 && (
-        <Card title="Earlier versions" titleId="earlier-h" description="Families can open each of these too.">
+        <Card title="Earlier versions" titleId="earlier-h" description={`${m.forFamily ? "This family" : "Families"} can open each of these too.`}>
           <ul className="version-list">
             {earlier.map((v) => (
               <li key={v.id}>{shown?.n === v.n
@@ -83,7 +88,7 @@ export default async function StaffMessagePage({ params, searchParams }: { param
       )}
       {mayDelete && (
         <Card title="Delete" titleId="delete-h" description="For a message that must disappear, say one that held the wrong family's details.">
-          <DeleteMessage messageId={m.id} />
+          <DeleteMessage messageId={m.id} toFamily={m.forFamily !== null} />
         </Card>
       )}
     </main>
