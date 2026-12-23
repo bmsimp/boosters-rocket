@@ -47,9 +47,9 @@ async function staffWith(email: string, ...patterns: string[]): Promise<Staff> {
 }
 const itemPage = (itemId: string, show?: string) => renderPage(LentItemPage, { params: { itemId }, searchParams: show ? { show } : {} });
 const piecePage = (pieceId: string) => renderPage(LentPiecePage, { params: { pieceId } });
-/** The body rows of a page's first table, each as its cells' words. */
+/** The body rows of a page's first table, each as its cells' words, a tick box's cell left out. */
 const rowsOf = (html: string) => [...(/<tbody[^>]*>([\s\S]*?)<\/tbody>/.exec(html)?.[1] ?? "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
-  .map((r) => [...r[1]!.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((c) => c[1]!.replace(/<span class="t-label"[^>]*>[\s\S]*?<\/span>/g, "").replace(/<[^>]+>/g, "").trim()));
+  .map((r) => [...r[1]!.replace(/<td role="cell" class="t-check">[\s\S]*?<\/td>/, "").matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((c) => c[1]!.replace(/<span class="t-label"[^>]*>[\s\S]*?<\/span>/g, "").replace(/<[^>]+>/g, "").trim()));
 
 let keeper: Staff;
 beforeEach(async () => {
@@ -370,6 +370,6 @@ describe("the pages", () => {
     const { itemId, pieces: p } = await seedLentItem("Marching jacket", ["114"]);
     for (const id of ["x", crypto.randomUUID(), p["114"]!]) expect(await pageOutcome(LentItemPage, { params: { itemId: id } }), id).toEqual({ notFound: true });
     for (const id of ["x", crypto.randomUUID(), itemId]) expect(await pageOutcome(LentPiecePage, { params: { pieceId: id } }), id).toEqual({ notFound: true });
-    for (const html of [await renderPage(LentItemsPage), await itemPage(itemId), await piecePage(p["114"]!)]) expect(html).not.toMatch(/Take back|Mark as lost|back-by date|Bill /);
+    for (const html of [await renderPage(LentItemsPage), await itemPage(itemId), await piecePage(p["114"]!)]) expect(html).not.toMatch(/Mark as lost|Bill |remind/i);
   });
 });

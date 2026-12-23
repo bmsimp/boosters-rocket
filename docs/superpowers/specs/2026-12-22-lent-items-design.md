@@ -1,7 +1,7 @@
 # Uniforms and instruments lent to students — design
 
-**Status:** approved by the owner, who merged it on 2026-12-22. Slices L1 (the list, issue #365)
-and L2 (Hand out, issue #408) are built; L3 to L6 are not.
+**Status:** approved by the owner, who merged it on 2026-12-22. Slices L1 (the list, issue #365),
+L2 (Hand out, issue #408) and L3 (Take back, issue #422) are built; L4 to L6 are not.
 His answers are in section 11.
 **Mock:** `design/mocks/lent-items/index.html`, with the real words.
 **Issue:** [#337](https://github.com/bmsimp/boosters-rocket/issues/337). Research:

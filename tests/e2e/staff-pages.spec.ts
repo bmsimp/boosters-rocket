@@ -50,6 +50,7 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/calendar/[id]/who-came": [{ path: `/staff/calendar/${E2E_CALENDAR.rehearsal}/who-came` }],
   "/staff/groups/[id]": [{ path: `/staff/groups/${E2E_CALENDAR.ownGroup}` }],
   "/staff/lent/[itemId]": [{ path: `/staff/lent/${E2E_LENT.jacket}` }, { path: `/staff/lent/${E2E_LENT.plume}` }],
+  "/staff/lent/in": [{ path: "/staff/lent/in" }, { path: "/staff/lent/in?q=102" }, { path: "/staff/lent/in?q=999" }],
   "/staff/lent/out": [{ path: "/staff/lent/out" }, { path: `/staff/lent/out?item=${E2E_LENT.jacket}&item=${E2E_LENT.trombone}` }],
   "/staff/lent/pieces/[pieceId]": [{ path: `/staff/lent/pieces/${E2E_LENT.late}` }, { path: `/staff/lent/pieces/${E2E_LENT.setAside}` }],
   "/staff/messages/[id]": [{ path: `/staff/messages/${E2E_MESSAGE.id}` }],

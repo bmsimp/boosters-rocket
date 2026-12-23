@@ -55,11 +55,11 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| Lent items | 14 | 0 | 0 | 0 | 1 |
+| Lent items | 18 | 0 | 0 | 0 | 1 |
 | Dues paid online | 10 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
-| **All** | **410** | **6** | **3** | **22** | **9** |
+| **All** | **414** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -802,8 +802,8 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 
 ## Lent items
 
-`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), and L2, Hand out (issue #408), which override the v1 spec's
-section 2 ("uniform and instrument inventory" not in v1). Slices L3 to L6 have no rows here yet. Tests are in `tests/`,
+`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), L2, Hand out (issue #408), and L3, Take back (issue #422), which override the v1 spec's
+section 2 ("uniform and instrument inventory" not in v1). Slices L4 to L6 have no rows here yet. Tests are in `tests/`,
 named by file; those of `lent-items.test.ts` unless another is named.
 
 | # | Requirement | State | Proof |
@@ -823,6 +823,10 @@ named by file; those of `lent-items.test.ts` unless another is named.
 | LI.13 | Undo ends the press as `undone`, a swap's first piece given back, and each piece can be lent again at once (2, 9) | Built | `undoLend()`; `lent-hand-out.test.ts` "Undo" |
 | LI.14 | A family's page has a Lent items box, with QuickBooks and without; a press that makes someone inactive says what they still have (2) | Built | `family-lent.tsx`, `lent-note.tsx`; `lent-hand-out.test.ts` "on other pages"; `health-forgotten.test.ts` |
 | LI.15 | A person tries Hand out on a phone with 20 made-up students against a paper list, before L2 merges (10) | Owner check | `tests/e2e/lent-trial-seed.ts`, on the pull request's preview |
+| LI.16 | Take back finds what is out by a number or part of a name, and takes back one piece or all a student has in one press, those no longer active included; two presses at once take a piece once, and a press never touches a later loan (2, 9) | Built | `src/app/staff/(app)/lent/in/`, `takeBack()`; `lent-take-back.test.ts` "taking back", "the pages"; `lent-rules.test.ts` "what Take back's box finds"; `lent-take-back.spec.ts` |
+| LI.17 | Just taken back, each press with Undo, which opens the same loans again and is refused once a piece has moved on (2) | Built | `undoTakeBack()`; `lent-take-back.test.ts` "Undo" |
+| LI.18 | Ticked pieces of an item are taken back, or given another back-by date, together, each audited (2, 7) | Built | `lent-presses.tsx`, `changeBackBy()`; `lent-take-back.test.ts` "many at once" |
+| LI.19 | The staff home says how many pieces are past their back-by date, a count alone (2) | Built | `src/app/staff/(app)/lent-home.ts`; `staff-home.test.ts` "counts the lent pieces past their back-by date…" |
 
 ## Dues paid online
 

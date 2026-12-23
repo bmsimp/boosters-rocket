@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ADD_MAX, byNumber, countsWords, itemMidWords, numbersFrom, numbersWords, piecesListed, stillLentWords, stillNoneWords, studentsMatching, swapWords, type LentCounts } from "@/lib/lent/rules";
+import { ADD_MAX, byNumber, countsWords, itemMidWords, numbersFrom, nothingFoundWords, numbersWords, pastDateWords, piecesFound, piecesListed, stillLentWords, stillNoneWords, studentsMatching, swapWords, type LentCounts, type PieceOut } from "@/lib/lent/rules";
 
 const counts = (over: Partial<LentCounts>): LentCounts => ({ pieces: 0, lent: 0, late: 0, ready: 0, setAside: 0, lost: 0, retired: 0, ...over });
 
@@ -84,5 +84,27 @@ describe("finding a student by part of a name", () => {
   });
   it("takes the family's name too, for two of one name", () => {
     expect(studentsMatching(all, "sam okafor")).toEqual([all[5]]);
+  });
+});
+
+describe("what Take back's box finds", () => {
+  const piece = (loanId: string, item: string, number: string, studentId: string, student: string, family?: string): PieceOut => ({ loanId, item, number, studentId, student, family, active: true, backBy: null, late: false });
+  const out = [piece("1", "Bib pants", "114", "m", "Maya Chen"), piece("2", "Marching jacket", "114", "s", "Sam Rivera"), piece("3", "Shako", "T-7", "m", "Maya Chen"), piece("4", "Shako", "11", "x", "Alex Ma", "Ma Family"), piece("5", "Shako", "12", "y", "Alex Ma", "Reyes Family")];
+  const found = (typed: string) => { const f = piecesFound(out, typed); return [f.numbered.map((p) => p.loanId).join(), f.students.map((s) => `${s.id}:${s.pieces.length}`).join()]; };
+
+  it("is the pieces with the whole number, any case, or each student with that part of a name and all they have", () => {
+    expect(found("114")).toEqual(["1,2", ""]);
+    expect(found("11")).toEqual(["4", ""]);
+    expect(found(" t-7 ")).toEqual(["3", ""]);
+    expect(found("may")).toEqual(["", "m:2"]);
+    expect(found("alex")).toEqual(["", "x:1,y:1"]);
+    expect(found("alex rey")).toEqual(["", "y:1"]);
+    expect(found("  ")).toEqual(["", ""]);
+  });
+
+  it("says so in words when nothing is out, and counts what is late for the staff home", () => {
+    expect(nothingFoundWords(" 999 ")).toBe("Nothing with number 999 is out.");
+    expect(nothingFoundWords("zed")).toBe("No student by that name has anything out.");
+    expect([1, 6].map(pastDateWords)).toEqual(["1 lent piece is past its back-by date.", "6 lent pieces are past their back-by date."]);
   });
 });
