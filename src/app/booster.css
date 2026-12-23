@@ -1163,8 +1163,8 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 /* ---- Calendar: the parent's calendar and an event's page, and the staff calendar pages. FullCalendar's own look on our
    tokens is src/app/(parent)/calendar/calendar.scss. Keep new rules for them inside this block. ---- */
 .calendar-details { white-space: pre-line; margin-top: var(--s4); max-width: 70ch; overflow-wrap: anywhere; }
-/* An outside event's foot: when its calendar was last read. */
-.calendar-read { margin-top: var(--s4); overflow-wrap: anywhere; }
+/* An outside event's foot: when its calendar was last read. Named fully, so a box's own spacing of its paragraphs doesn't win. */
+.box > p.hint.calendar-read { margin-top: var(--s4); overflow-wrap: anywhere; }
 /* A button that holds a student's name goes under the row on a phone, where it can wrap. */
 @media (max-width: 599.98px) { .absence-row { flex-wrap: wrap; } .absence-row > .list-trail { flex: 1 0 100%; align-items: flex-start; } .absence-row .btn { padding-block: var(--s2); } }
 /* Mark who came, on a phone in a full room: large names, each row its own target, and the save kept in reach above the tab bar. */
