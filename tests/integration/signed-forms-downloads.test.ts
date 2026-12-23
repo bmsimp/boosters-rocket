@@ -10,6 +10,7 @@ import FormsPage from "@/app/(parent)/forms/page";
 import FormPage from "@/app/(parent)/forms/[id]/page";
 import { findMySignedPdf, mySignedDownloads } from "@/lib/forms/my-evidence";
 import { resetDb, seedStaff } from "../helpers/db";
+import { documensoOn } from "../helpers/forms";
 import { identityNow, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { familyRecord, studentRecord } from "../helpers/volunteer";
 
@@ -123,7 +124,8 @@ describe("a parent downloads their own family's signed form", () => {
     expect(moved).not.toContain("Download the signed form");
     expect(moved).not.toContain("download it here soon");
     expect(moved).toContain("If you&#x27;d like one, just ask the club.");
-    // Still being filed: the copy is on its way.
+    // Still being filed, by the service that is on: the copy is on its way.
+    await documensoOn();
     await db.update(signatureRequest).set({ evidenceOwed: true }).where(eq(signatureRequest.id, id));
     expect(await renderPage(FormPage, { params: { id } })).toContain("download it here soon");
   });
