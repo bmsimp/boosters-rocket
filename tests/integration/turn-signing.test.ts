@@ -265,6 +265,7 @@ describe("turned off anyway, for a service that is gone for good", () => {
     await halfDone();
     expect(await page()).toContain("If Documenso is gone for good, you can turn it off without waiting.");
     expect(await page()).toContain("Turn off Documenso anyway");
+    expect(await page()).toContain("The portal loses any signatures on 2 unfinished forms and won't have the signed copy of 1 form, which still counts.");
     expect(await leftBehind("documenso")).toEqual({ unfinished: 2, copies: 1 });
   });
 
@@ -285,11 +286,11 @@ describe("turned off anyway, for a service that is gone for good", () => {
     // Nobody is told a copy is on its way: not the staff home, the form's page, nor the family.
     expect((await formsToChase()).evidenceLate).toBe(0);
     const staff = await renderPage(FormRequestPage as Page, { params: { id: ids.complete } });
-    expect(staff).toContain("The signed copy is only in Documenso, which was turned off before the portal kept it.");
+    expect(staff).toContain("Documenso was turned off before the portal kept the signed copy.");
     expect(staff).not.toContain("is being fetched");
     asParent(a.identity);
     const family = (await renderPage(ParentFormPage as Page, { params: { id: ids.complete } })).replaceAll("&#x27;", "'");
-    expect(family).toContain("If you'd like a copy, just ask the club.");
+    expect(family).toContain("There's no copy to download here. If you need one, just ask the club.");
     expect(family).not.toContain("The club is filing the signed copy.");
   });
 

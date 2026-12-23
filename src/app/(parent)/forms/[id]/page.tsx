@@ -128,7 +128,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
               </div>
             ) : form.row.evidenceOwed && !filing
               // Its service was turned off before the portal kept the copy: none is on its way.
-              ? <p className="help">If you&apos;d like a copy, just ask the club.</p>
+              ? <p className="help">There&apos;s no copy to download here. If you need one, just ask the club.</p>
               : filing
               ? <p className="help">The club is filing the signed copy. You&apos;ll be able to download it here soon.</p>
               // Filed, but not offered to this family (signed by guardians of another family, before a student moved here).

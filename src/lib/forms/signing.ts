@@ -124,6 +124,8 @@ async function makeDocument(ctx: ParentCtx, signing: Signing, form: MyForm, sett
  * Takes up a document of this request that holds a signature, or is complete, which the request no longer points at
  * (it was reset while the service could not be read properly). Its signers are matched to portal people by address,
  * as the portal made them; the state is then read from the service like at any other open. The caller holds the request.
+ * One signed by guardians who aren't all this family's (its student moved here since) is never taken up unfinished: this
+ * family signs its own, as formsForMovedStudent() has it. A complete one still counts for the student.
  */
 async function takeUp(ctx: ParentCtx, signing: Signing, form: MyForm, found: Extract<SigningMade, { kind: "found" }>): Promise<Made> {
   const { row } = form, { documentId } = found;
@@ -133,15 +135,16 @@ async function takeUp(ctx: ParentCtx, signing: Signing, form: MyForm, found: Ext
   const now = new Date();
   // The guardians it still waits for (a complete one waits for nobody): each must still be able to sign for the family.
   const waitingOn = found.complete ? [] : signers.filter((s, i) => s.parentId !== "" && !found.signers[i]!.signed).map((s) => s.parentId);
+  const theirs = !found.complete && !(await signedWithin(form.familyId, signers));
   return db.transaction(async (tx) => {
     if (!(await stillOn(tx, signing.key))) return { ok: false, reason: "service" } as const;
     const gone = await goneSigners(tx, form.familyId, waitingOn);
-    if (gone.length > 0) {
+    if (theirs || gone.length > 0) {
       // Never taken up: it is withdrawn by the worker (cancelled, as it holds a signature), as formsForGoneSigner() does
       // for a document the request still points at, and the request stays not opened, to be made again.
       await tx.insert(formWithdrawal).values({ signedIn: signing.key, documentId, anySigned: true }).onConflictDoNothing();
       await writeAudit({ actor: parentActor({ id: ctx.parentId, email: ctx.email }), action: "forms.request.signer_gone", targetType: "signature_request", targetId: row.id, ip: ctx.ip,
-        before: { state: row.state, signedIn: signing.key, documentId }, after: { state: "not_opened", parentIds: gone, ...requestRecords(row), reason: "gone_before_taken_up", withdraw: "cancel" } }, tx);
+        before: { state: row.state, signedIn: signing.key, documentId }, after: { state: "not_opened", parentIds: gone, ...requestRecords(row), reason: gone.length > 0 ? "gone_before_taken_up" : "another_familys", withdraw: "cancel" } }, tx);
       return { ok: false, reason: "service" } as const;
     }
     const [kept] = await tx.update(signatureRequest).set({ ...NO_DOCUMENT, state: "waiting", signedIn: signing.key, documentId, documentStatus: found.status, subjectName: form.subject.name, signers,
@@ -202,7 +205,9 @@ async function shown(ctx: ParentCtx, row: RequestRow, step: FormStep): Promise<F
     await writeAudit({ actor: parentActor({ id: ctx.parentId, email: ctx.email }), action: "form.sign.open", targetType: "signature_request", targetId: row.id, ip: ctx.ip,
       after: { documentId: row.documentId, recipientId: mine.recipientId, parentId: ctx.parentId, name: mine.name, email: mine.email, ...requestRecords(row) } });
   }
-  return viewOf(ctx, row, step);
+  const view = viewOf(ctx, row, step);
+  // Who signed a form for another family, before its student moved here, is that family's (signedWithin()).
+  return step.kind !== "complete" || (await signedWithin(ctx.familyId, row.signers)) ? view : { ...view, signers: [] };
 }
 
 /**

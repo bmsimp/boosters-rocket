@@ -21,15 +21,12 @@ const formsWords = (n: number): string => n === 0 ? "No form uses Documenso now.
   : n === 1 ? "Families will see \"Not ready yet\" on 1 form until staff write it in the portal, under Seasons."
   : `Families will see "Not ready yet" on ${n} forms until staff write them in the portal, under Seasons.`;
 
-/** What turning it off without waiting leaves behind. */
-function leftWords(left: { unfinished: number; copies: number }): string {
-  const words = [
-    ...(left.unfinished === 0 ? [] : [left.unfinished === 1 ? "Any signatures on 1 unfinished form are lost, and the family signs again once staff write the form in the portal, under Seasons."
-      : `Any signatures on ${left.unfinished} unfinished forms are lost, and families sign again once staff write the forms in the portal, under Seasons.`]),
-    ...(left.copies === 0 ? [] : [left.copies === 1 ? "1 signed form still counts, but its signed copy stays only in Documenso."
-      : `${left.copies} signed forms still count, but their signed copies stay only in Documenso.`]),
-  ];
-  return words.length > 0 ? words.join(" ") : "Documents waiting to be withdrawn stay in Documenso.";
+/** What turning it off without waiting loses, in one sentence. */
+function leftWords({ unfinished, copies }: { unfinished: number; copies: number }): string {
+  const signatures = `loses any signatures on ${unfinished === 1 ? "1 unfinished form" : `${unfinished} unfinished forms`}`;
+  const kept = copies === 1 ? "won't have the signed copy of 1 form, which still counts" : `won't have the signed copies of ${copies} forms, which still count`;
+  if (unfinished > 0 && copies > 0) return `The portal ${signatures} and ${kept}.`;
+  return unfinished > 0 ? `The portal ${signatures}.` : copies > 0 ? `The portal ${kept}.` : "Anything unfinished there stays in Documenso.";
 }
 
 /**
@@ -55,7 +52,9 @@ export function TurnOffSigning({ blockers, forms, left, act, actAnyway }: { bloc
         ))}</ul>
       </Notice>
       <p>{TURN_OFF_WORDS.gone}</p>
-      <ConfirmDialog label={TURN_OFF_WORDS.anyway} title={TURN_OFF_WORDS.anywayTitle} consequence={leftWords(left)} cancelLabel={TURN_OFF_WORDS.keep} busyLabel="Turning off…" act={press(actAnyway)} />
+      <ConfirmDialog label={TURN_OFF_WORDS.anyway} title={TURN_OFF_WORDS.anywayTitle} consequence={formsWords(forms)} cancelLabel={TURN_OFF_WORDS.keep} busyLabel="Turning off…" act={press(actAnyway)}>
+        <p>{leftWords(left)}</p>
+      </ConfirmDialog>
       </>
     );
   }

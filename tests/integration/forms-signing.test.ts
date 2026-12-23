@@ -581,6 +581,31 @@ describe("a form's document is never lost track of", () => {
     expect((await checkMyForm(other, id)).state).toBe("complete");
   });
 
+  it("never takes up another family's signature on an unfinished document, and never says who signed a complete one", async () => {
+    // The student was another family's when its guardian signed, and Documenso was turned off anyway before it was sealed.
+    const signedElsewhere = async (complete: boolean) => {
+      const { ctx } = await scene({ signers: "any", roles: 1 });
+      const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
+      tokenIn(await agreeAndOpen(ctx, id));
+      const document = stub.documentFor(id)!;
+      if (!complete) stub.sealing = "held";
+      stub.sign(document.id, FAMILY_A.parent.email);
+      const mine = await secondGuardian();
+      await db.update(signatureRequest).set({ state: "not_opened", documentId: null, documentStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
+      await db.delete(guardian).where(and(eq(guardian.parentId, ctx.parentId), eq(guardian.familyId, ctx.familyId)));
+      return { view: await agreeAndOpen(mine, id), id, document };
+    };
+    const open = await signedElsewhere(false);
+    expect(open.view.step).toEqual({ kind: "unavailable" });
+    expect(open.view.signers).toEqual([]);
+    expect(await requestNow(open.id)).toMatchObject({ state: "not_opened", documentId: null, signers: [] });
+    expect(await db.select({ documentId: formWithdrawal.documentId, anySigned: formWithdrawal.anySigned }).from(formWithdrawal)).toEqual([{ documentId: open.document.id, anySigned: true }]);
+
+    await resetDb(); stub.reset();
+    const done = await signedElsewhere(true);
+    expect(done.view).toMatchObject({ step: { kind: "complete", signedByYou: false }, signers: [] });
+  });
+
   it("takes up a completed document the request lost track of, and the form reads signed", async () => {
     const { ctx } = await scene({ signers: "any", roles: 1 });
     const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
