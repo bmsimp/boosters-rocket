@@ -20,10 +20,10 @@ export const blankSize = (price = ""): SizeRow => ({ key: `new-${++made}`, id: n
 /**
  * The item's photo. It goes up on its own (POST /staff/store/photos: an action's body is kept small), made smaller
  * first on the staff member's own device, which also leaves behind what the camera wrote into it; the server checks it
- * again and strips what is left. `photo` is its id, held for this staff member until the form is saved with it.
+ * again and strips what is left. `photo` is its id, held for this staff member until the form is saved with it. `added`: what to say once it is up, where the form's button doesn't save the item.
  */
-export function PhotoField({ id, photo, onPhoto, uploading, onUploading, say }: {
-  id: string; photo: string | null; onPhoto: (photo: string | null) => void; uploading: boolean; onUploading: (now: boolean) => void; say: (d: Done) => void;
+export function PhotoField({ id, photo, onPhoto, uploading, onUploading, say, added }: {
+  id: string; photo: string | null; onPhoto: (photo: string | null) => void; uploading: boolean; onUploading: (now: boolean) => void; say: (d: Done) => void; added?: string;
 }) {
   async function addPhoto(file: File | undefined) {
     if (!file) return;
@@ -34,7 +34,7 @@ export function PhotoField({ id, photo, onPhoto, uploading, onUploading, say }: 
       if (body.size > 5 * 1024 * 1024) { say({ ok: false, errors: ["That photo is over 5 MB. Make it smaller, then add it again."] }); return; }
       const res = await fetch("/staff/store/photos", { method: "POST", body, headers: { "content-type": "application/octet-stream" } });
       const r = (await res.json().catch(() => failed)) as { ok: true; message: string; photo: { id: string } } | { ok: false; errors: string[] };
-      if (r.ok) { onPhoto(r.photo.id); say({ ok: true, message: r.message }); } else say(r);
+      if (r.ok) { onPhoto(r.photo.id); say({ ok: true, message: added ?? r.message }); } else say(r);
     } catch {
       say(failed);
     } finally {

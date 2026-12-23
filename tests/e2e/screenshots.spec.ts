@@ -1644,13 +1644,15 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await drawerShot(create, "store-create-additions-empty");
     await photoField.setInputFiles({ name: "hoodie.png", mimeType: "image/png", buffer: Buffer.from(shirtPng()) });
     await expect(create.getByRole("img", { name: "The item's photo" })).toBeVisible();
+    await expect(create.getByText("Photo added. It's saved when you create the item.")).toBeVisible();
+    await expect(create.getByText("Its photo isn't sent to QuickBooks.")).toBeVisible();
     for (const [i, [name, price, stock]] of [["Youth M", "", ""], ["Adult L", "34", "12"], ["Adult XL", "36.50", "8"]].entries()) {
       await create.getByRole("button", { name: "Add a size" }).click();
       await create.getByLabel(`Size ${i + 1}`, { exact: true }).fill(name!);
       await create.getByLabel("Price", { exact: true }).nth(i + 1).fill(price!);
       await create.getByLabel("In stock", { exact: true }).nth(i).fill(stock!);
     }
-    await expect(create.getByText("Its photo and sizes stay in the store.")).toBeVisible();
+    await expect(create.getByText("Its photo and sizes aren't sent to QuickBooks.")).toBeVisible();
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       await photoField.scrollIntoViewIfNeeded();

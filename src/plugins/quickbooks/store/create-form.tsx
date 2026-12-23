@@ -41,12 +41,13 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
   const kinds = [
     { value: "product", label: "Product", hint: start || sizes.length > 0 ? "Something families take home." : "Something families take home. Add its stock later with Change store details." },
     { value: "service", label: "Service", hint: "A ticket, a fee or a class." },
-    ...(countsStock && !start ? [{ value: "counted", label: "Product counted in QuickBooks", hint: "QuickBooks keeps how many you have." }] : []),
+    ...(countsStock && !start ? [{ value: "counted", label: "Product counted in QuickBooks", hint: "QuickBooks keeps how many you have. It comes in one size." }] : []),
   ];
   const say = (d: Done) => { setOutcome(d); requestAnimationFrame(() => answer.current?.focus()); };
   // Sizes typed before it was made a counted product are neither drawn nor sent, and are there again if that is undone.
   const sized = !start && f.kind !== "counted";
   const kept = sized ? sizes : [];
+  const given = kept.length > 0 ? ` Its ${photo ? "photo and sizes" : "sizes"} aren't sent to QuickBooks.` : photo ? " Its photo isn't sent to QuickBooks." : "";
   function submit() {
     if (pending || uploading) return;
     startSaving(async () => {
@@ -73,14 +74,15 @@ export function CreateItemForm({ accounts, startAccount, countsStock, salesTaxOf
         options={[{ value: "taxable", label: "Taxable", hint: "QuickBooks adds sales tax to the invoice." }, { value: "exempt", label: "Tax exempt", hint: "No sales tax on this item." }]} />
       <ChoiceGroup name={`${id}-kind`} legend="What is it?" cols={1} value={f.kind} onChange={set("kind")} options={kinds} />
       {f.kind === "counted" && <TextInput id={`${id}-onhand`} label="How many you have now" inputMode="numeric" maxLength={6} value={f.onHand} onChange={(e) => set("onHand")(e.target.value)} />}
-      {!start && <PhotoField id={id} photo={photo} onPhoto={setPhoto} uploading={uploading} onUploading={setUploading} say={say} />}
+      {!start && <PhotoField id={id} photo={photo} onPhoto={(p) => { setPhoto(p); if (p === null) setOutcome(null); }} uploading={uploading} onUploading={setUploading} say={say}
+        added="Photo added. It's saved when you create the item." />}
       {sized && <SizesField id={id} legend="Sizes (optional)" sizes={sizes}
         hint={sizes.length === 0 ? "Add sizes to sell it in more than one size." : "Leave a price blank to use QuickBooks' price, entered above. Leave stock blank to not count it."}
         onChange={(key, field, value) => setSizes((all) => all.map((s) => (s.key === key ? { ...s, [field]: value } : s)))}
         onRemove={(key) => setSizes((all) => all.filter((s) => s.key !== key))}
         onAdd={sizes.length < MAX_SIZES ? () => setSizes((all) => [...all, blankSize()]) : undefined} />}
       {outcome && <ActionOutcome state={outcome} ref={answer} />}
-      <p className="hint">This adds the item to your QuickBooks products and services.{(photo !== null || kept.length > 0) && " Its photo and sizes stay in the store."}</p>
+      <p className="hint">This adds the item to your QuickBooks products and services.{given}</p>
       <p><Button type="submit" size="lg" busy={pending || uploading}>{pending ? "Creating…" : "Create this item in QuickBooks"}</Button></p>
     </form>
   );
