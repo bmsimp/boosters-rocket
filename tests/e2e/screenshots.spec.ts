@@ -1510,6 +1510,16 @@ test("store orders to ship, for the owner to look at", async ({ page, context },
     await page.getByRole("button", { name: /^Undo sent/ }).first().click();
     await expect(page.getByRole("dialog")).toContainText("The order goes back to To ship.");
     await picture("store-ship-undo-not-emailed");
+    await page.goto(`/staff/store/orders/${E2E_STORE.otherToShip}`);
+    await expect(page.getByRole("link", { name: "See orders to ship" })).toBeVisible();
+    await picture("store-ship-order-unsent");
+    if (info.project.name === "desktop") {
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      await page.goto("/staff/store/orders?show=ship");
+      await picture("store-ship-list-2560");
+      await page.setViewportSize(size);
+    }
     await sql`UPDATE store_order_mail SET status = 'sent', sent_at = now(), reason = null WHERE order_id = ${order}`;
     await page.goto("/staff/store/orders?show=all");
     await page.getByRole("button", { name: /^Undo sent/ }).first().click();

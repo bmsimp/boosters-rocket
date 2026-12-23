@@ -91,10 +91,13 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
   ) : (
     <DataTable caption={show.caption} captionHidden rows={orders} rowKey={(o) => o.id}
       select={mayChange && pickable.length ? { label: (o) => `${o.familyName}, ${o.items}`, when: (o) => o.state === "paid" && !o.pickedUp && !o.ship } : undefined} columns={[
-        { key: "when", header: "Placed", cell: (o) => <LocalTime iso={o.placedAt.toISOString()} dateOnly /> },
+        { key: "when", header: "Placed", cell: (o) => {
+          const placed = <LocalTime iso={o.placedAt.toISOString()} dateOnly />;
+          return o.ship ? <Link href={`/staff/store/orders/${o.id}`}>{placed}<span className="visually-hidden">: {o.familyName}, {o.items}</span></Link> : placed;
+        } },
         { key: "family", header: "Family", rowHeader: true, cell: familyCell },
         { key: "for", header: "For", cell: (o) => o.forNames },
-        { key: "items", header: "Items", cell: (o) => (o.ship ? <Link href={`/staff/store/orders/${o.id}`}>{o.items}</Link> : o.items) },
+        { key: "items", header: "Items", cell: (o) => o.items },
         { key: "total", header: "Total", numeric: true, cell: (o) => <OrderTotal totalCents={o.totalCents} tax={o.tax} discount={o.discount} /> },
         { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp, o.ship); return <span className="row-actions"><StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>{sent.get(o.id)?.notEmailed && <StatusBadge tone="due">Email not sent</StatusBadge>}</span>; } },
         ...(atTable || stuck.size ? [{ key: "pay", header: "Actions", quiet: true, cell: (o: (typeof orders)[number]) => (o.state === "table" ? <TablePresses order={o} today={today} /> : stuck.get(o.id) ?? null) }] : []),

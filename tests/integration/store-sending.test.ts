@@ -294,6 +294,7 @@ describe("the email that doesn't go", () => {
     expect(all).toContain("Email not sent");
     const one = await staffOrder(mine);
     if (!("html" in one)) return expect.fail("the order's page must render");
+    expect(one.html).toMatch(/Shipping<\/dt><dd[^>]*>\$8\.00<\/dd>.*Total<\/dt><dd[^>]*>\$16\.00<\/dd>/);
     for (const words of ["Email not sent", "Please let them know another way.", "USPS", USPS.tracking, "Undo sent"]) expect(one.html).toContain(words);
     for (const part of partsOf(TO_A)) expect(one.html).not.toContain(part);
     expect((await audits("store.order.read"))[0]).toMatchObject({ targetId: mine, permission: "Store.Orders.Read", after: { family: String(a.identity.familyId) } });
