@@ -255,6 +255,17 @@ describe("Change in QuickBooks", () => {
     expect(await sizeOf("11")).toMatchObject({ priceCents: 2000 });
   });
 
+  it.each([["none", undefined, ""], ["0", 0, "0.00"]])("a read that began before staff were shown a price of %s there can't put the old one back on a size that follows it", async (_, UnitPrice, shows) => {
+    const row = await storeRow("11");
+    await db.update(storeItem).set({ ownSizes: true, sourcePriceCents: 1800 }).where(eq(storeItem.id, row.id));
+    await db.update(storeOption).set({ sourceId: null, name: "Youth M", priceFollows: true, priceCents: 1700 }).where(eq(storeOption.itemId, row.id));
+    const old = stub.items.map((i) => ({ ...i }));
+    stub.beforeItemsAnswer = async () => { stub.beforeItemsAnswer = null; Object.assign(there("11"), { UnitPrice, SyncToken: "4" }); expect(await change({ price: "20" })).toMatchObject({ ok: false, now: { price: shows } }); return old; };
+    expect((await syncCatalog(quickbooks)).ok).toBe(true);
+    expect(await storeRow("11")).toMatchObject({ sourcePriceCents: null, goneAt: null });
+    expect((await db.select().from(storeOption).where(eq(storeOption.itemId, row.id))).map((o) => o.priceCents)).toEqual([1700]); // it keeps its last
+  });
+
   it("a read that began before the change can't put the old price back", async () => {
     const old = stub.items.map((i) => ({ ...i }));
     stub.beforeItemsAnswer = async () => { stub.beforeItemsAnswer = null; expect((await change({ price: "20", name: "Band shirt" })).ok).toBe(true); return old; };

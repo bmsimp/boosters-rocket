@@ -6,7 +6,7 @@ import { CopyField } from "@/app/components/sign-in-settings/copy-field";
 import { toSummaryView } from "@/app/components/sign-in-settings/labels";
 import { PageAnswer } from "@/app/components/page-answer";
 import { CalendarDate, Card, KeyValue, LinkButton, LocalTime, Notice, PageHeader, StateWords } from "@/app/components/ui";
-import { credentialStanding } from "../secret-expiry-rule";
+import { credentialStanding } from "@/lib/auth/secret-expiry";
 import { IntegrationHead } from "./integration-head";
 import { parentProviderRow } from "./statuses";
 import { ParentProviderForm, RemoveParentProvider } from "./parent-provider-form";

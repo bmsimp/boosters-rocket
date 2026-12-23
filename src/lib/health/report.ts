@@ -4,6 +4,8 @@ import { auditLog, jobRun } from "@/lib/db/schema";
 import { lastWake } from "@/lib/jobs/runner";
 import { CLEANUP_JOB } from "@/lib/jobs/cleanup";
 import { CHALLENGE_SWEEP_MARK, failedLast, readMark, WELCOME_MARK } from "@/lib/jobs/marks";
+import { PROVIDER_KEYS, providerSummaries, type ProviderSummary } from "@/lib/auth/providers";
+import { expiringSecrets, expiryDay, expiryWords } from "@/lib/auth/secret-expiry";
 import { mailFailing, mailSummary } from "@/lib/mail/settings";
 import { emailStandings, type EmailStanding } from "@/lib/mail/template-store";
 import { getParentSettings } from "@/lib/parents/settings";
@@ -40,7 +42,7 @@ import { env } from "@/env";
 export type HealthState = "ok" | "attention" | "off";
 export type HealthLine = {
   key: "database" | "worker" | "cleanup" | "quickbooks" | "money" | "mail" | "forms" | "parents" | "due_reminders" | "backup" | "version"
-    | "buyout_check" | "volunteer_reminders" | "volunteer_waitlist" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "push" | "square" | "email_words" | "student_health" | "outside_calendars";
+    | "buyout_check" | "volunteer_reminders" | "volunteer_waitlist" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "staff_signin" | "push" | "square" | "email_words" | "student_health" | "outside_calendars";
   title: string;
   /** "ok": working. "attention": something a person should look at. "off": not set up or switched off, which may be by choice. */
   state: HealthState;
@@ -111,6 +113,29 @@ export function emailWordsLine(standings: Record<string, EmailStanding>): Health
   return { key: "email_words", title: "Email words", state: "attention", word: "Needs a look", times: [], notes: [],
     says: `The club's words for ${n === 1 ? "1 email" : `${n} emails`} no longer fit this version of the portal, so their default words are sent until someone looks at them.`,
     fix: { href: "/staff/settings/emails", label: "Open emails" } };
+}
+
+const STAFF_APP = { "staff-microsoft": "Microsoft", "staff-google": "Google" } as const;
+
+/**
+ * Staff sign-in's line (the certificate spec of 2026-12-22, section 4): each of Microsoft and Google that is set up,
+ * working, or with a credential within 30 days of its end, past it or unreadable, in the staff home's words. None with
+ * neither set up. `mailStops`: the portal sends through Microsoft 365, with the same certificate.
+ */
+export function staffSigninLine(summaries: ProviderSummary[], mailStops: boolean, now: Date): HealthLine | null {
+  if (summaries.length === 0) return null;
+  const base = { key: "staff_signin" as const, title: "Staff sign-in", times: [], notes: [] };
+  const wrong = expiringSecrets(summaries, now);
+  if (wrong.length > 0) {
+    const says = wrong.map((i) => {
+      const w = expiryWords(i, { mailStops, now });
+      return `${STAFF_APP[i.key as ProviderSummary["key"]]}: ${w.before}${w.date ? expiryDay(w.date) : ""}${w.after}`;
+    }).join(" ");
+    return { ...base, state: "attention", word: "Needs attention", says, fix: { href: "/staff/settings/sign-in", label: "Open sign-in settings" } };
+  }
+  const certificate = summaries.find((s) => s.key === "staff-microsoft")?.expiresAt;
+  return { ...base, state: "ok", word: "Working", fix: null,
+    says: `Staff can sign in with ${PROVIDER_KEYS.filter((k) => summaries.some((s) => s.key === k)).map((k) => STAFF_APP[k]).join(" or ")}.${certificate ? ` The certificate expires ${expiryDay(certificate)}.` : ""}` };
 }
 
 /** Why the breach check last couldn't answer, in words. */
@@ -211,6 +236,9 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   // The volunteer reminders the worker sends (./job-lines.ts).
   lines.push(await volunteerRemindersLine({ signin: parents.signin, welcome: parents.welcome, mailWorking: mail.working }));
   lines.push(await volunteerWaitlistLine({ volunteering: await partInUse("volunteering"), signin: parents.signin, mailWorking: mail.working }));
+
+  const staffSignin = staffSigninLine(await providerSummaries(), mail.config?.method === "graph", now);
+  if (staffSignin) lines.push(staffSignin);
 
   // Without a visitor's address the audit log can't say where a sign-in came from, and the flood limit per address
   // can't apply (signin-codes.ts). Chosen (none), that is said; not chosen, it is a header the proxy doesn't send.

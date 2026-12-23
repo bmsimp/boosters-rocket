@@ -44,6 +44,9 @@ export const passwordSetupMessage = (b: Brand, to: string, o: { link: string; li
 export const passwordResetMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.passwordReset, b, to, o);
 /** The link an Admin emails someone added to the staff, to set up their portal sign-in. It names nobody. */
 export const staffSetupMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.staffSetup, b, to, o);
+/** To each Admin before the Microsoft certificate expires: the day, whether the portal's email stops too, and where to replace it. */
+export const certificateExpiringMessage = (b: Brand, to: string, o: { day: string; dayShort: string; mailStops: boolean; link: string }): MailMessage =>
+  renderEmail(T.certificateExpiring, b, to, o);
 /** The mail of an Admin's reset of a parent's sign-in. It names no family, student, other person or Admin. */
 export const signinResetMessage = (b: Brand, to: string, o: { link: string; life: string; contact: string | null; strict: boolean }): MailMessage =>
   renderEmail(T.signinReset, b, to, o);
