@@ -232,7 +232,7 @@ export const signinReset: EmailDef<ResetData> = {
   fields: COMMON,
   values: (d, b) => common(b, d.contact),
   fixed: [
-    { id: "what", label: "what was reset", render: (d, b) => lines([`Someone at ${b.clubName} reset how you sign in to the portal with this email address. Your password, passkeys, authenticator app and backup codes no longer work, and every phone and computer that was signed in has been signed out.${d.accounts?.length ? ` Your ${d.accounts.join(" and ")} account${d.accounts.length === 1 ? " was" : "s were"} disconnected too.` : ""}`]) },
+    { id: "what", label: "what was reset", render: (d, b) => lines([`Someone at ${b.clubName} reset how you sign in to the portal with this email address. Your password, passkeys, authenticator app and backup codes no longer work, and every phone and computer that was signed in has been signed out.${d.accounts?.length ? ` Your ${accountsWere(d.accounts)} too.` : ""}`]) },
     { id: "link", label: "the link, and how long it works", render: (o) => lines(["To choose a new password, open this link:", { link: o.link },
       o.strict ? `The link works once, for ${o.life}. Once you've chosen your password, the portal asks you to add a passkey or an authenticator app before anything else.`
         : `The link works once, for ${o.life}. Once you've chosen your password, you can add a passkey or an authenticator app again under Sign-in settings.`]) },
@@ -260,6 +260,24 @@ export const accountConnected: EmailDef<AccountData> = {
   subject: { default: "An account was connected to your {Club name} sign-in" },
   body: doc(fixedPart("what"), para("You can write to the club at ", f("contact"), "."), fixedPart("neverAsks")),
   sample: (b) => ({ provider: "Google", contact: b.contact ?? null }),
+};
+
+/** `providers`: the accounts that went, by name, one or two. */
+type AccountsGoneData = { providers: readonly string[]; contact: string | null };
+const accountsWere = (p: readonly string[]) => `${p.join(" and ")} account${p.length === 1 ? " was" : "s were"} disconnected`;
+export const accountsDisconnected: EmailDef<AccountsGoneData> = {
+  key: "accounts_disconnected", group: "Sign-in", title: "Google or Microsoft account disconnected", sentWhen: "When a parent's sign-in email changes and they had a Google or Microsoft account connected.",
+  fields: COMMON,
+  values: (d, b) => common(b, d.contact),
+  fixed: [
+    { id: "what", label: "what was disconnected, and how to connect it again", render: (d, b) => lines([
+      `Your sign-in email for ${b.clubName} changed, so your ${accountsWere(d.providers)}.`,
+      `To use ${d.providers.length === 1 ? "it" : "them"} again, sign in and connect ${d.providers.length === 1 ? "it" : "them"} in Sign-in settings.`]) },
+  ],
+  links: false,
+  subject: { fixed: (d, b) => `Your ${accountsWere(d.providers)} from ${b.clubName}` },
+  body: doc(fixedPart("what"), para("Didn't expect this? Write to ", f("contact"), ".")),
+  sample: (b) => ({ providers: ["Google"], contact: b.contact ?? null }),
 };
 
 type ChangedData = { passwordPage: string; contact: string | null };
@@ -779,7 +797,7 @@ export const absenceDayMoved: EmailDef<AbsenceMovedData> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
-  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, accountConnected, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, registrationContinue, registrationHasSignIn, registrationDeclined, staffSetup, certificateExpiring,
+  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, accountConnected, accountsDisconnected, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, registrationContinue, registrationHasSignIn, registrationDeclined, staffSetup, certificateExpiring,
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,

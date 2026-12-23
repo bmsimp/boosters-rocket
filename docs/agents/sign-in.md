@@ -234,6 +234,7 @@ The same spec, slice 2 (issue #406): a signed-in parent connects a Google or Mic
 - **Disconnecting** needs the same proof, and works while the provider is off. A person with no password and no passkey is refused.
 - **What ends it** goes through `dropConnectedAccounts()`, one `parent.account.disconnected` row each with its reason: the parent's press (`asked`), any change of sign-in email (`email_changed`, in `moveSigninEmail()`, so every caller) and an Admin's reset (`reset`). Signing out everywhere, a password change or reset, a block and a switch to Strict keep it.
 - **The email** `accountConnected` goes to the sign-in address after the commit, for each new connection; the same account again sends none.
+- **The email** `accountsDisconnected` (the owner's answer of 2026-12-23) goes to the new address after a confirmed change of sign-in email that disconnected an account (`tellAccountsDisconnected()`, from the parent's confirm and the staff link's), and to nobody who had none. A reset says it in its own email.
 - Tests: `tests/integration/connected-accounts.test.ts` (the round trip against a stand-in for both providers, with every forged, missing, reused, expired and borrowed value), `connected-accounts-pages.test.ts`, and `tests/e2e/connected-accounts.spec.ts` in the browser. What only a real phone shows is check 50 of `docs/runbooks/before-the-first-family.md`.
 
 ## Tests and helpers

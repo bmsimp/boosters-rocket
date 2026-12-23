@@ -95,7 +95,7 @@ do this, tell the club." It joins the Sign-in group of the email templates.
 | --- | --- |
 | Sign out everywhere, a password change or reset | Every session ends; the connection stays, as a passkey does |
 | A block | Nothing gets in; the connection stays for an unblock |
-| The sign-in email changes (by the parent or staff) | Disconnected, and the email about the change says so: the old address may no longer be theirs |
+| The sign-in email changes (by the parent or staff) | Disconnected, and an email of its own to the new address says so (the owner's answer of 2026-12-23): the old address may no longer be theirs |
 | An Admin's reset of the sign-in | Disconnected |
 | The club turns the provider off | It signs nobody in; connections and sessions stay. The confirm says how many people have no other way in: "4 parents use only this. They'll need to set up a password." At Strict it adds "Send each of them a new welcome email." |
 | The club switches to Strict | Kept; people with no factor are signed out, as today |

@@ -64,6 +64,8 @@ export const passwordChangedMessage = (b: Brand, to: string, o: { passwordPage: 
   renderEmail(T.passwordChanged, b, to, o);
 /** To the person each time a Google or Microsoft account is connected to their sign-in: never which account. */
 export const accountConnectedMessage = (b: Brand, to: string, o: { provider: string; contact: string | null }): MailMessage => renderEmail(T.accountConnected, b, to, o);
+/** To the new address after a change of sign-in email disconnected their Google or Microsoft account: which kind, never the account. */
+export const accountsDisconnectedMessage = (b: Brand, to: string, o: { providers: readonly string[]; contact: string | null }): MailMessage => renderEmail(T.accountsDisconnected, b, to, o);
 
 /** On signing up for a shift: the shift, until when it can be cancelled, and a calendar file. */
 export const volunteerSignupMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; contact: string; cancelUntil: string | null; link: string; calendar: string }): MailMessage =>

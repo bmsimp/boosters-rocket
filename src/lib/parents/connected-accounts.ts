@@ -11,7 +11,7 @@ import { parent, parentConnectedAccount, setting } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { ParentCtx } from "@/lib/guards";
 import { providerReadable, type CameBack } from "@/lib/auth/parent-account-provider";
-import { accountConnectedMessage } from "@/lib/mail/messages";
+import { accountConnectedMessage, accountsDisconnectedMessage } from "@/lib/mail/messages";
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { getClubSettings } from "@/lib/settings/club";
 import { ACCOUNT_NAMES, ACCOUNT_PROVIDERS, isAccountProvider, type AccountProvider } from "./account-providers";
@@ -136,15 +136,29 @@ export type DisconnectReason = "asked" | "email_changed" | "reset";
  * Deletes the person's connections (or one provider's) in the caller's transaction, which holds the person's row FOR
  * UPDATE, with one `parent.account.disconnected` row each. The providers that went, in the page's order.
  */
-export async function dropConnectedAccounts(tx: Tx, parentId: string, by: { actor: Actor; ip: string | null }, reason: DisconnectReason, only?: AccountProvider): Promise<AccountProvider[]> {
+export async function dropConnectedAccounts(tx: Tx, parentId: string, by: { actor: Actor; ip: string | null; permission?: string }, reason: DisconnectReason, only?: AccountProvider): Promise<AccountProvider[]> {
   const mine = eq(parentConnectedAccount.parentId, parentId);
   const gone = await tx.delete(parentConnectedAccount).where(only ? and(mine, eq(parentConnectedAccount.provider, only)) : mine)
     .returning({ provider: parentConnectedAccount.provider });
   const providers = ACCOUNT_PROVIDERS.filter((p) => gone.some((g) => g.provider === p));
   for (const provider of providers) {
-    await writeAudit({ actor: by.actor, action: "parent.account.disconnected", targetType: "parent", targetId: parentId, after: { provider, reason }, ip: by.ip }, tx);
+    await writeAudit({ actor: by.actor, action: "parent.account.disconnected", permission: by.permission, targetType: "parent", targetId: parentId, after: { provider, reason }, ip: by.ip }, tx);
   }
   return providers;
+}
+
+/**
+ * After a change of sign-in email that disconnected accounts, once it is committed and not awaited: the new address is told
+ * (the owner's answer of 2026-12-23: an email of its own, only to a parent who had one). A staff change at once
+ * (changeEmailAtOnce()) sends none: it is for someone who never signed in, so they have connected nothing.
+ */
+export function tellAccountsDisconnected(parentId: string, to: string, providers: readonly AccountProvider[] | undefined, ip: string | null): void {
+  if (!providers?.length) return;
+  void (async () => {
+    const [brand, club] = await Promise.all([currentBrand(), getClubSettings()]);
+    await sendMail(accountsDisconnectedMessage(brand, to, { providers: providers.map((p) => ACCOUNT_NAMES[p]), contact: club.treasurerEmail }),
+      { purpose: "accounts_disconnected", actor: parentActor({ id: parentId, email: to }), ip });
+  })().catch(() => undefined); // a send that fails is audited by sendMail() (mail.failed)
 }
 
 /**

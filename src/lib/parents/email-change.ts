@@ -24,7 +24,8 @@ import { getParentSettings } from "./settings";
 import { sessionProvedRecently } from "./asking-again";
 import { hasAuthenticator } from "./authenticator";
 import { hasPasskey } from "./passkeys";
-import { heldByAnother, moveSigninEmail, pgCode, worthAnotherTry } from "./email-address";
+import { tellAccountsDisconnected } from "./connected-accounts";
+import { heldByAnother, moveSigninEmail, pgCode, worthAnotherTry, type EmailMoved } from "./email-address";
 
 /** How long the link mailed to the new address works. */
 export const EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -226,6 +227,7 @@ export async function confirmMyEmailChange(ctx: ParentCtx, token: unknown): Prom
   }
 
   const oldEmail = ctx.email.trim().toLowerCase(), newEmail = row.newEmail;
+  let disconnected: EmailMoved["accountsDisconnected"];
   const finish = () => db.transaction(async (tx): Promise<"changed" | "taken" | "gone" | null> => {
     // The person first, in the order ./sessions.ts gives (lockedPerson()): both addresses, then the person's row, then
     // what hangs on the person, their email change requests, sign-in codes, set-up and reset links, remembered devices
@@ -261,6 +263,7 @@ export async function confirmMyEmailChange(ctx: ParentCtx, token: unknown): Prom
     // The address, what the old one held and the sessions, and the new address sent on to the books: shared with a staff
     // member's change (./email-address.ts).
     const { sessionsEnded, linksDeleted, devicesForgotten, queueIds, accountsDisconnected } = await moveSigninEmail(tx, { parentId: ctx.parentId, from: oldEmail, to: newEmail }, { actor, ip: ctx.ip });
+    disconnected = accountsDisconnected;
     await writeAudit({ actor, action: "parent.email.save", targetType: "parent", targetId: ctx.parentId, before: { email: oldEmail },
       after: { email: newEmail, familyId: String(ctx.familyId), sessionsEnded, linksDeleted, devicesForgotten, queueIds, ...(accountsDisconnected ? { accountsDisconnected } : {}) }, ip: ctx.ip }, tx);
     return "changed";
@@ -278,6 +281,7 @@ export async function confirmMyEmailChange(ctx: ParentCtx, token: unknown): Prom
     return { ok: false, errors: [stopped ? EMAIL_COPY.notMade : EMAIL_COPY.tryLater] };
   }
 
+  if (outcome === "changed") tellAccountsDisconnected(ctx.parentId, newEmail, disconnected, ctx.ip);
   // The new address can never be the person's here, so nothing is promised and nobody was signed out: the words are
   // the ones for a change the parent asks the club for, which say nothing of why.
   if (outcome === "taken") return { ok: false, errors: [EMAIL_COPY.askTheClub] };

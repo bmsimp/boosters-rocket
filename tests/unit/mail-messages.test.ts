@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { changeCodeMessage, signinCodeMessage, welcomeMessage, emailChangeConfirmMessage, emailChangeNoticeMessage, staffEmailConfirmMessage, staffEmailNoticeMessage, testMessage, signedFormCopyMessage, formReminderMessage, volunteerSignupMessage,
-  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, accountConnectedMessage, signinResetMessage, clubMessageMail, guardianRequestAnsweredMessage, continueRegistrationMessage, alreadyRegisteredMessage, registrationDeclinedMessage } from "@/lib/mail/messages";
+  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, accountConnectedMessage, accountsDisconnectedMessage, signinResetMessage, clubMessageMail, guardianRequestAnsweredMessage, continueRegistrationMessage, alreadyRegisteredMessage, registrationDeclinedMessage } from "@/lib/mail/messages";
 
 const b = { clubName: "FZN <Band> Boosters", color: "#5b2a86" };
 /** A mail's own words: its text without the "Powered by" footer every mail ends with (tested on its own below). */
@@ -279,6 +279,15 @@ describe("mail messages", () => {
     expect(m.text).toContain("A Google account can now sign in to FZN <Band> Boosters as you. If you didn't do this, tell the club.");
     expect(m.text).toContain("You can write to the club at treasurer@boosters.example.org.");
     expect(m.html).not.toMatch(/<a\s/);
+  });
+
+  it("says a changed sign-in email disconnected the account, one or both, and how to connect again", () => {
+    const m = (providers: string[]) => accountsDisconnectedMessage(b, "ana@example.com", { providers, contact: "treasurer@boosters.example.org" });
+    expect(m(["Google"]).subject).toBe("Your Google account was disconnected from FZN <Band> Boosters");
+    for (const line of ["Your sign-in email for FZN <Band> Boosters changed, so your Google account was disconnected.", "To use it again, sign in and connect it in Sign-in settings.",
+      "Didn't expect this? Write to treasurer@boosters.example.org."]) expect(m(["Google"]).text).toContain(line);
+    expect(m(["Google", "Microsoft"]).subject).toBe("Your Google and Microsoft accounts were disconnected from FZN <Band> Boosters");
+    expect(m(["Google", "Microsoft"]).text).toContain("To use them again, sign in and connect them in Sign-in settings.");
   });
 
   it("a reset says the accounts it disconnected, and nothing of them when there were none", () => {
