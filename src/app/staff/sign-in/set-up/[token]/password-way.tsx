@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, Checkbox, TextInput } from "@/app/components/ui";
+import { ActionOutcome, Button, Checkbox, Field, TextInput } from "@/app/components/ui";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { chooseStaffPasswordAction, finishStaffPasswordAction } from "../../actions";
 
@@ -52,10 +52,12 @@ export function PasswordWay({ token, onDone, onBack, onStopped }: { token: strin
         <h1 className="page-title" ref={heading} tabIndex={-1}>{COPY.passwordTitle}</h1>
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void choose(); }}>
           <p className="help" id="staff-password-rule">{COPY.passwordRule}</p>
-          <TextInput id="staff-new-password" label={COPY.password} name="password" type="password" autoComplete="new-password" required maxLength={1024} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Field id="staff-new-password" label={COPY.password}>
+            {(aria) => <input {...aria} aria-describedby="staff-password-rule" name="password" type="password" autoComplete="new-password" required maxLength={1024} value={password} onChange={(e) => setPassword(e.target.value)} />}
+          </Field>
           <TextInput id="staff-new-password-again" label={COPY.passwordAgain} name="again" type="password" autoComplete="new-password" required maxLength={1024} value={again} onChange={(e) => setAgain(e.target.value)} />
           <ActionOutcome state={problem} />
-          <Button type="submit" size="lg" busy={busy}>{busy ? COPY.checking : COPY.next}</Button>
+          <Button type="submit" size="lg" busy={busy}>{busy ? COPY.checking : COPY.toApp}</Button>
           <Button variant="outlined" onClick={onBack}>{COPY.usePasskey}</Button>
         </form>
       </>
@@ -76,8 +78,10 @@ export function PasswordWay({ token, onDone, onBack, onStopped }: { token: strin
         </div>
         <CopyButton text={app.key.replace(/ /g, "")} label={COPY.copyKey} />
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish(); }}>
-          <p>{COPY.appCodeLede}</p>
-          <TextInput id="staff-app-code" label={COPY.appCode} name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={20} required value={code} onChange={(e) => setCode(e.target.value)} />
+          <p id="staff-app-code-words">{COPY.appCodeLede}</p>
+          <Field id="staff-app-code" label={COPY.appCode}>
+            {(aria) => <input {...aria} aria-describedby="staff-app-code-words" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={20} required value={code} onChange={(e) => setCode(e.target.value)} />}
+          </Field>
           <ActionOutcome state={problem} />
           <Button type="submit" size="lg" busy={busy}>{busy ? COPY.checking : COPY.appConfirm}</Button>
         </form>
@@ -102,7 +106,7 @@ export function BackupCodes({ codes, onSaved }: { codes: string[]; onSaved: () =
         <CopyButton text={codes.join("\n")} label={COPY.copyCodes} />
         <Checkbox id="staff-codes-saved" label={COPY.codesSaved} checked={saved} onChange={(e) => { setSaved(e.target.checked); setProblem(null); }} />
         <ActionOutcome state={problem} />
-        <Button size="lg" onClick={() => (saved ? onSaved() : setProblem({ ok: false, errors: [COPY.codesSavedFirst] }))}>{COPY.next}</Button>
+        <Button size="lg" onClick={() => (saved ? onSaved() : setProblem({ ok: false, errors: [COPY.codesSavedFirst] }))}>{COPY.codesDone}</Button>
       </div>
     </>
   );

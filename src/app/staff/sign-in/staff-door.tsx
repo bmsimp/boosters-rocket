@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Notice, TextInput } from "@/app/components/ui";
+import { Button, Field, Notice, TextInput } from "@/app/components/ui";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 
 /** The server's step ends 10 minutes after the right password (STAFF_STEP_LIFE_MS); the page goes back when it does. */
@@ -65,8 +65,10 @@ export function StaffDoor({ children }: { children: ReactNode }) {
         }}>
           <p className="lede" id="staff-step-words">{COPY.stepLede}</p>
           {/* A backup code has letters, so the keyboard is a text one. */}
-          <TextInput ref={field} id="staff-code" label={COPY.code} name="code" required autoComplete="one-time-code" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
-            maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} />
+          <Field id="staff-code" label={COPY.code}>
+            {(aria) => <input {...aria} ref={field} aria-describedby="staff-step-words" type="text" name="code" required autoComplete="one-time-code" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+              maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} />}
+          </Field>
           {said}
           <Button type="submit" size="lg" busy={busy}>{busy ? COPY.checking : COPY.confirm}</Button>
           <Button variant="outlined" onClick={() => go("password", null)}>{COPY.startAgain}</Button>

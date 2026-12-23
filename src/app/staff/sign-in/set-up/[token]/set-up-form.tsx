@@ -64,7 +64,7 @@ export function StaffSetUp({ token, link }: { token: string; link: string | null
       {!gone && (
         <>
           <p className="help" id="staff-password-way">{COPY.passwordInstead}</p>
-          <Button variant="outlined" aria-describedby="staff-password-way" onClick={() => { if (!busy) { setResult(null); setWay("password"); } }}>{COPY.usePassword}</Button>
+          <Button variant={unsupported && !signInFirst ? "filled" : "outlined"} size={unsupported && !signInFirst ? "lg" : "md"} aria-describedby="staff-password-way" onClick={() => { if (!busy) { setResult(null); setWay("password"); } }}>{COPY.usePassword}</Button>
         </>
       )}
     </>

@@ -301,7 +301,7 @@ describe("the screens", () => {
     // The choice it opens on, in the words of what this club has.
     expect(staff).toContain("They sign in with their Google account using this email.");
     const settings = await renderPage(SignInSettings as Page);
-    expect(settings).toContain("On. 2 people use a passkey, or a password and an authenticator app.");
+    expect(settings).toContain("On. 2 people sign in this way.");
     expect(settings).toContain("Turn off portal sign-in");
     expect(settings).not.toContain("before turning this off");
     const door = await pageOutcome(StaffSignIn as Page);

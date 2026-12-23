@@ -993,6 +993,7 @@ ul.backup-codes { list-style: none; padding: var(--s3) var(--s4); display: grid;
 /* Signing in and out. */
 .signin { max-width: 440px; margin: 0 auto; padding-top: var(--s7); }
 .signin .btn { width: 100%; margin-top: var(--s3); }
+.signin .btn:not(.btn-lg) { width: calc(100% + 8px); } /* its 4px clear border on each side, so what is drawn is the column's width */
 main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-column home grid */
 .signin [role="status"] { margin-top: var(--s3); }
 .sign-out { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s3); }

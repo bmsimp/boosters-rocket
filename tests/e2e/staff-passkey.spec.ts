@@ -72,10 +72,10 @@ test("the same link sets up a password and an app instead, and both sign in, the
   await button(COPY.usePassword).click();
   await page.getByLabel(COPY.password, { exact: true }).fill(NEWCOMER_PASSWORD);
   await page.getByLabel(COPY.passwordAgain).fill("something else entirely");
-  await button(COPY.next).click();
+  await button(COPY.toApp).click();
   await expect(page.locator("main").getByRole("alert")).toContainText(COPY.mismatch);
   await page.getByLabel(COPY.passwordAgain).fill(NEWCOMER_PASSWORD);
-  await button(COPY.next).click();
+  await button(COPY.toApp).click();
   await expect(h1).toHaveText(COPY.appTitle);
   await looksRight(page);
   expect(await sql`SELECT 1 FROM staff_user WHERE email = ${NEWCOMER} AND auth_user_id IS NOT NULL`).toHaveLength(0);
@@ -86,10 +86,10 @@ test("the same link sets up a password and an app instead, and both sign in, the
   await expect(page.locator(".backup-codes li")).toHaveCount(10);
   await looksRight(page);
   // The page is drawn again with its link spent, and the codes stay until they are said to be saved.
-  await button(COPY.next).click();
+  await button(COPY.codesDone).click();
   await expect(page.locator("main").getByRole("alert")).toContainText(COPY.codesSavedFirst);
   await page.getByLabel(COPY.codesSaved).check();
-  await button(COPY.next).click();
+  await button(COPY.codesDone).click();
   await expect(page.locator("main")).toContainText(COPY.donePassword);
   await looksRight(page);
 
@@ -105,6 +105,7 @@ test("the same link sets up a password and an app instead, and both sign in, the
   await signIn(NEWCOMER_PASSWORD);
   await expect(h1).toHaveText(COPY.stepTitle);
   await expect(page.getByLabel(COPY.code, { exact: true })).toBeFocused();
+  await expect(page.getByLabel(COPY.code, { exact: true })).toHaveAccessibleDescription(COPY.stepLede);
   await looksRight(page);
   // The step is no session.
   expect((await page.request.get("/staff", { maxRedirects: 0 })).status()).toBeGreaterThanOrEqual(300);

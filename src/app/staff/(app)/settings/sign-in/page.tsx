@@ -64,8 +64,8 @@ export default async function SignInSettingsPage() {
       {/* Not shown at all in a release that can't turn it on (src/lib/staff/signin/release.ts). */}
       {(portal.on || portal.ready) && (
         <Card id="staff-portal" title="Portal sign-in" titleId="staff-portal-h">
-          <StateWords state={portal.on ? "done" : "todo"} words={!portal.on ? "Off" : portal.people === 0 ? "On. Nobody uses it yet."
-            : `On. ${portal.people === 1 ? "1 person uses" : `${portal.people} people use`} a passkey, or a password and an authenticator app.`} />
+          <StateWords state={portal.on ? "done" : "todo"} words={!portal.on ? "Off" : portal.people === 0 ? "On. Nobody signs in this way yet."
+            : `On. ${portal.people === 1 ? "1 person signs" : `${portal.people} people sign`} in this way.`} />
           {portal.on && !outside ? <p>Set up Microsoft or Google before turning this off.</p>
             : <div className="settings-open"><PortalSwitch on={portal.on} people={portal.people} /></div>}
         </Card>

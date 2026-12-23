@@ -2432,7 +2432,7 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
       await expect(page.getByRole("button", { name: /^Email a new link/ })).toBeVisible();
       await look(page, "people");
       await page.goto("/staff/settings/sign-in");
-      await expect(page.locator("#staff-portal")).toContainText("On. 1 person uses a passkey, or a password and an authenticator app.");
+      await expect(page.locator("#staff-portal")).toContainText("On. 1 person signs in this way.");
       await look(page, "settings");
       // The seed has no Microsoft or Google set up, so the card says to set one up first and has no button to turn it off.
       await expect(page.locator("#staff-portal")).toContainText("Set up Microsoft or Google before turning this off.");
@@ -2452,7 +2452,7 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
     await both("password-choose");
     await out.getByLabel("Password", { exact: true }).fill(NEWCOMER_PASSWORD);
     await out.getByLabel("Type it again").fill(NEWCOMER_PASSWORD);
-    await press("Continue");
+    await press("Set up my authenticator app");
     await heading("Set up your authenticator app");
     await both("password-app");
     const key = (await out.locator(".app-key").textContent())!;
@@ -2461,7 +2461,7 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
     await heading("Your backup codes");
     await both("password-codes");
     await out.getByLabel("I've saved my backup codes somewhere safe").check();
-    await press("Continue");
+    await press("Finish my set-up");
     await expect(out.locator("main")).toContainText("Your password and authenticator app are set up.");
     await both("password-done");
     await out.goto("/staff/sign-in");
