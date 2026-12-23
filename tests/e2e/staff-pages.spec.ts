@@ -5,6 +5,7 @@ import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_LENT } from "./lent-seed";
+import { E2E_STORE } from "./store-seed";
 import { E2E_REQUEST } from "./guardian-request-seed";
 import { E2E_REGISTRATION } from "./registration-seed";
 import { E2E_HEALTH } from "./health-seed";
@@ -28,6 +29,8 @@ const SEASON = 'main a[href^="/staff/seasons/"]:not([href^="/staff/seasons/progr
 
 /** Every staff page on disk, by its route, with how it is opened. A static route with no entry is opened at its own address. */
 const VISITS: Record<string, Visit[]> = {
+  "/staff/store/orders": [{ path: "/staff/store/orders" }, { path: "/staff/store/orders?show=ship" }],
+  "/staff/store/orders/[orderId]": [{ path: `/staff/store/orders/${E2E_STORE.otherToShip}` }],
   "/staff/roster/[id]": [{ family: familyPages.roster, customer: "E2E-10" }, { family: familyPages.roster, customer: "E2E-FAMILY" }],
   "/staff/parents/[id]": [{ from: "/staff/parents", links: ['main a[href^="/staff/parents/"]'] }],
   "/staff/roster/[id]/buyouts": [{ family: familyPages.buyouts, customer: "E2E-10" }],

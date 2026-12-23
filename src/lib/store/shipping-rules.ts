@@ -10,6 +10,29 @@ export const SHIPS_WORDS: Readonly<Record<ItemShips, string>> = { no: "Pickup on
 
 /** The carriers a sent order may name (the table's check says the same). */
 export const CARRIERS = ["usps", "ups", "fedex", "another"] as const;
+export type Carrier = (typeof CARRIERS)[number];
+/** Each carrier as Mark as sent offers it; `none` is an order sent with no carrier named. */
+export const CARRIER_CHOICES: readonly (readonly [value: Carrier | "none", words: string])[] = [["usps", "USPS"], ["ups", "UPS"], ["fedex", "FedEx"], ["another", "Another"], ["none", "None"]];
+/** The carriers a family is told by name. Another is one the portal can't name. */
+export const CARRIER_NAMES: Readonly<Partial<Record<Carrier, string>>> = { usps: "USPS", ups: "UPS", fedex: "FedEx" };
+/** Each carrier's own page for a tracking number: fixed here, so no address staff or anyone typed is ever a link. */
+const TRACK_AT: Readonly<Partial<Record<Carrier, string>>> = {
+  usps: "https://tools.usps.com/go/TrackConfirmAction?tLabels=", ups: "https://www.ups.com/track?tracknum=", fedex: "https://www.fedex.com/fedextrack/?trknbr=",
+};
+/** The carrier's own page for a number; null for a carrier the portal knows no page of, or no number. */
+export const trackingLink = (carrier: Carrier | null, tracking: string | null): string | null =>
+  (carrier && tracking && TRACK_AT[carrier] ? `${TRACK_AT[carrier]}${encodeURIComponent(tracking.replaceAll(" ", ""))}` : null);
+
+/** The most characters of a tracking number (the table's check says the same). */
+export const TRACKING_MAX = 40;
+/** Mark as sent's two fields as typed, checked: a carrier on the list or none, and a tracking number of 8 to 40 letters, digits and spaces, or none. */
+export function checkSent(input: { carrier: string; tracking: string }): { ok: true; carrier: Carrier | null; tracking: string | null } | { ok: false; field: "carrier" | "tracking"; error: string } {
+  const carrier = CARRIER_CHOICES.find(([v]) => v === input.carrier)?.[0];
+  if (!carrier) return { ok: false, field: "carrier", error: "Choose the carrier, or None." };
+  const tracking = input.tracking.trim();
+  if (tracking && !/^[A-Za-z0-9 ]{8,40}$/.test(tracking)) return { ok: false, field: "tracking", error: "A tracking number has 8 to 40 letters, digits and spaces." };
+  return { ok: true, carrier: carrier === "none" ? null : carrier, tracking: tracking || null };
+}
 
 /** `store.shipping`, the club's choice: on or off, the flat amount an order and the extra for each heavy piece. */
 export const STORE_SHIPPING_KEY = "store.shipping";

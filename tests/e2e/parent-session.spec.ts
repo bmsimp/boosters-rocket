@@ -59,6 +59,8 @@ const OTHER_FAMILIES = [
   "e2e00000-0000-4000-8000-000000000012", "Hallsigner",
   // The Rivera family's store order: its id and its total (tests/e2e/store-seed.ts).
   "57a0e000-0000-4000-8000-0000000000c3", "$72.00",
+  // Its order still to ship: its id, and where it goes.
+  "57a0e000-0000-4000-8000-0000000000c4", "Larkspur Parcel",
   // What the club lent the second family's student, and its note for staff (tests/e2e/lent-seed.ts).
   "Zephyr trombone", "Slide sticks", "1e470000-0000-4000-8000-0000000000b1",
   // The second family's student's health details: his id and what his family wrote (tests/e2e/health-seed.ts).

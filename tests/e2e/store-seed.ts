@@ -5,7 +5,8 @@ import { shirtPng } from "./store-photo";
  * The club store scripts/seed-e2e.ts seeds (the store spec, slice C1), with fixed ids so the specs can open each page:
  * the portal's own store, open, with three items shown and one hidden, the T-shirt with a photo; the Quetzalcoatl family's bag (three lines) and
  * two orders, one paid and ready to pick up and one to pay at the booster table; and a paid order of the Rivera family,
- * whose total and id the Quetzalcoatl family must never see (OTHER_FAMILIES, tests/e2e/parent-session.spec.ts).
+ * whose total and id the Quetzalcoatl family must never see (OTHER_FAMILIES, tests/e2e/parent-session.spec.ts); and
+ * another of theirs still to ship, whose address is the one the staff pages show (OTHER_FAMILIES has it too).
  */
 export const E2E_STORE = {
   shirt: "57a0e000-0000-4000-8000-0000000000a1",
@@ -22,6 +23,8 @@ export const E2E_STORE = {
   ownPaid: "57a0e000-0000-4000-8000-0000000000c1",
   ownTable: "57a0e000-0000-4000-8000-0000000000c2",
   otherPaid: "57a0e000-0000-4000-8000-0000000000c3",
+  /** The Rivera family's order still to ship: $26.00 with its shipping. */
+  otherToShip: "57a0e000-0000-4000-8000-0000000000c4",
   /** The T-shirt's photo (slice C2): a PNG drawn by tests/e2e/store-photo.ts. */
   shirtPhoto: "57a0e000-0000-4000-8000-0000000000d1",
   /** The Rivera family's order total: nine tickets. */
@@ -58,11 +61,16 @@ export async function storeStore(tx: postgres.TransactionSql, o: { zeldaId: stri
     (${s.otherPaid}, ${other}, ${o.anaId}, 'portal', 'paid', 7200, now() - interval '2 days', now() - interval '2 days')`;
   await tx`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, created_at) VALUES
     (${s.ownTable}, ${own}, ${o.zeldaId}, 'portal', 'table', 3200, now() - interval '3 hours')`;
+  await tx`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, ship_cents, paid_at, created_at) VALUES
+    (${s.otherToShip}, ${other}, ${o.anaId}, 'portal', 'paid', 2600, 800, now() - interval '2 days', now() - interval '2 days')`;
+  await tx`INSERT INTO store_order_address (order_id, name, line1, line2, city, state, zip) VALUES
+    (${s.otherToShip}, 'Ana Rivera', '48 Larkspur Parcel Lane', 'Unit 3', 'Springfield', 'IL', '62701')`;
   await tx`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_student_id, for_name, quantity, price_cents) VALUES
     (${s.ownPaid}, ${s.shirtYouthL}, 'Marching band T-shirt', 'Youth L', ${xochitl}, 'Xochitl', 1, 1800),
     (${s.ownPaid}, ${s.shirtAdultS}, 'Marching band T-shirt', 'Adult S', null, 'The family', 1, 2000),
     (${s.ownPaid}, ${s.ticketOne}, 'Winter concert ticket', 'One seat', null, 'The family', 1, 800),
     (${s.ownPaid}, ${s.ticketOne}, 'Winter concert ticket', 'One seat', ${xochitl}, 'Xochitl', 1, 800),
     (${s.ownTable}, ${s.hoodieAdultM}, 'Band hoodie', 'Adult M', null, 'The family', 1, 3200),
-    (${s.otherPaid}, ${s.ticketOne}, 'Winter concert ticket', 'One seat', null, 'The family', 9, 800)`;
+    (${s.otherPaid}, ${s.ticketOne}, 'Winter concert ticket', 'One seat', null, 'The family', 9, 800),
+    (${s.otherToShip}, ${s.shirtYouthM}, 'Marching band T-shirt', 'Youth M', null, 'The family', 1, 1800)`;
 }
