@@ -14,9 +14,10 @@ import path from "node:path";
 import { createElement } from "react";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, clubEvent, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser, setting } from "@/lib/db/schema";
+import { auditLog, clubEvent, messageRead, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser, setting } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
 import { PAYMENTS_SETTING } from "@/lib/settings/payments";
+import { theFamily } from "@/lib/messages/family-words";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { BAND_CAMP, TRIP_DEPOSIT } from "../helpers/season";
 import { ENROL_WINDOW_MS } from "@/lib/parents/enrolment-rule";
@@ -114,12 +115,12 @@ const duesBack = async () => {
 const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // The greeting, the roster, and what the family owes now (what it has paid is on the Payments page).
   // And the season ruler with the step the family is on, and what that step asks of it.
-  // And the club's messages: A has read neither the club's nor its own group's (a card, with the newest's title), B both (the quiet line alone).
+  // And the club's messages: A has read neither the club's, its own group's nor the one to it alone (a card, with the newest's title), B both (the quiet line alone).
   // And Coming up (the calendar's slice C2): the family's next dates, the club's Everyone event among them, and the way to Calendar.
   "/": (family) => [`${family.spec.family.name}</h1>`, ...rosterOf(family), ...moneyMarkers(family.spec, "open"), ...family.season!.home, ...family.messages!.home,
     "Coming up", family.calendar!.page[0]!, 'href="/calendar"', family.clubFile!.name, 'href="/files"'],
-  // The message for everyone and the one for the family's own group.
-  "/messages": (family) => [family.messages!.title, family.groupMessage!.title],
+  // The message for everyone, the one for the family's own group and the one to it alone.
+  "/messages": (family) => [family.messages!.title, family.groupMessage!.title, family.familyMessage!.title],
   // "For" its group, its words and its file.
   "/messages/[id]": (family) => family.groupMessage!.page,
   "/messages/from/[staffId]": (family) => [family.groupMessage!.poster, family.groupMessage!.title],
@@ -328,6 +329,33 @@ describe("one family never sees another's data on a parent page", () => {
       }
     } finally {
       await duesBack();
+    }
+  });
+
+  // A message to one family (issue #277): its page, its poster's profile and its file, for the family it is for and for
+  // the other, by the real ids. The pages above show the group's; this is the third branch of seenByParent().
+  it("opens a message to one family for that family alone: its page, its poster's profile and its file, with no read row for the other", async () => {
+    const page = await load(`${PARENT_DIR}/messages/[id]/page.tsx`), profile = await load(`${PARENT_DIR}/messages/from/[staffId]/page.tsx`);
+    const { GET } = await import("@/app/(parent)/messages/files/[id]/route");
+    const file = (id: string) => GET(new Request(`http://localhost/messages/files/${id}`), { params: Promise.resolve({ id }) });
+    const readers = async (messageId: string) => (await db.select({ parentId: messageRead.parentId }).from(messageRead).where(eq(messageRead.messageId, messageId))).map((r) => r.parentId);
+    for (const [viewer, other] of [[a, b], [b, a]] as const) {
+      const theirs = other.familyMessage!, before = await readers(theirs.messageId);
+      asParent(viewer.identity);
+      expect(await pageOutcome(page, { params: { id: theirs.messageId } }), `${other.spec.family.name}'s message, for ${viewer.spec.family.name}`).toEqual({ notFound: true });
+      expect(await pageOutcome(profile, { params: { staffId: theirs.staffId } }), "its poster's profile").toEqual({ notFound: true });
+      const refused = await file(theirs.fileId);
+      expect([refused.status, (await refused.text()).includes("%PDF")]).toEqual([404, false]);
+      expect(await readers(theirs.messageId)).toEqual(before);
+
+      const mine = viewer.familyMessage!, outcome = await pageOutcome(page, { params: { id: mine.messageId } });
+      if (!("html" in outcome)) expect.fail(`/messages/[id] ${describeOutcome(outcome)} for ${viewer.spec.family.name}'s own message; it must render.`);
+      for (const words of [`For ${theFamily(viewer.spec.family.name)} · `, ...mine.page]) expect(outcome.html).toContain(words);
+      expect(markersIn(outcome.html, other.markers)).toEqual([]);
+      const from = await pageOutcome(profile, { params: { staffId: mine.staffId } });
+      expect("html" in from && from.html).toContain(mine.title);
+      expect((await file(mine.fileId)).status).toBe(200);
+      expect(await readers(mine.messageId)).toEqual([viewer.identity.parentId]);
     }
   });
 

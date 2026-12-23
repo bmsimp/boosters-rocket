@@ -1,4 +1,4 @@
-import { GRANTABLE, ADMIN_ONLY, isPermission, type Permission } from "./registry";
+import { GRANTABLE, ADMIN_ONLY, BY_NAME_ONLY, isPermission, type Permission } from "./registry";
 
 export type RoleRules = { include: string[]; exclude: string[] };
 
@@ -36,11 +36,12 @@ export function matches(pattern: string, permission: string): boolean {
   return toRegex(pattern).test(permission);
 }
 
-/** Expands rules against the universe. Admin-only permissions are never returned. */
+/** Expands rules against the universe. Admin-only permissions are never returned, and one of BY_NAME_ONLY only when an include is its exact name. */
 export function expandRules(rules: RoleRules, universe: readonly string[] = GRANTABLE): Set<Permission> {
   const out = new Set<Permission>();
   for (const perm of universe) {
     if (ADMIN_ONLY.includes(perm as Permission)) continue;
+    if (BY_NAME_ONLY.includes(perm as Permission) && !rules.include.includes(perm)) continue;
     const writeTwin = perm.endsWith(".Read") ? `${perm}Write` : null; // X.Read -> X.ReadWrite
     const included = rules.include.some((inc) => matches(inc, perm) || (writeTwin !== null && matches(inc, writeTwin)));
     if (!included) continue;
@@ -61,6 +62,8 @@ export function validateRules(rules: RoleRules): string[] {
     if (validatePattern(p)) continue;
     const hitsAdmin = ADMIN_ONLY.some((a) => matches(p, a));
     const hitsGrantable = GRANTABLE.some((g) => matches(p, g));
+    const named = BY_NAME_ONLY.find((b) => b !== p && matches(p, b));
+    if (named && !GRANTABLE.some((g) => !BY_NAME_ONLY.includes(g) && matches(p, g))) errors.push(`“${p}” gives nothing: “${named}” is given only by its full name.`);
     if (hitsAdmin && !hitsGrantable) errors.push(`“${p}” only matches Admin permissions, which can't be given to a role.`);
   }
   return errors;

@@ -45,7 +45,7 @@ async function twoDevicesAndAPost() {
   expect(await turnOnMine(ctxOf(b.identity), subFor("device-b"), undefined)).toMatchObject({ ok: true });
   const staff = await seedStaff({ email: "poster@club.example" });
   await postMessage({ staffUserId: staff.id, actor: { door: "staff", id: staff.id, label: "staff" }, ip: null, title: "News",
-    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hi." }] }] }, files: [], audience: "everyone", groupIds: [] });
+    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hi." }] }] }, files: [], audience: "everyone", groupIds: [], oneFamily: false });
   return { a, b };
 }
 

@@ -1,6 +1,6 @@
 # Messages, what comes next — design
 
-**Status:** approved by the owner on 2026-12-21, with his answers in section 13. Details marked *(proposed)* were the drafter's and are approved with it. Nothing here is built yet.
+**Status:** approved by the owner on 2026-12-21, with his answers in section 13. Details marked *(proposed)* were the drafter's and are approved with it. Slice 1 (a message to one family, issue #277) is built: `docs/agents/messages.md`; slices 2 to 5 are not.
 **Builds on:** club messages (`2026-11-23-club-messages-design.md`), messages to chosen groups (`2026-12-21-groups-everywhere-design.md`, section 5, its slice G2) and Web Push (`2026-11-29-native-apps-design.md`).
 **Changes:** the club messages spec's section 2, decision 1 (every family) and section 15 (not in scope). Its decision 2 stands: staff post, parents read, and there are no replies, comments or reactions in the portal.
 **Issues:** #252, with #277 to #282 under it. The research is #251.

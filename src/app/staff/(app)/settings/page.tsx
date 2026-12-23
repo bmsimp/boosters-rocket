@@ -3,6 +3,7 @@ import { settingsOff } from "@/plugins";
 import { Card, KeyValue, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, StatusDot } from "@/app/components/ui";
 import { integrationItems, railItems, settingsItems } from "./sections";
 import { integrationRows, systemStatus, type Status } from "./statuses";
+import { seesOneFamily } from "@/lib/messages/staff";
 import { overviewCards, type Fact, type OverviewCard } from "./overview";
 
 export const metadata = { title: "Settings" };
@@ -21,7 +22,7 @@ export default async function SettingsPage() {
   const ctx = await requireStaffPage("Settings.Club.Read");
   const off = await settingsOff();
   const visible = settingsItems(ctx.effective, off);
-  const [cards, rows] = await Promise.all([overviewCards(railItems(ctx.effective), visible), integrationRows(integrationItems(ctx.effective, off))]);
+  const [cards, rows] = await Promise.all([overviewCards(railItems(ctx.effective), visible, seesOneFamily(ctx.effective)), integrationRows(integrationItems(ctx.effective, off))]);
   const signIn = rows.filter((r) => r.item === "sign-in");
   const nobody = signIn.length > 0 && systemStatus(signIn).words === "Nobody can sign in" ? systemStatus(signIn) : null;
   const attention: { key: string; title: string; href: string; status: Status }[] = [
