@@ -26,7 +26,7 @@ import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
-import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerWithLink, portalSigninOn, removeStaffSignin, staffAppCode } from "./staff-signin-seed";
+import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -69,6 +69,8 @@ import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerWithLink, portal
  * asking, done and refused, at both widths, light and dark.
  *
  * And staff portal sign-in (issue #312): the sign-in page, the set-up link's page, Settings, Staff and Staff sign-in.
+ *
+ * And how you sign in, on a staff member's own Your account (issue #424).
  *
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  *
@@ -2640,6 +2642,57 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
     await out.screenshot(shot("staff-portal-set-up-done", info.project.name));
     await visitor.close();
   } finally { await removeStaffSignin(sql); }
+});
+
+test("how you sign in, on a staff member's own Your account, for the owner to look at", async ({ page, browser, baseURL }, info) => {
+  // Issue #424, at both widths, light and dark: a Google account's one line; portal sign-in's card with a passkey, a
+  // password, an app and codes; each Drawer and confirm; new codes; showing it's you; and signed out everywhere.
+  test.setTimeout(150_000);
+  await removeStaffSignin(sql);
+  await portalSigninOn(sql);
+  const visitor = await browser.newContext({ baseURL, viewport: info.project.use.viewport });
+  try {
+    await seededStaffWithGoogle(sql);
+    const look = async (on: typeof page, name: string) => {
+      for (const scheme of SCHEMES) { await on.emulateMedia({ colorScheme: scheme }); await settle(on); await on.screenshot(shot(`staff-account-${name}-${scheme}`, info.project.name)); }
+    };
+    await page.goto("/staff/account");
+    await expect(page.locator("main")).toContainText("You sign in with Google.");
+    await look(page, "google");
+    await visitor.credentials.install();
+    const own = await visitor.newPage(), dialog = own.locator("dialog[open]");
+    const press = (name: string) => own.getByRole("button", { name, exact: true }).click();
+    await newcomerSignsIn(own, await newcomerWithLink(sql));
+    await own.goto("/staff/account?signin=add-passkey");
+    await dialog.getByLabel("Name (optional)").fill("Noor's phone");
+    await look(own, "add-passkey");
+    await dialog.getByRole("button", { name: "Add this passkey" }).click();
+    await expect(own.locator("main")).toContainText("Your passkey is added.");
+    await look(own, "show-its-you");
+    await press("Use my passkey");
+    await expect(own.locator("main")).toContainText("Thank you, that's you.");
+    await own.reload();
+    await look(own, "card");
+    await own.goto("/staff/account?signin=password");
+    await look(own, "password");
+    await own.goto("/staff/account?signin=app");
+    await dialog.getByRole("button", { name: "Show the QR code" }).click();
+    await expect(dialog.locator(".app-qr")).toBeVisible();
+    await look(own, "new-app");
+    await own.goto("/staff/account");
+    await press("Remove this passkey: Noor's phone");
+    await look(own, "remove");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await press("Make new backup codes");
+    await dialog.getByRole("button", { name: "Make new backup codes" }).click();
+    await expect(own.locator(".backup-codes")).toBeVisible();
+    await look(own, "codes");
+    await own.goto("/staff/account");
+    await press("Sign out everywhere");
+    await dialog.getByRole("button", { name: "Sign out everywhere" }).click();
+    await expect(own.locator("main")).toContainText("You're signed out everywhere, this device too.");
+    await look(own, "signed-out");
+  } finally { await visitor.close(); await seededStaffWithoutGoogle(sql); await removeStaffSignin(sql); }
 });
 
 /**

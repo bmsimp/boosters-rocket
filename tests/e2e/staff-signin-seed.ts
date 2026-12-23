@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import type { Page } from "@playwright/test";
 import type postgres from "postgres";
 import { base32Decode, totp } from "../../src/lib/parents/totp";
 
@@ -41,4 +42,33 @@ export async function holderOfAPasskey(sql: postgres.Sql, origin: string): Promi
   await sql`INSERT INTO staff_auth_passkey (id, user_id, credential_id, public_key, counter, device_type, backed_up, origin)
     VALUES ('e2e-holder-key', 'e2e-holder', 'e2e-holder-credential', 'none', 0, 'multiDevice', true, ${origin})`;
   await sql`INSERT INTO staff_user (email, name, status, auth_user_id) VALUES (${HOLDER}, 'Hollis Holder', 'active', 'e2e-holder')`;
+}
+
+/** The seed's own staff member (signed in by the staff cookie), as someone whose account is Google's; and as it was. */
+export async function seededStaffWithGoogle(sql: postgres.Sql): Promise<void> {
+  await sql`INSERT INTO staff_auth_account (id, account_id, provider_id, user_id) SELECT 'e2e-google', 'e2e-google', 'google', user_id FROM staff_auth_session WHERE id = 'e2e-staff-session'`;
+}
+export const seededStaffWithoutGoogle = (sql: postgres.Sql) => sql`DELETE FROM staff_auth_account WHERE id = 'e2e-google'`;
+
+/** The newcomer sets up a password and an app from their link, and signs in: the app's key, and the backup codes. */
+export async function newcomerSignsIn(page: Page, token: string): Promise<{ key: string; codes: string[] }> {
+  const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await page.goto(`/staff/sign-in/set-up/${token}`);
+  await press("Use a password instead");
+  await page.getByLabel("Password", { exact: true }).fill(NEWCOMER_PASSWORD);
+  await page.getByLabel("Type it again").fill(NEWCOMER_PASSWORD);
+  await press("Set up my authenticator app");
+  const key = (await page.locator(".app-key").textContent())!;
+  await page.getByLabel("Code from your authenticator app").fill(staffAppCode(key));
+  await press("Finish setting up");
+  await page.locator(".backup-codes").waitFor();
+  const codes = await page.locator(".backup-codes code").allTextContents();
+  await page.goto("/staff/sign-in");
+  await page.getByLabel("Email").fill(NEWCOMER);
+  await page.getByLabel("Password", { exact: true }).fill(NEWCOMER_PASSWORD);
+  await press("Sign in");
+  await page.getByLabel("Code", { exact: true }).fill(codes[0]!);
+  await press("Confirm");
+  await page.waitForURL(/\/staff$/);
+  return { key, codes };
 }
