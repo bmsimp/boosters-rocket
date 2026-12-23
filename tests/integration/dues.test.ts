@@ -159,6 +159,9 @@ describe("what a family can pay", () => {
       expect(html).toContain("See your payment");
       expect(html).not.toContain("Pay your dues");
     }
+    // Home's own row for it says so too, and not that it is owed.
+    expect((await renderPage(Home)).split("home-students")[0]).toContain("Payment started");
+    expect((await renderPage(Home)).split("home-students")[0]).not.toContain("$9.00 owed");
     // The step it was asked in is behind; the next asks a fee, and once that is marked paid only the optional one is left.
     const next = await db.insert(seasonStep).values({ seasonId: season.seasonId, name: "Spring", position: 9 }).returning({ id: seasonStep.id });
     await db.insert(requirement).values({ stepId: next[0]!.id, kind: "payment", title: "Spring trip", appliesTo: "family", owedCents: 5000, position: 0 });

@@ -24,7 +24,7 @@ const NO_DUES: DuesToPay = { lines: [], button: null };
  * loadMySeason(ctx), loadMyFamily(ctx)); step names, titles and names are the club's or QuickBooks' text, written as text only.
  */
 
-const isLate = (line: Line, today: string) => line.dueOn !== null && dueState(line.dueOn, today).tone === "late";
+const isLate = (line: Pick<Line, "dueOn">, today: string) => line.dueOn !== null && dueState(line.dueOn, today).tone === "late";
 
 /** What is asked in the current step, each with whom it is asked of: the family's own first, then each listed student's. */
 function askedNow(season: MySeason | null, students: MyStudent[] | null): { key: string; line: Line; who: string | null }[] {
@@ -68,6 +68,8 @@ export function HomeToDo({ money, season, students, health = [], paymentsByHand 
   const today = season?.today ?? "";
   const left = askedNow(season, students).filter(({ line }) => line.state === "todo" && (paymentsByHand || line.kind !== "payment"));
   const listed = new Set(left.map(({ line }) => line.requirementId)), elsewhere = dues.lines.filter((l) => !listed.has(l.requirementId));
+  // By requirement and student, as askedNow() keys them: a line whose payment is under way says so, not what is owed.
+  const started = new Set(dues.lines.filter((l) => l.startedId).map((l) => `${l.studentId === null ? "f" : String(l.studentId)}:${l.requirementId}`));
   const empty = (money?.todoOpen ?? 0) === 0 && left.length === 0 && elsewhere.length === 0 && health.length === 0;
   return (
     <section className="home-todo" aria-labelledby="todo-h">
@@ -76,14 +78,14 @@ export function HomeToDo({ money, season, students, health = [], paymentsByHand 
       <List>
         {money?.todoRows}
         {left.map(({ key, line, who }) => (
-          <ListRow key={key} status={{ tone: isLate(line, today) ? "late" : "due", words: line.words }} title={<RequirementTitle line={line} />}
+          <ListRow key={key} status={started.has(key) ? { tone: "info", words: "Payment started" } : { tone: isLate(line, today) ? "late" : "due", words: line.words }} title={<RequirementTitle line={line} />}
             meta={[who && <span className="when">{firstName(who) ?? who}</span>, line.dueOn && <RequirementDue key="due" line={line} today={today} />]}
             action={<LineAction line={line} who={who} today={today} />}
             detail={line.kind === "question" && isClosed(line.dueOn, today) && <p className="hint">{CLOSED_UNANSWERED}</p>} />
         ))}
         {elsewhere.map((l) => (
-          <ListRow key={`d:${l.key}`} status={l.startedId ? { tone: "info", words: "Payment started" } : { tone: "due", words: `${formatMoney(l.leftCents)} left` }}
-            title={`${l.title}${l.required ? "" : " (optional)"}`} meta={l.forName ?? undefined} />
+          <ListRow key={`d:${l.key}`} status={l.startedId ? { tone: "info", words: "Payment started" } : { tone: isLate(l, today) ? "late" : "due", words: `${formatMoney(l.leftCents)} left` }}
+            title={`${l.title}${l.required ? "" : " (optional)"}`} meta={[l.forName && <span key="who" className="when">{l.forName}</span>, l.dueOn && <RequirementDue key="due" line={l} today={today} />]} />
         ))}
         {health.map((s) => <ListRow key={s.studentId} href={`/family/health/${s.studentId}`} status={{ tone: "due", words: s.again ? "Please write these again" : "Not added yet" }} title={`Add ${s.call}'s health details`} meta="For trips" />)}
         {empty && <ListRow status={{ tone: "done" }} title={money?.figures ? "Nothing to do right now" : "Nothing to sign or do right now"} />}

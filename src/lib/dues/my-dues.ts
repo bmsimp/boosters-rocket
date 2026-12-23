@@ -30,7 +30,7 @@ export type DuesLine = {
   forName: string | null;
   /** The first name alone, for the payment service; null when there is none to give. */
   givenName: string | null;
-  leftCents: number;
+  leftCents: number; dueOn: string | null;
   /** The family's own payment under way for it, whose page has the way to finish or cancel it. */
   startedId: string | null;
   /** Another payment, not this family's, is under way for it, so it can't be paid now. Never whose, nor anything of it. */
@@ -72,7 +72,7 @@ export async function duesOwed(familyId: AppFamilyId, tx?: Tx, o: { lock?: boole
       const givenName = student ? given.get(String(student.id)) ?? null : null;
       return [{
         key: `${r.id}|${student ? String(student.id) : "family"}`, requirementId: r.id, studentId: student?.id ?? null, title: r.title, required: r.required,
-        forName: student ? (givenName === null || calledAlike(givenName) ? student.name : givenName) : null, givenName, leftCents,
+        forName: student ? (givenName === null || calledAlike(givenName) ? student.name : givenName) : null, givenName, leftCents, dueOn: r.dueOn,
         startedId: started.get(pair) ?? null, held: started.has(pair) && started.get(pair) === null,
       }];
     });
