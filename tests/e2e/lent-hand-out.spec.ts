@@ -54,22 +54,31 @@ test("a set is handed to one student after another, exchanged and undone", async
   const student = page.getByRole("combobox", { name: "Student" }), box = (item: string) => page.getByRole("textbox", { name: item });
   await expect(page.getByText(`20 students still have no concert jacket.`)).toBeVisible();
 
-  // Part of a name, any case; Enter takes the first and moves on; Enter in the last box lends.
+  // The boxes are in the items' own order, by name. Part of a name, any case; Enter takes the first and moves on; Enter in the last box lends.
   const [one, two] = TRIAL_LIST as [typeof TRIAL_LIST[0], typeof TRIAL_LIST[0]];
   await student.pressSequentially("ma");
   await expect(page.getByRole("option")).toHaveCount(3); // Marisol, Mateo and Maya
   expect((await page.getByRole("option").first().boundingBox())!.height).toBeGreaterThanOrEqual(48);
   await pictures(page, "student-list", project);
   await plain(page);
+  // Closed without choosing, the list opens again: by the arrow, and by coming back to the box.
+  await student.press("Escape");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await student.press("ArrowDown");
+  await expect(page.getByRole("option")).toHaveCount(3);
+  await box(jacket).focus();
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await student.focus();
+  await expect(page.getByRole("option")).toHaveCount(3);
   await student.fill(one.student.toLowerCase().slice(0, 6));
   await student.press("Enter");
   await expect(student).toHaveValue(one.student);
-  await expect(box(jacket)).toBeFocused();
+  await expect(box(pants)).toBeFocused();
   await expect(page.getByRole("button", { name: `Lend to ${one.student.split(" ")[0]}` })).toBeVisible();
-  for (const [item, n] of [[jacket, one.jacket], [pants, one.pants], [shako, one.shako]] as const) { await page.keyboard.type(String(n)); if (item !== shako) await page.keyboard.press("Enter"); }
+  for (const [item, n] of [[pants, one.pants], [jacket, one.jacket], [shako, one.shako]] as const) { await page.keyboard.type(String(n)); if (item !== shako) await page.keyboard.press("Enter"); }
   await expect(box(shako)).toHaveValue(String(one.shako));
   await page.keyboard.press("Enter");
-  await expect(page.getByText(`${one.student} has concert jacket ${one.jacket}, bib pants ${one.pants} and shako ${one.shako}.`)).toBeVisible();
+  await expect(page.getByText(`${one.student} has bib pants ${one.pants}, concert jacket ${one.jacket} and shako ${one.shako}.`)).toBeVisible();
   await expect(student).toBeFocused();
   await expect(student).toHaveValue("");
   await expect(box(jacket)).toHaveValue("");
@@ -78,7 +87,7 @@ test("a set is handed to one student after another, exchanged and undone", async
   // A tap on the list chooses too. The first one's jacket is refused by its box, and everything typed stays.
   await student.fill(two.student.slice(0, 5));
   await page.getByRole("option", { name: two.student }).click();
-  await expect(box(jacket)).toBeFocused();
+  await expect(box(pants)).toBeFocused();
   await box(jacket).fill(String(one.jacket));
   await box(pants).fill(String(two.pants));
   await page.getByRole("button", { name: /^Lend to/ }).click();
@@ -99,7 +108,7 @@ test("a set is handed to one student after another, exchanged and undone", async
   await expect(box(jacket)).toHaveValue(String(two.jacket));
   await page.unroute("**/staff/lent/out**");
   await page.getByRole("button", { name: /^Lend to/ }).click();
-  await expect(page.getByText(`${two.student} already has concert jacket ${two.jacket} and bib pants ${two.pants}, so nothing changed.`)).toBeVisible();
+  await expect(page.getByText(`${two.student} already has bib pants ${two.pants} and concert jacket ${two.jacket}, so nothing changed.`)).toBeVisible();
 
   // A size exchange asks first; Esc saves nothing and keeps the form; Swap lends the rest too.
   const bigger = String(TRIAL_LIST.at(-1)!.jacket), name = two.student.split(" ")[0]!;
@@ -127,6 +136,33 @@ test("a set is handed to one student after another, exchanged and undone", async
   // Undo gives the first jacket back; a reload stays on step 2 with the list as it is.
   await page.getByRole("button", { name: `Undo what ${two.student} was lent` }).first().click();
   await expect(page.getByText(`${name} has concert jacket ${two.jacket} again.`, { exact: false })).toBeFocused();
+
+  // Two swaps in one press: nothing can be changed while it is on its way, and the second question isn't answered by an
+  // Enter meant for the first.
+  const otherPants = String(TRIAL_LIST.at(-1)!.pants);
+  await student.fill(two.student.slice(0, 5));
+  await student.press("Enter");
+  await box(jacket).fill(bigger);
+  await box(pants).fill(otherPants);
+  let go = () => {};
+  const held = new Promise<void>((r) => { go = r; });
+  await page.route("**/staff/lent/out**", async (route) => { if (route.request().method() === "POST") await held; await route.fallback(); });
+  await box(shako).press("Enter");
+  await expect(box(jacket)).not.toBeEditable();
+  await expect(student).not.toBeEditable();
+  go();
+  await expect(page.getByRole("dialog", { name: `Swap bib pants ${two.pants} for ${otherPants}?` })).toBeVisible();
+  await page.keyboard.press("Enter");
+  const second = ask;
+  await expect(second).toBeVisible();
+  await expect(second.getByText(`Number ${two.jacket} is taken back`, { exact: false })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(second).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(second).toBeHidden();
+  await expect(box(jacket)).toBeEditable();
+  await expect(box(pants)).toHaveValue(otherPants);
+  await page.unroute("**/staff/lent/out**");
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Hand out" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Just lent" }).getByRole("listitem")).toHaveCount(2);

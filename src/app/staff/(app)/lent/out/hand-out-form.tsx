@@ -17,7 +17,7 @@ const boxId = (itemId: string) => `hand-out-${itemId}`;
 /**
  * Step 2 of Hand out: a student, one number box for each item, and one press that lends the whole set. It clears for the
  * next student once it is saved, with the focus back on Student; whatever is refused keeps what was typed and says what
- * to fix by its box. It never moves on by itself: a student with one of the items already is asked about first.
+ * to fix by its box. While a press is on its way its boxes can't be changed, so a swap is always for the number it names. It never moves on by itself: a student with one of the items already is asked about first.
  */
 export function HandOutForm({ items, students, groupId, backBy, lend }: {
   items: Item[]; students: HandOutStudent[]; groupId: string | null; backBy: string | null; lend: (press: HandOutPress) => Promise<HandOutAnswer>;
@@ -31,6 +31,11 @@ export function HandOutForm({ items, students, groupId, backBy, lend }: {
   const [pending, start] = useTransition();
   const [focusOn, setFocusOn] = useState<{ id: string } | null>(null);
   const alertRef = useRef<HTMLDivElement>(null);
+  // A second question takes the place of the first in the same dialog: the focus moves to its words, so it is read out and
+  // an Enter meant for the first can't answer it.
+  const askRef = useRef<HTMLParagraphElement>(null);
+  const again = ask !== null && Object.keys(ask.answered).length > 0, asked = ask?.q.loanId;
+  useEffect(() => { if (again && asked) askRef.current?.focus(); }, [again, asked]);
   // After the answer is drawn: the next student's box, or the first thing to fix.
   useEffect(() => { if (focusOn) (focusOn.id === "" ? alertRef.current : document.getElementById(focusOn.id))?.focus(); }, [focusOn]);
 
@@ -71,13 +76,13 @@ export function HandOutForm({ items, students, groupId, backBy, lend }: {
   return (
     <form className="stack hand-out" autoComplete="off" noValidate onSubmit={(e) => { e.preventDefault(); send({}); }}>
       {saved && <ActionOutcome key={saved.n} state={{ ok: true, message: saved.message }} />}
-      <StudentBox id={STUDENT} students={students} typed={typed} error={wrong?.student}
+      <StudentBox id={STUDENT} students={students} typed={typed} chosen={student !== null} readOnly={pending} error={wrong?.student}
         onType={(v) => { setTyped(v); setStudent(null); if (wrong?.student) setWrong({ ...wrong, student: undefined }); }}
         onChoose={(s, moveOn) => { setStudent(s); setTyped(s.family ? `${s.name}, ${s.family}` : s.name); setWrong(null); if (moveOn) document.getElementById(boxId(items[0]!.id))?.focus(); }} />
       <div className="hand-out-numbers">
         {items.map((i, at) => (
           <TextInput key={i.id} id={boxId(i.id)} label={i.name} inputMode={i.digits ? "numeric" : undefined} enterKeyHint={at === items.length - 1 ? "go" : "next"} autoCapitalize="characters" spellCheck={false}
-            maxLength={NUMBER_MAX} value={numbers[i.id] ?? ""} error={wrong?.boxes?.[i.id]} onKeyDown={onEnter(at)} onChange={(e) => {
+            maxLength={NUMBER_MAX} readOnly={pending} value={numbers[i.id] ?? ""} error={wrong?.boxes?.[i.id]} onKeyDown={onEnter(at)} onChange={(e) => {
               const v = e.target.value;
               setNumbers((old) => ({ ...old, [i.id]: v }));
               if (wrong?.boxes?.[i.id]) setWrong({ ...wrong, boxes: { ...wrong.boxes, [i.id]: "" } });
@@ -92,7 +97,7 @@ export function HandOutForm({ items, students, groupId, backBy, lend }: {
           <Button data-autofocus busy={pending} onClick={() => { if (!pending) answer(true); }}>{pending ? "Lending…" : words.swap}</Button>
         </>
       )}>
-        <p>{words?.body}</p>
+        <p ref={askRef} tabIndex={-1}>{again && <span className="visually-hidden">{words?.title} </span>}{words?.body}</p>
       </Sheet>
     </form>
   );
