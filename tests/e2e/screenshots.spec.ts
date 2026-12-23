@@ -336,14 +336,14 @@ test("what making a family or a student inactive says, for the owner to look at"
   const ITS = "Its places on shifts that haven't started are freed.", THEIRS = "Their places on volunteer shifts that haven't started are freed.";
   try {
     for (const books of ["no-books", "quickbooks"] as const) {
-      await sql`UPDATE setting SET value = ${sql.json(books === "no-books" ? [] : ["quickbooks"])} WHERE key = 'plugins.on'`;
+      await sql`UPDATE setting SET value = ${sql.json(books === "no-books" ? ["documenso"] : ["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
       await ask(`/staff/roster/${oak!.id as string}?change-here=1`, "Oakhurst Family", `Its season, forms and volunteer credit are kept. ${ITS}`, `family-${books}`);
       await ask(`/staff/roster/${oak!.id as string}?change-student-here=${amy!.id as string}`, "Amy Oakhurst", THEIRS, `student-${books}`);
     }
     await ask(`/staff/roster/${linked!.family_id as string}?change=E2E-FAMILY`, "Quetzalcoatl Family", ITS, "family-linked");
     await ask(`/staff/roster/${linked!.family_id as string}?change=E2E-S1`, "Xochitl Quetzalcoatl", THEIRS, "student-linked");
   } finally {
-    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
     await sql`DELETE FROM student WHERE id = ${amy!.id}`;
     await sql`DELETE FROM family WHERE id = ${oak!.id}`;
   }
@@ -1462,7 +1462,7 @@ test("discount codes, for the owner to look at", async ({ page, context }, info)
   const [shirt5, tenth, spring, free, old, order] = [1, 2, 3, 4, 5, 6].map(id) as [string, string, string, string, string, string];
   const codes = [shirt5, tenth, spring, free, old];
   const picture = async (name: string) => { await settle(page); await page.screenshot(shot(name, info.project.name)); };
-  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
   try {
     await sql`INSERT INTO store_code (id, words, capitals, kind, amount_cents, percent, chosen_items, ends_on, uses_max, once_each, made_by, ended_at, created_at) VALUES
       (${shirt5}, 'SHIRT5', 'SHIRT5', 'amount', 500, null, true, null, 50, true, ${staff!.id}, null, now()),
@@ -1543,7 +1543,7 @@ test("discount codes, for the owner to look at", async ({ page, context }, info)
     await sql`DELETE FROM store_order WHERE id = ${order}`;
     await sql`DELETE FROM store_code_item WHERE code_id IN ${sql(codes)}`;
     await sql`DELETE FROM store_code WHERE id IN ${sql(codes)}`;
-    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
   }
 });
 
