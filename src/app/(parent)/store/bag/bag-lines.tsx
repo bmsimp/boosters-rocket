@@ -5,9 +5,9 @@ import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { formatMoney } from "@/lib/cents";
 import { NO_CODE } from "@/lib/store/code-words";
 import { checkAddress, NO_ADDRESS, type AddressErrors, type ShipAddress } from "@/lib/store/shipping-rules";
+import { ShipToFields } from "@/app/components/ship-to-fields";
 import { ActionOutcome, Button, ChoiceGroup, List, ListRow, ListTotal, Notice, Select, TextInput } from "../../../components/ui";
 import { offWords } from "../store-parts";
-import { ShipToFields } from "./ship-to-fields";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 type Problem = { kind: "unavailable" } | { kind: "online_only" } | { kind: "short"; left: number } | null;

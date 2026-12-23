@@ -76,9 +76,9 @@ describe("email templates' defaults", () => {
     expect(own).not.toContain("Your other sign-ups");
   });
 
-  it("are thirty-six emails, each with a unique key, and every default passes its own check", () => {
-    expect(EMAILS).toHaveLength(36);
-    expect(new Set(EMAILS.map((e) => e.key)).size).toBe(36);
+  it("are thirty-seven emails, each with a unique key, and every default passes its own check", () => {
+    expect(EMAILS).toHaveLength(37);
+    expect(new Set(EMAILS.map((e) => e.key)).size).toBe(37);
     for (const e of EMAILS) {
       const d = defaultTemplate(emailByKey(e.key)!);
       expect(checkTemplate(rulesOf(e), d), e.key).toEqual({ ok: true, subject: d.subject, body: d.body });

@@ -15,7 +15,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { anyCodeRunning, codeInBag, codeItemsOf, codesOffered, discountFor } from "./codes";
 import { bagStamp, leftOf, offerUpTo, shipOf, taxOf, type OrderShip, type OrderState } from "./rules";
 import { itemShown, itemsShown, photoShown, type ShopItem } from "./shown";
-import type { ItemShips, ShipAddress } from "./shipping-rules";
+import { CARRIER_NAMES, trackingLink, type ItemShips, type ShipAddress } from "./shipping-rules";
 import { sourceOf, type StoreWhere } from "./where";
 
 /** The items shown in this store, in staff's order (./shown.ts). */
@@ -122,6 +122,8 @@ export type MyOrder = {
   shipCents: number | null;
   /** Whether it is to ship, and sent: how its state reads (orderWords()). */
   ship: OrderShip;
+  /** When staff marked it sent, the carrier's name when they gave one the portal knows, and its number with the carrier's own page for it. */
+  sent: { at: Date; carrier: string | null; tracking: string | null; link: string | null } | null;
   lines: { itemName: string; optionName: string; forName: string; quantity: number; priceCents: number }[];
 };
 
@@ -140,6 +142,7 @@ async function ordersOf(familyId: AppFamilyId, where: ReturnType<typeof and> | u
     id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt, discount: discountOn(o),
     payUrl: o.state === "waiting" ? o.payUrl : null, payPluginKey: o.payPlugin, tax: taxOf(o),
     shipCents: o.shipCents, ship: shipOf(o),
+    sent: o.sentAt === null ? null : { at: o.sentAt, carrier: (o.carrier && CARRIER_NAMES[o.carrier]) ?? null, tracking: o.tracking, link: trackingLink(o.carrier, o.tracking) },
     lines: lines.filter((l) => l.orderId === o.id).map((l) => ({ itemName: l.itemName, optionName: l.optionName, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents })),
   }));
 }

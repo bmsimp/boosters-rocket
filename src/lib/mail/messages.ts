@@ -117,6 +117,10 @@ export const absenceNoticeMail = (b: Brand, to: string, o: { student: string; ou
 export const absenceDayMovedMail = (b: Brand, to: string, o: { student: string; event: string; day: string; link: string }): MailMessage =>
   renderEmail(T.absenceDayMoved, b, to, o);
 
+/** To the guardian who placed a store order, when staff mark it sent: what was in it, where it went, the carrier and number when there are any. */
+export const storeOrderSentMail = (b: Brand, to: string, o: { items: string[]; address: string[] | null; carrier: string | null; tracking: string | null; link: string }): MailMessage =>
+  renderEmail(T.storeOrderSent, b, to, o);
+
 /** Outgoing mail's test: not a template, since it proves the connection. */
 export function testMessage(b: Brand, to: string): MailMessage {
   const line = `This is a test from the ${b.clubName} portal. Outgoing mail works.`;

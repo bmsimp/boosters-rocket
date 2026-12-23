@@ -10,14 +10,15 @@ import { ORDERS_CSV_HEADER, ordersCsv } from "@/lib/store/table";
 
 export const dynamic = "force-dynamic";
 
-const SHOWS: readonly OrdersShown[] = ["ready", "waiting", "picked", "all"];
+const SHOWS: readonly OrdersShown[] = ["ready", "ship", "waiting", "picked", "all"];
 
 /**
  * Download orders on Store orders (the store spec, section 3): the orders of the view shown (`?show=`, Ready to pick up
  * when it names none), as a CSV for the pickup table, a line for each piece and whom it is for. A route handler has no
  * page guard, so the staff session and Store.Orders.Read are checked here, first; anyone else is redirected with no
  * rows. It holds every family's orders, so each download is audited (`store.orders.downloaded`, with the view and its
- * count) before a line is sent. Never cached, with a fixed file name.
+ * count) before a line is sent. It never holds an address (Download addresses, ../addresses/route.ts, does). Never
+ * cached, with a fixed file name.
  */
 export async function GET(req: Request): Promise<Response> {
   const to = (p: string) => NextResponse.redirect(new URL(p, env.APP_URL), { headers: { "cache-control": "no-store" } });

@@ -5,7 +5,8 @@ import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { NO_PUBLIC_SHOP, NO_STORE, markPickedUp, moveItem, setItemPublic, setItemShown, undoPickedUp } from "@/lib/store/staff";
 import { NOT_SHIPPING, setItemShips } from "@/lib/store/shipping-staff";
-import { ITEM_SHIPS, type ItemShips } from "@/lib/store/shipping-rules";
+import { changeAddress, markSent, undoSent } from "@/lib/store/sending";
+import { ADDRESS_FIELDS, ITEM_SHIPS, type AddressErrors, type ItemShips, type ShipAddress } from "@/lib/store/shipping-rules";
 import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
 import { booksToMoveInto } from "@/lib/store/books-move";
@@ -18,7 +19,8 @@ import { MAX_SIZES } from "@/lib/store/rules";
 
 // The club store's staff presses (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): which items
 // families see and their order, and adding and changing the portal's own items (Store.Items.ReadWrite); picking orders
-// up, and marking orders paid at the booster table, undoing that, or cancelling them (Store.Orders.ReadWrite). Each argument
+// up, marking orders paid at the booster table, undoing that, or cancelling them, and marking orders sent, undoing that,
+// or correcting where one goes (Store.Orders.ReadWrite). Each argument
 // is checked here, whatever its type says; every id is checked again by the row's own library function, one row at a
 // time, each in its own transaction with its audit row (eachRow()).
 const ITEMS = "Store.Items.ReadWrite" as const;
@@ -196,6 +198,36 @@ export const undoPaidAction = staffAction(ORDERS, async (ctx, id: unknown): Prom
 export const cancelOrderAction = staffAction(ORDERS, async (ctx, id: unknown): Promise<Done> => {
   if (!isUuid(id)) return NOT_FROM_PAGE;
   const r = await cancelAtTable(id, ctx.staffUserId, op(ctx, ORDERS));
+  if (r.ok) refreshOrders();
+  return r;
+});
+
+/** Mark as sent's two fields, as the Drawer sends them. */
+const sending = (v: unknown): v is { carrier: string; tracking: string } => only(v, ["carrier", "tracking"]) && str(v.carrier, 20) && str(v.tracking, 200);
+/** An address, as the Drawer sends it: its six parts, each a text. */
+const address = (v: unknown): v is ShipAddress => only(v, ADDRESS_FIELDS) && ADDRESS_FIELDS.every((f) => str(v[f], 400));
+
+/** Marks one paid order sent, with its carrier and tracking number, and queues the one email to the family. */
+export const markSentAction = staffAction(ORDERS, async (ctx, id: unknown, input: unknown): Promise<Done & { field?: "carrier" | "tracking" }> => {
+  if (!isUuid(id) || !sending(input)) return NOT_FROM_PAGE;
+  const r = await markSent(id, { carrier: input.carrier, tracking: input.tracking }, ctx.staffUserId, op(ctx, ORDERS));
+  if (r.ok) refreshOrders();
+  return r;
+});
+
+/** Undoes one order's sent mark: it is to be sent again. */
+export const undoSentAction = staffAction(ORDERS, async (ctx, id: unknown): Promise<Done> => {
+  if (!isUuid(id)) return NOT_FROM_PAGE;
+  const r = await undoSent(id, op(ctx, ORDERS));
+  if (r.ok) refreshOrders();
+  return r;
+});
+
+/** Corrects where one order goes, before it is sent. */
+export const changeAddressAction = staffAction(ORDERS, async (ctx, id: unknown, input: unknown): Promise<Done & { fields?: AddressErrors }> => {
+  if (!isUuid(id) || !address(input)) return NOT_FROM_PAGE;
+  const { name, line1, line2, city, state, zip } = input;
+  const r = await changeAddress(id, { name, line1, line2, city, state, zip }, op(ctx, ORDERS));
   if (r.ok) refreshOrders();
   return r;
 });
