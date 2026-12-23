@@ -680,6 +680,20 @@
       "when": 1797983472240,
       "tag": "0096_public_shop",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797991255681,
+      "tag": "0097_store_shipping",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797991347756,
+      "tag": "0098_lent_items",
+      "breakpoints": true
     }
   ]
 }

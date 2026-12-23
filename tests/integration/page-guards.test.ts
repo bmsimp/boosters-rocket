@@ -237,6 +237,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/money/items", names: "all", why: "it is the staff choice of what a payment requirement is met by" },
   { module: "@/lib/volunteer/setup", names: "all", why: "a shift's sign-up list names people of every family" },
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
+  { module: "@/lib/store/shipping-staff", names: "all", why: "whether the club ships store orders, what it charges, and which items can go (the shipping spec, slice H1)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/photo-copy", names: "all", why: "the copy of a store plugin's item photos, hidden items' too, for the worker (issue #334)" },
   { module: "@/lib/store/read-back", names: "all", why: "the read-back of every family's orders from the plugins they were paid through, for the webhook and the worker" },
@@ -265,6 +266,9 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/calendar/staff", names: "all", why: "the club's events with their notes for staff, and how many families each reaches, counted across every family" },
   { module: "@/lib/calendar/attendance", names: "all", why: "who can't make an event and who came: the students of every family it is for, with the reasons their families wrote" },
   { module: "@/lib/calendar/absence-mail", names: "all", why: "the mail about who can't make an event reads a staff member's address and a guardian's, and clears every family's answers when the day moves" },
+  { module: "@/lib/lent/items", names: "all", why: "what the club lends: students of every family who have a piece, and staff notes" },
+  { module: "@/lib/lent/rules", names: "all", why: "the staff words and rules of the lent items pages" },
+  { module: "@/lib/lent/menu", names: "all", why: "the staff menu's entry for lent items" },
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
   { module: "@/lib/groups/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
   { module: "@/lib/calendar/mail", names: "all", why: "the mail about a cancelled or changed club event reads the sign-in address of every guardian in the families it is for" },
@@ -734,6 +738,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/store/code-words.ts",
   "src/lib/store/states.ts",
   "src/lib/store/apply.ts",
+  "src/lib/store/shipping.ts",
+  "src/lib/store/shipping-rules.ts",
   "src/lib/calendar/audience.ts",
   // Who can't make an event (docs/superpowers/specs/2026-12-22-cant-make-it-design.md): the session family's own presses,
   // the name of the staff member an event names, and the pure rules.
@@ -756,7 +762,7 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/calendar/feed.ts",
   "src/lib/calendar/ics.ts",
   "src/lib/settings/calendar.ts",
-  // Whether forms and volunteering are in use or coming soon (issue 214): read by the Forms, Volunteer and Display pages.
+  // Whether forms and volunteering are in use or coming soon (issue 214), and whether lending is on: read by the Forms, Volunteer and Display pages.
   "src/lib/settings/parts.ts",
 ];
 

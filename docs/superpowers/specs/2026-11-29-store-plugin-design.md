@@ -189,7 +189,7 @@ C1 then C2 in order; P1, P2 and P3 in three worktrees at once; Q1 after P3; D la
 
 ## 7. Not in this change
 
-Shipping (pickup only); tickets with scanning at the door;
+Shipping (pickup only; `2026-12-22-store-shipping-design.md` changes this, slice by slice); tickets with scanning at the door;
 discount codes beyond what a provider's checkout offers; selling to anyone not signed in; more than one store at once;
 the portal posting Square or Stripe sales to QuickBooks (Intuit's own apps do that).
 
@@ -345,10 +345,12 @@ He then approved section 9 and its mock screens (2026-11-29).
 
 ### 9.7 As built in slice Q1
 
-Where the build is simpler than 9.3 and 9.4 said: Create an
-item in QuickBooks holds only QuickBooks' fields, and the photo and sizes are added with Change store details once it is
-made; turning QuickBooks off leaves no store (the store reads as none), rather than moving the setting; and the check
+Where the build is simpler than 9.3 and 9.4 said: turning QuickBooks off leaves no store (the store reads as none), rather than moving the setting; and the check
 of the portal's requests doesn't make an item yet.
+
+Built after Q1 (issue #343, the owner's decision of 2026-12-22): Create an item in QuickBooks takes the photo and sizes
+too, as 9.4 says. Both are optional and are saved with the item once QuickBooks has it, however long that takes; they
+are never sent to QuickBooks. A product QuickBooks counts takes a photo but no sizes.
 
 Built after Q1 (issue #340, the owner's decision of 2026-12-22): a size kept here whose price is left blank follows
 QuickBooks', as 9.3 says. Families see a new price after the next read; a QuickBooks price of 0 or none changes nothing.

@@ -64,6 +64,7 @@ const FACTS: Partial<Record<PageKey, (items: readonly SettingsItem[]) => Promise
     return [
       { key: "forms", label: "Forms", text: p.forms ? "In use" : "Coming soon" },
       { key: "volunteering", label: "Volunteering", text: p.volunteering ? "In use" : "Coming soon" },
+      { key: "lending", label: "Lending", text: p.lending ? "On" : "Off" },
     ];
   },
   async store() {

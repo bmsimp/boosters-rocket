@@ -9,6 +9,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
+import { removeAddressOf } from "./shipping";
 import type { StoreOrderStanding } from "@/plugins/types";
 
 const SYSTEM = { door: "system" as const, id: null, label: "store" };
@@ -78,6 +79,7 @@ export async function applyOne(orderId: string, said: StoreOrderStanding, now: D
       await moveStock(tx, o.id, false);
       await tx.update(storeOrder).set({ state: "expired", closedAt: now, updatedAt: now }).where(eq(storeOrder.id, o.id));
       await writeAudit({ actor: SYSTEM, action: "store.order.expired", targetType: "store_order", targetId: o.id, before: { state: o.state }, after: { state: "expired", plugin: o.payPlugin } }, tx);
+      await removeAddressOf(tx, o.id, SYSTEM);
       return true;
     }
     if (o.state === "paid" && said.state === "refunded") {

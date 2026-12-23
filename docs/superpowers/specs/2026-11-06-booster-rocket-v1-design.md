@@ -63,7 +63,8 @@ public site stays where it is.
 Messaging and announcements, a general events calendar, volunteer waitlists, uniform and instrument
 inventory, medical forms, fundraising credit, student logins, limiting a staff role to a subset of
 families (for example one section), and payments taken outside QuickBooks. The data model must
-not make these hard to add later, but none of them is designed here.
+not make these hard to add later, but none of them is designed here. (Uniforms and instruments lent to students are
+designed in `2026-12-22-lent-items-design.md`, 2026-12-22.)
 
 ## 3. Architecture
 

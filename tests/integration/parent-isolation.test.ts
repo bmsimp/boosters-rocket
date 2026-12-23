@@ -136,6 +136,8 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   "/family/email/[token]": (family) => [`Use ${family.emailChange!.newEmail} to sign in from now on?`, family.spec.parent.email],
   // The address the parent signs in with now, and, since the sign-in release's slice SI-5a, what comes before the new
   // address: the seeded parents have no password yet, so the offer of a link to choose one.
+  // The family's own order, what shipping it cost and where it goes.
+  "/store/orders/[orderId]": (family) => ["Shipping to", "$5.00", ...family.store!.markers.filter((m) => m.includes("Shipping Way") || m.startsWith("Parcel for"))],
   "/family/email": (family) => [family.spec.parent.email, "Email me a link to choose a password"],
   "/forms/[id]/record": (family) => ["Band room rules", "We will leave the band room as we found it.", family.spec.parent.name, family.forms!.portal.typedName, "Print the signed form"],
   "/forms/[id]": (family) => ["Uniform agreement", family.spec.students[1]!.name, "nothing more to do for this form", `${family.spec.parent.name} (you)`],

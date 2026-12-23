@@ -11,6 +11,7 @@ import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_LENT } from "./lent-seed";
 import { shirtPng } from "./store-photo";
 import { openShop } from "./shop-seed";
 import { E2E_STORE } from "./store-seed";
@@ -1129,6 +1130,40 @@ test("requirements asked of groups, for the owner to look at", async ({ page }, 
   }
 });
 
+// Lent items (slice L1 of the lent items spec): the list and Add an item; an item's pieces, all and only the late ones,
+// Add pieces, Change this item and Retire asking first; a piece set aside, one lent, and Change this piece; an item with
+// no pieces, and a retired one, at each project's width, light and dark. Nothing is saved: no press but opening is made.
+test("lent items, for the owner to look at", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const p = info.project.name, { jacket, plume, oldShako, setAside, late } = E2E_LENT;
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const [name, path, heading] of [["list", "", "Lent items"], ["item", `/${jacket}`, "Marching jacket"], ["item-late", `/${jacket}?show=late`, "Marching jacket"], ["item-empty", `/${plume}`, "Plume"],
+      ["item-retired", `/${oldShako}`, "Shako, old style"], ["piece-set-aside", `/pieces/${setAside}`, "Marching jacket 105"], ["piece-lent", `/pieces/${late}`, "Marching jacket 102"]] as const) {
+      await page.goto(`/staff/lent${path}`);
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`lent-${name}-${scheme}`, p));
+    }
+    for (const [name, path, title] of [["add-item", "?add=item", "Add an item"], ["add-pieces", `/${jacket}?add=pieces`, "Add pieces"], ["change-item", `/${jacket}?change=item`, "Change this item"], ["change-piece", `/pieces/${setAside}?change=piece`, "Change this piece"]] as const) {
+      await page.goto(`/staff/lent${path}`);
+      const drawer = page.getByRole("dialog", { name: title });
+      await expect(drawer).toBeVisible();
+      await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await page.screenshot({ path: `test-results/screenshots/lent-${name}-${scheme}-${p}.png` });
+    }
+    await page.goto(`/staff/lent/${plume}`);
+    await page.getByRole("button", { name: "Retire this item" }).click();
+    const ask = page.getByRole("dialog", { name: /^Retire/ });
+    await expect(ask).toBeVisible();
+    await ask.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/lent-retire-ask-${scheme}-${p}.png` });
+  }
+  await page.goto("/staff/season");
+  await settle(page);
+  await page.screenshot(shot("season-hub-lent", p));
+});
+
 // Groups made inactive and found by name: a group's Make this group inactive asking first (no press), its Add students
 // found by a name (`?q=`), and an inactive group's page (Jazz band, seeded inactive) with Make this group active again,
 // at each project's width. Nothing is saved: no press is ever selected but Find, which only reads.
@@ -1847,7 +1882,7 @@ test("an order QuickBooks has no invoice for, for the owner to look at", async (
 
 // The QuickBooks-native store, slice Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9): Items
 // from QuickBooks with the seed's portal items listed as items from before, three sweatpants ticked (light, dark and at
-// 2560), Group as sizes open on them, Change store details (with a price that follows QuickBooks' too), and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,
+// 2560), Group as sizes open on them, Change store details (with a price that follows QuickBooks' too), and Create an item in QuickBooks (with a photo and sizes too), at each project's width. The store is moved into QuickBooks here, its items,
 // QuickBooks' list and accounts stored, and all of it put back after; nothing is pressed and nothing reaches Intuit.
 test("the store in QuickBooks, for the owner to look at", async ({ page }, info) => {
   // An open Drawer, slid all the way in, as the window shows it: a full-page picture resizes the page under it.
@@ -1933,6 +1968,43 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     const create = page.getByRole("dialog", { name: "Create an item in QuickBooks" });
     await expect(create.getByRole("group", { name: "Sales tax" })).toBeVisible();
     await drawerShot(create, "store-q1-create");
+    // Its photo and sizes (issue #343), pressed with no sales tax chosen, which the portal refuses before anything is
+    // queued or asked of QuickBooks: the photo and sizes stay in the form.
+    await create.getByLabel("Name", { exact: true }).fill("Band hoodie");
+    await create.getByLabel("Price", { exact: true }).fill("32");
+    const photoField = create.getByLabel("Photo (optional)");
+    await photoField.scrollIntoViewIfNeeded();
+    await drawerShot(create, "store-create-additions-empty");
+    await photoField.setInputFiles({ name: "hoodie.png", mimeType: "image/png", buffer: Buffer.from(shirtPng()) });
+    await expect(create.getByRole("img", { name: "The item's photo" })).toBeVisible();
+    await expect(create.getByText("Photo added. It's saved when you create the item.")).toBeVisible();
+    await expect(create.getByText("Its photo isn't sent to QuickBooks.")).toBeVisible();
+    for (const [i, [name, price, stock]] of [["Youth M", "", ""], ["Adult L", "34", "12"], ["Adult XL", "36.50", "8"]].entries()) {
+      await create.getByRole("button", { name: "Add a size" }).click();
+      await create.getByLabel(`Size ${i + 1}`, { exact: true }).fill(name!);
+      await create.getByLabel("Price", { exact: true }).nth(i + 1).fill(price!);
+      await create.getByLabel("In stock", { exact: true }).nth(i).fill(stock!);
+    }
+    await expect(create.getByText("Its photo and sizes aren't sent to QuickBooks.")).toBeVisible();
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await photoField.scrollIntoViewIfNeeded();
+      await create.getByRole("img", { name: "The item's photo" }).evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await settle(page);
+      await drawerShot(create, `store-create-additions-${scheme}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await create.getByRole("button", { name: "Create this item in QuickBooks" }).click();
+    await expect(create.getByText("Choose Taxable or Tax exempt.")).toBeVisible();
+    await expect(create.getByRole("img", { name: "The item's photo" })).toBeVisible();
+    await expect(create.getByLabel("Size 3", { exact: true })).toHaveValue("Adult XL");
+    await drawerShot(create, "store-create-additions-refused");
+    // A product QuickBooks counts has no sizes here; they are back once it isn't one.
+    await create.getByRole("radio", { name: /Product counted in QuickBooks/ }).check();
+    await expect(create.getByRole("group", { name: "Sizes (optional)" })).toHaveCount(0);
+    await create.getByRole("radio", { name: /^Service/ }).check();
+    await expect(create.getByLabel("Size 1", { exact: true })).toHaveValue("Youth M");
+    await sql`DELETE FROM store_photo WHERE held_by IS NOT NULL`;
 
     // Change in QuickBooks (docs/superpowers/specs/2026-12-22-quickbooks-item-changes-design.md): an item a season's payment uses too.
     await sql`UPDATE qbo_item SET description = 'Soft cotton tee in the club''s colors.' WHERE qbo_id = '9201' AND realm_id = ${REALM}`;
@@ -2232,17 +2304,17 @@ test("the Family page naming a parent's other families, for the owner to look at
 });
 
 /**
- * Forms and volunteering "coming soon" (issue 214): Settings › Forms and volunteering with forms in use and volunteering
+ * Forms and volunteering "coming soon" (issue 214): Settings › Forms, volunteering and lending with forms in use and volunteering
  * coming soon, the parent's Volunteer page and Display page while it is, the staff Volunteering page's line, and the
  * parent's Forms page with forms coming soon too, at both widths. Both are put back in use after; nothing is pressed.
  */
 test("forms and volunteering coming soon, for the owner to look at", async ({ page, context }, info) => {
-  const put = (value: { forms: boolean; volunteering: boolean }) =>
+  const put = (value: { forms: boolean; volunteering: boolean; lending: boolean }) =>
     sql`INSERT INTO setting (key, value) VALUES ('parts.in_use', ${sql.json(value)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
-  await put({ forms: true, volunteering: false });
+  await put({ forms: true, volunteering: false, lending: true });
   try {
     await page.goto("/staff/settings/parts");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forms and volunteering");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forms, volunteering and lending");
     await settle(page);
     await page.screenshot(shot("parts-settings", info.project.name));
     await page.goto("/staff/volunteer");
@@ -2257,13 +2329,13 @@ test("forms and volunteering coming soon, for the owner to look at", async ({ pa
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Display");
     await settle(page);
     await page.screenshot(shot("parts-parent-display", info.project.name));
-    await put({ forms: false, volunteering: false });
+    await put({ forms: false, volunteering: false, lending: true });
     await page.goto("/forms");
     await expect(page.getByText("Forms are coming soon")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("parts-parent-forms", info.project.name));
   } finally {
-    await put({ forms: true, volunteering: true });
+    await put({ forms: true, volunteering: true, lending: true });
   }
 });
 

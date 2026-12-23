@@ -65,20 +65,20 @@ describe("whether forms and volunteering are in use", () => {
 
   it("is coming soon for both with nothing stored, a new installation, and for a value that can't be read", async () => {
     await db.delete(setting).where(eq(setting.key, PARTS_SETTING));
-    expect(await partsInUse()).toEqual({ forms: false, volunteering: false });
-    expect(await RAIL_STATUS.parts([])).toEqual({ tone: "neutral", words: "Both coming soon" });
+    expect(await partsInUse()).toEqual({ forms: false, volunteering: false, lending: false });
+    expect(await RAIL_STATUS.parts([])).toEqual({ tone: "neutral", words: "None in use" });
     await db.insert(setting).values({ key: PARTS_SETTING, value: { forms: "yes", volunteering: 1 } });
-    expect(await partsInUse()).toEqual({ forms: false, volunteering: false });
+    expect(await partsInUse()).toEqual({ forms: false, volunteering: false, lending: false });
   });
 
   it("is put in use and set to coming soon by an Admin, one part at a time, each change audited with before and after", async () => {
     const admin = await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true });
     asStaff(admin);
-    expect(await RAIL_STATUS.parts([])).toEqual({ tone: "done", words: "Both in use" });
+    expect(await RAIL_STATUS.parts([])).toEqual({ tone: "done", words: "2 of 3 in use" });
     expect(await setPartInUseAction("forms", true)).toMatchObject({ ok: true });
     expect(await audits()).toHaveLength(0); // saving what is set writes nothing
     expect(await setPartInUseAction("volunteering", false)).toEqual({ ok: true, message: "Saved. Families see that volunteer sign-ups are coming soon." });
-    expect(await partsInUse()).toEqual({ forms: true, volunteering: false });
+    expect(await partsInUse()).toEqual({ forms: true, volunteering: false, lending: false });
     expect(await RAIL_STATUS.parts([])).toEqual({ tone: "done", words: "Forms in use" });
     expect(await setPartInUseAction("forms", false)).toEqual({ ok: true, message: "Saved. Families see that forms are coming soon." });
     expect(await setPartInUseAction("volunteering", true)).toEqual({ ok: true, message: "Saved. Families can see shifts and sign up." });
@@ -86,19 +86,19 @@ describe("whether forms and volunteering are in use", () => {
     const rows = await audits();
     expect(rows).toHaveLength(3);
     expect(rows[0]).toMatchObject({ actorId: admin.id, permission: "Settings.Parts.ReadWrite", targetType: "setting", targetId: PARTS_SETTING,
-      before: { forms: true, volunteering: true }, after: { forms: true, volunteering: false } });
-    expect(rows[2]).toMatchObject({ before: { forms: false, volunteering: false }, after: { forms: false, volunteering: true } });
+      before: { forms: true, volunteering: true, lending: false }, after: { forms: true, volunteering: false, lending: false } });
+    expect(rows[2]).toMatchObject({ before: { forms: false, volunteering: false, lending: false }, after: { forms: false, volunteering: true, lending: false } });
   });
 
   it("loses neither Admin's change when both press at once on a new installation, with no row yet", async () => {
     await db.delete(setting).where(eq(setting.key, PARTS_SETTING));
     const actor = { door: "staff" as const, id: (await seedStaff({ email: "admin@club.org", admin: true })).id, label: "admin@club.org" };
     await Promise.all([setPartInUse("forms", true, { actor, ip: null }), setPartInUse("volunteering", true, { actor, ip: null })]);
-    expect(await partsInUse()).toEqual({ forms: true, volunteering: true });
+    expect(await partsInUse()).toEqual({ forms: true, volunteering: true, lending: false });
     const rows = await audits();
     expect(rows).toHaveLength(2);
-    expect(rows.map((r) => r.before)).toContainEqual({ forms: false, volunteering: false });
-    expect(rows[1]!.after).toEqual({ forms: true, volunteering: true });
+    expect(rows.map((r) => r.before)).toContainEqual({ forms: false, volunteering: false, lending: false });
+    expect(rows[1]!.after).toEqual({ forms: true, volunteering: true, lending: false });
   });
 
   it("refuses a part it doesn't know and anything but a boolean", async () => {
@@ -114,7 +114,7 @@ describe("whether forms and volunteering are in use", () => {
     await expect(setPartInUseAction("forms", false)).rejects.toBeInstanceOf(AccessDenied);
     asParent((await seedSignedInParent()).identity);
     await expect(setPartInUseAction("forms", false)).rejects.toBeInstanceOf(AccessDenied);
-    expect(await partsInUse()).toEqual({ forms: true, volunteering: true });
+    expect(await partsInUse()).toEqual({ forms: true, volunteering: true, lending: false });
   });
 
   it("shows an Admin the buttons, someone who may see the club settings what is set and who can change it, and nobody else the page", async () => {
@@ -151,7 +151,7 @@ describe("migration 0078", () => {
     await setup("open");
     await db.execute(sql.raw(migration()));
     expect(await stored()).toBeUndefined();
-    expect(await partsInUse()).toEqual({ forms: false, volunteering: false });
+    expect(await partsInUse()).toEqual({ forms: false, volunteering: false, lending: false });
   });
 
   it("keeps a value already stored", async () => {
@@ -209,8 +209,8 @@ describe("a part coming soon, for staff", () => {
 
   it("keeps its staff pages, each with one line saying families see it as coming soon and where to change it", async () => {
     asStaff(await seedStaff({ email: "admin@club.org", admin: true }));
-    const FORMS_LINE = "Families see forms as coming soon. An Admin can change that in Settings, Forms and volunteering.";
-    const VOLUNTEER_LINE = "Families see volunteering as coming soon. An Admin can change that in Settings, Forms and volunteering.";
+    const FORMS_LINE = "Families see forms as coming soon. An Admin can change that in Settings, on the Forms, volunteering and lending page.";
+    const VOLUNTEER_LINE = "Families see volunteering as coming soon. An Admin can change that in Settings, on the Forms, volunteering and lending page.";
     expect(await renderPage(SignedFormsPage)).not.toContain(FORMS_LINE);
     expect(await renderPage(VolunteerEventsPage)).not.toContain(VOLUNTEER_LINE);
     await comingSoon("forms", "volunteering");
