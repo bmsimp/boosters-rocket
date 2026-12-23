@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 /**
  * The page a staff set-up link opens (the staff sign-in spec, section 2). No session: the link is the guard. Opening it
  * changes nothing, since mail scanners open links too: it asks staffLinkVerdict(), which writes nothing, and shows the
- * one way to set up, or one message that the link can't be used, the same for every reason. It names nobody. The form
+ * two ways to set up, or one message that the link can't be used, the same for every reason. It names nobody. The form
  * is given the token, already in the address, and its hash, which stands for the link to the passkey library.
  */
 export default async function StaffSetUpPage({ params }: { params: Promise<{ token: string }> }) {

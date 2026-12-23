@@ -4,12 +4,13 @@
 // outside this scope except one from Microsoft's or Google's own return (mayMakeStaffSession(), below). Server only.
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { GenericEndpointContext } from "better-auth";
 import { setSessionCookie } from "better-auth/cookies";
 import { db } from "@/lib/db/client";
-import { staffAuthPasskey } from "@/lib/db/schema";
-import { refuseGoneAccount, staffSigninStands, type StaffProof } from "@/lib/staff/signin/passkey-signin";
+import { staffAuthUser } from "@/lib/db/schema";
+import { refuseGoneAccount, staffSigninStands, type StaffProof } from "@/lib/staff/signin/signin-stands";
+import { isPortalAccount } from "@/lib/staff/signin/state";
 
 const finishing = new AsyncLocalStorage<true>();
 /** Whether the session being made or recorded now is this finish's own. */
@@ -18,22 +19,22 @@ export const isStaffFinishing = (): boolean => finishing.getStore() === true;
 type HookContext = { path?: string; params?: unknown } | null | undefined;
 /**
  * The staff instance's `session.create.before`: this finish's session, or one Microsoft's or Google's own return makes
- * (`/callback/microsoft`, `/callback/google`) for an account that has no passkey here, since a person has one kind of
- * sign-in. Any other, an ID token posted to /sign-in/social and the passkey library's own among them, is refused before
+ * (`/callback/microsoft`, `/callback/google`) for an account with no passkey and no password here, since a person has one
+ * kind of sign-in. Any other, an ID token posted to /sign-in/social and the passkey library's own among them, is refused before
  * a row exists.
  */
 export async function mayMakeStaffSession(userId: string, ctx: HookContext): Promise<boolean> {
   if (isStaffFinishing()) return true;
   const provider = (ctx?.params as { id?: unknown } | undefined)?.id;
   if (ctx?.path !== "/callback/:id" || (provider !== "microsoft" && provider !== "google")) return false;
-  const [portal] = await db.select({ id: staffAuthPasskey.id }).from(staffAuthPasskey).where(eq(staffAuthPasskey.userId, userId)).limit(1);
+  const [portal] = await db.select({ id: staffAuthUser.id }).from(staffAuthUser).where(and(eq(staffAuthUser.id, userId), isPortalAccount(staffAuthUser.id)));
   return portal === undefined;
 }
 
 /**
- * Finishes a sign-in whose passkey has been checked, in this order: the session is made; then staffSigninStands() reads
- * again, under the person's row, that portal sign-in is on, the person is active and the passkey is still theirs, and
- * writes the sign-in's audit row; only then is the cookie set. Refused, or failed, the session is deleted and no cookie
+ * Finishes a sign-in whose passkey, or password and second step, have been checked, in this order: the session is made;
+ * then staffSigninStands() reads again, under the person's row, that portal sign-in is on, the person is active and what
+ * they proved still stands, and writes the sign-in's audit row; only then is the cookie set. Refused, or failed, the session is deleted and no cookie
  * is set.
  */
 export async function finishStaffSignin(ctx: GenericEndpointContext, proof: StaffProof, ip: string | null): Promise<boolean> {

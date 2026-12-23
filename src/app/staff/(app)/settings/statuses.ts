@@ -129,7 +129,7 @@ export const signInRows = cache(async (): Promise<IntegrationRow[]> => {
   };
   return [row("staff-microsoft", saved.find((s) => s.key === "staff-microsoft")), row("staff-google", saved.find((s) => s.key === "staff-google")),
     ...(portal ? [{ key: "staff-portal" as const, item: "sign-in" as const, name: "Portal sign-in", status: { tone: "done" as const, words: "On" }, badge: null,
-      href: "/staff/settings/sign-in#staff-portal", does: "Staff sign in with a passkey kept by the portal.", expires: null }] : [])];
+      href: "/staff/settings/sign-in#staff-portal", does: "Staff sign in with a passkey or a password kept by the portal.", expires: null }] : [])];
 });
 
 /**

@@ -10,7 +10,7 @@ import { createEntraAssertionGetter } from "./client-assertion";
 import { clientAddress, stampingHandler } from "./client-address";
 import { passkeyOrigin, portal } from "./passkey-origin";
 import { onStaffAssertion, onStaffRegistration, stoppedByPortal } from "./staff-passkey-check";
-import { STAFF_CHALLENGE_PATH, STAFF_CHECK_PATH, STAFF_REGISTER_PATH, staffPasskeyPlugin } from "./staff-passkey-plugin";
+import { STAFF_CHALLENGE_PATH, STAFF_CHECK_PATH, STAFF_CODE_PATH, STAFF_PASSWORD_PATH, STAFF_REGISTER_PATH, staffPasskeyPlugin } from "./staff-passkey-plugin";
 import { isStaffFinishing, mayMakeStaffSession } from "./staff-signin-finish";
 import { staffLinkVerdict } from "@/lib/staff/signin/links";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
@@ -45,7 +45,7 @@ function stateFailuresToSignIn<A extends { handler: (req: Request) => Promise<Re
  * Better Auth's routes staff don't need, which answer 404: several write and none is audited, linking or unlinking an
  * account would give a person two kinds of sign-in or none, and the passkey library's own verifying, listing and
  * changing are the portal's to do (staff-passkey-plugin.ts, src/lib/staff/signin/). Left: /sign-in/social and its
- * return, /get-session, /sign-out, /ok, /error, /reset-password/:token (a redirect that writes nothing; no such token is made), the two passkey challenges and the portal's check of one.
+ * return, /get-session, /sign-out, /ok, /error, /reset-password/:token (a redirect that writes nothing; no such token is made), the two passkey challenges and the portal's own checks (a passkey, a password, its second step).
  */
 export const STAFF_DISABLED_PATHS = [
   "/sign-up/email", "/sign-in/email", "/reset-password", "/request-password-reset", "/verify-password",
@@ -104,6 +104,8 @@ function buildStaffAuth(p: LoadedProviders) {
       [STAFF_CHALLENGE_PATH]: { window: 60, max: RATE_LIMITS.staff_passkey_ip.max },
       [STAFF_CHECK_PATH]: { window: 60, max: RATE_LIMITS.staff_passkey_ip.max },
       [STAFF_REGISTER_PATH]: { window: 60, max: RATE_LIMITS.staff_link_ip.max },
+      [STAFF_PASSWORD_PATH]: { window: 60, max: RATE_LIMITS.staff_password_ip.max },
+      [STAFF_CODE_PATH]: { window: 60, max: RATE_LIMITS.staff_code_ip.max },
     } },
     emailAndPassword: { enabled: false },
     // For a failure with no known sign-in behind it: a state already used, unknown or missing, above all (a return address
@@ -116,7 +118,7 @@ function buildStaffAuth(p: LoadedProviders) {
     databaseHooks: { session: {
       create: {
         before: async (session, ctx) => ((await mayMakeStaffSession(session.userId, ctx)) ? undefined : false),
-        // A portal sign-in's row is written by its last check, with the passkey's use (staffSigninStands()).
+        // A portal sign-in's row is written by its last check, with what it proved read again (staffSigninStands()).
         after: async (session, ctx) => { if (!isStaffFinishing()) await recordSignin("staff", session, ctx); },
       },
       delete: { after: (session, ctx) => recordSignout("staff", session, ctx) },

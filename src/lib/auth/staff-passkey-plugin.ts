@@ -1,20 +1,34 @@
-import type { BetterAuthPlugin } from "better-auth";
+import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
 import { z } from "zod";
 import { clientIpFrom } from "@/lib/request";
 import { staffLinkVerdict } from "@/lib/staff/signin/links";
 import { checkStaffPasskey } from "@/lib/staff/signin/passkey-signin";
+import { checkStaffPassword, checkStaffSecondStep, MOST_STAFF_ADDRESS, MOST_STAFF_CODE, MOST_STAFF_PASSWORD } from "@/lib/staff/signin/password-signin";
+import type { StaffProof } from "@/lib/staff/signin/signin-stands";
 import { portalSigninOn } from "@/lib/staff/signin/state";
 import { challengeCookieOnly, verifyStaffAssertion } from "./staff-passkey-check";
 import { finishStaffSignin } from "./staff-signin-finish";
+import { clearStaffStep, readStaffStep, setStaffStep } from "./staff-signin-step";
 
-/** The library's two challenges, the only paths of its own a browser may reach (STAFF_DISABLED_PATHS), and the portal's check. */
+/** The library's two challenges, the only paths of its own a browser may reach (STAFF_DISABLED_PATHS), and the portal's own checks. */
 export const STAFF_CHALLENGE_PATH = "/passkey/generate-authenticate-options";
 export const STAFF_REGISTER_PATH = "/passkey/generate-register-options";
 export const STAFF_CHECK_PATH = "/portal-passkey/check";
+export const STAFF_PASSWORD_PATH = "/portal-password/check";
+export const STAFF_CODE_PATH = "/portal-code/check";
+const CHALLENGES: string[] = [STAFF_CHALLENGE_PATH, STAFF_REGISTER_PATH];
+
+type Said = { ok: true } | { ok: false; error: "rejected" | "rate_limited" };
+/** The end of either way in, through the one finish. A password's step is over whichever way it went: what it spent can't be used again. */
+async function finishWith(ctx: GenericEndpointContext, proof: StaffProof, ip: string | null): Promise<Said> {
+  const done = await finishStaffSignin(ctx, proof, ip);
+  clearStaffStep(ctx);
+  return done ? { ok: true } : { ok: false, error: "rejected" };
+}
 
 /**
- * Portal sign-in's endpoints on the staff instance (the staff sign-in spec). While portal sign-in is off all three
+ * Portal sign-in's endpoints on the staff instance (the staff sign-in spec). While portal sign-in is off all five
  * answer as a path that isn't there. The registration options are given only for a set-up link that may be used now,
  * named by its hash (`context`, never the link itself, since the library stores what it is given), and nothing else in
  * the query (`name` would become the passkey's name). Both challenges are asked with every other cookie taken out, so
@@ -25,14 +39,14 @@ export const staffPasskeyPlugin = () => ({
   onRequest: async (request: Request, context: { baseURL: string }) => {
     const url = new URL(request.url);
     const base = new URL(context.baseURL).pathname;
-    const path = [STAFF_CHALLENGE_PATH, STAFF_REGISTER_PATH, STAFF_CHECK_PATH].find((p) => url.pathname === `${base}${p}`);
+    const path = [...CHALLENGES, STAFF_CHECK_PATH, STAFF_PASSWORD_PATH, STAFF_CODE_PATH].find((p) => url.pathname === `${base}${p}`);
     if (!path) return;
     const query = [...url.searchParams.keys()];
     const allowed = (await portalSigninOn()) && (path === STAFF_REGISTER_PATH
       ? query.length === 1 && query[0] === "context" && (await staffLinkVerdict(url.searchParams.get("context"))).ok
       : query.length === 0);
     if (!allowed) return { response: new Response("Not Found", { status: 404 }) };
-    if (path !== STAFF_CHECK_PATH) return { request: new Request(request.url, { method: request.method, headers: challengeCookieOnly(request.headers) }) };
+    if (CHALLENGES.includes(path)) return { request: new Request(request.url, { method: request.method, headers: challengeCookieOnly(request.headers) }) };
   },
   endpoints: {
     // The answer the library's browser ceremony made, sent here instead of to its own verify path. Always a 200 with
@@ -42,7 +56,24 @@ export const staffPasskeyPlugin = () => ({
       const ip = clientIpFrom(headers);
       const r = await checkStaffPasskey(ctx.body.response, (assertion) => verifyStaffAssertion(headers, assertion), ip);
       if (!r.ok) return ctx.json(r);
-      return ctx.json((await finishStaffSignin(ctx, r.proof, ip)) ? { ok: true as const } : { ok: false as const, error: "rejected" as const });
+      return ctx.json(await finishWith(ctx, r.proof, ip));
+    }),
+    // A right password signs nobody in: it answers with the step to wait in, a sealed cookie, for the code's check.
+    staffPortalPasswordCheck: createAuthEndpoint(STAFF_PASSWORD_PATH, {
+      method: "POST", body: z.object({ email: z.string().max(MOST_STAFF_ADDRESS), password: z.string().max(MOST_STAFF_PASSWORD) }),
+    }, async (ctx) => {
+      const r = await checkStaffPassword(ctx.body.email, ctx.body.password, clientIpFrom(ctx.headers ?? ctx.request?.headers ?? new Headers()));
+      if (!r.ok) return ctx.json(r);
+      setStaffStep(ctx, r.step);
+      return ctx.json({ ok: true as const });
+    }),
+    // The app's code or a backup code, for the waiting step's person alone: nothing the browser sends names anyone.
+    staffPortalCodeCheck: createAuthEndpoint(STAFF_CODE_PATH, { method: "POST", body: z.object({ code: z.string().max(MOST_STAFF_CODE) }) }, async (ctx) => {
+      const ip = clientIpFrom(ctx.headers ?? ctx.request?.headers ?? new Headers());
+      const r = await checkStaffSecondStep(readStaffStep(ctx), ctx.body.code, ip);
+      if (r.ok) return ctx.json(await finishWith(ctx, r.proof, ip));
+      if (r.ended) clearStaffStep(ctx);
+      return ctx.json({ ok: false as const, error: r.error });
     }),
   },
 }) satisfies BetterAuthPlugin;

@@ -22,8 +22,12 @@ const request = vi.hoisted(() => ({ cookie: "", ip: "203.0.113.30", set: [] as A
 
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ ...(request.cookie ? { cookie: request.cookie } : {}), "cf-connecting-ip": request.ip }),
-  // An action's cookies().set() is recorded (by name and value, with its options, or as one object), and nothing else.
-  cookies: async () => ({ get: () => undefined, getAll: () => [], has: () => false, delete: () => undefined,
+  // An action's cookies().set() is recorded (by name and value, with its options, or as one object), and cookies().get()
+  // reads the cookie the browser holds (fromBrowser()).
+  cookies: async () => ({ get: (name: string) => {
+    const held = request.cookie.split("; ").find((c) => c.startsWith(`${name}=`));
+    return held === undefined ? undefined : { name, value: decodeURIComponent(held.slice(name.length + 1)) };
+  }, getAll: () => [], has: () => false, delete: () => undefined,
     set: (name: string | ({ name: string; value: string } & Record<string, unknown>), value?: string, options?: Record<string, unknown>) => {
       if (typeof name === "string") request.set.push({ name, value: value ?? "", options: options ?? {} });
       else { const { name: n, value: v, ...rest } = name; request.set.push({ name: n, value: v, options: rest }); }

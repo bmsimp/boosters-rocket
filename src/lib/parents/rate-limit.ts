@@ -8,6 +8,7 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "password_try_ip" | "password_reask_parent" | "password_change_parent" | "signin_settings_parent" | "second_step_parent"
   | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "absence_parent" | "store_check_parent" | "store_checkout_parent" | "store_code_parent"
   | "staff_passkey_ip" | "staff_link_ip" | "staff_link_token" | "staff_link_person"
+  | "staff_password_ip" | "staff_password_email" | "staff_code_ip" | "staff_second_step"
   | "guardian_ask_parent"
   | "register_ask_ip" | "register_ask_email" | "register_ask_day" | "register_send_ip" | "register_send_token";
 const WINDOW_MS = 15 * 60 * 1000;
@@ -144,6 +145,13 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   staff_link_ip: { max: 60, windowMs: WINDOW_MS },
   staff_link_token: { max: 10, windowMs: WINDOW_MS },
   staff_link_person: { max: 5, windowMs: 60 * 60 * 1000 },
+  // A staff password and its second step (password-signin.ts; the staff sign-in spec, section 3), at the parents' numbers:
+  // 5 wrong tries for a typed address, counted under a keyed hash of it whatever it names, and 5 wrong codes for a person
+  // whose password was right; a right one gives its place back. The two per IP address stop a flood, not applied with none.
+  staff_password_ip: { max: 180, windowMs: WINDOW_MS },
+  staff_password_email: { max: 5, windowMs: WINDOW_MS },
+  staff_code_ip: { max: 180, windowMs: WINDOW_MS },
+  staff_second_step: { max: 5, windowMs: WINDOW_MS },
   // A parent asking the club for another guardian (guardian-requests.ts), five a day counted per person, never per
   // family: a family's count would tell one guardian that another had asked. Only an ask that was stored stays counted.
   guardian_ask_parent: { max: 5, windowMs: 24 * 60 * 60 * 1000 },

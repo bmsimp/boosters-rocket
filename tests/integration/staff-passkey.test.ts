@@ -11,7 +11,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { hashStaffLink, staffLinkVerdict, STAFF_LINK_LIFE_MS } from "@/lib/staff/signin/links";
 import { setUpStaffPasskey } from "@/lib/staff/signin/setup";
-import { staffSigninStands } from "@/lib/staff/signin/passkey-signin";
+import { staffSigninStands } from "@/lib/staff/signin/signin-stands";
 import { hashLinkToken } from "@/lib/parents/signin-links";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
 import { env } from "@/env";
@@ -218,12 +218,13 @@ describe("setting up from the link", () => {
 });
 
 describe("the link's page", () => {
-  it("shows the one way to set up for a live link and names nobody; opening it changes nothing", async () => {
+  it("shows the two ways to set up for a live link and names nobody; opening it changes nothing", async () => {
     const pat = await seedStaff({ email: "pat@example.org", name: "Pat Quill", status: "invited" });
     const token = await seedStaffLink(pat.id);
     const before = [await db.select().from(staffSigninToken), await db.select().from(staffUser)];
     const html = await pageHtml(token);
     expect(html).toContain(COPY.addPasskey);
+    expect(html).toContain(COPY.usePassword);
     for (const theirs of ["Pat Quill", "pat@example.org", pat.id]) expect(html).not.toContain(theirs);
     expect(await pageHtml(unknownToken())).toContain(COPY.linkNoGood);
     expect([await db.select().from(staffSigninToken), await db.select().from(staffUser)]).toEqual(before);
@@ -298,13 +299,15 @@ describe("signing in with a passkey", () => {
     expect(await sessions()).toEqual([]);
   });
 
-  it("is not there while portal sign-in is off: its three paths answer 404 and nothing is written", async () => {
+  it("is not there while portal sign-in is off: its five paths answer 404 and nothing is written", async () => {
     const pat = await seedStaff({ email: "pat@example.org", status: "invited" });
     const link = hashStaffLink(await seedStaffLink(pat.id));
     await storePortalSignin(false);
     expect((await getStaffDoor("/passkey/generate-authenticate-options")).status).toBe(404);
     expect((await getStaffDoor(`/passkey/generate-register-options?context=${link}`)).status).toBe(404);
     expect((await postStaffDoor("/portal-passkey/check", { response: {} })).status).toBe(404);
+    expect((await postStaffDoor("/portal-password/check", { email: "pat@example.org", password: "x" })).status).toBe(404);
+    expect((await postStaffDoor("/portal-code/check", { code: "123456" })).status).toBe(404);
     expect(await db.select().from(auditLog)).toEqual([]);
   });
 

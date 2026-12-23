@@ -37,7 +37,7 @@ export default async function SignInSettingsPage() {
   return (
     <main className="wrap single">
       <IntegrationHead title="Staff sign-in" status={systemStatus(rows)}
-        lede={`How board members and directors sign in: with Microsoft, Google, ${portal.on ? "or a passkey" : "or both"}. Only Admins can change this.`} />
+        lede={`How board members and directors sign in: with Microsoft, Google, ${portal.on ? "a passkey, or a password" : "or both"}. Only Admins can change this.`} />
       {seesMailWarning(ctx.effective) && <MailWarning canFix={can(ctx.effective, "Settings.Mail.ReadWrite")} />}
       <div className="settings-columns">
       {PROVIDER_KEYS.map((key) => {
@@ -64,8 +64,8 @@ export default async function SignInSettingsPage() {
       {/* Not shown at all in a release that can't turn it on (src/lib/staff/signin/release.ts). */}
       {(portal.on || portal.ready) && (
         <Card id="staff-portal" title="Portal sign-in" titleId="staff-portal-h">
-          <StateWords state={portal.on ? "done" : "todo"} words={!portal.on ? "Off" : portal.people === 0 ? "On. Nobody uses a passkey yet."
-            : `On. ${portal.people === 1 ? "1 person uses" : `${portal.people} people use`} a passkey.`} />
+          <StateWords state={portal.on ? "done" : "todo"} words={!portal.on ? "Off" : portal.people === 0 ? "On. Nobody uses it yet."
+            : `On. ${portal.people === 1 ? "1 person uses" : `${portal.people} people use`} a passkey, or a password and an authenticator app.`} />
           {portal.on && !outside ? <p>Set up Microsoft or Google before turning this off.</p>
             : <div className="settings-open"><PortalSwitch on={portal.on} people={portal.people} /></div>}
         </Card>

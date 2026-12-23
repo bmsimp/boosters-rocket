@@ -23,7 +23,7 @@ const ROOT = path.resolve(__dirname, "../..");
 
 /** The core's tables: the portal with nothing added. A new table is added here or to one plugin's `tables`. */
 const CORE_TABLES = [
-  "setting", "club_logo", "auth_provider", "provider_certificate", "staff_user", "staff_auth_user", "staff_auth_session", "staff_auth_account", "staff_auth_verification", "staff_auth_passkey", "staff_signin_token", "role", "role_rule", "role_assignment", "audit_log", "job_run", "rate_limit_event",
+  "setting", "club_logo", "auth_provider", "provider_certificate", "staff_user", "staff_auth_user", "staff_auth_session", "staff_auth_account", "staff_auth_verification", "staff_auth_passkey", "staff_signin_token", "staff_authenticator", "staff_backup_code", "role", "role_rule", "role_assignment", "audit_log", "job_run", "rate_limit_event",
   "parent", "family", "student", "guardian", "guardian_request", "registration", "registration_ask", "registration_student", "signin_code", "parent_signin_token", "parent_device", "parent_authenticator", "parent_backup_code", "parent_email_change",
   "parent_auth_user", "parent_auth_session", "parent_auth_account", "parent_auth_verification", "parent_auth_passkey",
   "season", "season_step", "requirement", "requirement_cover", "requirement_cover_group", "requirement_progress", "requirement_answer", "requirement_reminder",

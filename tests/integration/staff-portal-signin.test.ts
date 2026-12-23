@@ -11,7 +11,7 @@ vi.mock("@/lib/staff/signin/release", () => ({ get PORTAL_SIGNIN_READY() { retur
 import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, authProvider, healthReader, staffAuthAccount, staffAuthPasskey, staffAuthSession, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
+import { auditLog, authProvider, healthReader, staffAuthAccount, staffAuthenticator, staffAuthPasskey, staffBackupCode, staffAuthSession, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { removeProvider } from "@/lib/auth/providers";
 import { hashStaffLink } from "@/lib/staff/signin/links";
 import { portalSigninOn } from "@/lib/staff/signin/state";
@@ -23,7 +23,7 @@ import StaffSettings from "@/app/staff/(app)/settings/staff/page";
 import StaffSignIn from "@/app/staff/sign-in/page";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
 import { resetDb, seedProvider, seedStaff, seedWorkingMail } from "../helpers/db";
-import { seedStaffLink, seedStaffPasskey, storePortalSignin } from "../helpers/staff-door";
+import { seedStaffLink, seedStaffPasskey, seedStaffPassword, storePortalSignin } from "../helpers/staff-door";
 
 /**
  * Staff portal sign-in for the Admins who run it (slice 1, issue #312): the switch, which no release can turn on yet and
@@ -83,6 +83,8 @@ describe("turning it off", () => {
     await seedProvider("staff-google", { clientId: G });
     const admin = await outsideAdmin("gail", "google");
     const pat = await seedStaff({ email: "pat@example.org" }), quinn = await seedStaff({ email: "quinn@example.org", status: "invited" });
+    const una = await seedStaff({ email: "una@example.org" });
+    await seedStaffPassword(una.id);
     const key = await seedStaffPasskey(pat.id);
     await db.insert(staffAuthSession).values({ id: "s", token: "t", userId: key.authUserId, expiresAt: new Date(Date.now() + 60_000) });
     await seedStaffLink(quinn.id);
@@ -90,13 +92,15 @@ describe("turning it off", () => {
     asStaff(admin);
     expect(await turnOffPortalSigninAction()).toEqual({ ok: true, message: "Portal sign-in is off." });
     expect(await portalSigninOn()).toBe(false);
-    for (const t of [staffAuthPasskey, staffAuthSession, staffSigninToken]) expect(await db.select().from(t)).toEqual([]);
+    for (const t of [staffAuthPasskey, staffAuthSession, staffSigninToken, staffAuthenticator, staffBackupCode]) expect(await db.select().from(t)).toEqual([]);
     expect((await db.select().from(staffAuthUser)).map((u) => u.id)).toEqual(["u-gail"]);
     expect((await db.select().from(staffUser).where(eq(staffUser.id, pat.id)))[0]).toMatchObject({ authUserId: null, status: "invited" });
+    expect((await db.select().from(staffUser).where(eq(staffUser.id, una.id)))[0]).toMatchObject({ authUserId: null, status: "invited" });
+    expect((await db.select().from(staffAuthAccount)).map((a) => a.providerId)).toEqual(["google"]);
     // No longer active staff, so no longer a reader of students' health details either.
     expect((await db.select().from(healthReader)).map((r) => r.staffUserId)).toEqual([admin.id]);
     expect((await audits("health.reader.remove")).map((r) => r.targetId)).toEqual([pat.id]);
-    expect((await audits("staff.portal_signin.off")).map((r) => [r.before, r.after])).toEqual([[{ on: true, people: [pat.id] }, { on: false, linksRemoved: 1 }]]);
+    expect((await audits("staff.portal_signin.off")).map((r) => [r.before, r.after])).toEqual([[{ on: true, people: expect.toSatisfy((p: string[]) => [...p].sort().join() === [pat.id, una.id].sort().join()) }, { on: false, linksRemoved: 1 }]]);
   });
 
   it("is refused when no active Admin has signed in with an outside account that works, and changes nothing", async () => {
@@ -143,6 +147,21 @@ describe("removing Microsoft or Google", () => {
     expect(await remove("staff-google")).toEqual({ ok: false, errors: [expect.stringMatching(LOCKED_OUT)] });
     await db.delete(staffAuthUser).where(eq(staffAuthUser.id, key.authUserId));
     await seedStaffPasskey(pat.id);
+    expect(await remove("staff-google")).toEqual({ ok: true });
+  });
+
+  it("counts an Admin's password only with an app the portal can open", async () => {
+    await seedProvider("staff-google", { clientId: G });
+    await outsideAdmin("gail", "google");
+    const pat = await seedStaff({ email: "pat@example.org", admin: true });
+    const { appId } = await seedStaffPassword(pat.id);
+    await storePortalSignin(true);
+    const [app] = await db.select().from(staffAuthenticator);
+    await db.update(staffAuthenticator).set({ secretKeyId: "deadbeef" });
+    expect(await remove("staff-google")).toEqual({ ok: false, errors: [expect.stringMatching(LOCKED_OUT)] });
+    await db.delete(staffAuthenticator);
+    expect(await remove("staff-google")).toEqual({ ok: false, errors: [expect.stringMatching(LOCKED_OUT)] });
+    await db.insert(staffAuthenticator).values({ ...app!, id: appId });
     expect(await remove("staff-google")).toEqual({ ok: true });
   });
 
@@ -267,11 +286,14 @@ describe("the screens", () => {
     await storePortalSignin(true);
     await seedProvider("staff-google", { clientId: G });
     await seedStaffPasskey((await seedStaff({ email: "pat@example.org", name: "Pat" })).id);
+    await seedStaffPassword((await seedStaff({ email: "una@example.org", name: "Una" })).id);
     await seedStaffLink((await seedStaff({ email: "quinn@example.org", name: "Quinn", status: "invited" })).id);
     await seedStaff({ email: "rae@example.org", name: "Rae", status: "invited" });
     asStaff(await outsideAdmin("gail", "google"));
     const staff = (await renderPage(StaffSettings as Page)).replaceAll("&#x27;", "'");
     expect(staff).toContain("Can sign in. Signs in with a passkey.");
+    expect(staff).toContain("Can sign in. Signs in with a password and an authenticator app.");
+    expect(staff).toContain("With a passkey or a password");
     expect(staff).toContain("Hasn't set up yet. Link emailed ");
     expect(staff).toContain("Email a new link<span");
     expect(staff).toContain("Email a set-up link<span");
@@ -279,11 +301,12 @@ describe("the screens", () => {
     // The choice it opens on, in the words of what this club has.
     expect(staff).toContain("They sign in with their Google account using this email.");
     const settings = await renderPage(SignInSettings as Page);
-    expect(settings).toContain("On. 1 person uses a passkey.");
+    expect(settings).toContain("On. 2 people use a passkey, or a password and an authenticator app.");
     expect(settings).toContain("Turn off portal sign-in");
     expect(settings).not.toContain("before turning this off");
     const door = await pageOutcome(StaffSignIn as Page);
     expect("html" in door && door.html).toContain("Sign in with a passkey");
+    expect("html" in door && door.html).toContain('autoComplete="current-password"');
   });
 
   it("with no Microsoft or Google set up, the card says what comes before turning it off, with no button that would be refused", async () => {

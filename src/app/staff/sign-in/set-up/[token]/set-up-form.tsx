@@ -6,25 +6,34 @@ import { ActionOutcome, Button, LinkButton, Notice } from "@/app/components/ui";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { addStaffPasskeyAction } from "../../actions";
 import { passkeysWork, readCeremony, toSetUpAction } from "../../ceremony";
+import { BackupCodes, PasswordWay } from "./password-way";
 
-/** `unsure`: the answer was lost, so the passkey may be added. */
+/** `unsure`: the answer was lost, so the sign-in may be set up. */
 type Result = { ok: true; message: string } | { ok: false; errors: string[]; unsure?: true };
 const no = (error: string): Result => ({ ok: false, errors: [error] });
 
 /**
- * What the page shows under its bar: "Add a passkey", or one message that the link can't be used (`link` null). One
- * component draws both and the answer, so the answer outlives the page being drawn again, its link now used.
+ * What the page shows under its bar: "Add a passkey" with "Use a password instead" under it, or one message that the
+ * link can't be used (`link` null). One component draws both ways and their answers, the backup codes among them, so an
+ * answer outlives the page being drawn again, its link now used.
  */
 export function StaffSetUp({ token, link }: { token: string; link: string | null }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [unsupported, setUnsupported] = useState(false);
+  const [way, setWay] = useState<"passkey" | "password">("passkey");
+  const [codes, setCodes] = useState<string[] | null>(null);
   useEffect(() => {
     /* eslint-disable-next-line react-hooks/set-state-in-effect */
     setUnsupported(!passkeysWork(window as unknown as Parameters<typeof passkeysWork>[0], "create"));
   }, []);
   const title = <h1 className="page-title">{COPY.setUpTitle}</h1>;
+  if (codes) return <BackupCodes codes={codes} onSaved={() => setCodes(null)} />;
   if (result?.ok) return <>{title}<Done message={result.message} /></>;
+  if (way === "password" && !result) {
+    return <PasswordWay token={token} onBack={() => setWay("passkey")} onDone={(r) => { setCodes(r.codes); setResult({ ok: true, message: r.message }); }}
+      onStopped={(r) => { setWay("passkey"); setResult(r); }} />;
+  }
   if (link === null) return <>{title}<Notice tone="info">{COPY.linkNoGood}</Notice><ToSignIn /></>;
   const add = async () => {
     if (busy) return;
@@ -45,11 +54,17 @@ export function StaffSetUp({ token, link }: { token: string; link: string | null
     <>
       {title}
       <p className="lede">{COPY.setUpLede}</p>
-      {unsupported ? <Notice tone="info" live="none">{COPY.addUnsupported}</Notice> : (
+      {unsupported && !signInFirst ? <Notice tone="info" live="none">{COPY.addUnsupported}</Notice> : (
         <>
           <ActionOutcome state={result} />
           {signInFirst && <ToSignIn />}
-          {!gone && <Button size="lg" variant={signInFirst ? "outlined" : "filled"} busy={busy} onClick={add}>{busy ? COPY.adding : COPY.addPasskey}</Button>}
+          {!gone && !unsupported && <Button size="lg" variant={signInFirst ? "outlined" : "filled"} busy={busy} onClick={add}>{busy ? COPY.adding : COPY.addPasskey}</Button>}
+        </>
+      )}
+      {!gone && (
+        <>
+          <p className="help" id="staff-password-way">{COPY.passwordInstead}</p>
+          <Button variant="outlined" aria-describedby="staff-password-way" onClick={() => { if (!busy) { setResult(null); setWay("password"); } }}>{COPY.usePassword}</Button>
         </>
       )}
     </>

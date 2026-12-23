@@ -3,13 +3,13 @@
 import "server-only";
 import { count, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { setting, staffAuthPasskey, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
+import { setting, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { workingStaffProviders } from "@/lib/auth/providers";
 import { dropHealthReader } from "@/lib/student-health/readers";
 import { holdAdmins } from "./last-admin";
 import { PORTAL_SIGNIN_READY } from "./release";
-import { holdSwitch, PORTAL_SIGNIN_SETTING, portalSigninOn } from "./state";
+import { holdSwitch, isPortalAccount, PORTAL_SIGNIN_SETTING, portalSigninOn } from "./state";
 import { anAdminCouldGetIn } from "./ways-in";
 
 const PERMISSION = "Settings.SignIn.ReadWrite";
@@ -19,7 +19,7 @@ type Opts = { actor: Actor; ip: string | null };
 /** What the settings card shows: whether it is on, whether this release lets it be turned on, and how many people use it. */
 export async function portalSigninView(): Promise<{ on: boolean; ready: boolean; people: number }> {
   const [on, [n]] = await Promise.all([portalSigninOn(), db.select({ n: count() }).from(staffUser)
-    .where(inArray(staffUser.authUserId, db.select({ id: staffAuthPasskey.userId }).from(staffAuthPasskey)))]);
+    .where(isPortalAccount(staffUser.authUserId))]);
   return { on, ready: PORTAL_SIGNIN_READY, people: Number(n?.n ?? 0) };
 }
 
@@ -39,7 +39,7 @@ export async function turnOnPortalSignin(o: Opts): Promise<SwitchOutcome> {
 
 /**
  * Turns it off. Refused when no active Admin could still get in with Microsoft or Google. Otherwise everyone who used it
- * loses what they set up (their sign-in account, and with it their passkeys and sessions) and every unused set-up link
+ * loses what they set up (their sign-in account, and with it their passkeys, password, app, codes and sessions) and every unused set-up link
  * goes, so each may sign in with Microsoft or Google at once, as someone newly added does: they count as not yet signed
  * in (`invited`) until then, so an Admin among them isn't counted as one who could get in. One transaction, one row
  * naming whom it touched.
@@ -54,7 +54,7 @@ export async function turnOffPortalSignin(o: Opts): Promise<SwitchOutcome> {
       return { ok: false as const, errors: ["No Admin could sign in after this. An Admin who signs in with Microsoft or Google has to be added, and sign in once, first."] };
     }
     const people = await tx.select({ id: staffUser.id, authUserId: staffUser.authUserId }).from(staffUser)
-      .where(inArray(staffUser.authUserId, tx.select({ id: staffAuthPasskey.userId }).from(staffAuthPasskey))).for("update");
+      .where(isPortalAccount(staffUser.authUserId)).for("update");
     if (people.length) {
       await tx.update(staffUser).set({ authUserId: null, status: sql`CASE WHEN ${staffUser.status} = 'active' THEN 'invited' ELSE ${staffUser.status} END`, updatedAt: new Date() }).where(inArray(staffUser.id, people.map((p) => p.id)));
       // No longer active staff, so no longer readers of students' health details: an Admin names them again.
