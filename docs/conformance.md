@@ -56,7 +56,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
 | Lent items | 9 | 0 | 0 | 0 | 0 |
-| **All** | **361** | **6** | **3** | **22** | **8** |
+| Groups for messages | 8 | 0 | 0 | 0 | 0 |
+| **All** | **369** | **6** | **3** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -793,6 +794,23 @@ named by file; those of `lent-items.test.ts` unless another is named.
 | LI.7 | A number is never doubled within an item, case ignored, two presses at once included (6, 10) | Built | "never share a number within an item…", "never share a number when two add them at once…" |
 | LI.8 | A piece is set aside, put back in use, retired; what was never lent can be removed, what was ever lent can't (2, 6) | Built | `movePiece()`, `removePiece()`, `removeItem()`; "are set aside, put back in use and retired…", the two "never lent…" tests |
 | LI.9 | Each write's audit row in its transaction, the staff-only modules kept from parent code (7, 8) | Built | `src/lib/lent/items.ts`; the audit checks throughout; `page-guards.test.ts`, `parent-isolation.test.ts` |
+
+## Groups for messages
+
+`docs/superpowers/specs/2026-12-21-groups-everywhere-design.md`, its slice G2 (issue #400). Slice G1, requirements, is row
+10.1.10; slice G3, a student's groups, has its own section above. Tests are in
+`tests/integration/message-groups.test.ts` unless another is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| MG.1 | Two additive changes, `message_group` and `message.audience`, `everyone` for every message there was; kept at a change of company and by the clean-up (7) | Built | `drizzle/0104_message_groups.sql`; `cleanup.test.ts` |
+| MG.2 | New message's Who it's for: Everyone or Chosen groups, with both counts following the ticks; the staff list's For column (5) | Built | `src/app/staff/(app)/messages/`; "lists who each is for, and hands the form counts that match who is reached, with no address"; `tests/e2e/messages.spec.ts` |
+| MG.3 | One condition on every way to a message, asked of the person and not the family on screen; anything else is Not found and isn't marked read (5) | Built | `src/lib/messages/audience.ts`; "answers Not found to anyone else…", "opens B's message for a guardian of both families while A is showing", "follows the group as it is now…" |
+| MG.4 | Email and push go only to those it reaches, asked again just before each goes (5, 9) | Built | `src/lib/messages/mail.ts`, `src/lib/push/queue.ts`; "go to its groups' guardians alone…", "don't go once the student is taken out between the queue and the send…" |
+| MG.5 | A parent reads "For Drumline", and never the name of a group that isn't theirs (5, 9) | Built | "names only the groups this parent's own students are in…"; `parent-isolation.test.ts` |
+| MG.6 | Fixed once posted: an edit can't change it, and its page says who it is for (5) | Built | "never changes who it is for in an edit, whatever is sent…" |
+| MG.7 | An inactive group keeps its messages and is offered for no new one (5) | Built | "keeps an inactive group's messages…" |
+| MG.8 | Each group is read again in the post's transaction; `message.post` keeps the audience and the group ids (8, 9) | Built | "refuses no group ticked, one that isn't there…", "keeps who it is for and audits…" |
 
 ## What is partly built or missing, and what it would take
 

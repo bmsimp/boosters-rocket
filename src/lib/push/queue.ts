@@ -2,14 +2,15 @@
 // tests/integration/page-guards.test.ts): it reads every device's subscription. The paths that already send the mail
 // queue a push beside it: a club message's post (and an emailed edit), in the post's own transaction; a due-date
 // reminder, a shift's day-before reminder and the waitlist's news of a place, once their email has gone to that guardian. A push is about one person's
-// own reminder or a message every family reads, so the queue only ever names the subscriptions of the parent the email
-// went to, or of every parent a message's email would reach.
+// own reminder or a club message, so the queue only ever names the subscriptions of the parent the email went to, or of
+// the parents a message's email would reach (seenByParent(), src/lib/messages/audience.ts).
 import "server-only";
 import { and, asc, eq, exists, gt, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
 import { clubMessage, guardian, parent, parentAuthSession, pushSend, pushSubscription } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { mayStillSee, seenByParent } from "@/lib/messages/audience";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { getClubSettings } from "@/lib/settings/club";
 import { pushKeys } from "./keys";
@@ -35,14 +36,15 @@ const sessionLive = (now: Date) => exists(db.select({ one: sql`1` }).from(parent
 
 /**
  * Queues a club message's push, in the post's or emailed edit's own transaction: to every device whose parent the
- * message's email would reach (not blocked, with a guardian row that counts at the gate: mail.ts's recipients()),
+ * message's email would reach (not blocked, with a guardian row that counts at the gate, who may see the message: mail.ts's recipients()),
  * whose session is signed in and which chose messages. Returns how many.
  */
 export async function queueMessagePush(tx: Tx, messageId: string, update: boolean, now: Date = new Date()): Promise<number> {
   const rule = await studentsRuleInForce(tx);
   const kind: PushKind = update ? "message_update" : "message";
   const subs = await tx.select({ id: pushSubscription.id }).from(pushSubscription).innerJoin(parent, eq(parent.id, pushSubscription.parentId))
-    .where(and(eq(pushSubscription.messages, true), eq(parent.blocked, false), sessionLive(now),
+    .innerJoin(clubMessage, eq(clubMessage.id, messageId))
+    .where(and(eq(pushSubscription.messages, true), eq(parent.blocked, false), sessionLive(now), await seenByParent(parent.id, tx),
       exists(tx.select({ id: guardian.id }).from(guardian).where(and(eq(guardian.parentId, parent.id), guardianRowCounts(rule))))))
     // Held until the post commits: a sign-out under way waits, rather than taking a row this insert names.
     .for("key share", { of: pushSubscription });
@@ -85,7 +87,7 @@ export function nextTryAfter(tries: number, now: Date): Date | null {
  * One wake's pushes: at most PUSH_BATCH that are due, oldest first. Before each, the device is read again: a push whose
  * session has ended is never read (signed out or revoked, the session's row and its subscription are gone; expired,
  * it waits for the clean-up and is dropped after a day), and one whose parent is blocked, who no longer has a guardian row that counts, whose kind the device
- * no longer chose or whose message was deleted is dropped unsent. A wake sends for at most PUSH_WAKE_MS. A push older than a day is dropped too. A push service that says the
+ * no longer chose or whose message was deleted, or is no longer theirs to see (their student left its group: asked just before it goes), is dropped unsent. A wake sends for at most PUSH_WAKE_MS. A push older than a day is dropped too. A push service that says the
  * device is gone removes the device's subscription; any other failure is tried again after 1, 5, 30 and 120 minutes,
  * then dropped. Audited once per wake that sent or tried something, with counts, never a device. `now` is for tests.
  */
@@ -100,7 +102,7 @@ export async function sendPushes(now: Date = new Date()): Promise<{ sent: number
     const due = await db.select({ id: pushSend.id, kind: pushSend.kind, path: pushSend.path, messageId: pushSend.messageId, tries: pushSend.tries,
       subscriptionId: pushSubscription.id, endpoint: pushSubscription.endpoint, p256dh: pushSubscription.p256dh, auth: pushSubscription.auth,
       messages: pushSubscription.messages, dueDates: pushSubscription.dueDates, shifts: pushSubscription.shifts,
-      blocked: parent.blocked,
+      parentId: parent.id, blocked: parent.blocked,
       // Still a guardian whose row counts at the gate: a parent who has lost every family is told nothing more.
       counts: sql<boolean>`${exists(db.select({ id: guardian.id }).from(guardian).where(and(eq(guardian.parentId, parent.id), guardianRowCounts(rule))))}` })
       .from(pushSend).innerJoin(pushSubscription, eq(pushSubscription.id, pushSend.subscriptionId))
@@ -125,7 +127,8 @@ export async function sendPushes(now: Date = new Date()): Promise<{ sent: number
       if (Date.now() - started > PUSH_WAKE_MS) break;
       if (goneSubs.has(d.subscriptionId)) continue;
       const chose = KIND_CHOICE[d.kind] === "messages" ? d.messages : KIND_CHOICE[d.kind] === "dueDates" ? d.dueDates : d.shifts;
-      if (d.blocked || !d.counts || !chose || (d.messageId && deleted.has(d.messageId)) || !PUSH_PATH.test(d.path)) {
+      if (d.blocked || !d.counts || !chose || (d.messageId && deleted.has(d.messageId)) || !PUSH_PATH.test(d.path)
+        || (d.messageId && !(await mayStillSee(d.parentId, d.messageId)))) {
         await db.delete(pushSend).where(eq(pushSend.id, d.id));
         dropped++;
         continue;

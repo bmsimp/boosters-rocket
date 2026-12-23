@@ -29,7 +29,7 @@ read, and may be emailed as an update. An Admin may delete a message outright.
 
 ## 2. What the owner decided
 
-1. **Audience: every family in the club.** No groups, seasons or single families for now ("Granularity maybe later").
+1. **Audience: every family in the club.** (Since issue #400 also chosen groups of students: `2026-12-21-groups-everywhere-design.md`, section 5.) No groups, seasons or single families for now ("Granularity maybe later").
 2. **One way.** Staff post; parents read. No replies, comments or reactions.
 3. **Email is the club's choice, then the poster's.** A club setting, off by default and changed only by an Admin,
    allows messages to be emailed. When it is on, the post form has "Also email families", ticked by default.

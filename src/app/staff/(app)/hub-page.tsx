@@ -8,9 +8,9 @@ import { groupLinks, pluginAbout } from "./staff-menu";
 const ABOUT: Record<string, string> = {
   "/staff/roster": "Every family and member, their students and guardians, and what can be changed.",
   "/staff/parents": "Everyone who can sign in, or once could, and their families.",
-  "/staff/groups": "Groups of students, for events and requirements.",
+  "/staff/groups": "Groups of students, for events, requirements and messages.",
   "/staff/roster/requests": "Parents asking the club to add another guardian.",
-  "/staff/messages": "News posted to every family, read in the portal.",
+  "/staff/messages": "News for every family or for chosen groups, read in the portal.",
   "/staff/files": "The handbook and other papers every family can open.",
   "/staff/seasons": "The season's steps and what each asks of families.",
   "/staff/seasons/progress": "Where each family stands, and the ticks staff make.",
