@@ -25,7 +25,7 @@ import { quickbooks } from "@/plugins/quickbooks/plugin";
 import { storeBooks } from "@/plugins/quickbooks/store/catalog";
 import { askItemCreate, type ItemAsk } from "@/plugins/quickbooks/store/item-create";
 import { createStoreItemAction } from "@/plugins/quickbooks/store/item-actions";
-import { giveUp, runWriteQueue } from "@/plugins/quickbooks/writes/queue";
+import { giveUp, runWriteQueue, tryAgainNow } from "@/plugins/quickbooks/writes/queue";
 import { HELD_STORE_PHOTO_HOURS, runCleanup } from "@/lib/jobs/cleanup";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { addToBagAction, checkoutAction } from "@/app/(parent)/store/actions";
@@ -573,6 +573,35 @@ describe("Create an item in QuickBooks with a photo and sizes", () => {
       expect(rows).toMatchObject([{ shown: false, photoId: photo, ownSizes: true }]);
       expect((await optionsOf(rows[0]!.id)).map((o) => [o.name, o.priceCents, o.stock])).toEqual([["Youth M", 3200, null], ["Adult L", 3400, 12], ["Adult XL", 3650, 0]]);
     }
+  });
+
+  it("keeps the photo of one that is stuck after a day of tries, and trying it again saves them all", async () => {
+    const photo = await held();
+    stub.dropApi = true;
+    await askItemCreate(ask({ photo, sizes: SIZES }), op());
+    await db.update(writeQueue).set({ createdAt: new Date(Date.now() - 25 * 3_600_000) });
+    await nextTry();
+    expect(await queued()).toMatchObject({ state: "stuck" });
+    await runCleanup(new Date(Date.now() + 3 * 24 * 3_600_000));
+    expect(await photoRow(photo)).toMatchObject({ heldBy: keeper.id });
+    expect(await askItemCreate(ask({ name: "Cap", photo }), op())).toEqual({ ok: false, errors: ["That photo isn't waiting to be saved any more. Add it again."] });
+    stub.dropApi = false;
+    await tryAgainNow((await queued()).id, asOp(keeper));
+    if ((await queued()).state !== "done") await nextTry();
+    await hasItAll(photo);
+  });
+
+  it("leaves a row alone that was grouped and ungrouped since a read made it", async () => {
+    const photo = await held();
+    stub.loseItemAnswer = true;
+    await askItemCreate(ask({ photo, sizes: SIZES }), op());
+    await syncCatalog(quickbooks);
+    const row = (await db.select().from(storeItem).where(eq(storeItem.name, "Band hoodie")))[0]!;
+    const g = await groupItems([row.id, (await storeRow("11"))!.id], "Tops", ["Hoodie", "Tee"], op());
+    expect((await ungroupItem(g.itemId!, op())).ok).toBe(true);
+    await nextTry();
+    expect(await queued()).toMatchObject({ state: "done" });
+    expect((await db.select().from(storeItem).where(eq(storeItem.id, row.id)))[0]).toMatchObject({ photoId: null, ownSizes: false });
   });
 
   it("leaves the row a read made alone once someone changed it, even if it reads as new again, and lets the photo go", async () => {

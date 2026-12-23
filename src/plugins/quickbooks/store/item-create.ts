@@ -37,7 +37,7 @@ export type ItemStep = "done" | "waiting" | "stuck" | "refused";
 /** A size as typed in the Drawer: a blank price follows QuickBooks', a blank stock isn't counted. */
 export type NewSize = { name: string; price: string; stock: string };
 /** What the Drawer sends: every field as typed, checked again here. `photo` (a held one's id) and `sizes`: the store's own, for a new item alone. */
-export type ItemAsk = { photo?: string | null; sizes?: NewSize[];  name: string; price: string; description: string; incomeAccount: string; tax: string; kind: string; onHand: string; fromItemId: string | null };
+export type ItemAsk = { photo?: string | null; sizes?: NewSize[]; name: string; price: string; description: string; incomeAccount: string; tax: string; kind: string; onHand: string; fromItemId: string | null };
 export type ItemOp = { actor: Actor; ip: string | null; permission: string; staffUserId: string };
 type Done = { ok: true; message: string; status?: "waiting" } | { ok: false; errors: string[] };
 
@@ -329,10 +329,10 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
       storeItemId = row!.id;
       await tx.insert(storeOption).values({ itemId: storeItemId, sourceId: got.qboId, name: "One size", priceCents: got.unitPriceCents ?? w.priceCents, stock, stockAtSource: counted, place: 1 });
     }
-    const added = w.additions && w.fromItemId === null ? await addToNewItem(tx, storeItemId, w.additions, sourcePriceOf(got.unitPriceCents) ?? w.priceCents, actor) : null;
+    const added = w.additions && w.fromItemId === null ? await addToNewItem(tx, storeItemId, w.additions, actor) : null;
     const income = { realmId: item.realmId, accountId: w.incomeAccountQboId };
     await tx.insert(setting).values({ key: INCOME_KEY, value: income }).onConflictDoUpdate({ target: setting.key, set: { value: income, updatedAt: now } });
-    await writeAudit({ actor, action: "quickbooks.item.created", targetType: "store_item", targetId: storeItemId, after: { ...described(w), itemQboId: got.qboId, how, queueId: item.id, ...(added === false ? { photoAndSizes: "not saved: the item was changed first" } : {}) } }, tx);
+    await writeAudit({ actor, action: "quickbooks.item.created", targetType: "store_item", targetId: storeItemId, after: { ...described(w), itemQboId: got.qboId, how, queueId: item.id, ...(added === "changed" ? { photoAndSizes: "not saved: the item was changed first" } : added === "no_photo" ? { photo: false } : {}) } }, tx);
     return { step: "done" as const };
   });
 }

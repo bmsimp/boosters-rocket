@@ -5,7 +5,7 @@
 // it serves photos still held by a form, and changes what every family can buy. Every write is one transaction with
 // its audit row.
 import "server-only";
-import { and, asc, count, eq, exists, inArray, isNotNull, isNull, not, notExists, sql } from "drizzle-orm";
+import { and, asc, count, eq, exists, inArray, isNotNull, isNull, not, notExists, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { auditLog, storeItem, storeOption, storePhoto, writeQueue, type StoreItemAdditions } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -359,19 +359,22 @@ export async function saveDetails(itemId: string, input: { description: string; 
 /**
  * Adds what staff gave with a new item of the source (issue #343) to its row, in the transaction that makes the row or
  * finds that a catalog read already made it: the photo, and the sizes, which are then kept here (`own_sizes`), the
- * source's one size becoming the first. `priceCents`: the source's price, which a size with none of its own follows.
- * Only while nobody has changed the row: it is hidden, as a read makes it, and no audit row names it. False when
- * someone has, with nothing changed; the photo is then cleared by the daily clean-up. The caller holds the catalog
+ * source's one size becoming the first; its price is the source's, which a size with none of its own follows. Only while
+ * nobody has changed the row: it is hidden, as a read makes it, and no audit row names it, a group it was in included.
+ * "changed" when someone has, with nothing saved; the photo is then cleared by the daily clean-up. "no_photo" when the
+ * photo couldn't be found, the sizes saved without it. The caller holds the catalog
  * read's lock. Audited as `store.item.saved`.
  */
-export async function addToNewItem(tx: Tx, itemId: string, a: StoreItemAdditions, priceCents: number, actor: Actor): Promise<boolean> {
+export async function addToNewItem(tx: Tx, itemId: string, a: StoreItemAdditions, actor: Actor): Promise<"saved" | "no_photo" | "changed"> {
   const had = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, itemId), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");
   const [item] = await tx.select().from(storeItem).where(eq(storeItem.id, itemId)).for("update");
   const one = had.length === 1 ? had[0]! : null;
-  if (!item || item.goneAt !== null || item.shown || item.ownSizes || item.photoId !== null || item.ownDescription !== "") return false;
-  if (one === null || one.sourceId !== item.sourceId || one.held > 0 || (one.stock !== null && !one.stockAtSource)) return false;
-  const [changed] = await tx.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.targetType, "store_item"), eq(auditLog.targetId, itemId))).limit(1);
-  if (changed) return false;
+  if (!item || item.goneAt !== null || item.shown || item.ownSizes || item.photoId !== null || item.ownDescription !== "") return "changed";
+  if (one === null || one.sourceId !== item.sourceId || one.held > 0 || (one.stock !== null && !one.stockAtSource)) return "changed";
+  const [changed] = await tx.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.targetType, "store_item"),
+    or(eq(auditLog.targetId, itemId), and(eq(auditLog.action, "store.items.grouped"), sql`${auditLog.before} @> ${JSON.stringify({ items: [{ id: itemId }] })}::jsonb`)))).limit(1);
+  if (changed) return "changed";
+  const priceCents = one.priceCents;
   const now = new Date();
   const [photo] = a.photo === null ? [] : await tx.select({ id: storePhoto.id }).from(storePhoto).where(and(eq(storePhoto.id, a.photo), isNotNull(storePhoto.heldBy), notNamed())).for("update");
   if (photo) await tx.update(storePhoto).set({ heldBy: null }).where(eq(storePhoto.id, photo.id));
@@ -385,7 +388,7 @@ export async function addToNewItem(tx: Tx, itemId: string, a: StoreItemAdditions
   const after = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, itemId), isNull(storeOption.goneAt))).orderBy(asc(storeOption.place));
   await writeAudit({ actor, action: "store.item.saved", targetType: "store_item", targetId: itemId, before: null,
     after: { ...described(item.name, "", photo?.id ?? null, after), sizes: withFollows(after), sizesHere: here } }, tx);
-  return true;
+  return a.photo !== null && !photo ? "no_photo" : "saved";
 }
 
 /** Said when the photo a form sends is another's, an item's already, or gone. */
