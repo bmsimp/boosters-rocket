@@ -3,12 +3,13 @@
 // reads every family's orders, so no parent code may import it (STAFF_ONLY_IMPORTS in
 // tests/integration/page-guards.test.ts). Every write is one transaction with its audit row.
 import "server-only";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { family, setting, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
+import { isUuid } from "@/lib/seasons/ids";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
 import { storedDuesService } from "@/lib/dues/stored";
 import { leftOf, shipOf, STORE_WHERE_KEY, taxOf, type OrderShip, type OrderState } from "./rules";
@@ -198,7 +199,7 @@ export async function moveItem(id: string, way: "up" | "down", op: StaffOp): Pro
 export const ORDERS_SHOWN_MAX = 500;
 
 /** Which orders Store orders shows. */
-export type OrdersShown = "waiting" | "ready" | "picked" | "all";
+export type OrdersShown = "waiting" | "ready" | "ship" | "picked" | "all";
 
 /** An order as Store orders lists it: the family by its record's name, for whom, the items in words, and where it stands. */
 export type StaffOrder = {
@@ -210,17 +211,28 @@ export type StaffOrder = {
   discount: { words: string; cents: number } | null;
   /** Marked paid by hand, not picked up, and of the store the club has now: what undoPaidAtTable() (./table.ts) takes. */
   canUndoPayment: boolean;
+  /** What shipping cost, in `totalCents`; null for an order to pick up. Never its address, which only To ship reads (./sending.ts). */
+  shipCents: number | null;
 };
+
+/** Paid, to ship and not sent yet: what To ship holds, whether or not the club ships now. */
+export const toShip = () => and(eq(storeOrder.state, "paid"), isNotNull(storeOrder.shipCents), isNull(storeOrder.sentAt));
 
 /** Which orders each view of Store orders holds (its download the same). An order to ship is never ready to pick up. */
 export const ordersWhere = (show: OrdersShown) => (show === "waiting" ? inArray(storeOrder.state, ["waiting", "table"])
   : show === "ready" ? and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt), isNull(storeOrder.shipCents))
-    : show === "picked" ? isNotNull(storeOrder.pickedUpAt) : undefined);
+    : show === "ship" ? toShip() : show === "picked" ? isNotNull(storeOrder.pickedUpAt) : undefined);
 
 /** The orders of every family, by what is shown: oldest first while there is something to do, newest first for All and Picked up. */
-export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder[]> {
-  const where = ordersWhere(show);
-  const newestFirst = show === "all" || show === "picked";
+export const storeOrdersForStaff = (show: OrdersShown): Promise<StaffOrder[]> => ordersBy(ordersWhere(show), show === "all" || show === "picked");
+
+/** One order to ship, by the id in its page's address; null for any other id, and for an order to pick up. */
+export async function orderToShip(id: unknown): Promise<StaffOrder | null> {
+  if (!isUuid(id)) return null;
+  return (await ordersBy(and(eq(storeOrder.id, id), isNotNull(storeOrder.shipCents)), false))[0] ?? null;
+}
+
+async function ordersBy(where: SQL | undefined, newestFirst: boolean): Promise<StaffOrder[]> {
   const source = sourceOf(await storeWhere());
   const orders = await db.select({ o: storeOrder, familyName: family.name }).from(storeOrder).innerJoin(family, eq(family.id, storeOrder.familyId))
     .where(where).orderBy(newestFirst ? desc(storeOrder.createdAt) : asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);
@@ -232,6 +244,7 @@ export async function storeOrdersForStaff(show: OrdersShown): Promise<StaffOrder
       totalCents: o.totalCents, tax: taxOf(o), placedAt: o.createdAt, paidAt: o.paidAt, discount: o.codeId === null ? null : { words: o.codeWords!, cents: o.discountCents! },
       forNames: [...new Set(mine.map((l) => l.forName))].join(", "),
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "),
+      shipCents: o.shipCents,
       canUndoPayment: o.state === "paid" && o.paidBy !== null && o.payPlugin === null && o.pickedUpAt === null && o.source === source,
     };
   });
@@ -272,4 +285,9 @@ export async function shownItemCount(): Promise<number> {
 export async function ordersToHandOut(): Promise<number> {
   const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt), isNull(storeOrder.shipCents)));
   return r?.n ?? 0;
+}
+
+/** How many paid orders wait to be sent, for the staff home. */
+export async function ordersToShip(): Promise<number> {
+  return db.$count(storeOrder, toShip());
 }

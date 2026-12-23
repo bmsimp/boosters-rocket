@@ -21,6 +21,7 @@ import { PUSH_JOB, sendPushes } from "@/lib/push/queue";
 import { preparePushKeys } from "@/lib/push/keys";
 import { STORE_JOB, runStoreJob } from "@/lib/store/job";
 import { DUES_JOB, runDuesJob } from "@/lib/dues/job";
+import { STORE_MAIL_JOB, sendOrderSentMail } from "@/lib/store/sent-mail";
 import { HEALTH_JOB, HEALTH_MARK, runHealthJob } from "@/lib/student-health/job";
 
 export const OFFSITE_JOB = "backups.offsite_copy";
@@ -150,6 +151,15 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (a.sent + a.failed + a.retrying > 0) ran.push({ job: ABSENCE_MAIL_JOB, ok: a.failed + a.retrying === 0 });
   } catch {
     ran.push({ job: ABSENCE_MAIL_JOB, ok: false });
+  }
+  // The emails that a store order was sent (src/lib/store/sent-mail.ts): a batch of what Mark as sent queued, at each wake,
+  // while outgoing mail works, whether or not the club still has a store. Guarded the same way; in this wake's answer
+  // only when it sent or tried something.
+  try {
+    const o = await sendOrderSentMail();
+    if (o.sent + o.failed + o.retrying > 0) ran.push({ job: STORE_MAIL_JOB, ok: o.failed + o.retrying === 0 });
+  } catch {
+    ran.push({ job: STORE_MAIL_JOB, ok: false });
   }
   // Web Push (src/lib/push/queue.ts): a batch of the pushes the message posts and the reminders above queued, at each
   // wake, with its own backoff. It needs neither mail nor QuickBooks; in this wake's answer only when it tried something.

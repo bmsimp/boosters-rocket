@@ -446,8 +446,8 @@ describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md
     }
     const { lines } = await ordersCsv("ready");
     expect(lines).toHaveLength(2);
-    expect(lines[0]!.trim()).toMatch(/\$2\.70"?,"?\$53\.70"?$/);
-    expect(lines[1]!.trim()).toMatch(/,(""|),(""|)$/);
+    expect(lines[0]!.trim()).toMatch(/\$2\.70"?,"?\$53\.70"?,"","?"?$/);
+    expect(lines[1]!.trim().replaceAll('"', "").split(",").slice(-4)).toEqual(["", "", "", ""]);
   });
 
   it("says a tax already in the price is included, and nothing of tax when there was none", async () => {

@@ -11,7 +11,7 @@ import { QUESTIONS, requestAddedWords, requestDeclinedWords, WRITE_TO_THE_CLUB }
  * (tests/unit/mail-templates.test.ts). Pure: the senders, the settings pages and the editor's live preview read it.
  */
 
-export const EMAIL_GROUPS = ["Sign-in", "Forms", "Volunteering", "Season and messages"] as const;
+export const EMAIL_GROUPS = ["Sign-in", "Forms", "Volunteering", "Season and messages", "Store"] as const;
 export type EmailGroup = (typeof EMAIL_GROUPS)[number];
 
 /** A field: its id in the body, its label in the editor and in a subject's braces, and the value a preview and a test use. */
@@ -759,6 +759,24 @@ export const absenceDayMoved: EmailDef<AbsenceMovedData> = {
   sample: (b) => ({ student: "Maya Ortiz", event: CLUB_EVENT.sample, day: "Thursday, January 14", link: sampleLink(b, "/calendar") }),
 };
 
+/* ---- A store order on its way (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H2) ---- */
+
+type OrderSentData = { items: string[]; address: string[] | null; carrier: string | null; tracking: string | null; link: string };
+export const storeOrderSent: EmailDef<OrderSentData> = {
+  key: "store_order_sent", group: "Store", title: "Store order sent", sentWhen: "To the guardian who placed a store order, when staff mark it sent.",
+  fields: COMMON, values: (_d, b) => common(b),
+  fixed: [
+    { id: "items", label: "what was sent", render: (o) => lines(["In the parcel:", ...o.items]) },
+    { id: "address", label: "where it was sent", render: (o) => lines(o.address ? [`Sent to: ${o.address.join(", ")}`] : []) },
+    { id: "carrier", label: "the carrier and tracking number", render: (o) => lines([...(o.carrier ? [`Carrier: ${o.carrier}`] : []), ...(o.tracking ? [`Tracking number: ${o.tracking}`] : [])]) },
+    { id: "link", label: "the link to the order", render: (o) => lines([`See your order: ${o.link}`]) },
+  ],
+  links: true,
+  subject: { default: "Your {Club name} store order is on its way" },
+  body: doc(para("Your store order from ", f("clubName"), " has been sent."), fixedPart("items"), fixedPart("address"), fixedPart("carrier"), fixedPart("link"), questions()),
+  sample: (b) => ({ items: ["Band hoodie, Medium, 2 for Maya"], address: ["Ana Ortiz", "12 Example Street", "Springfield, IL 62701"], carrier: "USPS", tracking: "9400 1000 0000 0000 0000 00", link: sampleLink(b, "/store") }),
+};
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
@@ -766,6 +784,7 @@ export const EMAILS = [
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,
+  storeOrderSent,
 ] as const satisfies readonly EmailDef<any>[];
 /* eslint-enable @typescript-eslint/no-explicit-any */
 type AnyEmail = EmailDef<unknown>;

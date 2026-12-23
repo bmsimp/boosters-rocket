@@ -455,7 +455,7 @@ describe("an order with a discount code, shipping and sales tax", () => {
     asStaff(await staffWith("orders@club.org", "Store.Orders.Read"));
     inOrder(await renderPage(StoreOrdersPage, { searchParams: { show: "all" } }), ["$81.66", "HOODIE5, −", "$5.66", "To be sent"]);
     const csv = await (await downloadRoute(new Request("http://localhost/staff/store/orders/download?show=all"))).text();
-    expect(csv.trim().split(/\r?\n/)[1]!.replace(/"/g, "").split(",").slice(-4)).toEqual(["HOODIE5", "$5.00", "$5.66", "$81.66"]);
+    expect(csv.trim().split(/\r?\n/)[1]!.replace(/"/g, "").split(",").slice(-6)).toEqual(["HOODIE5", "$5.00", "$5.66", "$81.66", "$5.00", ""]);
     expect(csv).not.toContain(TO.line1);
   });
 

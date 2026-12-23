@@ -1,5 +1,5 @@
 {
-  "id": "bdaadb3b-6e20-4bf9-8eb4-97d859368cfc",
+  "id": "b607edc9-c3e1-46e7-ae3e-ce2d6ca3c4a3",
   "prevId": "c0e7bdf3-eb12-4cea-aa4f-868a9d243b25",
   "version": "7",
   "dialect": "postgresql",
@@ -2558,518 +2558,6 @@
         "message_deleted_by_with_at": {
           "name": "message_deleted_by_with_at",
           "value": "(\"message\".\"deleted_by\" is null) = (\"message\".\"deleted_at\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dues_payment": {
-      "name": "dues_payment",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "started_by": {
-          "name": "started_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dues_cents": {
-          "name": "dues_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fee_cents": {
-          "name": "fee_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "total_cents": {
-          "name": "total_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "plugin": {
-          "name": "plugin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider_ref": {
-          "name": "provider_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pay_url": {
-          "name": "pay_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "taken_cents": {
-          "name": "taken_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refunded_cents": {
-          "name": "refunded_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "paid_at": {
-          "name": "paid_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "settled_at": {
-          "name": "settled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "settled_by": {
-          "name": "settled_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "dues_payment_provider_ref_uq": {
-          "name": "dues_payment_provider_ref_uq",
-          "columns": [
-            {
-              "expression": "plugin",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "provider_ref",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "provider_ref is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dues_payment_family_ix": {
-          "name": "dues_payment_family_ix",
-          "columns": [
-            {
-              "expression": "family_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dues_payment_state_ix": {
-          "name": "dues_payment_state_ix",
-          "columns": [
-            {
-              "expression": "state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "dues_payment_family_id_family_id_fk": {
-          "name": "dues_payment_family_id_family_id_fk",
-          "tableFrom": "dues_payment",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "dues_payment_started_by_parent_id_fk": {
-          "name": "dues_payment_started_by_parent_id_fk",
-          "tableFrom": "dues_payment",
-          "tableTo": "parent",
-          "columnsFrom": [
-            "started_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "dues_payment_settled_by_staff_user_id_fk": {
-          "name": "dues_payment_settled_by_staff_user_id_fk",
-          "tableFrom": "dues_payment",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "settled_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dues_payment_state": {
-          "name": "dues_payment_state",
-          "value": "\"dues_payment\".\"state\" in ('open', 'clearing', 'paid', 'refunded', 'closed')"
-        },
-        "dues_payment_total": {
-          "name": "dues_payment_total",
-          "value": "\"dues_payment\".\"dues_cents\" > 0 and \"dues_payment\".\"fee_cents\" >= 0 and \"dues_payment\".\"total_cents\" = \"dues_payment\".\"dues_cents\" + \"dues_payment\".\"fee_cents\""
-        },
-        "dues_payment_taken": {
-          "name": "dues_payment_taken",
-          "value": "\"dues_payment\".\"refunded_cents\" >= 0 and (\"dues_payment\".\"taken_cents\" is null or \"dues_payment\".\"taken_cents\" >= 0)"
-        },
-        "dues_payment_paid_at": {
-          "name": "dues_payment_paid_at",
-          "value": "(\"dues_payment\".\"paid_at\" is not null) = (\"dues_payment\".\"state\" in ('paid', 'refunded'))"
-        },
-        "dues_payment_closed_at": {
-          "name": "dues_payment_closed_at",
-          "value": "(\"dues_payment\".\"closed_at\" is not null) = (\"dues_payment\".\"state\" in ('refunded', 'closed'))"
-        },
-        "dues_payment_settled_together": {
-          "name": "dues_payment_settled_together",
-          "value": "(\"dues_payment\".\"settled_at\" is null) = (\"dues_payment\".\"settled_by\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dues_payment_line": {
-      "name": "dues_payment_line",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "payment_id": {
-          "name": "payment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requirement_id": {
-          "name": "requirement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "for_name": {
-          "name": "for_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refunded_cents": {
-          "name": "refunded_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "underway": {
-          "name": "underway",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "dues_payment_line_family_underway_uq": {
-          "name": "dues_payment_line_family_underway_uq",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "family_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "underway",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dues_payment_line_student_underway_uq": {
-          "name": "dues_payment_line_student_underway_uq",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "underway",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dues_payment_line_payment_ix": {
-          "name": "dues_payment_line_payment_ix",
-          "columns": [
-            {
-              "expression": "payment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dues_payment_line_requirement_ix": {
-          "name": "dues_payment_line_requirement_ix",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dues_payment_line_family_ix": {
-          "name": "dues_payment_line_family_ix",
-          "columns": [
-            {
-              "expression": "family_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dues_payment_line_student_ix": {
-          "name": "dues_payment_line_student_ix",
-          "columns": [
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "dues_payment_line_payment_id_dues_payment_id_fk": {
-          "name": "dues_payment_line_payment_id_dues_payment_id_fk",
-          "tableFrom": "dues_payment_line",
-          "tableTo": "dues_payment",
-          "columnsFrom": [
-            "payment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "dues_payment_line_requirement_id_requirement_id_fk": {
-          "name": "dues_payment_line_requirement_id_requirement_id_fk",
-          "tableFrom": "dues_payment_line",
-          "tableTo": "requirement",
-          "columnsFrom": [
-            "requirement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "dues_payment_line_family_id_family_id_fk": {
-          "name": "dues_payment_line_family_id_family_id_fk",
-          "tableFrom": "dues_payment_line",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "dues_payment_line_student_id_student_id_fk": {
-          "name": "dues_payment_line_student_id_student_id_fk",
-          "tableFrom": "dues_payment_line",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dues_payment_line_one_subject": {
-          "name": "dues_payment_line_one_subject",
-          "value": "num_nonnulls(\"dues_payment_line\".\"family_id\", \"dues_payment_line\".\"student_id\") = 1"
-        },
-        "dues_payment_line_cents": {
-          "name": "dues_payment_line_cents",
-          "value": "\"dues_payment_line\".\"cents\" > 0 and \"dues_payment_line\".\"refunded_cents\" >= 0 and \"dues_payment_line\".\"refunded_cents\" <= \"dues_payment_line\".\"cents\""
         }
       },
       "isRLSEnabled": false
@@ -14294,6 +13782,151 @@
         "store_order_line_price": {
           "name": "store_order_line_price",
           "value": "\"store_order_line\".\"price_cents\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_order_mail": {
+      "name": "store_order_mail",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_parent_id": {
+          "name": "to_parent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "tries": {
+          "name": "tries",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_try_at": {
+          "name": "next_try_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_order_mail_queued_uq": {
+          "name": "store_order_mail_queued_uq",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "status = 'queued'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "store_order_mail_order_ix": {
+          "name": "store_order_mail_order_ix",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_order_mail_order_id_store_order_id_fk": {
+          "name": "store_order_mail_order_id_store_order_id_fk",
+          "tableFrom": "store_order_mail",
+          "tableTo": "store_order",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "store_order_mail_to_parent_id_parent_id_fk": {
+          "name": "store_order_mail_to_parent_id_parent_id_fk",
+          "tableFrom": "store_order_mail",
+          "tableTo": "parent",
+          "columnsFrom": [
+            "to_parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_order_mail_status": {
+          "name": "store_order_mail_status",
+          "value": "\"store_order_mail\".\"status\" in ('queued', 'sent', 'failed') and (\"store_order_mail\".\"sent_at\" is not null) = (\"store_order_mail\".\"status\" = 'sent')"
+        },
+        "store_order_mail_reason_length": {
+          "name": "store_order_mail_reason_length",
+          "value": "\"store_order_mail\".\"reason\" is null or char_length(\"store_order_mail\".\"reason\") <= 200"
         }
       },
       "isRLSEnabled": false
