@@ -32,7 +32,7 @@ export const e2eMailPort = (env: Env = process.env) => portFrom(env, "E2E_MAIL_P
 
 /**
  * On CI only: a run stops after 20 failures, and after 60 minutes in all, so a badly broken one ends as failed and
- * prints its errors before the job's 90-minute limit cuts it off with none. A run by hand has neither limit.
+ * prints its errors before the 90-minute limit of ci.yml's job cuts it off with none. A run by hand has neither limit.
  */
 export const ciLimits = (env: Env = process.env): { maxFailures?: number; globalTimeout?: number } =>
   env.CI ? { maxFailures: 20, globalTimeout: 60 * 60_000 } : {};
