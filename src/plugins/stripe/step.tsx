@@ -4,6 +4,7 @@
 // account name is drawn as text. A server component: its client forms are given only what they show, and never a key.
 import "server-only";
 import { ConfirmDialog, Drawer, KeyValue, LinkButton, StatusBadge } from "@/app/components/ui";
+import { duesUnderWay, underWayWords } from "@/lib/dues/under-way";
 import { connectOwnKeyAction, disconnectStripeAction } from "@/app/staff/(app)/store/stripe/actions";
 import { stripeView } from "./connection";
 import { JustConnected, OwnKeyForm } from "./connect-forms";
@@ -14,6 +15,7 @@ const DISCONNECT_CONSEQUENCE = "Families can't pay for new orders until Stripe i
 export async function stripeStep({ canChange }: { canChange: boolean }) {
   const v = await stripeView();
   if (v.connected) {
+    const dues = underWayWords(await duesUnderWay("stripe"), "Stripe", "You can disconnect");
     return (
       <div className="stack">
         {v.justConnected && (
@@ -28,12 +30,12 @@ export async function stripeStep({ canChange }: { canChange: boolean }) {
         <div className="row-actions">
           <LinkButton href="/staff/store/stripe" variant="tonal">Set stock for Stripe products</LinkButton>
         </div>
-        {canChange && (
+        {canChange && (dues ? <p className="hint">{dues}</p> : (
           <>
             <p>{DISCONNECT_CONSEQUENCE}</p>
             <ConfirmDialog label="Disconnect Stripe" busyLabel="Disconnecting…" consequence={DISCONNECT_CONSEQUENCE} act={disconnectStripeAction} />
           </>
-        )}
+        ))}
       </div>
     );
   }

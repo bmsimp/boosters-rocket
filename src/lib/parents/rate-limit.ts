@@ -7,6 +7,7 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "password_link_ip" | "password_link_token" | "password_ask_email" | "password_ask_ip" | "password_try_email" | "password_try_device"
   | "password_try_ip" | "password_reask_parent" | "password_change_parent" | "signin_settings_parent" | "second_step_parent"
   | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "absence_parent" | "store_check_parent" | "store_checkout_parent" | "store_code_parent"
+  | "dues_start_parent" | "dues_check_parent"
   | "staff_passkey_ip" | "staff_link_ip" | "staff_link_token" | "staff_link_person"
   | "guardian_ask_parent"
   | "register_ask_ip" | "register_ask_email" | "register_ask_day" | "register_send_ip" | "register_send_token"
@@ -138,6 +139,9 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   store_checkout_parent: { max: 10, windowMs: 60 * 60 * 1000 },
   // A discount code typed in the bag, right or wrong, counted per person, so codes can't be found by trying them.
   store_code_parent: { max: 10, windowMs: WINDOW_MS },
+  // Dues paid online (src/lib/dues/mine.ts): each start makes a page at the payment service, each check or cancel asks it.
+  dues_start_parent: { max: 10, windowMs: 60 * 60 * 1000 },
+  dues_check_parent: { max: 30, windowMs: WINDOW_MS },
   // Staff portal sign-in (src/lib/staff/signin/). A passkey can't be guessed, nor a link's 32 random bytes: the two
   // limits per IP address are flood stops, at the parents' numbers, not applied with no address; a link's own (counted
   // under its keyed hash) bounds the tries at adding a passkey from it; and an Admin emails one person at most five links an hour.

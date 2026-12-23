@@ -15,6 +15,7 @@ import { setting, storeOrder, stripeConnection } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { STRIPE_AAD, stripeKey } from "./keys";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { duesUnderWay, holdNewDues, underWayWords } from "@/lib/dues/under-way";
 import { sourceText, STORE_WHERE_KEY } from "@/lib/store/rules";
 import { field, str, stripeCall, StripeError, STRIPE_ID, STRIPE_VERSION } from "./api";
 
@@ -158,7 +159,7 @@ export async function connectOwnKey(raw: string, op: StripeOp): Promise<Done> {
 }
 
 /**
- * Disconnect Stripe: refused while an order waits for payment there (it could still be paid, and only the key reads
+ * Disconnect Stripe: refused while an order waits for payment there, or a dues payment there isn't finished (it could still be paid, and only the key reads
  * it back), counted under the store's own setting taken FOR UPDATE, as moving the store does, so no checkout makes an
  * order meanwhile. Otherwise the row is cleared with `store.disconnected`; after that commits, the webhook endpoint is
  * taken off the account (best effort, with the key as it was). Items copied from Stripe stay in the store's tables, as every source's do.
@@ -168,12 +169,15 @@ export async function disconnectStripe(op: StripeOp): Promise<Done> {
   try { key = (await stripeKey()).key; } catch { key = null; }
   const r = await db.transaction(async (tx) => {
     await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, STORE_WHERE_KEY)).for("update");
+    await holdNewDues(tx);
     const [c] = await tx.select().from(stripeConnection).for("update");
     if (!c?.way) return { ok: true as const, message: "Stripe isn't connected.", was: null };
     const waiting = await waitingOnStripe(tx);
     if (waiting > 0) {
       return { ok: false as const, errors: [`${waiting} ${waiting === 1 ? "order is" : "orders are"} waiting for payment on Stripe. Disconnect once ${waiting === 1 ? "it is" : "they are"} paid or closed, within a day.`] };
     }
+    const dues = underWayWords(await duesUnderWay("stripe", tx), "Stripe", "You can disconnect");
+    if (dues) return { ok: false as const, errors: [dues] };
     await tx.update(stripeConnection).set({
       way: null, accountId: null, accountName: null, livemode: null, keyCiphertext: null, keyKeyId: null, webhookEndpointId: null, webhookSecretCiphertext: null,
       webhookSecretKeyId: null, connectedAt: null, connectedBy: null, stateHash: null, stateStaffUserId: null, stateExpiresAt: null, refusal: null, refusalAt: null,

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import postgres from "postgres";
 import { PARENT_SESSION_FAMILY, parentSessionCookie } from "./parent-session";
-import { addressOf, isDynamic, paramsProblems, parentRoutes } from "./parent-routes";
+import { addressOf, isDynamic, NOT_FOUND_IN_THE_SEED, paramsProblems, parentRoutes } from "./parent-routes";
 import { PARAMS } from "./parent-params";
 
 const sql = postgres(process.env.DATABASE_URL!);
@@ -59,6 +59,8 @@ const OTHER_FAMILIES = [
   "e2e00000-0000-4000-8000-000000000012", "Hallsigner",
   // The Rivera family's store order: its id and its total (tests/e2e/store-seed.ts).
   "57a0e000-0000-4000-8000-0000000000c3", "$72.00",
+  // The Rivera family's dues payment: its id and what it paid (tests/e2e/dues-seed.ts).
+  "d0e50000-0000-4000-8000-0000000000a2", "$43.21",
   // Its order still to ship: its id, and where it goes.
   "57a0e000-0000-4000-8000-0000000000c4", "Larkspur Parcel",
   // What the club lent the second family's student, and its note for staff (tests/e2e/lent-seed.ts).
@@ -215,9 +217,10 @@ test("no parent page sends the browser anything of another family, in the HTML o
     if (isDynamic(route) && !params) continue; // the test above fails and says what to add
     const own = addressOf(route, params?.own);
     const res = await page.goto(own);
-    expect(res?.status(), own).toBe(200);
+    const there = !(route in NOT_FOUND_IN_THE_SEED);
+    expect(res?.status(), own).toBe(there ? 200 : 404);
     const sent = await res!.text();
-    expect(sent, own).toContain("Zelda"); // the signed-in parent's own page, not the sign-in page
+    if (there) expect(sent, own).toContain("Zelda"); // the signed-in parent's own page, not the sign-in page
     const hers = HER_OTHER_FAMILY[route] ?? [];
     for (const theirs of OTHER_FAMILIES.filter((s) => !hers.includes(s))) expect(sent, `${own} sent "${theirs}" to a parent of the Quetzalcoatl family`).not.toContain(theirs);
 

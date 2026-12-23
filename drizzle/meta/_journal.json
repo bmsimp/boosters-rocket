@@ -736,6 +736,13 @@
       "when": 1798039844295,
       "tag": "0104_message_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1798044564981,
+      "tag": "0105_dues_payments",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import { PICTURE_TYPES } from "../pictures/picture";
 import { LOGO_BEHIND } from "../pictures/club-logo-rules";
 import { STORE_CODE_KINDS, STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
 import { CARRIERS, ITEM_SHIPS } from "../store/shipping-rules";
+import { DUES_PAYMENT_STATES } from "../dues/rules";
 import { LENT_OWNERS, LENT_SORTS, LENT_STATES } from "../lent/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -1144,6 +1145,78 @@ export const requirementAnswer = pgTable("requirement_answer", {
   index("requirement_answer_student_ix").on(t.studentId),
   check("requirement_answer_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
   check("requirement_answer_one_answerer", sql`num_nonnulls(${t.answeredByParent}, ${t.answeredByStaff}) = 1`),
+]);
+
+/**
+ * One payment of a family's dues, made on a payment service's own page (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md,
+ * section 4; docs/agents/dues.md): what it was for is its lines (dues_payment_line). `family_id` is the session's, never
+ * a value from a page. `plugin` is the service it was started on, `provider_ref` that service's own id for it once its page
+ * is made, and `pay_url` the page (an open payment's way back to it). `total_cents`, what the parent was shown, is
+ * the dues and the online fee (0 until the fee is built). Its state moves only forward: open, clearing (a bank payment on its way), then paid or closed
+ * unpaid; a paid one may become refunded. `taken_cents` and `refunded_cents` are what the service said it took and gave
+ * back when it was last read, never worked out here: an open one with `taken_cents` arrived short, and is never paid.
+ * `settled_at` and `settled_by` are for what staff settle (slice D4). Kept (KEPT_TABLES); no QuickBooks id is in it.
+ */
+export const duesPayment = pgTable("dues_payment", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  startedBy: uuid("started_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  duesCents: integer("dues_cents").notNull(),
+  feeCents: integer("fee_cents").notNull().default(0),
+  totalCents: integer("total_cents").notNull(),
+  plugin: text("plugin").notNull(),
+  providerRef: text("provider_ref"),
+  payUrl: text("pay_url"),
+  state: text("state", { enum: DUES_PAYMENT_STATES }).notNull().default("open"),
+  takenCents: integer("taken_cents"),
+  refundedCents: integer("refunded_cents").notNull().default(0),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+  settledBy: uuid("settled_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("dues_payment_provider_ref_uq").on(t.plugin, t.providerRef).where(sql`provider_ref is not null`),
+  index("dues_payment_family_ix").on(t.familyId, t.createdAt),
+  index("dues_payment_state_ix").on(t.state, t.createdAt),
+  check("dues_payment_state", sql`${t.state} in ('open', 'clearing', 'paid', 'refunded', 'closed')`),
+  check("dues_payment_total", sql`${t.duesCents} > 0 and ${t.feeCents} >= 0 and ${t.totalCents} = ${t.duesCents} + ${t.feeCents}`),
+  check("dues_payment_taken", sql`${t.refundedCents} >= 0 and (${t.takenCents} is null or ${t.takenCents} >= 0)`),
+  check("dues_payment_paid_at", sql`(${t.paidAt} is not null) = (${t.state} in ('paid', 'refunded'))`),
+  check("dues_payment_closed_at", sql`(${t.closedAt} is not null) = (${t.state} in ('refunded', 'closed'))`),
+  check("dues_payment_settled_together", sql`(${t.settledAt} is null) = (${t.settledBy} is null)`),
+]);
+
+/**
+ * One line of a dues payment: a payment requirement, for the family or one student (exactly one of the two), with its
+ * title and the student's first name as they were, the cents paid on it and the cents given back. `underway` is true
+ * while its payment is open or clearing: one such line at most for each requirement and family or student, so two
+ * guardians pressing at once make one payment. A line counts toward its requirement once its payment is paid
+ * (src/lib/dues/standings.ts), and keeps the requirement from being deleted.
+ */
+export const duesPaymentLine = pgTable("dues_payment_line", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  paymentId: uuid("payment_id").notNull().references(() => duesPayment.id, { onDelete: "restrict" }),
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  title: text("title").notNull(),
+  forName: text("for_name"),
+  cents: integer("cents").notNull(),
+  refundedCents: integer("refunded_cents").notNull().default(0),
+  underway: boolean("underway").notNull(),
+  position: integer("position").notNull(),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("dues_payment_line_family_underway_uq").on(t.requirementId, t.familyId).where(sql`underway`),
+  uniqueIndex("dues_payment_line_student_underway_uq").on(t.requirementId, t.studentId).where(sql`underway`),
+  index("dues_payment_line_payment_ix").on(t.paymentId),
+  index("dues_payment_line_requirement_ix").on(t.requirementId),
+  index("dues_payment_line_family_ix").on(t.familyId),
+  index("dues_payment_line_student_ix").on(t.studentId),
+  check("dues_payment_line_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
+  check("dues_payment_line_cents", sql`${t.cents} > 0 and ${t.refundedCents} >= 0 and ${t.refundedCents} <= ${t.cents}`),
 ]);
 
 /**

@@ -6,6 +6,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { staffUser, storeItem } from "@/lib/db/schema";
+import { duesUnderWay, underWayWords } from "@/lib/dues/under-way";
 import { KeyValue, LinkButton, LocalTime, Notice, StatusDot } from "@/app/components/ui";
 import { squareView, waitingSquareOrders } from "./connection";
 import { squareHealthLines } from "./health";
@@ -15,9 +16,10 @@ import { beginSquareConnectAction, disconnectSquareAction } from "./actions";
 export async function SquareStep({ canChange, onSquarePage = false }: { canChange: boolean; onSquarePage?: boolean }) {
   const v = await squareView();
   if (v.connected) {
-    const [by, waiting, [line], [items]] = await Promise.all([
+    const [by, waiting, dues, [line], [items]] = await Promise.all([
       v.connected.by ? db.select({ name: staffUser.name }).from(staffUser).where(eq(staffUser.id, v.connected.by)).then((r) => r[0]?.name ?? null) : null,
       waitingSquareOrders(),
+      duesUnderWay("square").then((n) => underWayWords(n, "Square", "You can disconnect")),
       squareHealthLines(),
       db.select({ all: sql<number>`count(*)::int`, shown: sql<number>`count(*) filter (where ${storeItem.shown})::int` }).from(storeItem)
         .where(and(eq(storeItem.source, "square"), isNull(storeItem.goneAt))),
@@ -36,6 +38,7 @@ export async function SquareStep({ canChange, onSquarePage = false }: { canChang
         <p className="hint">Square adds the sales tax set on each item there.</p>
         {canChange && (waiting > 0
           ? <p className="hint">You can disconnect once the {waiting === 1 ? "order" : `${waiting} orders`} waiting for payment on Square {waiting === 1 ? "is" : "are"} paid or closed.</p>
+          : dues ? <p className="hint">{dues}</p>
           : <DisconnectSquare disconnect={disconnectSquareAction} />)}
         {!onSquarePage && <p><LinkButton variant="text" size="sm" href="/staff/settings/square">Change how Square connects</LinkButton></p>}
       </div>
