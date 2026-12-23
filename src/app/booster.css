@@ -615,7 +615,8 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .list { --seg: var(--card); list-style: none; padding: 0; display: grid; gap: 2px; }
 .box > .list, .box > .stack > .list { --seg: var(--surface-container); margin-top: var(--s3); }
 .staff-pane .box > .list, .staff-pane .box > .stack > .list { --seg: var(--surface); }
-.box > .stack-wide > .list { margin-top: calc(-1 * var(--s2)); } /* close to the heading over it */
+.box > .stack-wide > .list { margin-top: 0; }
+.box > .stack-wide > h3 + .list { margin-top: calc(-1 * var(--s2)); } /* close to the heading over it */
 .list-row { display: flex; align-items: center; gap: var(--s4); min-height: 72px; padding: var(--s3) var(--s4); background: var(--seg); border-radius: var(--shape-xs); }
 .list-row:first-child { border-top-left-radius: var(--shape-l-inc); border-top-right-radius: var(--shape-l-inc); }
 .list-row:last-child { border-bottom-left-radius: var(--shape-l-inc); border-bottom-right-radius: var(--shape-l-inc); }
