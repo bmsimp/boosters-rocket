@@ -1903,7 +1903,8 @@ export const parentAuthPasskey = pgTable("parent_auth_passkey", {
 // nothing here. docs/agents/messages.md.
 
 /**
- * A message staff posted to every family: who posted it and when. Its title, body and files are its versions'. Never
+ * A message staff posted: who posted it and when, and who it is for (`audience`: everyone, or the groups in
+ * `message_group`; src/lib/messages/audience.ts is the one place that decides), fixed once posted. Its title, body and files are its versions'. Never
  * deleted: an Admin's delete erases every version's content and files and stamps `deleted_at` and `deleted_by`, so the
  * staff list can say who deleted it and when. Exported as `clubMessage`: `message` is a common local name (an HMAC's
  * input, an action's answer) that tests/unit/audit-rows.test.ts would take for this table.
@@ -1912,6 +1913,7 @@ export const clubMessage = pgTable("message", {
   id: uuid("id").primaryKey().defaultRandom(),
   postedBy: uuid("posted_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
   postedAt: timestamp("posted_at", { withTimezone: true }).notNull().defaultNow(),
+  audience: text("audience", { enum: ["everyone", "groups"] }).notNull().default("everyone"),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   deletedBy: uuid("deleted_by"), // staff_user.id of the Admin who deleted it
 }, (t) => [
@@ -1919,6 +1921,16 @@ export const clubMessage = pgTable("message", {
   index("message_posted_by_ix").on(t.postedBy),
   check("message_deleted_by_with_at", sql`(${t.deletedBy} is null) = (${t.deletedAt} is null)`),
 ]);
+
+/**
+ * The groups a message with `audience = 'groups'` is for (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md).
+ * Who that is is never stored: it is read from the groups as they are now, by src/lib/messages/audience.ts.
+ */
+export const messageGroup = pgTable("message_group", {
+  messageId: uuid("message_id").notNull().references(() => clubMessage.id, { onDelete: "restrict" }),
+  groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("message_group_uq").on(t.messageId, t.groupId), index("message_group_group_ix").on(t.groupId)]);
 
 /**
  * One saved state of a message: version 1 is the post, each edit adds the next. A version is never changed. `body` is
@@ -2136,11 +2148,11 @@ export const clubEvent = pgTable("club_event", {
 ]);
 
 /**
- * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event that is for some families
- * only and for a requirement asked of some students only. A parent sees a group's name on an event, never who else is
+ * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event or a message that is for some
+ * families only and for a requirement asked of some students only. A parent sees a group's name on an event or a message, never who else is
  * in it. An inactive group is offered for nothing new and reaches nobody on an event still to come; an event whose last
  * day was before `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was.
- * A requirement it is already on still asks its students.
+ * A requirement it is already on still asks its students, and a message already posted to it stays theirs to read.
  */
 export const clubGroup = pgTable("club_group", {
   id: uuid("id").primaryKey().defaultRandom(),

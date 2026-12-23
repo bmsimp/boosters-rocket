@@ -2,12 +2,14 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ActionOutcome } from "@/app/components/notice";
-import { Button, Checkbox, Field, List, ListRow, TextInput } from "@/app/components/ui";
+import { ChoiceGroup } from "@/app/components/choice-group";
+import { Button, Checkbox, Field, LinkButton, List, ListRow, TextInput } from "@/app/components/ui";
 import { RichTextEditor, type RichTextHandle } from "@/app/components/rich-text-editor";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { checkBody, hasContent, NO_BODY, type MessageBody } from "@/lib/messages/body";
 import { fileSizeWords, MESSAGE_FILE_MAX_BYTES, MESSAGE_FILE_WORDS, MESSAGE_FILES_MAX, type MessageFileType } from "@/lib/messages/file-types";
 import { FILE_ACCEPT, PICTURE_ACCEPT } from "@/lib/files/types";
+import { GroupTicks, reachOf, type GroupOffer } from "../group-ticks";
 import { editMessageAction, postMessageAction, removeHeldFileAction } from "./actions";
 import { STAFF_UPLOAD_HREF, staffFileHref, staffFileIdOf } from "./paths";
 
@@ -15,6 +17,9 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed = { ok: false as const, errors: [ACTION_FAILED] };
 /** A file the form lists: `held` while it is this form's upload, not yet saved in a version. */
 export type FormFile = { id: string; name: string; type: MessageFileType; size: number; picture: boolean; held?: boolean };
+
+/** A group the form offers, with the addresses its email would go to, as numbers that stand for nothing outside the page. */
+export type MessageGroupOffer = GroupOffer & { addresses: number[] };
 
 /** A file sent as a picture that is kept as an attachment instead: said as done, not as a refusal. */
 class KeptAsFile extends Error {}
@@ -35,15 +40,16 @@ async function uploadTo(href: string, file: File): Promise<{ ok: true; message: 
  * files attached, and Post or Save. The editor is what staff see: there is no preview. Each file is uploaded as it is
  * added and held until the save. A body with no words and no picture is refused here before it is sent, as the
  * server refuses it (NO_BODY). Given only what it shows: for an edit, the message's id and its current version's
- * title, body and files; and, only while the club allows messages to be emailed, how many addresses it would go to
+ * title, body, files and who it is for, which can't be changed; for a new message, who it can be for: how many families
+ * everyone is, and the club's groups with whom each reaches, so both counts follow the ticks; and, only while the club allows messages to be emailed, how many addresses it would go to
  * (`emailTo`), said beside its box, ticked: "Also email families" for a post, "Email families about this change" for
  * an edit.
  */
-export function MessageForm({ families, emailTo, edit }: {
-  families: number;
+export function MessageForm({ emailTo, post, edit }: {
+  /** The addresses a message for everyone would be emailed to, or an edit's own message; null leaves the box out. */
   emailTo: number | null;
-  edit?: { messageId: string; title: string; body: MessageBody; files: FormFile[] };
-}) {
+} & ({ post: { families: number; groups: MessageGroupOffer[]; mayAddGroup: boolean }; edit?: undefined }
+  | { edit: { messageId: string; title: string; body: MessageBody; files: FormFile[]; isFor: string }; post?: undefined })) {
   const router = useRouter();
   const [title, setTitle] = useState(edit?.title ?? "");
   const [files, setFiles] = useState<FormFile[]>(edit?.files ?? []);
@@ -51,6 +57,10 @@ export function MessageForm({ families, emailTo, edit }: {
   const [saving, startSaving] = useTransition();
   const [uploading, setUploading] = useState(false);
   const [email, setEmail] = useState(emailTo !== null);
+  const [audience, setAudience] = useState("everyone");
+  const [ticked, setTicked] = useState<string[]>([]);
+  const groups = post?.groups ?? [];
+  const forGroups = audience === "groups";
   const outcomeRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<RichTextHandle>(null);
 
@@ -124,13 +134,15 @@ export function MessageForm({ families, emailTo, edit }: {
         const r = await safely(() => editMessageAction(edit.messageId, draft), failed);
         if (r.ok) router.push(`/staff/messages/${edit.messageId}`); else say(r);
       } else {
-        const r = await safely(() => postMessageAction(draft), failed);
+        const r = await safely(() => postMessageAction({ ...draft, audience, groupIds: forGroups ? ticked : [] }), failed);
         if (r.ok) router.push(`/staff/messages/${r.id}`); else say(r);
       }
     });
   }
 
-  const goesTo = emailTo === null ? "" : `Goes to ${emailTo} ${emailTo === 1 ? "address" : "addresses"}. `;
+  const families = forGroups ? reachOf(groups, ticked) : post?.families ?? 0;
+  const addresses = forGroups ? reachOf(groups.map((g) => ({ ...g, reaches: g.addresses })), ticked) : emailTo ?? 0;
+  const goesTo = `Goes to ${addresses} ${addresses === 1 ? "address" : "addresses"}. `;
   return (
     <form className="stack message-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <TextInput id="msg-title" label="Title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} hint="Up to 120 characters." />
@@ -149,6 +161,16 @@ export function MessageForm({ families, emailTo, edit }: {
           ))}
         </List>
       )}
+      {post && (
+        <ChoiceGroup name="msg-for" legend="Who it's for" cols={1} value={audience} onChange={setAudience} options={[
+          { value: "everyone", label: "Everyone", hint: "Every family in the club." },
+          { value: "groups", label: "Chosen groups", hint: groups.length === 0 ? "No groups yet." : "Families with a student in a group you tick.",
+            disabled: groups.length === 0 && !forGroups },
+        ]} />
+      )}
+      {post && groups.length === 0 && post.mayAddGroup && <p><LinkButton variant="outlined" href="/staff/groups?add=group">Add a group</LinkButton></p>}
+      {forGroups && <GroupTicks id="msg" groups={groups} ticked={ticked} onChange={setTicked} />}
+      {edit && <p>This message is for {edit.isFor}. You can&apos;t change who it&apos;s for.</p>}
       {emailTo !== null && (
         <Checkbox id="msg-email" label={edit ? "Email families about this change" : "Also email families"} checked={email} onChange={(e) => setEmail(e.target.checked)}
           hint={edit ? `${goesTo}The email says the message was updated, and families see it as new again. Untick it for a small fix.`
@@ -159,7 +181,7 @@ export function MessageForm({ families, emailTo, edit }: {
       <div className="row-actions">
         <Button type="submit" busy={saving} aria-disabled={uploading || undefined}>{edit ? "Save changes" : "Post"}</Button>
       </div>
-      {!edit && <p className="hint">{`This goes to ${families} ${families === 1 ? "family" : "families"}.`}</p>}
+      {post && <p className="hint" aria-live="polite">{`This goes to ${families} ${families === 1 ? "family" : "families"}.`}</p>}
     </form>
   );
 }

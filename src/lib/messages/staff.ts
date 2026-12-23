@@ -1,8 +1,10 @@
 import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/lib/db/client";
-import { clubMessage, family, messageFile, messageMail, messageRead, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
+import { clubGroup, clubMessage, family, messageFile, messageGroup, messageMail, messageRead, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { checkAudience, type Audience } from "@/lib/calendar/rules";
+import { groupsStand } from "@/lib/groups/groups";
 import { isUuid } from "@/lib/seasons/ids";
 import { checkBody, hasContent, NO_BODY, storedBody, type MessageBody } from "./body";
 import { isPicture, MESSAGE_FILES_MAX, MESSAGE_HELD_MAX_BYTES, type MessageFileType } from "./file-types";
@@ -30,38 +32,50 @@ const FILE_GONE: Fail = { ok: false, errors: ["One of the files is no longer her
 const TOO_MANY: Fail = { ok: false, errors: [`A message can hold at most ${MESSAGE_FILES_MAX} files, its pictures included. Remove one to add another.`] };
 const HELD_TOO_MUCH: Fail = { ok: false, errors: ["Your files not yet posted come to more than 100 MB. Post your message, or remove some files, then add this one. Files not posted within a day are removed."] };
 const NOT_POSTER: Fail = { ok: false, errors: ["Only the person who posted a message can edit it."] };
+const GROUPS_GONE: Fail = { ok: false, errors: ["One of the groups ticked isn't there any more. Reload the page and tick them again."] };
 const DELETED: Fail = { ok: false, errors: ["This message was deleted, so it can't be changed."] };
 
 export type StaffFile = { id: string; name: string; type: MessageFileType; size: number; picture: boolean };
 export type StaffVersion = { id: string; n: number; title: string; body: MessageBody; savedAt: Date; files: StaffFile[] };
+/** Who a message is for: null for everyone, else its groups by name, an inactive one among them. */
+export type ForGroups = { name: string; active: boolean }[] | null;
 export type StaffMessage = {
-  id: string; postedBy: { id: string; name: string }; postedAt: Date;
+  id: string; postedBy: { id: string; name: string }; postedAt: Date; forGroups: ForGroups;
   deleted: { at: Date; by: string | null } | null;
   /** Newest first: the first is the current version. Empty for a deleted message, whose content is gone. */
   versions: StaffVersion[];
 };
 export type StaffMessageRow = {
-  id: string; title: string | null; poster: string; postedAt: Date; versions: number; editedAt: Date | null;
+  id: string; title: string | null; poster: string; postedAt: Date; versions: number; editedAt: Date | null; forGroups: ForGroups;
   deleted: { at: Date; by: string | null } | null;
 };
 
 const fileOf = (f: { id: string; name: string; type: MessageFileType; size: number }): StaffFile =>
   ({ id: f.id, name: f.name, type: f.type, size: f.size, picture: isPicture(f.type) });
 
-/** Every message, newest first, with its current title, poster and whether it was edited or deleted. */
+/** Who each of these messages is for, by its id. */
+async function forGroupsOf(messages: readonly { id: string; audience: Audience["audience"] }[]): Promise<Map<string, ForGroups>> {
+  const grouped = messages.filter((m) => m.audience === "groups").map((m) => m.id);
+  const rows = grouped.length === 0 ? [] : await db.select({ messageId: messageGroup.messageId, name: clubGroup.name, active: clubGroup.active }).from(messageGroup)
+    .innerJoin(clubGroup, eq(clubGroup.id, messageGroup.groupId)).where(inArray(messageGroup.messageId, grouped)).orderBy(asc(sql`lower(${clubGroup.name})`), asc(clubGroup.id));
+  return new Map(messages.map((m) => [m.id, m.audience === "everyone" ? null : rows.filter((r) => r.messageId === m.id).map(({ name, active }) => ({ name, active }))]));
+}
+
+/** Every message, newest first, with its current title, poster, who it is for and whether it was edited or deleted. */
 export async function listMessages(): Promise<StaffMessageRow[]> {
   const deleter = alias(staffUser, "deleter");
-  const rows = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
+  const rows = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
     .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy)).leftJoin(deleter, eq(deleter.id, clubMessage.deletedBy));
   const versions = await db.select({ messageId: messageVersion.messageId, n: messageVersion.n, title: messageVersion.title, savedAt: messageVersion.savedAt })
     .from(messageVersion).orderBy(asc(messageVersion.n));
+  const groups = await forGroupsOf(rows);
   const byMessage = new Map<string, typeof versions>();
   for (const v of versions) byMessage.set(v.messageId, [...(byMessage.get(v.messageId) ?? []), v]);
   return rows.map((r) => {
     const vs = byMessage.get(r.id) ?? [], last = vs.at(-1);
     return {
       id: r.id, title: r.deletedAt ? null : last?.title ?? null, poster: r.poster, postedAt: r.postedAt, versions: vs.length,
-      editedAt: vs.length > 1 ? last!.savedAt : null,
+      editedAt: vs.length > 1 ? last!.savedAt : null, forGroups: groups.get(r.id) ?? null,
       deleted: r.deletedAt ? { at: r.deletedAt, by: r.deletedBy } : null,
     };
   }).sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime() || (a.id < b.id ? 1 : -1));
@@ -82,14 +96,14 @@ async function filesOfVersions(ids: string[], tx: Tx | typeof db = db): Promise<
 export async function staffMessage(id: unknown): Promise<StaffMessage | null> {
   if (!isUuid(id)) return null;
   const deleter = alias(staffUser, "deleter");
-  const [m] = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, posterId: staffUser.id, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
+  const [m] = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, posterId: staffUser.id, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
     .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy)).leftJoin(deleter, eq(deleter.id, clubMessage.deletedBy))
     .where(eq(clubMessage.id, id));
   if (!m) return null;
   const versions = m.deletedAt ? [] : await db.select().from(messageVersion).where(eq(messageVersion.messageId, id)).orderBy(asc(messageVersion.n));
   const files = await filesOfVersions(versions.map((v) => v.id));
   return {
-    id: m.id, postedBy: { id: m.posterId, name: m.poster }, postedAt: m.postedAt,
+    id: m.id, postedBy: { id: m.posterId, name: m.poster }, postedAt: m.postedAt, forGroups: (await forGroupsOf([m])).get(m.id) ?? null,
     deleted: m.deletedAt ? { at: m.deletedAt, by: m.deletedBy } : null,
     versions: versions.reverse().map((v) => {
       const fs = files.get(v.id) ?? [];
@@ -98,7 +112,7 @@ export async function staffMessage(id: unknown): Promise<StaffMessage | null> {
   };
 }
 
-/** How many families a message goes to: every active family in the club. */
+/** How many families a message for everyone goes to: every active family in the club. */
 export async function familiesReached(): Promise<number> {
   const [r] = await db.select({ n: count() }).from(family).where(eq(family.active, true));
   return r?.n ?? 0;
@@ -139,6 +153,13 @@ function checkFileList(raw: unknown): { ok: true; ids: string[] } | Fail {
   if (!Array.isArray(raw) || raw.length > 100 || !raw.every(isUuid)) return NOT_FROM_PAGE;
   const ids = [...new Set(raw as string[])];
   return ids.length > MESSAGE_FILES_MAX ? TOO_MANY : { ok: true, ids };
+}
+
+/** Who the form says a message is for: everyone, or at least one group. Never taken as everyone when it doesn't say. */
+function checkFor(audience: unknown, groupIds: unknown): { ok: true; value: Audience } | Fail {
+  if (typeof audience !== "string" || !Array.isArray(groupIds) || groupIds.length > 1000 || !groupIds.every(isUuid)) return NOT_FROM_PAGE;
+  const r = checkAudience(audience, (groupIds as string[]).map((id) => id.toLowerCase()));
+  return r.ok ? r : { ok: false, errors: [r.error] };
 }
 
 /** The poster's message, locked, for an edit or a file held for one: null with why when it can't be. */
@@ -223,19 +244,25 @@ async function saveFiles(tx: Tx, versionId: string, messageId: string, ids: stri
 }
 
 /**
- * Posts a message to every family (spec section 4): version 1 with its title, its body as checkBody() rebuilt it (some
+ * Posts a message to everyone or to the groups ticked, each one of the club's active groups, read again in the
+ * transaction (groupsStand()): one gone refuses the whole post. Who it is for is never changed after
+ * (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 5). It has (spec section 4): version 1 with its title, its body as checkBody() rebuilt it (some
  * words or a picture: a body with neither is refused, NO_BODY, however many files it has), and the files the form
- * holds, each held by the poster for a new message. Audited `message.post` with its version and how many files and how
- * many addresses it is emailed to, never its title. With `email` true, and only while the club allows it (read in this
+ * holds, each held by the poster for a new message. Audited `message.post` with its version, who it is for (the audience and
+ * the groups' ids), how many files it has and how many addresses it is emailed to, never its title. With `email` true, and only while the club allows it (read in this
  * transaction, whatever the form sent), its email is queued in the same transaction (./mail.ts). An edit's body is
  * held to the same.
  */
-export async function postMessage(o: Who & { title: unknown; body: unknown; files: unknown; email?: unknown }): Promise<{ ok: true; message: string; id: string } | Fail> {
+export async function postMessage(o: Who & { title: unknown; body: unknown; files: unknown; audience: unknown; groupIds: unknown; email?: unknown }): Promise<{ ok: true; message: string; id: string } | Fail> {
   const title = checkTitle(o.title);
   if (!title.ok) return title;
   const list = checkFileList(o.files);
   if (!list.ok) return list;
+  const whoFor = checkFor(o.audience, o.groupIds);
+  if (!whoFor.ok) return whoFor;
+  const { audience, groupIds } = whoFor.value;
   return db.transaction(async (tx) => {
+    if (audience === "groups" && !(await groupsStand(tx, groupIds))) return GROUPS_GONE;
     const files = list.ids.length ? await tx.select({ id: messageFile.id, type: messageFile.type }).from(messageFile)
       .where(and(inArray(messageFile.id, list.ids), eq(messageFile.heldBy, o.staffUserId), isNull(messageFile.messageId))).for("update") : [];
     if (files.length !== list.ids.length) return FILE_GONE;
@@ -243,15 +270,16 @@ export async function postMessage(o: Who & { title: unknown; body: unknown; file
     if (!body.ok) return { ok: false as const, errors: [body.error] };
     if (!hasContent(body.body)) return { ok: false as const, errors: [NO_BODY] };
     const emailed = o.email === true && (await messagesEmailAllowed(tx));
-    const [m] = await tx.insert(clubMessage).values({ postedBy: o.staffUserId }).returning({ id: clubMessage.id });
+    const [m] = await tx.insert(clubMessage).values({ postedBy: o.staffUserId, audience }).returning({ id: clubMessage.id });
+    if (groupIds.length) await tx.insert(messageGroup).values(groupIds.map((groupId) => ({ messageId: m!.id, groupId })));
     const [v] = await tx.insert(messageVersion).values({ messageId: m!.id, n: 1, title: title.title, body: body.body, emailed }).returning({ id: messageVersion.id });
     await saveFiles(tx, v!.id, m!.id, list.ids);
-    const addresses = emailed ? await queueMail(tx, v!.id) : 0;
-    // Every new message is pushed to the devices that chose messages, emailed or not (docs/agents/push.md).
+    const addresses = emailed ? await queueMail(tx, m!.id, v!.id) : 0;
+    // Every new message is pushed to the devices of those it is for that chose messages, emailed or not (docs/agents/push.md).
     await queueMessagePush(tx, m!.id, false);
     await writeAudit({ actor: o.actor, action: "message.post", permission: POST_PERMISSION, targetType: "message", targetId: m!.id,
-      after: { version: 1, files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);
-    return { ok: true as const, message: `Posted. Every family can read it in the portal${emailed ? `, and it is being emailed to ${addressWords(addresses)}` : ""}.`, id: m!.id };
+      after: { version: 1, audience, groupIds, files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);
+    return { ok: true as const, message: `Posted. ${audience === "everyone" ? "Every family" : "Families in the groups you chose"} can read it in the portal${emailed ? `, and it is being emailed to ${addressWords(addresses)}` : ""}.`, id: m!.id };
   });
 }
 
@@ -259,7 +287,7 @@ export async function postMessage(o: Who & { title: unknown; body: unknown; file
  * Saves an edit as the next version (spec section 9): only the message's poster, checked against the session's staff
  * member whatever their permissions (an Admin's edit of someone else's message is refused and audited
  * `access.refused`). The files may be those of the current version and those the poster holds for this message. A
- * version is never changed: the earlier ones stay as they were. Audited `message.edit` with the version number and
+ * version is never changed: the earlier ones stay as they were, and so does who the message is for. Audited `message.edit` with the version number and
  * whether it was emailed, never its title. With `email` true, and only while the club allows it, the new version is
  * emailed as an update, queued in the same transaction, and the message is new again for every parent (./parent.ts); a
  * quiet edit leaves read messages read.
@@ -297,8 +325,8 @@ export async function editMessage(o: Who & { messageId: unknown; title: unknown;
     await saveFiles(tx, v!.id, messageId, list.ids);
     // Email still queued for an earlier version never sends what the message no longer says: dropped, or moved onto this one.
     await carryUnsentMail(tx, messageId, v!.id, emailed);
-    const addresses = emailed ? await queueMail(tx, v!.id) : 0;
-    // An edit is pushed only when it is emailed, which marks the message new again for every parent.
+    const addresses = emailed ? await queueMail(tx, messageId, v!.id) : 0;
+    // An edit is pushed only when it is emailed, which marks the message new again for everyone it is for.
     if (emailed) await queueMessagePush(tx, messageId, true);
     await writeAudit({ actor: o.actor, action: "message.edit", permission: POST_PERMISSION, targetType: "message", targetId: messageId,
       after: { version: n, files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);

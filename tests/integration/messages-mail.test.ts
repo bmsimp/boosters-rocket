@@ -93,7 +93,7 @@ beforeEach(async () => {
 
 async function post(o: { email?: boolean; title?: string; body?: unknown; files?: string[] } = {}): Promise<string> {
   asStaff(coach);
-  const r = await postMessageAction({ title: o.title ?? "Spring schedule", body: o.body ?? doc(para("Practice moves to Fridays.")), files: o.files ?? [], email: o.email ?? true });
+  const r = await postMessageAction({ audience: "everyone", groupIds: [], title: o.title ?? "Spring schedule", body: o.body ?? doc(para("Practice moves to Fridays.")), files: o.files ?? [], email: o.email ?? true });
   if (!r.ok) throw new Error(r.errors.join(" "));
   return r.id;
 }
@@ -120,7 +120,7 @@ describe("queueing a message's email", () => {
     expect((await rows()).map((r) => [r.address, r.status, r.tries])).toEqual(everyone.map((e) => [e, "queued", 0]));
     expect((await db.select().from(messageVersion).where(eq(messageVersion.messageId, id)))[0]!.emailed).toBe(true);
     const [audit] = await audits("message.post");
-    expect(audit!.after).toEqual({ version: 1, files: 0, emailed: true, addresses: 4 });
+    expect(audit!.after).toEqual({ version: 1, audience: "everyone", groupIds: [], files: 0, emailed: true, addresses: 4 });
     expect(JSON.stringify(audit)).not.toContain("family-a.example");
   });
 

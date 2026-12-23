@@ -28,13 +28,13 @@ export default async function GroupsPage() {
   const mayChange = can(ctx.effective, "Calendar.Groups.ReadWrite");
   const [groups, inactive, uses] = await Promise.all([listGroups(), listInactiveGroups(), groupUses()]);
   const add = mayChange ? (
-    <Drawer param="add" value="group" label="Add a group" variant="filled" description="Next, add its students. Then choose it for an event or a requirement.">
+    <Drawer param="add" value="group" label="Add a group" variant="filled" description="Next, add its students. Then choose it for an event, a requirement or a message.">
       <GroupNameForm id="add-group" label="Add the group" save={createGroupAction} />
     </Drawer>
   ) : undefined;
   return (
     <main className="wrap single">
-      <PageHeader title="Groups" lede="Choose a group for an event or a requirement, and only its families get it." actions={add} />
+      <PageHeader title="Groups" lede="Choose a group for an event, a requirement or a message, and only its families get it." actions={add} />
       {!mayChange && <Notice tone="info" live="none">Only staff who may keep groups can change them.</Notice>}
       <Card title="Groups" titleId="groups-h">
         {groups.length === 0 ? <EmptyState title="No groups yet.">{mayChange ? "Add one, such as Drumline or Color guard, then add its students." : undefined}</EmptyState> : (

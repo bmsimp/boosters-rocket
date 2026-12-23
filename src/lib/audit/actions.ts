@@ -122,7 +122,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "push.keys.made": "The portal made its key pair for sending notifications",
   "push.sent": "A batch of notifications sent to parents' devices by the worker, with how many went, failed, wait to be tried again or were dropped",
   "message.mail.sent": "A batch of messages emailed to families by the worker, with how many went, failed for good or wait to be tried again",
-  "message.post": "A message posted by staff to every family",
+  "message.post": "A message posted by staff to every family or to chosen groups, with who it is for",
   "money.balance_mismatch": "A family's total differs from QuickBooks' own balance",
   "money.balances.read": "Every family's balance opened",
   "money.family.read": "A family's balance and invoices opened",

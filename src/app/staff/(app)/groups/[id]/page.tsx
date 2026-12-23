@@ -57,8 +57,8 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
       <GroupNameForm id="rename-group" initial={g.name} label="Save the name" save={renameGroupAction.bind(null, g.id)} />
     </Drawer>
   ) : undefined;
-  const lede = g.active ? `${students}. Their families see this group's events.`
-    : <><StatusBadge tone="neutral">Inactive</StatusBadge> {students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />, so it isn&apos;t offered for new events or requirements.</>;
+  const lede = g.active ? `${students}. Their families see this group's events and messages.`
+    : <><StatusBadge tone="neutral">Inactive</StatusBadge> {students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />, so it isn&apos;t offered for new events, requirements or messages.</>;
   const consequence = inactiveWords(g.upcoming, g.requirements.length);
   const seesRequirements = can(ctx.effective, "Season.Steps.Read");
   const on = g.requirements.length;

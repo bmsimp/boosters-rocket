@@ -55,7 +55,7 @@ let staffN = 0;
 async function post(title = "News", text = "Hi.") {
   const staff = await seedStaff({ email: `poster${++staffN}@club.example` });
   return postMessage({ staffUserId: staff.id, actor: { door: "staff", id: staff.id, label: "staff" }, ip: null, title,
-    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }, files: [] });
+    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }, files: [], audience: "everyone", groupIds: [] });
 }
 
 async function twoDevices() {

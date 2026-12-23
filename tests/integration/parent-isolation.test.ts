@@ -72,10 +72,10 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
   "/family/email/[token]": (family) => ({ token: family.emailChange!.token }),
   // The family's own volunteer requirement with a buy-out: its page shows the buy-out's state and amount, never the other's.
   "/volunteer/pay-instead/[requirementId]/[choice]": (family) => ({ requirementId: family.buyout!.requirementId, choice: family.buyout!.key }),
-  // The club's one message, the same for both families (club messages): what differs is whether this parent has read it.
-  "/messages/[id]": (family) => ({ id: family.messages!.messageId }),
-  // The profile of the staff member who posted it: their name, contact email and messages, the same for every family.
-  "/messages/from/[staffId]": (family) => ({ staffId: family.messages!.staffId }),
+  // The message for a group only this family's student is in (issue #400): the other family's is Not found.
+  "/messages/[id]": (family) => ({ id: family.groupMessage!.messageId }),
+  // Its poster, who posted nothing else: Not found for the other family.
+  "/messages/from/[staffId]": (family) => ({ staffId: family.groupMessage!.staffId }),
   // The club event for a group only this family's student is in: the other family's is Not found.
   "/calendar/[id]": (family) => ({ id: family.calendar!.groupEventId }),
   // The family's own student's health details: another family's student is Not found.
@@ -85,23 +85,22 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
 /** Pages that show nothing about the family, and why. Everything else must show at least one of its own family's markers. */
 const NO_FAMILY_DATA: Record<string, string> = {
   "/display": "Display settings kept on the device, and the sign-out button.",
-  // The club's messages are the same for every family; a parent's own read state (tests/integration/messages-parent.test.ts)
-  // shows as "New" and nothing more.
-  "/messages": "The club's messages, the same for every family, with New on those this parent hasn't opened.",
-  "/messages/[id]": "One club message, the same for every family.",
   "/files": "The club's files, the same for every family.",
-  "/messages/from/[staffId]": "A staff member's name, contact email and messages, the same for every family.",
 };
 
 /** What a page must show its own family, beyond "something": the exact words. */
 const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // The greeting, the roster, and what the family owes now (what it has paid is on the Payments page).
   // And the season ruler with the step the family is on, and what that step asks of it.
-  // And the club's messages: A hasn't read the one message (a card, with its title), B has (the quiet line alone).
+  // And the club's messages: A has read neither the club's nor its own group's (a card, with the newest's title), B both (the quiet line alone).
   // And Coming up (the calendar's slice C2): the family's next dates, the club's Everyone event among them, and the way to Calendar.
   "/": (family) => [`${family.spec.family.name}</h1>`, ...rosterOf(family), ...moneyMarkers(family.spec, "open"), ...family.season!.home, ...family.messages!.home,
     "Coming up", family.calendar!.page[0]!, 'href="/calendar"', family.clubFile!.name, 'href="/files"'],
-  "/messages": (family) => [family.messages!.title],
+  // The message for everyone and the one for the family's own group.
+  "/messages": (family) => [family.messages!.title, family.groupMessage!.title],
+  // "For" its group, its words and its file.
+  "/messages/[id]": (family) => family.groupMessage!.page,
+  "/messages/from/[staffId]": (family) => [family.groupMessage!.poster, family.groupMessage!.title],
   // The club's one file, with the way to open it, and never who on the staff added it.
   "/files": (family) => [family.clubFile!.name, `href="/files/${family.clubFile!.id}"`],
   // The Everyone event and the family's own group's event, each a link to its page, and the family's name.
