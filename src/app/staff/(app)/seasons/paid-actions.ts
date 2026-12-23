@@ -37,13 +37,14 @@ export const markPaidAction = staffAction(PROGRESS, async (ctx, requirementId: s
 
 /**
  * Marks many paid at once, with one amount and date for them all: each by markPaid() in its own transaction with its
- * own audit row (src/lib/bulk.ts), so one refused never undoes another; one already marked is skipped.
+ * own audit row (src/lib/bulk.ts), so one refused never undoes another; one already marked is skipped, and one with
+ * fundraising credit on it is refused, since it owes less than the others.
  */
 export const markManyPaidAction = staffAction(PROGRESS, async (ctx, requirementId: string, rosterTag: string, who: string[], input: MarkInput): Promise<BulkDone> => {
   const ids = idsFrom(who, isUuid);
   if (!isUuid(requirementId) || !tag(rosterTag) || ids === null || !mark(input)) return NOT_FROM_PAGE;
   const o = op(ctx), values = fields(input);
-  const one = async (id: string): Promise<Done> => { const m = await markPaid(requirementId, rosterTag, id, values, o); return m.ok ? { ok: true, message: "" } : m; };
+  const one = async (id: string): Promise<Done> => { const m = await markPaid(requirementId, rosterTag, id, values, o, true); return m.ok ? { ok: true, message: "" } : m; };
   const moved = await rosterMovedWords();
   const r = await eachRow(ids, (id) => id, one, { stop: (errors) => errors.includes(moved) });
   if (r.rows.some((x) => x.outcome === "done")) refresh();

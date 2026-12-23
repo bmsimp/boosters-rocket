@@ -8,7 +8,9 @@ import FamiliesHub from "@/app/staff/(app)/families/page";
 import SeasonHub from "@/app/staff/(app)/season/page";
 import MoneyHub from "@/app/staff/(app)/money/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { fundraisingCreditSet } from "../helpers/fundraising";
 import { lending } from "../helpers/lent";
+import { seedStoreWhere } from "../helpers/store";
 import { setting, staffUser } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { healthSwitchedOn } from "../helpers/student-health";
@@ -311,7 +313,7 @@ describe("the phone's tab bar and the group hubs", () => {
     expect(await tabBar()).toEqual(["Home /staff", "Money /staff/balances"]);
   });
 
-  it("has no Money tab, no Money hub and no Accounting links while QuickBooks is off (stage 5's slice P3)", async () => {
+  it("has no Money tab and no Accounting links while QuickBooks is off, and nothing on the Money hub (stage 5's slice P3)", async () => {
     await asAdmin();
     await accountingOff();
     expect(await tabBar()).toEqual(["Home /staff", "Families /staff/families", "Season /staff/season", "Settings /staff/settings"]);
@@ -326,8 +328,38 @@ describe("the phone's tab bar and the group hubs", () => {
     const hub = await renderPage(FamiliesHub);
     expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/roster", "/staff/parents", "/staff/groups", "/staff/roster/requests", "/staff/messages", "/staff/files"]);
     expect(hub).not.toContain("customer in the books");
-    // The Money hub is QuickBooks' page: not there at all, rather than refused.
-    expect(await pageOutcome(MoneyHub)).toEqual({ notFound: true });
+    // The Money hub is the core's since fundraising credit: with no page in the group it refuses, as the other hubs do.
+    expect(await pageOutcome(MoneyHub)).toEqual({ redirect: "/refused" });
+  });
+
+  it("shows Fundraising in the Money group, books or none, while the club gives credit or once any was given", async () => {
+    await asAdmin();
+    await accountingOff();
+    expect((await entries()).some((e) => e.startsWith("Money"))).toBe(false);
+    await fundraisingCreditSet("equal");
+    // One page in the group: the tab goes straight to it, and the hub, opened by hand, lists it.
+    expect(await entries()).toContain("Money: Fundraising");
+    expect(await tabBar()).toContain("Money /staff/fundraising");
+    const hub = await renderPage(MoneyHub);
+    expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/fundraising"]);
+    expect(hub).toContain("What families owe, and what comes off it.");
+    expect(hub).toContain("What fundraisers raised, and each family&#x27;s credit.");
+    // More pages in the group with no books: the tab opens the hub, which is there.
+    await seedStoreWhere("portal");
+    expect(await tabBar()).toContain("Money /staff/money");
+    expect(await renderPage(MoneyHub)).toContain('href="/staff/fundraising"');
+    await fundraisingCreditSet("off");
+    expect((await entries()).join()).not.toContain("Fundraising");
+    // Someone who may not work with credit has no entry, and with nothing else in the group no hub.
+    await resetDb();
+    await fundraisingCreditSet("equal");
+    await staffWith("Season.Progress.Read");
+    expect((await entries()).join()).not.toContain("Fundraising");
+    expect(await pageOutcome(MoneyHub)).toEqual({ redirect: "/refused" });
+    await resetDb();
+    await fundraisingCreditSet("equal");
+    await staffWith("Finance.Credit.ReadWrite");
+    expect(await entries()).toContain("Money: Fundraising");
   });
 
   it("gives each of QuickBooks' pages its line on its hub while it is on", async () => {

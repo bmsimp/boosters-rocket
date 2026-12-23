@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireParentPage } from "@/lib/guards";
 import { loadMyFamily } from "@/lib/parents/my-family";
+import { formatMoney } from "@/lib/cents";
+import { myFundraisingCredit } from "@/lib/fundraising/my-credit";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import { duesToPay } from "@/lib/dues/my-dues";
 import { linesLeft } from "@/lib/seasons/progress";
@@ -32,6 +34,8 @@ export default async function SeasonPage() {
   // The family comes from the session and nothing else: no address, query string or form chooses whose season this is.
   const [family, club] = await Promise.all([loadMyFamily(ctx), getClubSettings()]);
   const season = family ? await loadMySeason(ctx) : null;
+  const creditCents = family ? await myFundraisingCredit(ctx.familyId) : 0;
+  const credit = creditCents > 0 && <p>Your family has {formatMoney(creditCents)} of fundraising credit. The club puts it toward your dues.</p>;
   // Home's To do is the current step's alone, so this is also the way to answer a question of another step.
   const questions = (season?.steps ?? []).flatMap((step) => [step.family, ...step.students.map((s) => s.lines)].flat()).filter((line) => line.kind === "question");
   const canAnswer = questions.some((line) => line.state === "todo" && !isClosed(line.dueOn, season!.today));
@@ -43,10 +47,11 @@ export default async function SeasonPage() {
     <main className="wrap single season-page">
       <h1 className="page-title">{season ? season.name : "Season"}</h1>
       {!family ? <NotSetUpBox treasurerEmail={club.treasurerEmail} />
-        : !season ? <p className="lede">The club hasn&apos;t set up a season here yet. There&apos;s nothing you need to do.</p>
+        : !season ? <><p className="lede">The club hasn&apos;t set up a season here yet. There&apos;s nothing you need to do.</p>{credit}</>
         : (
           <>
             <p className="lede">Every step of the season for {family.name}, and what&apos;s done so far. <Link href="/">Back to Home</Link></p>
+            {credit}
             {canAnswer ? <p><LinkButton href="/season/questions">Answer the club&apos;s questions</LinkButton></p>
               : questions.length > 0 && <p><Link className="link-line" href="/season/questions">See your answers to the club&apos;s questions</Link></p>}
             {season.steps.length === 0 && <p className="lede">The club hasn&apos;t added any steps yet.</p>}

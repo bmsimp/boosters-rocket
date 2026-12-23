@@ -33,8 +33,10 @@ export function MarkPaidForm({ name, amount, today, act }: { name: string; amoun
 }
 
 /** "Mark 6 families paid": the same Drawer's fields for every row ticked, one amount and date for them all. */
-export function MarkManyPaid({ rows, noun, amount, today, act }: {
+export function MarkManyPaid({ rows, noun, amount, today, leavesOutCredit, act }: {
   rows: { id: string; name: string }[]; noun: { one: string; many: string }; amount: string; today: string;
+  /** Someone in the list has fundraising credit on it, so they are not among these rows. */
+  leavesOutCredit: boolean;
   act: (ids: string[], values: MarkValues) => Promise<BulkAnswer>;
 }) {
   const shown = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}: to be marked paid` }]));
@@ -46,7 +48,7 @@ export function MarkManyPaid({ rows, noun, amount, today, act }: {
   const words = (n: number) => `Mark ${n} ${n === 1 ? noun.one : noun.many} paid`;
   return (
     <BulkAction rows={shown} label={words} confirmLabel={words} busyLabel="Marking…" done="marked paid" fields={fields}
-      description="Their families see it as paid at once. Any already marked paid are skipped."
+      description={`Their families see it as paid at once. Any already marked paid are skipped.${leavesOutCredit ? ` ${noun.many.charAt(0).toUpperCase()}${noun.many.slice(1)} with fundraising credit are left out: mark each of those paid on its own.` : ""}`}
       act={(ids: string[], v: Record<string, string>) => act(ids, { amount: v.amount ?? "", paidOn: v.paidOn ?? "", note: v.note ?? "" })} />
   );
 }

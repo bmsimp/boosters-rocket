@@ -20,6 +20,9 @@ import { familyProgressPage } from "@/app/staff/(app)/family-pages";
 import { AnswerForForm, OneButton, TextAction } from "../../forms";
 import { answerForAction, removeWaiverAction, setTicksAction, waiveAction } from "../../actions";
 import { MarkManyPaid, MarkPaidForm, UndoPayment } from "../../paid-forms";
+import { putBackAction } from "../../../fundraising/actions";
+import { RowPress } from "../../../fundraising/fundraising-forms";
+import { PageAnswer } from "@/app/components/page-answer";
 import { markManyPaidAction, markPaidAction, unmarkPaidAction } from "../../paid-actions";
 
 export const metadata = { title: "Requirement progress" };
@@ -36,6 +39,14 @@ function MarkWords({ mark }: { mark: NonNullable<ProgressRow["paid"]> }) {
       {mark.note && <span className="when">Note for staff: {mark.note}</span>}
     </>
   );
+}
+
+/** Put it back, for each use of fundraising credit on a payment: where the amount goes, and what is owed again. */
+function PutBack({ name, credit }: { name: string; credit: ProgressRow["credit"] }) {
+  return credit.map((u) => (
+    <RowPress key={u.id} label={`Put back ${formatMoney(u.cents)} of credit`} name={name} title={`Put back ${formatMoney(u.cents)} of credit?`} confirmLabel="Put it back" cancelLabel="Leave it" busyLabel="Putting it back…" variant="danger"
+      consequence={`${formatMoney(u.cents)} goes back to the balance of ${u.familyName}.${u.thenOwedCents !== null ? ` ${name} will owe ${formatMoney(u.thenOwedCents)}.` : ""}`} act={putBackAction.bind(null, u.id, u.stamp)} />
+  ));
 }
 
 /** An answer to a question, for staff: the choice in its words of now, and who gave it when a parent didn't. */
@@ -62,7 +73,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   const progress = isUuid(requirementId) ? await loadRequirementProgress(requirementId, can(ctx.effective, "Finance.Balance.Read") ? "all" : "none") : null;
   if (!progress) notFound();
   const { requirement: r, step, season, rows, left, counts, ticked, rosterTag, payments, today, answers } = progress;
-  const canChange = can(ctx.effective, "Season.Progress.ReadWrite");
+  const canChange = can(ctx.effective, "Season.Progress.ReadWrite"), canPutBack = can(ctx.effective, "Finance.Credit.ReadWrite");
   const typed = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 100);
   const q = typed.toLowerCase();
   // A plain substring of the name or the family's name: nothing typed is a pattern.
@@ -84,26 +95,32 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   // Payments by hand (stage 5's slice P5b): Mark paid while the club tracks them so; a mark is undone whatever it tracks.
   const byHand = canChange && payments === "byHand", untracked = payments === "none";
   const owed = r.owedCents ? (r.owedCents / 100).toFixed(2) : "";
-  const unmarked = shown.filter((row) => !row.paid && !row.metAt);
+  // One amount fits all of these, so whoever has credit on it, and owes less, is marked on their own.
+  const mayMark = (row: ProgressRow) => !row.paid && !row.metAt && row.credit.length === 0;
+  const unmarked = shown.filter(mayMark), leavesOutCredit = shown.some((row) => !row.paid && row.credit.length > 0);
+  const owedNow = (row: ProgressRow) => row.leftCents ?? r.owedCents ?? 0;
+  const acts = canChange || (canPutBack && rows.some((row) => row.credit.length > 0));
   const table = shown.length > 0 && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
-          className="progress-rows" rows={shown} rowKey={(row) => String(row.id)} select={byHand && unmarked.length > 0 ? { label: (row) => row.name, when: (row) => !row.paid && !row.metAt } : undefined} columns={[
+          className="progress-rows" rows={shown} rowKey={(row) => String(row.id)} select={byHand && unmarked.length > 0 ? { label: (row) => row.name, when: mayMark } : undefined} columns={[
             { key: "name", header: r.appliesTo === "family" ? "Family" : "Student", rowHeader: true, cell: (row) => row.name },
             ...(r.appliesTo === "student" ? [{ key: "family", header: "Family", cell: (row: ProgressRow) => row.familyName }] : []),
             { key: "state", header: "Where it stands", cell: (row) => <Standing row={row} /> },
             ...(answers ? [{ key: "answer", header: "Answer", cell: (row: ProgressRow) => <AnswerWords answer={row.answer} /> }] : []),
             // The family's app record is the address (family-pages.ts); its name is only the link's words.
             { key: "page", header: "The family's page", cell: (row) => <Link href={familyProgressPage(row.familyId, season.id)}>Everything asked of {row.familyName}</Link> },
-            ...(canChange ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: ProgressRow) => (
+            ...(acts ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: ProgressRow) => (
               <div className="row-actions">
+                {canPutBack && <PutBack name={row.name} credit={row.credit} />}
+                {canChange && <>
                 {answerDrawer(String(row.id), row.name, row.answer)}
                 {ticked && (row.metAt
                   ? <OneButton label="Untick" pendingLabel="Unticking…" act={setTicksAction.bind(null, r.id, rosterTag, [String(row.id)], false)} />
                   : <OneButton label="Tick" pendingLabel="Ticking…" act={setTicksAction.bind(null, r.id, rosterTag, [String(row.id)], true)} />)}
                 {r.kind === "payment" && (row.paid
                   ? <UndoPayment name={row.name} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
-                  : byHand && !row.metAt && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
-                      description={`${r.title}${r.owedCents ? `, ${formatMoney(r.owedCents)} owed` : ""}. The family sees it as paid at once.`}>
-                      <MarkPaidForm name={row.name} amount={owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
+                  : byHand && !row.metAt && !(row.credit.length > 0 && row.leftCents === 0) && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
+                      description={`${r.title}${owedNow(row) > 0 ? `, ${formatMoney(owedNow(row))} ${row.leftCents === null ? "owed" : "left"}` : ""}. The family sees it as paid at once.`}>
+                      <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
                     </Drawer>)}
                 {untracked ? null : row.waivedAt
                   ? <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.id))} />
@@ -111,13 +128,16 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                       description="The family reads only “Waived”, never your reason.">
                       <TextAction field="Why? (kept in the audit log; the family doesn't see it)" label="Waive" pendingLabel="Waiving…" maxLength={500} multiline act={waiveAction.bind(null, r.id, rosterTag, String(row.id))} />
                     </Drawer>}
+                </>}
               </div>) } satisfies Column<ProgressRow>] : []),
           ]} />;
   return (
     <main className="wrap single"><Wrapped bulk={byHand}>
+      <PageAnswer head={<>
       <h1 className="page-title">{r.title}</h1>
       <p className="lede">In {step.name}, {season.name}. {describeRequirement(r)}{r.dueOn ? <> · Due <CalendarDate iso={r.dueOn} /></> : null}. <Link href={`/staff/seasons/progress?season=${season.id}`}>Back to {season.name}</Link>
         {can(ctx.effective, "Season.Steps.Read") && <> · <Link href={`/staff/seasons/${season.id}/requirements/${r.id}`}>Settings</Link></>}</p>
+      </>}>
 
       {answers && counts.asked > 0 && (
         <Card title="Answers" titleId="answers-h">
@@ -155,30 +175,35 @@ export default async function RequirementProgressPage({ params, searchParams }: 
         {counts.asked > 0 && shown.length === 0 && !untracked && <Notice tone="info">{typed ? <>Nobody matches &quot;{typed}&quot;{choice ? " with that choice" : ""}.</> : "Nobody has that choice."}</Notice>}
         {table && (byHand && unmarked.length > 0
           ? <BulkSelect pageIds={unmarked.map((row) => String(row.id))} noun={{ one: r.appliesTo, many: noun }}
-              actions={<MarkManyPaid rows={unmarked.map((row) => ({ id: String(row.id), name: row.name }))} noun={{ one: r.appliesTo, many: noun }} amount={owed} today={today}
+              actions={<MarkManyPaid rows={unmarked.map((row) => ({ id: String(row.id), name: row.name }))} noun={{ one: r.appliesTo, many: noun }} amount={owed} today={today} leavesOutCredit={leavesOutCredit}
                 act={markManyPaidAction.bind(null, r.id, rosterTag)} />}>{table}</BulkSelect>
           : table)}
       </section>
 
       {left.length > 0 && (
         <section className="box" aria-labelledby="left-h"><h2 id="left-h">No longer asked</h2>
-          <p>{r.kind === "payment" ? "Marks and waivers" : answers ? "Answers and waivers" : "Ticks and waivers"} recorded for someone who has left the roster, or whom the chosen list no longer names. They are kept, and families don&apos;t see them.</p>
+          <p>{r.kind === "payment" ? (left.some((row) => row.credit.length > 0) ? "Marks, waivers and fundraising credit" : "Marks and waivers") : answers ? "Answers and waivers" : "Ticks and waivers"} recorded for someone who has left the roster, or whom the chosen list no longer names. They are kept, and families don&apos;t see them.</p>
           <DataTable caption={`${answers ? "Answers" : "Ticks"} and waivers kept for someone no longer asked`} captionHidden rows={left} rowKey={(row) => String(row.subjectId)} columns={[
             { key: "name", header: "Who", rowHeader: true, cell: (row) => recordNameWords(row.name, row.kind) },
             { key: "recorded", header: "Recorded", cell: (row) => (
               <>{row.answer && <span className="t-line"><AnswerWords answer={row.answer} /></span>}
                 {row.paid ? <MarkWords mark={row.paid} /> : row.metAt && <span className="t-line">Ticked <LocalTime iso={row.metAt} /></span>}
-                {row.waivedAt && <span className="t-line">Waived <LocalTime iso={row.waivedAt} />: {row.waivedReason}</span>}</>) },
-            ...(canChange ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: (typeof left)[number]) => (
+                {row.waivedAt && <span className="t-line">Waived <LocalTime iso={row.waivedAt} />: {row.waivedReason}</span>}
+                {row.credit.length > 0 && <span className="t-line">{formatMoney(row.credit.reduce((n, u) => n + u.cents, 0))} fundraising credit</span>}</>) },
+            ...(canChange || (canPutBack && left.some((row) => row.credit.length > 0)) ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: (typeof left)[number]) => (
               <div className="row-actions">
+                {canPutBack && <PutBack name={recordNameWords(row.name, row.kind)} credit={row.credit} />}
+                {canChange && <>
                 {row.answer && answerDrawer(String(row.subjectId), recordNameWords(row.name, row.kind), row.answer)}
                 {row.paid ? <UndoPayment name={recordNameWords(row.name, row.kind)} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.subjectId))} />
                   : row.metAt && <OneButton label="Untick" pendingLabel="Unticking…" act={setTicksAction.bind(null, r.id, rosterTag, [String(row.subjectId)], false)} />}
                 {row.waivedAt && <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.subjectId))} />}
+                </>}
               </div>) }] : []),
           ]} />
         </section>
       )}
+      </PageAnswer>
     </Wrapped></main>
   );
 }

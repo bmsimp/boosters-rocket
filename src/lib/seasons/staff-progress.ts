@@ -21,6 +21,8 @@ import { clubToday } from "@/lib/settings/club";
 import { paymentTracking, type PaymentTracking } from "@/lib/settings/payments";
 import { MAX_PAID_CENTS, PAID_NOTE_MAX } from "./by-hand";
 import { coveredBy, loadSeasonFamilies, seasonFamilyAt, type SeasonFamily, type SeasonSubject } from "./subjects";
+import { creditOnPayment, type CreditOn } from "@/lib/fundraising/using";
+import { creditUsed } from "@/lib/fundraising/standings";
 import { currentRosterTag, lockRosterAs, rosterMovedWords } from "./roster-lock";
 
 type Done<T = object> = ({ ok: true } & T) | Refused;
@@ -36,6 +38,10 @@ export type ProgressRow = SeasonSubject & {
   waivedAt: string | null; waivedBy: string | null; waivedReason: string | null;
   /** A payment marked paid by hand: the amount, the club's date, the staff note (for staff alone), and who marked it. */
   paid: Mark | null;
+  /** Fundraising credit used on a payment for them, the oldest first. */
+  credit: CreditOn[];
+  /** What is left on a payment tracked by hand once credit or an online payment came off it, in cents; null when neither did. */
+  leftCents: number | null;
   /** A question's answer, in the choice's words of now. */
   answer: Answer | null;
 };
@@ -43,10 +49,10 @@ export type ProgressRow = SeasonSubject & {
 export type Answer = { choiceId: string; words: string; byClub: boolean; byStaff: string | null; at: string };
 export type Mark = { cents: number | null; on: string | null; note: string | null; by: string | null };
 /**
- * A tick, waiver or answer recorded for someone the roster no longer lists under this requirement: kept, and shown apart.
+ * A tick, waiver, answer or fundraising credit recorded for someone the roster no longer lists under this requirement: kept, and shown apart.
  * `name` is the record's, null when the portal never knew one (recordNameWords() says so).
  */
-export type LeftRow = { subjectId: SubjectId; kind: "family" | "student"; name: string | null; metAt: string | null; waivedAt: string | null; waivedReason: string | null; paid: Mark | null; answer: Answer | null };
+export type LeftRow = { subjectId: SubjectId; kind: "family" | "student"; name: string | null; metAt: string | null; waivedAt: string | null; waivedReason: string | null; paid: Mark | null; credit: CreditOn[]; answer: Answer | null };
 export type RequirementProgress = RequirementSetup & {
   /** True for a kind staff meet by hand (a checklist item). */
   ticked: boolean;
@@ -104,9 +110,10 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
   // Read before the roster: a roster read from another company in between makes the tag the older one, and a write is refused.
   const rosterTag = await currentRosterTag();
   const isPayment = setup.requirement.kind === "payment";
-  const [families, { facts, recorded }, payments, marks, today, given] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null }),
+  const [families, { facts, recorded }, payments, marks, today, given, credit] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null }),
     isPayment ? paymentTracking().then((p) => p.kind) : null, isPayment ? marksOf(setup.requirement.id) : new Map<string, Omit<Mark, "by"> & { byId: string | null }>(), clubToday(),
-    setup.requirement.kind === "question" ? everyAnswer([setup.requirement.id]) : []]);
+    setup.requirement.kind === "question" ? everyAnswer([setup.requirement.id]) : [],
+    isPayment ? creditOnPayment(setup.requirement.id) : { uses: new Map<string, CreditOn[]>(), left: new Map<string, number>(), ids: [] as SubjectId[] }]);
   const who = await staffNames([...recorded.flatMap((r) => [r.metBy, r.waivedBy]), ...given.map((a) => a.answeredByStaff)]);
   const givenBy = new Map(given.map((a) => [String(subjectOf(a)), a]));
   const answerOf = (subject: SubjectId): Answer | null => answerFrom(setup.requirement.question, givenBy.get(String(subject)), who);
@@ -119,17 +126,18 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
   const rows = covered.map((s): ProgressRow => {
     const line = lineFor(setup.requirement, s.id, facts), r = by.get(String(s.id));
     return { ...s, state: line.state, words: line.words, metAt: iso(r?.metAt ?? null), metBy: r?.metBy ? who.get(r.metBy) ?? null : null,
-      waivedAt: iso(r?.waivedAt ?? null), waivedBy: r?.waivedBy ? who.get(r.waivedBy) ?? null : null, waivedReason: r?.waivedReason ?? null, paid: markOf(s.id), answer: answerOf(s.id) };
+      waivedAt: iso(r?.waivedAt ?? null), waivedBy: r?.waivedBy ? who.get(r.waivedBy) ?? null : null, waivedReason: r?.waivedReason ?? null, paid: markOf(s.id),
+      credit: credit.uses.get(String(s.id)) ?? [], leftCents: credit.left.get(String(s.id)) ?? null, answer: answerOf(s.id) };
   });
   // Recorded for someone not asked now: they left the roster, or a chosen list no longer names them.
   const shown = new Set(covered.map((s) => String(s.id)));
-  const goneIds = new Map([...recorded.map((r) => r.subjectId), ...given.map(subjectOf)].filter((id) => !shown.has(String(id))).map((id) => [String(id), id]));
+  const goneIds = new Map([...recorded.map((r) => r.subjectId), ...given.map(subjectOf), ...credit.ids].filter((id) => !shown.has(String(id))).map((id) => [String(id), id]));
   const gone = [...goneIds.values()];
   const kind = setup.requirement.appliesTo;
   const names = await recordNames(kind, gone);
   const left = gone.map((id): LeftRow => {
     const r = by.get(String(id));
-    return { subjectId: id, kind, name: names.get(String(id)) ?? null, metAt: iso(r?.metAt ?? null), waivedAt: iso(r?.waivedAt ?? null), waivedReason: r?.waivedReason ?? null, paid: markOf(id), answer: answerOf(id) };
+    return { subjectId: id, kind, name: names.get(String(id)) ?? null, metAt: iso(r?.metAt ?? null), waivedAt: iso(r?.waivedAt ?? null), waivedReason: r?.waivedReason ?? null, paid: markOf(id), credit: credit.uses.get(String(id)) ?? [], answer: answerOf(id) };
   });
   const answers = setup.requirement.question && {
     choices: setup.requirement.question.choices.map((c) => ({ ...c, count: rows.filter((r) => r.answer?.choiceId === c.id).length })),
@@ -352,9 +360,10 @@ async function checkMark(input: MarkInput): Promise<{ ok: true; cents: number; p
  * received, the date and an optional note for staff (`season.payment.marked`, in the same transaction). Only while the
  * club tracks payments by hand (src/lib/settings/payments.ts): with the books on they meet it, and while payments aren't
  * tracked there is nothing to mark. One already marked is refused: undo it first. The id comes from the browser and is
- * looked up among those the requirement is asked of, under the roster lock.
+ * looked up among those the requirement is asked of, under the roster lock. `many`: one amount for many at once, so one
+ * with fundraising credit on it, who owes less than the others, is refused and marked on its own.
  */
-export async function markPaid(requirementId: string, rosterTag: string, subjectId: string, input: MarkInput, o: SeasonOp): Promise<Done> {
+export async function markPaid(requirementId: string, rosterTag: string, subjectId: string, input: MarkInput, o: SeasonOp, many = false): Promise<Done> {
   const checked = await checkMark(input);
   if (!checked.ok) return checked;
   return db.transaction(async (tx) => {
@@ -369,6 +378,7 @@ export async function markPaid(requirementId: string, rosterTag: string, subject
     if (!r) return refuse(GONE);
     const row = (await rowsOfRequirement(r.id, tx)).get(String(subject.id));
     if (row?.metAt) return refuse(`${subject.name} is already marked paid.`);
+    if (many && (await creditUsed([r.id], { families: subject.kind === "family" ? [subject.id] : [], students: subject.kind === "student" ? [subject.id] : [] }, tx)).size > 0) return refuse(`${subject.name} has fundraising credit on this payment. Mark it paid on its own.`);
     const now = new Date();
     const mark = { metAt: now, metBy: o.actor.id, paidCents: checked.cents, paidOn: checked.paidOn, paidNote: checked.note };
     if (row) await tx.update(requirementProgress).set({ ...mark, updatedAt: now }).where(eq(requirementProgress.id, row.id));
