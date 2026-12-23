@@ -23,9 +23,9 @@ async function looksRight(page: Page) {
   // A button fades from its busy look to its own: its colors are measured once it is there.
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
-  // An open dialog lies over the page on purpose, so the page's end under it is no finding.
+  // An open dialog lies over the page on purpose, so the page's end and the tab bar under it are no finding.
   const open = (await page.locator("dialog:modal").count()) > 0;
-  expect((await page.evaluate(layoutProblems, MIN_TARGET)).filter((p) => !(open && /still under .*dialog/.test(p.problem)))).toEqual([]);
+  expect((await page.evaluate(layoutProblems, MIN_TARGET)).filter((p) => !(open && /still under .*dialog|nav\.tabs/.test(p.problem)))).toEqual([]);
 }
 
 test("a set-up link adds a passkey, and the passkey signs in to the staff pages", async ({ page, context }) => {

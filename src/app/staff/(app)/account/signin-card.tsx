@@ -35,13 +35,16 @@ export function SignInCard({ signin }: { signin: Portal }) {
   // The server asked for a proof the page thought it had: it is asked for here, whatever the page was drawn with.
   const [askAgain, setAskAgain] = useState(false);
   const line = useRef<HTMLDivElement>(null);
-  // The answer takes the focus: at once, or when the dialog its press was in has closed and given the focus back.
+  // The answer takes the focus: at once, or when the dialog its press was in has closed and given the focus back, or is gone.
   useEffect(() => {
     const put = () => line.current?.focus();
     const dialog = document.querySelector("dialog:modal");
     if (!dialog) { put(); return; }
     dialog.addEventListener("close", put, { once: true });
-    return () => dialog.removeEventListener("close", put);
+    // One drawn away with its row or its button (a new passkey asks for the proof again) sends no close.
+    const gone = new MutationObserver(() => { if (!dialog.isConnected) { gone.disconnect(); put(); } });
+    gone.observe(document.body, { childList: true, subtree: true });
+    return () => { gone.disconnect(); dialog.removeEventListener("close", put); };
   }, [answer, codes, out]);
 
   /** An answer drawn here: what went through, and a proof that has run out, whose page is drawn again to ask for one. */
