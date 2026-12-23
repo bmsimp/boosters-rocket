@@ -3486,14 +3486,16 @@ test("a message to one family, for the owner to look at", async ({ page, browser
   const [was] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = 'messages.email_allowed'`;
   await sql`INSERT INTO setting (key, value) VALUES ('messages.email_allowed', ${sql.json({ emailAllowed: true })})
     ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
-  const [m] = await sql<{ id: string }[]>`INSERT INTO message (posted_by, audience, family_id) VALUES (${E2E_MESSAGE.posterId}, 'family', ${own}) RETURNING id`;
-  const [gone] = await sql<{ id: string }[]>`INSERT INTO message (posted_by, audience, deleted_at, deleted_by) VALUES (${E2E_MESSAGE.posterId}, 'family', now(), ${E2E_MESSAGE.posterId}) RETURNING id`;
-  const [nobody] = await sql<{ id: string }[]>`INSERT INTO family (name) VALUES ('Nobody Yet') RETURNING id`;
+  // Ids of its own, so whatever was put in is taken away even when a line below fails.
+  const [m, gone, nobody] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
   const context = await browser.newContext({ viewport: page.viewportSize()! });
   try {
+    await sql`INSERT INTO message (id, posted_by, audience, family_id) VALUES (${m}, ${E2E_MESSAGE.posterId}, 'family', ${own})`;
+    await sql`INSERT INTO message (id, posted_by, audience, deleted_at, deleted_by) VALUES (${gone}, ${E2E_MESSAGE.posterId}, 'family', now(), ${E2E_MESSAGE.posterId})`;
+    await sql`INSERT INTO family (id, name, active) VALUES (${nobody}, 'Nobody Yet', true)`;
     await sql`INSERT INTO message_version (message_id, n, title, body, saved_at) VALUES
-      (${m!.id}, 1, 'About your trip deposit', ${body("Your deposit came back from the bank.")}, now() - interval '1 day'),
-      (${m!.id}, 2, 'About your trip deposit', ${body("Your deposit came back from the bank. No rush: write to me and we will sort it out together.")}, now())`;
+      (${m}, 1, 'About your trip deposit', ${body("Your deposit came back from the bank.")}, now() - interval '1 day'),
+      (${m}, 2, 'About your trip deposit', ${body("Your deposit came back from the bank. No rush: write to me and we will sort it out together.")}, now())`;
     await page.goto(`/staff/roster/${own}`);
     await expect(page.getByRole("link", { name: "Message this family" })).toBeVisible();
     await both(page, "message-family-button");
@@ -3506,34 +3508,34 @@ test("a message to one family, for the owner to look at", async ({ page, browser
     await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
     await page.getByLabel("Title", { exact: true }).fill("About your trip deposit");
     await both(page, "message-family-new");
-    await page.goto(`/staff/messages/new?family=${nobody!.id}`);
+    await page.goto(`/staff/messages/new?family=${nobody}`);
     await expect(page.getByText("This goes to 0 parents in the Nobody Yet family.")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
     await both(page, "message-family-new-nobody");
     await page.goto("/staff/messages");
     await expect(page.getByRole("link", { name: "About your trip deposit" })).toBeVisible();
     await both(page, "message-family-list");
-    await page.goto(`/staff/messages/${m!.id}`);
+    await page.goto(`/staff/messages/${m}`);
     await expect(page.getByRole("heading", { name: "Earlier versions" })).toBeVisible();
     await both(page, "message-family-staff");
     await page.getByRole("button", { name: "Delete message" }).click();
     await expect(page.getByText(/^Delete this message\? This family stops/)).toBeVisible();
     await both(page, "message-family-delete");
-    await page.goto(`/staff/messages/${m!.id}/edit`);
+    await page.goto(`/staff/messages/${m}/edit`);
     await expect(page.getByText(/^This message is for the /)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
     await both(page, "message-family-edit");
     await context.addCookies([parentSessionCookie()]);
     const parent = await context.newPage();
-    await parent.goto(`/messages/${m!.id}`);
+    await parent.goto(`/messages/${m}`);
     await expect(parent.locator("main")).toContainText("For the ");
     await both(parent, "message-family-parent");
   } finally {
     await context.close();
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
-    await sql`DELETE FROM message_version WHERE message_id = ${m!.id}`;
-    await sql`DELETE FROM message WHERE id IN (${m!.id}, ${gone!.id})`;
-    await sql`DELETE FROM family WHERE id = ${nobody!.id}`;
+    await sql`DELETE FROM message_version WHERE message_id = ${m}`;
+    await sql`DELETE FROM message WHERE id IN (${m}, ${gone})`;
+    await sql`DELETE FROM family WHERE id = ${nobody}`;
     if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
     else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
   }
