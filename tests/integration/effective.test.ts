@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { db } from "@/lib/db/client";
 import { role, roleRule, roleAssignment } from "@/lib/db/schema";
 import { effectivePermissions, can } from "@/lib/permissions/effective";
-import { ADMIN_ONLY, GRANTABLE, PERMISSIONS } from "@/lib/permissions/registry";
+import { ADMIN_ONLY, BY_NAME_ONLY, GRANTABLE, PERMISSIONS } from "@/lib/permissions/registry";
 import { resetDb, seedStaff } from "../helpers/db";
 
 describe("effectivePermissions", () => {
@@ -50,7 +50,7 @@ describe("effectivePermissions", () => {
     const e = await effectivePermissions(s.id);
     expect(e.isAdmin).toBe(false);
     for (const p of ADMIN_ONLY) expect(can(e, p), p).toBe(false);
-    expect(e.permissions.size).toBe(GRANTABLE.length);
+    expect(e.permissions.size).toBe(GRANTABLE.length - BY_NAME_ONLY.length);
   });
 
   it("never grants Staff.Users.ReadWrite through Staff.* or an exact pattern, but Staff.Users.Read works", async () => {
