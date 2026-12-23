@@ -390,6 +390,16 @@ describe("a club message's mail", () => {
     expect(update.subject).toBe("Updated: Practice");
     expect(update.text).toContain("Casey updated a message");
   });
+  it("says it is for the parent's own family when it is for one family, and changes nothing else", () => {
+    const one = { poster: "Dana Reyes", title: "Trip deposit", body, files: [], link };
+    for (const update of [false, true]) {
+      const plain = clubMessageMail(b, "ana@example.com", { ...one, update }), mine = clubMessageMail(b, "ana@example.com", { ...one, update, oneFamily: true });
+      expect(mine.text).toContain(`Dana Reyes ${update ? "updated" : "posted"} a message for your family.`);
+      expect(mine.subject).toBe(plain.subject);
+      expect(mine.text.replace("for your family.", "for the families of FZN <Band> Boosters.")).toBe(plain.text);
+      expect(mine.html.replace("for your family.", "for the families of FZN &lt;Band&gt; Boosters.")).toBe(plain.html);
+    }
+  });
   it("lists the files by name, attaches none, loads nothing, and ends with the message's address and the Powered by line", () => {
     expect(post.attachments).toBeUndefined();
     expect(post.text).toContain("- schedule <v2>.pdf\nOpen the message in the portal to download them.");

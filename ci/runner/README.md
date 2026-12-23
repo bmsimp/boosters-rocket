@@ -32,8 +32,8 @@ This folder is that runner, for a Linux machine with Docker:
   volumes; once a week unused images and old build cache), stops a server a cancelled job left running and gives the
   work folder back to the runner. It refuses to touch any daemon but `br-ci-dind`.
 
-On four slow cores a run took about 22 minutes, the two jobs one after the other (the tests about 20, the image about
-2); the first run takes longer while the images and caches fill.
+One runner takes one job at a time, so CI's jobs run one after the other here, not side by side as on GitHub's; the
+first run takes longer while the images and caches fill.
 
 ## Bring it up
 

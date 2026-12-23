@@ -3,13 +3,13 @@ import { db } from "@/lib/db/client";
 import { clubMessage, messageFile, messageRead, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
 import { isUuid } from "@/lib/seasons/ids";
 import { shownContactEmail } from "@/lib/staff/contact-email";
-import { myGroupsOf, seenByParent } from "./audience";
+import { myFamilyOf, myGroupsOf, seenByParent } from "./audience";
 import { storedBody, type MessageBody } from "./body";
 import { isPicture, type MessageFileType } from "./file-types";
 
 /**
  * Club messages for parents (spec section 5). A message is the club's, the same for everyone it is for: everyone, or the
- * guardians of the students in its groups. Every read here goes through that one condition (seenByParent(),
+ * guardians of the students in its groups, or one family's guardians. Every read here goes through that one condition (seenByParent(),
  * ./audience.ts), so a message for someone else is "not found" as one that doesn't exist is, its files and its poster
  * too, and is never marked read. What is a person's is whether they have read it, and that is read and written here only for the parent the
  * caller names, which is always the session's own (`ctx.parentId`): never an id from the address. Two guardians of one
@@ -33,6 +33,8 @@ export type ParentMessageRow = {
 export type ParentMessage = Omit<ParentMessageRow, "isNew"> & {
   /** For a message for groups, those this parent's own students are in, by name; empty for one for everyone. */
   forGroups: string[];
+  /** For a message to one family, that family ("the Rivera family"), since another of theirs may be showing; else null. */
+  forFamily: string | null;
   /** Newest first: the first is the current version, the rest its earlier ones. */
   versions: ParentVersion[];
 };
@@ -74,7 +76,7 @@ export async function myMessagesSummary(parentId: string): Promise<{ total: numb
 /**
  * One message as its page shows it, with every version, newest first, and each version's files, marked read for this
  * parent at its current version as it is read (markRead()); null, marking nothing, for an id that isn't a message, is
- * deleted or is for groups none of their students is in.
+ * deleted, or is for groups none of their students is in or for a family they don't guard.
  */
 export async function openMyMessage(parentId: string, id: unknown): Promise<ParentMessage | null> {
   if (!isUuid(id)) return null;
@@ -89,10 +91,10 @@ export async function openMyMessage(parentId: string, id: unknown): Promise<Pare
   const byVersion = new Map<string, ParentFile[]>();
   for (const f of files) byVersion.set(f.versionId, [...(byVersion.get(f.versionId) ?? []), { id: f.id, name: f.name, type: f.type, size: f.size, picture: isPicture(f.type) }]);
   const current = versions[0]!;
-  const forGroups = await myGroupsOf(parentId, m.id);
+  const [forGroups, forFamily] = await Promise.all([myGroupsOf(parentId, m.id), myFamilyOf(parentId, m.id)]);
   await markRead(parentId, m.id, current.n);
   return {
-    id: m.id, title: current.title, forGroups, poster: { id: m.posterId, name: m.poster }, postedAt: m.postedAt, editedAt: versions.length > 1 ? current.savedAt : null,
+    id: m.id, title: current.title, forGroups, forFamily, poster: { id: m.posterId, name: m.poster }, postedAt: m.postedAt, editedAt: versions.length > 1 ? current.savedAt : null,
     versions: versions.map((v) => {
       const fs = byVersion.get(v.id) ?? [];
       return { n: v.n, title: v.title, savedAt: v.savedAt, files: fs, body: storedBody(v.body, fs.filter((f) => f.picture).map((f) => f.id)) };
@@ -113,7 +115,7 @@ async function markRead(parentId: string, messageId: string, versionN: number): 
  * A staff member's profile (spec section 5): their name, the address they show families (their contact email, else
  * their sign-in address) and the messages they posted that this parent may see, each with "new" for them. Only for
  * someone with at least one such message that isn't deleted: anyone else, a staff member who never posted or who posted
- * only to other families' groups included, is null, so a parent can't
+ * only to other families or their groups included, is null, so a parent can't
  * list the club's staff.
  */
 export async function staffProfile(parentId: string, staffId: unknown): Promise<{ name: string; email: string; messages: ParentMessageRow[] } | null> {

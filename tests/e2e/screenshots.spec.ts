@@ -98,7 +98,14 @@ import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerWithLink, portal
  *
  * And a message for a group (issue #400): New message with Chosen groups, the staff list's For, the edit page's line, and
  * a parent's message, light and dark.
+ *
+ * And a message to one family (issue #277): the button on its page with QuickBooks and with no books, the form, the list,
+ * the message, its edit and its delete question, one to a family nobody can sign in for, and a parent's message.
  */
+// A picture test stopped partway leaves the data it changed for every test after it, so each has at least two minutes,
+// not the usual 30 seconds. A test that needs longer sets its own; none sets less.
+test.setTimeout(120_000);
+
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
 test.beforeEach(async ({ context }) => { await context.addCookies([staffSessionCookie()]); });
@@ -934,7 +941,6 @@ test("the calendar, for the owner to look at", async ({ page, context }, info) =
 // question before a day moves, Mark who came, the staff home's line and the two emails, at each project's width. Its own event,
 // made and taken away here; the day is never moved.
 test("a student can't make it, and who came, for the owner to look at", async ({ page, context }, info) => {
-  test.setTimeout(90_000);
   const title = `Winter concert rehearsal (${info.project.name})`;
   const [made] = await sql<{ id: string; staff: string }[]>`INSERT INTO club_event (series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, place, audience, asks_absence, absence_told_to, created_by)
     SELECT gen_random_uuid(), ${title}, 'practice', current_date + 5, current_date + 5, false, '18:00', '20:00', 'Band room', 'everyone', true, created_by, created_by FROM club_event WHERE id = ${E2E_CALENDAR.game} RETURNING id, created_by AS staff`;
@@ -3464,5 +3470,76 @@ test("connected accounts, for the owner to look at", async ({ page, browser }, i
     await removeMover(sql);
     await google.restore();
     await putProofBack();
+  }
+});
+
+/** A message to one family (issue #277), at both widths, light and dark: nothing is posted; the one shown is put in and taken away after. */
+test("a message to one family, for the owner to look at", async ({ page, browser }, info) => {
+  test.slow();
+  const both = async (p: import("@playwright/test").Page, name: string) => {
+    for (const scheme of SCHEMES) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await settle(p);
+      await p.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const body = (text: string) => sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+  const familyOf = async (customer: string) => (await sql<{ family_id: string }[]>`SELECT family_id FROM accounting_link WHERE customer_id = ${customer} AND family_id IS NOT NULL`)[0]!.family_id;
+  const own = await familyOf("E2E-FAMILY");
+  const [was] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = 'messages.email_allowed'`;
+  await sql`INSERT INTO setting (key, value) VALUES ('messages.email_allowed', ${sql.json({ emailAllowed: true })})
+    ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+  // Ids of its own, so whatever was put in is taken away even when a line below fails.
+  const [m, gone, nobody] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  const context = await browser.newContext({ viewport: page.viewportSize()! });
+  try {
+    await sql`INSERT INTO message (id, posted_by, audience, family_id) VALUES (${m}, ${E2E_MESSAGE.posterId}, 'family', ${own})`;
+    await sql`INSERT INTO message (id, posted_by, audience, deleted_at, deleted_by) VALUES (${gone}, ${E2E_MESSAGE.posterId}, 'family', now(), ${E2E_MESSAGE.posterId})`;
+    await sql`INSERT INTO family (id, name, active) VALUES (${nobody}, 'Nobody Yet', true)`;
+    await sql`INSERT INTO message_version (message_id, n, title, body, saved_at) VALUES
+      (${m}, 1, 'About your trip deposit', ${body("Your deposit came back from the bank.")}, now() - interval '1 day'),
+      (${m}, 2, 'About your trip deposit', ${body("Your deposit came back from the bank. No rush: write to me and we will sort it out together.")}, now())`;
+    await page.goto(`/staff/roster/${own}`);
+    await expect(page.getByRole("link", { name: "Message this family" })).toBeVisible();
+    await both(page, "message-family-button");
+    await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
+    await page.goto(`/staff/roster/${own}`);
+    await expect(page.getByRole("link", { name: "Message this family" })).toBeVisible();
+    await both(page, "message-family-button-no-books");
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
+    await page.goto(`/staff/messages/new?family=${own}`);
+    await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+    await page.getByLabel("Title", { exact: true }).fill("About your trip deposit");
+    await both(page, "message-family-new");
+    await page.goto(`/staff/messages/new?family=${nobody}`);
+    await expect(page.getByText("This goes to 0 parents in the Nobody Yet family.")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+    await both(page, "message-family-new-nobody");
+    await page.goto("/staff/messages");
+    await expect(page.getByRole("link", { name: "About your trip deposit" })).toBeVisible();
+    await both(page, "message-family-list");
+    await page.goto(`/staff/messages/${m}`);
+    await expect(page.getByRole("heading", { name: "Earlier versions" })).toBeVisible();
+    await both(page, "message-family-staff");
+    await page.getByRole("button", { name: "Delete message" }).click();
+    await expect(page.getByText(/^Delete this message\? This family stops/)).toBeVisible();
+    await both(page, "message-family-delete");
+    await page.goto(`/staff/messages/${m}/edit`);
+    await expect(page.getByText(/^This message is for the /)).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+    await both(page, "message-family-edit");
+    await context.addCookies([parentSessionCookie()]);
+    const parent = await context.newPage();
+    await parent.goto(`/messages/${m}`);
+    await expect(parent.locator("main")).toContainText("For the ");
+    await both(parent, "message-family-parent");
+  } finally {
+    await context.close();
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
+    await sql`DELETE FROM message_version WHERE message_id = ${m}`;
+    await sql`DELETE FROM message WHERE id IN (${m}, ${gone})`;
+    await sql`DELETE FROM family WHERE id = ${nobody}`;
+    if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
+    else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
   }
 });
