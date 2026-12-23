@@ -1,8 +1,7 @@
-import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
 import { myOrder, myOrderAddress } from "@/lib/store/my-store";
-import { addressLines } from "@/lib/store/shipping-rules";
+import { AddressText } from "@/app/components/address-text";
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { checkerName, mayAddTax, payWayOf, possessive, storeWhere } from "@/lib/store/where";
 import { installedPlugin } from "@/plugins/index";
@@ -20,7 +19,7 @@ export const dynamic = "force-dynamic";
  * the same answer whether it exists or not, and so is any order of a family whose record isn't active. It stays
  * readable when the club has no store any more: the order is the family's own record of what it bought. A payment page's return lands here; while the order waits for payment it
  * offers the way back to its payment page and Check again. An order to ship shows what shipping cost and where it goes,
- * until its address is removed (docs/superpowers/specs/2026-12-22-store-shipping-design.md).
+ * until its address is removed, and once it is sent, when, by which carrier and its number, a link only to that carrier's own page (docs/superpowers/specs/2026-12-22-store-shipping-design.md).
  */
 export default async function StoreOrderPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
@@ -28,6 +27,7 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
   const order = (await activeFamilyOf(ctx.familyId)) ? await myOrder(ctx.familyId, orderId) : null;
   if (!order) notFound();
   // An order refunded before it was sent goes nowhere.
+  const sent = order.sent;
   const address = order.ship && (order.ship.sent || order.state !== "refunded") ? await myOrderAddress(ctx.familyId, order.id) : null;
   const way = await payWayOf(await storeWhere());
   const payPlugin = order.payPluginKey ? installedPlugin(order.payPluginKey) : null;
@@ -76,6 +76,12 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
       {order.state === "cancelled" && byInvoice && <Notice tone="info" live="none">This order was cancelled, and its items went back to the store. If you paid anything on it, ask the club.</Notice>}
       {(order.state === "expired" || (order.state === "cancelled" && !byInvoice)) && <Notice tone="info" live="none">This order wasn&apos;t paid, so nothing was charged. Its items went back to the store.</Notice>}
       {order.state === "refunded" && <Notice tone="info" live="none">This order was refunded.</Notice>}
+      {sent && (
+        <Card title={<>Sent <LocalTime iso={sent.at.toISOString()} dateOnly />{sent.carrier && ` by ${sent.carrier}`}</>} titleId="sent-h">
+          {sent.tracking && <p>Tracking number: {sent.link ? <a href={sent.link} rel="noreferrer">{sent.tracking}</a> : sent.tracking}</p>}
+          {address && <AddressText address={address} />}
+        </Card>
+      )}
       <Card title="What you ordered" titleId="lines-h">
         <List label="What you ordered">
           {order.lines.map((l, i) => (
@@ -89,11 +95,7 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
         {tax && !tax.added && tax.taxCents > 0 && <p className="hint">Includes {money(tax.taxCents)} sales tax.</p>}
         {taxNotKnown && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
       </Card>
-      {address && (
-        <Card title={order.ship?.sent ? "Shipped to" : "Shipping to"} titleId="ship-to-h">
-          <p>{addressLines(address).map((l, i) => <Fragment key={i}>{i > 0 && <br />}{l}</Fragment>)}</p>
-        </Card>
-      )}
+      {address && !sent && <Card title="Shipping to" titleId="ship-to-h"><AddressText address={address} /></Card>}
     </main>
   );
 }

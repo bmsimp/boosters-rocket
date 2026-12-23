@@ -4,33 +4,39 @@ import { pluginsOn } from "@/plugins/index";
 import { PageAnswer } from "@/app/components/page-answer";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { ORDERS_SHOWN_MAX, storeOrdersForStaff, type OrdersShown } from "@/lib/store/staff";
+import { writeAudit } from "@/lib/audit/log";
+import { addressesToShip, sentOrders, showsToShip } from "@/lib/store/sending";
+import { ORDERS_SHOWN_MAX, storeOrdersForStaff, type OrdersShown, type StaffOrder } from "@/lib/store/staff";
 import { orderWords } from "@/lib/store/rules";
+import type { ShipAddress } from "@/lib/store/shipping-rules";
 import { formatMoney } from "@/lib/cents";
 import { familyPage } from "../../family-pages";
 import { clubToday } from "@/lib/settings/club";
 import { BulkResults, BulkSelect, Card, ConfirmDialog, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, type Tone } from "@/app/components/ui";
 import { MarkPaidForm } from "../../seasons/paid-forms";
 import { OrderTotal } from "../order-total";
+import { AddressText } from "@/app/components/address-text";
+import { ChangeAddressForm, MarkSentForm, UndoSent } from "../ship-presses";
 import { PickedUpBulk, UndoPaid } from "../store-presses";
-import { cancelOrderAction, markPaidAction, markPickedUpAction, undoPaidAction, undoPickedUpAction } from "../actions";
+import { cancelOrderAction, changeAddressAction, markPaidAction, markPickedUpAction, markSentAction, undoPaidAction, undoPickedUpAction, undoSentAction } from "../actions";
 
 export const metadata = { title: "Store orders" };
 export const dynamic = "force-dynamic";
 
 const SHOWS: { key: OrdersShown; label: string; caption: string }[] = [
   { key: "ready", label: "Ready to pick up", caption: "Paid orders to hand out, oldest first" },
+  { key: "ship", label: "To ship", caption: "Paid orders to send, oldest first" },
   { key: "waiting", label: "Waiting for payment", caption: "Orders not paid yet, oldest first" },
   { key: "picked", label: "Picked up", caption: "Orders picked up, newest first" },
   { key: "all", label: "All", caption: "Every order, newest first" },
 ];
 
-/** Ready to pick up, Waiting for payment, Picked up and All: links in a connected group, so Back and a shared address both work. */
-function ShowChoice({ show }: { show: OrdersShown }) {
+/** Ready to pick up, To ship (for a club that ships or did), Waiting for payment, Picked up and All: links in a connected group, so Back and a shared address both work. */
+function ShowChoice({ show, shows }: { show: OrdersShown; shows: typeof SHOWS }) {
   return (
     <nav className="connected" aria-label="Show">
       <div className="connected-options">
-        {SHOWS.map((s) => (
+        {shows.map((s) => (
           <Link key={s.key} className="connected-option" href={s.key === "ready" ? "/staff/store/orders" : `/staff/store/orders?show=${s.key}`} aria-current={s.key === show ? "page" : undefined}>{s.label}</Link>
         ))}
       </div>
@@ -47,12 +53,23 @@ function ShowChoice({ show }: { show: OrdersShown }) {
  * as a CSV for the pickup table. Someone who may only see orders gets the table without its presses and the line that
  * says who can. A waiting order the books can never close (the slot `store.stuckOrders`: QuickBooks holds no invoice for
  * it) has its plugin's own Cancel this order.
+ *
+ * To ship (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 3; ToShip below) is the one view with
+ * addresses. A sent order stays under All, with Undo sent and, when it hasn't gone, "Email not sent".
  */
 export default async function StoreOrdersPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const ctx = await requireStaffPage("Store.Orders.Read");
   const sp = await searchParams;
-  const show = SHOWS.find((s) => s.key === sp.show) ?? SHOWS[0]!;
+  const ships = await showsToShip();
+  const shows = SHOWS.filter((s) => s.key !== "ship" || ships);
+  const show = shows.find((s) => s.key === sp.show) ?? SHOWS[0]!;
   const orders = await storeOrdersForStaff(show.key);
+  if (show.key === "ship") {
+    // It shows many families' addresses, so opening it is recorded before one is read.
+    await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "store.orders.addresses_read", permission: "Store.Orders.Read", targetType: "store_order", after: { orders: orders.length }, ip: ctx.ip });
+  }
+  const goesTo = show.key === "ship" ? await addressesToShip(orders.map((o) => o.id)) : new Map<string, ShipAddress>();
+  const sent = await sentOrders(orders.flatMap((o) => (o.ship?.sent ? [o.id] : [])));
   const mayChange = can(ctx.effective, "Store.Orders.ReadWrite");
   const mayOpen = can(ctx.effective, "Roster.Read");
   const pickable = orders.filter((o) => o.state === "paid" && !o.pickedUp && !o.ship);
@@ -61,30 +78,42 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
   const waiting = mayChange ? orders.filter((o) => o.state === "waiting").map((o) => ({ id: o.id, familyName: o.familyName })) : [];
   const stuck = new Map<string, ReactNode>();
   if (waiting.length) for (const p of await pluginsOn()) for (const [id, press] of (await p.slots["store.stuckOrders"]?.(waiting)) ?? []) stuck.set(id, press);
-  const table = (
+  const familyCell = (o: StaffOrder) => (mayOpen ? <Link href={familyPage(o.familyId)}>{o.familyName}</Link> : o.familyName);
+  const table = show.key === "ship" ? (
+    <DataTable caption={show.caption} captionHidden rows={orders} rowKey={(o) => o.id} columns={[
+      { key: "when", header: "Placed", cell: (o) => <LocalTime iso={o.placedAt.toISOString()} dateOnly /> },
+      { key: "family", header: "Family", rowHeader: true, cell: familyCell },
+      { key: "items", header: "Items", cell: (o) => o.items },
+      { key: "to", header: "Send to", cell: (o) => { const a = goesTo.get(o.id); return a ? <AddressText address={a} /> : null; } },
+      { key: "total", header: "Total", numeric: true, cell: (o) => <OrderTotal totalCents={o.totalCents} tax={o.tax} discount={o.discount} shipCents={o.shipCents} /> },
+      ...(mayChange ? [{ key: "send", header: "Actions", quiet: true, cell: (o: StaffOrder) => <ShipPresses order={o} address={goesTo.get(o.id)} /> }] : []),
+    ]} />
+  ) : (
     <DataTable caption={show.caption} captionHidden rows={orders} rowKey={(o) => o.id}
       select={mayChange && pickable.length ? { label: (o) => `${o.familyName}, ${o.items}`, when: (o) => o.state === "paid" && !o.pickedUp && !o.ship } : undefined} columns={[
         { key: "when", header: "Placed", cell: (o) => <LocalTime iso={o.placedAt.toISOString()} dateOnly /> },
-        { key: "family", header: "Family", rowHeader: true, cell: (o) => (mayOpen ? <Link href={familyPage(o.familyId)}>{o.familyName}</Link> : o.familyName) },
+        { key: "family", header: "Family", rowHeader: true, cell: familyCell },
         { key: "for", header: "For", cell: (o) => o.forNames },
-        { key: "items", header: "Items", cell: (o) => o.items },
+        { key: "items", header: "Items", cell: (o) => (o.ship ? <Link href={`/staff/store/orders/${o.id}`}>{o.items}</Link> : o.items) },
         { key: "total", header: "Total", numeric: true, cell: (o) => <OrderTotal totalCents={o.totalCents} tax={o.tax} discount={o.discount} /> },
-        { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp, o.ship); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
+        { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp, o.ship); return <span className="row-actions"><StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>{sent.get(o.id)?.notEmailed && <StatusBadge tone="due">Email not sent</StatusBadge>}</span>; } },
         ...(atTable || stuck.size ? [{ key: "pay", header: "Actions", quiet: true, cell: (o: (typeof orders)[number]) => (o.state === "table" ? <TablePresses order={o} today={today} /> : stuck.get(o.id) ?? null) }] : []),
         ...(mayChange && (show.key === "picked" || show.key === "all" || orders.some((o) => o.canUndoPayment)) ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
           ? <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
               consequence="The family sees the order as ready to pick up again." act={undoPickedUpAction.bind(null, o.id)} />
           : o.canUndoPayment ? <UndoPaid familyName={o.familyName} what={`${o.items}, ${formatMoney(o.totalCents)}.`} act={undoPaidAction.bind(null, o.id)} />
+          : sent.get(o.id)?.canUndo ? <UndoSent familyName={o.familyName} what={`${o.items}.`} emailed={!sent.get(o.id)!.notEmailed} act={undoSentAction.bind(null, o.id)} />
           : null }] : []),
       ]} />
   );
   return (
-    <main className="wrap single"><BulkResults><PageAnswer head={<PageHeader title="Store orders" lede={show.key === "ready" ? `${orders.length} ${orders.length === 1 ? "order" : "orders"} to hand out.` : undefined}
+    <main className="wrap single"><BulkResults><PageAnswer head={<PageHeader title="Store orders" lede={show.key === "ready" ? `${orders.length} ${orders.length === 1 ? "order" : "orders"} to hand out.` : show.key === "ship" ? `${orders.length} ${orders.length === 1 ? "order" : "orders"} to send.` : undefined}
         actions={orders.length > 0 ? <LinkButton variant="outlined" plain href={show.key === "ready" ? "/staff/store/orders/download" : `/staff/store/orders/download?show=${show.key}`}>Download orders</LinkButton> : undefined} />}>
-      {!mayChange && <Notice tone="info" live="none">Only staff who may change store orders can mark them paid or picked up.</Notice>}
+      {!mayChange && <Notice tone="info" live="none">Only staff who may change store orders can mark them {ships ? "paid, picked up or sent" : "paid or picked up"}.</Notice>}
       {orders.length >= ORDERS_SHOWN_MAX && <Notice tone="info" live="none">Showing the first {ORDERS_SHOWN_MAX} orders here.</Notice>}
-      <ShowChoice show={show.key} />
-      <Card title={show.label} titleId="orders-h">
+      <ShowChoice show={show.key} shows={shows} />
+      <Card title={show.label} titleId="orders-h"
+        headActions={show.key === "ship" && orders.length > 0 ? <LinkButton variant="outlined" plain href="/staff/store/orders/addresses">Download addresses</LinkButton> : undefined}>
         {orders.length === 0 ? <EmptyState title="No orders here." /> : mayChange && pickable.length ? (
           <BulkSelect pageIds={pickable.map((o) => o.id)} noun={{ one: "order", many: "orders" }}
             actions={<PickedUpBulk rows={pickable.map((o) => ({ id: o.id, name: `${o.familyName}, ${o.items}` }))} act={markPickedUpAction} />}>
@@ -106,6 +135,24 @@ function TablePresses({ order, today }: { order: { id: string; familyName: strin
       </Drawer>
       <ConfirmDialog label="Cancel this order" context={order.familyName} variant="danger" size="sm" cancelLabel="Keep the order" busyLabel="Cancelling…"
         consequence="Its items go back in the store, and the family sees it as cancelled." act={cancelOrderAction.bind(null, order.id)} />
+    </span>
+  );
+}
+
+/** An order to send: Mark as sent and Change the address, each in its Drawer. */
+function ShipPresses({ order, address }: { order: StaffOrder; address: ShipAddress | undefined }) {
+  const who = <span className="visually-hidden">: {order.familyName}, {order.items}</span>;
+  const what = `${order.familyName}: ${order.items}.`;
+  return (
+    <span className="row-actions store-row-buttons">
+      <Drawer param="mark-sent" value={order.id} label={<>Mark as sent{who}</>} title="Mark the order sent" variant="tonal" size="sm" description={what}>
+        <MarkSentForm act={markSentAction.bind(null, order.id)} />
+      </Drawer>
+      {address && (
+        <Drawer param="change-address" value={order.id} label={<>Change the address{who}</>} title="Change the address" size="sm" description={what}>
+          <ChangeAddressForm initial={address} act={changeAddressAction.bind(null, order.id)} />
+        </Drawer>
+      )}
     </span>
   );
 }
