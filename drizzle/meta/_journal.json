@@ -764,6 +764,13 @@
       "when": 1798051876022,
       "tag": "0108_message_family",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1798059225400,
+      "tag": "0109_fundraising_credit",
+      "breakpoints": true
     }
   ]
 }
