@@ -71,7 +71,11 @@ themselves.
   volunteering, checklist items, questions with set choices), volunteer sign-up with shifts, self check-in and paid buy-outs,
   staff permissions, and an audit log. A full volunteer shift has a waitlist (since 2026-12-22). A
   club that turns lending on keeps a list of the uniforms and instruments it lends (since 2026-12-22).
-- Not v1: messaging, medical forms, student logins.
+- Not v1: medical forms, student logins.
+- Since v1: **messages**. Staff post news to every family, to chosen groups of students or to one family,
+  and parents read it in the portal, with an email and a notification for those who get them. Staff post,
+  parents read: there are no replies. A message to one family is for its guardians and for the staff who may
+  message one family.
 - Since v1: a few **health details** a guardian writes for trips, off until a lawyer has answered the
   club's questions. A **reader** is someone an Admin named to see them; a **trip sheet** is the page a
   chaperone carries. They are not a medical record, and nothing says "HIPAA".
