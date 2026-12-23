@@ -150,10 +150,10 @@ test("pieces are taken back by number and by name, undone, and many at once", as
   await skips.getByRole("button", { name: "Change the date for 2 pieces" }).click();
   await expect(skips.getByText("Choose today or a later day, or No date.")).toBeVisible();
   await pictures(page, "item-date-needed", project, false);
-  await skips.getByText("No date", { exact: true }).click();
+  await skips.getByRole("radio", { name: /^No date/ }).check();
   await expect(skips.getByLabel("Date", { exact: true })).toHaveCount(0);
   await pictures(page, "item-no-date", project, false);
-  await skips.getByText("A date", { exact: true }).click();
+  await skips.getByRole("radio", { name: /^A date/ }).check();
   await skips.getByLabel("Date", { exact: true }).fill(`${new Date().getUTCFullYear() + 1}-11-23`);
   await skips.getByRole("button", { name: "Change the date for 2 pieces" }).click();
   await expect(page.getByText("so its date didn't change.", { exact: false })).toBeVisible();
