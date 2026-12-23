@@ -21,7 +21,7 @@ import { agentBeat, answering } from "@/lib/backups/status";
 import { lastBackup } from "@/lib/health/backup";
 import { BACKUP_OLD_MS } from "@/lib/health/report";
 import { portalSigninOn } from "@/lib/staff/signin/state";
-import { credentialStanding } from "../secret-expiry-rule";
+import { credentialStanding } from "@/lib/auth/secret-expiry";
 import type { PageKey, SettingsItem } from "./sections";
 import { registrationView } from "@/lib/connect/registration";
 import { registrationShown } from "@/lib/registration/link-settings";

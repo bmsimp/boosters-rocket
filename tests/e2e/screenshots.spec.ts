@@ -2,6 +2,7 @@ import { test, expect, type Locator } from "@playwright/test";
 import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { generateCertificate } from "../../src/lib/auth/certificate-crypto";
 import { createSecretBox } from "../../src/lib/crypto/secret-box";
 import { E2E_HEALTH } from "./health-seed";
 import { staffSessionCookie } from "./staff-session";
@@ -80,6 +81,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  *
  * And an iPhone's Home Screen steps on the sign-in page and on Display, with the Notifications card's iPhone notice
  * (issue #331).
+ *
+ * And Health's Staff sign-in line, working and not, the staff home's warning that the portal's email stops with the
+ * Microsoft certificate, and the email to Admins (issue #367).
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -1812,6 +1816,55 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await sql`UPDATE store_item SET shown = true WHERE id IN (${E2E_STORE.shirt}, ${E2E_STORE.hoodie}, ${E2E_STORE.ticket})`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }
+});
+
+// Issue #367: the Microsoft certificate with most of its two years left, then 20 days, on Health and the staff home, with
+// mail through Microsoft 365. The app, its certificate and the mail setting are put in here and put back after.
+test("the Microsoft certificate expiring, on Health, the staff home and in the email, for the owner to look at", async ({ page }, info) => {
+  const [mail] = await sql<{ value: postgres.JSONValue }[]>`SELECT value FROM setting WHERE key = 'mail'`;
+  const box = createSecretBox({ current: process.env.SETTINGS_ENCRYPTION_KEY! });
+  const g = await generateCertificate("e2e staff"), id = crypto.randomUUID(), key = box.seal(g.privateKeyPem, `certificate:${id}`);
+  const line = page.locator('li[data-health="staff_signin"]');
+  const clear = async () => {
+    await sql`DELETE FROM auth_provider WHERE key = 'staff-microsoft'`;
+    await sql`DELETE FROM provider_certificate WHERE provider_key = 'staff-microsoft'`;
+  };
+  await clear();
+  try {
+    await sql`INSERT INTO auth_provider (key, config) VALUES ('staff-microsoft', ${sql.json({ tenantId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", clientId: "0f8fad5b-d9cb-469f-a165-70867728950e" })})`;
+    await sql`INSERT INTO provider_certificate (id, provider_key, status, certificate_pem, thumbprint_s256, thumbprint_sha1, not_after, private_key_ciphertext, private_key_key_id, activated_at)
+      VALUES (${id}, 'staff-microsoft', 'active', ${g.certificatePem}, ${g.thumbprintS256}, ${g.thumbprintSha1}, ${g.notAfter}, ${key.ciphertext}, ${key.keyId}, now())`;
+    const graph = sql.json({ method: "graph", mailbox: "webmaster@example.org" });
+    await sql`INSERT INTO setting (key, value) VALUES ('mail', ${graph}) ON CONFLICT (key) DO UPDATE SET value = ${graph}`;
+    for (const [state, says] of [["working", "Staff can sign in with Microsoft"], ["expiring", "the portal's email stops with it"]] as const) {
+      if (state === "expiring") await sql`UPDATE provider_certificate SET not_after = now() + interval '20 days' WHERE id = ${id}`;
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto("/staff/settings/health");
+        await expect(line).toContainText(says);
+        await settle(page);
+        await line.scrollIntoViewIfNeeded();
+        await page.screenshot(shot(`health-staff-signin-${state}-${scheme}`, info.project.name));
+        await line.screenshot({ path: `test-results/screenshots/health-staff-signin-line-${state}-${scheme}-${info.project.name}.png` });
+      }
+    }
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff");
+      await expect(page.getByText("the portal's email stops with it")).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`staff-home-certificate-${scheme}`, info.project.name));
+    }
+  } finally {
+    await clear();
+    if (mail) await sql`UPDATE setting SET value = ${sql.json(mail.value)} WHERE key = 'mail'`;
+    else await sql`DELETE FROM setting WHERE key = 'mail'`;
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/staff/settings/emails/certificate_expiring");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Microsoft certificate expiring");
+  await settle(page);
+  await page.screenshot(shot("email-certificate-expiring", info.project.name));
 });
 
 // Web Push's Health line (the follow-ups to PR #142, docs/agents/push.md): the Notifications line on the Health page, with
