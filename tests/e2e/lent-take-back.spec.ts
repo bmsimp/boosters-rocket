@@ -62,7 +62,7 @@ test("pieces are taken back by number and by name, undone, and many at once", as
   await expect(page.getByText("Nothing with number 999 is out.").first()).toBeVisible();
   await pictures(page, "nothing", project);
   await box.fill(String(one.jacket));
-  const row = page.getByRole("button", { name: `Take back ${one.jacket}, ${jacket}, from ${one.student}` });
+  const row = page.getByRole("button", { name: `Take back ${one.jacket} from ${one.student}, ${jacket}` });
   await expect(row).toBeVisible();
   expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(40); // drawn 40px in its 48px target
   await pictures(page, "number", project);
@@ -93,7 +93,7 @@ test("pieces are taken back by number and by name, undone, and many at once", as
 
   // One of a set: the name stays for the rest, and the last one clears it.
   await box.fill(two.student);
-  await page.getByRole("button", { name: `Take back ${two.jacket}, ${jacket}` }).click();
+  await page.getByRole("button", { name: `Take back ${two.jacket} from ${two.student}, ${jacket}` }).click();
   await expect(said(`${jacket} ${two.jacket} is back from ${two.student}.`)).toBeFocused();
   await expect(box).toHaveValue(two.student);
   await expect(page.getByRole("button", { name: "Take back all 2 pieces" })).toBeVisible();
@@ -105,7 +105,7 @@ test("pieces are taken back by number and by name, undone, and many at once", as
     await route.fetch();
     await route.abort("connectionreset");
   });
-  const again = page.getByRole("button", { name: `Take back ${two.pants}, ${pants}` });
+  const again = page.getByRole("button", { name: `Take back ${two.pants} from ${two.student}, ${pants}` });
   await again.click();
   await expect(page.getByText("That didn't go through. Please try again.", { exact: false })).toBeVisible();
   await expect(box).toHaveValue(String(two.pants));

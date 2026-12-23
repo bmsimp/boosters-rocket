@@ -17,7 +17,7 @@ const SHOWN = 5;
 function PieceOutRow({ piece: p, busy, onTake }: { piece: PieceOut; busy: boolean; onTake: () => void }) {
   return (
     <ListRow title={`${p.item} ${p.number}`} meta={[p.family ? `${p.student}, ${p.family}` : p.student, !p.active && "No longer active", p.backBy && <>Back by <BackBy backBy={p.backBy} late={p.late} /></>]}
-      action={<Button variant="tonal" size="sm" busy={busy} onClick={onTake}>Take back {p.number}<span className="visually-hidden">, {p.item}, from {p.student}</span></Button>} />
+      action={<Button variant="tonal" size="sm" busy={busy} onClick={onTake}>Take back {p.number}<span className="visually-hidden"> from {p.student}, {p.item}</span></Button>} />
   );
 }
 
