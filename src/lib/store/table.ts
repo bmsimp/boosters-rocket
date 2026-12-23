@@ -127,13 +127,14 @@ export async function familyOrdersForStaff(familyId: AppFamilyId): Promise<Famil
 }
 
 /** The CSV's columns: one line for each order's line, so the pickup table can bag each piece for whom it is for. */
-export const ORDERS_CSV_HEADER = ["Order", "Placed", "Family", "For", "Item", "Size", "Quantity", "Price", "Order total", "State", "Paid on", "Staff note", "Code", "Discount", "Sales tax", "Amount taken"];
+export const ORDERS_CSV_HEADER = ["Order", "Placed", "Family", "For", "Item", "Size", "Quantity", "Price", "Order total", "State", "Paid on", "Staff note", "Code", "Discount", "Sales tax", "Amount taken", "Shipping", "Sent on"];
 
 /**
  * Every order Store orders shows for `show` (at most ORDERS_SHOWN_MAX), oldest first, as CSV lines: a line for each
  * order line, the family by its record's name. Cells are made safe for a spreadsheet by csvLine() (a cell that would run
  * as a formula starts with an apostrophe). Sales tax and Amount taken, as the store service gave them, are on an order's
- * first line only, so a column adds up; empty when they aren't known. The caller audits the download.
+ * first line only, so a column adds up; empty when they aren't known. So are Shipping and the club's date it was sent on,
+ * for an order to ship; its address is never here (addressesCsv(), ./sending.ts). The caller audits the download.
  */
 export async function ordersCsv(show: OrdersShown): Promise<{ lines: string[]; orders: number }> {
   const orders = await db.select({ o: storeOrder, familyName: family.name }).from(storeOrder).innerJoin(family, eq(family.id, storeOrder.familyId))
@@ -144,11 +145,12 @@ export async function ordersCsv(show: OrdersShown): Promise<{ lines: string[]; o
     const name = recordNameWords(familyName, "family");
     const state = orderWords(o.state, o.pickedUpAt !== null, shipOf(o)).words;
     const placed = await clubToday(o.createdAt);
-    // The code, its discount, the tax and what was taken are the order's, so on its first line only: a column of them adds up.
+    const sentOn = o.sentAt ? await clubToday(o.sentAt) : "";
+    // The code, its discount, the tax, what was taken, the shipping and the day it was sent are the order's, so on its first line only: a column of them adds up.
     for (const [i, l] of lines.filter((x) => x.orderId === o.id).entries()) {
       const once = (cents: number | null) => (i === 0 && cents !== null ? formatMoney(cents) : "");
       out.push(csvLine([o.id.slice(0, 8), placed, name, l.forName, l.itemName, l.optionName, l.quantity, formatMoney(l.priceCents), formatMoney(o.totalCents), state, o.paidOn ?? "", o.staffNote ?? "",
-        i === 0 ? o.codeWords ?? "" : "", once(o.discountCents), once(o.taxCents), once(o.takenCents)]));
+        i === 0 ? o.codeWords ?? "" : "", once(o.discountCents), once(o.taxCents), once(o.takenCents), once(o.shipCents), i === 0 ? sentOn : ""]));
     }
   }
   return { lines: out, orders: orders.length };
