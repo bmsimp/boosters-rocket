@@ -146,14 +146,17 @@ export async function checkMyDues(who: Who, paymentId: string, now = new Date())
  * back, since it may be paid already.
  */
 export async function cancelMyDues(who: Who, paymentId: string, now = new Date()): Promise<Checked> {
-  const p = await underwayOf(who, paymentId, now);
+  let p = await underwayOf(who, paymentId, now);
   if ("ok" in p) return p;
-  // No page was ever kept for it, so none was sent to anyone.
-  const closed = p.state === "open" && (p.ref === null || (await p.payments?.cancel(p.ref).catch(() => false)) === true);
-  if (closed) {
-    await applyDues(paymentId, { state: "expired" }, now, { actor: actorOf(who), ip: who.ip, why: "cancelled" });
-    return { ok: true, message: "This payment is cancelled." };
+  const by = { actor: actorOf(who), ip: who.ip, why: "cancelled" as const }, canceled: Checked = { ok: true, message: "This payment is canceled." };
+  if (p.state === "open" && p.ref === null) {
+    // No page was kept for it yet, so none was sent to anyone; one kept since this read (the start was still asking) is closed at its service, below.
+    if (await applyDues(paymentId, { state: "expired" }, now, { ...by, noPage: true })) return canceled;
+    p = await underwayOf(who, paymentId, now);
+    if ("ok" in p) return p;
   }
+  if (p.state === "open" && p.ref !== null && (await p.payments?.cancel(p.ref).catch(() => false)) === true
+    && (await applyDues(paymentId, { state: "expired" }, now, by))) return canceled;
   try {
     const said = p.ref ? (await p.payments?.states([p.ref]))?.get(p.ref) : undefined;
     if (said && (await applyDues(paymentId, said, now))) return { ok: true, message: "Checked." };

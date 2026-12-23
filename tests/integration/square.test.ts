@@ -33,7 +33,9 @@ import { ordersCsv } from "@/lib/store/table";
 import SquareSettingsPage from "@/app/staff/(app)/settings/square/page";
 import StoreSettingsPage from "@/app/staff/(app)/settings/store/page";
 import { resetDb, seedStaff } from "../helpers/db";
+import { seedDuesPayment } from "../helpers/dues";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
+import { seedSeason } from "../helpers/season";
 import { seedBagLine, seedStoreItem } from "../helpers/store";
 import { relayForwardHeaders, seedRelayRegistered, seedSquareConnected, startSquareStub, STUB_MERCHANT, type SquareStub } from "../helpers/square-stub";
 
@@ -137,6 +139,19 @@ describe("connecting again", () => {
     stub.codes.add("code-from-square-0002");
     const state = new URL((await beginSquareConnect(op()) as { url: string }).url).searchParams.get("state")!;
     expect(await completeSquareConnect({ code: "code-from-square-0002", state, error: null }, op())).toEqual({ ok: false, reason: "orders_waiting" });
+    expect((await conn()).locationId).toBe("LSTUBMAIN0001");
+  });
+
+  it("refuses another location while a dues payment at the one connected isn't finished", async () => {
+    await seedSquareConnected();
+    const season = await seedSeason({ name: "Fall 2026", steps: [{ name: "Fees", requirements: [{ title: "Band fee", kind: "payment", appliesTo: "family", owedCents: 900 }] }] });
+    await seedDuesPayment({ familyId: a.identity.familyId, startedBy: a.identity.parentId, state: "open", plugin: "square", providerRef: "sq_1", lines: [{ requirementId: season.requirementIds["Band fee"]!, title: "Band fee", cents: 900 }] });
+    await db.update(squareConnection).set({ connectMode: "own_app" });
+    stub.merchant.main_location_id = "LSECOND";
+    stub.locations.push({ id: "LSECOND", name: "Concession stand", status: "ACTIVE", currency: "USD" });
+    stub.codes.add("code-from-square-0002");
+    const state = new URL((await beginSquareConnect(op()) as { url: string }).url).searchParams.get("state")!;
+    expect(await completeSquareConnect({ code: "code-from-square-0002", state, error: null }, op())).toEqual({ ok: false, reason: "dues_waiting" });
     expect((await conn()).locationId).toBe("LSTUBMAIN0001");
   });
 });

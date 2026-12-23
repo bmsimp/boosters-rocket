@@ -1,3 +1,5 @@
+import { formatMoney } from "@/lib/cents";
+import type { DuesToPay } from "@/lib/dues/my-dues";
 import type { MyStudent } from "@/lib/parents/my-family";
 import type { MySeason } from "@/lib/seasons/my-season";
 import type { Line } from "@/lib/seasons/progress";
@@ -11,7 +13,10 @@ import { SectionLabel } from "../components/ui/section-label";
 import { LinkButton } from "../components/ui/button";
 import { StateWords } from "../components/state-words";
 import type { Tone } from "../components/ui/tone";
+import { DuesButton } from "./dues-button";
 import { RequirementDue, RequirementTitle, SeasonNotes, asksAnything, currentStep, doneCount, stepWords } from "./season-parts";
+
+const NO_DUES: DuesToPay = { lines: [], button: null };
 
 /**
  * Home's lists (docs/agents/ui.md: SectionLabel over a List of ListRow rows). Server components. Everything here comes
@@ -55,14 +60,15 @@ function LineAction({ line, who, today }: { line: Line; who: string | null; toda
  * has no invoice and is listed as owed). The plugin's note for figures that are
  * not current stands over it, where the paused Pays are.
  */
-export function HomeToDo({ money, season, students, health = [], paymentsByHand = false, payDues = false }: { money: HomeCards | null; season: MySeason | null; students: MyStudent[] | null; paymentsByHand?: boolean;
-  /** Something the family owes can be paid online: one button for all of it, under the list. */
-  payDues?: boolean;
+export function HomeToDo({ money, season, students, health = [], paymentsByHand = false, dues = NO_DUES }: { money: HomeCards | null; season: MySeason | null; students: MyStudent[] | null; paymentsByHand?: boolean;
+  /** What the family can pay online: one button for all of it, under the list, and a row for each that another step asks. */
+  dues?: DuesToPay;
   /** The students whose health details aren't added yet, while the club keeps them. */
   health?: { studentId: string; call: string; again: boolean }[] }) {
   const today = season?.today ?? "";
   const left = askedNow(season, students).filter(({ line }) => line.state === "todo" && (paymentsByHand || line.kind !== "payment"));
-  const empty = (money?.todoOpen ?? 0) === 0 && left.length === 0 && health.length === 0;
+  const listed = new Set(left.map(({ line }) => line.requirementId)), elsewhere = dues.lines.filter((l) => !listed.has(l.requirementId));
+  const empty = (money?.todoOpen ?? 0) === 0 && left.length === 0 && elsewhere.length === 0 && health.length === 0;
   return (
     <section className="home-todo" aria-labelledby="todo-h">
       <SectionLabel id="todo-h">To do</SectionLabel>
@@ -75,10 +81,14 @@ export function HomeToDo({ money, season, students, health = [], paymentsByHand 
             action={<LineAction line={line} who={who} today={today} />}
             detail={line.kind === "question" && isClosed(line.dueOn, today) && <p className="hint">{CLOSED_UNANSWERED}</p>} />
         ))}
+        {elsewhere.map((l) => (
+          <ListRow key={`d:${l.key}`} status={l.startedId ? { tone: "info", words: "Payment started" } : { tone: "due", words: `${formatMoney(l.leftCents)} left` }}
+            title={`${l.title}${l.required ? "" : " (optional)"}`} meta={l.forName ?? undefined} />
+        ))}
         {health.map((s) => <ListRow key={s.studentId} href={`/family/health/${s.studentId}`} status={{ tone: "due", words: s.again ? "Please write these again" : "Not added yet" }} title={`Add ${s.call}'s health details`} meta="For trips" />)}
         {empty && <ListRow status={{ tone: "done" }} title={money?.figures ? "Nothing to do right now" : "Nothing to sign or do right now"} />}
       </List>
-      {payDues && <div className="box-foot"><LinkButton size="lg" href="/season/pay">Pay your dues</LinkButton></div>}
+      <DuesButton button={dues.button} />
     </section>
   );
 }

@@ -66,7 +66,7 @@ export async function readBackDues(now = new Date()): Promise<{ asked: number; c
   }
   // One whose page was never kept (the server stopped between): nobody was ever sent to pay it.
   const noPage = await db.select({ id: duesPayment.id }).from(duesPayment).where(and(eq(duesPayment.state, "open"), isNull(duesPayment.providerRef), lt(duesPayment.createdAt, new Date(now.getTime() - DUES_OPEN_MS))));
-  for (const p of noPage) if (await applyDues(p.id, { state: "expired" }, now)) changed += 1;
+  for (const p of noPage) if (await applyDues(p.id, { state: "expired" }, now, { why: "no_payment_page", noPage: true })) changed += 1;
   return { asked, changed, failed };
 }
 

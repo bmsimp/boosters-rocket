@@ -13,9 +13,30 @@ vi.mock("@/plugins/index", async (original) => {
   };
 });
 
+// Runs once, right after the read or count it stands behind, so a test can put another person's press in that gap.
+const between = vi.hoisted(() => ({ afterPaid: null as null | (() => Promise<unknown>), afterCount: null as null | (() => Promise<unknown>) }));
+vi.mock("@/lib/dues/standings", async (original) => {
+  const real = await original<typeof import("@/lib/dues/standings")>();
+  return { ...real, paidOnline: async (...args: Parameters<typeof real.paidOnline>) => {
+    const r = await real.paidOnline(...args), go = between.afterPaid;
+    between.afterPaid = null;
+    await go?.();
+    return r;
+  } };
+});
+vi.mock("@/lib/parents/rate-limit", async (original) => {
+  const real = await original<typeof import("@/lib/parents/rate-limit")>();
+  return { ...real, takeRateLimit: async (...args: Parameters<typeof real.takeRateLimit>) => {
+    const r = await real.takeRateLimit(...args), go = between.afterCount;
+    between.afterCount = null;
+    await go?.();
+    return r;
+  } };
+});
+
 import { asParent, asStaff, pageOutcome, renderPage, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, duesPayment, duesPaymentLine, requirement, requirementProgress, setting, squareConnection, stripeConnection, student } from "@/lib/db/schema";
+import { auditLog, duesPayment, duesPaymentLine, requirement, requirementProgress, seasonStep, setting, squareConnection, stripeConnection, student } from "@/lib/db/schema";
 import { runDuesJob } from "@/lib/dues/job";
 import { duesOwed, duesStamp } from "@/lib/dues/my-dues";
 import { amountWrong, typedCents } from "@/lib/dues/rules";
@@ -82,6 +103,7 @@ beforeEach(async () => {
   await resetDb();
   signedOut();
   held.dues = makeTestDues();
+  between.afterPaid = between.afterCount = null;
   a = await seedSignedInParent(FAMILY_A);
   b = await seedSignedInParent(FAMILY_B);
   staff = await seedStaff({ email: "treasurer@club.example", admin: true });
@@ -125,6 +147,29 @@ describe("what a family can pay", () => {
     for (const words of ["Band camp fee, for Aurelio", "Band camp fee, for Azalea", "Family membership", "Show shirt", "Pay $309.00 on Test Pay", "secure page, then come back here"]) expect(html).toContain(words);
     expect(html).not.toContain("Raffle money");
     for (const page of [Home, SeasonPage]) expect((await renderPage(page)).split(">Pay your dues</a>")).toHaveLength(2);
+  });
+
+  it("is the way to the payment once everything left is being paid, and Home never says there is nothing to do above it", async () => {
+    await db.update(requirement).set({ owedCents: null }).where(eq(requirement.title, CAMP));
+    await db.update(requirement).set({ owedCents: null }).where(eq(requirement.title, SHIRT));
+    const p = await started(a, [{ key: await keyOf(a, FAMILY_FEE), amount: "9" }]);
+    for (const page of [Home, SeasonPage]) {
+      const html = await renderPage(page);
+      expect(html).toContain(`href="/season/pay/${p.id}"`);
+      expect(html).toContain("See your payment");
+      expect(html).not.toContain("Pay your dues");
+    }
+    // The step it was asked in is behind; the next asks a fee, and once that is marked paid only the optional one is left.
+    const next = await db.insert(seasonStep).values({ seasonId: season.seasonId, name: "Spring", position: 9 }).returning({ id: seasonStep.id });
+    await db.insert(requirement).values({ stepId: next[0]!.id, kind: "payment", title: "Spring trip", appliesTo: "family", owedCents: 5000, position: 0 });
+    await db.update(requirement).set({ required: false }).where(eq(requirement.stepId, season.stepIds.Fees!));
+    const both = await renderPage(Home);
+    for (const words of ["Spring trip", "$50.00 owed", "Family membership (optional)", "Payment started", ">Pay your dues</a>"]) expect(both).toContain(words);
+    const [trip] = await db.select({ id: requirement.id }).from(requirement).where(eq(requirement.title, "Spring trip"));
+    await db.insert(requirementProgress).values({ requirementId: trip!.id, familyId: a.identity.familyId, metAt: new Date(), metBy: staff.id });
+    const home = await renderPage(Home);
+    expect(home).toContain("See your payment");
+    expect(home).not.toContain("Nothing to sign or do right now");
   });
 
   it("says so when nothing is owed, and the buttons are gone", async () => {
@@ -192,7 +237,22 @@ describe("starting a payment", () => {
     await db.update(requirement).set({ owedCents: 12000 }).where(eq(requirement.id, season.requirementIds[CAMP]!));
     expect(await startDuesAction([{ key, amount: "120" }], stamp)).toEqual({ ok: false, errors: ["What you owe changed since you opened this page. Check the amounts, then pay again."] });
     expect(await payments()).toEqual([]);
-    expect((await startDuesAction([{ key, amount: "120" }], await stampOf(a))).ok).toBe(true);
+    const fresh = await stampOf(a), family = await keyOf(a, FAMILY_FEE);
+    expect((await startDuesAction([{ key, amount: "120" }], fresh)).ok).toBe(true);
+    // The other guardian's page, opened before that payment, and one opened before staff marked a line paid.
+    expect((await startDuesAction([{ key: family, amount: "9" }], fresh)).ok).toBe(false);
+    const before = await stampOf(a);
+    await db.insert(requirementProgress).values({ requirementId: season.requirementIds[FAMILY_FEE]!, familyId: a.identity.familyId, metAt: new Date(), metBy: staff.id });
+    expect((await startDuesAction([{ key: family, amount: "9" }], before)).ok).toBe(false);
+    expect(await payments()).toHaveLength(1);
+  });
+
+  it("doesn't start a second payment while the first is just coming in", async () => {
+    const stamp = await stampOf(a), p = await started(a, [{ key: await keyOf(a, CAMP), amount: "150" }]);
+    const { applyDues } = await import("@/lib/dues/apply");
+    between.afterPaid = () => applyDues(p.id, paid(15000), new Date());
+    expect((await startDuesAction([{ key: `${season.requirementIds[CAMP]}|${(await studentsOf(a))[0]}`, amount: "150" }], stamp)).ok).toBe(false);
+    expect((await payments()).map((x) => x.state)).toEqual(["paid"]);
   });
 
   it("makes one payment when two guardians press at once", async () => {
@@ -321,6 +381,18 @@ describe("what counts", () => {
     expect(await renderPage(PaymentPage, { params: { paymentId: p.id } })).toContain("The club refunded this payment.");
   });
 
+  it("a refund of what was paid over the dues takes nothing off the line", async () => {
+    const p = await started(a, [{ key: await keyOf(a, CAMP), amount: "150" }]);
+    dues().states.set(p.providerRef!, paid(16000));
+    await checkDuesAction(p.id);
+    dues().states.set(p.providerRef!, paid(16000, 1000));
+    await notice([p.providerRef!]);
+    expect((await wordsFor(a, CAMP))[0]).toEqual(["done", "Paid"]);
+    dues().states.set(p.providerRef!, paid(16000, 3000));
+    await notice([p.providerRef!]);
+    expect((await wordsFor(a, CAMP))[0]).toEqual(["todo", "$20.00 left of $150.00"]);
+  });
+
   it("a payment that comes in short is never paid, and stays open", async () => {
     const p = await started(a, [{ key: await keyOf(a, CAMP), amount: "150" }]);
     dues().states.set(p.providerRef!, paid(14999));
@@ -332,6 +404,11 @@ describe("what counts", () => {
     await db.update(duesPayment).set({ createdAt: new Date(Date.now() - 3 * 86_400_000) });
     dues().cancels.set(p.providerRef!, true);
     await runDuesJob(new Date());
+    expect((await payments())[0]!.state).toBe("open");
+    // Nor on Cancel, whatever the service answers.
+    expect((await cancelDuesAction(p.id)).ok).toBe(false);
+    dues().states.set(p.providerRef!, { state: "expired" });
+    await checkDuesAction(p.id);
     expect((await payments())[0]!.state).toBe("open");
   });
 
@@ -373,7 +450,7 @@ describe("coming back, checking and cancelling", () => {
     expect((await cancelDuesAction(p.id)).ok).toBe(false);
     expect((await payments())[0]!.state).toBe("open");
     dues().cancels.set(p.providerRef!, true);
-    expect(await cancelDuesAction(p.id)).toEqual({ ok: true, message: "This payment is cancelled." });
+    expect(await cancelDuesAction(p.id)).toEqual({ ok: true, message: "This payment is canceled." });
     expect((await payments())[0]!.state).toBe("closed");
     const page = await renderPage(PaymentPage, { params: { paymentId: p.id } });
     expect(page).toContain("so nothing was charged.");
@@ -383,6 +460,15 @@ describe("coming back, checking and cancelling", () => {
     dues().states.set(second.providerRef!, paid(15000));
     await cancelDuesAction(second.id);
     expect((await payments()).map((x) => x.state).sort()).toEqual(["closed", "paid"]);
+  });
+
+  it("Cancel pressed while the page is being made asks the service when the page came meanwhile", async () => {
+    asParent(a.identity);
+    const id = await seedDuesPayment({ familyId: a.identity.familyId, startedBy: a.identity.parentId, state: "open", lines: [{ requirementId: season.requirementIds[FAMILY_FEE]!, title: FAMILY_FEE, cents: 900 }] });
+    between.afterCount = () => db.update(duesPayment).set({ providerRef: "just-made", payUrl: "https://pay.example/just-made" }).where(eq(duesPayment.id, id));
+    expect((await cancelDuesAction(id)).ok).toBe(false);
+    expect(dues().cancelled).toEqual(["just-made"]);
+    expect((await payments())[0]!.state).toBe("open");
   });
 
   it("stays readable with the service off or books on, and shows nowhere with payments not tracked", async () => {
@@ -483,6 +569,11 @@ describe("which service takes dues", () => {
     expect((await setStoreWhere("portal", { ...op(), permission: "Settings.Store.ReadWrite" })).ok).toBe(true);
     expect((await pluginsOn()).map((p) => p.key)).toEqual(["square"]);
     expect(await storeProvider()).toBeNull();
+    // Dues moving elsewhere leaves the store's own service on, too.
+    await db.update(setting).set({ value: ["square", TEST_DUES] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    await seedStoreWhere("square");
+    expect((await change(TEST_DUES)).ok).toBe(true);
+    expect((await db.select().from(setting).where(eq(setting.key, PLUGINS_ON_KEY)))[0]!.value).toEqual(["square", TEST_DUES]);
   });
 
   it("can't be disconnected while a dues payment there isn't finished", async () => {

@@ -1,16 +1,19 @@
 import { notFound } from "next/navigation";
 import { formatMoney } from "@/lib/cents";
 import { myDuesPayment } from "@/lib/dues/my-dues";
-import { lineWords } from "@/lib/dues/rules";
+import { lineWords, type DuesPaymentState } from "@/lib/dues/rules";
 import { duesTakenOn } from "@/lib/dues/service";
 import { requireParentPage } from "@/lib/guards";
 import { paymentTracking } from "@/lib/settings/payments";
 import { installedPlugin } from "@/plugins/index";
-import { Card, LinkButton, List, ListRow, Notice, PageHeader } from "../../../../components/ui";
+import { Card, LinkButton, List, ListRow, PageHeader } from "../../../../components/ui";
 import { PaymentButtons } from "./payment-buttons";
+import { StateNotice } from "./state-notice";
 
 export const metadata = { title: "Your payment" };
 export const dynamic = "force-dynamic";
+
+const TITLES: Record<DuesPaymentState, string> = { open: "Checking", clearing: "On its way", paid: "Paid", refunded: "Refunded", closed: "Not finished" };
 
 /**
  * One of the family's dues payments, where the service's page brings a parent back
@@ -30,21 +33,15 @@ export default async function DuesPaymentPage({ params }: { params: Promise<{ pa
   return (
     <main className="wrap single">
       <PageHeader back={{ href: "/season", label: "Back to Season" }} title="Your payment" />
-      {payment.state === "paid" && <Notice tone="done" live="none" title="Paid" titleId="state-h">Thank you. Your payment of {formatMoney(payment.totalCents)} is in.</Notice>}
-      {payment.state === "open" && (
-        <>
-          <Notice tone="info" live="none" title="Checking" titleId="state-h">We&apos;re checking with {service}.</Notice>
-          <PaymentButtons paymentId={payment.id} payUrl={payment.payUrl} service={service} />
-        </>
-      )}
-      {payment.state === "clearing" && <Notice tone="info" live="none">Your bank payment is on its way. This can take a few days.</Notice>}
-      {payment.state === "closed" && (
-        <Notice tone="info" live="none">
-          This payment wasn&apos;t finished, so nothing was charged.
-          {again && <div className="box-foot"><LinkButton href="/season/pay">Pay your dues</LinkButton></div>}
-        </Notice>
-      )}
-      {payment.state === "refunded" && <Notice tone="info" live="none">The club refunded this payment.</Notice>}
+      <StateNotice state={payment.state} tone={payment.state === "paid" ? "done" : "info"} title={TITLES[payment.state]}>
+        {payment.state === "paid" && <>Thank you. Your payment of {formatMoney(payment.totalCents)} is in.</>}
+        {payment.state === "open" && <>We&apos;re checking with {service}.</>}
+        {payment.state === "clearing" && <>Your bank payment is on its way. This can take a few days.</>}
+        {payment.state === "closed" && <>This payment wasn&apos;t finished, so nothing was charged.</>}
+        {payment.state === "refunded" && <>The club refunded this payment.</>}
+        {again && <div className="box-foot"><LinkButton href="/season/pay">Pay your dues</LinkButton></div>}
+      </StateNotice>
+      {payment.state === "open" && <PaymentButtons paymentId={payment.id} payUrl={payment.payUrl} service={service} />}
       <Card title={what} titleId="for-h">
         <List label={what}>
           {payment.lines.map((l) => (

@@ -40,22 +40,25 @@ export type DuesLine = {
 /**
  * Every line of the current season this family still owes, in the season's order: a payment requirement with an amount
  * on it that asks them, not marked paid, not waived, and not yet paid in full online. Null when its record isn't active.
- * In a transaction with `lock`, the requirements are held as they are until it ends.
+ * In a transaction with `lock`, the requirements are held as they are until it ends, taken by id as the season's setup
+ * takes them, so the two never wait on each other.
  */
 export async function duesOwed(familyId: AppFamilyId, tx?: Tx, o: { lock?: boolean } = {}): Promise<DuesLine[] | null> {
   const mine = await sessionFamily(familyId, tx);
   if (!mine) return null;
-  const read = (tx ?? db).select({ r: requirement }).from(requirement).innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId))
+  const read = (tx ?? db).select({ r: requirement, step: { position: seasonStep.position, at: seasonStep.createdAt } }).from(requirement).innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId))
     .where(and(eq(season.isCurrent, true), eq(requirement.kind, "payment"), isNotNull(requirement.owedCents)))
-    .orderBy(asc(seasonStep.position), asc(seasonStep.createdAt), asc(requirement.position), asc(requirement.createdAt));
-  const rows = (tx && o.lock ? await read.for("share", { of: requirement }) : await read).map((x) => x.r);
+    .orderBy(asc(requirement.id));
+  const rows = (tx && o.lock ? await read.for("share", { of: requirement }) : await read)
+    .sort((x, y) => x.step.position - y.step.position || x.step.at.getTime() - y.step.at.getTime() || x.r.position - y.r.position || x.r.createdAt.getTime() - y.r.createdAt.getTime()).map((x) => x.r);
   if (rows.length === 0) return [];
   const asked: SubjectsAsked = { families: [mine.familyId], students: mine.students.map((s) => s.id) };
   const ids = rows.map((r) => r.id);
-  const covers = await loadCovers(rows, asked, tx), recorded = await loadRecorded(ids, asked, tx), paid = await paidOnline(ids, asked, tx);
+  // What is under way is read before what is paid: a payment that comes in between the two is then seen by one or both, never by neither.
   const underway = await (tx ?? db).select({ requirementId: duesPaymentLine.requirementId, familyId: duesPaymentLine.familyId, studentId: duesPaymentLine.studentId, paymentId: duesPayment.id, payer: duesPayment.familyId })
     .from(duesPaymentLine).innerJoin(duesPayment, eq(duesPayment.id, duesPaymentLine.paymentId))
     .where(and(inArray(duesPaymentLine.requirementId, ids), eq(duesPaymentLine.underway, true), rowsOf(duesPaymentLine, asked)));
+  const covers = await loadCovers(rows, asked, tx), recorded = await loadRecorded(ids, asked, tx), paid = await paidOnline(ids, asked, tx);
   const settled = new Set(recorded.filter((r) => r.metAt !== null || r.waivedAt !== null).map((r) => pairKey(r.requirementId, r.subjectId)));
   const started = new Map(underway.map((u) => [pairKey(u.requirementId, subjectOf(u)), String(u.payer) === String(mine.familyId) ? u.paymentId : null]));
   const given = new Map(mine.students.map((s) => [String(s.id), firstName(s.name)]));
@@ -76,13 +79,20 @@ export async function duesOwed(familyId: AppFamilyId, tx?: Tx, o: { lock?: boole
   });
 }
 
+/** What this family can pay online now, for Home and Season, and where their one button goes; `button` is null when there is nothing to pay or see. */
+export type DuesToPay = { lines: DuesLine[]; button: { to: "pay" | "payment" | "payments"; href: string } | null };
+
 /**
- * The requirements this family can pay online now, for the one "Pay your dues" button on Home and on Season; empty when
- * no service takes dues. One with the family's own payment under way counts: the page has the way to it.
+ * The lines behind the one button on Home and on Season; none when no service takes dues. One with the family's own
+ * payment under way counts: while something else can be paid the button is the way to pay it, and once everything left
+ * is being paid it is the way to that payment.
  */
-export async function duesToPay(familyId: AppFamilyId): Promise<ReadonlySet<string>> {
-  if (!(await duesTakenOn())) return new Set();
-  return new Set(((await duesOwed(familyId)) ?? []).filter((l) => !l.held).map((l) => l.requirementId));
+export async function duesToPay(familyId: AppFamilyId): Promise<DuesToPay> {
+  const lines = (await duesTakenOn()) ? ((await duesOwed(familyId)) ?? []).filter((l) => !l.held) : [];
+  const under = [...new Set(lines.flatMap((l) => l.startedId ?? []))];
+  const button = lines.some((l) => l.startedId === null) ? { to: "pay" as const, href: "/season/pay" }
+    : under.length === 0 ? null : under.length === 1 ? { to: "payment" as const, href: `/season/pay/${under[0]}` } : { to: "payments" as const, href: "/season/pay" };
+  return { lines, button };
 }
 
 /** What the page showed, as one short word: the service and each line with what is left on it. A payment for anything else is refused. */

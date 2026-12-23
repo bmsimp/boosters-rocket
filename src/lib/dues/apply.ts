@@ -13,7 +13,7 @@ import type { DuesPaymentStanding } from "@/plugins/types";
 const SYSTEM: Actor = { door: "system", id: null, label: "dues" };
 type Row = typeof duesPayment.$inferSelect;
 /** Who closed it and why, when a person did or its page was never made. */
-export type ClosedBy = { actor: Actor; ip: string | null; why: "cancelled" | "no_payment_page" };
+export type ClosedBy = { actor?: Actor; ip?: string | null; why: "cancelled" | "no_payment_page" | "not_paid"; /** Only while no page was kept for it: one kept since can be paid, so its service is asked instead. */ noPage?: true };
 
 const whole = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 2_147_483_647;
 
@@ -32,7 +32,8 @@ export async function applyDues(paymentId: string, said: DuesPaymentStanding, no
       return true;
     }
     if (said.state === "expired") {
-      if (!live) return false;
+      // Money taken on it is a person's to settle: never closed as if nothing was charged.
+      if (!live || (p.takenCents ?? 0) > 0 || (by?.noPage && p.providerRef !== null)) return false;
       await tx.update(duesPayment).set({ state: "closed", closedAt: now, updatedAt: now }).where(eq(duesPayment.id, p.id));
       await notUnderway(tx, p.id);
       await writeAudit({ actor: by?.actor ?? SYSTEM, action: "dues.payment.closed", ...target, ip: by?.ip ?? null, before: { state: p.state }, after: { state: "closed", plugin: p.plugin, why: by?.why ?? "not_paid" } }, tx);
@@ -53,7 +54,7 @@ export async function applyDues(paymentId: string, said: DuesPaymentStanding, no
       await tx.update(duesPayment).set({ state: "paid", takenCents: taken, paidAt: now, updatedAt: now }).where(eq(duesPayment.id, p.id));
       await notUnderway(tx, p.id);
       await writeAudit({ actor: SYSTEM, action: "dues.payment.paid", ...target, before: { state: p.state }, after: { state: "paid", plugin: p.plugin, family: String(p.familyId), takenCents: taken } }, tx);
-      await partBack(tx, p, refunded, now);
+      await partBack(tx, p, taken, refunded, now);
       return true;
     }
     if (allBack && (live || p.state === "paid")) {
@@ -62,7 +63,7 @@ export async function applyDues(paymentId: string, said: DuesPaymentStanding, no
       await writeAudit({ actor: SYSTEM, action: "dues.payment.refunded", ...target, before: { state: p.state, refundedCents: p.refundedCents }, after: { state: "refunded", plugin: p.plugin, takenCents: taken, refundedCents: refunded } }, tx);
       return true;
     }
-    return p.state === "paid" ? partBack(tx, p, refunded, now) : false;
+    return p.state === "paid" ? partBack(tx, p, taken, refunded, now) : false;
   });
 }
 
@@ -70,13 +71,14 @@ const notUnderway = (tx: Tx, paymentId: string) => tx.update(duesPaymentLine).se
 
 /**
  * A part of a paid payment given back. With one line it is that line's; with several, nobody has said whose it was, so
- * the lines stand and only the payment keeps the amount, until staff can say (slice D4).
+ * the lines stand and only the payment keeps the amount, until staff can say (slice D4). What was paid over the dues goes
+ * back first, and takes nothing off the line.
  */
-async function partBack(tx: Tx, p: Row, refunded: number, now: Date): Promise<boolean> {
+async function partBack(tx: Tx, p: Row, taken: number, refunded: number, now: Date): Promise<boolean> {
   if (refunded <= p.refundedCents) return false;
   await tx.update(duesPayment).set({ refundedCents: refunded, updatedAt: now }).where(eq(duesPayment.id, p.id));
   const lines = await tx.select({ id: duesPaymentLine.id, cents: duesPaymentLine.cents }).from(duesPaymentLine).where(eq(duesPaymentLine.paymentId, p.id));
-  if (lines.length === 1) await tx.update(duesPaymentLine).set({ refundedCents: Math.min(refunded, lines[0]!.cents) }).where(eq(duesPaymentLine.id, lines[0]!.id));
+  if (lines.length === 1) await tx.update(duesPaymentLine).set({ refundedCents: Math.min(Math.max(p.duesCents - (taken - refunded), 0), lines[0]!.cents) }).where(eq(duesPaymentLine.id, lines[0]!.id));
   await writeAudit({ actor: SYSTEM, action: "dues.payment.refunded", targetType: "dues_payment", targetId: p.id,
     before: { refundedCents: p.refundedCents }, after: { state: "paid", plugin: p.plugin, refundedCents: refunded, lines: lines.length } }, tx);
   return true;

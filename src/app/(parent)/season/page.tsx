@@ -9,6 +9,7 @@ import { getClubSettings } from "@/lib/settings/club";
 import { CalendarDate } from "../../components/calendar-date";
 import { StateWords } from "../../components/state-words";
 import { LinkButton } from "@/app/components/ui";
+import { DuesButton } from "../dues-button";
 import { NotSetUpBox } from "../family-boxes";
 import { RequirementLines } from "../season-parts";
 
@@ -35,7 +36,8 @@ export default async function SeasonPage() {
   const questions = (season?.steps ?? []).flatMap((step) => [step.family, ...step.students.map((s) => s.lines)].flat()).filter((line) => line.kind === "question");
   const canAnswer = questions.some((line) => line.state === "todo" && !isClosed(line.dueOn, season!.today));
   // One button for the family's dues, in the first step that asks for something it can pay online.
-  const payable = season ? await duesToPay(ctx.familyId) : new Set<string>();
+  const dues = season ? await duesToPay(ctx.familyId) : null;
+  const payable = new Set(dues?.lines.map((l) => l.requirementId));
   const payIn = season?.steps.findIndex((step) => [step.family, ...step.students.map((s) => s.lines)].flat().some((line) => line.state === "todo" && payable.has(line.requirementId))) ?? -1;
   return (
     <main className="wrap single season-page">
@@ -65,7 +67,7 @@ export default async function SeasonPage() {
                   {students.map((s) => (
                     <div className="family-reqs" key={String(s.id)}><h3>{s.name}</h3><RequirementLines lines={s.lines} today={season.today} /></div>
                   ))}
-                  {i === payIn && <div className="box-foot"><LinkButton size="lg" href="/season/pay">Pay your dues</LinkButton></div>}
+                  {i === payIn && dues && <DuesButton button={dues.button} />}
                 </section>
               );
             })}

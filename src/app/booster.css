@@ -1214,6 +1214,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .bag-code { margin-block: var(--s4); }
 .bag-code + .list-total { border-radius: var(--shape-l-inc); }
 /* Pay your dues: the total under the lines to tick is a tile of its own, as wide as the fields over it. */
+.pay-dues { max-width: 760px; } /* as wide as a parent page's other cards: its form is what the page holds */
 .pay-dues > .list-total { margin-top: var(--s4); max-width: 520px; border-radius: var(--shape-l-inc); }
 .move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
 .checks.move-locked input { cursor: not-allowed; }
