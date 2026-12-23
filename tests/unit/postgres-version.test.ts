@@ -32,6 +32,9 @@ const COMPOSE_FILES = [
 describe("Postgres's version", () => {
   it(`is ${MAJOR} in every place that names it`, () => {
     const deploy = read("deploy/compose.yml");
+    // One for the unit and integration tests, one for the browser tests.
+    const ciServices = [...read(".github/workflows/ci.yml").matchAll(/services:\s+postgres:\s+image:\s*(\S+)/g)].map((m) => m[1]!);
+    expect(ciServices).toHaveLength(2);
     const named = [
       imageOf(service(read("docker-compose.yml"), "db")),
       imageOf(service(read("docker-compose.poc.yml"), "db")),
@@ -39,7 +42,7 @@ describe("Postgres's version", () => {
       imageOf(service(read("docker-compose.preview.yml"), "db")),
       imageOf(service(deploy, "db")),
       imageOf(service(deploy, "backup")),
-      /services:\s+postgres:\s+image:\s*(\S+)/.exec(read(".github/workflows/ci.yml"))?.[1] ?? "",
+      ...ciServices,
       /services:\s+postgres:\s+image:\s*(\S+)/.exec(read(".github/workflows/focused.yml"))?.[1] ?? "",
       / (postgres:\S+) >\/dev\/null/.exec(read("scripts/smoke-image.sh"))?.[1] ?? "",
     ];
