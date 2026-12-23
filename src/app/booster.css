@@ -758,6 +758,7 @@ main.wrap.single > [data-step-focus] { display: grid; gap: var(--s3); margin-top
 .page-head > div:first-child { min-width: 0; flex: 1 1 20rem; }
 .page-head .page-title { margin-top: 0; }
 .page-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.integration-head .page-actions { column-gap: var(--s4); }
 .page-actions .btn { --btn-press-r: var(--shape-l); min-height: 56px; padding: 0 var(--s5); border-width: 0; margin-inline: 0; outline-offset: 2px; font: var(--title-m); }
 .page-back { margin-bottom: var(--s1); }
 .page-back a, .back-to-settings a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target); color: var(--on-surface-variant); font: var(--label-l); text-decoration: none; }

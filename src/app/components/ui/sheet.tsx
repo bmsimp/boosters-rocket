@@ -195,7 +195,7 @@ const mounted = new Map<string, number>();
  * address, and the page beside it stays usable (its content makes room); below 1600px it is the modal side sheet. Its
  * Close, Esc and Back close it either way.
  */
-export function Drawer({ param, value = "1", label, title, description, variant = "outlined", size, triggerClassName, trigger = true, alsoClear = [], footer, dock = false, children }: {
+export function Drawer({ param, value = "1", label, title, description, variant = "outlined", size, triggerClassName, trigger = true, alsoClear = [], footer, dock = false, busy = false, children }: {
   param: string; value?: string; label: ReactNode; title?: ReactNode; description?: ReactNode;
   variant?: ButtonVariant; size?: ButtonSize; triggerClassName?: string;
   /** False when the Drawer is opened only from elsewhere: a `DrawerLink`, or a link to its address. */
@@ -206,6 +206,8 @@ export function Drawer({ param, value = "1", label, title, description, variant 
   footer?: ReactNode;
   /** From 1600px a pane docked beside the page at the same address, instead of the modal side sheet. */
   dock?: boolean;
+  /** Its press is running: Close, Esc and Cancel wait for the answer. The browser's own Back still closes it. */
+  busy?: boolean;
   children: ReactNode;
 }) {
   const search = useSearchParams();
@@ -230,6 +232,7 @@ export function Drawer({ param, value = "1", label, title, description, variant 
     setAddress("pushState", withParam(searchNow(), param, value, pathname));
   };
   const onClose = () => {
+    if (busy) return;
     if (pushedBy === key) { pushedBy = null; window.history.back(); }
     else setAddress("replaceState", without(searchNow()));
   };
@@ -255,7 +258,7 @@ export function Drawer({ param, value = "1", label, title, description, variant 
     <>
       {trigger && <a id={triggerId} className={buttonClass(variant, size, triggerClassName)} href={href} onClick={onOpen}>{label}</a>}
       <Sheet open={open} onClose={onClose} title={title ?? label} description={description} closeHref={closeHref} returnFocusId={trigger ? triggerId : undefined}
-        footer={footer} dock={dock}>{children}</Sheet>
+        footer={footer} dock={dock} busy={busy}>{children}</Sheet>
     </>
   );
 }

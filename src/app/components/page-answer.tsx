@@ -11,10 +11,11 @@ const FOCUS_WAIT_MS = 5_000;
  * A page's answer, for a press that is gone once it has worked (a row's button, a bulk action, a row's Drawer): drawn
  * under the page's head, where it outlives what was pressed, and taking the focus as any answer does. While a dialog is
  * open the focus is the dialog's, so the answer takes it once that has closed. Put it around the page's own content,
- * after its `PageHeader`'s `head`; a press says its answer with usePageAnswer().
+ * after its `PageHeader`'s `head`; a press says its answer with usePageAnswer(). `first` is the answer of the press that
+ * led here from another page (a record just added), drawn as the page opens until another takes its place.
  */
-export function PageAnswer({ head, children }: { head: ReactNode; children: ReactNode }) {
-  const [answer, setAnswer] = useState<{ done: Done; n: number } | null>(null);
+export function PageAnswer({ head, first, children }: { head: ReactNode; first?: Done; children: ReactNode }) {
+  const [answer, setAnswer] = useState<{ done: Done; n: number } | null>(first ? { done: first, n: 0 } : null);
   const ref = useRef<HTMLDivElement>(null);
   const say = useCallback((done: Done) => setAnswer((old) => ({ done, n: (old?.n ?? 0) + 1 })), []);
   useEffect(() => {
