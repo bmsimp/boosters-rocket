@@ -217,7 +217,7 @@ export async function createGroup(raw: string, o: GroupOp): Promise<Done<{ group
   });
 }
 
-/** Renames a group. Families see the new name on its events at once. */
+/** Renames a group. Families see the new name on its events and messages at once. */
 export async function renameGroup(id: string, raw: string, o: GroupOp): Promise<Done> {
   if (!isUuid(id)) return refuse(GROUP_GONE);
   return db.transaction(async (tx) => {
@@ -228,7 +228,7 @@ export async function renameGroup(id: string, raw: string, o: GroupOp): Promise<
     if (checked.name === g.name) return { ok: true as const, message: "That's its name already, so nothing changed." };
     const [after] = await tx.update(clubGroup).set({ name: checked.name, updatedAt: new Date() }).where(eq(clubGroup.id, g.id)).returning();
     await writeAudit({ actor: o.actor, action: "calendar.group.rename", permission: o.permission, targetType: "club_group", targetId: g.id, ip: o.ip, before: audited(g), after: audited(after!) }, tx);
-    return { ok: true as const, message: `Renamed to ${after!.name}. Families see the new name on its events.` };
+    return { ok: true as const, message: `Renamed to ${after!.name}. Families see the new name on its events and messages.` };
   });
 }
 

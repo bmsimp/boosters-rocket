@@ -80,7 +80,7 @@ describe("staff keep groups of students", () => {
     const id = await made("Drumline");
     await made("Color guard");
     expect(await renameGroupAction(id, "Color Guard")).toEqual({ ok: false, errors: ["There's already a group called Color Guard. Choose another name."] });
-    expect(await renameGroupAction(id, "Drum line")).toEqual({ ok: true, message: "Renamed to Drum line. Families see the new name on its events." });
+    expect(await renameGroupAction(id, "Drum line")).toEqual({ ok: true, message: "Renamed to Drum line. Families see the new name on its events and messages." });
     expect(await renameGroupAction(id, "Drum line")).toEqual({ ok: true, message: "That's its name already, so nothing changed." });
     const rows = await audits("calendar.group.rename");
     expect(rows.map((x) => [x.before, x.after])).toEqual([[{ name: "Drumline", active: true }, { name: "Drum line", active: true }]]);

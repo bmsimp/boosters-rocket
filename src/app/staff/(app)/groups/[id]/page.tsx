@@ -53,7 +53,7 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
   const n = g.members.length;
   const students = `${n} ${n === 1 ? "student" : "students"}`;
   const rename = mayChange && g.active ? (
-    <Drawer param="rename" value={g.id} label="Rename this group" variant="tonal" description="Families see the new name on its events at once.">
+    <Drawer param="rename" value={g.id} label="Rename this group" variant="tonal" description="Families see the new name on its events and messages at once.">
       <GroupNameForm id="rename-group" initial={g.name} label="Save the name" save={renameGroupAction.bind(null, g.id)} />
     </Drawer>
   ) : undefined;
