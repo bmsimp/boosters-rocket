@@ -1664,7 +1664,12 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     for (const name of ["Spirit tee", "Spring concert ticket"]) await page.getByRole("checkbox", { name: new RegExp(name) }).check();
     if (info.project.name === "phone") await page.getByRole("button", { name: /selected · Actions/ }).click();
     await settle(page);
-    await page.screenshot(shot("store-i2-ticked", info.project.name));
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`store-i2-ticked-${scheme}`, info.project.name));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
     await page.getByRole("button", { name: "Retire 2 items" }).click();
     const retire = page.getByRole("dialog", { name: "Retire 2 items?" });
     await expect(retire.getByText(/^Spirit tee is used for Spirit wear package, .*No new invoice for it can be made from the portal\.$/)).toBeVisible();
