@@ -18,7 +18,7 @@ in", as the sign-in release built them; and, for how the portal connects to Quic
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
 for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows), with its sales tax as
 `docs/superpowers/specs/2026-12-22-store-sales-tax-design.md` has it and its shipping as
-`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slice H1); for forms signed in
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slices H1 and H2); for forms signed in
 the portal, `docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10); and, for students' health details,
 `docs/superpowers/specs/2026-12-21-health-details-design.md` (the H rows).
 
@@ -623,8 +623,8 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 
 ### Shipping
 
-`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slice H1 (issue #354). No installed store can charge for
-shipping yet, so a test plugin pays. The staff's sending (H2), Stripe and Square (H3) and QuickBooks (H4) have no rows yet.
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slices H1 (issue #354) and H2 (issue #407). No installed store
+can charge for shipping yet, so a test plugin pays. Stripe and Square (H3) and QuickBooks (H4) have no rows yet.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -634,6 +634,13 @@ shipping yet, so a test plugin pays. The staff's sending (H2), Stripe and Square
 | S.73 | A flat amount an order and the extra for each heavy piece, the server's own; a change since the bag was drawn refuses with the new total (4, 8) | Built | `shipCents()`, `bagStamp()`; `store-shipping.test.ts` "charges the right amount for a %s bag…", "refuses an amount or a choice the family wasn't shown…" |
 | S.74 | The address is kept with the order alone, seen by its own family alone, and gone when the order closes unpaid or 90 days after it was sent or refunded (5, 7) | Built | `store_order_address`, `removeAddressOf()`, `cleanUp()`; `store-shipping.test.ts` "keeps the address with the order alone…", "the family that placed the order, never another…", "at once when the order closes unpaid…", "at once when staff cancel the order", "90 days after the order was sent or refunded…"; `parent-isolation.test.ts` |
 | S.75 | An order to ship is never one to pick up (5) | Built | `shipOf()`, `orderWords()`, the check `store_order_ship`; `store-shipping.test.ts` "an order to ship is never one to pick up" |
+| S.81 | Staff see the paid orders to send with where each goes, still after shipping is turned off, the view audited; the staff home counts them (3, 7) | Built | `showsToShip()`, `addressesToShip()` (`src/lib/store/sending.ts`); `store-sending.test.ts` "lists the paid orders not sent yet…", "stays while orders wait after shipping is turned off…", "is counted on the staff home…" |
+| S.82 | Mark as sent, with a carrier and a number of 8 to 40 letters, digits and spaces, sends the family one email a press; Undo sent sends none (2, 3, 7) | Built | `markSent()`, `undoSent()`, `sendOrderSentMail()` (`src/lib/store/sent-mail.ts`); `store-sending.test.ts` "sends one email for two presses at once…", "puts the order back in To ship and sends nothing…", "checks what it is sent, on the server" |
+| S.83 | An email that doesn't go leaves the order Sent, and staff read "Email not sent" (8) | Built | `emailsNotSent()`; `store-sending.test.ts` "leaves the order Sent and says so…", "waits out an outage…" |
+| S.84 | Staff correct an address before the order is sent; what shipping cost stays (3) | Built | `changeAddress()`; `store-sending.test.ts` "changes where it goes and nothing it cost…", "is refused once the order is sent…" |
+| S.85 | Download addresses, and Shipping and Sent on in Download orders, which never holds an address (3, 7) | Built | `orders/addresses/route.ts`; `store-sending.test.ts` "Download addresses holds each order to send on a line…", "Download orders ends with Shipping and Sent on…" |
+| S.86 | The family reads when it was sent, by whom and its number, linked to USPS, UPS or FedEx alone; no address in any audit row, nor shown to another family (2, 7) | Built | `trackingLink()`; `store-sending.test.ts` "says when, by whom and its number…", "is never another family's…" |
+| S.87 | An order refunded late, its notice missed, leaves To ship, and its address goes as any refunded order's (5) | Built | `readBackOrders()`; `store-sending.test.ts` "is read back while it waits to be sent…" |
 
 ## Students' health details
 

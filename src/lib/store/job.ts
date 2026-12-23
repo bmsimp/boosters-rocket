@@ -5,7 +5,7 @@
 // own store only the read-back runs, for orders paid through the books. Its mark keeps counts and times, for the Health
 // page's store line; never a family, a name or an id.
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storeOrder } from "@/lib/db/schema";
 import type { Plugin } from "@/plugins/types";
@@ -15,6 +15,7 @@ import { syncCatalog } from "./sync";
 import { booksToMoveInto } from "./books-move";
 import { copyPhotos } from "./photo-copy";
 import { readBackOrders } from "./read-back";
+import { toShip } from "./staff";
 import { storeWhere } from "./where";
 
 export const STORE_JOB = "store.read";
@@ -27,15 +28,15 @@ async function due(now: Date): Promise<boolean> {
   return !m?.ranAt || now.getTime() - Date.parse(m.ranAt) >= EVERY_MS;
 }
 
-/** Whether any order still waits on a plugin's payment page: read back even after the store moved or was turned off. */
+/** Whether any order still waits on a plugin's payment page, or to be sent: read back even after the store moved or was turned off. */
 async function anyWaiting(): Promise<boolean> {
-  const [r] = await db.select({ id: storeOrder.id }).from(storeOrder).where(and(eq(storeOrder.state, "waiting"))).limit(1);
+  const [r] = await db.select({ id: storeOrder.id }).from(storeOrder).where(or(eq(storeOrder.state, "waiting"), toShip())).limit(1);
   return Boolean(r);
 }
 
 /**
  * One wake's store job. Answers null when nothing was due: read less than 15 minutes ago, or no store and no order
- * still waiting for payment (an order waiting when the store moved is read back and closed all the same).
+ * still waiting for payment or to be sent (an order waiting when the store moved is read back and closed all the same).
  */
 export async function runStoreJob(now: Date): Promise<{ ok: boolean } | null> {
   if (!(await due(now))) return null;
