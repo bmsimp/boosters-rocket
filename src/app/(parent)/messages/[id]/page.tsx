@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
+import { groupsWords } from "@/lib/groups/words";
 import { openMyMessage } from "@/lib/messages/parent";
 import { Card, LocalTime, PageHeader } from "@/app/components/ui";
 import { ParentVersionView, PostedBy } from "../message-parts";
@@ -11,8 +12,9 @@ export const dynamic = "force-dynamic";
  * One message (spec section 5): its current version in full, its pictures in place and its files listed, who posted
  * it and when, and once edited, "Edited <date>" with Earlier versions, a list of links each to that version in full (`?version=N`, found
  * among this message's own versions; anything else reads the current one). Who edited
- * is not said: only the poster can. The id in the address is untrusted: anything that isn't a message, or is a deleted
- * one, is "not found". Opening it marks it read for this parent alone (openMyMessage()), as the page is drawn.
+ * is not said: only the poster can. A message for groups says "For Drumline" first, naming only the groups this parent's
+ * own students are in. The id in the address is untrusted: anything that isn't a message, is a deleted one, or is for
+ * groups none of their students is in, is "not found". Opening it marks it read for this parent alone (openMyMessage()), as the page is drawn.
  */
 export default async function MessagePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
@@ -26,7 +28,7 @@ export default async function MessagePage({ params, searchParams }: { params: Pr
   return (
     <main className="wrap single">
       <PageHeader title={current!.title} back={{ href: "/messages", label: "Back to Messages" }}
-        lede={<><PostedBy row={m} />{m.editedAt && <> · Edited <LocalTime iso={m.editedAt.toISOString()} dateOnly /></>}</>} />
+        lede={<>{m.forGroups.length > 0 && <>For {groupsWords(m.forGroups.map((name) => ({ name, active: true })))} · </>}<PostedBy row={m} />{m.editedAt && <> · Edited <LocalTime iso={m.editedAt.toISOString()} dateOnly /></>}</>} />
       {shown ? (
         <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />, before it was edited. <a className="link-line" href={`/messages/${id}`}>Read the current version</a></>}>
           <h3 className="message-title">{shown.title}</h3>
