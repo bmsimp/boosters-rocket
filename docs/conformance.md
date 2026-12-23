@@ -832,7 +832,7 @@ service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Squa
 | P.7 | The worker reads payments back every 15 minutes with no store at all, and closes an old one only on the service's word (4, 6) | Built | `src/lib/dues/job.ts`; `dues.test.ts` "the worker reads payments back with no store at all…" |
 | P.8 | The service is chosen in one audited write, beside the store's; no change, and no Disconnect, while a payment isn't finished (4, 6) | Built | `setDuesService()`; `dues.test.ts` "which service takes dues" |
 | P.9 | A requirement, step or season with a dues payment can't be removed (4) | Built | `src/lib/seasons/setup.ts`; `dues.test.ts` "a requirement, step or season with a dues payment…" |
-| P.10 | A payment stays with the family that made it when the student moves; it counts for the student, and the new family never reads that anyone paid (6, the owner 2026-12-23) | Built | `onlineStanding()`; `dues.test.ts` "a student moves to another family" |
+| P.10 | A payment stays with the family that made it when the student moves; it counts for the student, and the new family never reads that anyone paid (6, the owner 2026-12-23) | Built | `partStanding()`; `dues.test.ts` "a student moves to another family" |
 
 ## Groups for messages
 
@@ -868,6 +868,29 @@ are in `tests/integration/message-family.test.ts` unless another is named.
 | MF.8 | Its email says "for your family."; every other email is byte for byte what it was | Built | `src/lib/email-templates/catalog.ts`; `tests/unit/mail-messages.test.ts`, `tests/unit/mail-templates.test.ts` |
 | MF.9 | A staff read is audited with the family before anything is shown; post, edit and delete carry the family's id, and no row what the message says | Built | `src/app/staff/(app)/messages/family-read.ts`; "is for that family, listed and titled by its name…" |
 | MF.10 | An Admin's delete clears the family from the row; staff then read "One family" | Built | `deleteMessage()`; "clears the family from the row, names none after…" |
+
+## Fundraising credit
+
+`docs/superpowers/specs/2026-12-22-fundraising-credit-design.md`, its slice F1 (issue #425). F2, By family, and F3, credit
+memos in QuickBooks, are not built. Tests are in `tests/integration/fundraising.test.ts` ("F") and
+`tests/integration/fundraising-use.test.ts` ("U") unless another is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| FC.1 | Three tables, additive; one live credit for each family or student of a fundraiser, held by the database; kept by the clean-up (4) | Built | `drizzle/0109_fundraising_credit.sql`; `cleanup.test.ts`; F "gives one share when two people press at once" |
+| FC.2 | Off until an Admin turns on Equal shares; By family isn't drawn and is refused (1, 9) | Built | `src/lib/fundraising/setting.ts`; F "the setting" |
+| FC.3 | Everyone active counts in the split, in whole cents; a share may be lowered, never above an even split, and the rest stays with the club (1, 2) | Built | `evenSplit()`, `giveShares()`; F "Give shares"; `tests/unit/fundraising-rules.test.ts` |
+| FC.4 | A fundraiser's total never goes below what was given, and no more is given than was raised (2, 4) | Built | `changeFundraiser()`, `giveSameShare()`; F "can have its total changed…", "is offered to someone who joined since…" |
+| FC.5 | A balance is worked out, never stored, never below zero, and carries to the next season (4, 9) | Built | `creditBalances()`; F "never takes what was used…"; U "uses a balance once when two people press at once…" |
+| FC.6 | Credit comes off a payment for whoever is ticked: the smaller of what is owed and the balance (2) | Built | `applyCredit()`, `comesOff()`; U "takes the smaller of…"; `tests/e2e/fundraising.spec.ts` |
+| FC.7 | Every press is checked against what its page showed, and refused if anything changed (4) | Built | `stampOf()`; U "refuses a changed amount…"; F "is refused when who it counts or the total changed…" |
+| FC.8 | Refused on a line being paid online; a dues payment started at the same moment never pays what credit covered (4) | Built | U "credit and dues paid online" |
+| FC.9 | One rule for what is left, on Home, Season, Pay your dues, reminder emails and the progress page (3, 4) | Built | `leftOn()`, `partStanding()`; U "what is left is one figure…"; `due-reminders.test.ts` "says only what is left once fundraising credit…" |
+| FC.10 | Lowering an amount returns what is over; waiving leaves it; Put it back and Take back return it to the family or the club (2, 4) | Built | `returnExcess()`, `putBack()`, `takeBack()`; U "credit already on a payment"; F "Take back this credit" |
+| FC.11 | A requirement, step or season with credit can't be removed (4) | Built | `creditHeld()`; U "holds its requirement, step and season…" |
+| FC.12 | A parent reads their own family's credit and balance, never another's, the fundraiser's or the club's total; no email; never a donation (3, 7) | Built | `src/lib/fundraising/my-credit.ts`; U "what a parent reads", "a student who moves"; `parent-isolation.test.ts` |
+| FC.13 | `Finance.Credit.ReadWrite` may be given to a role; the setting is an Admin's alone; each action refuses anyone else (5) | Built | F "who may"; `tests/unit/permission-words.test.ts` |
+| FC.14 | Every write audited in its transaction, a row for each family (6) | Built | `ACTION_NAMES`; the audit checks throughout; `tests/unit/audit-actions.test.ts` |
 
 ## What is partly built or missing, and what it would take
 
