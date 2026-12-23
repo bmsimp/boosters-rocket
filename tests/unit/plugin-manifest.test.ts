@@ -117,8 +117,6 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
   });
 
   it("is an item of Settings: a row of the Integrations page, or for a store plugin, Store settings, where its Connect step is drawn", () => {
-    // None yet, for a plugin that brings no page at all (outside calendars, until its slice 2).
-    if (plugin.settings === null) { expect(plugin.pages).toEqual([]); return; }
     const item = SETTINGS_ITEMS.find((i) => i.key === plugin.settings);
     if (plugin.kind === "store" && item?.key === "store") return;
     expect(item?.kind).toBe("integration");
@@ -144,6 +142,14 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
     for (const words of [o.turnOnHint, o.does]) expect(words).toBeTruthy();
     for (const href of [o.href, o.connectHref]) expect(plugin.pages.some((p) => p.path === href && p.door === "staff"), href).toBe(true);
     expect(plugin.slots["signing.service"]).toBeDefined();
+  });
+
+  it("is offered on Integrations with its own words when it is of kind integration", () => {
+    if (plugin.kind !== "integration") { expect(plugin.integration).toBeUndefined(); return; }
+    const o = plugin.integration!;
+    for (const words of [o.inWords, o.turnOnHint, o.does, o.offWords]) expect(words).toBeTruthy();
+    expect(plugin.pages.some((p) => p.path === o.href && p.door === "staff"), o.href).toBe(true);
+    expect(plugin.slots["settings.status"]).toBeDefined();
   });
 
   it("says how a family is added and how one is changed, or neither", () => {

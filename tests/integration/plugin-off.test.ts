@@ -36,6 +36,10 @@ import FamilyBuyoutsPage from "@/app/staff/(app)/roster/[id]/buyouts/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/page";
 import QuickBooksCheckPage from "@/app/staff/(app)/settings/quickbooks/check/page";
+import OutsideCalendarsPage from "@/app/staff/(app)/settings/outside-calendars/page";
+import OutsideCalendarPage from "@/app/staff/(app)/settings/outside-calendars/[id]/page";
+import * as calendarActions from "@/app/staff/(app)/settings/outside-calendars/actions";
+import { AccessDenied } from "@/lib/guards";
 import QuickBooksSwitchPage from "@/app/staff/(app)/settings/quickbooks/switch/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { FAMILY_A, seedTwoFamilies } from "../helpers/parent";
@@ -129,7 +133,7 @@ describe("Settings", () => {
     expect(off).toContain("The accounting system, forms service, mail service and sign-in providers");
     // Find a setting is given the integrations the layout reads this way (the rail draws them only once something is typed).
     // Square's too: the club's store isn't in Square here (the store spec's slice P1).
-    expect(await settingsOff()).toEqual(["quickbooks", "square"]);
+    expect(await settingsOff()).toEqual(["quickbooks", "square", "outside-calendars"]);
     expect(integrationItems({ isAdmin: true, permissions: new Set() }, await settingsOff()).map((i) => i.key)).toEqual(["forms", "mail", "sign-in", "parent-google", "parent-microsoft", "connect"]);
     expect(await renderPage(SettingsPage)).not.toContain("QuickBooks");
   });
@@ -185,5 +189,36 @@ describe("outside calendars", () => {
     expect((await runDueJobs()).ran).toContainEqual({ job: OUTSIDE_CALENDARS_JOB, ok: false });
     expect(outside.asked).toEqual(["https://calendar.example.org/school.ics"]);
     expect((await healthReport()).map((l) => l.key)).toContain("outside_calendars");
+  });
+
+  it("has its pages, actions, Settings item and row while it is on, and none of them while it is off, even for an Admin, asking nothing", async () => {
+    const id = "0b5e4d1c-0000-4000-8000-000000000002", { id: addedBy } = await seedStaff({ email: "third@club.org", admin: true });
+    const sealed = secretBox().seal("https://calendar.example.org/school.ics", addressLabel(id));
+    await db.insert(outsideCalendar).values({ id, name: "School", host: "calendar.example.org", addressCiphertext: sealed.ciphertext, addressKeyId: sealed.keyId, addedBy });
+    const pages = [[OutsideCalendarsPage as Page, {}], [OutsideCalendarPage as Page, { id }]] as const;
+    expect(INSTALLED.find((p) => p.key === "outside-calendars")!.pages.map((p) => p.path)).toEqual(["/staff/settings/outside-calendars", "/staff/settings/outside-calendars/[id]"]);
+    outside.asked = [];
+    for (const [page, params] of pages) expect(await pageOutcome(page, { params })).toEqual({ notFound: true });
+    const typed = { name: "New", address: "https://calendar.example.org/new.ics" };
+    const presses: Record<keyof typeof calendarActions, () => Promise<unknown>> = {
+      addCalendarAction: () => calendarActions.addCalendarAction(typed), changeCalendarAction: () => calendarActions.changeCalendarAction(id, typed), readAgainAction: () => calendarActions.readAgainAction(id),
+      showCalendarAction: () => calendarActions.showCalendarAction(id), stopCalendarAction: () => calendarActions.stopCalendarAction(id), leaveOutAction: () => calendarActions.leaveOutAction(id, "x"),
+      putBackAction: () => calendarActions.putBackAction(id, "x"), removeCalendarAction: () => calendarActions.removeCalendarAction(id),
+    };
+    expect(Object.keys(presses).sort()).toEqual(Object.keys(calendarActions).sort());
+    for (const [name, press] of Object.entries(presses)) await expect(press(), name).rejects.toBeInstanceOf(AccessDenied);
+    expect(outside.asked).toEqual([]);
+    expect(await settingsOff()).toContain("outside-calendars");
+    const off = await renderPage(IntegrationsPage);
+    expect(off).toContain("Turn on outside calendars");
+    expect(off).not.toContain('data-integration="outside-calendars"');
+
+    await db.update(setting).set({ value: ["quickbooks", "outside-calendars"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    for (const [page, params] of pages) expect("notFound" in (await pageOutcome(page, { params }))).toBe(false);
+    expect(await settingsOff()).not.toContain("outside-calendars");
+    const on = await renderPage(IntegrationsPage);
+    expect(on).toContain('data-integration="outside-calendars"');
+    expect(on).not.toContain("Turn on outside calendars");
+    for (const press of Object.values(presses)) expect(await press()).toHaveProperty("ok");
   });
 });

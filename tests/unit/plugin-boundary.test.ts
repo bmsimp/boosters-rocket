@@ -34,6 +34,8 @@ const PLUGIN_ROUTES = [
   // Documenso's (the signing spec, section 5): its settings pages and its webhook.
   "src/app/staff/(app)/settings/forms/",
   "src/app/api/documenso/",
+  // Outside calendars' (its spec, section 4): its settings pages and their presses.
+  "src/app/staff/(app)/settings/outside-calendars/",
   // The Stripe store's (the store spec's slice P2): its stock page and presses.
   "src/app/staff/(app)/store/stripe/",
 ];

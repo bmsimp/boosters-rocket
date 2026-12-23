@@ -1,6 +1,6 @@
 # Outside calendars
 
-What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration`), which reads a school's or another public calendar safely and keeps a copy of its events. The design is `docs/superpowers/specs/2026-12-21-outside-calendars-design.md`. Built so far: slice 1, the reading alone. Nothing in the portal turns it on yet, nothing adds a calendar, and nothing shows on any screen but its Health line while it is on. The rules of `AGENTS.md` still apply.
+What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration`), which reads a school's or another public calendar safely and keeps a copy of its events. The design is `docs/superpowers/specs/2026-12-21-outside-calendars-design.md`. Built so far: the reading (slice 1) and the staff pages (slice 2). No family sees an outside event yet: slice 3 fills the slot `calendar.sources` and draws them. The rules of `AGENTS.md` still apply.
 
 ## The address (`address.ts`) and the fetch (`fetch.ts`)
 
@@ -9,7 +9,7 @@ What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration
 - `publicOnly()` is the `lookup` handed to `node:https`, so the address checked is the one connected to and there is no second lookup. One address that `isPublicAddress()` refuses refuses them all. Never move this check out of the connection, and never use the built-in `fetch` here: it has no such option.
 - Redirects are followed by our own code, at most 3. The limits: 2 MB, counted as it arrives and as it unpacks, and 15 seconds in all, held by `fetchCalendar()` itself as well as by the connection, since the worker waits for its answer.
 - What goes out is a GET with `user-agent: calendar-reader` and `accept: text/calendar`, and nothing else of ours: no club, portal or family.
-- It answers `{ ok: false, code }`, a short code, never what came back. Slice 2's screens say section 4's words and never which check refused, so the form can't be used to look around the server's network. The code is for Health and the audit log.
+- It answers `{ ok: false, code }`, a short code, never what came back. The staff pages say section 4's words and never which check refused (below), so the form can't be used to look around the server's network. The code is for Health and the audit log.
 
 ## The parse (`parse.ts`, `parse-thread.ts`)
 
@@ -30,23 +30,40 @@ What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration
 
 - `outside_calendar`: the address is sealed (`secretBox()`, under `addressLabel(id)`), since a school's may carry a token; pages, Health and the audit log name the host alone. `failures` and `last_code` go together, by a check.
 - `outside_calendar_event`: a cache. A timed event may have no end, and a title may be empty.
-- `outside_calendar_left_out`: titles staff hide (slice 2).
+- `outside_calendar_left_out`: titles staff hide, whole titles as the copy keeps them.
 - None holds a QuickBooks id, so a change of company clears nothing. All three are in `KEPT_TABLES`; removing a calendar takes the other two's rows with it.
 
 ## The worker's job (`job.ts`, `outside_calendars.read`)
 
 - Only while the plugin is on. One calendar at each wake, the one waiting longest, so a slow site holds the other jobs up by one read at most. Every calendar added is read, shown or not.
 - Due 6 hours after a good read; after a failure in 1 hour, then 6, then once a day until it works.
-- `begin()` marks the row and counts the read as failed (`interrupted`) before anything is asked, so a read that took the app down with it waits longer each time, and two wakes at once make one read. Only the read that marked the row finishes it, and only for the address it read. Slice 2: changing an address must set `tried_at` null, `failures` 0 and `last_code` null, or the new one waits out the old one's failure.
+- `begin()` marks the row and counts the read as failed (`interrupted`) before anything is asked, so a read that took the app down with it waits longer each time, and two wakes at once make one read. Only the read that marked the row finishes it, and only for the address it read. Changing an address (`changeCalendar()`) sets `tried_at` null, `failures` 0 and `last_code` null, or the new one would wait out the old one's failure.
 - A copy is replaced whole in one transaction, by a file read to its end. Any failure leaves the last good copy.
-- Not audited (`NOT_AUDITED` in `tests/unit/audit-rows.test.ts`): the Health line holds the reads. What staff do to a calendar is audited, `outside_calendar.*`, from slice 2.
+- Not audited (`NOT_AUDITED` in `tests/unit/audit-rows.test.ts`): the Health line holds the reads. What staff do to a calendar is audited, `outside_calendar.*`.
+
+## On and off (`src/lib/settings/turn-integration.ts`)
+
+- `turnOnIntegration()` and `turnOffIntegration()` are the core's, for any plugin of kind `integration`: they add and remove its key in `plugins.on` under that row's lock, audited `plugins.integration.on` and `.off`, with `Settings.Integrations.ReadWrite`. On is a row of Integrations' Calendars kind; off is on the plugin's own page. Off keeps every row.
+- Integrations draws the manifest's `integration` (its words and its page's address). The Calendars kind is for outside calendars: a second plugin of kind `integration` that isn't a calendar needs a kind of its own there.
+
+## The staff pages and presses (`staff.ts`; `/staff/settings/outside-calendars` and `/[id]`)
+
+- Admin only (`Settings.OutsideCalendars.ReadWrite`). They name no family, so opening one isn't audited. The saved address is never sent to a page: the Change Drawer names its host, and a new address is typed whole.
+- **A press that reads** (Find its events, Read it again) asks at once, outside any transaction, through `readAddress()` or `readCalendar()` in `job.ts`, then saves in one transaction with its audit row. `ask()` checks the address first (`googleFile()` turns a Google calendar's web page, `embed?src=`, plain or in base64, into its public file; `checkAddress()`), counts the press, then asks. An address refused as typed costs nothing and asks nothing.
+- **Refusals.** An address refused as typed gets its own words (`TYPED`). Once anything was asked, every code of the fetch gets the same sentence, whichever check it was; only what the file was (not a calendar, too big, too many events) is told apart (`ASKED`). A new code falls to the common sentence. The code itself goes to the audit log, `outside_calendar.refused`, with the host.
+- **Limits** (`rate-limit.ts`): `outside_calendar_read`, once a minute by the calendar's id, and `outside_calendar_reads_club`, 20 an hour. A new calendar has no id yet, so Add counts against the club's alone. `CALENDARS_MAX` is 10, counted under an advisory lock.
+- **Change this calendar**: with no address typed, the name alone, asking nothing. A new address is read before it is saved, so families keep the old copy until it works. Nothing is saved when the address was changed meanwhile.
+- **Read it again** is the worker's own read (`readCalendar()`), so a failure counts as the worker's does and the last good copy stays. Not audited, as the worker's isn't.
+- **Leave out** goes by the whole title within one calendar, so it covers the events later reads bring. The page counts the others still to come with that title.
+- Only a calendar that isn't shown can be removed; Stop showing keeps it, its copy and its left-out titles.
+- The page shows the events from today on, 50 at a time (`?page=`).
 
 ## Health (`health.ts`)
 
-- One line while the plugin is on: how many calendars were read in the last 6 hours (with a few minutes' grace for a turn), and in its notes each calendar whose last read failed, by name and host, with why in words and what to do (`WORDS`; the runbook's list is headed by the same words, so change both). It needs attention only when a calendar families see hasn't been read for 48 hours. `docs/runbooks/health-warnings.md` says what to do.
+- One line while the plugin is on: how many calendars were read in the last 6 hours (with a few minutes' grace for a turn), and in its notes each calendar whose last read failed, by name and host, with why in words and what to do (`WORDS`; the runbook's list is headed by the same words, so change both). It needs attention only when a calendar families see hasn't been read for 48 hours (`isLate()`, which is also the staff pages' "Can't be read": one rule, never two), and then leads to that calendar's page, or to the list when there are several. `docs/runbooks/health-warnings.md` says what to do.
 
 ## Who may import what
 
-- `fetch.ts`, `parse.ts`, `job.ts` and `health.ts` are staff and worker only (`STAFF_ONLY_IMPORTS`): a parent opening a page asks the outside nothing. Slice 3's reader of the copy will be parent code of its own.
+- `fetch.ts`, `parse.ts`, `job.ts`, `health.ts` and `staff.ts` are staff and worker only (`STAFF_ONLY_IMPORTS`): a parent opening a page asks the outside nothing. Slice 3's reader of the copy will be parent code of its own.
 - The permission is `Settings.OutsideCalendars.ReadWrite`, Admin-only and the plugin's own.
-- The manifest's `settings` is null until slice 2 gives the plugin its page (`tests/unit/plugin-manifest.test.ts` allows that only for a plugin with no page).
+- `limits.ts` is pure, so the client forms may import it.

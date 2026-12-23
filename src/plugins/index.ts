@@ -8,7 +8,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import type { Permission } from "@/lib/permissions/registry";
-import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type AccountingOffer, type BooksNouns, type ConnectHolds, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends, type SigningOffer } from "./types";
+import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type AccountingOffer, type BooksNouns, type ConnectHolds, type IntegrationOffer, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends, type SigningOffer } from "./types";
 import { documenso } from "./documenso/plugin";
 import { outsideCalendars } from "./outside-calendars/plugin";
 import { quickbooks } from "./quickbooks/plugin";
@@ -82,6 +82,10 @@ export async function signingProvider(tx?: Tx, o: Hold = {}): Promise<Plugin | n
 /** The installed signing services, on or not, with how Integrations draws each. */
 export const signingPlugins = (): (Plugin & { signing: SigningOffer })[] =>
   INSTALLED.filter((p): p is Plugin & { signing: SigningOffer } => p.kind === "signing" && p.signing !== undefined);
+
+/** The installed plugins of kind "integration", on or not, with how Integrations draws each. Any number are on at a time. */
+export const integrationPlugins = (): (Plugin & { integration: IntegrationOffer })[] =>
+  INSTALLED.filter((p): p is Plugin & { integration: IntegrationOffer } => p.kind === "integration" && p.integration !== undefined);
 
 /** An installed plugin by its key, on or not (its words and actions read the same either way), or null. */
 export const installedPlugin = (key: string): Plugin | null => INSTALLED.find((p) => p.key === key) ?? null;

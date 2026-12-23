@@ -493,6 +493,20 @@ export type SigningOffer = {
   connectHref: string;
 };
 
+/** How a plugin of kind "integration" is offered and listed on Integrations, in its own words, with its own page. */
+export type IntegrationOffer = {
+  /** Its name inside a sentence or a button: "outside calendars". */
+  inWords: string;
+  /** Beside its Turn on button, while it is off. */
+  turnOnHint: string;
+  /** What the portal does with it: its row once it is on. */
+  does: string;
+  /** Its own Settings page, where an Admin goes once it is turned on. */
+  href: string;
+  /** Said on Integrations once it was turned off, when its page is gone. */
+  offWords: string;
+};
+
 /**
  * The places on core screens a plugin fills (section 3, "Slots"). Each takes only what the core gives it. A slot no
  * plugin fills draws nothing, or, where the core has a way of its own, takes the core's. They join here in the slices
@@ -823,6 +837,8 @@ export type Plugin = {
   offer?: AccountingOffer;
   /** Signing only: how Integrations and Settings list it among the signing services a club may choose. */
   signing?: SigningOffer;
+  /** Kind "integration" only: how Integrations and Settings list it. */
+  integration?: IntegrationOffer;
   permissions: readonly PluginPermission[];
   /** Action -> words, as ACTION_NAMES (src/lib/audit/actions.ts) holds them. */
   auditActions: Readonly<Record<string, string>>;
