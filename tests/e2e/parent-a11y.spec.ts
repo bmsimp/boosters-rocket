@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
 import { IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
 import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
-import { addressOf, isDynamic, parentRoutes } from "./parent-routes";
+import { addressOf, isDynamic, NOT_FOUND_IN_THE_SEED, parentRoutes } from "./parent-routes";
 import { PARAMS } from "./parent-params";
 import { MIN_TARGET, focusStop, layoutProblems } from "./a11y-checks";
 import { mintZeldaLink, NO_SUCH_LINK, removeZeldaLinks, resetPasskeyOffer, takeZeldaPassword, type LinkPurpose } from "./signin-links";
@@ -85,7 +85,7 @@ type AppState = "setup" | "codes" | "on" | "asked";
 function parentTargets(): Target[] {
   return parentRoutes().map((route) => {
     const params = isDynamic(route) ? PARAMS[route]?.own : undefined;
-    return { label: route, address: isDynamic(route) && params ? addressOf(route, params) : route, signedIn: true };
+    return { label: route, address: isDynamic(route) && params ? addressOf(route, params) : route, signedIn: true, ...(route in NOT_FOUND_IN_THE_SEED ? { status: 404 } : {}) };
   });
 }
 

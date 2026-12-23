@@ -1,3 +1,4 @@
+import { seedConnectedAccount } from "./connected-accounts";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { familyMoney, parent, parentAuthAccount, parentAuthSession, parentAuthUser, requirement, setting, type StoredInvoice } from "@/lib/db/schema";
@@ -20,6 +21,7 @@ import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar
 import { seedClubFile } from "./club-files";
 import { askGroups } from "./groups";
 import { seedTwoFamilyStore, type FamilyStore } from "./store";
+import { seedTwoFamilyDues, type FamilyDues } from "./dues";
 import { seedTwoFamilyGuardianRequests, type FamilyGuardianRequests } from "./guardian-requests";
 import { detailsOf, healthSwitchedOn, seedHealth } from "./student-health";
 
@@ -76,6 +78,8 @@ export type SeededParent = {
   calendar?: FamilyCalendar & { everyoneId: string };
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
   store?: FamilyStore;
+  /** With seedTwoFamilies(): this family's own fee, part of it paid online, and that payment (tests/helpers/dues.ts). */
+  dues?: FamilyDues;
   /** With seedTwoFamilies(): this parent's requests for another guardian, one waiting and one declined with a note for staff (tests/helpers/guardian-requests.ts). */
   requests?: FamilyGuardianRequests;
   /** With seedTwoFamilies(): the club keeps health details, and this family has added every student's: the first one's id and what its page shows, and every string of the family's, which no other page may show. */
@@ -258,6 +262,12 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
     await db.update(parentAuthSession).set({ deviceId: device.id }).where(eq(parentAuthSession.id, p.identity.sessionId));
     p.markers.push(device.id, device.token);
   }
+  // Each parent has a Google account connected: the address it showed, which their sign-in settings list, and its fixed id,
+  // which no page ever holds, are their markers.
+  for (const [p, word] of [[a, "quillfeather"], [b, "wrenhallow"]] as const) {
+    const account = await seedConnectedAccount(p.identity.parentId, { accountId: `google-sub-${word}`, shownEmail: `${word}.outside@example.net` });
+    p.markers.push(account.accountId, account.shownEmail);
+  }
   // Each parent has asked to change their sign-in address: the new address and the link's token are their markers.
   const emails = await seedTwoFamilyEmailChanges(a, b);
   a.emailChange = emails.a; a.markers.push(...emails.a.markers);
@@ -310,6 +320,11 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
   a.store = store.a; a.markers.push(...store.a.markers); a.season.staffOnly.push(...store.a.staffOnly);
   b.store = store.b; b.markers.push(...store.b.markers); b.season.staffOnly.push(...store.b.staffOnly);
+  // Dues paid online: a fee of each family's own, part of it paid. Its title, its payment and the amounts are its family's.
+  const duesOf = (p: SeededParent) => ({ familyId: p.identity.familyId, parentId: p.identity.parentId, groupId: p.calendar!.groupId, student: p.spec.students[0]! });
+  const dues = await seedTwoFamilyDues(seasons.season.stepIds["Wrap-up"]!, duesOf(a), duesOf(b));
+  a.dues = dues.a; a.markers.push(...dues.a.markers); a.season.page.push(dues.a.title);
+  b.dues = dues.b; b.markers.push(...dues.b.markers); b.season.page.push(dues.b.title);
   // Each parent has asked the club to add another guardian: one ask waits, one was declined with a note for staff.
   const requests = await seedTwoFamilyGuardianRequests(a.identity, b.identity, messages.staffId);
   a.requests = requests.a; a.markers.push(...requests.a.markers); a.season.staffOnly.push(...requests.a.staffOnly);

@@ -283,6 +283,7 @@ describe("invariant 4: the public pages show no family data", () => {
         const outcome = await pageOutcome(Page, { params: { token } });
         if (!("html" in outcome)) expect.fail(`the page did not render for a visitor with no session: ${JSON.stringify(outcome)}`);
         expect(outcome.html.includes(STAFF_SIGNIN_COPY.addPasskey), "a passkey is offered only for a live link").toBe(form);
+        expect(outcome.html.includes(STAFF_SIGNIN_COPY.usePassword), "a password is offered only for a live link").toBe(form);
         const text = outcome.html.toLowerCase();
         expect([...markers(), "pat.new", "newcomer"].filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
       }

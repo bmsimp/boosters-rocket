@@ -101,9 +101,11 @@ export type RecordSends = {
 };
 
 /**
- * A plugin's kind. One plugin of kind "accounting" is on at a time, one of kind "store" (where the club's store is:
- * docs/superpowers/specs/2026-11-29-store-plugin-design.md) and one of kind "signing" (an outside system that shows and
- * seals a document: docs/superpowers/specs/2026-12-21-signing-design.md, section 5); "integration" makes room for later ones.
+ * A plugin's kind. One plugin of kind "accounting" is on at a time, and one of kind "signing" (an outside system that
+ * shows and seals a document: docs/superpowers/specs/2026-12-21-signing-design.md, section 5). One of kind "store" is on
+ * while the club's store is there (docs/superpowers/specs/2026-11-29-store-plugin-design.md) or families pay their dues
+ * on it (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md, section 4), so two may be on, one for each;
+ * "integration" makes room for later ones.
  */
 export type PluginKind = "accounting" | "integration" | "store" | "signing";
 
@@ -381,6 +383,22 @@ export type StoreItemProduct = { value: string; label: string; active: boolean }
  */
 export type StorePortalLink = { product: string; name: string; description: string; category: string | null; sold: boolean; unsold: "missing" | "inactive" | "kind" | "price" | "name" | null };
 
+/**
+ * A dues payment as the core hands it to the payment service (the slot `dues.checkout`): the reference to carry (the
+ * payment's id), its lines (what each is for, a student's first name in it, and its cents), the online fee as a line of
+ * its own (0 for none), the total, and where the payment page sends the family back. Never a family id, a name of the
+ * family or an email: the parent types their own on the payment page.
+ */
+export type DuesCheckout = { reference: string; lines: readonly { title: string; cents: number }[]; feeCents: number; totalCents: number; returnUrl: string };
+/** The payment page and the service's own id for the payment, or why there is none, in words. */
+export type DuesCheckoutAnswer = { ok: true; url: string; providerRef: string } | { ok: false; words: string };
+/**
+ * Where a dues payment stands at its service. `clearing`: a bank payment on its way, which can still fail. `paid` and
+ * `refunded` carry the cents it took and gave back since: less taken than the total is never read as paid, and `refunded`
+ * is all of it given back (a part given back is `paid` with `refundedCents`). `expired`: closed, and nothing can be paid on it.
+ */
+export type DuesPaymentStanding = { state: "open" } | { state: "clearing" } | { state: "expired" } | { state: "paid" | "refunded"; takenCents: number; refundedCents: number };
+
 /** Where an order stands at its source: paid, refunded after paying, given up (expired or cancelled there), or still open. */
 export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
 /**
@@ -491,6 +509,20 @@ export type SigningOffer = {
   href: string;
   /** Where an Admin goes to connect it, once it is turned on. */
   connectHref: string;
+};
+
+/** How a plugin of kind "integration" is offered and listed on Integrations, in its own words, with its own page. */
+export type IntegrationOffer = {
+  /** Its name inside a sentence or a button: "outside calendars". */
+  inWords: string;
+  /** Beside its Turn on button, while it is off. */
+  turnOnHint: string;
+  /** What the portal does with it: its row once it is on. */
+  does: string;
+  /** Its own Settings page, where an Admin goes once it is turned on. */
+  href: string;
+  /** Said on Integrations once it was turned off, when its page is gone. */
+  offWords: string;
 };
 
 /**
@@ -770,6 +802,18 @@ export type Slots = {
     verify(body: string, headers: Headers): Promise<string[] | null>;
   };
   /**
+   * Families pay their dues on this service's own page (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md,
+   * section 4): `begin` makes one page for the whole payment, or refuses in words. Key the request on the reference, so a
+   * retry makes no second page. Only a plugin that fills this and `dues.payments` can be chosen for dues (`dues.service`).
+   */
+  "dues.checkout": { begin(payment: DuesCheckout): Promise<DuesCheckoutAnswer> };
+  /**
+   * Where dues payments stand, asked of the service again by its own ids: it answers only for payments the portal made
+   * on the account connected now, and leaves out any other. `cancel` is true only when the payment can no longer be paid
+   * and nothing is paid or on its way: the core closes it on that word.
+   */
+  "dues.payments": { states(refs: readonly string[]): Promise<Map<string, DuesPaymentStanding>>; cancel(ref: string): Promise<boolean> };
+  /**
    * Connecting the source (the store spec, section 3): whether it is connected, with the account's name as the source
    * gives it (text only), and the step drawn on Store settings under the choice (Connect, or the connection with
    * Disconnect). A server component, given only whether the person may change it.
@@ -823,6 +867,8 @@ export type Plugin = {
   offer?: AccountingOffer;
   /** Signing only: how Integrations and Settings list it among the signing services a club may choose. */
   signing?: SigningOffer;
+  /** Kind "integration" only: how Integrations and Settings list it. */
+  integration?: IntegrationOffer;
   permissions: readonly PluginPermission[];
   /** Action -> words, as ACTION_NAMES (src/lib/audit/actions.ts) holds them. */
   auditActions: Readonly<Record<string, string>>;

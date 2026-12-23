@@ -114,10 +114,10 @@ beforeEach(async () => {
 describe("an Admin's reset of a parent's sign-in", () => {
   it("removes everything the person signs in with, leaves one unused set-up link, and counts each in its audit row", async () => {
     const ana = await seedAnaWithEverything();
-    expect(await signinHeld(ana.id)).toEqual({ password: true, passkeys: 2, app: true, backupCodes: 10, devices: 2, sessions: 2 });
+    expect(await signinHeld(ana.id)).toEqual({ password: true, passkeys: 2, app: true, backupCodes: 10, devices: 2, sessions: 2, accounts: [] });
     expect(await resetSignin(ana.id, asked, ADMIN)).toEqual({ ok: true, to: "ana@example.com", mailed: true });
     expect(await held(ana)).toEqual({ passwords: 0, apps: 0, backupCodes: 0, passkeys: 0, devices: 0, sessions: 0, codes: 0, links: ["setup"], requests: 0 });
-    expect(await signinHeld(ana.id)).toEqual({ password: false, passkeys: 0, app: false, backupCodes: 0, devices: 0, sessions: 0 });
+    expect(await signinHeld(ana.id)).toEqual({ password: false, passkeys: 0, app: false, backupCodes: 0, devices: 0, sessions: 0, accounts: [] });
     const [row] = await audits("parent.signin.reset");
     expect(row).toMatchObject({ door: "staff", actorId: ADMIN.actor.id, actorLabel: "ada@club.org", permission: "Parents.SignInReset.ReadWrite", targetType: "parent", targetId: ana.id, ip: IP,
       before: { password: true, passkeys: 2, app: true, backupCodes: 10, devices: 2, sessions: 2 } });

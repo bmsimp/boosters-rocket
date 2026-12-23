@@ -2,9 +2,10 @@
 import { revalidatePath } from "next/cache";
 import { staffAction } from "@/lib/guards";
 import { PAYMENTS_PERMISSION, setPaymentsByHand } from "@/lib/settings/payments";
-import { accountingOn, accountingPlugins, signingPlugins } from "@/plugins";
+import { accountingOn, accountingPlugins, integrationPlugins, signingPlugins } from "@/plugins";
 import { TURN_ON_PERMISSION, turnOnAccounting } from "@/lib/settings/turn-on";
 import { TURN_OFF_PERMISSION, turnOffAccounting } from "@/lib/settings/turn-off";
+import { turnOffIntegration, turnOnIntegration } from "@/lib/settings/turn-integration";
 import { turnOffSigning, turnOffSigningAnyway, turnOnSigning } from "@/lib/settings/turn-signing";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -89,4 +90,24 @@ export const turnOffSigningAnywayAction = staffAction(TURN_OFF_PERMISSION, async
   if (!r.ok) return r;
   revalidatePath("/", "layout");
   return { ok: true, message: `${r.name} is off.`, next: `/staff/settings/integrations?was=${plugin.key}` };
+});
+
+/** Turns on an installed plugin of kind "integration" (outside calendars), Admin only; the person is then sent to its page. */
+export const turnOnIntegrationAction = staffAction(TURN_ON_PERMISSION, async (ctx, key: unknown): Promise<Done & { next?: string }> => {
+  const plugin = integrationPlugins().find((p) => p.key === key);
+  if (!plugin) return NOT_FROM_PAGE;
+  const r = await turnOnIntegration(plugin.key, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
+  if (!r.ok) return r;
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${plugin.name}: on.`, next: plugin.integration.href };
+});
+
+/** Turns one off, Admin only, from its own page's dialog. Its page is then Not found, so the person is sent to Integrations (`next`), which says it is off. */
+export const turnOffIntegrationAction = staffAction(TURN_OFF_PERMISSION, async (ctx, key: unknown): Promise<Done & { next?: string }> => {
+  const plugin = integrationPlugins().find((p) => p.key === key);
+  if (!plugin) return NOT_FROM_PAGE;
+  const r = await turnOffIntegration(plugin.key, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
+  if (!r.ok) return r;
+  revalidatePath("/", "layout");
+  return { ok: true, message: plugin.integration.offWords, next: `/staff/settings/integrations?was=${plugin.key}` };
 });

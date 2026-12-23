@@ -147,7 +147,8 @@ referrer, no club or portal name, nothing about a family, and nothing kept from 
 sees the server's own IP address, as any site it calls does.
 
 **What staff are told**: section 4's words, never what came back and never which check refused it, so the form can't be
-used to look around the server's network. The reason is kept as a short code for Health and the audit log.
+used to look around the server's network. The reason is kept as a short code for Health. The audit log
+keeps one general reason for them all (the owner's decision of 2026-12-23).
 
 ## 6. Reading the file safely
 

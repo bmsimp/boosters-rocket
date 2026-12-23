@@ -11,6 +11,8 @@ import { finishParentSignin } from "./parent-signin-finish";
 import { clearPendingStep, pendingStepEnd, readDeviceToken, readPendingStep, setPendingStep, type PendingStep } from "./parent-signin-step";
 import { verifyAssertion, verifyRegistration } from "./passkey-check";
 import { addMyPasskey, mayAddPasskey, type Adder } from "@/lib/parents/passkey-settings";
+import type { AccountProvider } from "@/lib/parents/account-providers";
+import { finishAccountTrip, startAccountTrip } from "./parent-account-trip";
 import { provePasskeyAgain } from "@/lib/parents/asking-again";
 
 /** The passkey library's challenge, the one library path the door leaves open that writes a row (parent-auth.ts). */
@@ -71,6 +73,22 @@ async function finishSecondStep(ctx: GenericEndpointContext, step: PendingStep, 
   if (!done.ok) clearPendingStep(ctx);
   return done.ok ? { ok: true as const, next: done.next } : REJECTED;
 }
+
+/**
+ * Connecting a parent's own Google or Microsoft account (the spec of 2026-12-21, slice 2; parent-account-trip.ts), for the
+ * session the request carries and no other. The press answers the address to go to and sets the round trip's cookie; the
+ * return is a plain page load, so it always answers a redirect. Neither makes a session.
+ */
+const accountStart = (provider: AccountProvider) => createAuthEndpoint(`/portal-account/${provider}/start`, { method: "POST" }, async (ctx) =>
+  ctx.json(await startAccountTrip(ctx, adderOf(await getSessionFromCtx(ctx).catch(() => null) as LibrarySession), provider, ipOf(ctx))));
+const accountReturn = (provider: AccountProvider) => createAuthEndpoint(`/portal-account/${provider}`, {
+  method: "GET", query: z.looseObject({}).optional(),
+}, async (ctx) => {
+  const who = adderOf(await getSessionFromCtx(ctx).catch(() => null) as LibrarySession);
+  const to = await finishAccountTrip(ctx, who, provider, ctx.query ?? {}, ipOf(ctx));
+  ctx.setHeader("cache-control", "no-store");
+  throw ctx.redirect(to);
+});
 
 /**
  * The portal's parent door (spec §1, and the sign-in release, slice SI-3b). A sign-in is the address and the password,
@@ -271,6 +289,10 @@ export const parentCodePlugin = () => ({
       const r = await provePasskeyAgain(who, ctx.body.response, (assertion) => verifyAssertion(headers, assertion), ipOf(ctx));
       return ctx.json(r.ok ? { ok: true } : { ok: false, error: r.error });
     }),
+    portalGoogleStart: accountStart("google"),
+    portalGoogleReturn: accountReturn("google"),
+    portalMicrosoftStart: accountStart("microsoft"),
+    portalMicrosoftReturn: accountReturn("microsoft"),
     // A set-up link's sign-in (the sign-in release, slice SI-3a): the link form's action has set the password and holds
     // the proof of what it spent (choosePasswordFromLink(), password-set.ts), and finishes the sign-in here, through the
     // same finish, by auth.api from portal code (signInFromLink(), parent-link-signin.ts). Server only: it has no path,

@@ -1,6 +1,9 @@
 import { requireParentPage } from "@/lib/guards";
 import { loadMySignin } from "@/lib/parents/signin-settings";
-import { SIGNIN_SETTINGS_COPY as COPY, howYouSignIn } from "@/lib/parents/signin-settings-copy";
+import { ACCOUNT_NAMES, isAccountOutcome, type AccountOutcome, type AccountProvider } from "@/lib/parents/account-providers";
+import type { MyAccount } from "@/lib/parents/connected-accounts";
+import { ACCOUNT_COPY, SIGNIN_SETTINGS_COPY as COPY, accountOutcomeWords, howYouSignIn } from "@/lib/parents/signin-settings-copy";
+import { AccountsBox } from "./accounts-box";
 import { AskAgain, ChangePasswordForm, RememberedDevices, SetupLinkForm, SignInSettingsFrame, SignOutEverywhereForm } from "./signin-forms";
 import { AuthenticatorBox } from "./authenticator-box";
 import { PasskeyBox } from "./passkey-box";
@@ -8,6 +11,20 @@ import { env } from "@/env";
 import { Card, KeyValue, LinkButton, PageHeader } from "../../../components/ui";
 
 export const metadata = { title: "Sign-in settings" };
+
+type Search = Partial<Record<AccountProvider, string | string[]>>;
+/**
+ * What the return from Google or Microsoft left in the address (`?google=refused`), in the card's words, said only while it
+ * agrees with what is stored: the address is anyone's to type, and a return loaded twice says "refused" the second time.
+ */
+function backFrom(accounts: MyAccount[], search: Search): { ok: boolean; words: string } | null {
+  for (const { provider, connected } of accounts) {
+    const outcome: unknown = search[provider];
+    if (!isAccountOutcome(outcome) || (outcome === "connected") !== (connected !== null)) continue;
+    return { ok: outcome === "connected", words: accountOutcomeWords(ACCOUNT_NAMES[provider])[outcome satisfies AccountOutcome] };
+  }
+  return null;
+}
 
 /**
  * A parent's sign-in settings (the sign-in release, slice SI-5a): how they sign in, their password, and signing out
@@ -25,12 +42,13 @@ export const metadata = { title: "Sign-in settings" };
  * that they were saved. APP_URL's origin, where passkeys work, is passed to the forms (no secret).
  * Once a press signs the parent out everywhere, the frame (SignInSettingsFrame) draws its answer in place of every form.
  */
-export default async function SignInSettingsPage() {
+export default async function SignInSettingsPage({ searchParams }: { searchParams?: Promise<Search> }) {
   const ctx = await requireParentPage("/family/sign-in");
   const me = await loadMySignin(ctx);
   // The sentences of how the parent signs in on a new device: the code from their authenticator app, or the code we email.
   const factors = { app: me.app !== null, passkey: me.hasPasskey, strict: me.strict };
   const words = howYouSignIn(factors);
+  const accountSaid = backFrom(me.accounts, (await searchParams) ?? {});
   const portalOrigin = new URL(env.APP_URL).origin;
   // How a parent signs in again after signing out everywhere: with their password; with none yet, after choosing one
   // from "Set up or reset my password"; with none under Strict, where nothing is mailed on request, only with the club.
@@ -59,6 +77,13 @@ export default async function SignInSettingsPage() {
               </AskAgain>
             )}
         </Card>
+        {me.accounts.length > 0 && (
+          <Card title={ACCOUNT_COPY.title(me.accounts.map((a) => ACCOUNT_NAMES[a.provider]))} titleId="accounts-h">
+            {/* Each account is given only its provider, since when, and the address it showed: never the account's id. */}
+            <AccountsBox email={me.email} accounts={me.accounts} said={accountSaid} proved={me.provedRecently} hasPassword={me.hasPassword}
+              passkey={me.hasPasskey} portalOrigin={portalOrigin} />
+          </Card>
+        )}
         <Card title={COPY.everywhereTitle} titleId="everywhere-h">
           <SignOutEverywhereForm then={again.then} next={again.next} signIn={again.signIn} />
         </Card>

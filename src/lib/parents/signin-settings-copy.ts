@@ -2,6 +2,7 @@
 // which /family/email asks too. Plain strings, so the client forms and the actions share them. No imports but the
 // door's own words: the client components use this file.
 import { TOO_MANY_TRIES } from "./signin-copy";
+import type { AccountOutcome } from "./account-providers";
 
 /**
  * What a parent's authenticator app may hold after a set-up that went another way (decision 2 of SI-6b's second read):
@@ -240,6 +241,32 @@ export const SIGNIN_SETTINGS_COPY = {
   /** When the action itself couldn't be reached or threw: try again, nothing about why. */
   failed: "That didn't go through. Please try again in a moment.",
 } as const;
+
+/** The words of a parent's connected Google and Microsoft accounts (the spec of 2026-12-21, slice 2); `name` is "Google" or "Microsoft". */
+export const ACCOUNT_COPY = {
+  /** Named for the rows the card shows: "Google", or "Google and Microsoft". */
+  title: (names: readonly string[]) => names.join(" and "),
+  what: (names: readonly string[]) => `Sign in with ${names.length === 1 ? names[0] : "one of these"} instead of your password.`,
+  connectedSince: "Connected since",
+  notConnected: "Not connected",
+  connect: (name: string) => `Connect ${name}`,
+  connectBusy: (name: string) => `Opening ${name}…`,
+  disconnect: (name: string) => `Disconnect ${name}`,
+  disconnectBusy: "Disconnecting…",
+  disconnected: (name: string) => `${name} is disconnected.`,
+  onlyWayIn: "Choose a password first, so you can still sign in.",
+  /** Before a confirmed change of sign-in email, to a person with one or both connected, in place of the page's own words. */
+  emailChange: (email: string, names: string) => `You sign in with ${email} now. Once you say yes, sign in again with the new address; the club's records update too, and your ${names} will be disconnected.`,
+} as const;
+/** How a round trip ended. The refusal is one sentence whatever the reason: it never says that someone else has the account. */
+export const accountOutcomeWords = (name: string): Record<AccountOutcome, string> => ({
+  connected: `Your ${name} account is connected.`,
+  cancelled: `${name} isn't connected yet. You can try again.`,
+  refused: `We couldn't connect that ${name} account. Try again, or use a different one.`,
+  again: `We need you to show it's you again before connecting ${name}.`,
+});
+/** "Google account", or "Google and Microsoft accounts". */
+export const accountsNamed = (names: readonly string[]) => `${names.join(" and ")} account${names.length === 1 ? "" : "s"}`;
 
 /** Said in place of "Add a passkey" when the page was reached at an address other than APP_URL's origin (slice SI-7b). */
 export const passkeysAddedOnlyAt = (origin: string) => `Passkeys can be added only at ${origin}. Go there to add one.`;

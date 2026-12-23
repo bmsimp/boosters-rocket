@@ -9,13 +9,13 @@ import type { IntegrationRowKey, Status } from "./statuses";
  * The head of an integration's own page, the same on each (the Settings spec, "Integration pages"): the way back to
  * Integrations, the system's mark beside its name, one quiet line, and its status, drawn as the rail and the
  * Integrations rows draw it (StatusDot), so each state has one mark. A page for more than one vendor (Staff sign-in:
- * Microsoft and Google) has no mark: each card names its own. The page below doesn't say the status again.
+ * Microsoft and Google) has no mark: each card names its own. `action` is the page's one main button, after the status. The page below doesn't say the status again.
  */
-export function IntegrationHead({ of, title, lede, status }: { of?: IntegrationRowKey | PluginLogo; title: string; lede: ReactNode; status: Status }) {
+export function IntegrationHead({ of, title, lede, status, action }: { of?: IntegrationRowKey | PluginLogo; title: string; lede: ReactNode; status: Status; action?: ReactNode }) {
   return (
     <PageHeader back={{ href: "/staff/settings/integrations", label: "Integrations" }} className="integration-head"
       title={of ? <><IntegrationLogo of={of} size="head" />{title}</> : title} lede={lede}
-      actions={<StatusDot tone={status.tone} words={status.words} />} />
+      actions={<><StatusDot tone={status.tone} words={status.words} />{action}</>} />
   );
 }
 

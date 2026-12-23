@@ -759,6 +759,7 @@ main.wrap.single > [data-step-focus] { display: grid; gap: var(--s3); margin-top
 .page-head > div:first-child { min-width: 0; flex: 1 1 20rem; }
 .page-head .page-title { margin-top: 0; }
 .page-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.integration-head .page-actions { column-gap: var(--s4); }
 .page-actions .btn { --btn-press-r: var(--shape-l); min-height: 56px; padding: 0 var(--s5); border-width: 0; margin-inline: 0; outline-offset: 2px; font: var(--title-m); }
 .page-back { margin-bottom: var(--s1); }
 .page-back a, .back-to-settings a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target); color: var(--on-surface-variant); font: var(--label-l); text-decoration: none; }
@@ -994,6 +995,7 @@ ul.backup-codes { list-style: none; padding: var(--s3) var(--s4); display: grid;
 /* Signing in and out. */
 .signin { max-width: 440px; margin: 0 auto; padding-top: var(--s7); }
 .signin .btn { width: 100%; margin-top: var(--s3); }
+.signin .btn:not(.btn-lg) { width: calc(100% + 8px); } /* its 4px clear border on each side, so what is drawn is the column's width */
 main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-column home grid */
 .signin [role="status"] { margin-top: var(--s3); }
 .sign-out { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s3); }
@@ -1214,6 +1216,9 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 /* The field for a discount code parts the bag's list from its total, so the total under it is a tile of its own. */
 .bag-code { margin-block: var(--s4); }
 .bag-code + .list-total { border-radius: var(--shape-l-inc); }
+/* Pay your dues: the total under the lines to tick is a tile of its own, as wide as the fields over it. */
+.pay-dues { max-width: 760px; } /* as wide as a parent page's other cards: its form is what the page holds */
+.pay-dues > .list-total { margin-top: var(--s4); max-width: 520px; border-radius: var(--shape-l-inc); }
 .move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
 .checks.move-locked input { cursor: not-allowed; }
 .checks.move-locked label:hover input:not(:focus-visible) { background: transparent; }
@@ -1448,6 +1453,20 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .table .file-actions, .table .file-actions .row-actions { flex-wrap: nowrap; width: max-content; margin-left: auto; }
   .table .file-actions > *, .table .file-actions .btn:not(dialog *) { flex: none; }
 }
+/* Hand out (staff/lent/out): the student's list opens over what is under it, so nothing moves as a name is typed; each
+   choice is a 48px target. The number boxes stand side by side where a label still has room. */
+.combo { position: relative; }
+.combo-pop { position: absolute; z-index: 6; top: calc(100% + var(--s1)); inset-inline: 0; padding: var(--s2) 0; border-radius: var(--shape-m); background: var(--surface-container-high); box-shadow: var(--shadow-3); }
+.combo-pop[hidden], .combo-pop ul[hidden] { display: none; }
+.combo-pop ul { list-style: none; padding: 0; margin: 0; }
+.combo-pop [role="option"] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); min-height: var(--target); padding: var(--s1) var(--s4); font: var(--body-l); cursor: pointer; overflow-wrap: anywhere; }
+.combo-pop [role="option"]:hover { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--surface-container-high)); }
+.combo-pop [role="option"][aria-selected="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
+.combo-pop .combo-more { font: var(--body-m); }
+.combo-note { padding: var(--s2) var(--s4); font: var(--body-m); color: var(--on-surface-variant); }
+.combo-note:empty { display: none; }
+.hand-out-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); align-items: start; gap: var(--s4); }
+.hand-out-left { margin-top: var(--s4); }
 /* A family's students with no books: Choose groups and Change stand side by side from 1400px, and the groups' names wrap
    instead. A long name still wraps inside its Change button, so the table never runs past its card. */
 @media (min-width: 1400px) {

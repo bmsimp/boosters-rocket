@@ -5,7 +5,7 @@ import { listRoles, listStaff } from "@/lib/staff/roles";
 import { readStoredSettings } from "@/lib/parents/settings";
 import { parentProviderSummaries, providerSummaries, type ParentProviderKey, type ProviderSummary } from "@/lib/auth/providers";
 import { mailAttention, mailSummary } from "@/lib/mail/settings";
-import { accountingPlugins, installedPlugin, signingPlugins, signingProvider } from "@/plugins";
+import { accountingPlugins, installedPlugin, integrationPlugins, pluginOn, signingPlugins, signingProvider } from "@/plugins";
 import type { PluginLogo } from "@/plugins/types";
 import { healthReport } from "@/lib/health/report";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
@@ -49,7 +49,7 @@ export function ago(at: Date, now = new Date()): string {
 }
 
 /** The rows of the Integrations page, by the systems they are for. */
-export type IntegrationRowKey = "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "staff-portal" | "parent-google" | "parent-microsoft" | "square" | "connect";
+export type IntegrationRowKey = "documenso" | "mail-graph" | "mail-smtp" | "staff-microsoft" | "staff-google" | "staff-portal" | "parent-google" | "parent-microsoft" | "square" | "outside-calendars" | "connect";
 type RowOf<K> = K & {
   item: string; name: string; does: string; status: Status;
   /** A second label beside the name ("Sandbox"), or null. */
@@ -129,7 +129,7 @@ export const signInRows = cache(async (): Promise<IntegrationRow[]> => {
   };
   return [row("staff-microsoft", saved.find((s) => s.key === "staff-microsoft")), row("staff-google", saved.find((s) => s.key === "staff-google")),
     ...(portal ? [{ key: "staff-portal" as const, item: "sign-in" as const, name: "Portal sign-in", status: { tone: "done" as const, words: "On" }, badge: null,
-      href: "/staff/settings/sign-in#staff-portal", does: "Staff sign in with a passkey kept by the portal.", expires: null }] : [])];
+      href: "/staff/settings/sign-in#staff-portal", does: "Staff sign in with a passkey or a password kept by the portal.", expires: null }] : [])];
 });
 
 /**
@@ -166,6 +166,14 @@ export const storeRow = cache(async (key: "square"): Promise<IntegrationRow | nu
   return { key, item: key, name: p.name, does: "Reads the store's items, sizes and stock; makes a payment page for each order.", status: s, href: `/staff/settings/${key}`, expires: null, badge };
 });
 
+/** Outside calendars' row while the plugin is on: its own words (`integration`), its status its plugin's (slot `settings.status`). */
+export const calendarsRow = cache(async (): Promise<IntegrationRow | null> => {
+  const p = integrationPlugins().find((x) => x.key === "outside-calendars"), status = p?.slots["settings.status"];
+  if (!p || !status || !(await pluginOn(p.key))) return null;
+  const { status: s, badge } = await status(await healthLines());
+  return { key: "outside-calendars", item: "outside-calendars", name: p.name, does: p.integration.does, status: s, href: p.integration.href, expires: null, badge };
+});
+
 /**
  * Boosters Rocket Connect's row: the portal's one registration with the relay, the core's. Waiting for the id needs the
  * Admin (an email to answer); not registered may be by choice, as a club with its own apps never needs it.
@@ -182,13 +190,14 @@ export const connectRow = cache(async (): Promise<IntegrationRow> => {
 export async function integrationRows(items: readonly SettingsItem[]): Promise<IntegrationRow[]> {
   const keys = new Set(items.map((i) => i.key));
   const books = accountingPlugins().filter((p) => p.settings !== null && keys.has(p.settings as SettingsItem["key"]));
-  const [accounting, doc, mail, signin, pg, pm, sq, brc] = await Promise.all([
+  const [accounting, doc, mail, signin, pg, pm, sq, cal, brc] = await Promise.all([
     Promise.all(books.map((p) => accountingRow(p.key))), keys.has("forms") ? signingRow() : null,
     keys.has("mail") ? mailRows() : [], keys.has("sign-in") ? signInRows() : [],
     keys.has("parent-google") ? parentProviderRow("parent-google") : null, keys.has("parent-microsoft") ? parentProviderRow("parent-microsoft") : null, keys.has("square") ? storeRow("square") : null,
+    keys.has("outside-calendars") ? calendarsRow() : null,
     keys.has("connect") ? connectRow() : null,
   ]);
-  return [...accounting, ...(doc ? [doc] : []), ...mail, ...signin, ...(pg ? [pg] : []), ...(pm ? [pm] : []), ...(sq ? [sq] : []), ...(brc ? [brc] : [])];
+  return [...accounting, ...(doc ? [doc] : []), ...mail, ...signin, ...(pg ? [pg] : []), ...(pm ? [pm] : []), ...(sq ? [sq] : []), ...(cal ? [cal] : []), ...(brc ? [brc] : [])];
 }
 
 /**
@@ -206,8 +215,8 @@ export function systemStatus(rows: IntegrationRow[]): Status {
 export async function systemStatuses(items: readonly SettingsItem[]): Promise<{ item: string; status: Status }[]> {
   // Boosters Rocket Connect not registered isn't something left to set up: a club on its own apps never needs it, so it
   // counts only once it is (or waits for its id), and its row on Integrations says the rest. The same for the parents'
-  // Google and Microsoft: a club may want neither.
-  const optional: readonly string[] = ["connect", "parent-google", "parent-microsoft"];
+  // Google and Microsoft: a club may want neither. And outside calendars with none shown: there is nothing to connect.
+  const optional: readonly string[] = ["connect", "parent-google", "parent-microsoft", "outside-calendars"];
   const rows = (await integrationRows(items)).filter((r) => !(optional.includes(r.item) && r.status.tone === "neutral"));
   const items4 = [...new Set(rows.map((r) => r.item))];
   return items4.map((item) => ({ item, status: systemStatus(rows.filter((r) => r.item === item)) }));

@@ -17,6 +17,7 @@ import { PageHeader } from "../components/ui/page-header";
 import { myMessagesSummary } from "@/lib/messages/parent";
 import { HomeMessages } from "./messages/message-parts";
 import { paymentTracking } from "@/lib/settings/payments";
+import { duesToPay } from "@/lib/dues/my-dues";
 import { myCalendar } from "@/lib/calendar/my-calendar";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { clockIn, comingUp } from "./calendar/items";
@@ -93,7 +94,7 @@ export default async function ParentHome() {
         {offer.offered && <PasskeyOffer portalOrigin={offer.portalOrigin} />}
         {messages && <HomeMessages summary={messages} />}
         <div className="home-lists">
-          <HomeToDo money={money} season={season} students={family.students} health={health} paymentsByHand={(await paymentTracking()).kind === "byHand"} />
+          <HomeToDo money={money} season={season} students={family.students} health={health} paymentsByHand={(await paymentTracking()).kind === "byHand"} dues={await duesToPay(ctx.familyId)} />
           <NotificationOffer publicKey={notifications.publicKey} volunteering={notifications.volunteering} />
           {storeOpen && <HomeStoreCard familyId={ctx.familyId} />}
           <HomeComingUp items={coming} today={today} />

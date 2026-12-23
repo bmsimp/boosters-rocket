@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type postgres from "postgres";
+import { base32Decode, totp } from "../../src/lib/parents/totp";
 
 /**
  * Staff portal sign-in for a browser spec (slice 1, issue #312): the switch, stored as an installation holds it, since no
@@ -29,6 +30,10 @@ export async function newcomerWithLink(sql: postgres.Sql): Promise<string> {
   await sql`INSERT INTO staff_signin_token (purpose, staff_user_id, token_hash, expires_at) VALUES ('setup', ${p!.id}, ${staffLinkHash(token)}, now() + interval '3 days')`;
   return token;
 }
+
+/** What the app shows for the key on the page: this 30 seconds' code, or `steps` from now. */
+export const staffAppCode = (key: string, steps = 0) => totp(base32Decode(key.replace(/ /g, ""))!, Date.now() + steps * 30_000);
+export const NEWCOMER_PASSWORD = "seven brass lanterns uphill";
 
 /** Someone who signs in with a passkey already (one no browser holds). */
 export async function holderOfAPasskey(sql: postgres.Sql, origin: string): Promise<void> {

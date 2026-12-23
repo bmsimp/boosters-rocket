@@ -208,7 +208,8 @@ families see the copy. After a failure it tries again in 1 hour, then in 6, then
 - **A note about a calendar** is about its last read alone, and clears by itself at the next one that works. Nothing needs
   doing on the first day.
 - **"Needs attention"**: a calendar families see hasn't been read for over two days. The line names it and says when it
-  was last read; if it was ever read, families still see that copy. Its note says why:
+  was last read; if it was ever read, families still see that copy. **Open this calendar** leads to its page, where
+  **Read it again** tries at once and **Change this calendar** takes a new address. Its note says why:
   - "There is no site at its address", "Its site has no calendar to give at its address", "Its address opens something that
     isn't a calendar", "leads from place to place", "leads somewhere the portal doesn't go", "sends it in a way the portal
     can't read", "isn't open to everyone on the internet": the calendar has most likely moved. Open the school's site, find

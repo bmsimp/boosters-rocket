@@ -49,19 +49,21 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store | 65 | 3 | 3 | 3 | 3 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
-| Outside calendars | 10 | 0 | 0 | 0 | 0 |
+| Outside calendars | 18 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
 | Who can't make it, and who came | 11 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| Lent items | 9 | 0 | 0 | 0 | 0 |
+| Lent items | 14 | 0 | 0 | 0 | 1 |
+| Dues paid online | 10 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
-| **All** | **369** | **6** | **3** | **22** | **8** |
+| **All** | **392** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
-Stripe and Intuit; the one of notifications, only on real phones. The partly built rows, and what each lacks, are listed at the foot
+Stripe and Intuit; the one of notifications, only on real phones;
+and the one of lending, by a person at a door with a phone and a list. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
 are checked one by one after that.
 
@@ -69,7 +71,7 @@ are checked one by one after that.
 
 | # | Spec says | Override | State | Proof |
 |---|---|---|---|---|
-| 2.1 | Parent and staff sign-in | Parents sign in with their email and a password the portal checks itself (not Entra External ID), and, on a phone or computer it doesn't remember (at Strict, on every one), with a second step of their own: their passkey (which also signs in alone, with no address typed), their authenticator app's code or a backup code, or else, while the club is at Standard, a code the portal emails them; at Strict a guardian with neither adds one after their password before they see their family's page. Staff sign in with Microsoft or Google; a passkey of the portal's own is built and can't be turned on yet (the staff sign-in spec's slice 1, issue #312: `tests/integration/staff-passkey.test.ts`, `staff-portal-signin.test.ts`). Each requirement of the sign-in release is its own row under "App-owned families: signing in", below | Built | `src/lib/auth/`, `src/lib/parents/signin-settings.ts`, `switches.ts`, `enrolment.ts`, `enrolment-rule.ts`, `signin-reset.ts`, `passkey-offer.ts`, `passkey-offer-rule.ts`, `asking-again.ts`, `devices.ts`, `authenticator.ts`, `authenticator-settings.ts`, `authenticator-qr.ts`, `totp.ts`, `backup-codes.ts`, `passkeys.ts`, `passkey-signin.ts`; `tests/integration/signin-settings.test.ts`, `authenticator-signin.test.ts`, `authenticator-settings.test.ts`, `tests/unit/totp.test.ts`, `backup-codes.test.ts`, `device-renewal.test.ts`, `tests/unit/reask-rule.test.ts`, `tests/integration/parent-door.test.ts`, `parents-welcome.test.ts`, `tests/unit/mail-messages.test.ts`, `password-signin.test.ts`, `password-signin-turns.test.ts`, `signin-codes.test.ts`, `password-link-signin.test.ts`, `providers.test.ts`, `tests/unit/one-way-in.test.ts`, `second-step-rule.test.ts`, `session-cookie-copy.test.ts`, `tests/integration/passkey-signin.test.ts`, `signin-reset.test.ts`, `passkey-offer.test.ts`, `tests/unit/passkey-ceremony.test.ts`, `passkey-offer-rule.test.ts`, `enrolment-rule.test.ts`, `tests/integration/enrolment.test.ts`, `parents-switches.test.ts`, `settings-parents.test.ts`, `parents-pages.test.ts`, `email-change.test.ts`, `tests/unit/password-ask-words.test.ts`, `tests/e2e/strict-enrolment.spec.ts`, `parent-sign-in.spec.ts`, `password-request.spec.ts`, `authenticator.spec.ts`, `passkey-signin.spec.ts` ; a staff sign-in that didn't finish (a state spent, unknown or expired, issue #200): `tests/integration/staff-signin-state.test.ts`, `tests/e2e/sign-in-pages.spec.ts` |
+| 2.1 | Parent and staff sign-in | Parents sign in with their email and a password the portal checks itself (not Entra External ID), and, on a phone or computer it doesn't remember (at Strict, on every one), with a second step of their own: their passkey (which also signs in alone, with no address typed), their authenticator app's code or a backup code, or else, while the club is at Standard, a code the portal emails them; at Strict a guardian with neither adds one after their password before they see their family's page. Staff sign in with Microsoft or Google; a passkey of the portal's own, or a password with an authenticator app every time, is built and can't be turned on yet (the staff sign-in spec's slices 1 and 2, issues #312 and #405: `tests/integration/staff-passkey.test.ts`, `staff-password.test.ts`, `staff-portal-signin.test.ts`). Each requirement of the sign-in release is its own row under "App-owned families: signing in", below | Built | `src/lib/auth/`, `src/lib/parents/signin-settings.ts`, `switches.ts`, `enrolment.ts`, `enrolment-rule.ts`, `signin-reset.ts`, `passkey-offer.ts`, `passkey-offer-rule.ts`, `asking-again.ts`, `devices.ts`, `authenticator.ts`, `authenticator-settings.ts`, `authenticator-qr.ts`, `totp.ts`, `backup-codes.ts`, `passkeys.ts`, `passkey-signin.ts`; `tests/integration/signin-settings.test.ts`, `authenticator-signin.test.ts`, `authenticator-settings.test.ts`, `tests/unit/totp.test.ts`, `backup-codes.test.ts`, `device-renewal.test.ts`, `tests/unit/reask-rule.test.ts`, `tests/integration/parent-door.test.ts`, `parents-welcome.test.ts`, `tests/unit/mail-messages.test.ts`, `password-signin.test.ts`, `password-signin-turns.test.ts`, `signin-codes.test.ts`, `password-link-signin.test.ts`, `providers.test.ts`, `tests/unit/one-way-in.test.ts`, `second-step-rule.test.ts`, `session-cookie-copy.test.ts`, `tests/integration/passkey-signin.test.ts`, `signin-reset.test.ts`, `passkey-offer.test.ts`, `tests/unit/passkey-ceremony.test.ts`, `passkey-offer-rule.test.ts`, `enrolment-rule.test.ts`, `tests/integration/enrolment.test.ts`, `parents-switches.test.ts`, `settings-parents.test.ts`, `parents-pages.test.ts`, `email-change.test.ts`, `tests/unit/password-ask-words.test.ts`, `tests/e2e/strict-enrolment.spec.ts`, `parent-sign-in.spec.ts`, `password-request.spec.ts`, `authenticator.spec.ts`, `passkey-signin.spec.ts` ; a staff sign-in that didn't finish (a state spent, unknown or expired, issue #200): `tests/integration/staff-signin-state.test.ts`, `tests/e2e/sign-in-pages.spec.ts` |
 | 2.2 | Family roster managed in the portal, stored in QuickBooks | The membership shape decides which customers QuickBooks lists as families (QuickBooks spec §1), while the families themselves are the app's own records, which since stage 3's slice 9c neither a shape save nor a roster read changes; staff create, rename, move and make inactive from the roster pages (parents spec as changed by step 5). Since stage 3's sixth slice the roster pages list the app's own family and student records, with what QuickBooks holds joined from the roster cache, and the staff season, volunteering and forms pages read the app's active families (`loadSeasonFamilies()`). Since stage 3's slice 10 a family customer added in QuickBooks comes into the portal by "Create a family from this" (on Accounting links since stage 4's slice M6, on Reconciliation before), for staff with the linking permission (`Accounting.Link.ReadWrite`): the family and its students, linked to their customers and confirmed by that staff member. Since slice 9d a family staff add is the portal's own record first, made in QuickBooks only by a holder of that permission (at once, or later with "Create in QuickBooks and link"), and a family with no link is kept in the portal only | Built | §6 below; `roster-queries.test.ts` "rosterFamilies: the app's family records, each with what QuickBooks holds for its customer, in the roster's order"; `season-families.test.ts`; `customers-with-no-family.test.ts`; `families-by-hand.test.ts` |
 | 2.3 | Balance, open invoices, a Pay link per invoice | | Built | §8.2 below |
 | 2.4 | Parent contact edits written back to QuickBooks | Owner decision 3: phone and address of the parent's own record; email by confirmed link. Since stage 3's slice 11a of the app-owned families spec the phone and address are the portal's own, saved in the portal first (that spec's section 5), and since its slice 11b each change a parent saves is sent on to their own record (or, in books with no parent type, the family's) by the write queue's worker, and since its slice 11c staff change them too (the person's page, or the family's in books with no parent type), each staff change tried at once after the save and otherwise left for the worker, never over details QuickBooks holds that the portal didn't know of; since its slice 11d the sign-in email is changed in the portal first, and since its slice S11e the worker sends it on to each record of the person's, replacing only the address the portal knew there (`email-sent-on.test.ts`) | Changed | §6.2 below |
@@ -294,7 +296,7 @@ Each was read; the four marked "mutated" were also broken on purpose in this ste
 | # | Spec says | Override | State | Proof |
 |---|---|---|---|---|
 | 13.1 | Every create, update and delete is recorded | Rate-limit counts, a claim held while a form's document is made, the check of the portal's requests' own records, Documenso's and the worker's last answers for the Health page, the placeholder request rows a family's Forms page makes, which step of setup is showing and a connection's state before Intuit answers are not the club's records, and are named on purpose with why. Sign-in codes and sessions are ended inside the block, membership close, email change, password change or reset, Sign out everywhere, staff reset or switch to Strict that audits them; a session's renewal of its remembered device and the passkey offer's Not now are named on purpose | Built | `tests/unit/audit-rows.test.ts`: every insert, update and delete under `src/` (drizzle's, and SQL) sits in a function that writes an audit row, or in a helper only such functions call (kept to its file, or given the caller's transaction), or is in its `NOT_AUDITED` list with why; it found none of the club's records written without one. A heuristic: it follows calls by name, and can't tell that a caller's row is in the same transaction. Each write's own test still asserts its row (for example `seasons-staff.test.ts` "each with its audit row", `roster-writes.test.ts`), and `tests/unit/audit-actions.test.ts` holds every action to words |
-| 13.2 | Every sign-in, sign-out and refused sign-in, both doors | | Built | `tests/integration/signin-audit.test.ts`; `staff-passkey.test.ts` (a staff passkey's); `signin-codes.test.ts` (`signin.code_refused`, `signin.code_wrong`); `tests/integration/resolve.test.ts` (a refused staff sign-in, with its address since this step) |
+| 13.2 | Every sign-in, sign-out and refused sign-in, both doors | | Built | `tests/integration/signin-audit.test.ts`; `staff-passkey.test.ts` (a staff passkey's); `staff-password.test.ts` (a staff password's and its second step's); `signin-codes.test.ts` (`signin.code_refused`, `signin.code_wrong`); `tests/integration/resolve.test.ts` (a refused staff sign-in, with its address since this step) |
 | 13.3 | Staff reads of family data: a family's details, balances, invoices, signed forms, any export | The forms matrix, a read of many families, is not audited on purpose | Built | `roster-pages.test.ts` "a family's page ... and the visit is audited"; `signed-forms-staff.test.ts` "is not audited" (the matrix, by design); `balances-pages.test.ts` "audits the read before anything is shown"; `signed-forms-staff.test.ts` "audits the read of a signed form's evidence before it is shown"; `signed-forms-downloads.test.ts`; `seasons-staff.test.ts` "shows where one family stands ... and audits the read"; `volunteer-credit-staff.test.ts` "is audited before it shows anything"; `parents-pages.test.ts` (`parent.read`); `audit-log.test.ts` "audits the export with its filters and count" |
 | 13.4 | Opening the audit log itself, filtered to one family or person | The owner's answer of 2026-12-08 (choice 12, issue #208): a view filtered to one person (who) or one record writes `audit.view.filtered` with its filters before the rows are read; a view with neither, or filtered only by action or date, is not audited | Built | `src/app/staff/(app)/settings/audit/page.tsx`; `audit-log.test.ts` "audits a view filtered to one person or one record before showing it"; the export's own row as before |
 | 13.5 | Parents viewing their own family are not recorded | | Built | `seasons-parent.test.ts` "is not audited: a parent looking at their own family's season leaves no row"; `parent-home-family.test.ts` "records nothing: a parent viewing their own family is not audited"; `payments-page.test.ts` (Payments leaves no audit row) |
@@ -422,8 +424,8 @@ how each rule is built is `docs/agents/sign-in.md`. The pages are `/sign-in`, `/
 
 ## Parents sign in with Google or Microsoft
 
-`docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md`, by its slices (section 7). Slice 1 is
-built; what it doesn't name isn't.
+`docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md`, by its slices (section 7). Slices 1
+and 2 are built; what it doesn't name isn't.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -432,7 +434,11 @@ built; what it doesn't name isn't.
 | G.3 | Each has its steps, its values and a check; a secret is sealed, and never reaches a page or an audit row (section 4) | Built | `checkParentGoogle()` (`src/lib/auth/provider-checks.ts`); `parent-provider-settings.test.ts` "checks, seals and saves, audited in words that hold no secret", "saves nothing Google refuses" |
 | G.4 | Google's page says a home page and a privacy policy are needed, and that the club gives its own (section 4) | Built | `parent-provider-settings.test.ts` "say what the club needs first" |
 | G.5 | An on and off switch for each (section 4) | Missing | It comes with the parents' buttons, slice 3 (the owner's answer of 2026-12-22); `parent-provider-settings.test.ts` "say Off once an app is saved, with no button that turns it on" |
-| G.6 | Connecting an account, signing in with it and the set-up page's buttons (sections 2, 3, 5 and 6) | Missing | Slices 2 to 4 |
+| G.6 | A signed-in parent connects an account and disconnects it, with the ten-minute proof; another person's account is refused without saying so; the only way in can't be disconnected (sections 2, 3 and 6) | Built. No release offers it until slice 3's switch | `src/lib/auth/parent-account-trip.ts`, `src/lib/parents/connected-accounts.ts`; `connected-accounts.test.ts`, `connected-accounts-pages.test.ts`, `tests/e2e/connected-accounts.spec.ts` |
+| G.7 | Each new connection is emailed to the parent (section 2) | Built | `accountConnected` (`src/lib/email-templates/catalog.ts`); `connected-accounts.test.ts`, `mail-templates.test.ts` |
+| G.8 | A changed sign-in email and an Admin's reset disconnect, each telling the parent by email (a changed email by one of its own, the owner's answer of 2026-12-23); signing out everywhere, a password change, a block and Strict don't (section 5) | Built | `moveSigninEmail()` and `resetSignin()`, both through `dropConnectedAccounts()`; `connected-accounts.test.ts` |
+| G.9 | A parent's page tells staff which kind is connected, never its address (section 4) | Built | `src/app/staff/(app)/parents/[id]/page.tsx`; `connected-accounts-pages.test.ts` |
+| G.10 | Signing in with an account, the club's switch and turning it off, and the set-up page's buttons (sections 2, 3 and 5) | Missing | Slices 3 and 4 |
 
 ## Accounting as a plugin
 
@@ -661,8 +667,8 @@ unless a row says otherwise.
 
 ## Outside calendars
 
-`docs/superpowers/specs/2026-12-21-outside-calendars-design.md`, its slice 1, the reading (issue #310). The staff screens
-(slice 2) and the parents' (slice 3) have no rows here yet. Tests are in `tests/`, named by file.
+`docs/superpowers/specs/2026-12-21-outside-calendars-design.md`, its slices 1, the reading (issue #310), and 2, the staff
+screens (issue #404). The parents' (slice 3) have no rows here yet. Tests are in `tests/`, named by file.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -676,6 +682,14 @@ unless a row says otherwise.
 | O.8 | A copy is replaced whole, only by a file read to its end (6, 7) | Built | `job.ts`; `outside-calendars.test.ts` "leaves the last good copy at…" |
 | O.9 | Read every 6 hours; after a failure in 1 hour, then 6, then once a day (5) | Built | `job.ts`; `outside-calendars.test.ts` "how often" |
 | O.10 | The Health line, needing attention at 48 hours for a calendar families see (9) | Built | `health.ts`; `outside-calendars.test.ts` "the Health line" |
+| O.11 | Turned on and off by an Admin, any number of the kind at a time, audited, its rows kept (2) | Built | `src/lib/settings/turn-integration.ts`; `outside-calendars-staff.test.ts` "turning it on and off"; `plugin-off.test.ts` "has its pages, actions, Settings item and row while it is on…" |
+| O.12 | Find its events reads at once; a failure saves nothing, keeps what was typed and says section 4's words, never which check refused (4, 5) | Built | `staff.ts`; `outside-calendars-staff.test.ts` "Find its events" |
+| O.13 | A pasted Google web page's address becomes the calendar's public file (4) | Built | `googleFile()`, `address.ts`; `outside-calendars-staff.test.ts` "asks a Google calendar's public file…" |
+| O.14 | 10 calendars; staff's own press once a minute per calendar, 20 an hour for the club (5) | Built | `outside-calendars-staff.test.ts` "keeps 10 calendars at most…" and "how often staff may ask" |
+| O.15 | A calendar's page: its next events, Show, Change, Read it again, Stop showing, and Remove only while it isn't shown (4) | Built | `outside-calendars-staff.test.ts` "a calendar's page" and "Change this calendar" |
+| O.16 | Leave out and Put back, by title, the events of later reads too (4) | Built | `outside-calendars-staff.test.ts` "leaves out and puts back every event of one title…" |
+| O.17 | Admins only; each write audited with the name and host, never the address (9) | Built | `outside-calendars-staff.test.ts` "refuses a key of another kind…", "reads the address at once…" and the audit rows of each press |
+| O.18 | "Can't be read" follows the Health line's rule, and the line leads to the calendar's page (4, 9) | Built | `isLate()`, `health.ts`; `outside-calendars-staff.test.ts` "a calendar that can't be read" |
 
 ## Signing in the portal
 
@@ -779,8 +793,8 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 
 ## Lent items
 
-`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slice L1, the list (issue #365), which overrides the v1 spec's
-section 2 ("uniform and instrument inventory" not in v1). Slices L2 to L6 have no rows here yet. Tests are in `tests/`,
+`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), and L2, Hand out (issue #408), which override the v1 spec's
+section 2 ("uniform and instrument inventory" not in v1). Slices L3 to L6 have no rows here yet. Tests are in `tests/`,
 named by file; those of `lent-items.test.ts` unless another is named.
 
 | # | Requirement | State | Proof |
@@ -794,6 +808,30 @@ named by file; those of `lent-items.test.ts` unless another is named.
 | LI.7 | A number is never doubled within an item, case ignored, two presses at once included (6, 10) | Built | "never share a number within an item…", "never share a number when two add them at once…" |
 | LI.8 | A piece is set aside, put back in use, retired; what was never lent can be removed, what was ever lent can't (2, 6) | Built | `movePiece()`, `removePiece()`, `removeItem()`; "are set aside, put back in use and retired…", the two "never lent…" tests |
 | LI.9 | Each write's audit row in its transaction, the staff-only modules kept from parent code (7, 8) | Built | `src/lib/lent/items.ts`; the audit checks throughout; `page-guards.test.ts`, `parent-isolation.test.ts` |
+| LI.10 | Hand out in two steps, the choices in the address and checked on the server: one to six items, everyone or a group, a date or none (2) | Built | `src/app/staff/(app)/lent/out/`, `handOutChoices()`; `lent-hand-out.test.ts` "step 1 offers the items…", "a load with the choices is step 2…"; `lent-hand-out.spec.ts` |
+| LI.11 | One press saves every piece typed or nothing, each refusal by its box; two presses at once make one loan; pressed again, it says the loan is made (2, 9) | Built | `lendPieces()`; `lent-hand-out.test.ts` "saves nothing unless every number is right…", "makes one loan of two presses at once…", "pressed again after its answer was lost…" |
+| LI.12 | A second piece of an item the student has is asked about: swap, or keep the first and lend the rest (2) | Built | `lendPieces()`; `lent-hand-out.test.ts` "a second one of the same item" |
+| LI.13 | Undo ends the press as `undone`, a swap's first piece given back, and each piece can be lent again at once (2, 9) | Built | `undoLend()`; `lent-hand-out.test.ts` "Undo" |
+| LI.14 | A family's page has a Lent items box, with QuickBooks and without; a press that makes someone inactive says what they still have (2) | Built | `family-lent.tsx`, `lent-note.tsx`; `lent-hand-out.test.ts` "on other pages"; `health-forgotten.test.ts` |
+| LI.15 | A person tries Hand out on a phone with 20 made-up students against a paper list, before L2 merges (10) | Owner check | `tests/e2e/lent-trial-seed.ts`, on the pull request's preview |
+
+## Dues paid online
+
+`docs/superpowers/specs/2026-12-21-online-dues-payment-design.md`, its slice D1, proved with a test plugin: no installed
+service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Square, the staff page) have no rows yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| P.1 | Pay your dues shows only while payments are tracked by hand and a service can take them; Not found otherwise (2, 4) | Built | `duesTakenOn()`; `dues.test.ts` "is nothing with no service chosen…", "is on the page with every line…" |
+| P.2 | One payment for everything ticked, all or part, $10.00 at the least or all that is left (2, 9) | Built | `src/lib/dues/mine.ts`, `rules.ts`; `dues.test.ts` "makes one payment for every ticked line…", "are $10.00 at the least…" |
+| P.3 | The family is the session's: no family starts, sees or finishes another's payment (5) | Built | `dues.test.ts` "family A can't start, see, check or cancel…"; `parent-isolation.test.ts` |
+| P.4 | Two guardians at once make one payment, and a figure that changed is refused with the new one (4, 5) | Built | `dues.test.ts` "makes one payment when two guardians press at once", "refuses what changed since the page was opened…" |
+| P.5 | Paid lines less refunds add up beside marks by hand; a part paid never meets the requirement (4) | Built | `src/lib/dues/standings.ts`; `dues.test.ts` "one part leaves the line to do…", "an amount raised after a payment…" |
+| P.6 | Paid only when read back from the service; less than the total is never paid; a forged notice changes nothing (5) | Built | `src/lib/dues/apply.ts`; `dues.test.ts` "a payment that comes in short…", "a forged notice changes nothing…", "coming back proves nothing…" |
+| P.7 | The worker reads payments back every 15 minutes with no store at all, and closes an old one only on the service's word (4, 6) | Built | `src/lib/dues/job.ts`; `dues.test.ts` "the worker reads payments back with no store at all…" |
+| P.8 | The service is chosen in one audited write, beside the store's; no change, and no Disconnect, while a payment isn't finished (4, 6) | Built | `setDuesService()`; `dues.test.ts` "which service takes dues" |
+| P.9 | A requirement, step or season with a dues payment can't be removed (4) | Built | `src/lib/seasons/setup.ts`; `dues.test.ts` "a requirement, step or season with a dues payment…" |
+| P.10 | A payment stays with the family that made it when the student moves; it counts for the student, and the new family never reads that anyone paid (6, the owner 2026-12-23) | Built | `onlineStanding()`; `dues.test.ts` "a student moves to another family" |
 
 ## Groups for messages
 

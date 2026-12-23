@@ -7,9 +7,12 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "password_link_ip" | "password_link_token" | "password_ask_email" | "password_ask_ip" | "password_try_email" | "password_try_device"
   | "password_try_ip" | "password_reask_parent" | "password_change_parent" | "signin_settings_parent" | "second_step_parent"
   | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "absence_parent" | "store_check_parent" | "store_checkout_parent" | "store_code_parent"
+  | "dues_start_parent" | "dues_check_parent"
   | "staff_passkey_ip" | "staff_link_ip" | "staff_link_token" | "staff_link_person"
-  | "guardian_ask_parent"
-  | "register_ask_ip" | "register_ask_email" | "register_ask_day" | "register_send_ip" | "register_send_token";
+  | "staff_password_ip" | "staff_password_email" | "staff_code_ip" | "staff_second_step"
+  | "guardian_ask_parent" | "account_trip_state"
+  | "register_ask_ip" | "register_ask_email" | "register_ask_day" | "register_send_ip" | "register_send_token"
+  | "outside_calendar_read" | "outside_calendar_reads_club";
 const WINDOW_MS = 15 * 60 * 1000;
 /**
  * Guessing is stopped per code (5 tries, 10 minutes: signin-codes.ts) and per address (3 codes in 15 minutes). The two
@@ -137,6 +140,9 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   store_checkout_parent: { max: 10, windowMs: 60 * 60 * 1000 },
   // A discount code typed in the bag, right or wrong, counted per person, so codes can't be found by trying them.
   store_code_parent: { max: 10, windowMs: WINDOW_MS },
+  // Dues paid online (src/lib/dues/mine.ts): each start makes a page at the payment service, each check or cancel asks it.
+  dues_start_parent: { max: 10, windowMs: 60 * 60 * 1000 },
+  dues_check_parent: { max: 30, windowMs: WINDOW_MS },
   // Staff portal sign-in (src/lib/staff/signin/). A passkey can't be guessed, nor a link's 32 random bytes: the two
   // limits per IP address are flood stops, at the parents' numbers, not applied with no address; a link's own (counted
   // under its keyed hash) bounds the tries at adding a passkey from it; and an Admin emails one person at most five links an hour.
@@ -144,6 +150,13 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   staff_link_ip: { max: 60, windowMs: WINDOW_MS },
   staff_link_token: { max: 10, windowMs: WINDOW_MS },
   staff_link_person: { max: 5, windowMs: 60 * 60 * 1000 },
+  // A staff password and its second step (password-signin.ts; the staff sign-in spec, section 3), at the parents' numbers:
+  // 5 wrong tries for a typed address, counted under a keyed hash of it whatever it names, and 5 wrong codes for a person
+  // whose password was right; a right one gives its place back. The two per IP address stop a flood, not applied with none.
+  staff_password_ip: { max: 180, windowMs: WINDOW_MS },
+  staff_password_email: { max: 5, windowMs: WINDOW_MS },
+  staff_code_ip: { max: 180, windowMs: WINDOW_MS },
+  staff_second_step: { max: 5, windowMs: WINDOW_MS },
   // A parent asking the club for another guardian (guardian-requests.ts), five a day counted per person, never per
   // family: a family's count would tell one guardian that another had asked. Only an ask that was stored stays counted.
   guardian_ask_parent: { max: 5, windowMs: 24 * 60 * 60 * 1000 },
@@ -153,11 +166,19 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   // ask that passes the other two, whatever the address, so a full day says nothing about one. Sending the form is held
   // per IP address, a flood stop for a registration night on the school's one address, and per emailed link, since a
   // family may correct a few mistakes before it goes. The two per IP address are not applied with no address.
+  // The return from Google or Microsoft (parent-account-trip.ts): one per state, counted under its hash, so a return loaded twice,
+  // or two at once, is believed once. Kept longer than the state's own ten minutes.
+  account_trip_state: { max: 1, windowMs: WINDOW_MS },
   register_ask_ip: { max: 60, windowMs: WINDOW_MS },
   register_ask_email: { max: 3, windowMs: WINDOW_MS },
   register_ask_day: { max: 300, windowMs: 24 * 60 * 60 * 1000 },
   register_send_ip: { max: 60, windowMs: WINDOW_MS },
   register_send_token: { max: 30, windowMs: WINDOW_MS },
+  // An Admin's press that sends the server to an outside calendar (src/plugins/outside-calendars/staff.ts; its spec,
+  // section 5): once a minute per calendar, by its id, and 20 an hour for the whole club, whoever presses, so the form
+  // can't be used to ask a site again and again, or to try addresses one after another. The worker's reads aren't counted.
+  outside_calendar_read: { max: 1, windowMs: 60 * 1000 },
+  outside_calendar_reads_club: { max: 20, windowMs: 60 * 60 * 1000 },
 };
 
 /**

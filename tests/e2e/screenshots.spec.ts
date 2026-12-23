@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { generateCertificate } from "../../src/lib/auth/certificate-crypto";
 import { createSecretBox } from "../../src/lib/crypto/secret-box";
+import { E2E_ACCOUNT, connectZelda, googleOnForParents } from "./accounts-seed";
+import { keepZeldaProof, setZeldaProof } from "./authenticator-steps";
 import { E2E_HEALTH } from "./health-seed";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_PUSH, IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
@@ -24,7 +26,7 @@ import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
-import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin } from "./staff-signin-seed";
+import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerWithLink, portalSigninOn, removeStaffSignin, staffAppCode } from "./staff-signin-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -2556,8 +2558,8 @@ test("the staff sign-in page after a sign-in that didn't finish, for the owner t
 });
 
 test("staff portal sign-in, for the owner to look at", async ({ page, browser, baseURL }, info) => {
-  // Issue #312, at both widths, light and dark, with portal sign-in on: the sign-in page's passkey button; a set-up
-  // link's page, live, done and refused; Settings, Staff's people and Add someone; Staff sign-in's card.
+  // Issues #312 and #405, at both widths, light and dark, with portal sign-in on: the sign-in page's ways and its code step; a set-up
+  // link's page, live, done and refused, and each step of its password way; Settings, Staff's people and Add someone; Staff sign-in's card.
   test.setTimeout(120_000);
   await removeStaffSignin(sql);
   await portalSigninOn(sql);
@@ -2583,7 +2585,7 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
       await expect(page.getByRole("button", { name: /^Email a new link/ })).toBeVisible();
       await look(page, "people");
       await page.goto("/staff/settings/sign-in");
-      await expect(page.locator("#staff-portal")).toContainText("On. 1 person uses a passkey.");
+      await expect(page.locator("#staff-portal")).toContainText("On. 1 person signs in this way.");
       await look(page, "settings");
       // The seed has no Microsoft or Google set up, so the card says to set one up first and has no button to turn it off.
       await expect(page.locator("#staff-portal")).toContainText("Set up Microsoft or Google before turning this off.");
@@ -2591,8 +2593,47 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
       await expect(page.locator("main")).toContainText("Portal sign-in");
       await look(page, "integrations");
     }
-    await visitor.credentials.install();
+    // The password way, each step in both schemes on the one page, since a reload starts it over.
+    const both = async (name: string) => {
+      for (const scheme of SCHEMES) { await out.emulateMedia({ colorScheme: scheme }); await settle(out); await out.screenshot(shot(`staff-portal-${name}-${scheme}`, info.project.name)); }
+    };
+    const press = (name: string) => out.getByRole("button", { name, exact: true }).click();
+    const heading = (name: string) => expect(out.getByRole("heading", { level: 1 })).toHaveText(name);
     await out.goto(`/staff/sign-in/set-up/${token}`);
+    await press("Use a password instead");
+    await heading("Choose a password");
+    await both("password-choose");
+    await out.getByLabel("Password", { exact: true }).fill(NEWCOMER_PASSWORD);
+    await out.getByLabel("Type it again").fill(NEWCOMER_PASSWORD);
+    await press("Set up my authenticator app");
+    await heading("Set up your authenticator app");
+    await both("password-app");
+    const key = (await out.locator(".app-key").textContent())!;
+    await out.getByLabel("Code from your authenticator app").fill(staffAppCode(key));
+    await press("Finish setting up");
+    await heading("Your backup codes");
+    await both("password-codes");
+    await out.getByLabel("I've saved my backup codes somewhere safe").check();
+    await press("Finish my set-up");
+    await expect(out.locator("main")).toContainText("Your password and authenticator app are set up.");
+    await both("password-done");
+    await out.goto("/staff/sign-in");
+    const signIn = async (password: string) => {
+      await out.getByLabel("Email").fill(NEWCOMER);
+      await out.getByLabel("Password", { exact: true }).fill(password);
+      await press("Sign in");
+    };
+    await signIn("not the password at all");
+    await expect(out.locator("main").getByRole("alert")).toBeVisible();
+    await both("password-refused");
+    await signIn(NEWCOMER_PASSWORD);
+    await heading("One more step");
+    await both("password-code-step");
+    await removeStaffSignin(sql);
+    await portalSigninOn(sql);
+    const another = await newcomerWithLink(sql);
+    await visitor.credentials.install();
+    await out.goto(`/staff/sign-in/set-up/${another}`);
     await out.getByRole("button", { name: "Add a passkey" }).click();
     await expect(out.locator("main")).toContainText("Your passkey is added.");
     await settle(out);
@@ -3201,6 +3242,122 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
   }
 });
 
+/**
+ * Outside calendars for staff (issue #404), at both widths, light and dark: Integrations with the plugin off and on, the
+ * list empty and with each state, Add a calendar and its refusal of a secret address, a calendar's page before and after
+ * families see it, one that can't be read, Change, and the three dialogs. The rows are put in here and taken away after,
+ * each read a moment ago, so nothing is asked of any address and no press that reads is made.
+ */
+test("outside calendars, for the owner to look at", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const p = info.project.name, base = "/staff/settings/outside-calendars";
+  const both = async (name: string, fullPage = true) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot({ ...shot(`outside-calendars-${name}-${scheme}`, p), fullPage });
+    }
+    // Off in the seed, so tests/e2e/staff-pages.spec.ts can't open these pages: their sideways check is made here.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
+  };
+  const [on] = await sql`SELECT value FROM setting WHERE key = 'plugins.on'`;
+  const [staff] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const box = createSecretBox({ current: process.env.SETTINGS_ENCRYPTION_KEY! });
+  const ids = ["0ca1e000-0000-4000-8000-000000000001", "0ca1e000-0000-4000-8000-000000000002", "0ca1e000-0000-4000-8000-000000000003", "0ca1e000-0000-4000-8000-000000000004"] as const;
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  try {
+    await page.goto("/staff/settings/integrations");
+    await expect(page.getByRole("button", { name: "Turn on outside calendars" })).toBeVisible();
+    await both("integrations-off");
+    await page.getByRole("button", { name: "Turn on outside calendars" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Outside calendars" })).toBeVisible();
+    await expect(page.getByText("No calendars yet.")).toBeVisible();
+    await both("none");
+    for (const [i, [name, host, shown, readAgo]] of ([["Westfield Schools", "www.westfield.example", true, 0.1], ["Mr. Ortiz's band calendar", "calendar.google.com", true, 0.1], ["City parks", "parks.example", true, 3], ["Westfield Public Library", "library.example", false, 0.1]] as const).entries()) {
+      const id = ids[i]!, sealed = box.seal(`https://${host}/calendar.ics`, `outside-calendar:${id}`), late = readAgo > 1;
+      await sql`INSERT INTO outside_calendar (id, name, address_ciphertext, address_key_id, host, shown_at, tried_at, read_at, failures, last_code, events_found, events_left_off, added_by, created_at)
+        VALUES (${id}, ${name}, ${sealed.ciphertext}, ${sealed.keyId}, ${host}, ${shown ? sql`now()` : null}, now(), now() - ${`${readAgo} days`}::interval, ${late ? 4 : 0}, ${late ? "bad_status" : null}, 148, ${i === 3 ? 12 : 0}, ${staff!.id}, now() + ${`${i} seconds`}::interval)`;
+      const events = [["Early release day", "", 3, null, null], ["School board meeting", "District office", 9, "19:00", "21:00"], ["No school: teacher work day", "", 15, null, null], ["Kindergarten open house", "All elementary schools", 25, "18:00", "20:00"], ["Book fair", "Library", 30, "15:30", null], ["School board meeting", "District office", 39, "19:00", "21:00"]] as const;
+      for (const [n, [title, place, in_, from, to]] of events.entries()) {
+        await sql`INSERT INTO outside_calendar_event (key, calendar_id, title, place, details, starts_on, ends_on, all_day, starts_at, ends_at, cancelled)
+          VALUES (${`e2e-${i}-${n}`}, ${id}, ${title}, ${place}, '', ${day(in_)}, ${day(n === 2 ? in_ + 1 : in_)}, ${from === null}, ${from}, ${to}, ${n === 4})`;
+      }
+      await sql`INSERT INTO outside_calendar_left_out (calendar_id, title) VALUES (${id}, 'School board meeting')`;
+    }
+    await page.goto(base);
+    await expect(page.getByRole("link", { name: "City parks" })).toBeVisible();
+    await both("list");
+    await page.getByRole("button", { name: "Turn off outside calendars" }).click();
+    await expect(page.getByRole("dialog", { name: "Turn off outside calendars?" })).toBeVisible();
+    await both("turn-off", false);
+    await page.goto("/staff/settings/integrations");
+    await expect(page.locator('[data-integration="outside-calendars"]')).toBeVisible();
+    await both("integrations-on");
+    // The Drawer, and what it says to Google's secret address, which is refused before anything is asked.
+    await page.goto(`${base}?add=calendar`);
+    const add = page.getByRole("dialog", { name: "Add a calendar" });
+    await add.getByLabel("Name families will see").fill("Mr. Ortiz's band calendar");
+    await both("add", false);
+    await add.getByLabel("Address of the calendar").fill("https://calendar.google.com/calendar/ical/band%40example.com/private-0123/basic.ics");
+    await add.getByRole("button", { name: "Find its events" }).click();
+    await expect(add.getByText("This is the calendar's secret address.")).toBeVisible();
+    await expect(add.getByLabel("Name families will see")).toHaveValue("Mr. Ortiz's band calendar");
+    await both("add-refused", false);
+    // Before families see it, then after.
+    await page.goto(`${base}/${ids[3]}`);
+    await expect(page.getByRole("button", { name: "Show to families" })).toBeVisible();
+    await both("not-shown");
+    await page.getByRole("button", { name: "Remove this calendar" }).click();
+    await expect(page.getByRole("dialog", { name: "Remove Westfield Public Library?" })).toBeVisible();
+    await both("remove", false);
+    await page.getByRole("button", { name: "Keep this calendar" }).click();
+    await page.getByRole("button", { name: "Put back : School board meeting" }).first().click();
+    await expect(page.getByText('Put back: every "School board meeting".')).toBeVisible();
+    await page.getByRole("button", { name: "Show to families" }).click();
+    await expect(page.getByText("Westfield Public Library is shown to families.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Read it again" })).toBeVisible();
+    await both("shown");
+    await page.getByRole("button", { name: "Stop showing this calendar" }).click();
+    await expect(page.getByRole("dialog", { name: "Stop showing Westfield Public Library?" })).toBeVisible();
+    await both("stop", false);
+    await page.goto(`${base}/${ids[0]}?change=calendar`);
+    const change = page.getByRole("dialog", { name: "Change this calendar" });
+    await change.getByLabel("New address of the calendar").fill("https://new.example.org/calendar.ics");
+    await expect(change.getByText("Families see the new events as soon as they're found.")).toBeVisible();
+    await both("change", false);
+    // What was typed and cancelled is gone; a new name says it was saved, in the Drawer, and the page has it.
+    await change.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("link", { name: "Change this calendar" }).click();
+    await expect(change.getByLabel("New address of the calendar")).toHaveValue("");
+    await change.getByLabel("Name families will see").fill("Westfield");
+    await change.getByRole("button", { name: "Save the name" }).click();
+    await expect(change.getByText("Saved.")).toBeVisible();
+    await expect(page.locator("h1", { hasText: "Westfield" })).toHaveText("Westfield");
+    await both("changed", false);
+    await page.goto(`${base}/${ids[2]}`);
+    await expect(page.getByRole("heading", { name: "Can't be read" })).toBeVisible();
+    await both("cant-be-read");
+    // Removed: the list says so.
+    await page.goto(`${base}/${ids[3]}`);
+    await page.getByRole("button", { name: "Stop showing this calendar" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Stop showing this calendar" }).click();
+    await page.getByRole("button", { name: "Remove this calendar" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove this calendar" }).click();
+    await expect(page.getByText("The calendar is removed.")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (document.activeElement === document.body ? "" : document.activeElement?.textContent ?? "")), "the answer has the focus").toContain("The calendar is removed.");
+    await both("removed");
+    // Turned off by its own button: Integrations says so, and the page is gone.
+    await page.goto(base);
+    await page.getByRole("button", { name: "Turn off outside calendars" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Turn off outside calendars" }).click();
+    await expect(page.getByText("Outside calendars are off.")).toBeVisible();
+    await both("integrations-turned-off");
+  } finally {
+    await sql`DELETE FROM outside_calendar WHERE id = ANY(${[...ids]}::uuid[])`;
+    await sql`UPDATE setting SET value = ${sql.json(on!.value as postgres.JSONValue)} WHERE key = 'plugins.on'`;
+  }
+});
+
 /** A message for a group (issue #400), at both widths, light and dark: nothing is posted; the one shown is put in and taken away after. */
 test("a message for a group, for the owner to look at", async ({ page, browser }, info) => {
   const both = async (p: import("@playwright/test").Page, name: string) => {
@@ -3250,5 +3407,62 @@ test("a message for a group, for the owner to look at", async ({ page, browser }
     await sql`DELETE FROM message WHERE id = ${m!.id}`;
     if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
     else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
+  }
+});
+
+/**
+ * Connected Google and Microsoft accounts (issue #406), at both widths, light and dark: the card asking again, with its
+ * button, connected and refused; the words before a change of sign-in email; and what staff see. Google is on for these alone.
+ */
+test("connected accounts, for the owner to look at", async ({ page, browser }, info) => {
+  const both = async (p: import("@playwright/test").Page, name: string) => {
+    for (const scheme of SCHEMES) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await settle(p);
+      await p.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const putProofBack = await keepZeldaProof(sql), google = await googleOnForParents(sql);
+  const context = await browser.newContext({ viewport: page.viewportSize()! }), visitor = await browser.newContext({ viewport: page.viewportSize()! });
+  try {
+    await context.addCookies([parentSessionCookie()]);
+    const parent = await context.newPage();
+    const card = parent.getByRole("region", { name: "Google", exact: true });
+    await setZeldaProof(sql, false);
+    await parent.goto("/family/sign-in");
+    await expect(card.getByText("Not connected")).toBeVisible();
+    await both(parent, "accounts-asking");
+    await setZeldaProof(sql, true);
+    await parent.goto("/family/sign-in");
+    await expect(card.getByRole("button", { name: "Connect Google" })).toBeVisible();
+    await both(parent, "accounts-connect");
+    await parent.goto("/family/sign-in?google=refused");
+    await expect(card.getByText("We couldn't connect that Google account.")).toBeVisible();
+    await both(parent, "accounts-refused");
+    await connectZelda(sql);
+    await parent.goto("/family/sign-in?google=connected");
+    await expect(card.getByRole("button", { name: "Disconnect Google" })).toBeVisible();
+    await both(parent, "accounts-connected");
+    // With Microsoft connected too, both are listed.
+    await sql`INSERT INTO parent_connected_account (parent_id, provider, account_id, shown_email, how)
+      SELECT parent_id, 'microsoft', 'e2e-microsoft-zelda', ${E2E_ACCOUNT.shown}, 'settings' FROM parent_connected_account WHERE account_id = ${E2E_ACCOUNT.id}`;
+    await parent.goto("/family/sign-in");
+    await expect(parent.getByRole("button", { name: "Disconnect Microsoft" })).toBeVisible();
+    await both(parent, "accounts-both");
+    const [zelda] = await sql<{ parent_id: string }[]>`SELECT parent_id FROM parent_connected_account WHERE account_id = ${E2E_ACCOUNT.id}`;
+    await page.goto(`/staff/parents/${zelda!.parent_id}`);
+    await expect(page.getByText("Connected account", { exact: true })).toBeVisible();
+    await both(page, "accounts-staff");
+    const token = await mintMoverLink(sql, await makeMover(sql, { setUp: true }));
+    const link = await visitor.newPage();
+    await link.goto(`/sign-in/email/${token}`);
+    await expect(link.getByText("Google or Microsoft account will be disconnected")).toBeVisible();
+    await both(link, "accounts-email-link");
+  } finally {
+    await context.close();
+    await visitor.close();
+    await removeMover(sql);
+    await google.restore();
+    await putProofBack();
   }
 });

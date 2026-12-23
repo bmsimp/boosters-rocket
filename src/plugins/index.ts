@@ -8,7 +8,9 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import type { Permission } from "@/lib/permissions/registry";
-import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type AccountingOffer, type BooksNouns, type ConnectHolds, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends, type SigningOffer } from "./types";
+import { DUES_SERVICE_KEY } from "@/lib/dues/rules";
+import { STORE_WHERE_KEY } from "@/lib/store/rules";
+import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type AccountingOffer, type BooksNouns, type ConnectHolds, type IntegrationOffer, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends, type SigningOffer } from "./types";
 import { documenso } from "./documenso/plugin";
 import { outsideCalendars } from "./outside-calendars/plugin";
 import { quickbooks } from "./quickbooks/plugin";
@@ -30,12 +32,15 @@ const stored = z.array(z.string().max(64)).max(32);
  */
 type Hold = { hold?: boolean };
 
-/** The kinds of which only one plugin is on at a time: one accounting system, one place the club's store is, and one signing service. */
-const ONE_AT_A_TIME = new Set<Plugin["kind"]>(["accounting", "store", "signing"]);
+/**
+ * The kinds of which only one plugin is on at a time: one accounting system and one signing service. Two of kind "store"
+ * may be on, one for the club's store and one for its dues: storeProvider() and duesProvider() say which is which.
+ */
+const ONE_AT_A_TIME = new Set<Plugin["kind"]>(["accounting", "signing"]);
 
 /**
  * The plugins that are on, as stored in `plugins.on`, in the list's order: keys of plugins not installed are passed
- * over, and of kind "accounting", "store" or "signing" only the first counts (one of each is on at a time). Nothing stored, or a
+ * over, and of kind "accounting" or "signing" only the first counts (one of each is on at a time). Nothing stored, or a
  * value that isn't a list, is none on: a new installation starts with none (section 6).
  */
 export async function pluginsOn(tx?: Tx, o: Hold = {}): Promise<Plugin[]> {
@@ -62,12 +67,27 @@ export async function accountingOn(tx?: Tx, o: Hold = {}): Promise<Plugin | null
   return (await pluginsOn(tx, o)).find((p) => p.kind === "accounting") ?? null;
 }
 
+/** The plugin of kind "store" that is on and that the setting `key` names in its field `field`, or null. */
+async function chosenStorePlugin(key: string, field: "where" | "service", tx?: Tx): Promise<Plugin | null> {
+  const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, key));
+  const chosen = (row?.value as Partial<Record<typeof field, unknown>> | null | undefined)?.[field];
+  return typeof chosen === "string" ? (await pluginsOn(tx)).find((p) => p.kind === "store" && p.key === chosen) ?? null : null;
+}
+
 /**
- * The store plugin that is on (the store spec, section 4: Square, Stripe), or null: no store, or the portal's own,
- * which no plugin holds (src/lib/store/where.ts decides which the club chose).
+ * The store plugin the club's store is in (the store spec, section 4: Square, Stripe), or null: no store, or the
+ * portal's own, which no plugin holds. By `store.where` alone: another plugin of kind "store" may be on for dues.
  */
-export async function storeProvider(tx?: Tx): Promise<Plugin | null> {
-  return (await pluginsOn(tx)).find((p) => p.kind === "store") ?? null;
+export const storeProvider = (tx?: Tx): Promise<Plugin | null> => chosenStorePlugin(STORE_WHERE_KEY, "where", tx);
+
+/**
+ * The payment service families pay their dues on (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md,
+ * section 4), or null: by `dues.service` alone, while that plugin is on and fills both dues slots. Whether dues can be
+ * paid now is src/lib/dues/service.ts's to say.
+ */
+export async function duesProvider(tx?: Tx): Promise<Plugin | null> {
+  const p = await chosenStorePlugin(DUES_SERVICE_KEY, "service", tx);
+  return p?.slots["dues.checkout"] && p.slots["dues.payments"] ? p : null;
 }
 
 /**
@@ -83,12 +103,21 @@ export async function signingProvider(tx?: Tx, o: Hold = {}): Promise<Plugin | n
 export const signingPlugins = (): (Plugin & { signing: SigningOffer })[] =>
   INSTALLED.filter((p): p is Plugin & { signing: SigningOffer } => p.kind === "signing" && p.signing !== undefined);
 
+/** The installed plugins of kind "integration", on or not, with how Integrations draws each. Any number are on at a time. */
+export const integrationPlugins = (): (Plugin & { integration: IntegrationOffer })[] =>
+  INSTALLED.filter((p): p is Plugin & { integration: IntegrationOffer } => p.kind === "integration" && p.integration !== undefined);
+
 /** An installed plugin by its key, on or not (its words and actions read the same either way), or null. */
 export const installedPlugin = (key: string): Plugin | null => INSTALLED.find((p) => p.key === key) ?? null;
 
-/** The staff menu's entries of the plugins that are on (the `staff.menu` slot, slice P3), each plugin's in its order. */
+/**
+ * The staff menu's entries of the plugins that are on (the `staff.menu` slot, slice P3), each plugin's in its order. A
+ * store plugin's are the store's (Stripe's stock), so one that is on for dues alone adds none.
+ */
 export async function pluginMenu(tx?: Tx): Promise<PluginMenuEntry[]> {
-  return (await pluginsOn(tx)).flatMap((p) => p.slots["staff.menu"] ?? []);
+  const on = (await pluginsOn(tx)).filter((p) => p.slots["staff.menu"]);
+  const store = on.some((p) => p.kind === "store") ? await storeProvider(tx) : null;
+  return on.flatMap((p) => (p.kind === "store" && p.key !== store?.key ? [] : p.slots["staff.menu"] ?? []));
 }
 
 /**

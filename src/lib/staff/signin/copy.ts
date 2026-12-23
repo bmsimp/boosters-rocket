@@ -1,8 +1,11 @@
+import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/parents/password-rule";
+
 /**
- * The words of staff portal sign-in that the pages, the forms (client components) and the server's answers share. No
- * imports. One sentence for every refusal of a passkey and one for every refusal of a link: the reason is in the audit
- * row alone.
+ * The words of staff portal sign-in that the pages, the forms (client components) and the server's answers share. One
+ * sentence for every refusal of a passkey, of an email and password, of a code and of a link: the reason is in the
+ * audit row alone.
  */
+
 export const STAFF_SIGNIN_COPY = {
   passkeyButton: "Sign in with a passkey",
   passkeyRejected: "That passkey didn't work here. Try another way to sign in.",
@@ -11,6 +14,19 @@ export const STAFF_SIGNIN_COPY = {
   passkeyElsewhere: (origin: string) => `Passkeys work only at ${origin}. Go there to sign in.`,
   tooManyTries: "Too many tries. Please wait 15 minutes and try again.",
   failed: "We couldn't sign you in just then. Please try again in a moment.",
+  email: "Email",
+  password: "Password",
+  signIn: "Sign in",
+  signingIn: "Signing in…",
+  passwordRejected: "That email and password didn't work. Check both and try again.",
+  stepTitle: "One more step",
+  stepLede: "Enter the 6-digit code from your authenticator app, or one of your backup codes.",
+  code: "Code",
+  confirm: "Confirm",
+  checking: "Checking…",
+  startAgain: "Start again",
+  codeRejected: "That code didn't work. Try the newest one, or a backup code.",
+  stepEnded: "Time ran out. Enter your email and password again, then a new code.",
 
   setUpTitle: "Set up your staff sign-in",
   setUpLede: "A passkey signs you in with your face, fingerprint or PIN.",
@@ -19,8 +35,43 @@ export const STAFF_SIGNIN_COPY = {
   addCancelled: "Your passkey wasn't added. You can try again.",
   addFailed: "We couldn't add that passkey. Please try again.",
   addUnsure: "We couldn't tell whether that went through. Try signing in with your passkey first.",
-  addUnsupported: "This browser can't add a passkey. Open the link on another phone or computer.",
+  addUnsupported: "This browser can't add a passkey. Open the link on another phone or computer, or use a password instead.",
   linkNoGood: "This link doesn't work any more. If you've set up already, sign in. If not, ask an Admin to email you a new one.",
   done: "Your passkey is added. Sign in with it to open the staff pages.",
   toSignIn: "Go to staff sign in",
+
+  // A password and an authenticator app, from the same link.
+  passwordInstead: "No passkey on this device? You'll need a password and an authenticator app on your phone.",
+  usePassword: "Use a password instead",
+  usePasskey: "Use a passkey instead",
+  passwordTitle: "Choose a password",
+  passwordRule: `Use ${PASSWORD_MIN} to ${PASSWORD_MAX} characters of any kind, spaces included. A few unrelated words make a password that's easy to remember and hard to guess.`,
+  passwordAgain: "Type it again",
+  toApp: "Set up my authenticator app",
+  mismatch: "The two passwords don't match. Please type the same one in both.",
+  tooShort: `That password is too short. Please use at least ${PASSWORD_MIN} characters.`,
+  tooLong: `That password is too long. Please use at most ${PASSWORD_MAX} characters.`,
+  breached: "That password has turned up in a data breach on another site, so it isn't safe here. Please choose another, like a few unrelated words you haven't used anywhere else.",
+  setUpFailed: "That didn't go through. Please try again in a moment.",
+  appTitle: "Set up your authenticator app",
+  appScan: "Scan this QR code with an app like Google or Microsoft Authenticator. If the app is on this phone, copy the key below into the app instead.",
+  appQrLabel: "QR code to scan with your authenticator app",
+  appKey: "Key to type into the app",
+  copyKey: "Copy the key",
+  appCodeLede: "Then enter the 6-digit code the app shows for this portal, to finish.",
+  appCode: "Code from your authenticator app",
+  appConfirm: "Finish setting up",
+  appKeepOpen: "Finish within 30 minutes and don't reload this page, or you'll start over with a new QR code.",
+  appCodeRejected: "That code didn't work. Check that it's the newest code the app shows for this portal, and try again.",
+  appGone: "That set-up has run out, so nothing was saved. Delete this portal's entry from your app, then choose a password again.",
+  appUnsure: "We couldn't tell whether that went through. Try signing in with your password and app first.",
+  copied: "Copied.",
+  copyFailed: "We couldn't copy it. Select it and copy it yourself instead.",
+  codesTitle: "Your backup codes",
+  codesKeep: "Each code works once, in place of a code from your app. If you lose your phone, they're how you get in, so keep them safe somewhere else, like on paper. We won't show them again.",
+  copyCodes: "Copy the backup codes",
+  codesSaved: "I've saved my backup codes somewhere safe",
+  codesDone: "Finish my set-up",
+  codesSavedFirst: "Tick the box once you've saved your backup codes.",
+  donePassword: "Your password and authenticator app are set up. Sign in with them to open the staff pages.",
 } as const;

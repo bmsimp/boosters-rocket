@@ -2,7 +2,10 @@
 import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
+import { isCalendarDate } from "@/lib/seasons/progress";
+import { lendPieces, undoLend, type HandOutAnswer, type HandOutBox, type HandOutPress } from "@/lib/lent/hand-out";
 import { addItem, addPieces, changeItem, changePiece, isPieceMove, movePiece, removeItem, removePiece, retireItem, type ItemFields, type PieceFields, type PiecesFields } from "@/lib/lent/items";
+import { HAND_OUT_MAX } from "@/lib/lent/rules";
 
 const WRITE = "Lent.Items.ReadWrite" as const;
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -78,3 +81,41 @@ export const movePieceAction = staffAction(WRITE, async (ctx, pieceId: unknown, 
 /** Takes a piece never lent off the list. Its page is gone then, as an item's is. */
 export const removePieceAction = staffAction(WRITE, async (ctx, pieceId: unknown): Promise<Done> =>
   (isUuid(pieceId) ? removePiece(pieceId, op(ctx)) : NOT_FROM_PAGE));
+
+/** One number box as the form sends it, or null. */
+function boxOf(v: unknown): HandOutBox | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { itemId, number, swap } = v as Record<string, unknown>;
+  if (!isUuid(itemId) || typeof number !== "string" || number.length > 200 || number.includes("\0")) return null;
+  if (swap === null) return { itemId, number, swap };
+  if (typeof swap !== "object") return null;
+  const { loanId, take } = swap as Record<string, unknown>;
+  return isUuid(loanId) && typeof take === "boolean" ? { itemId, number, swap: { loanId, take } } : null;
+}
+/** A press of Hand out: up to six items, each once, for everyone or a group, with a real date or none. */
+function pressOf(v: unknown): HandOutPress | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { boxes, groupId, backBy, studentId } = v as Record<string, unknown>;
+  if (!Array.isArray(boxes) || boxes.length === 0 || boxes.length > HAND_OUT_MAX) return null;
+  const read = boxes.map(boxOf), good = read.filter((b) => b !== null);
+  if (good.length !== read.length || new Set(good.map((b) => b.itemId.toLowerCase())).size !== good.length) return null;
+  if (!isUuid(studentId) || !(groupId === null || isUuid(groupId)) || !(backBy === null || isCalendarDate(backBy))) return null;
+  return { boxes: good, groupId, backBy, studentId };
+}
+
+/** Lends a student every piece typed, or nothing, with what to put right or to answer first. */
+export const lendAction = staffAction(WRITE, async (ctx, press: unknown): Promise<HandOutAnswer> => {
+  const p = pressOf(press);
+  if (!p) return NOT_FROM_PAGE;
+  const r = await lendPieces(p, op(ctx));
+  if (r.ok) refresh();
+  return r;
+});
+
+/** Undoes one of this person's own presses of Hand out, by any of its loans. */
+export const undoLendAction = staffAction(WRITE, async (ctx, loanId: unknown): Promise<Done> => {
+  if (!isUuid(loanId)) return NOT_FROM_PAGE;
+  const r = await undoLend(loanId, op(ctx));
+  refresh(); // refused too: the row shown is then out of date
+  return r;
+});

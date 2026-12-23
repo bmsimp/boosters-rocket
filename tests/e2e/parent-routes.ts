@@ -24,6 +24,11 @@ export function parentRoutes(dir = PARENT_DIR): string[] {
     .sort();
 }
 
+/** Pages that answer Not found in the seeded portal, and why. Everything else must answer 200. */
+export const NOT_FOUND_IN_THE_SEED: Record<string, string> = {
+  "/season/pay": "No installed plugin takes dues online yet (docs/agents/dues.md), and the seed keeps its books in QuickBooks.",
+};
+
 export const isDynamic = (route: string) => route.includes("[");
 
 /** What to add for each dynamic route that has no params, and what to remove for each entry whose page is gone. Empty when the map is right. */

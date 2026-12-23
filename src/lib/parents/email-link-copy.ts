@@ -7,6 +7,8 @@ export const EMAIL_LINK_COPY = {
   title: "Your new sign-in email",
   question: "Use this address to sign in from now on?",
   consequence: "You'll be signed out everywhere, and your old email will stop working for sign-in. Your password, passkeys and authenticator app stay the same.",
+  /** In its place at a club that uses Google or Microsoft for parents: the same for everyone, whoever the link is for. */
+  consequenceWithAccounts: "You'll be signed out everywhere, and your old email will stop working for sign-in. Your password, passkeys and authenticator app stay the same, but a connected Google or Microsoft account will be disconnected.",
   button: "Yes, use this address",
   done: "Done. From now on, sign in with your new email.",
   signIn: "Sign in",

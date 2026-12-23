@@ -64,7 +64,7 @@ export function SeasonRuler({ season }: { season: MySeason }) {
 }
 
 /** A requirement's due date in words while something is left ("Due Nov 22", "Was due Oct 30"); nothing otherwise. */
-export function RequirementDue({ line, today }: { line: Line; today: string }) {
+export function RequirementDue({ line, today }: { line: Pick<Line, "dueOn">; today: string }) {
   const due = line.dueOn ? dueState(line.dueOn, today) : null;
   return due ? <span className={TONE[due.tone]}>{due.lead} <CalendarDate iso={line.dueOn!} />{due.tail}</span> : null;
 }

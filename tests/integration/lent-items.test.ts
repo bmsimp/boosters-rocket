@@ -366,10 +366,10 @@ describe("the pages", () => {
     expect(await piecePage(p["10"]!)).toContain(`Lent to ${max.name}, no longer active`);
   });
 
-  it("answer Not found for an id that isn't one, and draw no button of a later slice", async () => {
+  it("answer Not found for an id that isn't one, and draw no button of a slice not built", async () => {
     const { itemId, pieces: p } = await seedLentItem("Marching jacket", ["114"]);
     for (const id of ["x", crypto.randomUUID(), p["114"]!]) expect(await pageOutcome(LentItemPage, { params: { itemId: id } }), id).toEqual({ notFound: true });
     for (const id of ["x", crypto.randomUUID(), itemId]) expect(await pageOutcome(LentPiecePage, { params: { pieceId: id } }), id).toEqual({ notFound: true });
-    for (const html of [await renderPage(LentItemsPage), await itemPage(itemId), await piecePage(p["114"]!)]) expect(html).not.toMatch(/Hand out|Take back|Mark as lost|back-by date|Bill /);
+    for (const html of [await renderPage(LentItemsPage), await itemPage(itemId), await piecePage(p["114"]!)]) expect(html).not.toMatch(/Take back|Mark as lost|back-by date|Bill /);
   });
 });

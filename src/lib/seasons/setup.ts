@@ -3,7 +3,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { clubGroup, requirement, requirementCover, requirementCoverGroup, requirementAnswer, requirementProgress, season, seasonStep, type QuestionSetting, type RequirementKind } from "@/lib/db/schema";
+import { clubGroup, duesPaymentLine, requirement, requirementCover, requirementCoverGroup, requirementAnswer, requirementProgress, season, seasonStep, type QuestionSetting, type RequirementKind } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
@@ -231,6 +231,13 @@ export async function setCurrentSeason(seasonId: string | null, o: SeasonOp): Pr
 /** "ticks, waivers and buy-outs". */
 const listed = (words: readonly string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
+/** How many online payments were started for these requirements, by any family and whatever became of them: each is history. */
+async function duesHeld(requirementIds: string[], tx: Tx): Promise<number> {
+  if (requirementIds.length === 0) return 0;
+  const [r] = await tx.select({ n: sql<number>`count(distinct ${duesPaymentLine.paymentId})::int` }).from(duesPaymentLine).where(inArray(duesPaymentLine.requirementId, requirementIds));
+  return r?.n ?? 0;
+}
+
 /** What is recorded in a season with these requirements, each in a word or two; empty when nothing is. */
 async function recordedInSeason(requirementIds: string[], tx: Tx): Promise<string[]> {
   if (requirementIds.length === 0) return [];
@@ -243,8 +250,9 @@ async function recordedInSeason(requirementIds: string[], tx: Tx): Promise<strin
   // An answer to a question is history too, whoever gave it and whether its student is still asked.
   const answered = await tx.select({ id: requirementAnswer.id }).from(requirementAnswer).where(inArray(requirementAnswer.requirementId, requirementIds)).limit(1);
   const forms = await seasonFormsHeld(requirementIds, tx), v = await volunteerRecords(requirementIds, tx);
+  const paidOnline = await duesHeld(requirementIds, tx);
   return [
-    ...(p?.ticks ? ["ticks"] : []), ...(p?.waivers ? ["waivers"] : []), ...(p?.marks ? ["payments marked paid"] : []), ...(answered.length > 0 ? ["answers to questions"] : []), ...(forms ? ["forms made for families to sign"] : []),
+    ...(p?.ticks ? ["ticks"] : []), ...(p?.waivers ? ["waivers"] : []), ...(p?.marks ? ["payments marked paid"] : []), ...(paidOnline > 0 ? ["online payments"] : []), ...(answered.length > 0 ? ["answers to questions"] : []), ...(forms ? ["forms made for families to sign"] : []),
     ...(v.places > 0 ? ["volunteer places"] : []), ...(v.credits > 0 ? ["volunteer credit"] : v.removedOutside + v.removedCheckIns > 0 ? ["removed volunteer credit"] : []),
     ...(v.buyouts > 0 ? ["buy-outs"] : []),
   ];
@@ -386,6 +394,9 @@ export async function removeStep(stepId: string, o: SeasonOp): Promise<Done> {
     // So are the families' answers to a question.
     const answers = (await everyAnswer(rows.filter((r) => r.kind === "question").map((r) => r.id), tx)).length;
     if (answers > 0) return refuse(`${s.name} can't be removed: ${answers === 1 ? "an answer is" : `${answers} answers are`} recorded on its questions. You can rename the step and keep it.`);
+    // So is a payment a family started online, whatever became of it.
+    const paid = await duesHeld(rows.map((r) => r.id), tx);
+    if (paid > 0) return refuse(`${s.name} can't be removed: ${paid === 1 ? "an online payment is" : `${paid} online payments are`} on record for it. You can rename the step and keep it.`);
     const shifts = await linkedShifts(rows.map((r) => r.id), tx);
     await dropUnopenedForms(rows.map((r) => r.id), tx);
     await tx.delete(seasonStep).where(eq(seasonStep.id, s.id)); // its requirements and their chosen lists go with it
@@ -564,6 +575,8 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
     if (held > 0) return refuse(formsHoldingWords(r.title, held));
     const places = await placesRefusal("requirement", r.title, [r.id], tx);
     if (places !== null) return refuse(places);
+    const paid = await duesHeld([r.id], tx);
+    if (paid > 0) return refuse(`${r.title} can't be removed: ${paid === 1 ? "an online payment is" : `${paid} online payments are`} on record for it. Make it optional so it no longer holds the step open.`);
     const shifts = (await linkedShifts([r.id], tx)).get(r.id);
     await dropUnopenedForms([r.id], tx);
     const covered = (await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id))).map(coverText).sort();

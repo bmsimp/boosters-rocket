@@ -50,6 +50,7 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/calendar/[id]/who-came": [{ path: `/staff/calendar/${E2E_CALENDAR.rehearsal}/who-came` }],
   "/staff/groups/[id]": [{ path: `/staff/groups/${E2E_CALENDAR.ownGroup}` }],
   "/staff/lent/[itemId]": [{ path: `/staff/lent/${E2E_LENT.jacket}` }, { path: `/staff/lent/${E2E_LENT.plume}` }],
+  "/staff/lent/out": [{ path: "/staff/lent/out" }, { path: `/staff/lent/out?item=${E2E_LENT.jacket}&item=${E2E_LENT.trombone}` }],
   "/staff/lent/pieces/[pieceId]": [{ path: `/staff/lent/pieces/${E2E_LENT.late}` }, { path: `/staff/lent/pieces/${E2E_LENT.setAside}` }],
   "/staff/messages/[id]": [{ path: `/staff/messages/${E2E_MESSAGE.id}` }],
   "/staff/messages/[id]/edit": [{ path: `/staff/messages/${E2E_MESSAGE.id}/edit` }],
@@ -87,9 +88,11 @@ async function withStore<T>(key: string | undefined, measure: () => Promise<T>):
  * tests/e2e/screenshots.spec.ts with the store turned to Square, which checks there that it doesn't scroll sideways), and
  * Add families from a spreadsheet and Discount codes, there only with no books (tests/e2e/roster-import.spec.ts and
  * tests/e2e/screenshots.spec.ts, which check the same), and the QR code of the club's link for new families, there only
- * while registration is on (tests/e2e/registration.spec.ts, the same).
+ * while registration is on (tests/e2e/registration.spec.ts, the same). And Outside calendars and a calendar's page, there
+ * only while that plugin is on (tests/e2e/screenshots.spec.ts, the same).
  */
-const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import", "/staff/store/codes", "/staff/settings/new-families/code"];
+const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import", "/staff/store/codes", "/staff/settings/new-families/code",
+  "/staff/settings/outside-calendars", "/staff/settings/outside-calendars/[id]"];
 
 const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`)).filter((r) => !OFF_IN_SEED.includes(r));
 const visitsOf = (route: string): Visit[] => VISITS[route] ?? (route.includes("[") ? [] : [{ path: route }]);

@@ -16,7 +16,8 @@ import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { DUE_REMINDERS_JOB, DUE_REMINDERS_KEY, lastDueReminders, noteLook, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { FIGURES_TELL_MS } from "@/lib/seasons/due-reminder-rules";
-import { resetDb, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
+import { accountingOff, resetDb, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
+import { seedDuesPayment } from "../helpers/dues";
 import { ageMoney } from "../helpers/money";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { TRIP_DEPOSIT_ITEM } from "../helpers/season";
@@ -86,6 +87,19 @@ async function season() {
 }
 
 describe("the reminders before a due date", () => {
+  it("tells a moved student's new family what is owed, never that an earlier family paid a part of it online", async () => {
+    const { a, b, ids } = await season();
+    await accountingOff();
+    await db.update(requirement).set({ appliesTo: "student", owedCents: 15000 }).where(eq(requirement.id, ids[FEE]!));
+    const { studentId } = await subjectColumns(AURELIO!.qboId, "student");
+    await seedDuesPayment({ familyId: a.identity.familyId, startedBy: a.identity.parentId, lines: [{ requirementId: ids[FEE]!, studentId: studentId as never, title: FEE, cents: 6000 }] });
+    await db.update(student).set({ familyId: b.identity.familyId }).where(eq(student.id, studentId as never));
+    await sendDueReminders(at(WAKE));
+    const fee = to(b).find((m) => m.subject.includes("March 24"))!;
+    expect(fee.text).toContain(`${FEE} for ${AURELIO!.name}: $90.00 owed`);
+    for (const never of ["$60.00", "left of"]) expect(fee.text + fee.html).not.toContain(never);
+  });
+
   it("emails each family that still has one to do, once per due date, with only its own requirements and where each stands", async () => {
     const { a, b } = await season();
     expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 3, failed: 0 });

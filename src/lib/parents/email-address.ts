@@ -8,6 +8,8 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { parent, parentAuthUser, parentEmailChange } from "@/lib/db/schema";
 import { detailsSaved, type EmailEventOp } from "@/lib/families/events";
+import type { AccountProvider } from "./account-providers";
+import { dropConnectedAccounts } from "./connected-accounts";
 import { deleteUnusedSigninCodes, deleteUnusedSigninLinks, endParentSessions, forgetDevices } from "./sessions";
 
 type Reader = Pick<typeof db, "select">;
@@ -26,8 +28,8 @@ export async function holderOf(q: Reader, email: string, parentId: string): Prom
 /** Whether a person other than `parentId` signs in with `email` (holderOf()). */
 export const heldByAnother = async (q: Reader, email: string, parentId: string): Promise<boolean> => (await holderOf(q, email, parentId)) !== null;
 
-/** What went with the old address, counted, and the ids of what was queued for the books. */
-export type EmailMoved = { requestsDeleted: number; linksDeleted: number; devicesForgotten: number; sessionsEnded: number; queueIds: string[] };
+/** What went with the old address, counted, and the ids of what was queued for the books; the accounts disconnected, when there were any. */
+export type EmailMoved = { requestsDeleted: number; linksDeleted: number; devicesForgotten: number; sessionsEnded: number; queueIds: string[]; accountsDisconnected?: AccountProvider[] };
 
 /**
  * Changes the person's sign-in address from `from` to `to`, in the caller's transaction. The caller holds, in the order
@@ -35,7 +37,8 @@ export type EmailMoved = { requestsDeleted: number; linksDeleted: number; device
  * confirms, if any, and has checked under them that nobody else holds `to` (heldByAnother()); it writes the audit row.
  *
  * Their own address changes (`parent.email` and their sign-in account's); then what the old address was sent goes: their
- * unused requests, sign-in codes, set-up and reset links, a held one included; then every device remembered for the old
+ * unused requests, sign-in codes, set-up and reset links, a held one included; then their connected Google and Microsoft
+ * accounts (the spec of 2026-12-21, section 5: the old address may no longer be theirs), each audited; then every device remembered for the old
  * address is forgotten (open question 36 of the app-owned families spec), and every session, each proved with the old
  * address, ends. The password, the authenticator app, the backup codes and the passkeys stay, and so does every guardian
  * row. Last, the new address is sent on to each record of the person's in the books, queued by the change's event
@@ -48,10 +51,11 @@ export async function moveSigninEmail(tx: Tx, o: { parentId: string; from: strin
     .returning({ id: parentEmailChange.id })).length;
   await deleteUnusedSigninCodes(o.parentId, tx);
   const linksDeleted = await deleteUnusedSigninLinks(o.parentId, tx);
+  const accountsDisconnected = await dropConnectedAccounts(tx, o.parentId, by, "email_changed");
   const devicesForgotten = await forgetDevices(o.parentId, tx);
   const sessionsEnded = await endParentSessions(o.parentId, tx);
   const queueIds = await detailsSaved(tx, { record: "email", parentId: o.parentId, from: o.from, to: o.to }, by);
-  return { requestsDeleted, linksDeleted, devicesForgotten, sessionsEnded, queueIds };
+  return { requestsDeleted, linksDeleted, devicesForgotten, sessionsEnded, queueIds, ...(accountsDisconnected.length > 0 ? { accountsDisconnected } : {}) };
 }
 
 /** The Postgres error code of a failure, if it has one. Drizzle wraps the driver's error, so its cause is read too. */

@@ -22,6 +22,10 @@ const STEP = "src/lib/auth/parent-signin-step.ts";
  */
 const STAFF_FINISH = "src/lib/auth/staff-signin-finish.ts";
 const STAFF_MAY = new Set(["createSession(", "setSessionCookie("]);
+/** The staff door's step between a password and its second step (issue #405): a cookie of its own, never a session. */
+const STAFF_STEP = "src/lib/auth/staff-signin-step.ts";
+/** What a staff set-up keeps in the browser between its two presses (issue #405): sealed, on the set-up pages alone. */
+const STAFF_SETUP_COOKIE = "src/lib/staff/signin/setup-cookie.ts";
 /** What only the finish and the step's module may do: set a cookie, signed or not. Everything else in MAKES_A_SESSION is the finish's alone. */
 const SETS_A_COOKIE = new Set(["setSignedCookie(", "setCookie("]);
 /** Where the Set-Cookie of a sign-in finished on the server is copied onto a server action's answer (an action has no endpoint of its own). */
@@ -71,6 +75,7 @@ describe("one way in", () => {
       const s = code(read(f));
       for (const m of MAKES_A_SESSION) {
         if (f === STEP && SETS_A_COOKIE.has(m.what)) continue;
+        if (f === STAFF_STEP && m.what === "setCookie(") continue;
         if (f === STAFF_FINISH && STAFF_MAY.has(m.what)) continue;
         if (m.pattern.test(s)) found.push(`${f}: ${m.what}`);
       }
@@ -80,6 +85,7 @@ describe("one way in", () => {
 
   it("the staff door's finish names nothing of a parent's", () => {
     expect(code(read(STAFF_FINISH))).not.toMatch(/parent/i);
+    expect(code(read(STAFF_STEP))).not.toMatch(/br_parent|session_token|sessionToken|parent-/);
   });
 
   it("the module of the pending step's and the device's cookies never names the session's", () => {
@@ -128,10 +134,10 @@ describe("one way in", () => {
     const copiers = files.filter((f) => /\bgetSetCookie\s*\(|\bparseSetCookieHeader\s*\(/.test(code(read(f))));
     expect(copiers).toEqual([COPY, COPY_RULE].sort());
     // Next's cookies() is set only there, by first-run setup's own cookie, which no parent ever holds, and by the
-    // notifications offer's "Not now". Neither of those two names the parent session's cookie.
+    // notifications offer's "Not now", and by a staff set-up's own. None of those names the parent session's cookie.
     const setters = files.filter((f) => { const s = code(read(f)); return /\bcookies\s*\(\s*\)/.test(s) && /\.set\s*\(/.test(s); });
-    expect(setters).toEqual([COPY, SETUP_COOKIE, OFFER_COOKIE].sort());
-    for (const f of [SETUP_COOKIE, OFFER_COOKIE]) expect(code(read(f)), f).not.toMatch(/br_parent|session_token/);
+    expect(setters).toEqual([COPY, SETUP_COOKIE, OFFER_COOKIE, STAFF_SETUP_COOKIE].sort());
+    for (const f of [SETUP_COOKIE, OFFER_COOKIE, STAFF_SETUP_COOKIE]) expect(code(read(f)), f).not.toMatch(/br_parent|session_token/);
   });
 
   it("the parent Better Auth instance has the parent code plugin and the passkey library's, and no other", () => {

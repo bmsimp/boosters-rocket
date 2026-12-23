@@ -8,6 +8,7 @@ import { PICTURE_TYPES } from "../pictures/picture";
 import { LOGO_BEHIND } from "../pictures/club-logo-rules";
 import { STORE_CODE_KINDS, STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
 import { CARRIERS, ITEM_SHIPS } from "../store/shipping-rules";
+import { DUES_PAYMENT_STATES } from "../dues/rules";
 import { LENT_OWNERS, LENT_SORTS, LENT_STATES } from "../lent/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -372,6 +373,27 @@ export const parentDevice = pgTable("parent_device", {
 }, (t) => [
   uniqueIndex("parent_device_token_uq").on(t.tokenHash),
   index("parent_device_parent_ix").on(t.parentId),
+]);
+
+/**
+ * A parent's own Google or Microsoft account, connected to their sign-in (the spec of 2026-12-21, section 6). `account_id`
+ * is the provider's fixed id for the account: Google's `sub`, Microsoft's `tid` and `oid` together. The account is found by
+ * it alone, never by `shown_email`, which is what the account said when it was connected and only labels it. `how` is the
+ * way it was connected (`settings`; slice 4 adds its own). No token is kept. An account belongs to one person at most, and
+ * a person has at most one of each provider.
+ */
+export const parentConnectedAccount = pgTable("parent_connected_account", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  parentId: uuid("parent_id").notNull().references(() => parent.id, { onDelete: "cascade" }),
+  provider: text("provider").$type<"google" | "microsoft">().notNull(),
+  accountId: text("account_id").notNull(),
+  shownEmail: text("shown_email"),
+  how: text("how").$type<"settings">().notNull(),
+  createdAt: created(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("parent_connected_account_provider_account_uq").on(t.provider, t.accountId),
+  uniqueIndex("parent_connected_account_parent_provider_uq").on(t.parentId, t.provider),
 ]);
 
 /**
@@ -1147,6 +1169,78 @@ export const requirementAnswer = pgTable("requirement_answer", {
 ]);
 
 /**
+ * One payment of a family's dues, made on a payment service's own page (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md,
+ * section 4; docs/agents/dues.md): what it was for is its lines (dues_payment_line). `family_id` is the session's, never
+ * a value from a page. `plugin` is the service it was started on, `provider_ref` that service's own id for it once its page
+ * is made, and `pay_url` the page (an open payment's way back to it). `total_cents`, what the parent was shown, is
+ * the dues and the online fee (0 until the fee is built). Its state moves only forward: open, clearing (a bank payment on its way), then paid or closed
+ * unpaid; a paid one may become refunded. `taken_cents` and `refunded_cents` are what the service said it took and gave
+ * back when it was last read, never worked out here: an open one with `taken_cents` arrived short, and is never paid.
+ * `settled_at` and `settled_by` are for what staff settle (slice D4). Kept (KEPT_TABLES); no QuickBooks id is in it.
+ */
+export const duesPayment = pgTable("dues_payment", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  startedBy: uuid("started_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  duesCents: integer("dues_cents").notNull(),
+  feeCents: integer("fee_cents").notNull().default(0),
+  totalCents: integer("total_cents").notNull(),
+  plugin: text("plugin").notNull(),
+  providerRef: text("provider_ref"),
+  payUrl: text("pay_url"),
+  state: text("state", { enum: DUES_PAYMENT_STATES }).notNull().default("open"),
+  takenCents: integer("taken_cents"),
+  refundedCents: integer("refunded_cents").notNull().default(0),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+  settledBy: uuid("settled_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("dues_payment_provider_ref_uq").on(t.plugin, t.providerRef).where(sql`provider_ref is not null`),
+  index("dues_payment_family_ix").on(t.familyId, t.createdAt),
+  index("dues_payment_state_ix").on(t.state, t.createdAt),
+  check("dues_payment_state", sql`${t.state} in ('open', 'clearing', 'paid', 'refunded', 'closed')`),
+  check("dues_payment_total", sql`${t.duesCents} > 0 and ${t.feeCents} >= 0 and ${t.totalCents} = ${t.duesCents} + ${t.feeCents}`),
+  check("dues_payment_taken", sql`${t.refundedCents} >= 0 and (${t.takenCents} is null or ${t.takenCents} >= 0)`),
+  check("dues_payment_paid_at", sql`(${t.paidAt} is not null) = (${t.state} in ('paid', 'refunded'))`),
+  check("dues_payment_closed_at", sql`(${t.closedAt} is not null) = (${t.state} in ('refunded', 'closed'))`),
+  check("dues_payment_settled_together", sql`(${t.settledAt} is null) = (${t.settledBy} is null)`),
+]);
+
+/**
+ * One line of a dues payment: a payment requirement, for the family or one student (exactly one of the two), with its
+ * title and the student's first name as they were, the cents paid on it and the cents given back. `underway` is true
+ * while its payment is open or clearing: one such line at most for each requirement and family or student, so two
+ * guardians pressing at once make one payment. A line counts toward its requirement once its payment is paid
+ * (src/lib/dues/standings.ts), and keeps the requirement from being deleted.
+ */
+export const duesPaymentLine = pgTable("dues_payment_line", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  paymentId: uuid("payment_id").notNull().references(() => duesPayment.id, { onDelete: "restrict" }),
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  title: text("title").notNull(),
+  forName: text("for_name"),
+  cents: integer("cents").notNull(),
+  refundedCents: integer("refunded_cents").notNull().default(0),
+  underway: boolean("underway").notNull(),
+  position: integer("position").notNull(),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("dues_payment_line_family_underway_uq").on(t.requirementId, t.familyId).where(sql`underway`),
+  uniqueIndex("dues_payment_line_student_underway_uq").on(t.requirementId, t.studentId).where(sql`underway`),
+  index("dues_payment_line_payment_ix").on(t.paymentId),
+  index("dues_payment_line_requirement_ix").on(t.requirementId),
+  index("dues_payment_line_family_ix").on(t.familyId),
+  index("dues_payment_line_student_ix").on(t.studentId),
+  check("dues_payment_line_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
+  check("dues_payment_line_cents", sql`${t.cents} > 0 and ${t.refundedCents} >= 0 and ${t.refundedCents} <= ${t.cents}`),
+]);
+
+/**
  * The reminders before a required payment's, checklist item's or question's due date (src/lib/seasons/due-reminders.ts), one row
  * per email: to one guardian of one family, about that family's requirements due on `due_on`, sent 14 or 3 days before
  * it (`kind`). Claimed before it is sent, so two wakes never send it twice; `outcome` is null while the send is under
@@ -1819,6 +1913,35 @@ export const staffSigninToken = pgTable("staff_signin_token", {
   uniqueIndex("staff_signin_token_one_live_uq").on(t.staffUserId, t.purpose).where(sql`used_at IS NULL`),
   uniqueIndex("staff_signin_token_hash_uq").on(t.tokenHash),
 ]);
+
+/**
+ * A staff member's authenticator app (staff portal sign-in, slice 2, issue #405): one to a sign-in account, made only
+ * once its first code was right, in the transaction that made the account and its password (a `credential` row of
+ * `staff_auth_account`). The secret is sealed under SETTINGS_ENCRYPTION_KEY, bound to this row and account, so a copy
+ * moved to another doesn't open. `last_used_step` is the newest 30-second step a code was taken for: a code is taken
+ * only for a newer one, so it works once. Read and written only in src/lib/staff/signin/. Gone with the sign-in account.
+ */
+export const staffAuthenticator = pgTable("staff_authenticator", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => staffAuthUser.id, { onDelete: "cascade" }),
+  secretCiphertext: text("secret_ciphertext").notNull(),
+  secretKeyId: text("secret_key_id").notNull(),
+  lastUsedStep: bigint("last_used_step", { mode: "number" }).notNull(),
+  createdAt: created(),
+}, (t) => [uniqueIndex("staff_authenticator_user_uq").on(t.userId)]);
+
+/**
+ * A staff member's backup codes (the same slice): each works once in place of the app's code, after the password. Only
+ * a keyed hash is stored, under the staff door's own purpose (src/lib/staff/signin/authenticator.ts); a code is spent by
+ * setting `used_at`. Ten to an account, made with its app. Gone with the sign-in account.
+ */
+export const staffBackupCode = pgTable("staff_backup_code", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => staffAuthUser.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull(),
+  createdAt: created(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("staff_backup_code_hash_uq").on(t.codeHash), index("staff_backup_code_user_ix").on(t.userId)]);
 
 // A parent session's family (Better Auth's additional field `familyId`, src/lib/auth/parent-auth.ts): the app's own
 // family record the session chose, null until it chooses one. The gate matches it to the person's own open guardian

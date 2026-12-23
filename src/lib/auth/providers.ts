@@ -92,6 +92,22 @@ async function activeAssertion(key: CertificateProviderKey, box: SecretBox): Pro
   return { assertion: assertionKey(active, privateKeyPem), expiresAt: active.notAfter };
 }
 
+/** One of the club's apps for parents' own accounts, with what the portal proves itself to the provider with. */
+export type LoadedParentProvider = { key: "parent-google"; clientId: string; secret: string } | { key: "parent-microsoft"; clientId: string; assertion: AssertionKey };
+
+/** The club's saved app for parents, read afresh each time, or null: none saved, or its secret or certificate can't be read. */
+export async function loadParentProvider(key: ParentProviderKey, box: SecretBox = secretBox()): Promise<LoadedParentProvider | null> {
+  const [r] = await db.select().from(authProvider).where(eq(authProvider.key, key));
+  if (!r) return null;
+  const { clientId } = r.config as { clientId: string };
+  if (key === "parent-google") {
+    const secret = openRow(r, box);
+    return secret === null ? null : { key, clientId, secret };
+  }
+  const credential = await activeAssertion(key, box);
+  return credential === null ? null : { key, clientId, assertion: credential.assertion };
+}
+
 async function readProviders(v: number, box: SecretBox): Promise<LoadedProviders> {
   const out: LoadedProviders = { version: v, staffMicrosoft: null, staffGoogle: null };
   for (const r of await db.select().from(authProvider)) {
