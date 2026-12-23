@@ -168,7 +168,7 @@ describe("the staff menu", () => {
     expect(await entries()).toEqual(["Home", "Families: Messages"]);
     const hub = await renderPage(FamiliesHub);
     expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/messages"]);
-    expect(hub).toContain("News posted to every family, read in the portal.");
+    expect(hub).toContain("News for every family or for chosen groups, read in the portal.");
     await resetDb();
     await staffWith("Roster.Read", "Parents.ReadWrite");
     expect(await menu()).not.toContain('href="/staff/messages"');

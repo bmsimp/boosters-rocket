@@ -57,7 +57,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Club files | 5 | 0 | 0 | 0 | 0 |
 | Lent items | 9 | 0 | 0 | 0 | 0 |
 | Dues paid online | 10 | 0 | 0 | 0 | 0 |
-| **All** | **371** | **6** | **3** | **22** | **8** |
+| Groups for messages | 8 | 0 | 0 | 0 | 0 |
+| **All** | **379** | **6** | **3** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -812,6 +813,23 @@ service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Squa
 | P.8 | The service is chosen in one audited write, beside the store's; no change, and no Disconnect, while a payment isn't finished (4, 6) | Built | `setDuesService()`; `dues.test.ts` "which service takes dues" |
 | P.9 | A requirement, step or season with a dues payment can't be removed (4) | Built | `src/lib/seasons/setup.ts`; `dues.test.ts` "a requirement, step or season with a dues payment…" |
 | P.10 | A payment stays with the family that made it when the student moves; it counts for the student, and the new family never reads that anyone paid (6, the owner 2026-12-23) | Built | `onlineStanding()`; `dues.test.ts` "a student moves to another family" |
+
+## Groups for messages
+
+`docs/superpowers/specs/2026-12-21-groups-everywhere-design.md`, its slice G2 (issue #400). Slice G1, requirements, is row
+10.1.10; slice G3, a student's groups, has its own section above. Tests are in
+`tests/integration/message-groups.test.ts` unless another is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| MG.1 | Two additive changes, `message_group` and `message.audience`, `everyone` for every message there was; kept at a change of company and by the clean-up (7) | Built | `drizzle/0104_message_groups.sql`; `cleanup.test.ts` |
+| MG.2 | New message's Who it's for: Everyone or Chosen groups, with both counts following the ticks; the staff list's For column (5) | Built | `src/app/staff/(app)/messages/`; "lists who each is for, and hands the form counts that match who is reached, with no address"; `tests/e2e/messages.spec.ts` |
+| MG.3 | One condition on every way to a message, asked of the person and not the family on screen; anything else is Not found and isn't marked read (5) | Built | `src/lib/messages/audience.ts`; "answers Not found to anyone else…", "opens B's message for a guardian of both families while A is showing", "follows the group as it is now…" |
+| MG.4 | Email and push go only to those it reaches, asked again just before each goes (5, 9) | Built | `src/lib/messages/mail.ts`, `src/lib/push/queue.ts`; "go to its groups' guardians alone…", "don't go once the student is taken out between the queue and the send…" |
+| MG.5 | A parent reads "For Drumline", and never the name of a group that isn't theirs (5, 9) | Built | "names only the groups this parent's own students are in…"; `parent-isolation.test.ts` |
+| MG.6 | Fixed once posted: an edit can't change it, and its page says who it is for (5) | Built | "never changes who it is for in an edit, whatever is sent…" |
+| MG.7 | An inactive group keeps its messages and is offered for no new one (5) | Built | "keeps an inactive group's messages…" |
+| MG.8 | Each group is read again in the post's transaction; `message.post` keeps the audience and the group ids (8, 9) | Built | "refuses no group ticked, one that isn't there…", "keeps who it is for and audits…" |
 
 ## What is partly built or missing, and what it would take
 

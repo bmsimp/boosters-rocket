@@ -1,7 +1,7 @@
 # Groups for requirements and messages — design
 
-**Status:** approved by the owner on 2026-12-21. Slices G1 (requirements, issue #309) and G3 (a student's groups on
-the family's page, issue #409) are built; G2 is not. His answers are in section 11.
+**Status:** approved by the owner on 2026-12-21. Every slice is built: G1 (requirements, issue #309), G2 (messages,
+issue #400) and G3 (a student's groups on the family's page, issue #409). His answers are in section 11.
 **Mock:** `design/mocks/groups/index.html` (who a requirement is asked of, the groups list, a group's page, New
 message, a parent's message, a family's page), with the real words.
 **Issue:** #255. **Research:** #250.

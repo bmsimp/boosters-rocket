@@ -15,7 +15,7 @@ import { seedTwoFamilyEmailChanges, type FamilyEmailChange } from "./email-chang
 import { seedTwoFamilyBuyouts, type FamilyBuyout } from "./buyouts";
 import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
-import { seedTwoFamilyMessages, type FamilyMessages } from "./messages";
+import { seedTwoFamilyGroupMessages, seedTwoFamilyMessages, type FamilyGroupMessage, type FamilyMessages } from "./messages";
 import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
 import { seedClubFile } from "./club-files";
 import { askGroups } from "./groups";
@@ -71,6 +71,8 @@ export type SeededParent = {
   clubFile?: { id: string; name: string };
   /** With seedTwoFamilies(): the club's one message, read by B's parent and not by A's (tests/helpers/messages.ts). */
   messages?: FamilyMessages & { messageId: string; staffId: string; title: string };
+  /** With seedTwoFamilies(): the message for the group only this family's student is in (messages for groups, issue #400). */
+  groupMessage?: FamilyGroupMessage;
   /** With seedTwoFamilies(): the club calendar, an Everyone event and an event for a group only this family is in (tests/helpers/calendar.ts). */
   calendar?: FamilyCalendar & { everyoneId: string };
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
@@ -287,6 +289,10 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId, parentId: a.identity.parentId }, { studentQboId: FAMILY_B.students[0]!.qboId, parentId: b.identity.parentId });
   a.calendar = { everyoneId: calendar.everyoneId, ...calendar.a }; a.markers.push(...calendar.a.markers); a.season.staffOnly.push(...calendar.a.staffOnly);
   b.calendar = { everyoneId: calendar.everyoneId, ...calendar.b }; b.markers.push(...calendar.b.markers); b.season.staffOnly.push(...calendar.b.staffOnly);
+  // A message for each family's own group, with a file and its own poster: every word and id of it is its family's alone.
+  const forGroups = await seedTwoFamilyGroupMessages({ groupId: a.calendar.groupId, group: "Quillfeather ensemble" }, { groupId: b.calendar.groupId, group: "Wrenhallow ensemble", parentId: b.identity.parentId });
+  a.groupMessage = forGroups.a; a.markers.push(...forGroups.a.markers); a.messages.home.push(forGroups.a.title);
+  b.groupMessage = forGroups.b; b.markers.push(...forGroups.b.markers);
   // A requirement asked of each family's own group (requirements for groups, issue #309): its title and id are its
   // family's alone, and its Season page shows it. Optional and in the last step, so it holds no step open.
   for (const [p, title] of [[a, "Quillfeather music stand returned QA78"], [b, "Wrenhallow music stand returned QB88"]] as const) {
