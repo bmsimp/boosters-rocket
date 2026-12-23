@@ -46,7 +46,7 @@ export async function holderOfAPasskey(sql: postgres.Sql, origin: string): Promi
 
 /** The seed's own staff member (signed in by the staff cookie), as someone whose account is Google's; and as it was. */
 export async function seededStaffWithGoogle(sql: postgres.Sql): Promise<void> {
-  await sql`INSERT INTO staff_auth_account (id, account_id, provider_id, user_id) SELECT 'e2e-google', 'e2e-google', 'google', user_id FROM staff_auth_session WHERE id = 'e2e-staff-session'`;
+  await sql`INSERT INTO staff_auth_account (id, account_id, provider_id, user_id) SELECT 'e2e-google', 'e2e-google', 'google', user_id FROM staff_auth_session WHERE id = 'e2e-staff-session' ON CONFLICT DO NOTHING`;
 }
 export const seededStaffWithoutGoogle = (sql: postgres.Sql) => sql`DELETE FROM staff_auth_account WHERE id = 'e2e-google'`;
 

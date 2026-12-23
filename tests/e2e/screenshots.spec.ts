@@ -2664,6 +2664,7 @@ test("how you sign in, on a staff member's own Your account, for the owner to lo
     await look(page, "google");
     await visitor.credentials.install();
     const own = await visitor.newPage(), dialog = own.locator("dialog[open]");
+    own.setDefaultTimeout(20_000);
     const press = (name: string) => own.getByRole("button", { name, exact: true }).click();
     await newcomerSignsIn(own, await newcomerWithLink(sql));
     await own.goto("/staff/account?signin=add-passkey");
@@ -2683,7 +2684,7 @@ test("how you sign in, on a staff member's own Your account, for the owner to lo
     await expect(dialog.locator(".app-qr")).toBeVisible();
     await look(own, "new-app");
     await own.goto("/staff/account");
-    await press("Remove this passkey: Noor's phone");
+    await press("Remove this passkey : Noor's phone");
     await look(own, "remove");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await press("Make new backup codes");

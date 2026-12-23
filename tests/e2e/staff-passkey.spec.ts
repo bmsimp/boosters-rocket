@@ -23,7 +23,9 @@ async function looksRight(page: Page) {
   // A button fades from its busy look to its own: its colors are measured once it is there.
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
-  expect(await page.evaluate(layoutProblems, MIN_TARGET)).toEqual([]);
+  // An open dialog lies over the page on purpose, so the page's end under it is no finding.
+  const open = (await page.locator("dialog:modal").count()) > 0;
+  expect((await page.evaluate(layoutProblems, MIN_TARGET)).filter((p) => !(open && /still under .*dialog/.test(p.problem)))).toEqual([]);
 }
 
 test("a set-up link adds a passkey, and the passkey signs in to the staff pages", async ({ page, context }) => {
@@ -181,7 +183,7 @@ test("on Your account: a passkey added, renamed, used and removed, new codes, a 
   await expect(page.getByRole("link", { name: MINE.changePassword })).toHaveCount(0);
   await press(MINE.provePasskey);
   await answered(MINE.proved);
-  await page.getByRole("link", { name: `${MINE.rename}: Kitchen laptop` }).click();
+  await page.getByRole("link", { name: `${MINE.rename} : Kitchen laptop` }).click();
   await dialog.getByLabel(MINE.newName).fill("Blue laptop");
   await press(MINE.saveName, dialog);
   await answered(MINE.renamed);
@@ -218,7 +220,7 @@ test("on Your account: a passkey added, renamed, used and removed, new codes, a 
   await expect(page).toHaveURL(/\/staff$/);
 
   await page.goto("/staff/account");
-  await press(`${MINE.remove}: Blue laptop`);
+  await press(`${MINE.remove} : Blue laptop`);
   await looksRight(page);
   await press(MINE.remove, dialog);
   await answered(MINE.removed);
