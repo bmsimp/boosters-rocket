@@ -23,8 +23,9 @@ test("a student joins two groups at once, and leaving one that asks for somethin
   try {
     await page.goto(`/staff/roster/${ids.family}`);
     const row = page.getByRole("row", { name: /Juniper Fernwood/ });
-    await expect(row).toContainText("None");
-    await row.getByRole("link", { name: "Choose groups: Juniper Fernwood" }).click();
+    const named = row.getByRole("cell").first(); // the Groups cell: the row holds the closed Drawer's words too
+    await expect(named).toContainText("None");
+    await row.getByRole("link", { name: /^Choose groups/ }).click();
     const drawer = page.getByRole("dialog", { name: "Choose groups for Juniper Fernwood" });
     const box = (name: string) => drawer.getByRole("checkbox", { name: new RegExp(`^${name}`) });
     await box(brass).check();
@@ -52,11 +53,11 @@ test("a student joins two groups at once, and leaving one that asks for somethin
     await expect(drawer.locator(".notice")).toBeFocused();
     await drawer.getByRole("link", { name: "Close" }).click();
     await expect(drawer).toBeHidden();
-    await expect(row).toContainText(guard);
-    await expect(row).not.toContainText(brass);
+    await expect(named).toContainText(guard);
+    await expect(named).not.toContainText(brass);
 
     // A choice left unsaved is gone once the Drawer is closed, and so is the old answer.
-    const button = row.getByRole("link", { name: "Choose groups: Juniper Fernwood" });
+    const button = row.getByRole("link", { name: /^Choose groups/ });
     await button.click();
     await expect(drawer.locator(".notice")).toHaveCount(0);
     await box(guard).uncheck();
