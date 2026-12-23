@@ -659,6 +659,7 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
   .list-under > .list-row { flex-wrap: wrap; }
   .list-under > .list-row > .list-main { flex: 1 1 0; }
   .list-under > .list-row > .list-trail { flex: 1 0 100%; flex-direction: row; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
+  .list-under > .list-row:not(:has(> .status-icon)) > .list-trail { padding-left: 0; }
 }
 .list-row:has(> .status-icon) > .list-detail { padding-left: calc(40px + var(--s4)); }
 .list-detail > .help, .list-detail > p { margin-top: 0; }
@@ -1718,6 +1719,8 @@ html:has(.bulk-bar:not([hidden])), html:has(.who-came-foot) { scroll-padding-bot
 /* A passkey's name on Sign-in settings is the parent's own words, up to 50 characters with no space needed: it breaks
    anywhere rather than push a 360px page sideways. */
 .passkey-name { overflow-wrap: anywhere; }
+/* Signed out everywhere from Your account: only the answer and the way to sign in are left of the page's cards. */
+main:has(.signed-out) .box:not(:has(.signed-out)) { display: none; }
 /* ---- End of Accessibility fixes for parent pages ---- */
 
 /* Reduced motion: nothing moves; a busy spinner holds still. */

@@ -215,6 +215,7 @@ test("on Your account: a passkey added, renamed, used and removed, new codes, a 
   await press(MINE.everywhere);
   await press(MINE.everywhere, dialog);
   await answered(MINE.signedOut);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText([MINE.title]); // nothing here says they're still signed in
   await page.getByRole("link", { name: MINE.toSignIn }).click();
   await page.getByRole("button", { name: COPY.passkeyButton }).click();
   await expect(page).toHaveURL(/\/staff$/);

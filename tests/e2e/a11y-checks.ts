@@ -159,6 +159,7 @@ export function layoutProblems(minTarget: number): LayoutProblem[] {
     let r = control.getBoundingClientRect();
     if (control instanceof HTMLInputElement && r.width <= 1 && r.height <= 1) {
       const label = control.closest("label");
+      if (!label && control.getClientRects().length === 0) continue; // not drawn at all: a card taken away
       if (!label) { problems.push({ element: describe(control), problem: "it is a hidden control with no label to tap" }); continue; }
       target = label; r = label.getBoundingClientRect();
     }

@@ -56,7 +56,7 @@ export function SignInCard({ signin }: { signin: Portal }) {
   const showCodes = (r: Codes | No) => { if (!r.ok) return tell(r); setAnswer(null); setCodes(r); return r; };
   const leave = (r: Said) => { if (!r.ok) return tell(r); setOut(r.message); return r; };
 
-  if (out !== null) return <div className="stack"><Notice tone="done" ref={line} tabIndex={-1}>{out}</Notice><p><LinkButton size="lg" plain href="/staff/sign-in">{COPY.toSignIn}</LinkButton></p></div>;
+  if (out !== null) return <div className="stack signed-out"><Notice tone="done" ref={line} tabIndex={-1}>{out}</Notice><p><LinkButton size="lg" plain href="/staff/sign-in">{COPY.toSignIn}</LinkButton></p></div>;
   if (codes) {
     return (
       <div className="stack">
@@ -65,20 +65,23 @@ export function SignInCard({ signin }: { signin: Portal }) {
       </div>
     );
   }
-  const { passkeys, password, app, codesLeft } = signin, proved = signin.proved && !askAgain;
+  const { passkeys, password, app, codesLeft, stay } = signin, proved = signin.proved && !askAgain;
   return (
     <div className="stack">
       <ActionOutcome ref={line} state={answer} />
-      <List label={COPY.title}>
+      {!proved && <ShowItsYou passkey={passkeys.length > 0} password={password && app !== null} onProved={(message) => { setAskAgain(false); setAnswer({ ok: true, message }); }} />}
+      <List label={COPY.title} className="list-under">
         {passkeys.map((k) => (
           <ListRow key={k.id} title={<span className="passkey-name">{nameOf(k)}</span>}
             meta={[...(k.name ? [COPY.passkey, <span key="a">{COPY.added} <LocalTime iso={k.createdAt} dateOnly /></span>] : []),
               k.lastUsedAt ? <span key="u">{COPY.lastUsed} <LocalTime iso={k.lastUsedAt} /></span> : COPY.notUsed]}
             action={<>
               <Rename passkey={k} tell={tell} />
-              {proved && <ConfirmDialog label={COPY.remove} context={k.name ?? COPY.noName} consequence={COPY.removeConsequence} busyLabel={COPY.removing} size="sm" answerHere={false}
+              {proved && !stay.includes(k.id) && <ConfirmDialog label={COPY.remove} context={nameOf(k)}
+                consequence={<>{COPY.removeStart} <span className="passkey-name">{k.name ?? <>{COPY.removeUnnamed} <LocalTime iso={k.createdAt} dateOnly /></>}</span> {COPY.removeEnd}</>} busyLabel={COPY.removing} size="sm" answerHere={false}
                 act={async () => tell(await safely<Said>(() => removeMyPasskeyAction(k.id), unsure))} />}
-            </>} />
+            </>}
+            detail={proved && stay.includes(k.id) ? <p>{COPY.lastWay}</p> : undefined} />
         ))}
         {password && <ListRow title={COPY.password} action={proved && <ChangePassword leave={leave} />} />}
         {app && <ListRow title={COPY.app} meta={<>{COPY.appSetUp} <LocalTime iso={app.createdAt} dateOnly /></>} action={proved && <NewApp showCodes={showCodes} />} />}
@@ -86,7 +89,6 @@ export function SignInCard({ signin }: { signin: Portal }) {
           <ConfirmDialog label={COPY.newCodes} consequence={COPY.newCodesConsequence} busyLabel={COPY.newCodesBusy} variant="outlined" size="sm" answerHere={false}
             act={async () => showCodes(await safely<Codes | No>(() => newMyBackupCodesAction(), unsure))} />)} />}
       </List>
-      {!proved && <ShowItsYou passkey={passkeys.length > 0} password={password && app !== null} onProved={(message) => { setAskAgain(false); setAnswer({ ok: true, message }); }} />}
       <div className="row-actions">
         {proved && <AddPasskey tell={tell} />}
         <ConfirmDialog label={COPY.everywhere} consequence={COPY.everywhereConsequence} busyLabel={COPY.everywhereBusy} variant="outlined" answerHere={false}
@@ -147,20 +149,21 @@ function ShowItsYou({ passkey, password, onProved }: { passkey: boolean; passwor
   const { busy, problem, press } = usePress();
   const [word, setWord] = useState("");
   const [code, setCode] = useState("");
+  const [way, setWay] = useState<"passkey" | "password">("passkey");
   const done = (r: Said | null) => { if (r?.ok) onProved(r.message); };
-  const byPasskey = () => press(() => ceremony(() => staffAuthClient.signIn.passkey({ fetchOptions: toSetUpAction((response) => safely<Said>(() => proveWithPasskeyAction(response), failed)) }),
-    { cancelled: COPY.passkeyCancelled, failed: COPY.passkeyRejected })).then(done);
+  const byPasskey = () => { if (!busy) setWay("passkey"); return press(() => ceremony(() => staffAuthClient.signIn.passkey({ fetchOptions: toSetUpAction((response) => safely<Said>(() => proveWithPasskeyAction(response), failed)) }),
+    { cancelled: COPY.passkeyCancelled, failed: COPY.passkeyRejected })).then(done); };
   return (
     <section className="stack" aria-labelledby="prove-h">
       <h3 id="prove-h">{COPY.proveTitle}</h3>
       <p>{COPY.proveLede}</p>
       <ActionOutcome state={problem} />
-      {passkey && (here ? <p><Button busy={busy} onClick={() => void byPasskey()}>{COPY.provePasskey}</Button></p> : <Notice tone="info" live="none">{STAFF_SIGNIN_COPY.passkeyUnsupported}</Notice>)}
+      {passkey && (here ? <p><Button busy={busy && way === "passkey"} onClick={() => void byPasskey()}>{busy && way === "passkey" ? COPY.provePasskeyBusy : COPY.provePasskey}</Button></p> : <Notice tone="info" live="none">{STAFF_SIGNIN_COPY.passkeyUnsupported}</Notice>)}
       {password && (
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); void press(() => proveWithPasswordAction(word, code)).then(done); }}>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!busy) setWay("password"); void press(() => proveWithPasswordAction(word, code)).then(done); }}>
           <TextInput id="prove-password" label={COPY.password} type="password" autoComplete="current-password" required maxLength={1024} value={word} onChange={(e) => setWord(e.target.value)} />
           <TextInput id="prove-code" label={COPY.proveCode} autoComplete="one-time-code" required maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} />
-          <p><Button type="submit" variant={passkey ? "outlined" : "filled"} busy={busy}>{busy ? COPY.checking : COPY.provePassword}</Button></p>
+          <p><Button type="submit" variant={passkey ? "outlined" : "filled"} busy={busy && way === "password"}>{busy && way === "password" ? COPY.checking : COPY.provePassword}</Button></p>
         </form>
       )}
     </section>
@@ -195,7 +198,7 @@ function Rename({ passkey, tell }: { passkey: MyPasskey; tell: (r: Said) => Said
   const [name, setName] = useState(passkey.name ?? "");
   const save = () => press(async () => tell(await renameMyPasskeyAction(passkey.id, name)));
   return (
-    <Drawer param="rename" value={passkey.id} label={<>{COPY.rename}<span className="visually-hidden">: {passkey.name ?? COPY.noName}</span></>} title={COPY.renameTitle} variant="text" size="sm" busy={busy}>
+    <Drawer param="rename" value={passkey.id} label={<>{COPY.rename}<span className="visually-hidden">: {nameOf(passkey)}</span></>} title={COPY.renameTitle} variant="text" size="sm" busy={busy}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <TextInput id={`rename-${passkey.id}`} label={COPY.newName} maxLength={50} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
         <ActionOutcome state={problem} />

@@ -28,7 +28,8 @@ import { readStaffRegistration, type StaffRegistration } from "./webauthn-input"
 /** A passkey as the page is given it: its row's id, its name and two times. Never the credential's id or its key. */
 export type MyPasskey = { id: string; name: string | null; createdAt: string; lastUsedAt: string | null };
 export type MySignin = { kind: "outside"; provider: "Microsoft" | "Google" }
-  | { kind: "portal"; proved: boolean; passkeys: MyPasskey[]; password: boolean; app: { createdAt: string } | null; codesLeft: number };
+  | { kind: "portal"; proved: boolean; passkeys: MyPasskey[]; password: boolean; app: { createdAt: string } | null; codesLeft: number;
+    /** The passkeys' rows that can't go: nothing else would let the person in. */ stay: string[] };
 
 /** How the person of this session signs in, or null when they have neither kind (which no signed-in person has). */
 export async function mySignin(who: Asker, now = new Date()): Promise<MySignin | null> {
@@ -39,15 +40,17 @@ export async function mySignin(who: Asker, now = new Date()): Promise<MySignin |
     const outside = accounts.find((a) => a.provider === "microsoft" || a.provider === "google");
     return outside ? { kind: "outside", provider: outside.provider === "google" ? "Google" : "Microsoft" } : null;
   }
-  const [passkeys, [app], [codes], recent] = await Promise.all([
+  const [passkeys, [app], [codes], recent, working] = await Promise.all([
     db.select({ id: staffAuthPasskey.id, name: staffAuthPasskey.name, createdAt: sql<Date>`${staffAuthPasskey.createdAt}`.mapWith(staffAuthPasskey.createdAt), lastUsedAt: staffAuthPasskey.lastUsedAt })
       .from(staffAuthPasskey).where(eq(staffAuthPasskey.userId, p.authUserId)).orderBy(asc(staffAuthPasskey.createdAt), asc(staffAuthPasskey.id)),
     db.select({ createdAt: staffAuthenticator.createdAt }).from(staffAuthenticator).where(eq(staffAuthenticator.userId, p.authUserId)),
     db.select({ n: count() }).from(staffBackupCode).where(and(eq(staffBackupCode.userId, p.authUserId), isNull(staffBackupCode.usedAt))),
     who.sessionId ? proved(db, { authUserId: p.authUserId, sessionId: who.sessionId }, now) : false,
+    waysIn(db, p.authUserId),
   ]);
   return { kind: "portal", proved: recent, passkeys: passkeys.map((k) => ({ id: k.id, name: k.name, createdAt: k.createdAt.toISOString(), lastUsedAt: k.lastUsedAt?.toISOString() ?? null })),
-    password: accounts.some((a) => a.provider === "credential"), app: app ? { createdAt: app.createdAt.toISOString() } : null, codesLeft: Number(codes?.n ?? 0) };
+    password: accounts.some((a) => a.provider === "credential"), app: app ? { createdAt: app.createdAt.toISOString() } : null, codesLeft: Number(codes?.n ?? 0),
+    stay: passkeys.filter((k) => !anotherThan(working, k.id)).map((k) => k.id) };
 }
 
 /* ---- One change ---- */
@@ -157,16 +160,18 @@ export async function renameMyPasskey(who: Asker, id: unknown, rawName: unknown,
 }
 
 /**
- * Whether the person could still sign in without this passkey, counting only what works now, as anAdminCouldGetIn() does
- * (./ways-in.ts): a passkey made at the portal's address, or a password with an app whose secret the portal can open.
+ * What lets the person in now, as anAdminCouldGetIn() counts it (./ways-in.ts): their passkeys made at the portal's
+ * address, and whether they have a password with an app whose secret the portal can open.
  */
-async function anotherWayIn(tx: Tx, authUserId: string, withoutPasskey: string): Promise<boolean> {
-  const keys = await tx.select({ id: staffAuthPasskey.id }).from(staffAuthPasskey).where(and(eq(staffAuthPasskey.userId, authUserId), eq(staffAuthPasskey.origin, passkeyOrigin())));
-  if (keys.some((k) => k.id !== withoutPasskey)) return true;
-  const [app] = await tx.select({ keyId: staffAuthenticator.secretKeyId }).from(staffAuthenticator).innerJoin(staffAuthAccount, and(eq(staffAuthAccount.userId, staffAuthenticator.userId),
+type WaysIn = { passkeys: string[]; password: boolean };
+async function waysIn(q: Pick<typeof db, "select">, authUserId: string): Promise<WaysIn> {
+  const keys = await q.select({ id: staffAuthPasskey.id }).from(staffAuthPasskey).where(and(eq(staffAuthPasskey.userId, authUserId), eq(staffAuthPasskey.origin, passkeyOrigin())));
+  const [app] = await q.select({ keyId: staffAuthenticator.secretKeyId }).from(staffAuthenticator).innerJoin(staffAuthAccount, and(eq(staffAuthAccount.userId, staffAuthenticator.userId),
     eq(staffAuthAccount.providerId, "credential"), sql`${staffAuthAccount.password} IS NOT NULL`)).where(eq(staffAuthenticator.userId, authUserId));
-  return app !== undefined && secretBox().hasKey(app.keyId);
+  return { passkeys: keys.map((k) => k.id), password: app !== undefined && secretBox().hasKey(app.keyId) };
 }
+/** Whether they could still sign in without this passkey. */
+const anotherThan = (w: WaysIn, passkey: string): boolean => w.password || w.passkeys.some((id) => id !== passkey);
 
 /** Removes one of the person's own passkeys, never their last way in: two removes at once wait for each other on the person's row. */
 export async function removeMyPasskey(who: Asker, id: unknown, now = new Date()): Promise<Answer> {
@@ -175,7 +180,7 @@ export async function removeMyPasskey(who: Asker, id: unknown, now = new Date())
   const r = await changing(who, "passkey_remove", { now }, async (tx, me) => {
     const [k] = await tx.select({ id: staffAuthPasskey.id, name: staffAuthPasskey.name }).from(staffAuthPasskey).where(and(eq(staffAuthPasskey.id, readId(id)), eq(staffAuthPasskey.userId, me.authUserId)));
     if (!k) return { refused: "not_theirs", said: COPY.notYours };
-    if (!(await anotherWayIn(tx, me.authUserId, k.id))) return { refused: "last_way_in", said: COPY.lastWay };
+    if (!anotherThan(await waysIn(tx, me.authUserId), k.id)) return { refused: "last_way_in", said: COPY.lastWay };
     await tx.delete(staffAuthPasskey).where(and(eq(staffAuthPasskey.id, k.id), eq(staffAuthPasskey.userId, me.authUserId)));
     return { made: null, row: { action: "staff.signin.passkey_remove", after: { passkeyId: k.id, name: k.name } } };
   });

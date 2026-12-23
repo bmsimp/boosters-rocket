@@ -100,9 +100,9 @@ async function add(p: Person, o: { name?: unknown; optionsOf?: Person; link?: st
 describe("what the card is given", () => {
   it("a passkey's row id, name and two times, and nothing else of it", async () => {
     const p = await withPasskey();
-    expect(await view(p)).toEqual({ kind: "portal", proved: true, passkeys: [{ id: p.key.rowId, name: null, createdAt: expect.any(String), lastUsedAt: expect.any(String) }], password: false, app: null, codesLeft: 0 });
+    expect(await view(p)).toEqual({ kind: "portal", proved: true, passkeys: [{ id: p.key.rowId, name: null, createdAt: expect.any(String), lastUsedAt: expect.any(String) }], password: false, app: null, codesLeft: 0, stay: [p.key.rowId] });
     const w = await withPassword();
-    expect(await view(w)).toEqual({ kind: "portal", proved: true, passkeys: [], password: true, app: { createdAt: expect.any(String) }, codesLeft: 9 });
+    expect(await view(w)).toEqual({ kind: "portal", proved: true, passkeys: [], password: true, app: { createdAt: expect.any(String) }, codesLeft: 9, stay: [] });
   });
 
   it("the page draws the card for a portal sign-in, and one line for an outside account, refused every change", async () => {
@@ -291,9 +291,11 @@ describe("passkeys", () => {
     const row = (key: PasskeyKey, origin: string) => ({ id: randomUUID(), userId: p.authUserId, credentialID: key.id, publicKey: key.publicKey, counter: 0, deviceType: "x", backedUp: true, origin, createdAt: new Date(0) });
     const oldRow = row(old, "https://old.example.org"), secondRow = row(second, STAFF_ORIGIN);
     await db.insert(staffAuthPasskey).values(oldRow);
+    expect((await view(p)).stay).toEqual([p.key.rowId]);
     expect(await actions.removeMyPasskeyAction(p.key.rowId)).toEqual({ ok: false, errors: [COPY.lastWay] });
     expect(await actions.removeMyPasskeyAction(oldRow.id)).toEqual({ ok: true, message: COPY.removed });
     await db.insert(staffAuthPasskey).values(secondRow);
+    expect((await view(p)).stay).toEqual([]);
     const both = await Promise.all([actions.removeMyPasskeyAction(p.key.rowId), actions.removeMyPasskeyAction(secondRow.id)]);
     expect(both.map((r) => r.ok).sort()).toEqual([false, true]);
     expect(await passkeysOf(p.authUserId)).toHaveLength(1);

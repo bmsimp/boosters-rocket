@@ -31,7 +31,10 @@ export const STAFF_ACCOUNT_COPY = {
   badName: "Please use a name of up to 50 characters, on one line.",
   remove: "Remove this passkey",
   removing: "Removing…",
-  removeConsequence: "You won't be able to sign in with it any more.",
+  // "You won't be able to sign in with Blue laptop any more.", or, with no name, "... the passkey added Dec 23, 2026 any more."
+  removeStart: "You won't be able to sign in with",
+  removeUnnamed: "the passkey added",
+  removeEnd: "any more.",
   removed: "That passkey is removed. If your phone or computer still offers it, it won't work here any more.",
   notYours: "That passkey isn't one of yours now. Please reload this page.",
   lastWay: "This is the only way to sign in that works for you now. Add another passkey first, then remove this one.",
@@ -47,7 +50,7 @@ export const STAFF_ACCOUNT_COPY = {
   app: "Authenticator app",
   appSetUp: "Set up",
   newApp: "Set up a new authenticator app",
-  newAppLede: "Your old app and backup codes work until you finish here.",
+  newAppLede: "When you finish, your old app and backup codes stop working, and you'll get new codes to save.",
   newAppStart: "Show the QR code",
   newAppFinish: "Use this app from now on",
   newAppKeepOpen: "Finish within 5 minutes and don't reload this page, or you'll start over with a new QR code.",
@@ -71,7 +74,7 @@ export const STAFF_ACCOUNT_COPY = {
 
   // Showing it's you
   proveTitle: "Show it's you",
-  proveLede: "To change how you sign in, first show it's you again.",
+  proveLede: "Show it's you again to change any of these.",
   provePasskey: "Use my passkey",
   provePasskeyBusy: "Waiting for your passkey…",
   proveCode: "Code from your authenticator app, or a backup code",
