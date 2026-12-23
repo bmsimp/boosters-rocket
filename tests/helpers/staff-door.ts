@@ -40,7 +40,7 @@ export async function seedStaffPasskey(staffUserId: string, o: { counter?: numbe
   const authUserId = randomUUID(), rowId = randomUUID();
   await db.insert(staffAuthUser).values({ id: authUserId, name: p!.name, email: p!.email, emailVerified: false });
   await db.insert(staffAuthPasskey).values({ id: rowId, userId: authUserId, credentialID: key.id, publicKey: key.publicKey, counter: o.counter ?? 0,
-    deviceType: "multiDevice", backedUp: true, transports: "internal", origin: o.origin ?? STAFF_ORIGIN });
+    deviceType: "multiDevice", backedUp: true, transports: "internal", origin: o.origin ?? STAFF_ORIGIN, createdAt: new Date() });
   await db.update(staffUser).set({ authUserId, status: "active" }).where(eq(staffUser.id, staffUserId));
   return { ...key, rowId, authUserId };
 }
@@ -57,7 +57,7 @@ export async function seedStaffPassword(staffUserId: string, o: { password?: str
   const sealed = sealStaffAppSecret(appId, authUserId, secret);
   await db.insert(staffAuthUser).values({ id: authUserId, name: p!.name, email: p!.email, emailVerified: false });
   await db.insert(staffAuthAccount).values({ id: credentialId, accountId: authUserId, providerId: "credential", userId: authUserId, password: hash, createdAt: now, updatedAt: now });
-  await db.insert(staffAuthenticator).values({ id: appId, userId: authUserId, secretCiphertext: sealed.ciphertext, secretKeyId: sealed.keyId, lastUsedStep: 0 });
+  await db.insert(staffAuthenticator).values({ id: appId, userId: authUserId, secretCiphertext: sealed.ciphertext, secretKeyId: sealed.keyId, lastUsedStep: 0, createdAt: now });
   const codes = await db.transaction((tx) => makeStaffBackupCodes(tx, authUserId, now));
   await db.update(staffUser).set({ authUserId, status: "active" }).where(eq(staffUser.id, staffUserId));
   return { authUserId, credentialId, appId, secret, codes };

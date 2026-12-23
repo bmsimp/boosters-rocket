@@ -1862,7 +1862,9 @@ function authTables<
   return { user, session, account, verification };
 }
 
-const staffAuth = authTables("staff_auth");
+// `proved_at`: when the person last showed it's them again in this session, for a change to how they sign in
+// (src/lib/staff/signin/proof.ts). The portal's own column, written there alone; null until then.
+const staffAuth = authTables("staff_auth", {}, { provedAt: timestamp("proved_at", { withTimezone: true }) });
 export const staffAuthUser = staffAuth.user;
 export const staffAuthSession = staffAuth.session;
 export const staffAuthAccount = staffAuth.account;

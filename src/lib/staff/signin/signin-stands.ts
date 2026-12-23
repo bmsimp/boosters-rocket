@@ -1,13 +1,14 @@
 // What a portal sign-in to the staff side proved, and the last check of it (the staff sign-in spec, section 8), which the
 // one staff finish (src/lib/auth/staff-signin-finish.ts) makes once the session exists and before its cookie. Server only.
 import "server-only";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { staffAuthAccount, staffAuthPasskey, staffAuthSession, staffAuthenticator, staffBackupCode, staffUser } from "@/lib/db/schema";
+import { auditLog, staffAuthAccount, staffAuthPasskey, staffAuthSession, staffAuthenticator, staffBackupCode, staffUser } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { holdSwitch } from "./state";
 
-type Who = { staffUserId: string; authUserId: string };
+/** `signedOutSeen`: what newestSignedOut() said when the proof began. */
+type Who = { staffUserId: string; authUserId: string; signedOutSeen: number };
 /** The password's row, as it was when the password was checked against it: a new password makes another `updatedAt`. */
 export type PasswordRow = { credentialId: string; credentialUpdatedAt: Date };
 /** A passkey, and the counter it has now. */
@@ -17,6 +18,17 @@ export type PasswordProof = Who & PasswordRow & { spent: { authenticatorId: stri
 export type StaffProof = PasskeyProof | PasswordProof;
 
 const factorOf = (p: StaffProof) => ("passkeyId" in p ? "passkey" : "authenticatorId" in p.spent ? "authenticator" : "backup_code");
+
+/**
+ * The newest time the person's own press ended every session of theirs (Sign out everywhere, or a new password), as its
+ * audit row's id; 0 for none. A sign-in under way carries the one it saw, and is refused by its last check after a newer
+ * one: that session didn't exist yet for the press to end.
+ */
+export async function newestSignedOut(q: Pick<typeof db, "select">, staffUserId: string): Promise<number> {
+  const [row] = await q.select({ id: sql<number>`coalesce(max(${auditLog.id}), 0)`.mapWith(Number) }).from(auditLog)
+    .where(and(eq(auditLog.targetType, "staff_user"), eq(auditLog.targetId, staffUserId), inArray(auditLog.action, ["staff.signin.sign_out_everywhere", "staff.signin.password_change"])));
+  return row?.id ?? 0;
+}
 
 /** The finish's refusal when the sign-in account has gone since it was checked: its row, and false. */
 export async function refuseGoneAccount(proof: StaffProof, ip: string | null): Promise<false> {
@@ -53,7 +65,7 @@ async function gone(tx: Tx, proof: StaffProof, now: Date): Promise<string | null
 
 /**
  * The last check of the one staff finish: portal sign-in is on, the person is active and still bound to this sign-in
- * account, the session is still there, and what they proved still stands: the passkey is theirs, or the password is the
+ * account, the session is still there, they haven't signed out everywhere since, and what they proved still stands: the passkey is theirs, or the password is the
  * one that was typed and the app, or the spent backup code, is theirs. The sign-in is audited in the same transaction;
  * refused, only the refusal is.
  */
@@ -70,6 +82,7 @@ export async function staffSigninStands(proof: StaffProof, sessionId: string, ip
     if (!p || p.status !== "active" || p.authUserId !== proof.authUserId) return say("not_active");
     const [session] = await tx.select({ id: staffAuthSession.id }).from(staffAuthSession).where(and(eq(staffAuthSession.id, sessionId), eq(staffAuthSession.userId, proof.authUserId)));
     if (!session) return say("session_ended");
+    if ((await newestSignedOut(tx, p.id)) > proof.signedOutSeen) return say("signed_out_everywhere");
     return say(await gone(tx, proof, now));
   });
 }

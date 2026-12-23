@@ -757,6 +757,13 @@
       "when": 1798046669012,
       "tag": "0107_staff_password_authenticator",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1798056552814,
+      "tag": "0108_staff_session_proved_at",
+      "breakpoints": true
     }
   ]
 }

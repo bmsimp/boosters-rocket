@@ -13,6 +13,7 @@ import { onStaffAssertion, onStaffRegistration, stoppedByPortal } from "./staff-
 import { STAFF_CHALLENGE_PATH, STAFF_CHECK_PATH, STAFF_CODE_PATH, STAFF_PASSWORD_PATH, STAFF_REGISTER_PATH, staffPasskeyPlugin } from "./staff-passkey-plugin";
 import { isStaffFinishing, mayMakeStaffSession } from "./staff-signin-finish";
 import { staffLinkVerdict } from "@/lib/staff/signin/links";
+import { accountOfContext } from "@/lib/staff/signin/proof";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
 
 /**
@@ -58,8 +59,10 @@ export const STAFF_DISABLED_PATHS = [
 
 /**
  * The passkey library for staff (the staff sign-in spec, section 8), at the portal's own address as the parents' is, and
- * always asking for the person's face, fingerprint or PIN. A new one is made for a set-up link, with no session: its
- * person is the link's, and it is saved as "{Name} (staff)", so someone who is a parent too can tell theirs apart.
+ * always asking for the person's face, fingerprint or PIN. A new one is made for a set-up link, with no session, whose
+ * person is the link's; or on Your account, for the session the plugin named (`accountOfContext()`), whose person is given
+ * by their sign-in account's id, so the library tells the browser which passkeys they have already. Either is saved as
+ * "{Name} (staff)", so someone who is a parent too can tell theirs apart.
  */
 const staffPasskeys = () => passkey({
   rpID: portal().hostname,
@@ -70,6 +73,8 @@ const staffPasskeys = () => passkey({
   registration: {
     requireSession: false,
     resolveUser: async ({ context }) => {
+      const mine = await accountOfContext(context);
+      if (mine) return { id: mine.authUserId, name: `${mine.name} (staff)`, displayName: `${mine.name} (staff)` };
       const verdict = await staffLinkVerdict(context);
       if (!verdict.ok) throw new Error("no such link");
       const name = `${verdict.link.name} (staff)`;
