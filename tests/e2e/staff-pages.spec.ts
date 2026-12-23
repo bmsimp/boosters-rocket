@@ -4,6 +4,7 @@ import { staffSessionCookie } from "./staff-session";
 import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_LENT } from "./lent-seed";
 import { E2E_REQUEST } from "./guardian-request-seed";
 import { E2E_REGISTRATION } from "./registration-seed";
 import { E2E_HEALTH } from "./health-seed";
@@ -45,6 +46,8 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/calendar/[id]": [{ path: `/staff/calendar/${E2E_CALENDAR.game}` }, { path: `/staff/calendar/${E2E_CALENDAR.meeting}` }, { path: `/staff/calendar/${E2E_CALENDAR.practice}` }, { path: `/staff/calendar/${E2E_CALENDAR.rehearsal}` }],
   "/staff/calendar/[id]/who-came": [{ path: `/staff/calendar/${E2E_CALENDAR.rehearsal}/who-came` }],
   "/staff/groups/[id]": [{ path: `/staff/groups/${E2E_CALENDAR.ownGroup}` }],
+  "/staff/lent/[itemId]": [{ path: `/staff/lent/${E2E_LENT.jacket}` }, { path: `/staff/lent/${E2E_LENT.plume}` }],
+  "/staff/lent/pieces/[pieceId]": [{ path: `/staff/lent/pieces/${E2E_LENT.late}` }, { path: `/staff/lent/pieces/${E2E_LENT.setAside}` }],
   "/staff/messages/[id]": [{ path: `/staff/messages/${E2E_MESSAGE.id}` }],
   "/staff/messages/[id]/edit": [{ path: `/staff/messages/${E2E_MESSAGE.id}/edit` }],
   "/staff/settings/emails/[key]": ["form_reminder", "signin_code"].map((key) => ({ path: `/staff/settings/emails/${key}` })),

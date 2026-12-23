@@ -137,13 +137,16 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
     // An item staff changed at the source while this read was being made: what the source answered to that stands.
     const changed = before && catalog.changedSince ? await catalog.changedSince(tx, scope ?? "", before.at) : null;
     if (changed) {
+      // One retired there since: what this answer still says of it is older, so it stays gone.
+      for (const [id, c] of changed) if (c === "retired") given.delete(id);
+      items.splice(0, items.length, ...items.filter((i) => changed.get(i.sourceId) !== "retired"));
       items.forEach((i, at) => {
         const c = changed.get(i.sourceId);
-        if (c) items[at] = { ...i, name: sourceText(c.name, 200, { oneLine: true }) || i.name, description: sourceText(c.description, 4000),
+        if (c && c !== "retired") items[at] = { ...i, name: sourceText(c.name, 200, { oneLine: true }) || i.name, description: sourceText(c.description, 4000),
           options: i.options.map((op) => ({ ...op, priceCents: c.priceCents !== null && c.priceCents > 0 ? c.priceCents : op.priceCents })) };
       });
       // One the read left out as it had no price then, which staff have priced since, is still sold.
-      for (const [id, c] of changed) if (c.priceCents !== null && c.priceCents > 0) given.add(id);
+      for (const [id, c] of changed) if (c !== "retired" && c.priceCents !== null && c.priceCents > 0) given.add(id);
     }
     const now = new Date();
     // What to keep as the stock of a size its source counts: what is left to promise, and what the size's own open
@@ -190,14 +193,14 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
         // price of 0 or none there is no price to follow, so such a size keeps its last one: also when it was found so
         // while this read, which still holds the older price, was being made.
         const newer = changed?.get(i.sourceId);
-        const priceCents = sourcePriceOf(newer ? newer.priceCents : i.options[0]!.priceCents);
-        await tx.update(storeItem).set({ name: i.name, description: i.description, sourcePriceCents: priceCents, goneAt: null, updatedAt: now }).where(eq(storeItem.id, had.id));
+        const priceCents = sourcePriceOf(newer && newer !== "retired" ? newer.priceCents : i.options[0]!.priceCents);
+        await tx.update(storeItem).set({ name: i.name, description: i.description, sourcePriceCents: priceCents, goneAt: null, retiredAt: null, updatedAt: now }).where(eq(storeItem.id, had.id));
         if (priceCents !== null) await tx.update(storeOption).set({ priceCents, updatedAt: now })
           .where(and(eq(storeOption.itemId, had.id), eq(storeOption.priceFollows, true), isNull(storeOption.goneAt), ne(storeOption.priceCents, priceCents)));
         continue;
       }
       if (itemId) {
-        await tx.update(storeItem).set({ name: i.name, description: i.description, goneAt: null, updatedAt: now }).where(eq(storeItem.id, itemId));
+        await tx.update(storeItem).set({ name: i.name, description: i.description, goneAt: null, retiredAt: null, updatedAt: now }).where(eq(storeItem.id, itemId));
       } else {
         place += 1;
         const [row] = await tx.insert(storeItem).values({ source, sourceId: i.sourceId, name: i.name, description: i.description, shown: false, place }).returning({ id: storeItem.id });

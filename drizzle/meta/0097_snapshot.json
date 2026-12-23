@@ -1,5 +1,5 @@
 {
-  "id": "aae35dd9-18bb-43cf-8085-757f6a339100",
+  "id": "8c47656b-d001-48b6-a908-b02ad3f1af0c",
   "prevId": "5a5f061e-7274-4a81-856e-8235b2f496a5",
   "version": "7",
   "dialect": "postgresql",
@@ -7953,405 +7953,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.registration": {
-      "name": "registration",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "family_name": {
-          "name": "family_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "other_name": {
-          "name": "other_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "other_email": {
-          "name": "other_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'waiting'"
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "own_guardian_id": {
-          "name": "own_guardian_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "other_guardian_id": {
-          "name": "other_guardian_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answered_by": {
-          "name": "answered_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answered_at": {
-          "name": "answered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "registration_state_ix": {
-          "name": "registration_state_ix",
-          "columns": [
-            {
-              "expression": "state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "registration_family_id_family_id_fk": {
-          "name": "registration_family_id_family_id_fk",
-          "tableFrom": "registration",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "registration_own_guardian_id_guardian_id_fk": {
-          "name": "registration_own_guardian_id_guardian_id_fk",
-          "tableFrom": "registration",
-          "tableTo": "guardian",
-          "columnsFrom": [
-            "own_guardian_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "registration_other_guardian_id_guardian_id_fk": {
-          "name": "registration_other_guardian_id_guardian_id_fk",
-          "tableFrom": "registration",
-          "tableTo": "guardian",
-          "columnsFrom": [
-            "other_guardian_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "registration_answered_by_staff_user_id_fk": {
-          "name": "registration_answered_by_staff_user_id_fk",
-          "tableFrom": "registration",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "answered_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "registration_state": {
-          "name": "registration_state",
-          "value": "\"registration\".\"state\" in ('waiting', 'added', 'declined', 'closed')"
-        },
-        "registration_email_length": {
-          "name": "registration_email_length",
-          "value": "char_length(\"registration\".\"email\") between 3 and 320"
-        },
-        "registration_name_length": {
-          "name": "registration_name_length",
-          "value": "char_length(\"registration\".\"name\") between 1 and 100"
-        },
-        "registration_family_name_length": {
-          "name": "registration_family_name_length",
-          "value": "char_length(\"registration\".\"family_name\") between 1 and 100"
-        },
-        "registration_other": {
-          "name": "registration_other",
-          "value": "(\"registration\".\"other_name\" is null) = (\"registration\".\"other_email\" is null)"
-        },
-        "registration_other_name_length": {
-          "name": "registration_other_name_length",
-          "value": "\"registration\".\"other_name\" is null or char_length(\"registration\".\"other_name\") between 1 and 100"
-        },
-        "registration_other_email_length": {
-          "name": "registration_other_email_length",
-          "value": "\"registration\".\"other_email\" is null or char_length(\"registration\".\"other_email\") between 3 and 320"
-        },
-        "registration_answered": {
-          "name": "registration_answered",
-          "value": "(\"registration\".\"state\" = 'waiting') = (\"registration\".\"answered_at\" is null) and (\"registration\".\"state\" = 'waiting') = (\"registration\".\"answered_by\" is null)"
-        },
-        "registration_family": {
-          "name": "registration_family",
-          "value": "(\"registration\".\"state\" <> 'added' or \"registration\".\"family_id\" is not null) and (\"registration\".\"state\" <> 'declined' or \"registration\".\"family_id\" is null)"
-        },
-        "registration_note": {
-          "name": "registration_note",
-          "value": "\"registration\".\"note\" is null or (\"registration\".\"state\" = 'declined' and char_length(\"registration\".\"note\") between 1 and 500)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.registration_ask": {
-      "name": "registration_ask",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "registration_ask_token_uq": {
-          "name": "registration_ask_token_uq",
-          "columns": [
-            {
-              "expression": "token_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "registration_ask_email_ix": {
-          "name": "registration_ask_email_ix",
-          "columns": [
-            {
-              "expression": "email",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "registration_ask_expires_ix": {
-          "name": "registration_ask_expires_ix",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "registration_ask_email_length": {
-          "name": "registration_ask_email_length",
-          "value": "char_length(\"registration_ask\".\"email\") between 3 and 320"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.registration_student": {
-      "name": "registration_student",
-      "schema": "",
-      "columns": {
-        "registration_id": {
-          "name": "registration_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "registration_student_registration_id_registration_id_fk": {
-          "name": "registration_student_registration_id_registration_id_fk",
-          "tableFrom": "registration_student",
-          "tableTo": "registration",
-          "columnsFrom": [
-            "registration_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "registration_student_student_id_student_id_fk": {
-          "name": "registration_student_student_id_student_id_fk",
-          "tableFrom": "registration_student",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "registration_student_registration_id_position_pk": {
-          "name": "registration_student_registration_id_position_pk",
-          "columns": [
-            "registration_id",
-            "position"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "registration_student_position": {
-          "name": "registration_student_position",
-          "value": "\"registration_student\".\"position\" between 1 and 8"
-        },
-        "registration_student_name_length": {
-          "name": "registration_student_name_length",
-          "value": "char_length(\"registration_student\".\"name\") between 1 and 100"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.requirement": {
       "name": "requirement",
       "schema": "",
@@ -12363,6 +11964,13 @@
           "notNull": true,
           "default": "''"
         },
+        "ships": {
+          "name": "ships",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'no'"
+        },
         "gone_at": {
           "name": "gone_at",
           "type": "timestamp with time zone",
@@ -12493,6 +12101,10 @@
         "store_item_source_price": {
           "name": "store_item_source_price",
           "value": "\"store_item\".\"source_price_cents\" is null or (\"store_item\".\"source_price_cents\" > 0 and \"store_item\".\"source_price_cents\" <= 10000000)"
+        },
+        "store_item_ships": {
+          "name": "store_item_ships",
+          "value": "\"store_item\".\"ships\" in ('no', 'yes', 'heavy')"
         }
       },
       "isRLSEnabled": false
@@ -12813,6 +12425,36 @@
           "primaryKey": false,
           "notNull": false
         },
+        "ship_cents": {
+          "name": "ship_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_by": {
+          "name": "sent_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "carrier": {
+          "name": "carrier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tracking": {
+          "name": "tracking",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -12988,6 +12630,19 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "store_order_sent_by_staff_user_id_fk": {
+          "name": "store_order_sent_by_staff_user_id_fk",
+          "tableFrom": "store_order",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "sent_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -13041,6 +12696,118 @@
         "store_order_picked_up_together": {
           "name": "store_order_picked_up_together",
           "value": "(\"store_order\".\"picked_up_at\" is null) = (\"store_order\".\"picked_up_by\" is null) and (\"store_order\".\"picked_up_at\" is null or \"store_order\".\"state\" in ('paid', 'refunded'))"
+        },
+        "store_order_ship": {
+          "name": "store_order_ship",
+          "value": "\"store_order\".\"ship_cents\" is null or (\"store_order\".\"ship_cents\" >= 0 and \"store_order\".\"ship_cents\" <= \"store_order\".\"total_cents\" and \"store_order\".\"state\" <> 'table' and \"store_order\".\"picked_up_at\" is null)"
+        },
+        "store_order_sent": {
+          "name": "store_order_sent",
+          "value": "(\"store_order\".\"sent_at\" is null) = (\"store_order\".\"sent_by\" is null) and (\"store_order\".\"sent_at\" is null or (\"store_order\".\"ship_cents\" is not null and \"store_order\".\"state\" in ('paid', 'refunded')))"
+        },
+        "store_order_carrier": {
+          "name": "store_order_carrier",
+          "value": "\"store_order\".\"carrier\" is null or (\"store_order\".\"sent_at\" is not null and \"store_order\".\"carrier\" in ('usps', 'ups', 'fedex', 'another'))"
+        },
+        "store_order_tracking": {
+          "name": "store_order_tracking",
+          "value": "\"store_order\".\"tracking\" is null or (\"store_order\".\"sent_at\" is not null and \"store_order\".\"tracking\" ~ '^[A-Za-z0-9 ]{8,40}$')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_order_address": {
+      "name": "store_order_address",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line1": {
+          "name": "line1",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line2": {
+          "name": "line2",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "zip": {
+          "name": "zip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "store_order_address_order_id_store_order_id_fk": {
+          "name": "store_order_address_order_id_store_order_id_fk",
+          "tableFrom": "store_order_address",
+          "tableTo": "store_order",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_order_address_lengths": {
+          "name": "store_order_address_lengths",
+          "value": "char_length(\"store_order_address\".\"name\") >= 1 and char_length(\"store_order_address\".\"name\") <= 100 and char_length(\"store_order_address\".\"line1\") between 1 and 100 and (\"store_order_address\".\"line2\" is null or char_length(\"store_order_address\".\"line2\") between 1 and 100) and char_length(\"store_order_address\".\"city\") between 1 and 100"
+        },
+        "store_order_address_state": {
+          "name": "store_order_address_state",
+          "value": "\"store_order_address\".\"state\" ~ '^[A-Z]{2}$'"
+        },
+        "store_order_address_zip": {
+          "name": "store_order_address_zip",
+          "value": "\"store_order_address\".\"zip\" ~ '^[0-9]{5}(-[0-9]{4})?$'"
         }
       },
       "isRLSEnabled": false

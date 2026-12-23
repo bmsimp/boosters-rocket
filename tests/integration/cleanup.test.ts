@@ -28,7 +28,7 @@ const MONEY_COMPANY = "4620000000000001";
 const NOW = new Date("2026-11-15T12:00:00.000Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms);
 const SEC = 1000, DAY = 86_400_000;
-const NOTHING: CleanupCounts = { staffSessions: 0, parentSessions: 0, signinCodes: 0, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 0, emailChanges: 0, familyMoney: 0, jobRuns: 0, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, absenceReasons: 0, absences: 0, attendance: 0, absenceMail: 0, backupRequests: 0, heldStorePhotos: 0, callCounts: 0, guardianRequests: 0, registrationAsks: 0, registrations: 0 };
+const NOTHING: CleanupCounts = { staffSessions: 0, parentSessions: 0, signinCodes: 0, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 0, emailChanges: 0, familyMoney: 0, jobRuns: 0, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, absenceReasons: 0, absences: 0, attendance: 0, absenceMail: 0, backupRequests: 0, heldStorePhotos: 0, shipAddresses: 0, callCounts: 0, guardianRequests: 0, registrationAsks: 0, registrations: 0 };
 const clean = (now = NOW) => db.transaction((tx) => cleanUp(tx, now));
 
 async function staffSession(id: string, expiresAt: Date) {
@@ -542,7 +542,7 @@ describe("a run of the clean-up", () => {
   it("says what it removed in plain words", () => {
     expect(describeCleanup(NOTHING)).toBe("Nothing to remove.");
     expect(describeCleanup({ ...NOTHING, staffSessions: 1 })).toBe("Removed 1 expired staff session.");
-    expect(describeCleanup({ staffSessions: 2, parentSessions: 1, signinCodes: 3, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 4, emailChanges: 1, familyMoney: 1, jobRuns: 5, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, absenceReasons: 0, absences: 0, attendance: 0, absenceMail: 0, backupRequests: 0, heldStorePhotos: 0, callCounts: 0, guardianRequests: 0, registrationAsks: 0, registrations: 0 }))
+    expect(describeCleanup({ staffSessions: 2, parentSessions: 1, signinCodes: 3, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 4, emailChanges: 1, familyMoney: 1, jobRuns: 5, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, absenceReasons: 0, absences: 0, attendance: 0, absenceMail: 0, backupRequests: 0, heldStorePhotos: 0, shipAddresses: 0, callCounts: 0, guardianRequests: 0, registrationAsks: 0, registrations: 0 }))
       .toBe("Removed 2 expired staff sessions, 1 expired parent session, 3 sign-in codes, 4 rate-limit records, 1 expired email change, 1 set of figures for a family no longer in the roster and 5 old job records.");
     expect(describeCleanup({ ...NOTHING, reminderClaims: 3 })).toBe("Removed 3 reminder records older than a year.");
   });

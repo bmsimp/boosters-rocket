@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { staffAction } from "@/lib/guards";
+import { saveShipping, type ShippingDone } from "@/lib/store/shipping-staff";
 import { setStoreWhere } from "@/lib/store/staff";
 
 // Where the club's store is (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): an Admin's choice
@@ -14,5 +15,13 @@ export const setStoreWhereAction = staffAction(WRITE, async (ctx, where: unknown
   if (typeof where !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(where)) return NOT_FROM_PAGE;
   const r = await setStoreWhere(where, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: WRITE });
   if (r.ok) { revalidatePath("/staff", "layout"); revalidatePath("/", "layout"); }
+  return r;
+});
+
+/** Saves whether the club ships orders, and the two amounts, each as typed (saveShipping() reads them). */
+export const saveShippingAction = staffAction(WRITE, async (ctx, on: unknown, flat: unknown, heavy: unknown): Promise<ShippingDone> => {
+  if (typeof on !== "boolean" || typeof flat !== "string" || flat.length > 20 || typeof heavy !== "string" || heavy.length > 20) return NOT_FROM_PAGE;
+  const r = await saveShipping({ on, flat, heavy }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: WRITE });
+  if (r.ok) { revalidatePath("/staff/settings/store"); revalidatePath("/staff/store/items"); revalidatePath("/store", "layout"); }
   return r;
 });

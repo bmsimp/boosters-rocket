@@ -54,6 +54,8 @@ export async function groupItems(itemIds: readonly string[], name: string, sizeN
     const inOrder = itemIds.map((id) => items.find((i) => i.id === id)!);
     const now = new Date();
     const shown = inOrder.some((i) => i.shown);
+    // One mark for the whole group: the most careful of its items', so none ships that couldn't, or without its heavy extra.
+    const ships = (["no", "heavy", "yes"] as const).find((m) => inOrder.some((i) => i.ships === m))!;
     const [{ top } = { top: 0 }] = await tx.select({ top: sql<number>`coalesce(max(${storeItem.place}), 0)::int` }).from(storeItem).where(eq(storeItem.source, source));
     const firstShown = inOrder.filter((i) => i.shown).map((i) => i.place);
     const photo = inOrder.find((i) => i.photoId !== null)?.photoId ?? null;
@@ -61,7 +63,7 @@ export async function groupItems(itemIds: readonly string[], name: string, sizeN
     if (photo) await tx.update(storeItem).set({ photoId: null }).where(and(inArray(storeItem.id, ids), eq(storeItem.photoId, photo)));
     const [group] = await tx.insert(storeItem).values({ source, sourceId: `${GROUP_PREFIX}${randomUUID()}`, name: title, description: inOrder[0]!.description,
       ownDescription: inOrder.find((i) => i.ownDescription !== "")?.ownDescription ?? "",
-      photoId: photo, shown, place: firstShown.length ? Math.min(...firstShown) : top + 1 }).returning({ id: storeItem.id });
+      photoId: photo, shown, ships, place: firstShown.length ? Math.min(...firstShown) : top + 1 }).returning({ id: storeItem.id });
     for (let k = 0; k < inOrder.length; k++) {
       await tx.update(storeOption).set({ itemId: group!.id, name: sizes[k]!, place: k + 1, updatedAt: now }).where(eq(storeOption.id, oneOf.get(inOrder[k]!.id)!.id));
     }
@@ -74,7 +76,7 @@ export async function groupItems(itemIds: readonly string[], name: string, sizeN
 
 /**
  * Gives each size of a group its own item again: the source's single item it came from, as it was (its name the
- * source's, one size, hidden or shown as the group was). Refused while an order not yet paid holds one of its sizes.
+ * source's, one size, hidden or shown and shipped as the group was). Refused while an order not yet paid holds one of its sizes.
  */
 export async function ungroupItem(groupId: string, op: StaffOp): Promise<Done> {
   return db.transaction(async (tx) => {
@@ -96,10 +98,10 @@ export async function ungroupItem(groupId: string, op: StaffOp): Promise<Done> {
         : (await tx.insert(storeItem).values({ source, sourceId: s.sourceId!, name: group.name, description: group.description, shown: false, place: 0 }).returning({ id: storeItem.id }))[0]!.id;
       await tx.update(storeOption).set({ itemId: memberId, name: "One size", place: 1, updatedAt: now }).where(eq(storeOption.id, s.id));
       if (s.goneAt !== null) {
-        if (!member) await tx.update(storeItem).set({ goneAt: now }).where(eq(storeItem.id, memberId));
+        await tx.update(storeItem).set({ ships: group.ships, ...(member ? {} : { goneAt: now }) }).where(eq(storeItem.id, memberId));
         continue;
       }
-      await tx.update(storeItem).set({ goneAt: null, shown: group.shown, updatedAt: now }).where(eq(storeItem.id, memberId));
+      await tx.update(storeItem).set({ goneAt: null, shown: group.shown, ships: group.ships, updatedAt: now }).where(eq(storeItem.id, memberId));
       back.push(memberId);
     }
     await tx.update(storeItem).set({ goneAt: now, shown: false, photoId: null, updatedAt: now }).where(eq(storeItem.id, group.id));

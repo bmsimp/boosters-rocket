@@ -100,8 +100,9 @@ export async function resetDb() {
   // portal with no books turns it off itself (accountingOff() below).
   await db.insert(setting).values({ key: PLUGINS_ON_KEY, value: ["quickbooks"] });
   // And it uses forms and volunteering, as every club did before they could be "coming soon" (issue 214, migration
-  // 0078). A test of a part coming soon sets it so itself (comingSoon() below).
-  await db.insert(setting).values({ key: PARTS_SETTING, value: { forms: true, volunteering: true } });
+  // 0078). A test of a part coming soon sets it so itself (comingSoon() below), and one of lending turns it on
+  // (lending() in ./lent.ts).
+  await db.insert(setting).values({ key: PARTS_SETTING, value: { forms: true, volunteering: true, lending: false } });
 }
 
 /** Forms or volunteering (or both) set to coming soon, the rest left as it was (src/lib/settings/parts.ts). */

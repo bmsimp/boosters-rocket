@@ -1,8 +1,10 @@
 # Changing and retiring QuickBooks items from the portal — design
 
-**Status:** approved by the owner (2026-12-22, merged as #359), his answers in section 8. Slice I1 is built; I2 is not. As built: when
+**Status:** approved by the owner (2026-12-22, merged as #359), his answers in section 8. Slices I1 and I2 are built. As built: when
 every size kept in the store has a price of its own, "Families pay each size's own price" stands in place of section 2's
-two lines about price; and a change on the queue keeps the version it was last sent with (section 4).
+two lines about price; a change on the queue keeps the version it was last sent with (section 4); a ticked group is
+refused with "This is a group of sizes. Ungroup the sizes first."; a counted item is refused at any count but 0; and an
+item QuickBooks gives no price is not brought back.
 **Issue:** [#346](https://github.com/bmsimp/boosters-rocket/issues/346). Research: [#317](https://github.com/bmsimp/boosters-rocket/issues/317), section 2d.
 **Builds on:** `2026-11-29-store-plugin-design.md`, section 9 (the store in QuickBooks), and the write queue
 (`docs/agents/quickbooks-writes.md`).

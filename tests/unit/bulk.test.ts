@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { retireWords } from "@/plugins/quickbooks/store/retire-words";
 import { ASK_MAX, bulkWords, eachRow, idsFrom, PRESS_MAX, ROW_FAILED } from "@/lib/bulk";
 
 /** The bulk presses' shared rules (src/lib/bulk.ts): the ids a press takes, each row on its own, the cap, the words. */
@@ -38,6 +39,20 @@ describe("eachRow", () => {
     expect(one).toHaveBeenCalledTimes(PRESS_MAX);
     expect(r.left).toEqual(ids.slice(PRESS_MAX));
     expect(bulkWords(r, "made")).toBe(`${PRESS_MAX} made. 3 more are still selected: up to ${PRESS_MAX} are done at a time.`);
+  });
+});
+
+describe("a press with a cap and words of its own", () => {
+  it("tries at most `max`, and keeps what a row done says of itself", async () => {
+    const r = await eachRow(["a", "b", "c"], (x) => x, async (x) => ({ ok: true, message: "", ...(x === "b" ? { said: "On its way." } : {}) }), { max: 2 });
+    expect(r).toEqual({ rows: [{ id: "a", outcome: "done" }, { id: "b", outcome: "done", said: "On its way." }], left: ["c"] });
+  });
+
+  it("Retire and Bring back say each outcome in a sentence", () => {
+    const done = { id: "a", outcome: "done" as const }, waiting = { ...done, said: "x" }, not = { id: "b", outcome: "skipped" as const, why: "" };
+    expect(retireWords(false, { rows: [done, done, done], left: [] })).toBe("3 items are retired. Find them under Retired items.");
+    expect(retireWords(false, { rows: [done, waiting, not], left: ["c"] })).toBe("1 item is retired. Find it under Retired items. 1 item is on the way to QuickBooks. 1 item wasn't retired. 1 more is still selected: up to 25 are done at a time.");
+    expect(retireWords(true, { rows: [done, done, not, not], left: [] })).toBe("2 items are back in the store, hidden. 2 items weren't brought back.");
   });
 });
 

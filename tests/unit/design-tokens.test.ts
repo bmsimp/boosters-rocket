@@ -48,6 +48,10 @@ describe("the stylesheet's colors are the palette's", () => {
 });
 
 describe("every fixed pair passes its floor", () => {
+  it("a danger button on the bulk bar sits on its own container, not on the club's color", () => {
+    expect(css).toContain(".bulk-actions .btn-danger:not(dialog .btn) { --btn-bg: var(--late-container); }");
+    expect(TEXT_PAIRS).toContainEqual(["late", "late-container"]);
+  });
   it.each(MODES)("%s", (mode) => {
     const p = PALETTE[mode] as Record<string, string>;
     const floor = mode.endsWith("Hc") ? 7 : 4.5;

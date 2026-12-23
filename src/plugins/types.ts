@@ -314,6 +314,8 @@ export type StoreCheckoutOrder = {
   reference: string;
   lines: readonly { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[];
   totalCents: number;
+  /** What shipping it costs, in `totalCents` with the lines; null for an order to pick up. Only a plugin that `ships` is given one. */
+  shipCents: number | null;
   returnUrl: string;
 };
 
@@ -364,6 +366,9 @@ export type StoreCounts = {
 
 /** What the source says of one of its items, for Store items' table (slot `store.itemFacts`): its category and its sales tax, as text. */
 export type StoreItemFacts = { category: string | null; taxable: boolean | null };
+
+/** An item changed at the source from the portal, as the source answered; `retired`: made inactive there. */
+export type StoreChangedItem = { name: string; description: string; priceCents: number | null } | "retired";
 
 /** A product a store item's sales go to in the books (slot `store.itemProducts`): its id in the books and its name, as text. */
 export type StoreItemProduct = { value: string; label: string; active: boolean };
@@ -536,9 +541,9 @@ export type Slots = {
     /**
      * The items the store took from the source one at a time since `at` (Change in QuickBooks), as the source answered:
      * their words and price stand over those of a read asked for before then, which may be the old ones, and one with a
-     * price isn't gone for being missing from that read.
+     * price isn't gone for being missing from that read. One retired there since stays gone, whatever that read says.
      */
-    changedSince?(tx: Tx, scope: string, at: string): Promise<Map<string, { name: string; description: string; priceCents: number | null }>>;
+    changedSince?(tx: Tx, scope: string, at: string): Promise<Map<string, StoreChangedItem>>;
     /** What part of the last read didn't work, in words for the staff member who pressed for it; null when all of it did. */
     problem?(): Promise<string | null>;
     /** Whether a host is the source's own for item photos: the core fetches a `photoUrl` from no other. Left out, it fetches none. */
@@ -586,6 +591,16 @@ export type Slots = {
    */
   "store.changeItem": (o: { itemIds: readonly string[]; e: Effective }) => Promise<Map<string, ReactNode>>;
   /**
+   * Making items inactive at the source from Store items, and bringing them back (the same spec's slice I2,
+   * QuickBooks'). `press`: Retire, one of the table's bulk actions, for the items listed. `list`: the items retired from
+   * the portal (`store_item.retired_at`) whose names hold `q`, with Bring back; it draws its own words when there are
+   * none. Their presses are the plugin's own actions.
+   */
+  "store.retireItems": {
+    press(o: { items: readonly { id: string; name: string }[] }): Promise<ReactNode>;
+    list(o: { q: string }): Promise<ReactNode>;
+  };
+  /**
    * Paying for one order (the store spec, section 4): a payment page for the whole order, made at the source, or a
    * refusal in words. Asked after the core's own transaction has made the order and held its stock, so nothing is held
    * across the outside call. The payment page is the source's: no card ever reaches the portal.
@@ -604,6 +619,14 @@ export type Slots = {
      * page's own words stand (QuickBooks). Asks the source nothing: a parent's page calls it.
      */
     mayAddTax?(): Promise<boolean>;
+    /**
+     * Whether it can charge an order's shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 6).
+     * Left out: it can't, so a club paid through it is offered no shipping. No installed plugin says so yet: Square and
+     * Stripe do in slice H3, QuickBooks in H4. One that says so checks, in `begin()`, that the shipping on what the source
+     * made is the portal's, and closes the page when it isn't: added sales tax can hide a missing amount from the check of
+     * what was paid.
+     */
+    ships?: true;
   };
   /**
    * Where orders stand at the source (the store spec, section 4), by its own ids: each id it knows, with its state.

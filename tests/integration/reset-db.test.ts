@@ -45,7 +45,7 @@ describe("resetDb", () => {
     const notEmpty = Object.entries(after).filter(([t, n]) => t !== "role" && n > 0).map(([t, n]) => `${t} (${n})`);
     expect(notEmpty, "tables resetDb left rows in").toEqual(["setting (2)"]);
     expect(await db.select({ key: setting.key, value: setting.value }).from(setting).orderBy(setting.key)).toEqual([
-      { key: "parts.in_use", value: { forms: true, volunteering: true } }, { key: "plugins.on", value: ["quickbooks"] }]);
+      { key: "parts.in_use", value: { forms: true, volunteering: true, lending: false } }, { key: "plugins.on", value: ["quickbooks"] }]);
     expect(await db.select({ key: role.key, builtin: role.builtin }).from(role)).toEqual([{ key: "admin", builtin: true }]);
   });
 
