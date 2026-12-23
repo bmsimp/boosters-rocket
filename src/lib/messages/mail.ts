@@ -224,7 +224,7 @@ export function outageWaitMinutes(row: { nextTryAt: Date | null; createdAt: Date
  * batch, which may be a server refusing to relay. Who the message is for is asked again just before each email: an
  * address that is no longer the sign-in address of someone who may see it (their student left the group, they were
  * blocked, they sign in with another address) has its row dropped, unsent. A message deleted in the meantime sends nothing more: its queued rows
- * are gone. Audited once per wake that sent or tried something, with counts, never an address. `now` is for tests.
+ * are gone. Audited once per wake that sent, tried or dropped something, with counts, never an address. `now` is for tests.
  */
 export async function sendMessageMail(now: Date = new Date()): Promise<{ sent: number; failed: number; retrying: number }> {
   const none = { sent: 0, failed: 0, retrying: 0 };
@@ -239,7 +239,7 @@ export async function sendMessageMail(now: Date = new Date()): Promise<{ sent: n
     if (!due.length) return none;
     const brand = await currentBrand();
     const mails = new Map<string, Awaited<ReturnType<typeof mailOf>>>();
-    let sent = 0, failed = 0, retrying = 0, refused = 0;
+    let sent = 0, failed = 0, retrying = 0, dropped = 0, refused = 0;
     for (const { id } of due) {
       const row = await claim(id);
       if (!row) continue;
@@ -248,6 +248,7 @@ export async function sendMessageMail(now: Date = new Date()): Promise<{ sent: n
       if (!m) continue; // its message was deleted: the delete drops its rows
       if (m === "stale") { await db.delete(messageMail).where(and(eq(messageMail.id, id), eq(messageMail.status, "queued"))); continue; }
       if ((await recipients(m.messageId, { address: row.address })).length === 0) {
+        dropped++;
         await db.delete(messageMail).where(and(eq(messageMail.id, id), eq(messageMail.status, "queued")));
         continue;
       }
@@ -273,8 +274,8 @@ export async function sendMessageMail(now: Date = new Date()): Promise<{ sent: n
       if (last) failed++; else retrying++;
       if (++refused >= 2 && sent === 0) break;
     }
-    if (sent + failed + retrying > 0) {
-      await writeAudit({ actor: ACTOR, action: "message.mail.sent", targetType: "message_mail", after: { sent, failed, retrying } });
+    if (sent + failed + retrying + dropped > 0) {
+      await writeAudit({ actor: ACTOR, action: "message.mail.sent", targetType: "message_mail", after: { sent, failed, retrying, dropped } });
     }
     return { sent, failed, retrying };
   });

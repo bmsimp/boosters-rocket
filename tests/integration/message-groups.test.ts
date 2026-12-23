@@ -9,7 +9,7 @@ vi.mock("@/lib/push/sender", () => ({ deliverPush: async (sub: { endpoint: strin
 import { asParent, asStaff, pageOutcome, renderPage } from "../helpers/signed-in";
 import { asc, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, clubGroup, clubMessage, guardian, messageGroup, messageMail, messageRead, parent, pushSend, setting, student } from "@/lib/db/schema";
+import { auditLog, clubGroup, clubMessage, guardian, messageGroup, messageMail, messageRead, parent, pushSend, pushSubscription, setting, student } from "@/lib/db/schema";
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import { editMessageAction, postMessageAction } from "@/app/staff/(app)/messages/actions";
 import EditMessagePage from "@/app/staff/(app)/messages/[id]/edit/page";
@@ -215,15 +215,19 @@ describe("posting to groups", () => {
 describe("the email and the push of a message for groups", () => {
   beforeEach(async () => { await device(a.identity, "a"); await device(b.identity, "b"); await device(both, "both"); });
   const reached = async () => { await sendMessageMail(); await sendPushes(); return { mail: mail.outbox.map((m) => m.to).sort(), push: [...pushes.sent].sort() }; };
+  /** The devices a push waits for, before the send asks again. */
+  const pushesQueued = async () => (await db.select({ endpoint: pushSubscription.endpoint }).from(pushSend).innerJoin(pushSubscription, eq(pushSubscription.id, pushSend.subscriptionId))).map((r) => r.endpoint).sort();
   const addressA = FAMILY_A.parent.email, addressB = FAMILY_B.parent.email, addressBoth = "bo.both@families.example";
 
   it("go to its groups' guardians alone, and an emailed edit's too", async () => {
     const id = await posted([drumline]);
     expect(await queuedTo()).toEqual([addressA, addressBoth].sort());
+    expect(await pushesQueued()).toEqual([endpoint("a"), endpoint("both")].sort());
     expect(await reached()).toEqual({ mail: [addressA, addressBoth].sort(), push: [endpoint("a"), endpoint("both")].sort() });
     mail.outbox.length = 0; pushes.sent.length = 0;
     asStaff(admin);
     expect(await editMessageAction(id, { title: "Sticks, changed", body: body("New."), files: [], email: true })).toMatchObject({ ok: true });
+    expect(await pushesQueued()).toEqual([endpoint("a"), endpoint("both")].sort());
     expect(await reached()).toEqual({ mail: [addressA, addressBoth].sort(), push: [endpoint("a"), endpoint("both")].sort() });
   });
 
@@ -232,6 +236,8 @@ describe("the email and the push of a message for groups", () => {
     await leave(drumline, A1);
     expect(await reached()).toEqual({ mail: [], push: [] });
     expect([await db.select().from(messageMail), await db.select().from(pushSend)]).toEqual([[], []]);
+    const [wake] = await db.select().from(auditLog).where(eq(auditLog.action, "message.mail.sent"));
+    expect(wake!.after).toEqual({ sent: 0, failed: 0, retrying: 0, dropped: 2 });
     await join(drumline, A1);
     asStaff(admin);
     expect(await editMessageAction(id, { title: "Sticks, changed", body: body("New."), files: [], email: true })).toMatchObject({ ok: true });

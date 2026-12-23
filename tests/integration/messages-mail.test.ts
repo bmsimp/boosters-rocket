@@ -170,7 +170,7 @@ describe("the worker's mail", () => {
     // Each once: a later wake sends nothing more.
     await sendMessageMail();
     expect(mail.outbox).toHaveLength(4);
-    expect((await audits("message.mail.sent")).map((r) => r.after)).toEqual([{ sent: 4, failed: 0, retrying: 0 }]);
+    expect((await audits("message.mail.sent")).map((r) => r.after)).toEqual([{ sent: 4, failed: 0, retrying: 0, dropped: 0 }]);
     expect(JSON.stringify(await audits("message.mail.sent"))).not.toContain("@");
   });
 
@@ -272,7 +272,7 @@ describe("the worker's mail", () => {
     // The Settings page says so.
     asStaff(admin);
     const settings = await renderPage(MessagesSettingsPage);
-    expect(settings).toContain("While this is off, email already waiting to go to families isn&#x27;t sent. Nothing is dropped: it goes once emailing is turned back on.");
+    expect(settings).toContain("While this is off, email already waiting to go to families isn&#x27;t sent. It goes once emailing is turned back on, to everyone who can still read the message.");
     await allowEmail(true);
     await sendMessageMail();
     expect(mail.outbox.map((m) => m.to)).toContain(b.spec.parent.email);
