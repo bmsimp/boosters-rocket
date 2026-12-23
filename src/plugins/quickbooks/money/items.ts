@@ -129,8 +129,8 @@ export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () =
     const retired = new Set(changed.retired);
     const rows = answered.map((r) => (retired.has(r.qboId) ? { ...r, active: false } : r));
     if (rows.length === 0) {
-      const [held] = await tx.select({ n: sql<number>`count(*)::int` }).from(qboItem).where(and(eq(qboItem.realmId, realmId), eq(qboItem.active, true)));
-      if ((held?.n ?? 0) > 0) {
+      const [held] = await tx.select({ n: sql<number>`count(*)::int`, active: sql<number>`(count(*) filter (where ${qboItem.active}))::int` }).from(qboItem).where(eq(qboItem.realmId, realmId));
+      if ((held?.active ?? 0) > 0) { // a list whose every item is inactive is answered with none
         await writeAudit({ actor: o.actor, action: "money.items.read.failed", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { code: "no_items", kept: held!.n } }, tx);
         return refuse("QuickBooks answered with no products or services, though the portal has a list read from it before. The list was kept as it was. Try again in a little while. (no_items)");
       }
