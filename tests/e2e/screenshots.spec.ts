@@ -3230,6 +3230,15 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
   for (const { group } of Object.values(E2E_GROUP_FILES)) await add.getByRole("checkbox", { name: new RegExp(`^${group} \\(`) }).check();
   await add.getByText("This goes to 2 families.").scrollIntoViewIfNeeded();
   await both(page, "club-files-add-groups", false);
+  if (info.project.name === "desktop") {
+    const was = page.viewportSize()!;
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await both(page, "club-files-add-groups-2560", false);
+    await page.goto("/staff/files");
+    await expect(page.getByRole("link", { name: handbook!.name, exact: true })).toBeVisible();
+    await both(page, "club-files-staff-2560");
+    await page.setViewportSize(was);
+  }
   for (const [param, title] of [["replace", `Replace ${handbook!.name}`], ["rename", `Change the name of ${handbook!.name}`]] as const) {
     await page.goto(`/staff/files?${param}=${handbook!.id}`);
     await expect(page.getByRole("dialog", { name: title })).toBeVisible();
