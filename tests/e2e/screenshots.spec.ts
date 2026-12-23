@@ -1933,6 +1933,7 @@ test("an order QuickBooks has no invoice for, for the owner to look at", async (
 // 2560), Group as sizes open on them, Change store details (with a price that follows QuickBooks' too), and Create an item in QuickBooks (with a photo and sizes too), at each project's width. The store is moved into QuickBooks here, its items,
 // QuickBooks' list and accounts stored, and all of it put back after; nothing is pressed and nothing reaches Intuit.
 test("the store in QuickBooks, for the owner to look at", async ({ page }, info) => {
+  test.setTimeout(120_000); // its pictures take close to the usual 30 seconds; stopped partway, it leaves the store in QuickBooks for every test after it
   // An open Drawer, slid all the way in, as the window shows it: a full-page picture resizes the page under it.
   const drawerShot = async (drawer: import("@playwright/test").Locator, name: string) => {
     await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
