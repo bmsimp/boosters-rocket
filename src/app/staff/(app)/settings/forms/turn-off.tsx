@@ -15,8 +15,8 @@ const TURN_OFF_WORDS = {
 
 /** What turning it off means for the forms that use it, by how many they are. */
 const formsWords = (n: number): string => n === 0 ? "No form uses Documenso now."
-  : n === 1 ? "1 form uses Documenso. Families will see \"Not ready yet\" on it until staff write it in the portal, under Seasons."
-  : `${n} forms use Documenso. Families will see "Not ready yet" on them until staff write them in the portal, under Seasons.`;
+  : n === 1 ? "Families will see \"Not ready yet\" on 1 form until staff write it in the portal, under Seasons."
+  : `Families will see "Not ready yet" on ${n} forms until staff write them in the portal, under Seasons.`;
 
 /**
  * "Turn off Documenso" (the signing spec, section 5), on its own page. While anything is half done the button isn't

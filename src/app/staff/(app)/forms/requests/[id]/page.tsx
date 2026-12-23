@@ -84,10 +84,10 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
         <section className="box" aria-labelledby="restart-h">
           <h2 id="restart-h">Start again</h2>
           {/* For a form signed here the reasons to choose from say as much. */}
-          {!view.here && <p>Use it when the form was declined, isn&apos;t sealed six hours after everyone signed, is gone from {there}, or a guardian who must sign can&apos;t reach it.</p>}
-          <StartAgainForm reasons={(view.here ? RESTART_HERE : RESTART_THERE).map((value) => ({ value, label: restartWords(there)[value] }))}
+          {!view.here && !left && <p>Use it when the form was declined, isn&apos;t sealed six hours after everyone signed, is gone from {there}, or a guardian who must sign can&apos;t reach it.</p>}
+          <StartAgainForm reasons={(view.here ? RESTART_HERE : RESTART_THERE.filter((r) => r !== "not_sealed" || row.state !== "declined")).map((value) => ({ value, label: restartWords(there)[value] }))}
             consequence={view.here ? "Every guardian signs again, on the form's words as they are now. The signatures so far are kept, but no longer count."
-              : left ? `The declined document stays in ${there}. The family can sign once the form is ready to sign.`
+              : left ? `The declined document stays in ${there}. ${view.ready ? "The family can sign the form again from their Forms page." : "The family can sign once staff write the form in the portal, under Seasons."}`
               : `The document in ${there} is withdrawn, and the family reads only that the form is ready to sign again.`} run={startAgainAction.bind(null, row.id)} />
         </section>
       )}

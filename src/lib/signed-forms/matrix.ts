@@ -21,7 +21,8 @@ import { CELL_WORDS, FILTER_STATES, REMINDABLE_STATES, cellState, type CellState
 
 export type MatrixForm = {
   id: string; title: string; stepName: string; appliesTo: "family" | "student"; required: boolean; dueOn: string | null;
-  setting: FormSetting | null; reminders: FormReminders | null;
+  /** `ready`: families can sign it now (canBeSigned()), so a reminder could help. */
+  setting: FormSetting | null; ready: boolean; reminders: FormReminders | null;
   counts: { signed: number; needed: number; waived: number };
 };
 export type MatrixCell = { state: CellState; words: string; requestId: string | null; evidenceId: string | null };
@@ -106,7 +107,7 @@ export async function loadMatrix(filter: MatrixFilter): Promise<Matrix | null> {
   const allForms: MatrixForm[] = formRows.map((f, i) => {
     const cells = all.flatMap((fam) => fam.rows.map((r) => r.cells[i]!)).filter((c) => c.state !== "not_asked");
     return { id: f.row.id, title: f.row.title, stepName: f.stepName, appliesTo: f.row.appliesTo, required: f.row.required, dueOn: f.row.dueOn,
-      setting: f.row.form ?? null, reminders: f.row.formReminders ?? null,
+      setting: f.row.form ?? null, ready: ready[i]!, reminders: f.row.formReminders ?? null,
       counts: { signed: cells.filter((c) => c.state === "signed").length, needed: cells.filter((c) => c.state !== "waived").length, waived: cells.filter((c) => c.state === "waived").length } };
   });
 

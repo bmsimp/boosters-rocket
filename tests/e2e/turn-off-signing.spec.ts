@@ -45,7 +45,7 @@ test("Documenso is refused off while a form waits there, then turned off, and on
     await page.reload();
     await page.getByRole("button", { name: "Turn off Documenso" }).click();
     const dialog = page.getByRole("dialog", { name: "Turn off Documenso?" });
-    await expect(dialog).toContainText(/\d+ forms? uses? Documenso\. Families will see "Not ready yet"/);
+    await expect(dialog).toContainText(/Families will see "Not ready yet" on \d+ forms? until staff write/);
     await expect(dialog).toContainText("Signed forms and Documenso's settings are kept.");
     await expect(dialog.getByRole("button", { name: "Keep it on" })).toBeFocused();
     await look(page, "dialog", info.project.name);

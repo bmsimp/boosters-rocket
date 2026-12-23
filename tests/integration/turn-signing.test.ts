@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, formWithdrawal, season as seasonTable, setting, signatureRequest, signedFormFile } from "@/lib/db/schema";
+import { auditLog, formWithdrawal, requirement, season as seasonTable, setting, signatureRequest, signedFormFile } from "@/lib/db/schema";
 import { healthReport } from "@/lib/health/report";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { loadMatrix } from "@/lib/signed-forms/matrix";
@@ -16,6 +16,7 @@ import { getFormsConfig } from "@/plugins/documenso/settings";
 import { INSTALLED, PLUGINS_ON_KEY, settingsOff } from "@/plugins";
 import { turnOffSigningAction, turnOnSigningAction } from "@/app/staff/(app)/settings/integrations/actions";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
+import SignedFormsPage from "@/app/staff/(app)/forms/page";
 import FormRequestPage from "@/app/staff/(app)/forms/requests/[id]/page";
 import { startAgainAction } from "@/app/staff/(app)/forms/actions";
 import FormsSettingsPage from "@/app/staff/(app)/settings/forms/page";
@@ -208,7 +209,10 @@ describe("off", () => {
     const all = { formId: null, state: null, search: "" };
     const familyA = async () => (await loadMatrix(all))!.families.find((f) => f.rows.some((r) => r.cells.some((c) => c.state !== "not_asked")))!;
     expect(await familyA()).toMatchObject({ remindable: true, rows: [{ cells: [{ state: "not_opened" }] }] });
+    const list = () => renderPage(SignedFormsPage as Page, { searchParams: {} });
+    expect(await list()).toContain("Remind now");
     await off();
+    expect(await list()).not.toContain("Remind now");
     expect(await familyA()).toMatchObject({ remindable: false, rows: [{ cells: [{ state: "not_ready" }] }] });
   });
 
@@ -219,13 +223,21 @@ describe("off", () => {
     expect(await page()).toContain("Remind now");
     await off();
     stub.calls.length = 0;
-    expect(await page()).toContain("The declined document stays in Documenso.");
+    expect(await page()).toContain("The declined document stays in Documenso. The family can sign once staff write the form in the portal, under Seasons.");
+    expect(await page()).not.toContain("more than six hours ago");
     expect(await page()).not.toContain("Remind now");
-    expect(await startAgainAction(id, "declined", "Staff-only note")).toEqual({ ok: true, message: "Started again. The family can sign it once the form is ready to sign." });
+    expect(await startAgainAction(id, "declined", "Staff-only note")).toEqual({ ok: true, message: "Started again. The family can sign once staff write the form in the portal, under Seasons." });
     expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, signedIn: null });
     expect(await audits("forms.request.restart")).toMatchObject([{ targetId: id, before: { state: "declined", documentId: "envelope_no" }, after: { withdrawn: "left_there", note: "Staff-only note" } }]);
     expect(stub.calls).toEqual([]);
     expect(await db.select().from(formWithdrawal)).toEqual([]);
+    // Written in the portal since: the family can sign it at once, and staff read so.
+    const here = await seedPortalForm({ stepId: season.stepIds.Forms!, title: "Band room rules", appliesTo: "family" });
+    const [written] = await db.select({ form: requirement.form }).from(requirement).where(eq(requirement.id, here));
+    await db.update(requirement).set({ form: written!.form }).where(eq(requirement.id, release));
+    await db.update(signatureRequest).set({ state: "declined", signedIn: "documenso", documentId: "envelope_no" }).where(eq(signatureRequest.id, id));
+    expect(await page()).toContain("The family can sign the form again from their Forms page.");
+    expect(await startAgainAction(id, "declined", "")).toEqual({ ok: true, message: "Started again. The family can sign it from their Forms page." });
   });
 
   it("is refused for one that isn't on, or isn't a signing service", async () => {

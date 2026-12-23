@@ -7,9 +7,10 @@
 import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { signatureRequest } from "@/lib/db/schema";
+import { requirement, signatureRequest } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { NO_DOCUMENT, claim, readAndStore, release, requestRecords } from "@/lib/forms/requests";
+import { canBeSigned } from "@/lib/forms/how";
 import { serviceName, signingReady, stillOn } from "@/lib/forms/service";
 import { endSignatures } from "@/lib/forms/words";
 import { isUuid } from "@/lib/seasons/ids";
@@ -73,6 +74,7 @@ export async function startRequestAgain(requestId: unknown, reason: unknown, raw
  * service, so the request is freed and the document left there. Refused if the service came on in the meantime.
  */
 async function freeDeclined(requestId: string, reason: RestartReason, note: string, op: Op, now: Date): Promise<Done> {
+  const signing = await signingReady();
   return db.transaction(async (tx): Promise<Done> => {
     const [seen] = await tx.select({ signedIn: signatureRequest.signedIn }).from(signatureRequest).where(eq(signatureRequest.id, requestId));
     // The setting's row before the request's, as everything that takes both does.
@@ -83,7 +85,9 @@ async function freeDeclined(requestId: string, reason: RestartReason, note: stri
     await writeAudit({ actor: op.actor, action: "forms.request.restart", permission: op.permission, targetType: "signature_request", targetId: row.id, ip: op.ip,
       before: { state: row.state, signedIn: row.signedIn, documentId: row.documentId, documentStatus: row.documentStatus, signers: row.signers.map((s) => ({ parentId: s.parentId || null, name: s.name, signedAt: s.signedAt })), ...requestRecords(row) },
       after: { state: "not_opened", reason, note: note || null, withdrawn: "left_there" } }, tx);
-    return { ok: true, message: "Started again. The family can sign it once the form is ready to sign." };
+    const [asked] = await tx.select({ form: requirement.form }).from(requirement).where(eq(requirement.id, row.requirementId));
+    return { ok: true, message: canBeSigned(asked?.form, signing) ? "Started again. The family can sign it from their Forms page."
+      : "Started again. The family can sign once staff write the form in the portal, under Seasons." };
   });
 }
 
