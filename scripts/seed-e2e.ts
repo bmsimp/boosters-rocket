@@ -13,7 +13,7 @@ import { E2E_SIGNIN, deviceTokenHash } from "../tests/e2e/signin-seed";
 import { hashPassword } from "better-auth/crypto";
 import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE } from "../tests/e2e/messages-seed";
-import { storeClubFiles } from "../tests/e2e/club-files-seed";
+import { storeClubFiles, storeGroupFiles } from "../tests/e2e/club-files-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
 import { storeLent } from "../tests/e2e/lent-seed";
 import { PREVIEW_DATABASE, storeLentTrial } from "../tests/e2e/lent-trial-seed";
@@ -118,7 +118,7 @@ async function main() {
   await sql`INSERT INTO message_version (message_id, n, title, body) VALUES (${E2E_MESSAGE.id}, 1, ${E2E_MESSAGE.title},
           ${sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Practice is on Tuesdays and Thursdays at 4." }] }] })})`;
 
-  // The club's files (issue #342), the same for every family: no family's data.
+  // The club's files for everyone (issue #342): no family's data. Those for groups are stored after the groups, below.
   await storeClubFiles(sql, String(staff!.id));
 
   // QuickBooks as if an Admin had connected a sandbox company. The tokens are made up and never used: nothing in the e2e run reaches Intuit.
@@ -462,6 +462,8 @@ async function main() {
     await storeMoney(tx, (customer) => recordOf("family", customer, "a family's stored figures"));
     // The club calendar (tests/e2e/calendar-seed.ts): its groups name the app's students.
     await storeCalendar(tx, staff!.id as string, stepIds["Wrap-up"]!, (customer) => recordOf("student", customer, "a calendar group"));
+    // The club files for groups (issue #426), after the groups they are for.
+    await storeGroupFiles(tx, staff!.id as string);
     // What the club lends (tests/e2e/lent-seed.ts): its loans name the app's students.
     await storeLent(tx, staff!.id as string, (customer) => recordOf("student", customer, "a loan"));
     // On a pull request's preview alone: 20 made-up students to try Hand out with (tests/e2e/lent-trial-seed.ts).

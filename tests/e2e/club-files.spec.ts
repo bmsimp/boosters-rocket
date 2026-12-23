@@ -2,6 +2,9 @@ import { test, expect } from "@playwright/test";
 import postgres from "postgres";
 import { staffSessionCookie } from "./staff-session";
 import { parentSessionCookie } from "./parent-session";
+import { E2E_FILES, E2E_GROUP_FILES } from "./club-files-seed";
+
+const SEEDED = E2E_FILES.length + Object.keys(E2E_GROUP_FILES).length;
 
 /**
  * Club files in a browser (issue #342): a staff member adds a file, whose name starts as the file's own, a parent opens
@@ -12,7 +15,7 @@ import { parentSessionCookie } from "./parent-session";
 const sql = postgres(process.env.DATABASE_URL!);
 const nameIn = (project: string) => `Trip notes ${project}`;
 // After each and not in a finally: a test that ran out of time then says which step it was on.
-test.afterEach(async ({}, info) => { const name = nameIn(info.project.name); await sql`DELETE FROM club_file WHERE name IN (${name}, ${`${name} B`})`; });
+test.afterEach(async ({}, info) => { const name = nameIn(info.project.name); await sql`DELETE FROM club_file WHERE name IN ${sql([name, `${name} B`, `${name} ours`, `${name} theirs`])}`; });
 test.afterAll(async () => { await sql.end(); });
 const pdf = (words: string) => Buffer.from(`%PDF-1.4\n% ${words}\n%%EOF\n`);
 
@@ -65,7 +68,7 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
     await staff.getByRole("button", { name: `Move down : ${name}` }).click();
     // It stays with its file, to be pressed again; at the end of the list the file's other button has the focus.
     await expect(staff.getByRole("button", { name: `Move down : ${name} B` })).toBeFocused();
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < SEEDED - 1; i++) {
       await expect(staff.locator(":focus")).toHaveText(/^Move down/); // no longer busy with the last press
       await staff.locator(":focus").press("Enter");
       await expect(staff.getByRole("row").nth(3 + i)).toContainText(`${name} B`);
@@ -83,6 +86,47 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
     await staff.getByRole("dialog", { name: `Remove ${name}?` }).getByRole("button", { name: "Remove this file" }).click();
     await expect(staff.getByText(`Removed ${name}.`)).toBeVisible();
     expect((await forParent.request.get(address)).status()).toBe(404);
+  } finally {
+    await forStaff.close(); await forParent.close();
+  }
+});
+
+test("a file for a group is there only for a family with a student in it", async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  const name = nameIn(info.project.name), viewport = info.project.use.viewport ?? { width: 1440, height: 900 };
+  const forStaff = await browser.newContext({ viewport }), forParent = await browser.newContext({ viewport });
+  await forStaff.addCookies([staffSessionCookie()]);
+  await forParent.addCookies([parentSessionCookie()]);
+  for (const c of [forStaff, forParent]) c.setDefaultTimeout(10_000);
+  const staff = await forStaff.newPage(), parent = await forParent.newPage();
+  try {
+    await staff.goto("/staff/files?add=file");
+    const add = staff.getByRole("dialog", { name: "Add a file" });
+    for (const [group, title] of [[E2E_GROUP_FILES.own.group, `${name} ours`], [E2E_GROUP_FILES.other.group, `${name} theirs`]] as const) {
+      await add.getByLabel("File", { exact: true }).setInputFiles({ name: "notes.pdf", mimeType: "application/pdf", buffer: pdf(title) });
+      await add.getByLabel("Name families will see").fill(title);
+      // Each add starts at Everyone again. With no group ticked nothing is sent, and what was chosen stays.
+      await expect(add.getByRole("radio", { name: /^Everyone/ })).toBeChecked();
+      await add.getByRole("radio", { name: /^Chosen groups/ }).check();
+      await expect(add.getByText("This goes to 0 families.")).toBeVisible();
+      await add.getByRole("button", { name: "Add this file" }).click();
+      await expect(add.getByText("Tick at least one group, or choose Everyone.")).toBeVisible();
+      await add.getByRole("checkbox", { name: new RegExp(`^${group} \\(`) }).check();
+      await expect(add.getByText("This goes to 1 family.")).toBeVisible();
+      await add.getByRole("button", { name: "Add this file" }).click();
+      await expect(add.getByText(`Added ${title}. Families in the groups you chose can open it now.`)).toBeVisible();
+    }
+    await add.getByRole("link", { name: "Close" }).click();
+    await expect(staff.getByRole("row").filter({ hasText: `${name} theirs` })).toContainText(E2E_GROUP_FILES.other.group);
+
+    const [theirs] = await sql<{ id: string }[]>`SELECT id FROM club_file WHERE name = ${`${name} theirs`}`;
+    await parent.goto("/files");
+    await expect(parent.locator(".list-row").filter({ hasText: `${name} ours` })).toContainText(`For ${E2E_GROUP_FILES.own.group}`);
+    await expect(parent.locator("main")).not.toContainText(`${name} theirs`);
+    await parent.goto("/");
+    await expect(parent.locator(".home-files")).toContainText(`${name} ours`); // the newest it may see, though the other is newer
+    const refused = await forParent.request.get(`/files/${theirs!.id}`), unknown = await forParent.request.get("/files/00000000-0000-4000-8000-000000000000");
+    expect([refused.status(), await refused.text()]).toEqual([404, await unknown.text()]);
   } finally {
     await forStaff.close(); await forParent.close();
   }

@@ -20,7 +20,7 @@ import { openShop } from "./shop-seed";
 import { E2E_STORE } from "./store-seed";
 import { clearRequests, E2E_REQUEST } from "./guardian-request-seed";
 import { clearRegistrations, E2E_REGISTRATION, mintAskLink, registrationOn, welcomes } from "./registration-seed";
-import { E2E_FILES } from "./club-files-seed";
+import { E2E_FILES, E2E_GROUP_FILES } from "./club-files-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
@@ -3208,7 +3208,7 @@ test("students' health details, for the owner to look at", async ({ page, browse
   }
 });
 
-/** Club files (issue #342), at both widths, light and dark: nothing is saved, and no file is chosen. */
+/** Club files (issues #342 and #426), at both widths, light and dark: nothing is saved, and no file is chosen. */
 test("club files, for the owner to look at", async ({ page, browser }, info) => {
   const both = async (p: import("@playwright/test").Page, name: string, fullPage = true) => {
     for (const scheme of SCHEMES) {
@@ -3224,6 +3224,12 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
   await page.getByRole("link", { name: "Add a file" }).click();
   await expect(page.getByRole("dialog", { name: "Add a file" }).getByLabel("Name families will see")).toBeVisible();
   await both(page, "club-files-add", false);
+  // Chosen groups with two ticked, scrolled to how many families that is.
+  const add = page.getByRole("dialog", { name: "Add a file" });
+  await add.getByRole("radio", { name: /^Chosen groups/ }).check();
+  for (const { group } of Object.values(E2E_GROUP_FILES)) await add.getByRole("checkbox", { name: new RegExp(`^${group} \\(`) }).check();
+  await add.getByText("This goes to 2 families.").scrollIntoViewIfNeeded();
+  await both(page, "club-files-add-groups", false);
   for (const [param, title] of [["replace", `Replace ${handbook!.name}`], ["rename", `Change the name of ${handbook!.name}`]] as const) {
     await page.goto(`/staff/files?${param}=${handbook!.id}`);
     await expect(page.getByRole("dialog", { name: title })).toBeVisible();
@@ -3239,6 +3245,7 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
     const parent = await context.newPage();
     await parent.goto("/files");
     await expect(parent.getByRole("link", { name: `Download ${handbook!.name}` })).toBeVisible();
+    await expect(parent.locator(".list-row").filter({ hasText: E2E_GROUP_FILES.own.name })).toContainText("For Drumline");
     await both(parent, "club-files-parent");
     await parent.goto("/");
     await expect(parent.getByRole("link", { name: "See club files" })).toBeVisible();
