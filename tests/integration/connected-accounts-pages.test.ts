@@ -39,7 +39,7 @@ describe("the card on Sign-in settings", () => {
     await switchProviders();
     html = await settings();
     expect(html).toContain("Disconnect Google"); expect(html).not.toContain("Connect Microsoft"); expect(html).not.toContain("Not connected");
-    expect(html).toContain("Sign in with Google instead of your password.");
+    expect(html).toContain("The club has turned Google sign-in off for now."); expect(html).not.toContain("instead of your password.");
   });
 
   it("offers the link to choose a password in the buttons' place to a parent with none", async () => {
