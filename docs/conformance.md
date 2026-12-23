@@ -54,13 +54,14 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Who can't make it, and who came | 11 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
-| Club files | 5 | 0 | 0 | 0 | 0 |
+| Club files | 10 | 0 | 0 | 0 | 0 |
 | Lent items | 18 | 0 | 0 | 0 | 1 |
 | Dues paid online | 10 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
-| **All** | **424** | **6** | **3** | **22** | **9** |
+| Fundraising credit | 14 | 0 | 0 | 0 | 0 |
+| **All** | **443** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -728,8 +729,8 @@ DocuSeal, aren't built and have no rows yet. Tests are in `tests/`, named by fil
 
 ## Club files
 
-`docs/superpowers/specs/2026-12-22-club-files-design.md`, its slice F1 (issue #342). Slice F2, files for groups, has no
-rows here yet. Tests are in `tests/`, named by file.
+`docs/superpowers/specs/2026-12-22-club-files-design.md`, its slices F1 (issue #342) and F2, files for groups (issue #426:
+C.6 to C.10). Tests are in `tests/`, named by file.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -738,6 +739,11 @@ rows here yet. Tests are in `tests/`, named by file.
 | C.3 | The kinds of file, 10 MB each, 30 files, 100 MB in all, two staff at once counted one after the other (4) | Built | `src/lib/files/`; `club-files.test.ts` "adding a file"; `message-files.test.ts` |
 | C.4 | A replace or rename from a page that is out of date is refused; a replace keeps the address and deletes the old copy (3, 4) | Built | `club-files.test.ts` "replaces a file in place…" |
 | C.5 | One 404 for anyone who may not open a file, fixed names, never cached; staff presses audited, a parent opening one not (6) | Built | `club-files.test.ts` "answers nobody, staff, a parent of an inactive family and an unknown id with one 404 and no bytes" |
+| C.6 | Staff choose who a new file is for, everyone or chosen groups, checked again in the add's transaction; one that doesn't say is refused; it stays as it was through a replace, a rename and a move (8, F2) | Built | `src/app/staff/(app)/files/`, `src/lib/files/club-staff.ts`; `club-file-groups.test.ts` "staff choosing who a file is for" |
+| C.7 | One condition, by the session's family, decides which files it sees: the list, Home's newest and the bytes (8, F2) | Built | `src/lib/files/club-audience.ts`; `club-file-groups.test.ts` "goes by the family showing…", "names on Home the newest file this family may see…"; `parent-isolation.test.ts` |
+| C.8 | A family a file isn't for gets the 404 of an unknown id, and nothing hints at the file (8, F2) | Built | `club-file-groups.test.ts` "answers another family exactly as it answers an unknown id…" |
+| C.9 | A file follows its groups as they are now: a student who joins brings it, one who leaves, is made inactive or moves takes it away; files for everyone reach every family as before (8, F2) | Built | `club-file-groups.test.ts` "follows the groups as they are now…", "still gives a file for everyone to every family…" |
+| C.10 | A parent reads only the names of their own students' groups; an inactive group keeps its files and is offered for no new one (8, F2) | Built | `club-file-groups.test.ts` "names on its row only the groups this family's own students are in", "keeps an inactive group's files…" |
 
 ## A new family registers itself
 

@@ -48,7 +48,7 @@ export const PERMISSIONS = [
   "Messages.Post.ReadWrite",       // see every message staff posted, but those to one family, and its mail results, post a message to every family or to chosen groups, and edit one's own (club messages; not Admin-only)
   "Messages.Family.ReadWrite",     // with Messages.Post.ReadWrite: send a message to one family alone, and see those messages; given to a role only by its exact name (BY_NAME_ONLY)
   "Messages.Delete.ReadWrite",     // admin-only: delete any message outright, every version's content and files, with no undo
-  "Files.Club.ReadWrite",          // keep the club files every family can open: add, replace, rename, order and remove them (club files; not Admin-only)
+  "Files.Club.ReadWrite",          // keep the club files families can open: add, replace, rename, order and remove them (club files; not Admin-only)
   "Settings.Messages.ReadWrite",   // admin-only: allow messages to be emailed to families, or stop it
   "Settings.Emails.ReadWrite",     // change the words of the emails the portal sends (email templates; not Admin-only: a secretary's role may hold it), seen with Settings.Club.Read
   "Store.Items.ReadWrite",         // add and change the portal's own store items, and choose which items families see and their order (the store spec, section 3)

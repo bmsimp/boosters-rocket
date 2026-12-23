@@ -20,7 +20,8 @@ import { DOCX, EXE, HTML, JPEG, PDF, pdfOfSize, SVG } from "../helpers/message-f
 
 /**
  * Club files, slice F1 (docs/superpowers/specs/2026-12-22-club-files-design.md): staff add, replace, rename, move and
- * remove the files; every parent of an active family opens them, and nobody else does.
+ * remove the files; every parent of an active family opens those for everyone, and nobody else does. Files for groups are in
+ * tests/integration/club-file-groups.test.ts.
  */
 type Staff = { id: string; name: string; email: string };
 const NOBODY = "00000000-0000-4000-8000-000000000000";
@@ -51,7 +52,7 @@ async function send(bytes: Uint8Array, query: Record<string, string>, o: Sent = 
   expect(res.headers.get("cache-control")).toBe("no-store");
   return { status: res.status, body: await res.json() as { ok: true; message: string } | { ok: false; errors: string[] } };
 }
-const add = (name: string, bytes: Uint8Array = PDF, file = `${name}.pdf`, o?: Sent) => send(bytes, { file, name }, o);
+const add = (name: string, bytes: Uint8Array = PDF, file = `${name}.pdf`, o?: Sent) => send(bytes, { file, name, audience: "everyone" }, o);
 const replace = (id: string, revision: number, bytes: Uint8Array, file = "new.pdf") => send(bytes, { file, replace: id, revision: String(revision) });
 
 let keeper: Staff, a: SeededParent;
@@ -71,7 +72,7 @@ describe("adding a file", () => {
     expect(top).toMatchObject({ name: "Band handbook", type: "pdf", size: PDF.byteLength, position: 1, revision: 1, addedBy: keeper.id, replacedAt: null });
     expect(new Uint8Array(top!.bytes)).toEqual(PDF);
     expect(next).toMatchObject({ name: "Uniform care", type: "docx", position: 2 });
-    expect(await audits("files.add")).toMatchObject([{ actorId: keeper.id, targetId: next!.id }, { targetId: top!.id, permission: "Files.Club.ReadWrite", after: { name: "Band handbook", type: "pdf", size: PDF.byteLength } }]);
+    expect(await audits("files.add")).toMatchObject([{ actorId: keeper.id, targetId: next!.id }, { targetId: top!.id, permission: "Files.Club.ReadWrite", after: { name: "Band handbook", type: "pdf", size: PDF.byteLength, audience: "everyone", groupIds: [] } }]);
   });
 
   it("refuses nobody, a parent, and staff without the permission in the same words before the body is read, the last audited, and another site's page", async () => {
@@ -114,7 +115,7 @@ describe("adding a file", () => {
     expect((await add("  \n ")).body).toEqual({ ok: false, errors: ["Type the name families will see."] });
     expect((await add("x".repeat(121))).body).toEqual({ ok: false, errors: ["Keep the name to 120 characters."] });
     const id = await seedClubFile({ name: "Kept", addedBy: keeper.id });
-    for (const q of [{ name: "A" }, { file: "a.pdf" }, { file: "a.pdf", name: "A", replace: id, revision: "1" }, { file: "a.pdf", replace: "nope", revision: "1" }, { file: "a.pdf", replace: id }] as Record<string, string>[]) {
+    for (const q of [{ name: "A", audience: "everyone" }, { file: "a.pdf" }, { file: "a.pdf", name: "A", audience: "everyone", replace: id, revision: "1" }, { file: "a.pdf", replace: "nope", revision: "1" }, { file: "a.pdf", replace: id }] as Record<string, string>[]) {
       if (q.replace === id && !q.name) q.revision = "x";
       expect(await send(PDF, q), JSON.stringify(q)).toMatchObject({ status: 400, body: { errors: ["That didn't go through. Reload the page and try again."] } });
     }
@@ -190,7 +191,7 @@ describe("changing the list", () => {
     }
     expect(await audits("files.rename")).toMatchObject([{ targetId: two, before: { name: "Two" }, after: { name: "Second", type: "pdf", size: PDF.byteLength } }]);
     expect(await audits("files.move")).toMatchObject([{ targetId: two, after: { name: "Second", way: "up" } }]);
-    expect(await audits("files.remove")).toMatchObject([{ targetId: one, before: { name: "One", type: "pdf", size: PDF.byteLength } }]);
+    expect(await audits("files.remove")).toMatchObject([{ targetId: one, before: { name: "One", type: "pdf", size: PDF.byteLength, audience: "everyone", groupIds: [] } }]);
   });
 
   it("refuses each press to staff without the permission", async () => {
@@ -214,7 +215,7 @@ describe("the staff page", () => {
     expect(html.match(/Move up/g)).toHaveLength(1);
     expect(html.match(/Move down/g)).toHaveLength(1);
     expect(html).toContain("Using 4 MB of 100 MB.");
-    for (const words of ["Add a file", "Every family can open this.", "Replace this file", "Change the name", "Remove this file"]) expect(html).toContain(words);
+    for (const words of ["Add a file", "Who it&#x27;s for", "Replace this file", "Change the name", "Remove this file"]) expect(html).toContain(words);
   });
 
   it("opens a file for staff who may keep files, a picture inline and the rest as attachment.<ext>, and sends anyone else away with no bytes", async () => {
@@ -237,7 +238,7 @@ describe("the staff page", () => {
 describe("what parents see", () => {
   it("lists every file in staff's order, a picture to open and the rest to download, and never who added it", async () => {
     asParent(a.identity);
-    expect(await renderPage(ClubFilesPage)).toContain("The club hasn&#x27;t added any files yet.");
+    expect(await renderPage(ClubFilesPage)).toContain("No club files for your family yet.");
     expect(await renderPage(ParentHome)).not.toContain("Club files");
     const old = await seedClubFile({ name: "Handbook", addedBy: keeper.id, position: 2, addedAt: new Date("2027-06-02T12:00:00Z"), replacedAt: new Date("2027-07-20T12:00:00Z") });
     const map = await seedClubFile({ name: "Stadium map", addedBy: keeper.id, position: 1, type: "jpeg", bytes: JPEG, addedAt: new Date("2027-06-03T12:00:00Z") });

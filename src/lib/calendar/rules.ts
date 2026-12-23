@@ -30,7 +30,7 @@ export const GROUPS_MAX = 50;
 /** Who an event is for: every family, or the families with an active student in one of these groups (src/lib/calendar/audience.ts). */
 export type Audience = { audience: "everyone"; groupIds: string[] } | { audience: "groups"; groupIds: string[] };
 
-/** The Who it's for choice of an event's or a message's form: Everyone, or at least one group; else why not, in words. */
+/** The Who it's for choice of an event's, a message's or a club file's form: Everyone, or at least one group; else why not, in words. */
 export function checkAudience(audience: string, ticked: readonly string[]): { ok: true; value: Audience } | { ok: false; error: string } {
   if (audience === "everyone") return { ok: true, value: { audience: "everyone", groupIds: [] } };
   if (audience !== "groups") return { ok: false, error: "Choose who it's for." };
