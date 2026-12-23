@@ -3157,8 +3157,9 @@ export const registrationStudent = pgTable("registration_student", {
 ]);
 
 /**
- * Club files (docs/superpowers/specs/2026-12-22-club-files-design.md): the short list of papers every family can open
- * all season, such as the handbook, its bytes in the database so a backup carries them. `name` is what families see,
+ * Club files (docs/superpowers/specs/2026-12-22-club-files-design.md): the short list of papers families can open all
+ * season, such as the handbook, its bytes in the database so a backup carries them. `audience` is who a file is for,
+ * every family or the groups in `club_file_group`, fixed once it is added. `name` is what families see,
  * typed by staff; `type` is what the bytes are (src/lib/files/types.ts). `position` is the place in the one list, from 1
  * at the top. `revision` goes up with each new copy and each change of name, so a press from a page that is out of date
  * is refused. A new copy replaces the bytes in the same row, the old ones gone; Remove deletes the row.
@@ -3169,6 +3170,7 @@ export const clubFile = pgTable("club_file", {
   type: text("type", { enum: FILE_TYPES }).notNull(),
   size: integer("size").notNull(),
   bytes: bytes("bytes").notNull(),
+  audience: text("audience", { enum: ["everyone", "groups"] }).notNull().default("everyone"),
   position: integer("position").notNull(),
   revision: integer("revision").notNull().default(1),
   addedBy: uuid("added_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
@@ -3182,6 +3184,16 @@ export const clubFile = pgTable("club_file", {
   check("club_file_revision", sql`${t.revision} >= 1`),
   check("club_file_replaced_by_with_at", sql`(${t.replacedBy} is null) = (${t.replacedAt} is null)`),
 ]);
+
+/**
+ * The groups a club file with `audience = 'groups'` is for, gone with the file. Which families that is is never stored:
+ * it is read from the groups as they are now, by src/lib/files/club-audience.ts.
+ */
+export const clubFileGroup = pgTable("club_file_group", {
+  fileId: uuid("file_id").notNull().references(() => clubFile.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("club_file_group_uq").on(t.fileId, t.groupId), index("club_file_group_group_ix").on(t.groupId)]);
 
 /**
  * A sort of thing the club lends to students: "Marching jacket", "Trombone"

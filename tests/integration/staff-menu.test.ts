@@ -200,7 +200,7 @@ describe("the staff menu", () => {
   it("shows Files, in Families, only to someone who may keep the club files", async () => {
     await staffWith("Files.Club.ReadWrite");
     expect(await entries()).toEqual(["Home", "Families: Files"]);
-    expect(await renderPage(FamiliesHub)).toContain("The handbook and other papers every family can open.");
+    expect(await renderPage(FamiliesHub)).toContain("The handbook and other papers, for every family or for chosen groups.");
     await resetDb();
     await staffWith("Messages.Post.ReadWrite");
     expect(await menu()).not.toContain('href="/staff/files"');

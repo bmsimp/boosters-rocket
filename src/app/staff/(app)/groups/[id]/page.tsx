@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
 
 /** What making the group active again does, in one sentence: only the events still stored for it go back to its families. */
 function activeWords({ upcoming }: GroupUpcoming): string {
-  if (upcoming === 0) return "It's offered for new events, requirements and messages again.";
-  return `It's offered for new events, requirements and messages again, and ${upcoming === 1 ? "its upcoming event goes" : `its ${upcoming} upcoming events go`} to its families again.`;
+  if (upcoming === 0) return "It's offered for new events, requirements, messages and files again.";
+  return `It's offered for new events, requirements, messages and files again, and ${upcoming === 1 ? "its upcoming event goes" : `its ${upcoming} upcoming events go`} to its families again.`;
 }
 
 /** What making the group inactive does to its events and its requirements, by its button and in its dialog. */
@@ -25,7 +25,7 @@ const inactiveWords = (upcoming: GroupUpcoming, requirements: number): string =>
 
 /** Its events still to come, in one sentence. */
 function eventsWords({ upcoming, alone }: GroupUpcoming): string {
-  if (upcoming === 0) return "It won't be offered for new events, requirements or messages, and its past events keep it.";
+  if (upcoming === 0) return "It won't be offered for new events, requirements, messages or files, and its past events keep it.";
   const stop = upcoming === 1 ? "Its upcoming event stops going to its families" : `Its ${upcoming} upcoming events stop going to its families`;
   if (alone === 0) return `${stop}, and its past events keep it.`;
   if (upcoming === 1) return `${stop}, and then reaches no family until you choose who it's for.`;
@@ -53,12 +53,12 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
   const n = g.members.length;
   const students = `${n} ${n === 1 ? "student" : "students"}`;
   const rename = mayChange && g.active ? (
-    <Drawer param="rename" value={g.id} label="Rename this group" variant="tonal" description="Families see the new name on its events and messages at once.">
+    <Drawer param="rename" value={g.id} label="Rename this group" variant="tonal" description="Families see the new name on its events, messages and files at once.">
       <GroupNameForm id="rename-group" initial={g.name} label="Save the name" save={renameGroupAction.bind(null, g.id)} />
     </Drawer>
   ) : undefined;
-  const lede = g.active ? `${students}. Their families see this group's events and messages.`
-    : <><StatusBadge tone="neutral">Inactive</StatusBadge> {students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />, so it isn&apos;t offered for new events, requirements or messages.</>;
+  const lede = g.active ? `${students}. Their families see this group's events, messages and files.`
+    : <><StatusBadge tone="neutral">Inactive</StatusBadge> {students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />, so it isn&apos;t offered for new events, requirements, messages or files.</>;
   const consequence = inactiveWords(g.upcoming, g.requirements.length);
   const seesRequirements = can(ctx.effective, "Season.Steps.Read");
   const on = g.requirements.length;

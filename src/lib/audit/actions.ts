@@ -72,7 +72,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "dues.payment.started": "A family started paying dues online",
   "dues.service.changed": "Where families pay their dues online changed",
   "dues.start.limited": "Starting dues payments paused for a while: too many tries",
-  "files.add": "A file added to Club files, for every family to open",
+  "files.add": "A file added to Club files, for every family or for chosen groups",
   "files.move": "A club file moved up or down the list families see",
   "files.remove": "A club file removed, so families can't open it any more",
   "files.rename": "A club file's name changed",

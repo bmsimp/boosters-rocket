@@ -45,7 +45,7 @@ export const PERMISSIONS = [
   "Accounting.Link.ReadWrite",     // link families to accounting: see every family's link to the books (Accounting links, with Roster.Read: every family's guardians' names and sign-in addresses in one list, not audited) and make a family from a QuickBooks customer no family is linked to (open question 1 of the app-owned families spec; not Admin-only, so a treasurer's role can hold it)
   "Messages.Post.ReadWrite",       // see every message staff posted and its mail results, post a message to every family or to chosen groups, and edit one's own (club messages; not Admin-only)
   "Messages.Delete.ReadWrite",     // admin-only: delete any message outright, every version's content and files, with no undo
-  "Files.Club.ReadWrite",          // keep the club files every family can open: add, replace, rename, order and remove them (club files; not Admin-only)
+  "Files.Club.ReadWrite",          // keep the club files families can open: add, replace, rename, order and remove them (club files; not Admin-only)
   "Settings.Messages.ReadWrite",   // admin-only: allow messages to be emailed to families, or stop it
   "Settings.Emails.ReadWrite",     // change the words of the emails the portal sends (email templates; not Admin-only: a secretary's role may hold it), seen with Settings.Club.Read
   "Store.Items.ReadWrite",         // add and change the portal's own store items, and choose which items families see and their order (the store spec, section 3)

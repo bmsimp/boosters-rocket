@@ -22,7 +22,9 @@ const fail = (status: number, error: string) => answer(status, { ok: false, erro
  * no action's body may be larger than Next.js's 1 MB default, as a message's files are
  * (src/app/staff/(app)/messages/files/route.ts). The body is the file's bytes alone; the query string carries `file`
  * (the file's own name, for the sentence that says what is wrong with it) and, to add one, `name` (what families will
- * see), or, for a new copy, `replace` (the file's id) and `revision` (as the page had it).
+ * see), `audience` (`everyone` or `groups`) and a `group` for each group ticked, or, for a new copy, `replace` (the
+ * file's id) and `revision` (as the page had it). An add that doesn't say who the file is for is refused, never taken as
+ * everyone, and a new copy never says: it is for whom the file was.
  *
  * A route handler has no guard wrapper, so, first: the staff session and Files.Club.ReadWrite, refused with the same
  * words whatever the reason (a refused permission audited `access.refused`, as staffAction does); then the request must
@@ -46,6 +48,9 @@ export async function POST(req: Request): Promise<Response> {
   const file = q.get("file"), name = q.get("name"), replace = q.get("replace"), revision = Number(q.get("revision") ?? NaN);
   if (file === null || file.length > 1000 || (name === null) === (replace === null)) return fail(400, NOT_FROM_PAGE);
   if (name !== null && name.length > 1000) return fail(400, NOT_FROM_PAGE);
+  const audience = q.get("audience"), groups = q.getAll("group");
+  if ((name === null) !== (audience === null) || q.getAll("audience").length > 1) return fail(400, NOT_FROM_PAGE);
+  if (groups.length > 1000 || !groups.every(isUuid) || (groups.length > 0 && audience !== "groups")) return fail(400, NOT_FROM_PAGE);
   if (replace !== null && (!isUuid(replace) || !Number.isSafeInteger(revision))) return fail(400, NOT_FROM_PAGE);
 
   const length = Number(req.headers.get("content-length") ?? NaN);
@@ -55,6 +60,6 @@ export async function POST(req: Request): Promise<Response> {
   if (bytes === "over" || bytes === "short") return fail(400, NOT_FROM_PAGE);
 
   const by = { staffUserId: who.staffUserId, actor, ip, fileName: file, bytes };
-  const r = replace !== null ? await replaceClubFile({ ...by, id: replace, revision }) : await addClubFile({ ...by, name: name! });
+  const r = replace !== null ? await replaceClubFile({ ...by, id: replace, revision }) : await addClubFile({ ...by, name: name!, audience: audience!, groupIds: groups });
   return answer(r.ok ? 200 : 400, r);
 }
