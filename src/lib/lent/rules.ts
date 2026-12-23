@@ -123,13 +123,15 @@ export function stillLentWords(who: string, n: number, items: readonly string[],
 
 /** A name or a search as it is compared: any case, any accent. */
 export const foldedName = (v: string) => v.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+/** A name's words, a mark inside one both splitting it and left out: O'Brien is found by "o'b", "brien" and "obrien". */
+const nameWords = (v: string) => foldedName(v).split(/[\s,]+/).flatMap((w) => [...new Set([w.replace(/[^\p{L}\p{N}]/gu, ""), ...w.split(/[^\p{L}\p{N}]+/u)])]).filter(Boolean);
 /** The students a typed part of a name finds: every word typed starts a word of the name, a first name that does first. */
 export function studentsMatching<S extends { name: string; family?: string }>(students: readonly S[], typed: string): S[] {
-  const wanted = foldedName(typed).split(/[\s,]+/).filter(Boolean);
+  const wanted = foldedName(typed).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   if (wanted.length === 0) return [];
   const scored = students.flatMap((s) => {
-    const words = foldedName(`${s.name} ${s.family ?? ""}`).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    return wanted.every((w) => w.split(/[^\p{L}\p{N}]+/u).every((part) => words.some((x) => x.startsWith(part)))) ? [{ s, first: words[0]!.startsWith(wanted[0]!) }] : [];
+    const words = nameWords(`${s.name} ${s.family ?? ""}`);
+    return wanted.length > 0 && wanted.every((w) => words.some((x) => x.startsWith(w))) ? [{ s, first: words[0]!.startsWith(wanted[0]!) }] : [];
   });
   return [...scored.filter((x) => x.first), ...scored.filter((x) => !x.first)].map((x) => x.s);
 }

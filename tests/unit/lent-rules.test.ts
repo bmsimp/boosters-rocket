@@ -76,6 +76,12 @@ describe("finding a student by part of a name", () => {
     expect(names("aya")).toEqual([]);
     expect(names("  ")).toEqual([]);
   });
+  it("finds a name with a mark in it typed without one, and nobody by a mark alone", () => {
+    expect(names("oneil")).toEqual(["Mary-Jane O'Neil"]);
+    expect(names("maryjane")).toEqual(["Mary-Jane O'Neil"]);
+    expect(names("o'neil")).toEqual(["Mary-Jane O'Neil"]);
+    expect(names("-")).toEqual([]);
+  });
   it("takes the family's name too, for two of one name", () => {
     expect(studentsMatching(all, "sam okafor")).toEqual([all[5]]);
   });

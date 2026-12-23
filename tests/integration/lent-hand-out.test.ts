@@ -157,6 +157,18 @@ describe("lending a set", () => {
     expect(await out()).toEqual(["Marching jacket 114: Azalea Alderquist"]);
   });
 
+  it("lends to a student moved to another family while the press waits for them", async () => {
+    const studentId = await studentRecord(aurelio), waiting = await press(aurelio, { bibs: "208" });
+    const [other] = await db.select({ familyId: student.familyId }).from(student).where(eq(student.id, await studentRecord(barnaby)));
+    let answer: Promise<HandOutAnswer> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.update(student).set({ familyId: other!.familyId }).where(eq(student.id, studentId));
+      answer = lendPieces(waiting, op(keeper));
+      await untilALockIsAwaited();
+    });
+    expect(await answer).toMatchObject({ ok: true });
+  });
+
   it("is refused while lending is off, to a reader, a stranger and a parent, and for anything no form sends", async () => {
     const good = await press(aurelio, { jacket: "114" }), box = good.boxes[0]!;
     for (const bad of [null, "x", {}, { ...good, boxes: [] }, { ...good, boxes: [box, box] }, { ...good, boxes: [{ ...box, number: 114 }] }, { ...good, boxes: [{ ...box, number: "x".repeat(201) }] },

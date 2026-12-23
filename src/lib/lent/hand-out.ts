@@ -151,9 +151,10 @@ export async function lendPieces(press: HandOutPress, o: LentOp): Promise<HandOu
     const pieces = held.length === 0 ? [] : await lockedPiecesOf(tx, held);
     const loans = held.length === 0 ? [] : await openLoans(tx, held);
     // Held as they are until this ends: a press that makes them inactive waits, and their family's makes them so too.
-    const [who] = await tx.select({ name: student.name, active: student.active, familyActive: family.active }).from(student).innerJoin(family, eq(family.id, student.familyId))
-      .where(eq(student.id, studentId)).for("share", { of: student });
-    if (!who?.active || !who.familyActive) return { ok: false, errors: [], student: "That student isn't active in the club any more. Choose another." };
+    // Their family is read once they are held: one joined here would be the family they were moved from meanwhile.
+    const [who] = await tx.select({ name: student.name, active: student.active, familyId: student.familyId }).from(student).where(eq(student.id, studentId)).for("share");
+    const [theirFamily] = who?.familyId ? await tx.select({ active: family.active }).from(family).where(eq(family.id, who.familyId)) : [];
+    if (!who?.active || !theirFamily?.active) return { ok: false, errors: [], student: "That student isn't active in the club any more. Choose another." };
     const name = recordNameWords(who.name, "student"), called = calledWords(name);
     if (press.groupId !== null) {
       const [group] = await tx.select({ name: clubGroup.name, active: clubGroup.active }).from(clubGroup).where(eq(clubGroup.id, press.groupId));
