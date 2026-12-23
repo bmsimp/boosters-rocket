@@ -4,6 +4,8 @@ import { staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { NO_PUBLIC_SHOP, NO_STORE, markPickedUp, moveItem, setItemPublic, setItemShown, undoPickedUp } from "@/lib/store/staff";
+import { NOT_SHIPPING, setItemShips } from "@/lib/store/shipping-staff";
+import { ITEM_SHIPS, type ItemShips } from "@/lib/store/shipping-rules";
 import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
 import { booksToMoveInto } from "@/lib/store/books-move";
@@ -57,6 +59,17 @@ const publicOrNot = (publicShop: boolean) => staffAction(ITEMS, async (ctx, raw:
 export const sellInPublicShopAction = publicOrNot(true);
 /** Stops selling the items ticked in the public shop. */
 export const stopPublicShopAction = publicOrNot(false);
+
+/** Changes whether the items ticked can ship: pickup only, can ship, or heavy, the same for each. */
+export const changeShippingAction = staffAction(ITEMS, async (ctx, raw: unknown, values: unknown): Promise<BulkDone> => {
+  const ids = idsFrom(raw, isUuid);
+  if (ids && only(values, ["ships"]) && values.ships === "") return { ok: false, errors: ["Choose Pickup only, Can ship or Heavy."] };
+  if (!ids || !only(values, ["ships"]) || !ITEM_SHIPS.includes(values.ships as ItemShips)) return NOT_FROM_PAGE;
+  const ships = values.ships as ItemShips, o = op(ctx, ITEMS);
+  const r = await eachRow(ids, (id) => id, (id) => setItemShips(id, ships, o), { stop: (errors) => errors.includes(NO_STORE) || errors.includes(NOT_SHIPPING) });
+  if (r.rows.some((x) => x.outcome === "done")) refreshItems();
+  return { ok: true, message: bulkWords(r, "changed"), ...r };
+});
 
 /** Moves one shown item up or down one place. */
 export const moveItemAction = staffAction(ITEMS, async (ctx, id: unknown, way: unknown): Promise<Done> => {

@@ -12,7 +12,7 @@ import { createStoreItemAction } from "./item-actions";
  * the store moved into QuickBooks (`from` that item, its name, price and description filled in, section 9.5). Its form
  * is given only what it shows: the Income accounts by id and name, as last read from the roster's company, which one
  * to start on (the owner's answer 4: the last one used, else QuickBooks' own Sales of Product Income), and whether the
- * company counts stock and taxes sales.
+ * company counts stock and taxes sales. The page's own Drawer takes a photo and sizes too, which stay in the store.
  */
 export async function CreateItemDrawer({ from, e }: { from: { id: string; name: string; priceCents: number; description: string } | null; e: Effective }) {
   // One already asked for says where it stands, rather than a form that would be refused.

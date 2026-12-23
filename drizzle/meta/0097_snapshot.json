@@ -1,5 +1,5 @@
 {
-  "id": "88dbb4c7-9903-4581-bae5-36636f5bca69",
+  "id": "8c47656b-d001-48b6-a908-b02ad3f1af0c",
   "prevId": "5a5f061e-7274-4a81-856e-8235b2f496a5",
   "version": "7",
   "dialect": "postgresql",
@@ -11964,14 +11964,15 @@
           "notNull": true,
           "default": "''"
         },
+        "ships": {
+          "name": "ships",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'no'"
+        },
         "gone_at": {
           "name": "gone_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retired_at": {
-          "name": "retired_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -12100,6 +12101,10 @@
         "store_item_source_price": {
           "name": "store_item_source_price",
           "value": "\"store_item\".\"source_price_cents\" is null or (\"store_item\".\"source_price_cents\" > 0 and \"store_item\".\"source_price_cents\" <= 10000000)"
+        },
+        "store_item_ships": {
+          "name": "store_item_ships",
+          "value": "\"store_item\".\"ships\" in ('no', 'yes', 'heavy')"
         }
       },
       "isRLSEnabled": false
@@ -12420,6 +12425,36 @@
           "primaryKey": false,
           "notNull": false
         },
+        "ship_cents": {
+          "name": "ship_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_by": {
+          "name": "sent_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "carrier": {
+          "name": "carrier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tracking": {
+          "name": "tracking",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -12595,6 +12630,19 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "store_order_sent_by_staff_user_id_fk": {
+          "name": "store_order_sent_by_staff_user_id_fk",
+          "tableFrom": "store_order",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "sent_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -12648,6 +12696,118 @@
         "store_order_picked_up_together": {
           "name": "store_order_picked_up_together",
           "value": "(\"store_order\".\"picked_up_at\" is null) = (\"store_order\".\"picked_up_by\" is null) and (\"store_order\".\"picked_up_at\" is null or \"store_order\".\"state\" in ('paid', 'refunded'))"
+        },
+        "store_order_ship": {
+          "name": "store_order_ship",
+          "value": "\"store_order\".\"ship_cents\" is null or (\"store_order\".\"ship_cents\" >= 0 and \"store_order\".\"ship_cents\" <= \"store_order\".\"total_cents\" and \"store_order\".\"state\" <> 'table' and \"store_order\".\"picked_up_at\" is null)"
+        },
+        "store_order_sent": {
+          "name": "store_order_sent",
+          "value": "(\"store_order\".\"sent_at\" is null) = (\"store_order\".\"sent_by\" is null) and (\"store_order\".\"sent_at\" is null or (\"store_order\".\"ship_cents\" is not null and \"store_order\".\"state\" in ('paid', 'refunded')))"
+        },
+        "store_order_carrier": {
+          "name": "store_order_carrier",
+          "value": "\"store_order\".\"carrier\" is null or (\"store_order\".\"sent_at\" is not null and \"store_order\".\"carrier\" in ('usps', 'ups', 'fedex', 'another'))"
+        },
+        "store_order_tracking": {
+          "name": "store_order_tracking",
+          "value": "\"store_order\".\"tracking\" is null or (\"store_order\".\"sent_at\" is not null and \"store_order\".\"tracking\" ~ '^[A-Za-z0-9 ]{8,40}$')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_order_address": {
+      "name": "store_order_address",
+      "schema": "",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line1": {
+          "name": "line1",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line2": {
+          "name": "line2",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "zip": {
+          "name": "zip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "store_order_address_order_id_store_order_id_fk": {
+          "name": "store_order_address_order_id_store_order_id_fk",
+          "tableFrom": "store_order_address",
+          "tableTo": "store_order",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_order_address_lengths": {
+          "name": "store_order_address_lengths",
+          "value": "char_length(\"store_order_address\".\"name\") >= 1 and char_length(\"store_order_address\".\"name\") <= 100 and char_length(\"store_order_address\".\"line1\") between 1 and 100 and (\"store_order_address\".\"line2\" is null or char_length(\"store_order_address\".\"line2\") between 1 and 100) and char_length(\"store_order_address\".\"city\") between 1 and 100"
+        },
+        "store_order_address_state": {
+          "name": "store_order_address_state",
+          "value": "\"store_order_address\".\"state\" ~ '^[A-Z]{2}$'"
+        },
+        "store_order_address_zip": {
+          "name": "store_order_address_zip",
+          "value": "\"store_order_address\".\"zip\" ~ '^[0-9]{5}(-[0-9]{4})?$'"
         }
       },
       "isRLSEnabled": false

@@ -1,6 +1,7 @@
 "use client";
 import { createContext, startTransition, useContext, useId, useState, type ReactNode } from "react";
 import { ACTION_FAILED, safely } from "../action-error";
+import { ChoiceGroup } from "../choice-group";
 import { ActionOutcome, Notice } from "../notice";
 import { Button, type ButtonVariant } from "./button";
 import { TextArea, TextInput } from "./field";
@@ -77,9 +78,9 @@ function ResultsSheet({ shown, onClose, onNext }: { shown: Shown | null; onClose
 
 /**
  * A field a bulk press takes, the same for every row (Mark paid's amount and date): sent with the ids as `values`, by
- * `name`. Its words and limits are the page's; the server checks what it is sent again.
+ * `name`. A `choice` is one of its `options`. Its words and limits are the page's; the server checks what it is sent again.
  */
-export type BulkField = { name: string; label: string; kind?: "text" | "date" | "note"; initial: string; maxLength: number; hint?: string; inputMode?: "decimal" | "text" };
+export type BulkField = { name: string; label: string; kind?: "text" | "date" | "note" | "choice"; options?: { value: string; label: string; hint?: string }[]; initial: string; maxLength: number; hint?: string; inputMode?: "decimal" | "text" };
 
 /**
  * One bulk action in BulkSelect's bar (`actions`): a button naming what it does to how many ("Create 3 families"), and
@@ -171,6 +172,7 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
               {reason && <TextArea id={noteId} label={reason.label} rows={2} maxLength={reason.maxLength} value={note} onChange={(e) => setNote(e.target.value)} />}
               {fields?.map((f) => {
                 const id = `${fieldsId}-${f.name}`, set = (v: string) => setValues((old) => ({ ...old, [f.name]: v }));
+                if (f.kind === "choice") return <ChoiceGroup key={f.name} name={id} legend={f.label} hint={f.hint} options={f.options ?? []} value={values[f.name] ?? ""} onChange={set} cols={1} />;
                 return f.kind === "note"
                   ? <TextArea key={f.name} id={id} label={f.label} hint={f.hint} rows={2} maxLength={f.maxLength} value={values[f.name] ?? ""} onChange={(e) => set(e.target.value)} />
                   : <TextInput key={f.name} id={id} label={f.label} hint={f.hint} type={f.kind === "date" ? "date" : "text"} inputMode={f.inputMode} maxLength={f.maxLength}

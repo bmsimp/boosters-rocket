@@ -308,6 +308,8 @@ export type StoreCheckoutOrder = {
   reference: string;
   lines: readonly { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[];
   totalCents: number;
+  /** What shipping it costs, in `totalCents` with the lines; null for an order to pick up. Only a plugin that `ships` is given one. */
+  shipCents: number | null;
   returnUrl: string;
 };
 
@@ -611,6 +613,14 @@ export type Slots = {
      * page's own words stand (QuickBooks). Asks the source nothing: a parent's page calls it.
      */
     mayAddTax?(): Promise<boolean>;
+    /**
+     * Whether it can charge an order's shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 6).
+     * Left out: it can't, so a club paid through it is offered no shipping. No installed plugin says so yet: Square and
+     * Stripe do in slice H3, QuickBooks in H4. One that says so checks, in `begin()`, that the shipping on what the source
+     * made is the portal's, and closes the page when it isn't: added sales tax can hide a missing amount from the check of
+     * what was paid.
+     */
+    ships?: true;
   };
   /**
    * Where orders stand at the source (the store spec, section 4), by its own ids: each id it knows, with its state.

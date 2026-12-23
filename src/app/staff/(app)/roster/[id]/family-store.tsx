@@ -27,7 +27,7 @@ export async function familyStoreOrders({ ctx, familyId }: { ctx: StaffCtx; fami
         { key: "items", header: "Items", rowHeader: true, cell: (o) => o.items },
         { key: "for", header: "For", cell: (o) => o.forNames },
         { key: "total", header: "Total", numeric: true, cell: (o) => <OrderTotal totalCents={o.totalCents} tax={o.tax} /> },
-        { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
+        { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp, o.ship); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
         { key: "note", header: "Note for staff", cell: (o) => o.staffNote ?? "" },
       ]} />
     </Card>

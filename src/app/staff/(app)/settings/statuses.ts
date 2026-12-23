@@ -242,12 +242,11 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
     return (await readerChoices()).some((p) => p.reader) ? { tone: "done", words: "On" } : { tone: "due", words: "Nobody can read" };
   },
   async parts() {
-    // Coming soon may be by choice, so it is gray, never amber.
+    // Coming soon and off may be by choice, so none is gray, never amber.
     const p = await partsInUse();
-    return p.forms && p.volunteering ? { tone: "done", words: "Both in use" }
-      : p.forms ? { tone: "done", words: "Forms in use" }
-      : p.volunteering ? { tone: "done", words: "Volunteering in use" }
-      : { tone: "neutral", words: "Both coming soon" };
+    const used = [...(p.forms ? ["Forms"] : []), ...(p.volunteering ? ["Volunteering"] : []), ...(p.lending ? ["Lending"] : [])];
+    return used.length === 0 ? { tone: "neutral", words: "None in use" }
+      : { tone: "done", words: used.length === 3 ? "All in use" : used.length === 2 ? "2 of 3 in use" : `${used[0]} in use` };
   },
   async emails() {
     const standings = Object.values(await emailStandings());

@@ -7,14 +7,15 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { storeBagLine, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { storeBagLine, storeItem, storeOption, storeOrder, storeOrderAddress, storeOrderLine } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { firstName } from "@/lib/parents/first-name";
 import { isUuid } from "@/lib/seasons/ids";
 import { anyCodeRunning, codeInBag, codeItemsOf, codesOffered, discountFor } from "./codes";
-import { bagStamp, leftOf, offerUpTo, taxOf, type OrderState } from "./rules";
+import { bagStamp, leftOf, offerUpTo, shipOf, taxOf, type OrderShip, type OrderState } from "./rules";
 import { itemShown, itemsShown, photoShown, type ShopItem } from "./shown";
+import type { ItemShips, ShipAddress } from "./shipping-rules";
 import { sourceOf, type StoreWhere } from "./where";
 
 /** The items shown in this store, in staff's order (./shown.ts). */
@@ -39,16 +40,17 @@ export type LineProblem = { kind: "unavailable" } | { kind: "online_only" } | { 
 /** A line of the family's bag, with its size's price now and what stands in the way of checking it out. */
 export type BagLine = {
   id: string; itemId: string; itemName: string; optionName: string; forName: string; quantity: number; priceCents: number;
-  upTo: number; problem: LineProblem | null; onlineOnly: boolean;
+  upTo: number; problem: LineProblem | null; onlineOnly: boolean; ships: ItemShips;
 };
 /** What a discount code takes off, as a parent sees it: its word, the items it is for (none for everything), and the cents. */
 export type ShownDiscount = { words: string; on: string[]; cents: number };
 /**
  * The bag: its lines, the total of those that can go less its code's discount, how many pieces, whether all can go, and
- * its stamp (bagStamp()) for the checkout. `takesCode`: the field for a code is drawn, as one is running and none
- * works for this bag; `stopped` is then the word of the one kept with the bag that doesn't work now.
+ * its stamp (bagStamp()) for the checkout, to pick up, or to ship at a cost (`stampToShip`). `takesCode`: the field for
+ * a code is drawn, as one is running and none works for this bag; `stopped` is then the word of the one kept with the
+ * bag that doesn't work now.
  */
-export type MyBag = { lines: BagLine[]; totalCents: number; pieces: number; ready: boolean; stamp: string; discount: ShownDiscount | null; takesCode: boolean; stopped: string | null };
+export type MyBag = { lines: BagLine[]; totalCents: number; pieces: number; ready: boolean; stamp: string; stampToShip: (cents: number) => string; discount: ShownDiscount | null; takesCode: boolean; stopped: string | null };
 
 /**
  * The session family's bag, against the store the club chose now: a line whose item is hidden, gone or of another
@@ -60,7 +62,7 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
   const [rows, choices] = await Promise.all([
     q.select({
       id: storeBagLine.id, optionId: storeBagLine.optionId, quantity: storeBagLine.quantity, forStudentId: storeBagLine.forStudentId,
-      itemId: storeItem.id, itemName: storeItem.name, itemSource: storeItem.source, shown: storeItem.shown, itemGone: storeItem.goneAt,
+      itemId: storeItem.id, itemName: storeItem.name, itemSource: storeItem.source, shown: storeItem.shown, itemGone: storeItem.goneAt, ships: storeItem.ships,
       optionName: storeOption.name, priceCents: storeOption.priceCents, stock: storeOption.stock, held: storeOption.held, optionGone: storeOption.goneAt, onlineOnly: storeOption.stockAtSource,
     }).from(storeBagLine).innerJoin(storeOption, eq(storeOption.id, storeBagLine.optionId)).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
       .where(eq(storeBagLine.familyId, familyId)).orderBy(asc(storeBagLine.createdAt), asc(storeBagLine.id)),
@@ -73,18 +75,19 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
     const left = leftOf(r);
     const problem: LineProblem | null = !open || left === 0 ? { kind: "unavailable" } : left !== null && left < r.quantity ? { kind: "short", left } : null;
     return { id: r.id, itemId: r.itemId, itemName: r.itemName, optionName: r.optionName, forName: names.get(forKey) ?? "Someone no longer in the family",
-      quantity: r.quantity, priceCents: r.priceCents, upTo: offerUpTo(r), problem, onlineOnly: r.onlineOnly };
+      quantity: r.quantity, priceCents: r.priceCents, upTo: offerUpTo(r), problem, onlineOnly: r.onlineOnly, ships: r.ships };
   });
   const going = lines.filter((l) => l.problem === null);
   const offered = rows.length > 0 && (await codesOffered(w, tx));
   const kept = offered ? await codeInBag(familyId, tx) : null;
   const discount = kept ? await discountFor(familyId, kept.codeId, going.map((l) => ({ itemId: l.itemId, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx }) : null;
   const takesCode = offered && discount === null && (await anyCodeRunning(tx));
+  const stamped = rows.map((r) => ({ id: r.id, optionId: r.optionId, quantity: r.quantity, forKey: r.forStudentId === null ? "family" : String(r.forStudentId), priceCents: r.priceCents }));
   return {
     lines, discount: discount && { words: discount.words, on: discount.on, cents: discount.cents }, takesCode, stopped: takesCode ? (kept?.words ?? null) : null,
     totalCents: going.reduce((n, l) => n + l.priceCents * l.quantity, 0) - (discount?.cents ?? 0), pieces: lines.reduce((n, l) => n + l.quantity, 0),
     ready: lines.length > 0 && going.length === lines.length,
-    stamp: bagStamp(rows.map((r) => ({ id: r.id, optionId: r.optionId, quantity: r.quantity, forKey: r.forStudentId === null ? "family" : String(r.forStudentId), priceCents: r.priceCents })), discount),
+    stamp: bagStamp(stamped, discount), stampToShip: (cents) => bagStamp(stamped, discount, cents),
   };
 }
 
@@ -115,6 +118,10 @@ export type MyOrder = {
   tax: ReturnType<typeof taxOf>;
   /** What its discount code took off, as it was; the total is what is left. */
   discount: ShownDiscount | null;
+  /** What shipping cost, in `totalCents`; null for an order to pick up. */
+  shipCents: number | null;
+  /** Whether it is to ship, and sent: how its state reads (orderWords()). */
+  ship: OrderShip;
   lines: { itemName: string; optionName: string; forName: string; quantity: number; priceCents: number }[];
 };
 
@@ -132,6 +139,7 @@ async function ordersOf(familyId: AppFamilyId, where: ReturnType<typeof and> | u
   return orders.map((o) => ({
     id: o.id, state: o.state, pickedUp: o.pickedUpAt !== null, totalCents: o.totalCents, placedAt: o.createdAt, paidAt: o.paidAt, discount: discountOn(o),
     payUrl: o.state === "waiting" ? o.payUrl : null, payPluginKey: o.payPlugin, tax: taxOf(o),
+    shipCents: o.shipCents, ship: shipOf(o),
     lines: lines.filter((l) => l.orderId === o.id).map((l) => ({ itemName: l.itemName, optionName: l.optionName, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents })),
   }));
 }
@@ -145,9 +153,19 @@ export async function myOrder(familyId: AppFamilyId, orderId: unknown, tx?: Tx):
   return (await ordersOf(familyId, and(eq(storeOrder.id, orderId)), tx))[0] ?? null;
 }
 
-/** How many of the family's paid orders wait to be picked up, for Home's store card. */
+/**
+ * Where one of the family's orders is shipped, for that order's own page: looked for only among the session family's
+ * orders. Null for any other id, an order to pick up, and one whose address has been removed.
+ */
+export async function myOrderAddress(familyId: AppFamilyId, orderId: string, tx?: Tx): Promise<ShipAddress | null> {
+  const [a] = await (tx ?? db).select({ a: storeOrderAddress }).from(storeOrderAddress).innerJoin(storeOrder, eq(storeOrder.id, storeOrderAddress.orderId))
+    .where(and(eq(storeOrder.id, orderId), eq(storeOrder.familyId, familyId)));
+  return a ? { name: a.a.name, line1: a.a.line1, line2: a.a.line2 ?? "", city: a.a.city, state: a.a.state, zip: a.a.zip } : null;
+}
+
+/** How many of the family's paid orders wait to be picked up, for Home's store card. One to ship isn't picked up. */
 export async function readyToPickUp(familyId: AppFamilyId, tx?: Tx): Promise<number> {
   const [r] = await (tx ?? db).select({ n: sql<number>`count(*)::int` }).from(storeOrder)
-    .where(and(eq(storeOrder.familyId, familyId), eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt)));
+    .where(and(eq(storeOrder.familyId, familyId), eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt), isNull(storeOrder.shipCents)));
   return r?.n ?? 0;
 }

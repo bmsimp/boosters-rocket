@@ -4,7 +4,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { buyout, family, guardian, jobRun, parent, qboCustomer, qboStoreInvoice, setting, student, writeQueue, type QueuedWrite, type RosterWrite } from "@/lib/db/schema";
+import { buyout, family, guardian, jobRun, parent, qboCustomer, qboStoreInvoice, setting, student, writeQueue, type QueuedWrite, type RosterWrite, type StoreItemAdditions } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { eachRow, type RowDone } from "@/lib/bulk";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -1010,13 +1010,18 @@ export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Pr
   // A store order's invoice (slice P3): its order waits for payment until it is settled; nothing looks for the invoice again.
   if (isStoreWrite(item.request)) return { ok: true as const, message: STORE_GIVEN_UP };
   // A new store item (slice Q1): if QuickBooks made it, the next read of its items brings it into the store, hidden.
-  if (isItemWrite(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item, it shows on Store items, hidden, after the next read." };
+  if (isItemWrite(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item, it shows on Store items, hidden, after the next read."
+    + givenUpAdditions(item.request.additions) };
   // A retire that landed leaves no mark once it is given up: the read takes the item out as one made inactive there.
   if (isItemActive(item.request) && !item.request.active) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item inactive, it leaves the store after the next read, and isn't under Retired items: to bring it back, make it active in QuickBooks." };
   if (isItemChange(item.request) || isItemActive(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the change, it shows on Store items after the next read." };
   return { ok: true as const, message: isBuyoutWrite(item.request) ? "Given up. Nothing more will be sent for it; if QuickBooks did make the change, the next roster refresh shows it."
     : `Given up. Nothing more will be sent for it. If QuickBooks did make the change, the roster's copy of QuickBooks shows it after its next read, but the portal's own family or student stays as it was. ${givenUpNext(item)}`.trim() };
 }
+
+/** What giving up a new store item says of the photo and sizes given with it, which go with it. */
+const givenUpAdditions = (a: StoreItemAdditions | undefined): string => (!a ? "" : a.sizes.length === 0 ? " Its photo wasn't kept."
+  : ` Its ${a.photo === null ? "sizes" : "photo and sizes"} weren't kept.`);
 
 /**
  * What staff can do next once a create is given up, by what it was made for: a family or member, or a student, the

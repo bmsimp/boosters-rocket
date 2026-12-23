@@ -8,6 +8,7 @@ import { getRosterSource, SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import { seedGuardian, seedParent, seedParentSession } from "./db";
 import { SIGNINS_ON, addToCache, fam, par, seedParentSettings, seedShape, stu } from "./roster-cache";
 import { TRIP_DEPOSIT_ITEM, seedTwoFamilySeason, type FamilySeason } from "./season";
+import { seedTwoFamilyLent } from "./lent";
 import { seedTwoFamilyVolunteering, type FamilyVolunteer } from "./volunteer";
 import { seedTwoFamilyForms, type FamilyForms } from "./forms";
 import { seedTwoFamilyEmailChanges, type FamilyEmailChange } from "./email-change";
@@ -295,6 +296,10 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
     p.calendar!.feed = await seedFeed(p.identity.familyId, p.identity.parentId);
     p.markers.push(p.calendar!.feed.token);
   }
+  // Something the club lends each family's first student: its item's name and ids are its family's, its note is for staff.
+  const lent = await seedTwoFamilyLent({ studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });
+  a.markers.push(...lent.a.markers); a.season.staffOnly.push(...lent.a.staffOnly);
+  b.markers.push(...lent.b.markers); b.season.staffOnly.push(...lent.b.staffOnly);
   // The club store, open: the same two items for both, and each family's own paid order and bag, whose totals are its.
   const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
   a.store = store.a; a.markers.push(...store.a.markers); a.season.staffOnly.push(...store.a.staffOnly);
