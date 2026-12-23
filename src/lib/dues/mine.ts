@@ -99,7 +99,8 @@ async function payingOn(plugin: Plugin, ask: Omit<DuesCheckout, "returnUrl">, wh
     if (ref) await plugin.slots["dues.payments"]!.cancel(ref).catch(() => false);
     words = answer.ok ? `${plugin.name} didn't give us a payment page.` : answer.words;
   } catch { /* said below */ }
-  await applyDues(id, { state: "expired" }, new Date(), { actor: actorOf(who), ip: who.ip, why: "no_payment_page" });
+  // Never one whose page was kept after all (the answer to that write was lost): it can be paid, so it stays open.
+  await applyDues(id, { state: "expired" }, new Date(), { actor: actorOf(who), ip: who.ip, why: "no_payment_page", noPage: true });
   return refuse(`${words} Nothing was charged.`);
 }
 
