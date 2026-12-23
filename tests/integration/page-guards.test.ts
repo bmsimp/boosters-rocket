@@ -398,7 +398,8 @@ describe("every page guards itself", () => {
     expect(PLUGIN_PAGES.size).toBeGreaterThan(5);
     for (const file of PLUGIN_PAGES.keys()) expect(existsSync(path.join(root, file)), file).toBe(true);
     expect(PLUGIN_PAGES.get("src/app/staff/(app)/balances/page.tsx")).toEqual({ key: "quickbooks", permission: "Finance.Balance.Read" });
-    expect(PLUGIN_PAGES.get("src/app/staff/(app)/money/page.tsx")).toEqual({ key: "quickbooks", permission: null });
+    // The Money hub is the core's, as the other hubs are: Fundraising is on it with no books at all.
+    expect(PLUGIN_PAGES.has("src/app/staff/(app)/money/page.tsx")).toBe(false);
   });
 
   // The scan itself, on sources written here: what it accepts and what it catches.

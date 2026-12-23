@@ -15,6 +15,7 @@ import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE } from "../tests/e2e/messages-seed";
 import { storeClubFiles } from "../tests/e2e/club-files-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
+import { storeFundraising } from "../tests/e2e/fundraising-seed";
 import { storeLent } from "../tests/e2e/lent-seed";
 import { PREVIEW_DATABASE, storeLentTrial } from "../tests/e2e/lent-trial-seed";
 import { fixStudentIds, storeHealth } from "../tests/e2e/health-seed";
@@ -472,6 +473,8 @@ async function main() {
     // Dues paid online (tests/e2e/dues-seed.ts): a refunded part of the Band fee for the Quetzalcoatl family, and a paid one for the Riveras.
     const [bandFee] = await tx`SELECT id FROM requirement WHERE title = 'Band fee'`;
     await storeDues(tx, { requirementId: bandFee!.id as string, zeldaId: p!.id as string, anaId: ana!.id as string, familyOf: (customer) => recordOf("family", customer, "a dues payment") });
+    // Fundraising credit (tests/e2e/fundraising-seed.ts): one fundraiser's shares given, some of the Riveras' used on the Band fee.
+    await storeFundraising(tx, { requirementId: bandFee!.id as string, staffId: staff!.id as string, familyOf: (customer) => recordOf("family", customer, "a fundraising credit") });
     // Students' health details (tests/e2e/health-seed.ts): on, with the seeded Admin as the reader.
     await storeHealth(tx, box, { staffId: staff!.id as string, zeldaId: p!.id as string, familyOf: (customer) => recordOf("family", customer, "health details"),
       studentOf: (customer) => recordOf("student", customer, "health details") });
