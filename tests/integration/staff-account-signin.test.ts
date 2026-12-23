@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const breach = vi.hoisted(() => ({ outcome: { outcome: "clear" } as Record<string, unknown> }));
 vi.mock("@/lib/parents/breach-check", () => ({ checkBreach: async () => breach.outcome }));
+const label = vi.hoisted(() => ({ uris: [] as string[] }));
+vi.mock("@/lib/parents/authenticator-qr", async (real) => {
+  const m = await real<typeof import("@/lib/parents/authenticator-qr")>();
+  return { ...m, authenticatorKeyUri: (club: string, who: string, secret: string) => { label.uris.push(who); return m.authenticatorKeyUri(club, who, secret); } };
+});
 import { cookieFromActions, cookiesSetByActions, cookiesSetBy, fromBrowser } from "../helpers/page-request";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -10,14 +15,17 @@ import * as actions from "@/app/staff/(app)/account/signin-actions";
 import StaffAccountPage from "@/app/staff/(app)/account/page";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { ACTION_NAMES } from "@/lib/audit/actions";
-import { RATE_LIMITS } from "@/lib/parents/rate-limit";
+import { RATE_LIMITS, takeRateLimitPlace } from "@/lib/parents/rate-limit";
+import { clubToday } from "@/lib/settings/club";
+import { NEW_APP_LIFE_MS, startMyNewApp } from "@/lib/staff/signin/account-app";
 import { mySignin, type MySignin } from "@/lib/staff/signin/account";
 import { STAFF_ACCOUNT_COPY as COPY } from "@/lib/staff/signin/account-copy";
 import { STAFF_SIGNIN_COPY } from "@/lib/staff/signin/copy";
 import { contextOfSession, PROOF_LIFE_MS } from "@/lib/staff/signin/proof";
 import { newestSignedOut, staffSigninStands } from "@/lib/staff/signin/signin-stands";
-import { resetDb, seedStaff } from "../helpers/db";
+import { resetDb, seedParent, seedStaff } from "../helpers/db";
 import { appCode, wrongAppCode } from "../helpers/authenticator";
+import { seedPasskey } from "../helpers/passkey";
 import { assertionFor, makePasskeyKey, registrationFor, type PasskeyKey } from "../helpers/passkey-keys";
 import { STAFF_ORIGIN, STAFF_PASSWORD, STAFF_RP_ID, getStaffDoor, seedStaffLink, seedStaffPasskey, seedStaffPassword, staffCodeStep, staffPasskeySignin, staffPasswordStep, staffRegisterOptions,
   storePortalSignin } from "../helpers/staff-door";
@@ -111,6 +119,9 @@ describe("what the card is given", () => {
     for (const press of [() => actions.changeMyPasswordAction(STAFF_PASSWORD, STAFF_PASSWORD), () => actions.newMyBackupCodesAction(), () => actions.startMyNewAppAction(),
       () => actions.removeMyPasskeyAction("x"), () => actions.renameMyPasskeyAction("x", "y"), () => actions.signOutEverywhereAction()]) expect(await press()).toEqual({ ok: false, errors: [COPY.notHere] });
     expect(new Set(await reasons())).toEqual(new Set(["outside_account"]));
+    // The rest, each stopped by something before the account's kind is even asked.
+    for (const press of [() => actions.addMyPasskeyAction("y", {}), () => actions.finishMyNewAppAction("123456"), () => actions.proveWithPasswordAction(STAFF_PASSWORD, "123456"),
+      () => provePasskey(p, p.key)]) expect(await press()).toMatchObject({ ok: false });
     // No challenge for a passkey either, so none can be added.
     expect((await staffRegisterOptions("account", { cookie: p.cookie })).res.status).toBe(404);
     expect(await wayIn(p.authUserId)).toBe(before);
@@ -148,16 +159,18 @@ describe("showing it's you", () => {
     expect((await audits("staff.signin.proved_again")).map((r) => [r.actorId, r.after])).toEqual([[p.id, { factor: "passkey", passkeyId: p.key.rowId }]]);
   });
 
-  it("another staff member's passkey, a passkey of nobody's, and one with nobody verified prove nothing", async () => {
+  it("another staff member's passkey, a parent's, one of nobody's, and one with nobody verified prove nothing", async () => {
     const p = await withPasskey(), other = await withPasskey();
     await stale(p);
     const theirs = await wayIn(other.authUserId);
     const no = { ok: false, errors: [COPY.passkeyRejected] };
     expect(await provePasskey(p, other.key)).toEqual(no);
     expect(await provePasskey(p, makePasskeyKey())).toEqual(no);
+    const parent = await seedParent({ name: "Pat Example", email: `key${people - 1}@example.org` }); // the staff member's own address
+    expect(await provePasskey(p, await seedPasskey(parent.id))).toEqual(no);
     expect(await provePasskey(p, p.key, { flags: 0x01 })).toEqual(no);
     expect(await actions.proveWithPasskeyAction({ junk: true })).toEqual(no);
-    expect(await reasons(UNPROVED)).toEqual(["not_theirs", "passkey_failed", "not_verified", "not_an_assertion"]);
+    expect(await reasons(UNPROVED)).toEqual(["not_theirs", "passkey_failed", "passkey_failed", "not_verified", "not_an_assertion"]);
     expect((await view(p)).proved).toBe(false);
     expect(await wayIn(other.authUserId)).toBe(theirs);
   });
@@ -192,6 +205,17 @@ describe("showing it's you", () => {
     expect((await staffCodeStep(p.codes[2]!, { cookie: step })).body).toEqual({ ok: true });
     as(other);
     expect(await actions.proveWithPasswordAction(STAFF_PASSWORD, other.codes[1]!)).toEqual({ ok: true, message: COPY.proved });
+  });
+
+  it("a full count of code tries answers a right password as it does a wrong one", async () => {
+    const p = await withPassword();
+    for (let i = 0; i < RATE_LIMITS.staff_second_step.max; i++) await takeRateLimitPlace("staff_second_step", p.id);
+    as(p);
+    const full = { ok: false, errors: [COPY.tooManyTries] };
+    expect(await actions.proveWithPasswordAction("wrong wrong wrong wrong", p.codes[1]!)).toEqual(full);
+    expect(await actions.proveWithPasswordAction(STAFF_PASSWORD, p.codes[1]!)).toEqual(full);
+    expect(await reasons(UNPROVED)).toEqual(["rate_limited"]);
+    expect((await view(p)).codesLeft).toBe(9);
   });
 
   it("a proof older than the newest passkey, or the newest app, no longer counts", async () => {
@@ -350,7 +374,7 @@ describe("the password, the app and the codes", () => {
     const p = await withPassword();
     const { secret, waiting } = await newApp(p);
     const [c] = cookiesSetByActions();
-    expect(c!.options).toMatchObject({ httpOnly: true, sameSite: "strict", path: "/staff/account", maxAge: PROOF_LIFE_MS / 1000 });
+    expect(c!.options).toMatchObject({ httpOnly: true, sameSite: "strict", path: "/staff/account", maxAge: NEW_APP_LIFE_MS / 1000 });
     expect(decodeURIComponent(waiting)).not.toContain(secret);
     expect(JSON.stringify(await db.select().from(staffAuthenticator))).not.toContain(secret);
     as(p, waiting);
@@ -373,7 +397,7 @@ describe("the password, the app and the codes", () => {
     expect(await reasons()).toEqual(["wrong_code", "app_changed"]);
   });
 
-  it("what waits opens only for its person and its session, and not after ten minutes", async () => {
+  it("what waits opens only for its person and its session, and not after five minutes", async () => {
     const p = await withPassword(), other = await withPassword();
     const { secret, waiting } = await newApp(p);
     const gone = { ok: false, errors: [COPY.newAppGone] };
@@ -388,10 +412,27 @@ describe("the password, the app and the codes", () => {
     as(p);
     expect(await actions.finishMyNewAppAction(appCode(secret))).toEqual(gone);
     as(p, waiting);
-    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PROOF_LIFE_MS + 1000 });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + NEW_APP_LIFE_MS + 1000 });
     expect(await actions.finishMyNewAppAction(appCode(secret))).toEqual(gone);
     vi.useRealTimers();
     expect((await db.select().from(staffAuthenticator).where(eq(staffAuthenticator.userId, p.authUserId))).map((a) => a.id)).toEqual([p.appId]);
+  });
+});
+
+describe("a new app's time and name", () => {
+  it("one starts only with a proof that lasts as long as it may take, and its entry is named with the day", async () => {
+    const p = await withPassword();
+    as(p);
+    const who = { staffUserId: p.id, sessionId: p.sessionId, email: p.email, ip: null };
+    const signedInFor = (ms: number) => db.update(staffAuthSession).set({ createdAt: new Date(Date.now() - ms), provedAt: null } as never).where(eq(staffAuthSession.id, p.sessionId));
+    await db.update(staffAuthenticator).set({ createdAt: new Date(0) });
+    await signedInFor(PROOF_LIFE_MS - NEW_APP_LIFE_MS + 1000);
+    expect((await view(p)).proved).toBe(true);
+    expect(await startMyNewApp(who)).toEqual({ ok: false, errors: [COPY.proveAgain], prove: true });
+    await signedInFor(PROOF_LIFE_MS - NEW_APP_LIFE_MS - 30_000);
+    label.uris.length = 0;
+    expect(await startMyNewApp(who)).toMatchObject({ ok: true });
+    expect(label.uris).toEqual([`Staff sign-in ${await clubToday()}`]);
   });
 });
 

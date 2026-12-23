@@ -17,6 +17,8 @@ type Said = { ok: true; message: string } | No;
 type Codes = { ok: true; message: string; codes: string[] };
 const no = (error: string): No => ({ ok: false, errors: [error] });
 const failed = no(ACTION_FAILED);
+/** A change whose answer never came: it may have gone through, so the words don't say it didn't. */
+const unsure = no(COPY.unsure), HELD_ALREADY = "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED";
 type Portal = Extract<MySignin, { kind: "portal" }>;
 
 /**
@@ -30,6 +32,8 @@ export function SignInCard({ signin }: { signin: Portal }) {
   const [answer, setAnswer] = useState<Said | null>(null);
   const [codes, setCodes] = useState<Codes | null>(null);
   const [out, setOut] = useState<string | null>(null);
+  // The server asked for a proof the page thought it had: it is asked for here, whatever the page was drawn with.
+  const [askAgain, setAskAgain] = useState(false);
   const line = useRef<HTMLDivElement>(null);
   // The answer takes the focus: at once, or when the dialog its press was in has closed and given the focus back.
   useEffect(() => {
@@ -43,7 +47,7 @@ export function SignInCard({ signin }: { signin: Portal }) {
   /** An answer drawn here: what went through, and a proof that has run out, whose page is drawn again to ask for one. */
   const tell = <R extends { ok: true; message: string } | No>(r: R): R => {
     if (r.ok) setAnswer({ ok: true, message: r.message });
-    else if (r.prove) { setAnswer(r); router.refresh(); }
+    else if (r.prove) { setAnswer(r); setAskAgain(true); router.refresh(); }
     return r;
   };
   const showCodes = (r: Codes | No) => { if (!r.ok) return tell(r); setAnswer(null); setCodes(r); return r; };
@@ -58,7 +62,7 @@ export function SignInCard({ signin }: { signin: Portal }) {
       </div>
     );
   }
-  const { proved, passkeys, password, app, codesLeft } = signin;
+  const { passkeys, password, app, codesLeft } = signin, proved = signin.proved && !askAgain;
   return (
     <div className="stack">
       <ActionOutcome ref={line} state={answer} />
@@ -70,20 +74,20 @@ export function SignInCard({ signin }: { signin: Portal }) {
             action={<>
               <Rename passkey={k} tell={tell} />
               {proved && <ConfirmDialog label={COPY.remove} context={k.name ?? COPY.noName} consequence={COPY.removeConsequence} busyLabel={COPY.removing} size="sm" answerHere={false}
-                act={async () => tell(await removeMyPasskeyAction(k.id))} />}
+                act={async () => tell(await safely<Said>(() => removeMyPasskeyAction(k.id), unsure))} />}
             </>} />
         ))}
         {password && <ListRow title={COPY.password} action={proved && <ChangePassword leave={leave} />} />}
         {app && <ListRow title={COPY.app} meta={<>{COPY.appSetUp} <LocalTime iso={app.createdAt} dateOnly /></>} action={proved && <NewApp showCodes={showCodes} />} />}
         {app && <ListRow title={COPY.codes} meta={COPY.codesLeft(codesLeft)} action={proved && (
           <ConfirmDialog label={COPY.newCodes} consequence={COPY.newCodesConsequence} busyLabel={COPY.newCodesBusy} variant="outlined" size="sm" answerHere={false}
-            act={async () => showCodes(await newMyBackupCodesAction())} />)} />}
+            act={async () => showCodes(await safely<Codes | No>(() => newMyBackupCodesAction(), unsure))} />)} />}
       </List>
-      {!proved && <ShowItsYou passkey={passkeys.length > 0} password={password && app !== null} onProved={(message) => setAnswer({ ok: true, message })} />}
+      {!proved && <ShowItsYou passkey={passkeys.length > 0} password={password && app !== null} onProved={(message) => { setAskAgain(false); setAnswer({ ok: true, message }); }} />}
       <div className="row-actions">
         {proved && <AddPasskey tell={tell} />}
         <ConfirmDialog label={COPY.everywhere} consequence={COPY.everywhereConsequence} busyLabel={COPY.everywhereBusy} variant="outlined" answerHere={false}
-          act={async () => leave(await signOutEverywhereAction())} />
+          act={async () => leave(await safely<Said>(() => signOutEverywhereAction(), unsure))} />
       </div>
     </div>
   );
@@ -92,8 +96,8 @@ export function SignInCard({ signin }: { signin: Portal }) {
 /** A passkey's own name, or when it was added. */
 const nameOf = (k: MyPasskey): ReactNode => k.name ?? <>{COPY.noName} <LocalTime iso={k.createdAt} dateOnly /></>;
 
-/** A press's own state: whether it is running, and why it didn't go through. `done` runs once one that went through is drawn, no longer busy. */
-function usePress(done?: () => void) {
+/** A press's own state: whether it is running, and why it didn't go through, or `lost` when no answer came. `done` runs once one that went through is drawn, no longer busy. */
+function usePress(done?: () => void, lost: No = failed) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<No | null>(null);
   const [through, setThrough] = useState(0);
@@ -103,7 +107,7 @@ function usePress(done?: () => void) {
   const press = async <R extends { ok: true } | No>(act: () => Promise<R>): Promise<R | null> => {
     if (busy) return null;
     setBusy(true); setProblem(null);
-    const r = await safely<R | No>(act, failed);
+    const r = await safely<R | No>(act, lost);
     setBusy(false);
     if (!r.ok) { setProblem(r); return null; }
     setThrough((n) => n + 1);
@@ -123,9 +127,12 @@ function usePasskeysHere(how: "get" | "create"): boolean {
 }
 
 /** Runs a browser's passkey prompt, whose answer goes to `act`; every other end is put in words. */
-async function ceremony(prompt: () => Promise<unknown>, words: { cancelled: string; failed: string }): Promise<Said> {
+async function ceremony(prompt: () => Promise<unknown>, words: { cancelled: string; failed: string; held?: string }): Promise<Said> {
   try {
-    const r = readCeremony<Said>((await prompt()) as Parameters<typeof readCeremony>[0]);
+    const came = (await prompt()) as Parameters<typeof readCeremony>[0];
+    // A device that holds one already: readCeremony() reads every `ERROR_` code as a cancel, so it is looked for first.
+    if (words.held && came?.error?.code === HELD_ALREADY) return no(words.held);
+    const r = readCeremony<Said>(came);
     // A 404 for the challenge: the proof has run out, or the sign-in is over.
     return r.kind === "answer" ? r.body : r.kind === "cancelled" ? no(words.cancelled) : r.status === 404 ? { ...no(COPY.proveAgain), prove: true } : no(r.status === 429 ? COPY.tooManyTries : words.failed);
   } catch { return no(words.failed); }
@@ -165,8 +172,8 @@ function AddPasskey({ tell }: { tell: (r: Said) => Said }) {
   const [name, setName] = useState("");
   const { busy, problem, press } = usePress(() => { setName(""); closeDrawer(); });
   const add = () => press(async () => tell(await ceremony(
-    () => staffAuthClient.passkey.addPasskey({ context: "account", fetchOptions: toSetUpAction((response) => safely<Said>(() => addMyPasskeyAction(name, response), failed)) }),
-      { cancelled: COPY.addCancelled, failed: COPY.addFailed })));
+    () => staffAuthClient.passkey.addPasskey({ context: "account", fetchOptions: toSetUpAction((response) => safely<Said>(() => addMyPasskeyAction(name, response), unsure)) }),
+      { cancelled: COPY.addCancelled, failed: COPY.addFailed, held: COPY.addHeldAlready })));
   return (
     <Drawer param="signin" value="add-passkey" label={COPY.addPasskey} description={COPY.addLede} variant="filled" busy={busy}>
       {here ? (
@@ -196,7 +203,7 @@ function Rename({ passkey, tell }: { passkey: MyPasskey; tell: (r: Said) => Said
 }
 
 function ChangePassword({ leave }: { leave: (r: Said) => Said }) {
-  const { busy, problem, press } = usePress();
+  const { busy, problem, press } = usePress(undefined, unsure);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   return (
@@ -224,7 +231,7 @@ function NewApp({ showCodes }: { showCodes: (r: Codes | No) => Codes | No }) {
     if (r?.ok) { setCode(""); setApp(r.app); }
   };
   const finish = () => press(async () => {
-    const r = showCodes(await finishMyNewAppAction(code));
+    const r = showCodes(await safely<Codes | No>(() => finishMyNewAppAction(code), no(COPY.newAppUnsure)));
     if (!r.ok && r.errors.includes(COPY.newAppGone)) setApp(null);
     return r;
   });

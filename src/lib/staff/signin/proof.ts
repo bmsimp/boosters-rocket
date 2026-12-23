@@ -34,7 +34,7 @@ export const no = (error: string): No => ({ ok: false, errors: [error] });
 export type MyRow = { action: string; after: Record<string, unknown>; before?: Record<string, unknown> };
 /** An audit row of the person's own, about themself. Never given a password, a code, a key or a hash of one. */
 export const auditMine = (who: Asker, row: MyRow, tx?: Tx) =>
-  writeAudit({ actor: { door: "staff", id: who.staffUserId, label: who.email }, ...row, targetType: "staff_user", targetId: who.staffUserId, ip: who.ip }, tx);
+  quietly(() => writeAudit({ actor: { door: "staff", id: who.staffUserId, label: who.email }, ...row, targetType: "staff_user", targetId: who.staffUserId, ip: who.ip }, tx), "staff_audit_failed");
 
 /** A failed query's error carries its parameters, a code's hash among them: it is thrown again as a short code, for the server's log. */
 export async function quietly<T>(work: () => Promise<T>, code: string): Promise<T> {
@@ -154,8 +154,9 @@ export async function proveWithPasskey(who: Asker, raw: unknown, verify: VerifyA
 
 /**
  * The person's password, and then a code from their app or a backup code, both at once: a password with no second step
- * proves nothing. One answer whichever was wrong. The code's try is counted with the sign-in page's own, for the person,
- * and only once the password was right; a code is spent only when everything stands.
+ * proves nothing. One answer whichever was wrong. The code's place, the sign-in page's own count for the
+ * person, is taken before the password is checked, so a full count answers a right password as it does a wrong one; a
+ * password that was wrong gives it back, since no code was tried. A code is spent only when everything stands.
  */
 export async function proveWithPassword(who: Asker, password: unknown, typed: unknown, now = new Date()): Promise<Answer> {
   const tried = await takeTry(who, "password", now);
@@ -165,12 +166,13 @@ export async function proveWithPassword(who: Asker, password: unknown, typed: un
   const [row] = await quietly(async () => db.select({ id: staffAuthAccount.id, hash: staffAuthAccount.password, updatedAt: sql<Date>`${staffAuthAccount.updatedAt}`.mapWith(staffAuthAccount.updatedAt) })
     .from(staffUser).innerJoin(staffAuthAccount, and(eq(staffAuthAccount.userId, staffUser.authUserId), eq(staffAuthAccount.providerId, "credential")))
     .where(eq(staffUser.id, who.staffUserId)), "staff_password_read_failed");
-  const right = await passwordInTurn(row?.hash ?? null, password);
-  if (right === "busy" || right === "gone") { await giveBackRateLimit(tried.place); return no(COPY.tooManyTries); }
-  if (!row?.hash) return refuse("no_password");
-  if (!right) return refuse("wrong_password");
   const step = await takeRateLimitPlace("staff_second_step", who.staffUserId, now);
   if (step.take !== "taken") return step.take === "first_refusal" ? refuse("rate_limited").then(() => no(COPY.tooManyTries)) : no(COPY.tooManyTries);
+  const right = await passwordInTurn(row?.hash ?? null, password);
+  if (right !== true || !row?.hash) await giveBackRateLimit(step.placeId);
+  if (right === "busy" || right === "gone") { await giveBackRateLimit(tried.place); return no(COPY.busy); }
+  if (!row?.hash) return refuse("no_password");
+  if (!right) return refuse("wrong_password");
   const code = readSecondStepCode(typed);
   const refused = await prove(who, "password", now, async (tx, me) => {
     if (!(await passwordStands(tx, me.authUserId, { credentialId: row.id, credentialUpdatedAt: row.updatedAt }))) return { reason: "password_changed" };

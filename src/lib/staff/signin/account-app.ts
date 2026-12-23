@@ -13,17 +13,17 @@ import { staffAuthenticator, staffUser } from "@/lib/db/schema";
 import { authenticatorKeyUri, qrSquares } from "@/lib/parents/authenticator-qr";
 import { readSecondStepCode } from "@/lib/parents/backup-codes";
 import { base32Encode } from "@/lib/parents/totp";
-import { getClubSettings } from "@/lib/settings/club";
+import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { changing, mayChange, refuseChange, replaceCodes, takeChange, type CodesAnswer } from "./account";
 import { STAFF_ACCOUNT_COPY as COPY } from "./account-copy";
 import { matchStaffAppCode, sealStaffAppSecret } from "./authenticator";
 import { STAFF_SIGNIN_COPY } from "./copy";
 import { MOST_STAFF_CODE } from "./password-signin";
-import { PROOF_LIFE_MS, type Asker, type No } from "./proof";
+import type { Asker, No } from "./proof";
 import type { AppShown } from "./setup-password";
 
-/** How long the new app may take, from the first press: as long as showing it's you counts. */
-const NEW_APP_LIFE_MS = PROOF_LIFE_MS;
+/** How long the new app may take, from the first press, which asks for a proof that lasts at least as long. */
+export const NEW_APP_LIFE_MS = 5 * 60 * 1000;
 const MOST_STORED = 2048;
 const secure = () => env.APP_URL.startsWith("https://");
 const nameOf = () => `${secure() ? "__Secure-" : ""}br_staff.new_app`;
@@ -47,15 +47,18 @@ async function open(who: Asker, now: Date): Promise<Waiting | null> {
   } catch { return null; }
 }
 
-/** The first press: a new secret, shown as a key and a QR code this once. Nothing is saved and nothing stops working. */
+/**
+ * The first press: a new secret, shown as a key and a QR code this once. Nothing is saved and nothing stops working. Its
+ * entry is named with the day, so an authenticator app keeps it beside the old one, which works until the second press.
+ */
 export async function startMyNewApp(who: Asker, now = new Date()): Promise<{ ok: true; app: AppShown } | No> {
-  const stop = (await takeChange(who, "app_replace", now)) ?? (await mayChange(who, "app_replace", now));
+  const stop = (await takeChange(who, "app_replace", now)) ?? (await mayChange(who, "app_replace", now, NEW_APP_LIFE_MS));
   if (stop) return stop;
   const [old] = await db.select({ id: staffAuthenticator.id }).from(staffAuthenticator).innerJoin(staffUser, eq(staffUser.authUserId, staffAuthenticator.userId)).where(eq(staffUser.id, who.staffUserId));
   if (!old) return refuseChange(who, "app_replace", "no_app", COPY.notHere);
-  const secret = base32Encode(randomBytes(20)), club = await getClubSettings();
+  const secret = base32Encode(randomBytes(20)), [club, today] = await Promise.all([getClubSettings(), clubToday(now)]);
   await keep(who, { secret, replaces: old.id }, now);
-  return { ok: true, app: { key: secret.replace(/(.{4})(?=.)/g, "$1 "), qr: qrSquares(authenticatorKeyUri(club.name, "Staff sign-in", secret)) } };
+  return { ok: true, app: { key: secret.replace(/(.{4})(?=.)/g, "$1 "), qr: qrSquares(authenticatorKeyUri(club.name, `Staff sign-in ${today}`, secret)) } };
 }
 
 /** The second press: the new app's first code, then the new app, that code's step already used, and ten new codes. */

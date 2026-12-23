@@ -70,11 +70,11 @@ export async function takeChange(who: Asker, change: Change, now: Date): Promise
   return take === "first_refusal" ? refuseChange(who, change, "rate_limited", COPY.tooManyChanges) : no(COPY.tooManyChanges);
 }
 
-/** The person held (holdMe()) and, unless `unproved`, their proof read under that hold; or the refusal, with its row. */
-async function letThrough(tx: Tx, who: Asker, change: Change, o: { now: Date; unproved?: true }): Promise<{ me: Me } | No> {
+/** The person held (holdMe()) and, unless `unproved`, their proof read under that hold, good for `lasting` more; or the refusal, with its row. */
+async function letThrough(tx: Tx, who: Asker, change: Change, o: { now: Date; unproved?: true; lasting?: number }): Promise<{ me: Me } | No> {
   const held = await holdMe(tx, who, o.now);
   if ("reason" in held) return refuseChange(who, change, held.reason, held.reason === "outside_account" ? COPY.notHere : COPY.failed, tx);
-  if (o.unproved || (await proved(tx, held.me, o.now))) return held;
+  if (o.unproved || (await proved(tx, held.me, new Date(o.now.getTime() + (o.lasting ?? 0))))) return held;
   return { ...(await refuseChange(who, change, "not_proved", COPY.proveAgain, tx)), prove: true };
 }
 
@@ -94,9 +94,9 @@ export async function changing<T>(who: Asker, change: Change, o: { now: Date; un
   }), `staff_${change}_failed`);
 }
 
-/** Whether a change would be let through now, asked before slow work outside the transaction, which asks again. */
-export async function mayChange(who: Asker, change: Change, now: Date): Promise<No | null> {
-  const through = await db.transaction((tx) => letThrough(tx, who, change, { now }));
+/** Whether a change would be let through now, and for `lasting` more, asked before slow work outside the transaction, which asks again. */
+export async function mayChange(who: Asker, change: Change, now: Date, lasting = 0): Promise<No | null> {
+  const through = await quietly(() => db.transaction((tx) => letThrough(tx, who, change, { now, lasting })), `staff_${change}_failed`);
   return "me" in through ? null : through;
 }
 
