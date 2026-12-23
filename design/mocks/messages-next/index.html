@@ -42,7 +42,7 @@
   .mock-scrim { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--scrim); }
   .mock-scrim dialog.sheet[open]:not(:modal) { width: min(35rem, calc(100% - 2 * var(--s5))); margin: 0; background: var(--surface-container-high); border-radius: var(--shape-xl); box-shadow: var(--shadow-3); }
   /* An email, as frame() in src/lib/email-templates/frame.ts draws it: its own colors, whatever the portal's are. */
-  main.wrap.mock-mail-page { max-width: 720px; padding-top: var(--s4); }
+  main.wrap.mock-mail-page:target { display: block; max-width: 720px; padding-top: var(--s4); }
   .mock-mail { border: 1px solid var(--outline-variant); background: #ffffff; color: #1a1a1a; font: 1rem/1.5 Arial, Helvetica, sans-serif; overflow-wrap: anywhere; }
   .mock-mail-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; padding: 16px 24px; background: var(--surface-container-high); color: var(--on-surface); font: var(--body-m); }
   .mock-mail-head dt { color: var(--on-surface-variant); }
@@ -123,7 +123,7 @@
 <div class="mock-pair"><iframe class="mock-phone" src="screens.html#s14" title="Screen 14, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s14" title="Screen 14, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 15. Staff home: a scheduled message didn't post.</b> For anyone who may see that message.</p>
+<p class="mock-caption"><b>Screen 15. Staff home: a scheduled message didn't post.</b> For anyone who may see that message. When there are more, the number changes and the second line lists each title.</p>
 <div class="mock-pair"><iframe class="mock-phone" src="screens.html#s15" title="Screen 15, 390 wide" width="390" height="583" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s15" title="Screen 15, 1440 wide" width="1440" height="666" loading="lazy"></iframe></div>
 
 <h2 class="mock-h2">A pinned message</h2>
@@ -189,11 +189,11 @@
 
 <hr class="mock-rule">
 <p class="mock-caption"><b>Screen 29. The email, for everyone.</b> The first line is today's. A reply goes to the poster's contact email.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s29" title="Screen 29, 390 wide" width="390" height="657" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s29" title="Screen 29, 1440 wide" width="1440" height="733" loading="lazy"></iframe></div>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s29" title="Screen 29, 390 wide" width="390" height="657" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s29" title="Screen 29, 1440 wide" width="1440" height="565" loading="lazy"></iframe></div>
 
 <hr class="mock-rule">
 <p class="mock-caption"><b>Screen 30. The email, for one family.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s30" title="Screen 30, 390 wide" width="390" height="681" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s30" title="Screen 30, 1440 wide" width="1440" height="705" loading="lazy"></iframe></div>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s30" title="Screen 30, 390 wide" width="390" height="681" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s30" title="Screen 30, 1440 wide" width="1440" height="589" loading="lazy"></iframe></div>
 
 <hr class="mock-rule">
 <p class="mock-caption"><b>Screen 31. The stop page, from the email's last line.</b> No sign-in. Opening it changes nothing, and it names no one.</p>

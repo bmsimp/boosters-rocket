@@ -41,7 +41,7 @@
   .mock-scrim { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--scrim); }
   .mock-scrim dialog.sheet[open]:not(:modal) { width: min(35rem, calc(100% - 2 * var(--s5))); margin: 0; background: var(--surface-container-high); border-radius: var(--shape-xl); box-shadow: var(--shadow-3); }
   /* An email, as frame() in src/lib/email-templates/frame.ts draws it: its own colors, whatever the portal's are. */
-  main.wrap.mock-mail-page { max-width: 720px; padding-top: var(--s4); }
+  main.wrap.mock-mail-page:target { display: block; max-width: 720px; padding-top: var(--s4); }
   .mock-mail { border: 1px solid var(--outline-variant); background: #ffffff; color: #1a1a1a; font: 1rem/1.5 Arial, Helvetica, sans-serif; overflow-wrap: anywhere; }
   .mock-mail-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; padding: 16px 24px; background: var(--surface-container-high); color: var(--on-surface); font: var(--body-m); }
   .mock-mail-head dt { color: var(--on-surface-variant); }
