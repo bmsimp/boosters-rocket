@@ -41,8 +41,8 @@ The file's name is a link that opens it, so staff can check what they posted.
 
 - **Add a file**, the page's main button, a `Drawer`: **File**, then **Name families will see**, which starts as the file's
   own name without its ending, and **Who it's for**, everyone or chosen groups, as on a new message, with how many families
-  that is. By the button: "Don't add a file with one family's or student's details. To change who it's for later, remove it
-  and add it again." The new file goes to the top. The list's **For** column says who each file is for.
+  that is. Under the name: "Don't add a file with one family's or student's details." Under Who it's for: "To change this
+  later, remove the file and add it again." The new file goes to the top. The list's **For** column says who each file is for.
 - **Replace this file** takes a new copy and keeps the name, the place and the address. "Families get the new copy from now on. The
   old one is deleted."
 - **Remove this file** asks first: "Families can't open it any more, and this can't be undone."

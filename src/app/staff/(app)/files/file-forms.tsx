@@ -93,7 +93,8 @@ export function AddFile({ families, groups, mayAddGroup }: { families: number; g
           {(aria) => <input ref={input} type="file" accept={FILE_ACCEPT} className="file-input" disabled={pending} {...aria} onChange={(e) => choose(e.currentTarget.files?.[0] ?? null)} />}
         </Field>
         <TextInput id={`${id}-name`} label="Name families will see" maxLength={CLUB_FILE_NAME_MAX} readOnly={pending} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-        <ChoiceGroup name={`${id}-for`} legend="Who it's for" cols={1} value={audience} onChange={(v) => { if (!pending) { setAudience(v); say(null); } }} options={[
+        <p>Don&apos;t add a file with one family&apos;s or student&apos;s details.</p>
+        <ChoiceGroup name={`${id}-for`} legend="Who it's for" hint="To change this later, remove the file and add it again." cols={1} value={audience} onChange={(v) => { if (!pending) { setAudience(v); say(null); } }} options={[
           { value: "everyone", label: "Everyone", hint: "Every family in the club." },
           { value: "groups", label: "Chosen groups", hint: groups.length === 0 ? "No groups yet." : "Families with a student in a group you tick.",
             disabled: groups.length === 0 && !forGroups },
@@ -106,7 +107,6 @@ export function AddFile({ families, groups, mayAddGroup }: { families: number; g
         )}
         {forGroups && <GroupTicks id={id} groups={groups} ticked={ticked} onChange={(t) => { if (!pending) { setMarked(t); say(null); } }} />}
         <p className="hint" aria-live="polite">{`This goes to ${reached} ${reached === 1 ? "family" : "families"}.`}</p>
-        <p>Don&apos;t add a file with one family&apos;s or student&apos;s details. To change who it&apos;s for later, remove it and add it again.</p>
         {outcome}
       </form>
     </Drawer>

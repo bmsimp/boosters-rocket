@@ -1445,10 +1445,10 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .table .backup-actions .confirm { justify-items: stretch; }
   .table .backup-actions .btn { width: 100%; }
 }
-/* Files: a row's presses keep their words on one line, and wrap side by side as whole buttons; from 1400px, where the
-   file's name still has room, all of them stand on one line. */
+/* Files: a row's presses keep their words on one line, and wrap side by side as whole buttons; from 1600px, where the
+   file's name and who it is for still have room, all of them stand on one line. */
 .table .file-actions .btn:not(dialog *) { white-space: nowrap; max-width: none; }
-@media (min-width: 1400px) {
+@media (min-width: 1600px) {
   .table td.t-quiet:has(.file-actions) { width: 1%; }
   .table .file-actions, .table .file-actions .row-actions { flex-wrap: nowrap; width: max-content; margin-left: auto; }
   .table .file-actions > *, .table .file-actions .btn:not(dialog *) { flex: none; }
