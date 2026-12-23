@@ -3069,7 +3069,7 @@ test("connected accounts, for the owner to look at", async ({ page, browser }, i
   try {
     await context.addCookies([parentSessionCookie()]);
     const parent = await context.newPage();
-    const card = parent.getByRole("region", { name: "Google and Microsoft" });
+    const card = parent.getByRole("region", { name: "Google", exact: true });
     await setZeldaProof(sql, false);
     await parent.goto("/family/sign-in");
     await expect(card.getByText("Not connected")).toBeVisible();
@@ -3085,6 +3085,12 @@ test("connected accounts, for the owner to look at", async ({ page, browser }, i
     await parent.goto("/family/sign-in?google=connected");
     await expect(card.getByRole("button", { name: "Disconnect Google" })).toBeVisible();
     await both(parent, "accounts-connected");
+    // With Microsoft connected too, both are listed.
+    await sql`INSERT INTO parent_connected_account (parent_id, provider, account_id, shown_email, how)
+      SELECT parent_id, 'microsoft', 'e2e-microsoft-zelda', ${E2E_ACCOUNT.shown}, 'settings' FROM parent_connected_account WHERE account_id = ${E2E_ACCOUNT.id}`;
+    await parent.goto("/family/sign-in");
+    await expect(parent.getByRole("button", { name: "Disconnect Microsoft" })).toBeVisible();
+    await both(parent, "accounts-both");
     const [zelda] = await sql<{ parent_id: string }[]>`SELECT parent_id FROM parent_connected_account WHERE account_id = ${E2E_ACCOUNT.id}`;
     await page.goto(`/staff/parents/${zelda!.parent_id}`);
     await expect(page.getByText("Connected account", { exact: true })).toBeVisible();
@@ -3092,7 +3098,7 @@ test("connected accounts, for the owner to look at", async ({ page, browser }, i
     const token = await mintMoverLink(sql, await makeMover(sql, { setUp: true }));
     const link = await visitor.newPage();
     await link.goto(`/sign-in/email/${token}`);
-    await expect(link.getByText("it will be disconnected")).toBeVisible();
+    await expect(link.getByText("Google or Microsoft account will be disconnected")).toBeVisible();
     await both(link, "accounts-email-link");
   } finally {
     await context.close();

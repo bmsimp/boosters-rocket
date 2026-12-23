@@ -4,7 +4,7 @@ import { safely } from "@/app/components/action-error";
 import { LocalTime } from "@/app/components/local-time";
 import { ActionOutcome, Button, List, ListRow } from "@/app/components/ui";
 import { ACCOUNT_NAMES, type AccountProvider } from "@/lib/parents/account-providers";
-import { ACCOUNT_COPY as WORDS, SIGNIN_SETTINGS_COPY as COPY, accountOutcomeWords } from "@/lib/parents/signin-settings-copy";
+import { ACCOUNT_COPY as WORDS, SIGNIN_SETTINGS_COPY as COPY } from "@/lib/parents/signin-settings-copy";
 import { disconnectAccountAction } from "./actions";
 import { AskAgain, Said, SetupLinkForm, WhenDrawn } from "./signin-forms";
 
@@ -40,6 +40,7 @@ export function AccountsBox({ email, accounts, said, proved, hasPassword, passke
     window.addEventListener("pageshow", shown);
     return () => window.removeEventListener("pageshow", shown);
   }, []);
+  const names = accounts.map((a) => ACCOUNT_NAMES[a.provider]);
   const canChange = hasPassword && (proved || provedHere);
 
   const connect = async (provider: AccountProvider) => {
@@ -48,8 +49,7 @@ export function AccountsBox({ email, accounts, said, proved, hasPassword, passke
     const r = await askToConnect(provider).catch((): StartAnswer => ({ ok: false, error: "failed" }));
     if (r.ok) { window.location.assign(r.url); return; } // busy until the page is left
     setBusy(null);
-    setAnswer({ ok: false, errors: [r.error === "rate_limited" ? COPY.tooManyPresses : r.error === "prove_again" ? COPY.proveAgain
-      : r.error === "rejected" ? accountOutcomeWords(ACCOUNT_NAMES[provider]).refused : COPY.failed] });
+    setAnswer({ ok: false, errors: [r.error === "rate_limited" ? COPY.tooManyPresses : r.error === "prove_again" ? COPY.proveAgain : COPY.failed] });
   };
   const disconnect = async (provider: AccountProvider) => {
     if (busy) return;
@@ -61,9 +61,9 @@ export function AccountsBox({ email, accounts, said, proved, hasPassword, passke
 
   return (
     <div className="stack">
-      <p>{WORDS.what}</p>
+      <p>{WORDS.what(names)}</p>
       <ActionOutcome ref={line} state={answer} />
-      <List className="list-under">
+      <List>
         {accounts.map(({ provider, connected }) => {
           const name = ACCOUNT_NAMES[provider], pressed = busy === provider;
           return (
@@ -71,7 +71,7 @@ export function AccountsBox({ email, accounts, said, proved, hasPassword, passke
             // eslint-disable-next-line @next/next/no-img-element
             <ListRow key={provider} logo={<span className="logo-tile" aria-hidden="true"><img src={`/integrations/${provider}.svg`} alt="" width={20} height={20} /></span>}
               title={name}
-              meta={connected ? <>{WORDS.connectedSince} <LocalTime iso={connected.since} />{connected.shownEmail && ` (${connected.shownEmail})`}</> : WORDS.notConnected}
+              meta={connected ? <>{WORDS.connectedSince} <LocalTime iso={connected.since} dateOnly />{connected.shownEmail && ` (${connected.shownEmail})`}</> : WORDS.notConnected}
               action={canChange && (connected
                 ? <Button size="sm" variant="outlined" busy={pressed} aria-disabled={busy !== null || undefined} onClick={() => void disconnect(provider)}>{pressed ? WORDS.disconnectBusy : WORDS.disconnect(name)}</Button>
                 : <Button size="sm" variant="tonal" busy={pressed} aria-disabled={busy !== null || undefined} onClick={() => void connect(provider)}>{pressed ? WORDS.connectBusy(name) : WORDS.connect(name)}</Button>)} />
@@ -80,8 +80,8 @@ export function AccountsBox({ email, accounts, said, proved, hasPassword, passke
       </List>
       {provedHere && <Said message={COPY.proved} />}
       {!hasPassword ? <><p>{COPY.noPassword}</p><SetupLinkForm /></> : !canChange && (
-        <AskAgain email={email} proved={false} section={WORDS.title} passkey={passkey} portalOrigin={portalOrigin}>
-          <WhenDrawn then={() => setProvedHere(true)} />
+        <AskAgain email={email} proved={false} section={WORDS.title(names)} passkey={passkey} portalOrigin={portalOrigin}>
+          <WhenDrawn then={() => { setAnswer(null); setProvedHere(true); }} />
         </AskAgain>
       )}
     </div>

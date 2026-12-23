@@ -7,7 +7,7 @@ import SignInSettings from "@/app/(parent)/family/sign-in/page";
 import { disconnectAccountAction } from "@/app/(parent)/family/sign-in/actions";
 import ConfirmEmail from "@/app/(parent)/family/email/[token]/page";
 import PersonPage from "@/app/staff/(app)/parents/[id]/page";
-import { ACCOUNT_COPY, accountOutcomeWords } from "@/lib/parents/signin-settings-copy";
+import { accountOutcomeWords } from "@/lib/parents/signin-settings-copy";
 import { resetDb, seedStaff } from "../helpers/db";
 import { proveRecently, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { providersOn, switchProviders } from "../helpers/connected-accounts";
@@ -23,13 +23,13 @@ describe("the card on Sign-in settings", () => {
   it("isn't drawn while no provider is on and nothing is connected, which is every release before the switch", async () => {
     await db.delete(parentConnectedAccount).where(mine(a));
     const html = await settings({ google: "connected" });
-    for (const words of [ACCOUNT_COPY.title, ACCOUNT_COPY.what, "Connect Google", "is connected"]) expect(html).not.toContain(words);
+    for (const words of ["instead of your password.", "Connect Google", "is connected"]) expect(html).not.toContain(words);
   });
 
   it("shows a connected account's address as a label, and its buttons only once the parent has proved it's them", async () => {
     await providersOn("google", "microsoft");
     let html = await settings();
-    expect(html).toContain("quillfeather.outside@example.net"); expect(html).toContain("Not connected");
+    expect(html).toContain("quillfeather.outside@example.net"); expect(html).toContain("Not connected"); expect(html).toContain("Google and Microsoft"); expect(html).toContain("Sign in with one of these instead of your password.");
     expect(html).not.toContain("google-sub-");
     for (const button of ["Disconnect Google", "Connect Microsoft"]) expect(html).not.toContain(button);
     await proveRecently(a.identity);
@@ -39,6 +39,7 @@ describe("the card on Sign-in settings", () => {
     await switchProviders();
     html = await settings();
     expect(html).toContain("Disconnect Google"); expect(html).not.toContain("Connect Microsoft"); expect(html).not.toContain("Not connected");
+    expect(html).toContain("Sign in with Google instead of your password.");
   });
 
   it("offers the link to choose a password in the buttons' place to a parent with none", async () => {
@@ -82,7 +83,7 @@ describe("the disconnect action", () => {
 describe("a change of sign-in email", () => {
   it("says before its button that the account will be disconnected, to a parent who has one", async () => {
     const page = () => renderPage(ConfirmEmail, { params: { token: a.emailChange!.token } }).then(text);
-    expect(await page()).toContain("Your Google account will be disconnected. You can connect again in Sign-in settings.");
+    expect(await page()).toContain("You'll sign in again with the new address, and the club's records update too. Your Google account will be disconnected.");
     await db.delete(parentConnectedAccount).where(mine(a));
     const html = await page();
     expect(html).toContain("to sign in from now on?"); expect(html).not.toContain("disconnected");
@@ -94,7 +95,7 @@ describe("a parent's page for staff", () => {
     asStaff(await seedStaff({ email: "admin@example.org", name: "Dana", admin: true }));
     const open = async () => { const o = await pageOutcome(PersonPage, { params: { id: a.identity.parentId } }); return text((o as { html: string }).html); };
     let html = await open();
-    expect(html).toContain("Connected account"); expect(html).toContain("It disconnects their Google account too.");
+    expect(html).toContain("Connected account"); expect(html).toContain("the portal remembered for them, and disconnects their Google account. They");
     expect(html).not.toContain("quillfeather.outside"); expect(html).not.toContain("google-sub-");
     await db.delete(parentConnectedAccount).where(mine(a));
     html = await open();

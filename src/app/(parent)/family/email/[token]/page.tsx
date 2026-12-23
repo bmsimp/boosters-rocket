@@ -27,8 +27,8 @@ export default async function ConfirmEmailPage({ params }: { params: Promise<{ t
       <PageHeader title="Your sign-in email" />
       {view.state === "ask" ? (
         <Card title={`Use ${view.newEmail} to sign in from now on?`} titleId="confirm-h">
-          <p>You sign in with {ctx.email} now. Once you say yes, sign in again with the new address. The club&apos;s records update too.</p>
-          {accounts.length > 0 && <p>{ACCOUNT_COPY.emailChangeDisconnects(accountsNamed(accounts.map((a) => ACCOUNT_NAMES[a])))}</p>}
+          {accounts.length > 0 ? <p>{ACCOUNT_COPY.emailChange(accountsNamed(accounts.map((a) => ACCOUNT_NAMES[a])))}</p>
+            : <p>You sign in with {ctx.email} now. Once you say yes, sign in again with the new address. The club&apos;s records update too.</p>}
           <ConfirmEmailForm token={token} />
         </Card>
       ) : (

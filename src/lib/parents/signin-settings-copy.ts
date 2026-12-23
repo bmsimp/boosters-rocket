@@ -244,8 +244,9 @@ export const SIGNIN_SETTINGS_COPY = {
 
 /** The words of a parent's connected Google and Microsoft accounts (the spec of 2026-12-21, slice 2); `name` is "Google" or "Microsoft". */
 export const ACCOUNT_COPY = {
-  title: "Google and Microsoft",
-  what: "Sign in with one of these instead of your password.",
+  /** Named for the rows the card shows: "Google", or "Google and Microsoft". */
+  title: (names: readonly string[]) => names.join(" and "),
+  what: (names: readonly string[]) => `Sign in with ${names.length === 1 ? names[0] : "one of these"} instead of your password.`,
   connectedSince: "Connected since",
   notConnected: "Not connected",
   connect: (name: string) => `Connect ${name}`,
@@ -254,8 +255,8 @@ export const ACCOUNT_COPY = {
   disconnectBusy: "Disconnecting…",
   disconnected: (name: string) => `${name} is disconnected.`,
   onlyWayIn: "Choose a password first, so you can still sign in.",
-  /** Before a confirmed change of sign-in email, to a person with one or both connected. */
-  emailChangeDisconnects: (names: string) => `Your ${names} will be disconnected. You can connect again in Sign-in settings.`,
+  /** Before a confirmed change of sign-in email, to a person with one or both connected, in place of the page's own words. */
+  emailChange: (names: string) => `You'll sign in again with the new address, and the club's records update too. Your ${names} will be disconnected.`,
 } as const;
 /** How a round trip ended. The refusal is one sentence whatever the reason: it never says that someone else has the account. */
 export const accountOutcomeWords = (name: string): Record<AccountOutcome, string> => ({

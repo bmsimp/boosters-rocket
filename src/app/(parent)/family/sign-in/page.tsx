@@ -78,7 +78,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
             )}
         </Card>
         {me.accounts.length > 0 && (
-          <Card title={ACCOUNT_COPY.title} titleId="accounts-h">
+          <Card title={ACCOUNT_COPY.title(me.accounts.map((a) => ACCOUNT_NAMES[a.provider]))} titleId="accounts-h">
             {/* Each account is given only its provider, since when, and the address it showed: never the account's id. */}
             <AccountsBox email={me.email} accounts={me.accounts} said={accountSaid} proved={me.provedRecently} hasPassword={me.hasPassword}
               passkey={me.hasPasskey} portalOrigin={portalOrigin} />

@@ -24,7 +24,7 @@ export function EmailLinkBody({ token, usable, accounts }: { token: string; usab
       {title}
       <form action={action} className="stack" onSubmit={(e) => { if (pending) e.preventDefault(); }}>
         <p>{EMAIL_LINK_COPY.question}</p>
-        <p>{EMAIL_LINK_COPY.consequence}{accounts && ` ${EMAIL_LINK_COPY.accounts}`}</p>
+        <p>{accounts ? EMAIL_LINK_COPY.consequenceWithAccounts : EMAIL_LINK_COPY.consequence}</p>
         <ActionOutcome state={result} />
         <Button type="submit" size="lg" busy={pending}>{pending ? "Changing…" : EMAIL_LINK_COPY.button}</Button>
       </form>

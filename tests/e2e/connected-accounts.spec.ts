@@ -36,7 +36,7 @@ test("a parent leaves for Google, cancels there and is told; then disconnects an
     await route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Google</title><a href="${back.href.replaceAll("&", "&amp;")}">Cancel</a>` });
   });
   await page.goto("/family/sign-in");
-  const card = page.getByRole("region", { name: WORDS.title });
+  const card = page.getByRole("region", { name: WORDS.title(["Google"]), exact: true });
   await expect(card.getByText(WORDS.notConnected)).toBeVisible();
   await card.getByRole("button", { name: WORDS.connect("Google") }).click();
   await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\//);
