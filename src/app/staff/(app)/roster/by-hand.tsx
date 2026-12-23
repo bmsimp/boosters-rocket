@@ -15,6 +15,7 @@ import { HealthNote } from "./health-note";
 import { ActivateStudentButton, DeactivateForm, MoveForm, NameForm } from "./write-forms";
 import { activateStudentAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "./write-actions";
 import { Elsewhere, SignIns } from "./[id]/family-parts";
+import { studentGroups } from "./[id]/student-groups";
 
 // The Families pages with no books (stage 5's slice P2, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md
 // section 2): the roster and a family's page drawn from the portal's own records, with nothing from any books. Staff
@@ -94,6 +95,8 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
     targetType: "family", targetId: String(familyId), ip: ctx.ip });
   const mayChange = can(ctx.effective, "Roster.Family.ReadWrite"), changes = mayChange && fam.active;
   const signins = await familySignins(familyId);
+  const groups = await studentGroups({ ctx, familyId }), rows = fam.students.map((s) => ({ id: String(s.id), name: s.name, active: s.active }));
+  const choosing = rows.some((s) => groups.choose(s) !== null);
   const active = fam.students.filter((s) => s.active);
   // Who could sign in once something inactive here is made active again (issue #254): read only where that is offered.
   const returning = mayChange && (!fam.active || active.length < fam.students.length) ? await returnWords(familyId) : null;
@@ -105,12 +108,15 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
         signins={returning.family} rosterTag={NO_BOOKS} />}
       <Card title="Students" titleId="entry-students-h">
         {fam.students.length === 0 ? <EmptyState title="No students yet." />
-          : <DataTable caption="Students" captionHidden rows={fam.students} rowKey={(s) => String(s.id)} columns={[
+          : <DataTable caption="Students" captionHidden rows={rows} rowKey={(s) => s.id} columns={[
               { key: "name", header: "Student", rowHeader: true, cell: (s) => s.name },
+              { key: "groups", header: "Groups", cell: groups.names },
               { key: "status", header: "Status", cell: (s) => <Standing active={s.active} /> },
-              ...(changes ? [{ key: "change", header: "Change", quiet: true, cell: (s: (typeof fam.students)[number]) => (s.active
-                ? <StudentChanges id={String(s.id)} name={s.name} families={moveTo} />
-                : <ActivateStudentButton name={s.name} opens={returning?.student ?? null} act={activateStudentAction.bind(null, NO_BOOKS, String(s.id))} />) }] : []),
+              ...(changes || choosing ? [{ key: "change", header: "Change", quiet: true, cell: (s: (typeof rows)[number]) => <div className="row-actions">
+                {groups.choose(s)}
+                {!changes ? null : s.active ? <StudentChanges id={s.id} name={s.name} families={moveTo} />
+                  : <ActivateStudentButton name={s.name} opens={returning?.student ?? null} act={activateStudentAction.bind(null, NO_BOOKS, s.id)} />}
+              </div> }] : []),
             ]} />}
       </Card>
       {changes && <PortalChanges byHand familyId={String(familyId)} name={fam.name} noun="family" unlinked addStudents students={[]} rosterTag={NO_BOOKS} />}
