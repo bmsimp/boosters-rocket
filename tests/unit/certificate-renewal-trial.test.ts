@@ -218,6 +218,8 @@ describe.concurrent("a run against a stand-in for Microsoft", () => {
   it("asks the five questions in order, deletes the app, and prints no key, proof, token or id", async () => {
     const t = await trial("");
     expect(t.out).toContain("ended well: True");
+    // The results are on the screen before the clean-up, which can fail or wait.
+    expect(t.out.indexOf("----- to here -----")).toBeLessThan(t.out.indexOf("Change: deleting the app"));
     expect(t.names[0]).toBe("connect");
     expect(t.calls[0]!.scope).toBe("Process");
     expect(t.names.slice(-2)).toEqual([DELETE, "disconnect"]);
@@ -268,9 +270,9 @@ describe.concurrent("a run against a stand-in for Microsoft", () => {
       [direct, OBJECT_ID],
       [direct, CLIENT_ID], [direct, CLIENT_ID], [byClient, OBJECT_ID], [byClient, OBJECT_ID], [byClient, CLIENT_ID], [byClient, CLIENT_ID],
       [`/${ENTERPRISE_ID}/addKey`, ENTERPRISE_ID], [direct, ENTERPRISE_ID], [`/${madeUp}/addKey`, madeUp], [direct, madeUp],
-      [direct, OBJECT_ID], [direct, OBJECT_ID], [direct, OBJECT_ID], [direct, OBJECT_ID],
+      [direct, OBJECT_ID], [direct, OBJECT_ID], [direct, OBJECT_ID], [direct, OBJECT_ID], [direct, OBJECT_ID],
     ]);
-    expect(adds[12]!.key).toBe(adds[0]!.key);
+    expect(adds[13]!.key).toBe(adds[0]!.key);
     expect(new Set(adds.map((a) => a.key)).size).toBe(adds.length - 1);
     expect(t.block).toContain("does not hold the new key's id");
     expect(t.block).toContain("No, the Object ID is needed in both.");
@@ -307,6 +309,30 @@ function Write-Host($Object) { if ("$Object" -like 'Asking for a token*') { $scr
     expect(t.block).toContain("HTTP 401, invalid_client, AADSTS700027: The certificate is not registered.");
   });
 
+  it("doesn't call question 4 answered when Microsoft went quiet", async () => {
+    const stops = await trial(`$script:asked = 0
+function Get-TokenAnswer {
+  if ($script:polling) { $script:asked++; if ($script:asked -ge 2) { if ($script:asked -ge 100) { $script:polling = $false }; return @{ Status = 0; Body = '' } } }
+  return @{ Status = 200; Body = '{"access_token":"the-access-token"}' }
+}
+function Write-Host($Object) { if ("$Object" -like 'Asking for a token*') { $script:polling = $true }; Microsoft.PowerShell.Utility\\Write-Host $Object }`);
+    expect(stops.block).toContain("0 seconds after adding. Whether it was refused again is not known");
+    const never = await trial(`function Get-TokenAnswer { if ($script:polling) { return @{ Status = 0; Body = '' } }; return @{ Status = 200; Body = '{"access_token":"the-access-token"}' } }
+function Write-Host($Object) { if ("$Object" -like 'Asking for a token*') { $script:polling = $true }; Microsoft.PowerShell.Utility\\Write-Host $Object }`);
+    expect(never.block).toContain("Not known: it never worked, but Microsoft didn't answer for part of the time.");
+  });
+
+  it("tells a certificate refused for its length from an app that can't renew", async () => {
+    const t = await trial(`function Get-KeyAnswer($Url, $Sent) {
+  $c = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new([Convert]::FromBase64String($Sent.keyCredential.key))
+  if (($c.NotAfter - $c.NotBefore).TotalDays -gt 100) { return Refuse 400 'CredentialLifetimeExceeds' 'Too long.' }
+  return @{ Status = 200; Body = '{}' }
+}`);
+    expect(t.block).toContain("Not for 180 days, but the app could add one of 30 days, so the length was refused.");
+    expect(t.block).toContain("5. Can removeKey remove an expired certificate?\n   Not answered");
+    expect(t.names.slice(-2)).toEqual([DELETE, "disconnect"]);
+  });
+
   it("finds the expired key's id by the administrator's sign-in when addKey's answer holds none", async () => {
     const t = await trial(`function Get-KeyAnswer($Url, $Sent) {
   if ($Url -like '*/removeKey') { $script:removed = $Sent.keyId; return @{ Status = 204; Body = '' } }
@@ -328,8 +354,15 @@ function Get-AdminAnswer($Method, $Uri) {
     expect(failed.block).toContain("The script stopped early: Refused for [removed]");
     expect(failed.out).toContain("ended well: False");
 
+    // The module's own errors: the status in the message, Microsoft's words among headers in ErrorDetails.
+    const said = await trial(`function Get-AdminAnswer($Method, $Uri) { if ($Method -eq 'PATCH') {
+  $e = [System.Management.Automation.ErrorRecord]::new([Exception]::new('Bad Request'), 'x', 'NotSpecified', $null)
+  $e.ErrorDetails = 'HTTP/1.1 400 Bad Request  x-ms-ags-diagnostic: {"ServerInfo":{"Slice":"E"}}  {"error":{"code":"CredentialLifetimeExceeds","message":"Too long for Lincoln Club."}}'
+  throw $e } elseif ($Uri -like 'v1.0/organization*') { return @{ value = @(@{ displayName = 'Lincoln Club'; verifiedDomains = @(@{ name = 'lincoln.example' }) }) } } }`);
+    expect(said.block).toContain("The script stopped early: Bad Request CredentialLifetimeExceeds: Too long for [removed].");
+
     const stuck = await trial(`function Get-AdminAnswer($Method, $Uri) { ${broke}; if ($Method -eq 'DELETE') { throw 'no' } }`);
-    expect(stuck.out).toContain(`Delete it by hand: Entra admin center > App registrations > All applications > '${APP}' > Delete.`);
+    expect(stuck.out).toContain(`delete it by hand: Entra admin center > App registrations > All applications > '${APP}' > Delete.`);
     expect(stuck.names.at(-1)).toBe("disconnect");
   });
 
@@ -358,7 +391,7 @@ exit $LASTEXITCODE`);
     expect(r.status, r.err).toBe(0);
     expect(r.out).toContain("Dry run: nothing is called and nothing is changed.");
     for (const n of [1, 2, 3, 4, 5]) expect(r.out).toContain(`Question ${n}:`);
-    expect(r.out).toContain("Delete the app, sign out, and print the results to paste.");
+    expect(r.out).toContain("Print the results to paste, delete the app, and sign out.");
     expect(r.out).not.toContain("Change:");
   });
 

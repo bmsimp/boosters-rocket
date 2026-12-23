@@ -70,7 +70,7 @@ function Remove-PrivateDetail([string]$Text) {
   $gone = '[removed]'
   # Microsoft ends a sign-in error with trace ids and a time.
   $t = ($Text -replace '(?s)\s*(Trace ID|Correlation ID|Timestamp):.*$', '') -replace '\s+', ' '
-  foreach ($value in ($State.Private | Sort-Object Length -Descending)) { $t = $t -replace [regex]::Escape($value), $gone }
+  foreach ($value in ($State.Private | Sort-Object Length -Descending)) { $t = $t -replace "(?<![A-Za-z0-9])$([regex]::Escape($value))(?![A-Za-z0-9])", $gone }
   $t = $t -replace '\beyJ[\w-]+(\.[\w-]*)*', $gone
   $t = $t -replace '(?i)\b[a-z][a-z0-9+.-]*://[^\s''"<>]+', $gone
   $t = $t -replace '[^\s@''"<>(]+@[^\s@''"<>)]+', $gone
@@ -258,6 +258,15 @@ function Invoke-Admin([string]$Method, [string]$Path, $Body, [int]$Tries = 1) {
   }
 }
 
+<# What Microsoft said when an administrator's call failed. The module puts it, among headers, in ErrorDetails. #>
+function Get-FailureText($Failure) {
+  $text = $Failure.Exception.Message
+  if ("$($Failure.ErrorDetails)" -match '(?s)\{\s*"error"\s*:.*\}') {
+    try { $said = ($Matches[0] | ConvertFrom-Json -AsHashtable)['error']; $text += " $($said['code']): $($said['message'])" } catch { return $text }
+  }
+  return $text
+}
+
 function Test-NameInUse {
   $uri = 'applications?$select=id,displayName&$top=999'
   while ($uri) {
@@ -302,7 +311,7 @@ function Remove-TrialApp {
     Write-Host 'Deleted the app. Microsoft keeps it under App registrations > Deleted applications for 30 days, where you can delete it for good.'
     return $true
   } catch {
-    Write-Host "The app couldn't be deleted. Delete it by hand: Entra admin center > App registrations > All applications > '$AppName' > Delete."
+    Write-Host "Microsoft didn't confirm that the app was deleted. Look for it, and delete it by hand: Entra admin center > App registrations > All applications > '$AppName' > Delete."
     return $false
   }
 }
@@ -331,6 +340,15 @@ function Invoke-Question1 {
     Start-Sleep -Seconds 20
   }
   $detail = "$(Format-Answer "addKey, $RenewedDays days" $answer) (try $tries)"
+  if (-not $answer.Ok -and -not $answer.NoToken -and -not (Test-Busy $answer)) {
+    # Tells a refusal of the length, by a limit set on the tenant, from a refusal to renew at all.
+    $short = Add-Key "a $FirstDays-day certificate, to see whether the length was refused" (Get-ObjectAddress $id) $id { (Get-Now).AddDays($FirstDays) }
+    $detail = @($detail, (Format-Answer "addKey, $FirstDays days" $short))
+    if ($short.Ok) {
+      Add-Result 1 "Not for $RenewedDays days, but the app could add one of $FirstDays days, so the length was refused. The other questions were skipped. If the tenant has a limit, raise it above $RenewedDays days and run this again." $detail
+      return $false
+    }
+  }
   if (-not $answer.Ok) {
     $why = if ($answer.NoToken -or (Test-Busy $answer)) { 'Not known: Microsoft was busy or gave no answer' } else { "No, not in $NewAppMinutes minutes of trying" }
     Add-Result 1 "$why, so the other questions were skipped." $detail
@@ -383,6 +401,10 @@ function Invoke-Question3 {
     else { 'A wrong Object ID was refused every time.' }
 
   $long = Add-Key "a $LongDays-day certificate" (Get-ObjectAddress $id) $id { (Get-Now).AddDays($LongDays) }
+  if (-not $long.Ok) {
+    Start-Sleep -Seconds 60 # Asked twice, as in question 2.
+    $long = Add-Key "a $LongDays-day certificate, a second time" (Get-ObjectAddress $id) $id { (Get-Now).AddDays($LongDays) }
+  }
   $details += Format-Answer "a $LongDays-day certificate" $long
   $length = if ($long.Ok) { "$LongDays days was accepted: no limit was met." } elseif ($long.NoToken -or (Test-Busy $long)) { "$LongDays days: not known." } else { "$LongDays days was refused." }
 
@@ -397,28 +419,38 @@ function Invoke-Question4 {
   $added = Add-Key 'a new certificate, to time' (Get-ObjectAddress $id) $id $Renewed
   if (-not $added.Ok) { Add-Result 4 'Not known: the certificate to time was not added.' (Format-Answer 'addKey' $added); return }
   $start = Get-Now
-  Write-Host "Asking for a token with it for $PollMinutes minutes. Leave this window open."
-  $first = $null; $before = 0; $after = 0; $silent = 0; $lastBefore = $null; $refusals = [ordered]@{}; $lastRefusal = 0; $told = 0
+  Write-Host "Asking for a token with it for $PollMinutes minutes. Leave this window open and the computer awake."
+  $first = $null; $before = 0; $again = 0; $after = 0; $silent = 0; $lastBefore = $null; $refusals = [ordered]@{}; $lastRefusal = 0; $told = 0
+  $heard = 0; $gap = 0 # the last answer, and the longest time without one: the computer slept, or its network was gone
   while (((Get-Now) - $start).TotalMinutes -lt $PollMinutes) {
     $answer = Request-Token $added.Certificate
     $seconds = [int]((Get-Now) - $start).TotalSeconds
+    if (Test-Busy $answer) { $silent++ } else { $gap = [Math]::Max($gap, $seconds - $heard); $heard = $seconds }
     if ($answer.Ok) {
-      if ($null -eq $first) { $first = $seconds; Write-Host "  Accepted after $seconds seconds. Still asking, to see whether it is ever refused again." }
-    } elseif (Test-Busy $answer) { $silent++ }
+      if ($null -eq $first) { $first = $seconds; Write-Host "  Accepted after $seconds seconds. Still asking, to see whether it is ever refused again." } else { $again++ }
+    } elseif (Test-Busy $answer) { }
     elseif ($null -eq $first) { $before++; $lastBefore = $answer }
     else { $after++; $lastRefusal = $seconds; $refusals[(Format-Answer 'refused after the first success' $answer)] = $true }
     if ($seconds -ge $told + 600) { $told = $seconds; Write-Host "  $([int]($seconds / 60)) minutes so far." }
     Start-Sleep -Seconds $(if ($seconds -lt 300) { 10 } else { 30 })
   }
+  $gap = [Math]::Max($gap, [int]((Get-Now) - $start).TotalSeconds - $heard)
+  $watched = $gap -le 300
   $details = @("refused before the first success: $before")
   if ($lastBefore) { $details += Format-Answer 'the last of those' $lastBefore }
   if ($null -ne $first) {
+    $details += "accepted after the first success: $again"
     $details += "refused after the first success: $after$(if ($after) { ", the last $lastRefusal seconds after adding" })"
     $details += @($refusals.Keys)
   }
-  if ($silent) { $details += "busy or no answer: $silent" }
-  $said = if ($null -eq $first) { "It never worked in $PollMinutes minutes." }
-    else { "$first seconds after adding. $(if ($after) { "It was refused again after that, $after $(if ($after -eq 1) { 'time' } else { 'times' })." } else { "It was not refused again in $PollMinutes minutes." })" }
+  $details += "busy or no answer: $silent; the longest time without an answer: $gap seconds"
+  $said = if ($null -eq $first) { if ($watched) { "It never worked in $PollMinutes minutes." } else { "Not known: it never worked, but Microsoft didn't answer for part of the time." } }
+    else {
+      $then = if ($after) { "It was refused again after that, $after $(if ($after -eq 1) { 'time' } else { 'times' })." }
+        elseif ($watched) { "It was not refused again in $PollMinutes minutes." }
+        else { "Whether it was refused again is not known: Microsoft didn't answer for part of the time." }
+      "$first seconds after adding. $then"
+    }
   Add-Result 4 $said $details
 }
 
@@ -441,7 +473,7 @@ function Invoke-Question5 {
   if (-not $added.Ok) { Add-Result 5 "Not known: Microsoft didn't add a certificate that lasts $ExpiringMinutes minutes." $details; return }
   $keyId = if ($added.Json) { $added.Json['keyId'] }
   if (-not $keyId) {
-    $keyId = Find-KeyId $added.Certificate
+    try { $keyId = Find-KeyId $added.Certificate } catch { $details += "reading the key's id as the administrator: $(Remove-PrivateDetail (Get-FailureText $_))" }
     if ($keyId) { $details += "the key's id came from the administrator's sign-in, as addKey's answer held none" }
   }
   if (-not $keyId) { Add-Result 5 "Not known: the key's id couldn't be found." $details; return }
@@ -481,7 +513,7 @@ function Show-Plan {
     "Question 3: as the app, try two wrong Object IDs, a $LongDays-day certificate, and question 1's certificate again."
     "Question 4: as the app, add a certificate and ask for a token with it for $PollMinutes minutes."
     "Question 5: as the app, add a certificate that lasts $ExpiringMinutes minutes, wait for it to expire, and remove it."
-    'Delete the app, sign out, and print the results to paste.'
+    'Print the results to paste, delete the app, and sign out.'
   )
   for ($i = 0; $i -lt $steps.Count; $i++) { Write-Host "  $($i + 1). $($steps[$i])" }
 }
@@ -492,11 +524,13 @@ function Invoke-Trial {
   $clean = $false
   Add-PrivateValue "$TenantId", $AppName
   try {
-    Write-Host 'Sign in as an administrator of the test tenant, in the browser window that opens.'
+    Write-Host 'Sign in as an administrator of the test tenant, in the window that opens. It may be behind this one.'
     Connect-MgGraph -TenantId "$TenantId" -Scopes 'Application.ReadWrite.All', 'DelegatedPermissionGrant.ReadWrite.All' -ContextScope Process -NoWelcome
     $context = Get-MgContext
     if ("$($context.TenantId)" -ne "$TenantId") { throw 'You signed in to another tenant. Run this again and sign in to the test tenant. Nothing was changed.' }
     if ($context.Account) { Add-PrivateValue $context.Account, ($context.Account -split '@')[-1] }
+    # The tenant's own names, to take out of the results. Not every sign-in may read them.
+    try { foreach ($o in (Invoke-Admin GET 'organization?$select=displayName,verifiedDomains').value) { Add-PrivateValue (@($o.displayName) + @($o.verifiedDomains | ForEach-Object { $_.name })) } } catch { Write-Verbose 'Not read.' }
     New-TrialApp
     if (Invoke-Question1) {
       Invoke-Question2
@@ -506,20 +540,20 @@ function Invoke-Trial {
     }
     $stopped = ''
   } catch {
-    $stopped = Remove-PrivateDetail $_.Exception.Message
+    $stopped = Remove-PrivateDetail (Get-FailureText $_)
     # Before the app there is nothing to paste, so the reason is shown whole.
-    if (-not $State.CreateSent) { Write-Host $_.Exception.Message }
+    if (-not $State.CreateSent) { Write-Host (Get-FailureText $_) }
   } finally {
-    # Runs after a failure and after Ctrl+C too.
-    $clean = Remove-TrialApp
-    try { Disconnect-MgGraph | Out-Null } catch { Write-Host 'Close this window to end the sign-in.' }
-    foreach ($rsa in $State.Keys) { $rsa.Dispose() }
+    # Runs after a failure and after Ctrl+C too. The results come first: deleting can fail or wait for a new sign-in.
     if ($State.CreateSent) {
       Write-Host ''
       Get-ResultsBlock $stopped | ForEach-Object { Write-Host $_ }
       Write-Host ''
-      Write-Host 'Read the lines between the markers once, then paste them on issue #338.'
+      Write-Host 'Read the lines between the markers once, then paste them on issue #338. Wait for the clean-up below to end.'
     }
+    $clean = Remove-TrialApp
+    try { Disconnect-MgGraph | Out-Null } catch { Write-Host 'Close this window to end the sign-in.' }
+    foreach ($rsa in $State.Keys) { $rsa.Dispose() }
   }
   return $clean -and -not $stopped
 }
