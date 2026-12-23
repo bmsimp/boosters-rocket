@@ -8,8 +8,8 @@ export type GroupOffer = { id: string; name: string; students: number; reaches: 
 export const reachOf = (groups: readonly GroupOffer[], ticked: readonly string[]): number =>
   new Set(groups.filter((g) => ticked.includes(g.id)).flatMap((g) => g.reaches)).size;
 
-/** The groups to tick, each with how many students are in it: an event's form and a requirement's. */
-export function GroupTicks({ id, groups, ticked, onChange }: { id: string; groups: readonly GroupOffer[]; ticked: readonly string[]; onChange: (ticked: string[]) => void }) {
+/** The groups to tick, each with how many students are in it: an event's form, a requirement's and a student's. */
+export function GroupTicks({ id, groups, ticked, onChange }: { id: string; groups: readonly Omit<GroupOffer, "reaches">[]; ticked: readonly string[]; onChange: (ticked: string[]) => void }) {
   return (
     <fieldset className="checks">
       <legend>Groups</legend>

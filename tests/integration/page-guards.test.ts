@@ -277,6 +277,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/lent/rules", names: "all", why: "the staff words and rules of the lent items pages" },
   { module: "@/lib/lent/menu", names: "all", why: "the staff menu's entry for lent items" },
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
+  { module: "@/lib/groups/student-groups", names: "all", why: "it reads which requirements every group is on, and changes any student's groups by id" },
   { module: "@/lib/groups/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
   { module: "@/lib/calendar/mail", names: "all", why: "the mail about a cancelled or changed club event reads the sign-in address of every guardian in the families it is for" },
   { module: "@/lib/student-health/staff", names: "all", why: "it opens any student's health details, for the readers an Admin named" },
