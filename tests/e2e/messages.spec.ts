@@ -327,7 +327,10 @@ test("staff message one family from its page, and no other family can find it", 
   await expect(staff).toHaveURL(new RegExp(`/staff/messages/new\\?family=${mine!.id}$`));
   await expect(editorOf(staff)).toBeVisible();
   await expect(staff.getByText(/^For the .+$/)).toBeVisible();
-  await expect(staff.getByRole("radio")).toHaveCount(0);
+  // Who it is for is fixed: the one choice left is when it posts.
+  await expect(staff.getByRole("group", { name: "Who it's for" })).toHaveCount(0);
+  await expect(staff.getByRole("radio")).toHaveCount(2);
+  await expect(staff.getByRole("group", { name: "When to post" }).getByRole("radio")).toHaveCount(2);
   await expect(staff.getByText(/^This goes to \d+ parents? in the .+\.$/)).toBeVisible();
   await expect(staff.getByRole("checkbox", { name: "Also email this family" })).toBeChecked();
   await checked(staff, "/staff/messages/new, for one family");
@@ -365,6 +368,7 @@ test("staff message one family from its page, and no other family can find it", 
 });
 
 test("staff schedule a message, no parent can find it, and it posts from its edit or is deleted", async ({ browser, baseURL, viewport }, info) => {
+  test.setTimeout(90_000); // six pages checked with axe, one after another
   const staff = await signedIn(browser, "staff", baseURL, viewport);
   const parent = await signedIn(browser, "parent", baseURL, viewport);
   const title = `Call time on Saturday (${info.project.name})`;
@@ -377,7 +381,7 @@ test("staff schedule a message, no parent can find it, and it posts from its edi
   await staff.getByLabel("Title", { exact: true }).fill(title);
   await editorOf(staff).click();
   await staff.keyboard.type("Be in the band room by 7.");
-  await staff.getByText("At a day and time", { exact: true }).click();
+  await staff.getByRole("radio", { name: "At a day and time", exact: true }).check();
   await staff.getByLabel("Day", { exact: true }).fill(day(-2));
   await staff.getByLabel("Time", { exact: true }).fill("08:00");
   const send = staff.getByRole("button", { name: "Schedule message", exact: true });
@@ -411,7 +415,7 @@ test("staff schedule a message, no parent can find it, and it posts from its edi
 
   await staff.getByRole("link", { name: "Edit", exact: true }).click();
   await expect(editorOf(staff)).toBeVisible();
-  await staff.getByText("Now", { exact: true }).click();
+  await staff.getByRole("radio", { name: "Now", exact: true }).check();
   await staff.getByRole("button", { name: "Post", exact: true }).click();
   await expect(staff).toHaveURL(/\/staff\/messages\/[0-9a-f-]{36}$/);
   made.push(idOf());

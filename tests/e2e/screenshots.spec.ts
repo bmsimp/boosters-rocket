@@ -3572,7 +3572,7 @@ test("a scheduled message, for the owner to look at", async ({ page }, info) => 
     await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
     await page.getByLabel("Title", { exact: true }).fill("Buses for the away game");
     await both("message-scheduled-now");
-    await page.getByText("At a day and time", { exact: true }).click();
+    await page.getByRole("radio", { name: "At a day and time", exact: true }).check();
     await page.getByLabel("Day", { exact: true }).fill(new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10));
     await page.getByLabel("Time", { exact: true }).fill("08:00");
     await page.getByRole("textbox", { name: "Message", exact: true }).click();
