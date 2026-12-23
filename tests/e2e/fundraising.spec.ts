@@ -108,6 +108,10 @@ test("a fundraiser is added, its shares given, and the credit used on a payment 
   await expect(page.getByText("$150.00 of credit used.")).toBeVisible();
   await expect(box).toHaveCount(0);
   await pictures(page, "used", project);
+  // The next tick only ticks: a phone's sheet of actions stays shut until it is asked for.
+  await page.getByRole("checkbox", { name: /^Select .*Rivera/ }).check();
+  await expect(page.getByText("1 family selected").first()).toBeAttached();
+  await expect(dialog).toHaveCount(0);
 
   // The payment's page has the use, with the way to put it back.
   await page.goto(`/staff/seasons/progress/${feeId}`);

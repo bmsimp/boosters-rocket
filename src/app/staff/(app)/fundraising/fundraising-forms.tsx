@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
@@ -110,7 +110,12 @@ function useTicked(lines: UseLineShown[]) {
 }
 
 function UseTable({ title, noun, lines }: UseProps) {
-  const { ticked, takes } = useTicked(lines);
+  const { ticked, takes } = useTicked(lines), { selection, untick } = useBulkSelection();
+  // Someone who left the list, or began to pay online, while the page was open isn't counted among the ticked.
+  useEffect(() => {
+    const can = new Set(lines.filter((l) => !l.busy).map((l) => l.id)), gone = [...selection.ids].filter((id) => !can.has(id));
+    if (gone.length > 0) untick(gone);
+  });
   const columns: Column<UseLineShown>[] = [
     { key: "who", header: noun === "family" ? "Family" : "Student", rowHeader: true, cell: (l) => <>{l.name}{l.familyName && <span className="when">{l.familyName}</span>}</> },
     { key: "owes", header: "Owes now", numeric: true, cell: (l) => formatMoney(l.owesCents) },
@@ -121,16 +126,16 @@ function UseTable({ title, noun, lines }: UseProps) {
     <>
       <DataTable caption={`Who owes on ${title} and has credit`} captionHidden rows={lines} rowKey={(l) => l.id} columns={columns}
         select={{ label: (l) => (l.familyName ? `${l.name}, ${l.familyName}` : l.name), when: (l) => !l.busy }} />
-      {ticked.length === 0 && <p className="hint">{lines.every((l) => l.busy) ? "Credit can be used once these payments are paid or canceled." : "Tick who to use credit for."}</p>}
+      {ticked.length === 0 && <div className="box-foot"><p className="hint">{lines.every((l) => l.busy) ? "Credit can be used once these payments are paid or canceled." : "Tick who to use credit for."}</p></div>}
     </>
   );
 }
 
 function UseCredit({ title, noun, lines, stamp, use }: UseProps) {
-  const say = usePageAnswer(), router = useRouter(), { untick } = useBulkSelection();
+  const say = usePageAnswer(), router = useRouter(), { clear } = useBulkSelection(); // clear() also closes the phone's sheet, which would open again at the next tick
   const { ticked, takes } = useTicked(lines);
   const amounts = [...takes.values()].map((t) => t.offCents).filter((c) => c > 0), total = amounts.reduce((n, c) => n + c, 0);
   return <ConfirmDialog label={`Use ${formatMoney(total)} of credit`} title={`Use ${formatMoney(total)} of credit?`} confirmLabel="Use this credit" variant="filled" size="sm" busyLabel="Using…" answerHere={false}
     consequence={`${formatMoney(total)} of credit will come off ${title} for ${counted(amounts.length, noun)}.`}
-    act={async () => { const r = await use(ticked, stamp); if (r.ok) { untick(ticked); say?.(r); } else router.refresh(); return r; }} />;
+    act={async () => { const r = await use(ticked, stamp); if (r.ok) { clear(); say?.(r); } else router.refresh(); return r; }} />;
 }
