@@ -726,8 +726,15 @@
     {
       "idx": 103,
       "version": "7",
-      "when": 1798015978729,
-      "tag": "0103_parent_connected_account",
+      "when": 1798016867973,
+      "tag": "0103_store_order_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1798040600556,
+      "tag": "0104_parent_connected_account",
       "breakpoints": true
     }
   ]

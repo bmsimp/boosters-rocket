@@ -10,6 +10,7 @@ import { storeOrder } from "@/lib/db/schema";
 import { installedPlugin } from "@/plugins/index";
 import { applyOne } from "./apply";
 import { WAITING_MS } from "./rules";
+import { toShip } from "./staff";
 
 /** At most this many ids are asked of a plugin at once. */
 const ASK_AT_ONCE = 50;
@@ -37,14 +38,14 @@ export async function readOrdersAgain(pluginKey: string, providerRefs: readonly 
 
 /**
  * The worker's read-back (every 15 minutes, ./job.ts): every waiting order, and paid ones of the last 60 days (for
- * refunds), asked of the plugin each was paid through, one plugin at a time, so one that fails stops no other. A waiting
+ * refunds) or still to be sent, however old (one refunded late leaves To ship, and its address goes in time), asked of the plugin each was paid through, one plugin at a time, so one that fails stops no other. A waiting
  * order older than WAITING_MS is closed only once its plugin says its page can no longer be paid (`cancel`). Answers how
  * many were asked and changed, and how many plugins failed.
  */
 export async function readBackOrders(now = new Date()): Promise<{ asked: number; changed: number; failed: number }> {
   const since = new Date(now.getTime() - 60 * 86_400_000);
   const rows = await db.select({ plugin: storeOrder.payPlugin, ref: storeOrder.providerRef }).from(storeOrder)
-    .where(and(inArray(storeOrder.state, ["waiting", "paid"]), isNotNull(storeOrder.providerRef), or(eq(storeOrder.state, "waiting"), gt(storeOrder.paidAt, since))));
+    .where(and(inArray(storeOrder.state, ["waiting", "paid"]), isNotNull(storeOrder.providerRef), or(eq(storeOrder.state, "waiting"), gt(storeOrder.paidAt, since), toShip())));
   let asked = 0, changed = 0, failed = 0;
   const byPlugin = new Map<string, string[]>();
   for (const r of rows) byPlugin.set(r.plugin!, [...(byPlugin.get(r.plugin!) ?? []), r.ref!]);

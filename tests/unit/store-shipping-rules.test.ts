@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { bagStamp, orderWords } from "@/lib/store/rules";
-import { addressLines, checkAddress, pickupOnlyWords, shipCents, startAddress, type ShipAddress } from "@/lib/store/shipping-rules";
+import { addressLines, checkAddress, checkSent, pickupOnlyWords, shipCents, startAddress, trackingLink, type ShipAddress } from "@/lib/store/shipping-rules";
 
 // Shipping's plain rules (docs/superpowers/specs/2026-12-22-store-shipping-design.md, sections 2, 4 and 7).
 const setting = { on: true, flatCents: 800, heavyCents: 300 };
@@ -68,5 +68,22 @@ describe("a US address", () => {
   });
   it("reads as an envelope does", () => {
     expect(addressLines({ ...whole, line2: "Unit 3" })).toEqual(["Ana Rivera", "12 Example Street", "Unit 3", "Springfield, IL 62701"]);
+  });
+});
+
+describe("Mark as sent", () => {
+  it("takes one of the five carriers, and no number or one of 8 to 40 letters, digits and spaces", () => {
+    expect(checkSent({ carrier: "usps", tracking: "  9400 1000 0000  " })).toEqual({ ok: true, carrier: "usps", tracking: "9400 1000 0000" });
+    expect(checkSent({ carrier: "none", tracking: "" })).toEqual({ ok: true, carrier: null, tracking: null });
+    for (const tracking of ["12345678", "A".repeat(40)]) expect(checkSent({ carrier: "another", tracking }).ok).toBe(true);
+    for (const tracking of ["1234567", "A".repeat(41), "12345678&x=1", "12345678/9", "１２３４５６７８"]) expect(checkSent({ carrier: "ups", tracking })).toMatchObject({ ok: false, field: "tracking" });
+    for (const carrier of ["", "USPS", "dhl", "constructor"]) expect(checkSent({ carrier, tracking: "" })).toMatchObject({ ok: false, field: "carrier" });
+  });
+  it("links a number to USPS, UPS or FedEx alone, at the carrier's own fixed address", () => {
+    const hosts = (["usps", "ups", "fedex"] as const).map((c) => new URL(trackingLink(c, "1234 5678")!));
+    expect(hosts.map((u) => [u.protocol, u.hostname])).toEqual([["https:", "tools.usps.com"], ["https:", "www.ups.com"], ["https:", "www.fedex.com"]]);
+    for (const u of hosts) expect(u.href).not.toContain(" ");
+    for (const c of ["another", null] as const) expect(trackingLink(c, "12345678")).toBeNull();
+    expect(trackingLink("usps", null)).toBeNull();
   });
 });

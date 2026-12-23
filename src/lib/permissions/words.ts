@@ -51,7 +51,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Settings.Emails.ReadWrite": "Change the words of the emails the portal sends to families, and send yourself a test",
   "Store.Items.ReadWrite": "Add and change store items, and choose which ones families see",
   "Store.Orders.Read": "See every family's store orders",
-  "Store.Orders.ReadWrite": "Mark store orders paid at the booster table or picked up, and cancel them",
+  "Store.Orders.ReadWrite": "Mark store orders paid at the booster table, picked up or sent, and cancel them",
   "Store.Codes.ReadWrite": "Make, change and end discount codes for the store",
   "Settings.OutsideCalendars.ReadWrite": "Add public calendars, such as a school's, and choose which of their events families see",
   "Settings.Store.ReadWrite": "Say where the club's store is, and connect it",

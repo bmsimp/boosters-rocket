@@ -1495,6 +1495,105 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
 });
 
 /**
+ * Sending store orders (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H2): To ship with both its
+ * Drawers, All with an email that didn't go and Undo sent's confirm, an order's own staff page, the staff home's line,
+ * the email's page in Settings, and what the family reads once its order is sent. One order to ship is the seed's; the
+ * family's own, sent, is made here and taken out after.
+ */
+test("store orders to ship, for the owner to look at", async ({ page, context }, info) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(10_000);
+  const [own] = await sql`SELECT family_id, placed_by FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const [staff] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const order = "57a0e000-0000-4000-8000-0000000000f1";
+  const picture = async (name: string) => {
+    await settle(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
+    await page.screenshot(shot(name, info.project.name));
+  };
+  const clear = async () => {
+    await sql`DELETE FROM store_order_mail WHERE order_id = ${order}`;
+    await sql`DELETE FROM store_order_address WHERE order_id = ${order}`;
+    await sql`DELETE FROM store_order_line WHERE order_id = ${order}`;
+    await sql`DELETE FROM store_order WHERE id = ${order}`;
+  };
+  await clear();
+  try {
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, ship_cents, paid_at, created_at, sent_at, sent_by, carrier, tracking)
+      VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, 'portal', 'paid', 4600, 1400, now() - interval '3 days', now() - interval '3 days', now(), ${staff!.id}, 'usps', '9400 1000 0000 0000 0000 00')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${order}, ${E2E_STORE.hoodieAdultM}, 'Band hoodie', 'Adult M', 'Xochitl', 1, 3200)`;
+    await sql`INSERT INTO store_order_address (order_id, name, line1, line2, city, state, zip) VALUES (${order}, 'Zelda Quetzalcoatl', '12 Example Street', 'Apt 4', 'Springfield', 'IL', '62701')`;
+    await sql`INSERT INTO store_order_mail (order_id, to_parent_id, status, tries, reason) VALUES (${order}, ${own!.placed_by}, 'failed', 3, 'The mail server refused this address.')`;
+
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/store/orders?show=ship");
+      await expect(page.getByText("48 Larkspur Parcel Lane")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Download addresses" })).toBeVisible();
+      await picture(`store-ship-list-${scheme}`);
+      await page.goto(`/staff/store/orders?show=ship&mark-sent=${E2E_STORE.otherToShip}`);
+      await expect(page.getByRole("dialog")).toContainText("This emails the family now.");
+      await picture(`store-ship-mark-sent-${scheme}`);
+      await page.goto("/staff/store/orders?show=all");
+      await expect(page.getByText("Email not sent").first()).toBeVisible();
+      await picture(`store-ship-all-${scheme}`);
+      await page.goto(`/staff/store/orders/${order}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Store order" })).toBeVisible();
+      await expect(page.getByRole("main")).not.toContainText("12 Example Street");
+      await picture(`store-ship-order-${scheme}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto(`/staff/store/orders?show=ship&mark-sent=${E2E_STORE.otherToShip}`);
+    const mark = page.getByRole("dialog");
+    await mark.getByLabel("Tracking number (optional)").fill("123");
+    await mark.getByRole("button", { name: "Mark as sent" }).click();
+    await expect(mark.getByLabel("Tracking number (optional)")).toBeFocused();
+    await picture("store-ship-mark-sent-wrong");
+    await page.goto(`/staff/store/orders?show=ship&change-address=${E2E_STORE.otherToShip}`);
+    await expect(page.getByRole("dialog").getByLabel("ZIP code")).toHaveValue("62701");
+    await picture("store-ship-address");
+    await page.getByRole("dialog").getByRole("button", { name: "Save the address" }).scrollIntoViewIfNeeded();
+    await picture("store-ship-address-end");
+    await page.goto(`/staff/store/orders/${order}`);
+    await page.getByRole("button", { name: /^Undo sent/ }).first().click();
+    await expect(page.getByRole("dialog")).toContainText("The order goes back to To ship.");
+    await picture("store-ship-undo-not-emailed");
+    await page.goto(`/staff/store/orders/${E2E_STORE.otherToShip}`);
+    await expect(page.getByRole("link", { name: "See orders to ship" })).toBeVisible();
+    await picture("store-ship-order-unsent");
+    if (info.project.name === "desktop") {
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      await page.goto("/staff/store/orders?show=ship");
+      await picture("store-ship-list-2560");
+      await page.setViewportSize(size);
+    }
+    await sql`UPDATE store_order_mail SET status = 'sent', sent_at = now(), reason = null WHERE order_id = ${order}`;
+    await page.goto("/staff/store/orders?show=all");
+    await page.getByRole("button", { name: /^Undo sent/ }).first().click();
+    await expect(page.getByRole("dialog")).toContainText("The email has already gone. The order goes back to To ship.");
+    await picture("store-ship-undo");
+    await page.goto("/staff");
+    await expect(page.getByText("1 store order to ship")).toBeVisible();
+    await picture("store-ship-staff-home");
+    await page.goto("/staff/settings/emails/store_order_sent");
+    await expect(page.getByRole("main")).toContainText("Store order sent");
+    await picture("store-ship-email");
+
+    await context.addCookies([parentSessionCookie()]);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/orders/${order}`);
+      await expect(page.getByRole("link", { name: "9400 1000 0000 0000 0000 00" })).toHaveAttribute("href", /^https:\/\/tools\.usps\.com\//);
+      await picture(`store-ship-parent-order-${scheme}`);
+    }
+  } finally {
+    await clear();
+  }
+});
+
+/**
  * Discount codes (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md, slice C1), for the owner to look at:
  * QuickBooks is off for the pictures, so the store is paid at the booster table and takes codes, and on again after. A
  * parent types a code that doesn't work and one that does, and takes it out; the bag with a free order; an order with a
